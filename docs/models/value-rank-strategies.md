@@ -72,6 +72,86 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
     with `--tickers-file rust/mapcheck/universe/sp500.txt` (502 tickers, 431 scored), store copy of 2026-11-30 (the commit
     was not printed then), start 2018-01-01: +13.94% a year, equal weight on the scored names +14.64% (excess -0.70%),
     maximum drawdown -41.5%. The two runs differ in the ticker list, so their numbers do not compare.
+    Note (2026-11-30, market-gauge rule G3, a class change): Run A and Run B are from BEFORE pull request 333 (the
+    utility value model, merge commit 454c9bd, 2026-11-30 17:34 UTC). That change gives the regulated utilities the
+    template `utility`, and the value-rank score reads the standard template only. 22 regulated utilities left the
+    scored set of the sp500 list (AEE, AEP, ATO, AWK, CMS, CNP, D, DUK, ED, EIX, ES, ETR, EVRG, EXC, FE, NI, PEG, PNW,
+    PPL, SO, SRE, WEC); BF-B came in. The current sp500 set is 405 scored (store 7b43b81e): +14.83% a year, excess
+    -0.81% against the scored equal weight, maximum drawdown -41.6%. The effect of the class change alone is not
+    measured: the runs before and after it also differ in the store commit.
+12. The signal panel (`panel.rs`, ticket `T-20261130-signal-panel`). The score of step 1 does not depend on the weights, the
+    cost, the sector rule, the pick, the hold or the calendar of a variant. `fa portfolio panel --tickers-file F --start D
+    --cache <store> --out FILE` computes it once for each ticker and each rebalance day of the three calendars (weekly,
+    monthly, quarterly), with the same function as the backtest (`ValueRank::model_row`; no second copy of the score).
+    The file has one header line (`# fa-panel v2 key=value ...`) and a CSV (columns: item 13). `fa portfolio backtest --strategy value-rank --panel FILE ...` reads the scores and runs no model. The
+    result is the same as the run without the panel: all numbers, the risk lines and the GATE line (a test on a fixture
+    compares the two reports; the real run compares the stdout).
+    - Cache key (in the header). The commit of the store; the SHA-256 and the commit of `_corporate/splits.csv`; the
+      SHA-256 of the tickers file and of the parameter table; paths and seed; start and end. The store must be a git
+      repository with no uncommitted change, else the panel is refused. The code key is not the commit of the
+      repository: that would make each commit (a document, a risk change) invalidate the panel. `build.rs` hashes ALL of
+      `rust/src` (also the random numbers, the curves and the portfolio code), `mapcheck/src`,
+      `standard_variables.toml`, `Cargo.lock` and the two manifests (`Cargo.toml`, `mapcheck/Cargo.toml`), except the test files and the short list
+      `rust/score_key_exclude.txt` (the reports, the risk output, the calibration, the macro and volatility models and other modules
+      that the score never reaches). A test walks the `use crate::` and `super::` imports from `portfolio/strategies.rs`,
+      `panel.rs`, `mod.rs` and `cli.rs` and fails if the score reaches a listed module. A new module is in the key until
+      someone lists it. The key is compiled into the binary. The header also holds `rustc` (`rustc -V`); a backtest with
+      another compiler prints a warning (the last digits of a score can differ).
+    - Refusal. The command stops before any work, with a message that names the field (`code_key`, `store`,
+      `store_dirty`, `splits_sha256`, `splits_commit`, `tickers_sha256`, `table_sha256`, `paths`, `seed`, `start`,
+      `end`), if the panel differs from the run. A run that starts before the panel start or ends after the panel end is
+      refused. A rebalance day of the run that is not a day of the panel is refused with the date (for example a
+      monthly run that starts in the middle of a month). `--panel` is not allowed with `--poison-check` (a poison run
+      must compute the models) or with a strategy that is not value-rank. Use the start and the end of the panel, or a
+      start on a rebalance day.
+    - The beta warning of the run is rebuilt from the count of each day, which the panel keeps in the header
+      (`beta_by_day`). A run log of a hypothesis run has `panel_sha256` in its config.
+    - Times (sp500 list, 431 scored of 502, start 2018-01-01, 4 cores, store d2a5a7e3): the panel has 555 days and
+      198,449 rows (18 MB); it takes 232 s to build once. The backtest `--strategy value-rank --rebalance monthly`
+      takes 63.7 s without the panel and 1.95 s with it. A variant (weekly, `--neutral sector`, cost 5 bp) takes 3.4 s
+      with the panel. A panel for a variant that changes the paths, the seed, the table or the list is a new build.
+      (A second set of runs on a busy machine: build 483 s, run without the panel 94 s, with it 1.8 s.)
+13. Panel columns for rival signals and the placebo (ticket `T-20261130-panel-ratios-shuffle`; design:
+    `analysis/priors/walk_forward_design_2026-11-30.md`, step 6 (the rivals) and part H (the placebo)). The panel format is
+    `fa-panel v2`. A panel of `v1` is refused with the message "build it again". The file has 17 columns: date, ticker,
+    close_day, close, p50, score, accession, then these. All come from the one run of `ValueRank::model_row`: the same
+    vintage, the same close and the same share count as the score. No second model run.
+    - `fcf_yield` = (operating cash flow - capex) / market cap. `earnings_yield` = net income to common / market cap.
+      `book_to_price` = common equity / market cap. The inputs are the standard variables of the last fiscal year of the
+      vintage (`Vintages::known`), as first reported. Capex is `capex_total`, else `capex`, as in the automatic model. The
+      market cap is the close times the share count of the model (`share_count` with the rule `shares_latest`). If an input
+      or the share count is missing, the cell is empty. Nothing is guessed. A negative equity gives a negative
+      `book_to_price`: the value stays in the file. A ranking on it puts such a company last.
+      The ratios exist only for a row with a model value: P50 > 0 and a finite score (`strategies.rs`, `model_row`). So
+      the rival signals are measured on the universe of the model, the same names as the score (the M2 design asks for
+      this). A company that the model cannot value has no ratio either.
+    - `p10`, `p25`, `p75`, `p90`, `mean`: the quantiles and the mean (over the finite paths) of the per-share value of the
+      same simulation as `p50`. `base_revenue`: the revenue of the base year of the model (US$). A value that is not finite
+      gives an empty cell.
+    - `dollar_volume_med20`: the median of close times volume over the last 20 rows of the price file up to `close_day`.
+      A row with no volume (0) is left out. With fewer than 10 rows left the cell is empty. The close of the store is
+      adjusted for splits and dividends, and the volume is not, so an old value is too low by the cumulative dividend
+      factor. Use the column to rank liquidity inside one date. A fixed US$ threshold (for example the 10 million of the
+      dcf-stocks sleeve) on an old date is stricter than it reads. For a live sleeve date the factor is near 1.
+    - The fourth calendar, `sleeve` (`--rebalance sleeve`): the first trading day on or after the 20th of March, May, August
+      and November. The panel holds it beside the weekly, monthly and quarterly days. The data cut is the day before (the
+      close day of the row).
+    - `fa portfolio backtest --strategy value-rank --panel FILE --signal NAME`. NAME is `p50_ratio` (default, the score),
+      `fcf_yield`, `earnings_yield` or `book_to_price`. The rank uses that column, higher = more attractive. A ticker with
+      an empty cell is not scored, so the scored count can be smaller. A name other than the default needs `--panel`.
+    - `--shuffle SEED`: on each rebalance day, the score values are permuted across the scored tickers with a seeded
+      generator (the stream depends on the seed and the day). The tickers keep their order and the set of values stays.
+      A shuffled run is a PLACEBO: the rank has no information, so its excess return is noise. The first lines of the result
+      say so. A placebo run that shows a large excess means that the harness is wrong (design, part H).
+    - The run log (`results.inputs`, `config`), the inputs line and the GATE line name both options: the GATE line ends with
+      `signal=NAME shuffle=SEED` (`shuffle=none` without the option).
+    - Times (store 7b43b81e, 4 cores, start 2018-01-01): the sp500 list (405 scored) builds in 238 s (585 days, 202,433 rows);
+      each backtest with the panel takes 2 s to 5 s. The sleeve universe (`trading/hypotheses/data/dcf_sleeve_universe.txt`, 805 scored)
+      with `--paths 1000 --seed 7 --table analysis/priors/process_priors_2026-11-19.toml` builds in 482 s (340,052 rows). A
+      panel is refused when the tickers file, the table, the paths or the seed differ.
+    - The run with 4 signals is an exploration, not a hypothesis test. It has no registered hypothesis and no pass rule. The
+      trial count is in the heading rule of item 8: an exploratory run has one trial, and its value is a PSR, not a DSR.
+      Do not read the best of 4 signals as a finding.
 
 ## Outputs
 Total and annual return, volatility, maximum drawdown, turnover and cost, against SPY and the equal-weight
@@ -101,9 +181,9 @@ and `results.deflated_sharpe`); `--out` (daily value), `--holdings`, `--trades` 
 ## Code and command
 | What | Path or command |
 |---|---|
-| Code | `rust/src/portfolio/mod.rs`, `strategies.rs`, `harness.rs`, `risk.rs`, `calibrate.rs`, `cli.rs` |
+| Code | `rust/src/portfolio/mod.rs`, `strategies.rs`, `harness.rs`, `risk.rs`, `calibrate.rs`, `cli.rs`, `panel.rs` |
 | Model or parameter file | `trading/hypotheses/value-rank-sp500-v2.toml`, `a009-weekly-hold-v1.toml`, `analysis/priors/process_priors_2026-11-19.toml` |
-| Command | `fa portfolio backtest --strategy value-rank --start 2018-01-01`; `--strategy value-rank-weekly --rebalance weekly --hold true`; `fa portfolio calibrate --start D` |
+| Command | `fa portfolio backtest --strategy value-rank --start 2018-01-01`; `--strategy value-rank-weekly --rebalance weekly --hold true`; `fa portfolio calibrate --start D`; `fa portfolio panel --tickers-file F --start D --out FILE`, then `fa portfolio backtest ... --panel FILE` |
 | Tests | `cargo test --manifest-path rust/Cargo.toml --locked` (tests in `portfolio/`) |
 
 ## Review status

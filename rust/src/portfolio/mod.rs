@@ -13,6 +13,7 @@
 pub mod calibrate;
 pub mod cli;
 pub mod harness;
+pub mod panel;
 pub mod risk;
 pub mod strategies;
 
@@ -101,6 +102,8 @@ pub enum Rebalance {
     Quarterly,
     /// The Friday of each week, or the last trading day of the week if Friday is not one.
     Weekly,
+    /// The first trading day on or after the 20th of March, May, August and November (the dates of the DCF paper sleeve).
+    Sleeve,
 }
 
 #[derive(Debug, Clone)]
@@ -132,16 +135,24 @@ pub fn rebalance_days(cal: &[i64], start: i64, end: i64, r: Rebalance) -> Vec<i6
         return out;
     }
     let mut last = String::new();
-    for &d in cal.iter().filter(|d| **d >= start && **d <= end) {
+    // the sleeve day is the first trading day on or after the 20th of the whole calendar: a start inside the month does not make a new one
+    let window = |d: &i64| if r == Rebalance::Sleeve { true } else { *d >= start && *d <= end };
+    for &d in cal.iter().filter(|d| window(d)) {
         let t = mapcheck::dates::format(d);
         let (y, m) = (&t[..4], t[5..7].parse::<u32>().unwrap_or(1));
+        if r == Rebalance::Sleeve && (![3, 5, 8, 11].contains(&m) || t[8..10].parse::<u32>().unwrap_or(0) < 20) {
+            continue;
+        }
         let key = match r {
+            Rebalance::Sleeve => format!("{y}-{m:02}"),
             Rebalance::Monthly => format!("{y}-{m:02}"),
             Rebalance::Quarterly => format!("{y}-Q{}", (m - 1) / 3),
             Rebalance::Weekly => unreachable!("handled above"),
         };
         if key != last {
-            out.push(d);
+            if d >= start && d <= end {
+                out.push(d);
+            }
             last = key;
         }
     }

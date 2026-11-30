@@ -1652,7 +1652,7 @@ the certificate store of the operating system); the history of an index had no l
 **231. The depth of the list of expired option contracts is not in the documentation.** The option surface of a past date needs the contracts that existed on that date. The program gets them from
 `GET /v2/options/contracts` of the trading API (`status=inactive`). The page says only that a request returns active contracts by default. It does not say how far back the inactive contracts go.
 The history of the option bars starts in February 2024 (confirmed). MEASURED 2026-11-20: for SPY the list holds expired contracts back to 2024 (June 2024 tested). For SPX and VIX it does not: see #281. The list is on `paper-api.alpaca.markets`, not on the data address: it needs the keys of the
-paper account (a key of a live account is refused there; `APCA_API_BASE_URL` changes the address). `fa options history ... --plan` shows the contract count of a date before any close is requested.
+paper account (a key of a live account is refused there; since 2026-11-30 the host is the constant and `APCA_API_BASE_URL` is not read, because the data keys go to it). `fa options history ... --plan` shows the contract count of a date before any close is requested.
 *Evidence:* `https://docs.alpaca.markets/reference/get-options-contracts`; `alpaca.rs` (`Client::contracts`).
 
 **232. The free Alpaca plan gives the IEX exchange only.** The daily close of a stock is the last IEX trade, not the consolidated close, so it can differ from the official close by some cents. The volume

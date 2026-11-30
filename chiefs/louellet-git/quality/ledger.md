@@ -276,3 +276,49 @@
 | PR 325 V2 gate | 2026-11-30 | 1810c7e; model-validator (Sonnet): row of record unchanged vs main, numbers reproduce; notes: add-back with acq_share 0, 5% as convention; PASS-WITH-NOTES | small (1 agent) | model-change gate |
 | control 7 orders 0002-0004 | 2026-11-30 | 4 orders, limits at bid/ask, restarts read state, day P&L +0.71 = fills; simulator reject to be explained | head only | control 7 |
 | trading window | 2026-11-30 | owner word full session; section 8 window block; envelope 09:35/15:45/15:55 | head only | standard change |
+| PR 325 head check | 2026-11-30 | 841d03b: no_charge count line, 5% convention comment, page notes; PASS | head only | model-change gate |
+| PR 344 full-session task | 2026-11-30 | 0361ca8: step A latest_until 15:45 (stricter), 3 non-overlapping firings; cap stop = planned refusal not BREACH; PASS | head only | task change |
+| PR 333 V3 gate | 2026-11-30 | b23fadc; model-validator (Sonnet): numbers reproduce, gross payout right, template sound; condition: record U3 failure in doc and banner; 5 notes; PASS-WITH-NOTES as labelled screen | small (1 agent) | model-change gate |
+| PR 326 view engine R1 | 2026-11-30 | 540470a; code-reviewer (Sonnet): PIT correct, 3 mutants killed, release+1 mutant in levels survives -> condition: poison row on release+1; SPF missing in store; PASS-WITH-NOTES | small (1 agent) | code gate |
+| run-of-record claims rule | 2026-11-30 | owner word 17:35 via Staff; section 6: claims from auto_returns_2026-11-30 limited (year mean t 1.6, in sample, no size claim, no overlap t) | head only | standard change |
+| PR 333 head check | 2026-11-30 | e9eb8bd: U3 failure in doc + banner both outputs; k band; notes closed; PASS as labelled screen | head only | model-change gate |
+| M2 design read | 2026-11-30 | d1659a7 head read: PASS with 8 changes (first-reported facts by filing date; V3 rivals; placebo; with/without 2020-22; blind pre-2014 cuts read once; V2 mean excess t>=2; exit rule -100% sensitivity; report rows + fixed ladder <=4) | head only | design read |
+| PR 326 head check; SPF/FRED decision | 2026-11-30 | ce9da16 poison release+1 test, PASS; SPF back in private store; FRED by source | head only | code gate; terms |
+| M2 v2 read; French library terms | 2026-11-30 | 7db17ad: PASS with 4 changes left (blind pre-2014 read once; V4 mean excess t>=2; exit -100% sensitivity for returns; ladder steps only variants); French library: private store yes, public aggregates with citation, no series | head only | design read; terms |
+| M2 v3 pre-registration | 2026-11-30 | 280fe53: all 8 changes in; PASS; note: never change the placebo seed | head only | design read |
+| PR 351 FRED/SPF list | 2026-11-30 | head check PASS; SAHMREALTIME may go to store (public domain, citation) | head only | terms |
+| M2 pre-registration final | 2026-11-30 | 84230a2 = v3 + 4 words of v2 read; PASS holds | head only | design read |
+| PR 354 M4 value history | 2026-11-30 | 9d981b2; model-validator (Sonnet) with own French copy: all numbers reproduce; 4 MIN (ex-post labels, integer counts, arithmetic/t wording, survivorship pre-1951); PASS-WITH-NOTES | small (1 agent) | gate M4 |
+| PR 354 head check | 2026-11-30 | aaa35d2: 4 notes closed; PASS | head only | gate M4 |
+| premium-macro VIX regressor | 2026-11-30 | form (a) allowed: aggregates (R2, signs, coefficients, placebo count); no weekly series or by-date values | head only | terms |
+| M2 factor report row | 2026-11-30 | claude/m2-factor-row: PASS with 3 conditions (aggregates only, intercept not a claim, month alignment); pre-registration hash updates | head only | design read |
+| PR 356 M2 factor row head check | 2026-11-30 | 8922be3: conditions in text; PASS; new pre-registration hash | head only | design read |
+| PR 339 signal panel | 2026-11-30 | 3950172; code-reviewer (Sonnet): FAIL, key misses ratemodels/portfolio mod/curve/fit/richcheap (mutant: stale panel accepted, 54 lines differ); truncation test blind to 1-day; CLI refusal tests | small (1 agent) | code gate |
+| JST terms | 2026-11-30 | NC: research ok, no real-money input without owner; reader local; aggregates with citation and BY-NC-SA notice; no store copy | head only | terms |
+| PR 359 M5 delisting returns | 2026-11-30 | head read PASS; advised M2: -30% primary for performance exits needs a design commit before first run | head only | gate M5 |
+| regime dates rule | 2026-11-30 | Staff lesson PR 361; section 5: 4 regime dates branch vs main; refusal never a number | head only | standard change |
+| M2 exit rule | 2026-11-30 | 26290cc: -30% primary for performance exits before first run; PASS; count of exits by reason on page | head only | design read |
+| JST R0 readings | 2026-11-30 | 88eed18: 12 items accepted before data (10 steps; sim constants labelled conventions); change after first run = design gate | head only | design read |
+| G3 cycle 2 | 2026-11-30 | 5c68d97; code-reviewer (Opus, resumed): all earlier fixes verified, 29/29 mutants killed; FAIL on 2 small MAJ (10th order + its cancel makes 11 -> BREACH; no ALERT on expiry day); short cycle 3 | large (about 300k tokens) | gate G3 |
+| JST R0b | 2026-11-30 | 13, 14 accepted; 15 changed: seed per panel from a fixed base | head only | design read |
+| ruling simulator defect | 2026-11-30 | (a) continue: controls read broker position before each order; hand run inside task with conditions | head only | control ruling |
+| PR 361 A-039 correction | 2026-11-30 | dd66ccd; model-validator (Sonnet): reproduced 3 dates vs main, no live value changes, separation clean, tests fail on revert; condition: test for list-median change; 5 notes; PASS-WITH-NOTES | small (1 agent) | model-change gate |
+| JST R0c | 2026-11-30 | P1 window never crosses an excluded span (segment ends at span); pairs dropped only if engine or shortened P1 inputs touch; fixture test | head only | design read |
+| PR 339 cycle 2 | 2026-11-30 | db3fce2; same reviewer: MAJ fixed (stale panel refused), truncation catches D+1, walk test hole on nested braces (MIN), Cargo.toml count; PASS-WITH-NOTES | small (resumed) | code gate |
+| PR 361 head check 1 | 2026-11-30 | 27f8673: NOT YET; CRWD/DDOG fail on shares=0 (data gap) yet counted above median; condition: split engine failures by cause; data refusal leaves the list, with test | head only | model-change gate |
+| PR 365 view MIN tests | 2026-11-30 | tests only inside mod tests; PASS | head only | code gate |
+| PR 339 head check | 2026-11-30 | f7f1d98: depth-counting brace parser with nested test; manifests; trait limit comment; PASS | head only | code gate |
+| PR 361 head check 2 | 2026-11-30 | 7bbe1fa: builder refuses invalid shares/cash/debt before fixed point; test; not-in-list reasons; regime dates; PASS | head only | model-change gate |
+| G3 cycle 3 | 2026-11-30 | 8ad213d: both MAJ fixed, 6/6 mutants; PASS-WITH-NOTES; envelope v2 in force with merge | large (resumed Opus, about 315k tokens total) | gate G3 |
+| V5 trade rules design | 2026-11-30 | 1c64773 head read: PASS with 5 changes (survivor bias blocks pass; select on MTM of open trades; placebo runs full selection; 300bp borrow row, shorts backtest only; trial count + DSR) | head only | design read |
+| V5 pre-registration | 2026-11-30 | afebe65: 5 changes in; PASS | head only | design read |
+| market gauge rule G1-G4 | 2026-11-30 | Fundamental proposal accepted into section 6; G4 both numbers always, flag at 0.25 pt (convention) | head only | standard change |
+| PR 367 CI fix | 2026-11-30 | 3e63583: exact_host moved to alpaca.rs, TRADING_BASE==PAPER_HOST test, lookalike refused; PASS | head only | gate G3 |
+| control 7 day 2026-11-30 | 2026-11-30 | firing C stopped by Quant at 15:21 (pre-G3 cap risk); report 9 orders, cap reached not breach, RISK PASS; G3 merged (PR 367), envelope v2 in force | head only | control 7 |
+| PR 364 JST reader | 2026-11-30 | 56b768f; code-reviewer (Sonnet): FAIL 2 MAJ (no notice/citation on outputs; seed per panel untested, mutant survived), 3 MIN | small (1 agent) | code gate |
+| PR 371 option window | 2026-11-30 | option task 09:35-09:50 with window_reason; spy-a 09:55-15:55; PASS; 6e person deadline named + ALERT push; --send 12-02 after clean dry-run JOURNAL | head only | task change |
+| G5 sleeve ledger form | 2026-11-30 | accepted with 6 points (long only by sleeve; wash-trade opposite orders; same_view with known prefixes; per-sleeve and account loss stops; KILL/BREACH all; tests) | head only | design read |
+| control 7 day close | 2026-11-30 | orders 0006-0009 checked; P&L +1.07 afternoon, +1.78 day = fills; no order after stop; PASS | head only | control 7 |
+| PR 364 JST cycle 2 | 2026-11-30 | 9c21934: survivors killed, notice on all outputs; condition: test that run_with calls check_accounting (mutant survived); PASS-WITH-NOTES | small (resumed) | code gate |
+| PR 364 head check | 2026-11-30 | d199473: cfg(test) seam test of accounting wiring; mutant fails; PASS; R1 output before any score | head only | code gate |
+| G5 risk part; control 4 and 6e text | 2026-11-30 | risk-compliance (Opus): FAIL 2 MAJ (sleeve peak resets per firing; account stop base); decisions: account stop on sum of sleeve capitals; 6e program close any time; control 4 fa algo close + adjustments | medium (1 agent, about 158k tokens) | gate G5 |

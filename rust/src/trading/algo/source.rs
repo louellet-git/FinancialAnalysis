@@ -553,10 +553,11 @@ mod tests {
     fn allowed(w: &Words, rel: &str, needle: &str) -> usize {
         let table: [(&str, &str, usize); 10] = [
             ("hostnet.rs", &w.paper_host, 1),
-            ("market/alpaca.rs", &w.paper_host, 2),
-            ("market/alpaca.rs", &w.tbase, 6),
+            // market/alpaca.rs: the contract list is pinned to the constant host (`contracts_url`) and its test names the lookalike hosts.
+            ("market/alpaca.rs", &w.paper_host, 6),
+            ("market/alpaca.rs", &w.tbase, 14),
             ("hostnet.rs", &w.api_host, 2),
-            ("market/alpaca.rs", &w.api_host, 2),
+            ("market/alpaca.rs", &w.api_host, 5),
             ("hostnet.rs", &w.post, 2),
             ("rates.rs", &w.post, 4),
             ("rates_tests.rs", &w.post, 2),
