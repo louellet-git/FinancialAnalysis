@@ -255,3 +255,5 @@
 | X3 head check | 2026-11-30 | 8be7cfd: rebuild equal; conditions and notes closed (event rows no diff_var); PASS, merge allowed | head only | gate X3 |
 | PR 313 head check | 2026-11-30 | 4b4405e: capital base shown from study Table 1-3 (project 1,142 + early works 157.9 = 1,299.9; like scope), 1.9281 as sensitivity; T1 pools stated; notes closed; PASS | head only | model-change gate |
 | Cboe terms decision | 2026-11-30 | Technology X4 question: no Cboe file in the shared store (VIX, cboe_settle leave head); no new Cboe-derived value public until consent; fetch offered files only; consent ask to Luc via Staff | head only | terms of sources |
+| X4 VXN public question | 2026-11-30 | no public VXN row; words only; numbers in messages or local run | head only | terms of sources |
+| X4 margin by line PR 322 | 2026-11-30 | 582c6ad head read: PASS-WITH-NOTES (GVZ/OVX/VXEEM may run locally from a personal copy; run.sh wording: local cache; comment on not-offered indices) | head only | gate X4 |
