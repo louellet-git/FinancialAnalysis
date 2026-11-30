@@ -2,12 +2,12 @@
 id: T-20261121-economics-premium-macro
 title: Design the test of the market-level implied premium against the macro risk measures
 area: docs
-status: review
+status: in-progress
 owner: louellet-git
 requested_by: louellet-git
 head: economics
 order: 7
-branch: econ/premium-macro-design
+branch: econ/premium-macro-run
 created: 2026-11-21
 acceptance: analysis/macro/2026-11-21-premium-macro-design.md is frozen by Quality and Risk before any run; it names the share of the weekly premium change that the macro measures explain, and leaves the rest unnamed.
 ---
