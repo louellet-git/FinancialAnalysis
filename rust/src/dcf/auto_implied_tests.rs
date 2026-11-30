@@ -462,3 +462,31 @@ fn a_model_with_no_value_at_a_trial_premium_is_never_the_value_0() {
         assert!(mid.value > 0.0, "{}", mid.value);
     }
 }
+
+/// Section 5 (PR 363) for change 3 of T-20261130-ew-fixed-point-low-premium: a company whose engine has no value at our
+/// premium stays a member of the list search (as a company with no positive equity does), and its ratio at a trial premium
+/// with no engine value is above every finite ratio, never 0. Other refusals and a company with no price are not members.
+#[test]
+fn an_engine_failure_stays_in_the_list_and_counts_above_every_finite_ratio() {
+    let inp = inputs();
+    let with = |base: Result<(Point, Summary), Failure>, price: Option<f64>| Base { inp: &inp, market: Market { price, ..market() }, base };
+    let ok = || {
+        let cfg = ImpliedConfig { table: &table(), fade: &[], rules: plain_rules(), cache: None };
+        point(&inp, cfg.table, cfg.fade, &market(), &cfg.rules).map_err(|_| ()).unwrap()
+    };
+    let bases = vec![
+        with(Ok(ok()), Some(10.0)),
+        with(Err(Failure::Engine("the cost of capital is not positive".into())), Some(10.0)),
+        with(Err(Failure::Refusal(Refusal::NoEquityWeight("x".into()))), Some(10.0)),
+        with(Err(Failure::Refusal(Refusal::ShortHistory("1 year".into()))), Some(10.0)),
+        with(Ok(ok()), None),
+    ];
+    let members = list_members(&bases, None);
+    assert_eq!(members.len(), 3, "a value, an engine failure and a no-equity refusal are members");
+    assert!(matches!(members[1].0.base, Err(Failure::Engine(_))));
+    // the ratio of no engine value is above any finite ratio, also a very large one, and not 0
+    let big = Point { value: 1e12, rate: 0.0, cagr: 0.0, margin: 0.0 };
+    assert!(list_ratio(None, 10.0) > list_ratio(Some(big), 10.0));
+    assert!(list_ratio(None, 10.0) > 0.0);
+    assert_eq!(list_ratio(Some(Point { value: 5.0, rate: 0.0, cagr: 0.0, margin: 0.0 }), 10.0), 0.5);
+}

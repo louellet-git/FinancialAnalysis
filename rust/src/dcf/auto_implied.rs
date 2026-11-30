@@ -333,6 +333,24 @@ pub struct MarketPremium {
     pub n: usize,
     /// Median of value / price at the model premium.
     pub median_at_model: f64,
+    /// Tickers of the list with no engine value even at the highest trial premium (so at no premium of the range):
+    /// they count above the median at every premium.
+    pub no_value_in_range: usize,
+}
+
+/// The members of a list search and their price: a company with a value, a company with no positive model equity at our
+/// premium (A-039), and a company whose engine has no value at our premium (the cost of capital too low); each with a
+/// price. Other refusals and a company with no price are not members.
+pub(super) fn list_members<'b, 'a>(bases: &'b [Base<'a>], skip: Option<usize>) -> Vec<(&'b Base<'a>, f64)> {
+    bases.iter().enumerate().filter(|(k, _)| Some(*k) != skip).filter_map(|(_, b)| match (&b.base, b.market.price) {
+        (Ok(_), Some(p)) | (Err(Failure::Refusal(Refusal::NoEquityWeight(_))), Some(p)) | (Err(Failure::Engine(_)), Some(p)) => Some((b, p)),
+        _ => None,
+    }).collect()
+}
+
+/// The ratio value / price of a list member at a trial premium: no engine value is above any price (`NO_VALUE`), never 0.
+pub(super) fn list_ratio(point: Option<Point>, price: f64) -> f64 {
+    point.map_or(NO_VALUE, |p| p.value) / price
 }
 
 /// The sector and the industry of a ticker. One function. The file of `--groups` wins; else the SIC code of the cache
@@ -542,24 +560,22 @@ pub(super) fn market_premium_skip(bases: &[Base], skip: Option<usize>, cfg: &Imp
     // a company whose engine has no value at our premium (the cost of capital too low, for example in April 2020) stays
     // too: at each trial premium its value is "above any price" while the engine has no value, and its value after
     // (T-20261130-ew-fixed-point-low-premium)
-    let list: Vec<(&Base, f64)> = bases.iter().enumerate().filter(|(k, _)| Some(*k) != skip).filter_map(|(_, b)| match (&b.base, b.market.price) {
-        (Ok(_), Some(p)) | (Err(Failure::Refusal(Refusal::NoEquityWeight(_))), Some(p)) | (Err(Failure::Engine(_)), Some(p)) => Some((b, p)),
-        _ => None,
-    }).collect();
+    let list = list_members(bases, skip);
     if list.is_empty() {
         return Ok(None);
     }
     let median_at = |x: f64| -> R<f64> {
         let ratios: Vec<f64> = list
             .par_iter()
-            .map(|(b, price)| point_at_premium(b.inp, cfg, &b.market, x).map(|p| p.map_or(NO_VALUE, |p| p.value) / price))
+            .map(|(b, price)| point_at_premium(b.inp, cfg, &b.market, x).map(|p| list_ratio(p, *price)))
             .collect::<R<Vec<f64>>>()?;
         Ok(median(ratios))
     };
     let model_erp = cfg.rules.erp.0;
     let at_model = median_at(model_erp)?;
     let found = solve(median_at, ERP_RANGE.0, ERP_RANGE.1, 1.0, false, Some((model_erp, at_model)))?;
-    Ok(Some(MarketPremium { found, n: list.len(), median_at_model: at_model }))
+    let no_value_in_range = list.par_iter().map(|(b, _)| point_at_premium(b.inp, cfg, &b.market, ERP_RANGE.1).map(|p| usize::from(p.is_none()))).collect::<R<Vec<usize>>>()?.iter().sum();
+    Ok(Some(MarketPremium { found, n: list.len(), median_at_model: at_model, no_value_in_range }))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -824,12 +840,14 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     }
     match &market {
         Some(mp) => println!(
-            "\nPREMIUM OF THE WHOLE LIST ({} tickers): the equity risk premium for which the median value / price is 1.0 is {}{:.2}% (the model: {:.2}%, median value / price {:.3})",
+            "\nPREMIUM OF THE WHOLE LIST ({} tickers; {} with no engine value at any premium of the range, counted above the median): the equity risk premium for which the median value / price is 1.0 is {}{:.2}% (the model: {:.2}%, median value / price {})",
             mp.n,
+            mp.no_value_in_range,
             mp.found.sign(),
             mp.found.x * 100.0,
             cfg.rules.erp.0 * 100.0,
-            mp.median_at_model
+            // a median that is a company with no engine value is above any price, not a number to print
+            if mp.median_at_model < NO_VALUE / 1e6 { format!("{:.3}", mp.median_at_model) } else { "above any price".into() }
         ),
         None => println!("\nPREMIUM OF THE WHOLE LIST: no ticker has a value and a price"),
     }
