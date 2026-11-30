@@ -664,3 +664,39 @@ replaced by one chain: each deliverable with the condition that meets it, its he
 it opens. A head starts the next deliverable when the one before is met, and asks nobody. A time stays only
 where time is the thing that is measured, as a count. Dates that I gave earlier are withdrawn: the proposal
 of Quant Research "on Friday", the reads "after 3 and 6 months", the table of the plan with weeks.
+
+## 2026-11-30, about 15:20 UTC. "these need to be fixed"
+
+His words, on the three facts that I gave him about the option insurer (the limits do not permit a sold
+option; the margin and the risk of the business; the thin data): "The facts I must know, then these need to
+be fixed"
+
+What I did in the same turn:
+1. The limits: Quality and Risk decides now on the envelope change for one put credit spread on SPY (its
+   manual gate). It does not wait for the design page. I do not decide in its place.
+2. The data: I confirmed with three small requests that the Alpaca data API gives daily bars of real option
+   trades back to February 2024, with the keys that the cloud holds. Quant Research uses this history in
+   the backtest and in the check of its pricer, read at run time, with nothing in the public store. The
+   older crashes use model prices from the catastrophe set, with a label. Quant Research lists the paid
+   sources of older prices and their cost; a purchase is his decision.
+3. The rare large claim: the capital comes from the scenarios, not from the paper record. The design page
+   says so.
+The chain on the board is changed to match (D4, I3, I4, S4).
+
+## 2026-11-30, 14:32 UTC (machine clock). A correction of the times above, and three results
+
+The times of my entries of today from "Full steam" to "these need to be fixed" are too late: I wrote
+estimates (13:35 to 15:20 UTC) and did not read the clock. By the clock, all of those words came between
+about 13:27 and 14:28 UTC. The order of the entries is correct. From now on an entry has the clock time.
+
+Results that reached me, no new words of his:
+1. The evaluation rule is on main (PR 298, PR 303): a safety read at 60 trading days or 15 closed trades; a
+   decision read at 120 trading days and 30 closed trades; "better" needs a t value of 2 or more and a
+   drawdown of at most 1.5 times the benchmark. A DCF sleeve fixes its engine commit.
+2. Quality and Risk asks again, as urgent, for the one act of the owner: set `louellet-git/fa-data` private.
+   Files with no right of a public copy are in the public store (Nasdaq prices and estimates, Yahoo files,
+   Alpaca option chains, Cboe files). Technology removed the SPF and FRED files from the head of the store.
+3. The basis of the paper forward test of the DCF sleeve, for the record: I put the question of the pass of
+   T1 to him with three options at about 07:35 UTC; his answer was "make decisions yourself" (PR 285). The
+   choice between the options is mine by that word. Fundamental Research asked for this basis, correctly.
+The share table is removed from `EPICS.md`: `fa usage show --week` works with no table (Technology).
