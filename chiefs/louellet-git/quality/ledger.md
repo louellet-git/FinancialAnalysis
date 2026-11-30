@@ -297,3 +297,19 @@
 | JST terms | 2026-11-30 | NC: research ok, no real-money input without owner; reader local; aggregates with citation and BY-NC-SA notice; no store copy | head only | terms |
 | PR 359 M5 delisting returns | 2026-11-30 | head read PASS; advised M2: -30% primary for performance exits needs a design commit before first run | head only | gate M5 |
 | regime dates rule | 2026-11-30 | Staff lesson PR 361; section 5: 4 regime dates branch vs main; refusal never a number | head only | standard change |
+| M2 exit rule | 2026-11-30 | 26290cc: -30% primary for performance exits before first run; PASS; count of exits by reason on page | head only | design read |
+| JST R0 readings | 2026-11-30 | 88eed18: 12 items accepted before data (10 steps; sim constants labelled conventions); change after first run = design gate | head only | design read |
+| G3 cycle 2 | 2026-11-30 | 5c68d97; code-reviewer (Opus, resumed): all earlier fixes verified, 29/29 mutants killed; FAIL on 2 small MAJ (10th order + its cancel makes 11 -> BREACH; no ALERT on expiry day); short cycle 3 | large (about 300k tokens) | gate G3 |
+| JST R0b | 2026-11-30 | 13, 14 accepted; 15 changed: seed per panel from a fixed base | head only | design read |
+| ruling simulator defect | 2026-11-30 | (a) continue: controls read broker position before each order; hand run inside task with conditions | head only | control ruling |
+| PR 361 A-039 correction | 2026-11-30 | dd66ccd; model-validator (Sonnet): reproduced 3 dates vs main, no live value changes, separation clean, tests fail on revert; condition: test for list-median change; 5 notes; PASS-WITH-NOTES | small (1 agent) | model-change gate |
+| JST R0c | 2026-11-30 | P1 window never crosses an excluded span (segment ends at span); pairs dropped only if engine or shortened P1 inputs touch; fixture test | head only | design read |
+| PR 339 cycle 2 | 2026-11-30 | db3fce2; same reviewer: MAJ fixed (stale panel refused), truncation catches D+1, walk test hole on nested braces (MIN), Cargo.toml count; PASS-WITH-NOTES | small (resumed) | code gate |
+| PR 361 head check 1 | 2026-11-30 | 27f8673: NOT YET; CRWD/DDOG fail on shares=0 (data gap) yet counted above median; condition: split engine failures by cause; data refusal leaves the list, with test | head only | model-change gate |
+| PR 365 view MIN tests | 2026-11-30 | tests only inside mod tests; PASS | head only | code gate |
+| PR 339 head check | 2026-11-30 | f7f1d98: depth-counting brace parser with nested test; manifests; trait limit comment; PASS | head only | code gate |
+| PR 361 head check 2 | 2026-11-30 | 7bbe1fa: builder refuses invalid shares/cash/debt before fixed point; test; not-in-list reasons; regime dates; PASS | head only | model-change gate |
+| G3 cycle 3 | 2026-11-30 | 8ad213d: both MAJ fixed, 6/6 mutants; PASS-WITH-NOTES; envelope v2 in force with merge | large (resumed Opus, about 315k tokens total) | gate G3 |
+| V5 trade rules design | 2026-11-30 | 1c64773 head read: PASS with 5 changes (survivor bias blocks pass; select on MTM of open trades; placebo runs full selection; 300bp borrow row, shorts backtest only; trial count + DSR) | head only | design read |
+| V5 pre-registration | 2026-11-30 | afebe65: 5 changes in; PASS | head only | design read |
+| market gauge rule G1-G4 | 2026-11-30 | Fundamental proposal accepted into section 6; G4 both numbers always, flag at 0.25 pt (convention) | head only | standard change |
