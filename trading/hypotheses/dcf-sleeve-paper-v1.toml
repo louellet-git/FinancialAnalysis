@@ -1,0 +1,77 @@
+# Registered before the first run and before any order (see README.md in this folder). Do not change this file after
+# its first run or its first order: a change is a new id. Author: the Head of Fundamental Research, 2026-11-30, on the
+# decision of the Head of Staff of 2026-11-30 (a paper sleeve from the DCF values as a forward test).
+id = "dcf-sleeve-paper-v1"
+family = "dcf-sleeve"
+date = "2026-11-30"
+hypothesis = """
+A PAPER sleeve, long only, from the automatic DCF model. It is a forward test: the evidence is the record of the paper
+orders after the start, not a backtest. It does not show that the model is proven; "No trades until T1 passes" stays
+for that claim (PLANNING/board/T-20261121-blind-projection-test.md).
+
+The rule (all choices fixed here, before any order):
+1. Universe: the tickers of trading/hypotheses/data/dcf_sleeve_universe.txt (S&P 500 and the next 500 of main on
+   2026-11-30). At each rebalance, a name is eligible only if (a) the automatic model gives a value (the standard
+   template; no refusal), (b) its base revenue in the model is below 30 billion US$, (c) it has a close on the day
+   before the rebalance, (d) its P50 is above 0, and (e) it passes the floor of the order envelope (Quant Research
+   and Quality and Risk): that close at 5 US$ or more, and a median dollar volume of the 20 trading days up to that
+   day of 10 million US$ or more. A name that fails (e) is skipped and the next name in the rank takes its place.
+   The data cut of a rebalance is the trading day before it: SEC facts filed on or before that day, its close, its
+   curve, and the weekly returns up to it for the beta.
+2. Signal: the P50 a share of `fa dcf auto` with the engine and the default rules of the commit of this file (the
+   fixed-point equity weight A-039, so the value itself does not read the price; band_q A-038; 1000 paths; seed 7; a
+   later change of the engine or of a rule is a new id, not a change of this sleeve; the parameter table
+   analysis/priors/process_priors_2026-11-19.toml), with the data cut of rule 1, divided by the close of the day of
+   the data cut. The rank is on this ratio (the highest first; a tie goes to the ticker first in alphabetical order).
+3. Holdings: the 20 eligible names with the highest P50 / close. Equal weight (1/20 of the sleeve value each). Long
+   only, no leverage, no short. Cash only while an order is not filled.
+4. Rebalance: the first trading day on or after the 20th of March, May, August and November (after the 10-K and 10-Q
+   deadlines of large and accelerated filers: 10-K 75 days, 10-Q 45 days). At a rebalance: sell the names that are
+   not in the new 20, buy the new names, and bring each name back to 1/20. The first portfolio is built on the first
+   trading day after the admission of the order task by Quality and Risk; the next rebalance is the next date of
+   this rule.
+5. Orders: the Alpaca paper account only, through the order task of Quant Research after its gate "Order code (paper
+   only)". The price at the order is the Alpaca price at run time. No live order.
+6. Benchmarks, on the same days with the same cash: (a) SPY with its dividends, bought and held; (b) the equal weight
+   of ALL eligible names of the same universe (rule 1, (a) to (e)), rebalanced on the same days. (b) less the sleeve measures the choice of the
+   stocks; SPY less (b) measures the size and the equal-weight tilt.
+7. Data check before each order: the data-quality analyst checks the 20 picks (the basis of the price file against
+   the SEC share count; a split, a spin-off or a merger since the last 10-K; the base revenue against that 10-K). A pick
+   with a confirmed data fault is removed (`fa dcf sleeve --exclude`), the next name takes its place, and the fault
+   goes into the run log. The check never removes a name for its value or its ratio alone. (The smoke run of
+   2026-11-23 shows why: CTVA at rank 2, from a price file on a different basis than its SEC facts.)
+
+The harness of today cannot run rules 1(b), 3 and 4 (its value-rank is the top quintile with its own quarter dates);
+the panel of Technology adds them. A harness run of this file before that is not a run of this rule.
+
+Why these choices (reasons, not a search on the scored years): P50 / price is the signal that the run of record of
+the returns test measured (analysis/priors/auto_returns_2026-11-30.txt: 3-year rank correlation +0.112, t 2.4); P50
+and not the value at the means, because the evidence is on P50. The cut at 30 billion US$ of revenue comes from the
+same run (weak above 30 billion, none above 100 billion): it is a choice FROM the history, so the history is not a
+clean test of it. 20 names: a number that a paper account can follow, with no name above 5%. Quarterly: the facts
+change each quarter; a faster rule adds cost and no new facts.
+"""
+strategy = "value-rank"
+universe = "trading/hypotheses/data/dcf_sleeve_universe.txt"
+# The forward window: the paper record from the first order. Any backtest of this rule on 2017-2026 is a report, not a
+# test (the cut at 30 billion US$ came from those years).
+oos_start = "2026-12-01"
+# Variants of the value signal before this file: 19 (a009-weekly-hold-v1: the 14 runs of the variant log of
+# analysis/priors/dcf_engine_backtest_2026-11-21.md and the 5 of value-rank-sp500-v2), and 3 runs of the returns test
+# (2026-11-20, made invalid by the split defect; 2026-11-30 with the new rules and with the old rules). The logged run of
+# a009-weekly-hold-v1 is counted by the run log. Read as "at least 22".
+prior_variants = 22
+# The years 2017 to 2026 were seen by the runs above.
+oos_prior_exposure = true
+success = """
+The evaluation rule (the read dates, the stop rule, the number that decides) is written by Quality and Risk before the
+first order; this file does not set it. The claim of this file: after the read period of that rule, the sleeve has a
+higher return than benchmark (b) and than SPY, after the real paper fills.
+"""
+
+[params]
+paths = 1000
+seed = 7
+table = "analysis/priors/process_priors_2026-11-19.toml"
+rebalance = "quarterly"
+cost_bp = 10
