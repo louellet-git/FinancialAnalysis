@@ -26,13 +26,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "  rf {:.2}% on {} = real {:.2}% + expected inflation {:.2}% (model rf {:.2}%)",
         pct(r.rf.value), r.rf.date, pct(r.real_10y), pct(r.breakeven_10y), pct(r.model_rf_mean)
     );
-    println!(
-        "  5y5y forward inflation {:.2}%; CPI {:.2}% for {}{}",
-        pct(r.forward_5y5y),
-        pct(r.cpi_12m.value),
-        &r.cpi_12m.date[..7],
-        if r.cpi_12m.note.is_empty() { String::new() } else { format!(" ({})", r.cpi_12m.note) }
-    );
+    let cpi = match &r.cpi_12m {
+        Some(c) => format!(
+            "CPI {:.2}% for {}{}",
+            pct(c.value),
+            &c.date[..7],
+            if c.note.is_empty() { String::new() } else { format!(" ({})", c.note) }
+        ),
+        None => "no CPI (the BLS source gave none)".to_string(),
+    };
+    println!("  5y5y forward inflation {:.2}%; {cpi}", pct(r.forward_5y5y));
     println!(
         "  terminal growth {:.2}% = 5y5y {:.2}% + real {:.2}%",
         pct(r.terminal_growth_mean), pct(r.forward_5y5y), pct(r.terminal_growth_real_vs_5y5y)
