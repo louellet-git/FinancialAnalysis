@@ -13,7 +13,7 @@
 #     symbol  = "SPY"          the stock symbol, or the OCC symbol of the option contract
 #     qty     = 1              positive: shares (or contracts) removed from the sleeve
 #     reason  = "..."          why a person closed it by hand
-#     by_whom = "..."          who closed it
+#     by_whom = "..."          who closed it: a GitHub login only (the repo is public; no name or other personal fact)
 #
 # Example (not a row):
 # [[adjustment]]
@@ -22,4 +22,4 @@
 # symbol = "SPY"
 # qty = 1
 # reason = "closed by hand in the dashboard after the sleeve stop"
-# by_whom = "the owner"
+# by_whom = "<github-login>"
