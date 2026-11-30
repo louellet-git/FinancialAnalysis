@@ -90,3 +90,11 @@ multi-leg fill open. Decision: a narrow text. Only a long SPY call or put, 1 con
 5% cap and the cash, quote checks, expiry 7 to 45 days, a person closes before 15:00 New York on the day before
 expiry. Spreads and condors need their own review (the attack notes are the basis). A program close before
 expiry is safer than "a person closes"; it is a later decision, not in this text.
+
+## 2026-11-30: fa-data is public (finding of this head)
+
+GitHub search (2026-11-30 05:50 UTC): `louellet-git/fa-data` has visibility "public". The owner said "Yes
+(Recommended)" to "will you make fa-data private?" on 2026-11-21 (Technology RECORD); the change is an act of the
+owner and is not done. The store holds data whose terms forbid a public copy (Nasdaq, Yahoo, Cboe, FRED, ICE, per
+that record). Reported to the owner. Until it is private: no order log, no key-bearing file and no new restricted
+data set goes to fa-data.

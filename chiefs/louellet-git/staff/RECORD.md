@@ -557,3 +557,56 @@ still public, and the act stays with him. As I told him in advance, I permitted 
 download of the closes of `sp500.txt` and SPY for a price request, one time for each price date, with nothing
 pushed. The A part of the daily update (prices, estimates, options, the log of the paper order task) does not
 start while the store is public.
+
+## 2026-11-30, about 13:35 UTC. "Full steam"
+
+His words, after I told him that the IBM page is stopped (three refusals of the permission system on the
+download of closing prices), that the first paper order is tomorrow and that Fundamental Research starts the
+miner model after the reset: "Why are you insisting on waiting for a later time? Full steam"
+
+My reading (not his words): no work waits for the weekly reset or for a date that I set for caution. The
+week shares of the heads are not a stop any more. The gates, the controls of section 8 and the refusals of
+the permission system stay: "full steam" is about waiting, not about the controls.
+
+What I did in the same turn:
+1. Fundamental Research: the miner model (NexGen) starts now, then the free cash flow low side of T1.
+2. Quant Research: the first paper order can be today, if the dry run of 15:00 UTC is clean and the guard has
+   its check, before 16:55 UTC (its own first plan; I had moved it to the next day).
+3. Economics: the fixed design page for "the rest" of layer 3 starts now, and one page on what a market
+   premium near 3% means against its history. I decide on the sizes; he does not have to approve them.
+4. Technology: build 2 (the weekly market premium), the timing of the large screen, and the items of story
+   E5 that need no private store.
+The IBM page stays stopped: I do not push a route that the permission system refused.
+
+## 2026-11-30, about 13:45 UTC. An automatic gate for algo trading
+
+His words: "Quality and risk needs to create an automated model of some kind to expedite its allowance of
+algo trading. It should verify the code being deployed fine but it can't gate every trade where continuity is
+prized"
+
+My reading (not his words): Quality and Risk verifies the order code when it is deployed. After that, paper
+trading inside approved limits continues with no gate of a person or an agent for each trade, each day or
+each small step. Paper only; "No live order" does not change.
+
+What I started in the same turn (the Head of Quality and Risk designs, Quant Research builds):
+1. One committed envelope of limits. A change of the envelope is the only thing with a manual gate.
+2. A deploy check in code (a command and a CI step): the tests of each control of section 8, the order task
+   inside the envelope, the guard of the scheduled firing. A pass admits the task to `--send`.
+3. Run-time stops in code, with tests.
+4. A daily risk report in code, with one line PASS or BREACH. A BREACH pauses the daily task.
+5. The role of Quality and Risk: the envelope, the checker, and a weekly sample of the reports.
+Step B (1 SPY option contract) is to pass by the deploy check, not by a new gate cycle. The owner word is
+the approval for the change of sections 5 and 8 of `docs/QUALITY-STANDARDS.md`.
+
+## 2026-11-30, about 14:00 UTC. The backtest
+
+His words: "We need the backtesting model setup and up and running efficiently too"
+
+My decision in the same turn: the backtest is one system. Technology leads the harness (story E1.S2) and it
+moves to the top of its order. Quant Research and Fundamental Research bring the strategies and the signals
+and build no second harness. What "set up, running and efficient" means: one command from start to report
+with no network; fair by test (point in time, the share basis of the vintage, costs, no look-ahead); a
+measured run time with the signal panel computed once; the same strategy code in the backtest, the dry run
+and on paper; a backtest report that the automatic gate of Quality and Risk can ask for. Technology sends
+one page on the state today. Fundamental Research builds the signal panel of the trade-level backtest after
+the miner model. A backtest is not a trade, so his rule on T1 does not stop it.

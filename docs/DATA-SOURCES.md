@@ -131,6 +131,23 @@ Not read: a separate agreement for market data (IEX quotes) beyond these terms; 
   API, the paper buying power, and the pattern day trader rule on paper. The program must not depend
   on them: it uses the caps of control 6.
 - **Market data of a paper-only account.** IEX data only.
+- **Options (control 0 for step B of the paper orders; read 2026-11-30, Head of Technology).**
+  - *Data feed.* Our plan (no paid market data plan) gets the Alpaca "Indicative Pricing Feed" for options, free to all
+    authenticated users; the OPRA feed needs the paid Algo Trader Plus plan and a signed OPRA agreement
+    (docs.alpaca.markets, "About Market Data API" and "Options Trading"). The indicative quotes are not OPRA quotes:
+    Alpaca calls them derivatives of the OPRA feed and says the feed is mainly for testing and should not be used for live
+    trading decisions (forum.alpaca.markets, "What is the Indicative Pricing Feed for options?", staff answer; a forum page,
+    not a term). Free users cannot read the latest 15 minutes of historical option data. Thus a paper option price is not
+    an exchange price: write "indicative" next to each option price in a result, and do not use it as evidence for a live
+    order.
+  - *Expiration day.* Opening orders: before 3:15 PM ET for stocks and most equity options, before 3:30 PM ET for broad
+    ETFs such as SPY and QQQ; later opening orders are rejected, and Alpaca cancels working opening orders on contracts that
+    expire that day. Closing orders stay allowed, but Alpaca can cancel a working close order and send a market order to
+    liquidate. Self-serve exercise requests stop at 4:00 PM ET; do-not-exercise requests before 3:00 PM ET (later: best
+    effort). Source: docs.alpaca.markets, "Options Expiration & 0 DTE FAQ" (read 2026-11-30). Thus a SPY option task must
+    not open a position on its expiration day after 3:30 PM ET, and must close or decide on exercise before 3:00 PM ET.
+  - *Not read:* the OPRA agreement itself (we do not sign it), and a separate term for the indicative feed beyond the
+    Alpaca Terms and Conditions; until read, indicative option quotes stay out of git (the store rule above applies).
 - **Alpaca data in the shared store.** The owner decided on 2026-11-21: "Shared store, I accept". The daily
   save of the Alpaca SPX, SPY and VIX chains goes into the private store, which a second person
   (merlan1996) reads. The owner accepts this terms risk. Only results go into the public repo.
