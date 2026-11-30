@@ -322,3 +322,4 @@
 | PR 364 JST cycle 2 | 2026-11-30 | 9c21934: survivors killed, notice on all outputs; condition: test that run_with calls check_accounting (mutant survived); PASS-WITH-NOTES | small (resumed) | code gate |
 | PR 364 head check | 2026-11-30 | d199473: cfg(test) seam test of accounting wiring; mutant fails; PASS; R1 output before any score | head only | code gate |
 | G5 risk part; control 4 and 6e text | 2026-11-30 | risk-compliance (Opus): FAIL 2 MAJ (sleeve peak resets per firing; account stop base); decisions: account stop on sum of sleeve capitals; 6e program close any time; control 4 fa algo close + adjustments | medium (1 agent, about 158k tokens) | gate G5 |
+| PR 376 xlsx <t/>; JST R1 | 2026-11-30 | PASS with check: old code silently skipped the next string after <t/> -> grep SPF and CMO files; R1: name every country with reason (code), diagnosis of R-0 inputs only, R0d before change | head only | code gate; design read |
