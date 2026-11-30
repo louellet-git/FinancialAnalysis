@@ -610,3 +610,26 @@ measured run time with the signal panel computed once; the same strategy code in
 and on paper; a backtest report that the automatic gate of Quality and Risk can ask for. Technology sends
 one page on the state today. Fundamental Research builds the signal panel of the trade-level backtest after
 the miner model. A backtest is not a trade, so his rule on T1 does not stop it.
+
+## 2026-11-30, about 14:20 UTC. The plan to trade, track and compare with a benchmark
+
+His words: "For our firm to be up and running and for us to begin making our own trades and tracking them +
+ensuring we do better than benchmark, what's our plan?"
+
+My plan (told to him in the same turn; the heads have their parts):
+1. Trade: paper sleeves that trade by themselves inside the envelope of the automatic gate. Sleeve 1 the SPY
+   task (first order 2026-11-30), sleeve 2 one SPY option, sleeve 3 a stock portfolio from the DCF values.
+   Each sleeve has a rule and a benchmark that are fixed before it starts.
+2. Track: one scorecard from the broker records (no store is necessary): orders, fills, value, return,
+   benchmark return on the same capital, the difference, the largest fall, costs. Daily by code; one weekly
+   line for him. Quant Research builds it; Quality and Risk verifies its numbers one time.
+3. Compare: Quality and Risk writes the evaluation rule: after costs, fixed read dates (my proposal: 3 and
+   6 months), and what happens on each result. A sleeve below its benchmark on the decision date stops.
+   Nobody can ensure a result above a benchmark; the plan makes the comparison honest.
+4. Evidence before paper: a strategy enters with a hypothesis file and a backtest report from the one
+   harness of Technology.
+5. Live money: his decision only, with a review of the same weight (section 8). Not in this plan.
+A change of my decision of the morning: a paper sleeve from the DCF values is permitted now as a forward
+test with a fixed rule. Reasons: his word asks for our own trades now; the run of record of 2026-11-30 shows
+a weak positive link of value / price with later returns; a forward paper record is the only blind evidence
+before April 2027. "No trades until T1 passes" stays for any claim that the model is proven.
