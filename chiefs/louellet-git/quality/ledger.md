@@ -334,3 +334,4 @@
 | PR 377/378 head checks | 2026-11-30 | b984fef, cfbd612: caps, stops, path guard, redirect hops paced/counted/same-host headers/guarded; PASS both | head only | code gate |
 | G5 code review | 2026-11-30 | ef44098; code-reviewer (Opus, resumed): PASS-WITH-NOTES, 13/14 mutants, 2 items before merge (start chain test; PATCH read-back); control 4 closecap + cancel recorded | large (about 428k tokens) | gate G5 |
 | M2 design v4 | 2026-11-30 | after run 1 (TOTAL FAIL, H fired): accepted with 5 conditions (run 1 stays record; seen cuts not blind under v4; blind table decisive; H first; nothing else changes; variant +1) | head only | design read |
+| M2 v4 head check | 2026-11-30 | 534ccf6: 5 conditions in; PASS on one text fix (line 85 contradiction) | head only | design read |
