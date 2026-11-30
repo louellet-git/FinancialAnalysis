@@ -148,3 +148,20 @@ the Cboe rule is permanent. Decision: the merged VIX-derived values leave the pu
 kept): X1 catastrophes.csv loses its four VIX columns and the page numbers become words; X3 variance_margin.csv leaves
 the repo (all numbers are VIX transforms), the script writes locally, the page keeps words; I1 replaces its quoted X3
 numbers with words. Model results that use the VIX as one input stay public as aggregates (section 9 point 6).
+
+## Section 9.1(a): gold, oil and emerging-market margin reproduced (2026-11-30)
+
+Economics local run (run.sh and line.awk of #322 on main). My reproduction: personal copies of GVZ, OVX, VXEEM from the
+offered Cboe address (last row 2026-11-27), VIX from store 48f0b33, prices from store d2a5a7e; all five rows equal
+in every column. Numbers stay local (Cboe rule). Reading: gold a candidate for partial credit at I5 (weak tie to the
+S&P 500 margin, near zero in its worst months) but GLD fell with stocks in 4 of 6 crashes (X2); oil no credit (same
+worst month, far deeper); emerging markets no credit (an equity line).
+
+## Trading window: the full session by default (2026-11-30)
+
+Owner word (about 17:10 UTC, via the Head of Staff): "all day affair unless the algo strat explicitly states
+otherwise. Full steam." Section 8 "Trading window": full session by default; no order before 09:35; no opening order
+after 15:45; closing orders until 15:55; day orders; overnight allowed unless the hypothesis file says flat; limits
+unchanged; firings never overlap, each reads the broker state, refuses while an earlier firing's order is open.
+Envelope v1 on main: earliest 09:35, no new position after 15:45, latest 15:55. The G3 code enforces 09:35 and 15:45;
+until G3 merges, the step A demo (1 share) may run to 15:55 on the main code (risk bounded by size).

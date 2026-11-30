@@ -129,6 +129,21 @@ trade where continuity is prized"; design `chiefs/louellet-git/quality/design-au
   later start until the file `trading/algo/CLEARED-<date>` is on main. Only the Head of Quality and Risk writes that
   file, after reading the breach; the head that runs the strategy does not.
 - The Head of Quality and Risk samples three reports, the envelope and the admission tests each week.
+
+Trading window (owner word, 2026-11-30, about 17:10 UTC: "It's not a daily task run it'll be an all day affair unless
+the algo strat explicitly states otherwise. Full steam."):
+- By default a paper strategy trades the full session of each trading day. A shorter window applies only when the
+  hypothesis file of the strategy states it, with its reason.
+- No order before 09:35 New York (the opening quotes are not settled). No order that opens or adds to a position
+  after 15:45. A closing order may go until 15:55. All orders are day orders, so the broker cancels what is open at
+  16:00. On an early-close day each time moves with the close (the broker's calendar).
+- The position may stay open overnight, unless the hypothesis file says to be flat at the close; then the program
+  closes it between 15:45 and 15:55. The daily stop marks the position at the last quote of the day.
+- The limits do not change with the window: 10 orders a day for each sleeve (a cancel counts), the size, the stops,
+  KILL and the end date of the task.
+- One session can be many firings. Firings never overlap. Each firing reads the open orders and the positions
+  before its first order (control 5) and refuses to start while an order of the sleeve from an earlier firing is
+  still open. The order counter continues from the broker state, not from the firing.
 0. Terms: the Alpaca terms of the Trading API and of the paper account (automated orders, rate limits) are
    read and noted with the date and the address in `docs/DATA-SOURCES.md` before the first order.
 1. Endpoint: the order host is the constant `https://paper-api.alpaca.markets`. The order code does not read
