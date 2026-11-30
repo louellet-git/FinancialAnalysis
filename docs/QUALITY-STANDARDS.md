@@ -181,7 +181,7 @@ Paper sleeve evaluation (owner word, 2026-11-30: "ensuring we do better than ben
 so this rule makes the comparison honest and stops what does not work):
 1. Before the start, one committed sleeve record fixes: the rule (code commit; for a DCF sleeve the engine commit),
    the universe, one benchmark (SPY total return, or the equal weight of the universe for a narrow universe), the
-   paper capital, the start date and the two read dates. A change of any of these inside a period is a new sleeve,
+   paper capital and the start date. A change of any of these inside a record is a new sleeve,
    with a new start; the old record stays.
 2. The measure, from the broker records only: the daily return of the sleeve after its real paper fills (and a
    written borrow cost for a short), less the daily return of the benchmark. "Better than the benchmark" needs all
@@ -189,10 +189,12 @@ so this rule makes the comparison honest and stops what does not work):
    (Newey-West, 5 lags); and a largest drawdown not more than 1.5 times that of the benchmark in the same days.
    Below the minimum counts, no conclusion is permitted. The report states the count of sleeves tested so far:
    with many sleeves, one false "better" is likely.
-3. The read dates. First read after 3 months: a safety read only; the sleeve stops if its excess return is below
-   -10% or a stop of control 4 was hit; no claim is made. Decision read after 6 months: "better" shown: continue,
-   and the paper capital may double inside the envelope; excess return below 0: stop; between: continue once to 12
-   months, then stop if "better" is not shown.
+3. The reads come from the size of the record, not from a date (owner word, 2026-11-30, 15:00 UTC). Safety read,
+   when the record has 60 trading days or 15 closed trades: the sleeve stops if its excess return is below -10% or a
+   stop of control 4 was hit; no claim is made. Decision read, when the record has 120 trading days and 30 closed
+   trades (the minimum of point 2): "better" shown: continue, and the paper capital may double inside the envelope;
+   excess return below 0: stop; between: continue once until 250 trading days and 60 closed trades, then stop if
+   "better" is not shown. The run-time stops of control 4 act at all times.
 4. What a paper record supports: the code follows its rule, and a forward test of the signal after paper costs. What
    it does not support: live fills, queue, market impact and capacity. A live order needs the decision of the owner
    and a review of the weight of the first order gate, with at least: a 6-month decision read "better" after costs;
