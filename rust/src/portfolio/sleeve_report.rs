@@ -56,6 +56,7 @@ fa portfolio backtest --strategy dcf-sleeve --panel FILE --start D [--end D] [OP
 struct RuleFile {
     id: String,
     universe: String,
+    prior_variants: usize,
     params: RuleParams,
 }
 
@@ -75,6 +76,14 @@ pub struct RuleInputs {
     pub paths: usize,
     pub seed: u64,
     pub cost_bp: f64,
+    /// The variants of the value signal before the rule file (its `prior_variants`).
+    pub prior_variants: usize,
+}
+
+/// The trials of the deflated Sharpe ratio of the report: the prior variants of the rule file, plus 1 for the cut at 30
+/// billion US$ of revenue, which was chosen on these years (a request of Quality and Risk on PR 381).
+pub fn trials(rule: &RuleInputs) -> usize {
+    rule.prior_variants + 1
 }
 
 /// Read the rule file text. The id must be the one of the sleeve code.
@@ -83,7 +92,7 @@ pub fn parse_rule(text: &str) -> Result<RuleInputs, String> {
     if r.id != sleeve::RULE_ID {
         return Err(format!("rule file: id {} is not {} (the numbers of the sleeve code are the numbers of {} only)", r.id, sleeve::RULE_ID, sleeve::RULE_ID));
     }
-    Ok(RuleInputs { universe: r.universe, table: r.params.table, paths: r.params.paths, seed: r.params.seed, cost_bp: r.params.cost_bp })
+    Ok(RuleInputs { universe: r.universe, table: r.params.table, paths: r.params.paths, seed: r.params.seed, cost_bp: r.params.cost_bp, prior_variants: r.prior_variants })
 }
 
 /// What a panel must hold for the rule: the hashes of the tickers file and of the table of the rule, the paths and the seed of
@@ -298,13 +307,60 @@ pub struct PageInput<'a> {
     /// The line about the panel and the run.
     pub run_line: String,
     pub cost_bp: f64,
+    /// The trials of the deflated Sharpe ratio (`trials`).
+    pub trials: usize,
 }
 
-/// The four first lines of the page, always.
+/// The excess of the sleeve over the benchmark by calendar month: the return of each month (from the last value of the month
+/// before; the first month from the start value 1) on the days that both series have.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MonthlyExcess {
+    pub mean: f64,
+    /// The Newey-West t of the mean, 12 lags (Bartlett weights).
+    pub t: f64,
+    pub months: usize,
+    pub above: usize,
+}
+
+pub fn monthly_excess(s_days: &[i64], s_nav: &[f64], b_days: &[i64], b_nav: &[f64]) -> MonthlyExcess {
+    let at: BTreeMap<i64, f64> = b_days.iter().copied().zip(b_nav.iter().copied()).collect();
+    let mut last: BTreeMap<String, (f64, f64)> = BTreeMap::new();
+    for (d, v) in s_days.iter().zip(s_nav) {
+        if let Some(w) = at.get(d) {
+            last.insert(mapcheck::dates::format(*d)[..7].to_string(), (*v, *w));
+        }
+    }
+    let (mut prev, mut ex) = ((1.0, 1.0), Vec::new());
+    for (v, w) in last.values() {
+        ex.push((v / prev.0 - 1.0) - (w / prev.1 - 1.0));
+        prev = (*v, *w);
+    }
+    let (mean, t, months) = crate::trading::stats::nw_mean_t(&ex, &vec![true; ex.len()], 12);
+    MonthlyExcess { mean, t, months, above: ex.iter().filter(|x| **x > 0.0).count() }
+}
+
+/// The line of QUALITY-STANDARDS section 8: the maximum drawdown of the sleeve against 1.5 times the one of the benchmark.
+pub fn drawdown_line(sleeve_dd: f64, bench_dd: f64) -> String {
+    let limit = 1.5 * bench_dd;
+    let within = sleeve_dd.abs() <= limit.abs();
+    format!(
+        "maximum drawdown: sleeve {}, benchmark {}, 1.5 x the benchmark {} (QUALITY-STANDARDS section 8): {}",
+        pct(-sleeve_dd.abs()),
+        pct(-bench_dd.abs()),
+        pct(-limit.abs()),
+        if within { "the sleeve is within" } else { "the sleeve is BEYOND it" }
+    )
+}
+
+/// The survivor bias works for the sleeve (a request of Quality and Risk on PR 381).
+pub const SURVIVOR_FOR_SLEEVE: &str = "the survivor bias works FOR the sleeve: cheap companies against the model fail more often, and the failed ones are not in today's list, so the excess of the sleeve is an upper value of unknown size until M1";
+
+/// The five first lines of the page, always.
 pub fn first_lines(price_line: &str) -> String {
     format!(
         "NOT BLIND: the rule and its 30 billion cut were chosen on 2017-2026 runs; the table of the rule is fitted on all years; a description, not a test\n\
          {UNIVERSE_LABEL}\n\
+         {SURVIVOR_FOR_SLEEVE}\n\
          {price_line}\n\
          dollar_volume_med20 uses the dividend-adjusted close: the 10 million US$ floor is stricter on old dates than it reads\n"
     )
@@ -376,6 +432,20 @@ pub fn render(p: &PageInput) -> String {
     let _ = writeln!(t, "excess annual return of SPY over the benchmark (the size and the equal-weight tilt): {}", pct(s.bench_perf.annual - b.fund.annual));
     let _ = writeln!(t, "total return: sleeve {}, benchmark {}, SPY {}", pct(s.fund.total), pct(b.fund.total), pct(s.bench_perf.total));
     let _ = writeln!(t, "SPY has the price return of the price file: the dividends of SPY are not in it, so the SPY line is below its total return");
+    let m = monthly_excess(&s.dates, &s.nav, &b.dates, &b.nav);
+    let _ = writeln!(
+        t,
+        "monthly excess of the sleeve over the benchmark: mean {} a month over {} months, above 0 in {}; Newey-West t {:.2} (12 lags). In sample and not blind: no claim of an edge",
+        pct(m.mean),
+        m.months,
+        m.above,
+        m.t
+    );
+    let _ = writeln!(t, "{}", drawdown_line(s.fund.max_drawdown, b.fund.max_drawdown));
+    let rets: Vec<f64> = s.nav.windows(2).map(|w| w[1] / w[0] - 1.0).collect();
+    if let Some(d) = risk::dsr(&rets, p.trials, &[]) {
+        t.push_str(&risk::render_dsr(&d, &format!("the {} prior variants of the rule file and the 30 billion cut chosen on these years", p.trials - 1), true));
+    }
 
     let _ = writeln!(t, "\nRISK OUTPUTS (daily returns, historical, no model)");
     let (rs, rb, rspy) = (risk::risk(s), risk::risk(b), risk::risk(&spy_report(s)));
@@ -585,7 +655,7 @@ pub fn run(repo: &Path, args: &[String]) -> Result<(), String> {
         mapcheck::dates::format(start),
         mapcheck::dates::format(end)
     );
-    let page = render(&PageInput { sleeve: &report, bench: &bench, plans: &plans, price_line: price_line(&cache), run_line, cost_bp: rule.cost_bp });
+    let page = render(&PageInput { sleeve: &report, bench: &bench, plans: &plans, price_line: price_line(&cache), run_line, cost_bp: rule.cost_bp, trials: trials(&rule) });
 
     let mut series = String::from("date,sleeve,benchmark,spy\n");
     let at: BTreeMap<i64, f64> = bench.dates.iter().copied().zip(bench.nav.iter().copied()).collect();
@@ -878,7 +948,7 @@ mod tests {
 
     #[test]
     fn a_panel_built_with_other_inputs_is_refused_with_the_name_of_the_field() {
-        let rule = parse_rule("id = \"dcf-sleeve-paper-v1\"\nuniverse = \"u.txt\"\n[params]\npaths = 1000\nseed = 7\ntable = \"t.toml\"\ncost_bp = 10\n").unwrap();
+        let rule = parse_rule("id = \"dcf-sleeve-paper-v1\"\nuniverse = \"u.txt\"\nprior_variants = 22\n[params]\npaths = 1000\nseed = 7\ntable = \"t.toml\"\ncost_bp = 10\n").unwrap();
         assert_eq!((rule.paths, rule.seed, rule.cost_bp), (1000, 7, 10.0));
         let now = Provenance { code_key: "k1".into(), store: "s1".into(), store_dirty: "false".into(), splits_sha256: "h1".into(), splits_commit: "c1".into() };
         let want = rule_want(&rule, "tick".into(), "tab".into(), d("2019-01-02"), d("2020-12-31"));
@@ -904,6 +974,19 @@ mod tests {
         assert_eq!((rule.paths, rule.seed, rule.cost_bp), (1000, 7, 10.0));
         assert_eq!(rule.table, "analysis/priors/process_priors_2026-11-19.toml");
         assert_eq!(rule.universe, "trading/hypotheses/data/dcf_sleeve_universe.txt");
+        assert_eq!((rule.prior_variants, trials(&rule)), (22, 23));
+    }
+
+    #[test]
+    fn the_monthly_excess_and_the_drawdown_line_have_fixed_answers() {
+        // two months: January sleeve +10% and benchmark +5%, February sleeve -2% and benchmark +0%
+        let days = [d("2020-01-02"), d("2020-01-31"), d("2020-02-03"), d("2020-02-28")];
+        let m = monthly_excess(&days, &[1.0, 1.1, 1.1, 1.078], &days, &[1.0, 1.05, 1.05, 1.05]);
+        assert_eq!((m.months, m.above), (2, 1));
+        assert!((m.mean - ((0.10 - 0.05) + (-0.02 - 0.0)) / 2.0).abs() < 1e-12, "{}", m.mean);
+        assert!(drawdown_line(-0.52, -0.394).ends_with("the sleeve is within"));
+        assert!(drawdown_line(-0.62, -0.394).ends_with("the sleeve is BEYOND it"));
+        assert!(drawdown_line(-0.52, -0.394).contains("-59.10%"), "{}", drawdown_line(-0.52, -0.394));
     }
 
     #[test]
@@ -926,8 +1009,9 @@ mod tests {
         let l: Vec<&str> = t.lines().collect();
         assert_eq!(l[0], "NOT BLIND: the rule and its 30 billion cut were chosen on 2017-2026 runs; the table of the rule is fitted on all years; a description, not a test");
         assert_eq!(l[1], "universe: names of today (survivor bias)");
-        assert_eq!(l[2], "price returns (no dividends)");
-        assert_eq!(l[3], "dollar_volume_med20 uses the dividend-adjusted close: the 10 million US$ floor is stricter on old dates than it reads");
+        assert_eq!(l[2], SURVIVOR_FOR_SLEEVE);
+        assert_eq!(l[3], "price returns (no dividends)");
+        assert_eq!(l[4], "dollar_volume_med20 uses the dividend-adjusted close: the 10 million US$ floor is stricter on old dates than it reads");
         // the log: a skip and a refuse row
         let check = |t: &str| if t == "T01" { (vec!["a, b".to_string()], Vec::new()) } else { (Vec::new(), Vec::new()) };
         let plan = plan_date(d("2020-03-20"), "2020-03-19", &field().into_iter().take(19).collect::<Vec<_>>(), &check);

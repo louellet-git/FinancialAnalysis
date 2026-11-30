@@ -37,6 +37,7 @@ panel: PANEL (339467 rows, 804 tickers); 36 sleeve dates; no model is run
 2026-11-20: 538 eligible, 1 skips, trade
 NOT BLIND: the rule and its 30 billion cut were chosen on 2017-2026 runs; the table of the rule is fitted on all years; a description, not a test
 universe: names of today (survivor bias)
+the survivor bias works FOR the sleeve: cheap companies against the model fail more often, and the failed ones are not in today's list, so the excess of the sleeve is an upper value of unknown size until M1
 price returns (no dividends)
 dollar_volume_med20 uses the dividend-adjusted close: the 10 million US$ floor is stricter on old dates than it reads
 a report of the rule dcf-sleeve-paper-v1, not a run of the hypothesis
@@ -54,6 +55,9 @@ excess annual return of the sleeve over the benchmark (the stock choice): +8.27%
 excess annual return of SPY over the benchmark (the size and the equal-weight tilt): -3.39%
 total return: sleeve +503.65%, benchmark +230.27%, SPY +154.59%
 SPY has the price return of the price file: the dividends of SPY are not in it, so the SPY line is below its total return
+monthly excess of the sleeve over the benchmark: mean +0.74% a month over 105 months, above 0 in 62; Newey-West t 2.35 (12 lags). In sample and not blind: no claim of an edge
+maximum drawdown: sleeve -52.00%, benchmark -39.37%, 1.5 x the benchmark -59.05% (QUALITY-STANDARDS section 8): the sleeve is within
+deflated Sharpe ratio, DSR (Bailey and Lopez de Prado 2014): Sharpe 0.90 a year (0.0565 a day, 2181 days, skew 0.49, kurtosis 15.56); trials 23 (the 22 prior variants of the rule file and the 30 billion cut chosen on these years); SR0 (the best Sharpe of that many trials by chance) 0.66 a year; probability that the true Sharpe is above SR0: 0.757 [no other logged result: the variance of the estimate of this Sharpe ratio]. A probability below 0.95 means the result can come from the search.
 
 RISK OUTPUTS (daily returns, historical, no model)
 sleeve
