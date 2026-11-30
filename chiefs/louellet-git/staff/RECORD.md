@@ -557,3 +557,23 @@ still public, and the act stays with him. As I told him in advance, I permitted 
 download of the closes of `sp500.txt` and SPY for a price request, one time for each price date, with nothing
 pushed. The A part of the daily update (prices, estimates, options, the log of the paper order task) does not
 start while the store is public.
+
+## 2026-11-30, about 13:35 UTC. "Full steam"
+
+His words, after I told him that the IBM page is stopped (three refusals of the permission system on the
+download of closing prices), that the first paper order is tomorrow and that Fundamental Research starts the
+miner model after the reset: "Why are you insisting on waiting for a later time? Full steam"
+
+My reading (not his words): no work waits for the weekly reset or for a date that I set for caution. The
+week shares of the heads are not a stop any more. The gates, the controls of section 8 and the refusals of
+the permission system stay: "full steam" is about waiting, not about the controls.
+
+What I did in the same turn:
+1. Fundamental Research: the miner model (NexGen) starts now, then the free cash flow low side of T1.
+2. Quant Research: the first paper order can be today, if the dry run of 15:00 UTC is clean and the guard has
+   its check, before 16:55 UTC (its own first plan; I had moved it to the next day).
+3. Economics: the fixed design page for "the rest" of layer 3 starts now, and one page on what a market
+   premium near 3% means against its history. I decide on the sizes; he does not have to approve them.
+4. Technology: build 2 (the weekly market premium), the timing of the large screen, and the items of story
+   E5 that need no private store.
+The IBM page stays stopped: I do not push a route that the permission system refused.
