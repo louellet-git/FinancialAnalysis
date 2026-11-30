@@ -273,3 +273,4 @@
 | I2 amendment: line margin proof | 2026-11-30 | Staff found conflict (Cboe rule vs 'on main'); section 9 point 1: (a) local run reproduced by the gate, words on main, or (b) own option IV; gate also reads crash moves | head only | gate I2 |
 | 9.1(a) reproduction gold/oil/EM | 2026-11-30 | own Cboe copies + store; all rows exact; reading sent to Economics | head only | gate I2 |
 | PR 340 X4 words head check | 2026-11-30 | no VIX number; dates of worst months allowed; PASS | head only | gate X4 |
+| PR 325 V2 gate | 2026-11-30 | 1810c7e; model-validator (Sonnet): row of record unchanged vs main, numbers reproduce; notes: add-back with acq_share 0, 5% as convention; PASS-WITH-NOTES | small (1 agent) | model-change gate |
