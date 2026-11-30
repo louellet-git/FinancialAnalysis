@@ -130,7 +130,7 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | X1 | Regimes, event days and the catastrophe set as data | done 2026-11-30 (PR 301, PR 312) | economics | - | B3 reports by regime, I2 |
 | X2 | The crash lines: what each asset class did in the equity crashes | done 2026-11-30 (PR 317) | economics | X1 | I1 |
 | X3 | The variance margin of the S&P 500: implied against realised volatility | done 2026-11-30 (PR 319) | economics | - | I1, I4 |
-| X4 | The variance margin of other lines (a second index, sectors, other asset classes) | the result is written in the form that the terms of each source permit; the Cboe index files are in no shared store and give no new public value (decision of Quality and Risk, 2026-11-30) | economics | X3 | I1 |
+| X4 | The variance margin of other lines (a second index, sectors, other asset classes) | done 2026-11-30 (PR 322): a second equity index gives little diversification; a local run for gold and oil waits for the store access of Economics; the Cboe index files are in no shared store and give no new public value (decision of Quality and Risk, 2026-11-30) | economics | X3 | I1 |
 | G1 | The order code is verified for the cloud task | done 2026-11-30 | quality | - | G2 |
 | G2 | The first paper order | the broker shows the fill; the daily task exists | quant | G1 | G3 |
 | G3 | Admission by code, the envelope as data, the daily report with the scorecard | one code gate passed; the report prints PASS or BREACH and the benchmark line | quant, quality | G2 | S2, S3, S4 |
