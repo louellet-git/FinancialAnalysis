@@ -1,0 +1,42 @@
+note: <fa-data>/_sec/company_tickers_mf.json is not in the cache: no share-class filter (the same rule as fa fund attribution)
+note: <fa-data>/_sec/company_tickers_mf.json is not in the cache: no share-class filter (the same rule as fa fund attribution)
+FUND REST (frozen design analysis/macro/2026-11-30-fund-rest-design.md (R1)): a fit is not a cause; rates and returns as decimals in the fits, percentage points where named
+Tests in the design: 4 (A, B, C for URA-R, C for GLD); tests that ran: 4. With four tests at 10%, one false positive is possible.
+
+TEST A, GLD quarterly NAV return on F and CB: n 12, df 9, Newey-West lag 1
+  R2 0.514
+  intercept     0.1246  se   0.0196  t   6.35
+  F             1.1682  se   0.5406  t   2.16
+  CB           -0.0003  se   0.0002  t  -2.14
+  placebo (all drivers shifted together, 2 to 10): 9 shifts, 0 at or above the true R2, p 0.100; the smallest possible p is 0.10
+  no out-of-sample check (12 points). words: consistent with the drivers
+  direction: the flow of the same quarter can follow the price (buyers follow a rise), so the direction is not shown.
+
+TEST B, URA-R monthly on U, S, C and P (CEG and VST, equal weight): n 36, df 31, Newey-West lag 3
+  intercept    -0.0405  se   0.0352  t  -1.15
+  U             0.2774  se   0.4912  t   0.56
+  S             0.3940  se   1.0103  t   0.39
+  C             0.6286  se   0.3518  t   1.79
+  P             0.9686  se   0.3299  t   2.94
+  R2 with P 0.412; without P 0.251; gain of P +0.161
+  placebo (P alone, circular shifts 6 to 30): 25 shifts, 1 with a gain at or above the true gain, p 0.077
+  out of sample (expanding window): R2 with P 0.379; without P 0.368
+  words: consistent with the AI-power driver beyond the market and chips
+  limit: the shift of P alone cuts its link with S and C, so the placebo is conservative; P is a proxy of two power producers.
+
+TEST C, URA-R basket: beta to SPY 2.336 (250 days of the 250 before 2025-05-23, no news day)
+  news windows (2 days each): 5; mean absolute 2-day abnormal return 10.463 pp
+  other non-overlapping 2-day windows: 183; mean 4.960 pp
+  permutation: 10000 random sets of 5 windows, seed 20261130; 189 at or above the news mean; p 0.0190
+  words: larger moves on the news days
+  windows: 2025-05-23+2025-05-27, 2025-05-29+2025-05-30, 2025-08-12+2025-08-13, 2026-01-09+2026-01-12, 2026-07-06+2026-07-07
+
+TEST C, GLD: beta to SPY 0.116 (248 days of the 250 before 2025-05-23, no news day)
+  news windows (2 days each): 13; mean absolute 2-day abnormal return 2.130 pp
+  other non-overlapping 2-day windows: 174; mean 1.632 pp
+  permutation: 10000 random sets of 13 windows, seed 20261130; 1259 at or above the news mean; p 0.1260
+  words: not shown
+  windows: 2025-05-07+2025-05-08, 2025-06-18+2025-06-20, 2025-07-30+2025-07-31, 2025-09-17+2025-09-18, 2025-10-29+2025-10-30, 2025-12-10+2025-12-11, 2026-01-28+2026-01-29, 2026-03-18+2026-03-19, 2026-04-29+2026-04-30, 2026-06-17+2026-06-18, 2026-07-29+2026-07-30, 2026-09-16+2026-09-17, 2026-10-28+2026-10-29
+limits: 12 quarters is a very weak test; P is a proxy; the news days came from the press after the moves; a fit is not a cause.
+
+wrote <out>/rest_run.json
