@@ -2699,37 +2699,61 @@ impl PaperHook {
         let body = json!({"limit_price": format!("{:.2}", c.limit), "client_order_id": new_id}).to_string();
         self.orders_today += 1;
         self.sent_ms.push_back(self.now_ms);
-        match self.call(Method::Patch, &format!("/v2/orders/{bid}"), Some(&body)) {
-            Ok(v) => {
-                let mut t = std::mem::replace(&mut self.tracked[i], Tracked::blank());
-                let (keep_id, keep_limit, keep_fill, keep_avg) = (t.client_order_id.clone(), t.limit, t.filled_qty, t.filled_avg);
-                t.client_order_id = new_id.clone();
-                t.limit = c.limit;
-                t.filled_qty = 0;
-                t.filled_avg = 0.0;
-                match verify_order(&t, &v) {
-                    Ok(()) => {
-                        t.broker_id = v["id"].as_str().map(String::from);
-                        t.status = v["status"].as_str().unwrap_or("unknown").to_string();
-                        t.bid = c.bid;
-                        t.ask = c.ask;
-                        t.request["limit_price"] = json!(format!("{:.2}", c.limit));
-                        t.request["client_order_id"] = json!(new_id);
-                        if let Err(m) = self.apply_fill(&mut t, &v) {
-                            self.failed.get_or_insert(m);
-                        }
-                        self.log_soft(json!({"kind": "paper_replace", "client_order_id": new_id, "replaces": old_id, "old_limit": old_limit, "limit": c.limit, "bid": c.bid, "broker": order_view(&v), "note": "6 e: the working close follows the bid (a replacement counts as an order)"}));
-                    }
-                    Err(m) => {
-                        (t.client_order_id, t.limit, t.filled_qty, t.filled_avg) = (keep_id, keep_limit, keep_fill, keep_avg);
-                        self.failed.get_or_insert(m.clone());
-                        self.log_soft(json!({"kind": "paper_error", "stage": "reprice", "client_order_id": new_id, "error": m}));
-                    }
+        let reply = match self.call(Method::Patch, &format!("/v2/orders/{bid}"), Some(&body)) {
+            Ok(v) => Some(v),
+            // A failed or unclear PATCH (for example a timeout): the replacement may exist. Read it by its new client id, as after a failed POST; adopt
+            // it if it exists, and never send the same id again.
+            Err(e) => match self.call_lookup(Method::Get, &format!("/v2/orders:by_client_order_id?client_order_id={new_id}"), None) {
+                Ok(v) if v["client_order_id"].as_str() == Some(new_id.as_str()) => {
+                    self.log_soft(json!({"kind": "paper_note", "client_order_id": new_id, "note": "the replacement exists at the broker although the PATCH failed: it is adopted", "error": e}));
+                    Some(v)
                 }
-                self.tracked[i] = t;
-            }
-            Err(e) => self.log_soft(json!({"kind": "paper_error", "stage": "reprice", "client_order_id": old_id, "error": e, "note": "the order keeps working at its limit; it is read again at the next poll"})),
+                Err(e2) if e2.starts_with("HTTP 404") => {
+                    self.log_soft(json!({"kind": "paper_error", "stage": "reprice", "client_order_id": old_id, "error": e, "note": "the failed reprice: the broker has no replacement; the order keeps working at its old limit"}));
+                    None
+                }
+                other => {
+                    let why = format!("the PATCH of a reprice failed ({e}) and the state of the replacement {new_id} is not known ({other:?})");
+                    self.log_soft(json!({"kind": "paper_error", "stage": "reprice", "client_order_id": new_id, "error": why}));
+                    self.failed.get_or_insert("the state of an order is not known".into());
+                    None
+                }
+            },
+        };
+        if let Some(v) = reply {
+            self.adopt_replacement(i, &new_id, &c, &v, &old_id, old_limit);
         }
+    }
+
+    /// The tracked order `i` follows its replacement `v` (the reply of the PATCH, or the read by the new client id): the reply must match the
+    /// request (the new id, the new limit, the same symbol, side and quantity); else the run stops.
+    fn adopt_replacement(&mut self, i: usize, new_id: &str, c: &Chosen, v: &Value, old_id: &str, old_limit: f64) {
+        let mut t = std::mem::replace(&mut self.tracked[i], Tracked::blank());
+        let (keep_id, keep_limit, keep_fill, keep_avg) = (t.client_order_id.clone(), t.limit, t.filled_qty, t.filled_avg);
+        t.client_order_id = new_id.to_string();
+        t.limit = c.limit;
+        t.filled_qty = 0;
+        t.filled_avg = 0.0;
+        match verify_order(&t, v) {
+            Ok(()) => {
+                t.broker_id = v["id"].as_str().map(String::from);
+                t.status = v["status"].as_str().unwrap_or("unknown").to_string();
+                t.bid = c.bid;
+                t.ask = c.ask;
+                t.request["limit_price"] = json!(format!("{:.2}", c.limit));
+                t.request["client_order_id"] = json!(new_id);
+                if let Err(m) = self.apply_fill(&mut t, v) {
+                    self.failed.get_or_insert(m);
+                }
+                self.log_soft(json!({"kind": "paper_replace", "client_order_id": new_id, "replaces": old_id, "old_limit": old_limit, "limit": c.limit, "bid": c.bid, "broker": order_view(v), "note": "6 e: the working close follows the bid (a replacement counts as an order)"}));
+            }
+            Err(m) => {
+                (t.client_order_id, t.limit, t.filled_qty, t.filled_avg) = (keep_id, keep_limit, keep_fill, keep_avg);
+                self.failed.get_or_insert(m.clone());
+                self.log_soft(json!({"kind": "paper_error", "stage": "reprice", "client_order_id": new_id, "error": m}));
+            }
+        }
+        self.tracked[i] = t;
     }
 
     /// The engine follows the broker: when an order of a decision has ended (filled, cancelled, expired, rejected, or refused by the checks) and its
@@ -6396,6 +6420,8 @@ sleeve = "spy-a"
         calendar: Option<Vec<(String, String)>>,
         /// A new order stays open (`accepted`) until a test fills it.
         hold: bool,
+        /// A PATCH times out: `Some(true)` after the broker made the replacement, `Some(false)` before.
+        patch_timeout: Option<bool>,
     }
 
     /// The weekdays from 2026-09-01 to 2027-03-31 with the close 16:00 and no holiday (an invented calendar for the fixtures).
@@ -6488,7 +6514,14 @@ sleeve = "spy-a"
                         None => Ok(Reply { status: 404, body: "{}".into() }),
                     }
                 }
-                (Method::Get, p) if p.starts_with("/v2/orders:by_client_order_id") => Ok(Reply { status: 404, body: "{}".into() }),
+                (Method::Get, p) if p.starts_with("/v2/orders:by_client_order_id") => {
+                    let cid = p.split("client_order_id=").nth(1).unwrap_or("").to_string();
+                    match w.orders.iter().find(|o| o.cid == cid) {
+                        Some(o) => ok(oorder_json(o, &w)),
+                        None => Ok(Reply { status: 404, body: "{\"message\":\"order not found\"}".into() }),
+                    }
+                }
+                (Method::Patch, _) if w.patch_timeout == Some(false) => Err("operation timed out".into()),
                 (Method::Patch, p) if p.starts_with("/v2/orders/") => {
                     // A replacement: the old order is `replaced`, a new one (a new id, the new client id and limit) works on.
                     let id = p.trim_start_matches("/v2/orders/").to_string();
@@ -6499,6 +6532,9 @@ sleeve = "spy-a"
                     let o = OOrd { id: format!("ord-{n}"), cid: b["client_order_id"].as_str().unwrap().into(), symbol: old.symbol.clone(), side: old.side.clone(), qty: old.qty, limit: b["limit_price"].as_str().unwrap().into(), status: "accepted".into(), avg: None };
                     let out = oorder_json(&o, &w);
                     w.orders.push(o);
+                    if w.patch_timeout == Some(true) {
+                        return Err("operation timed out".into());
+                    }
                     ok(out)
                 }
                 (Method::Delete, p) => {
@@ -6528,7 +6564,7 @@ sleeve = "spy-a"
     }
 
     fn oworld() -> Rc<RefCell<OWorld>> {
-        Rc::new(RefCell::new(OWorld { pos: 0, avg_entry: 0.0, extra_positions: vec![], cash: 100_000.0, equity: 1_000_000.0, orders: vec![], notices: vec![], reply_symbol: None, calendar: Some(plain_calendar()), hold: false }))
+        Rc::new(RefCell::new(OWorld { pos: 0, avg_entry: 0.0, extra_positions: vec![], cash: 100_000.0, equity: 1_000_000.0, orders: vec![], notices: vec![], reply_symbol: None, calendar: Some(plain_calendar()), hold: false, patch_timeout: None }))
     }
 
     fn orig_with(name: &str, contracts: Vec<crate::market::alpaca::ContractInfo>, quotes: Vec<crate::market::alpaca::ChainItem>, w: Rc<RefCell<OWorld>>, start: bool) -> (ORig, Result<Vec<String>, String>) {
@@ -8996,5 +9032,67 @@ sleeve = "spy-a"
         decide(&mut r.h, 0, Side::Buy, 1, &spy(T0 + 1000));
         assert!(r.ranges.borrow().is_empty(), "the contract list was not read");
         assert!(refusal_text(&r).contains("the request budget of the minute is used"));
+    }
+
+    #[test]
+    fn a_failed_patch_reads_the_replacement_back_by_its_new_client_id() {
+        let at = |d: &str, h: i64, m: i64| ny_ms(d, h, m);
+        let tick = |r: &mut ORig, ms: i64, bid: f64| {
+            r.clock.set(ms / 1000);
+            r.quotes.borrow_mut()[0] = quote(OSYM, Some(bid), Some(bid + 0.2), 0);
+            r.quotes.borrow_mut()[0].quote_t = Some(ms / 1000 - 1);
+            r.h.poll(&inp(ms, 700.0, 700.1));
+        };
+        let t0 = at("2026-10-09", 14, 30);
+        // The PATCH times out after the broker made the replacement: it is read by its new client id, adopted and tracked.
+        let mut r = orig("patch-timeout-made");
+        decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
+        r.w.borrow_mut().hold = true;
+        tick(&mut r, t0, 12.0);
+        r.w.borrow_mut().patch_timeout = Some(true);
+        tick(&mut r, t0 + 300_000, 11.5);
+        let new_cid = r.w.borrow().orders.last().unwrap().cid.clone();
+        assert!(r.log.borrow().iter().any(|q| q.url.contains(&format!("by_client_order_id?client_order_id={new_cid}"))), "read by the new client id");
+        let t = r.h.tracked.iter().find(|t| t.working).unwrap();
+        assert_eq!((t.client_order_id.as_str(), t.broker_id.as_deref(), t.limit), (new_cid.as_str(), Some("ord-3"), 11.5), "adopted and tracked");
+        assert!(r.buf.text().contains("it is adopted") && r.buf.lines().iter().any(|v| v["kind"] == "paper_replace"));
+        assert!(r.h.stop_request().is_none());
+        // The replacement fills: the run follows it (the 6 e close of the day is not lost).
+        r.w.borrow_mut().orders.last_mut().unwrap().status = "filled".into();
+        tick(&mut r, t0 + 310_000, 11.5);
+        assert_eq!(r.h.broker_pos, 0, "the fill of the adopted replacement");
+        let patches = r.log.borrow().iter().filter(|q| q.method == Method::Patch).count();
+        assert_eq!(patches, 1, "the same id is never sent again");
+        // The PATCH times out before the broker made it: no replacement; the old order works on at its old limit and the failed reprice is journalled.
+        let mut r = orig("patch-timeout-none");
+        decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
+        r.w.borrow_mut().hold = true;
+        tick(&mut r, t0, 12.0);
+        r.w.borrow_mut().patch_timeout = Some(false);
+        tick(&mut r, t0 + 300_000, 11.5);
+        let t = r.h.tracked.iter().find(|t| t.working).unwrap();
+        assert_eq!((t.broker_id.as_deref(), t.limit, t.status.as_str()), (Some("ord-2"), 12.0, "accepted"), "the old order at its old limit");
+        assert_eq!(r.w.borrow().orders.last().unwrap().status, "accepted");
+        assert!(r.buf.lines().iter().any(|v| v["kind"] == "paper_error" && v["stage"] == "reprice" && v["note"].as_str().unwrap_or("").contains("failed reprice")), "{}", r.buf.text());
+        assert!(r.h.stop_request().is_none(), "a reprice that did not happen is not a stop");
+    }
+
+    #[test]
+    fn a_start_follows_a_replace_chain_that_carries_its_earlier_fills() {
+        // Invented orders of spy-a today: A (2 shares, 1 filled) was replaced by B, whose filled quantity 1 carries A's fill (B has the whole 2), then
+        // B was cancelled. The sleeve bought 1 share once, at 700. Without the chain the start would count 2 shares and 1,400 USD.
+        let w = world();
+        w.borrow_mut().pos = 1;
+        let chain = json!([
+            {"id": "A", "client_order_id": "fa-2026-09-21-spy-a-demo-SPY-0001", "symbol": "SPY", "side": "buy", "type": "limit", "time_in_force": "day", "qty": "2", "filled_qty": "1", "filled_avg_price": "700", "status": "replaced", "replaced_by": "B", "submitted_at": "2026-09-21T14:00:00Z"},
+            {"id": "B", "client_order_id": "fa-2026-09-21-spy-a-demo-SPY-0002", "symbol": "SPY", "side": "buy", "type": "limit", "time_in_force": "day", "qty": "2", "filled_qty": "1", "filled_avg_price": "700", "status": "canceled", "replaces": "A", "submitted_at": "2026-09-21T14:01:00Z"}
+        ]);
+        w.borrow_mut().all_override = Some(chain.to_string());
+        let mut r = rig_on("start-chain", &w, Some("spy-a"));
+        started(&mut r).unwrap();
+        assert_eq!(r.h.broker_pos, 1);
+        let start = r.buf.lines().into_iter().find(|v| v["kind"] == "paper_start").unwrap();
+        assert!((start["day_cash_flow"].as_f64().unwrap() + 700.0).abs() < 1e-6, "one fill of 700, counted once: {start}");
+        assert!((start["sleeve_pnl"].as_f64().unwrap() + 1.0).abs() < 1e-6, "-700 + the mark 699: {start}");
     }
 }
