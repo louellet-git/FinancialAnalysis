@@ -40,9 +40,14 @@ it once a month. For each cut year Y:
    income to common of the last fiscal year; book value = common equity at its end; all from the first-reported facts
    of the vintage. At the 10-K filing date the last fiscal year is the trailing 12 months. Each is divided by the market
    value (the close times the shares of the vintage).
-7. **Exits.** A company that leaves: its return is the total return to its last price (M1); a company that leaves with no
-   final price takes its last price. A sensitivity row uses -100% for each exit by bankruptcy or delisting for failure.
-   The page shows both rows for V1, V2 and V3.
+7. **Exits (the primary rule, changed before the first run; head check of Quality and Risk).** A company that leaves:
+   the total return to its last price (M1), plus a last return by the reason of the exit (from the SEC archive: Form 25,
+   Form 15, 8-K item 2.01). A merger or a purchase: the last price (the literature gives about +2%). A performance exit
+   (a delisting for failure, a bankruptcy): the last price, then -30% (the literature standard: Shumway 1997; Boualam,
+   Gomes and Ward 2012; `analysis/macro/2026-11-30-delisting-returns.md`, M5). An exit with an unknown reason, and a
+   voluntary exit (CRSP-type codes 570 to 573): the last price. Report rows for V1, V2 and V3: performance exits at -42%
+   (severe; 2000-2011) and at -100% (the worst bound), and all exits at the last price only (the old rule). The reason
+   for the change: the last price alone biases the return of a performance exit up.
 
 ## 3. The page
 
@@ -72,7 +77,7 @@ design is labelled "not blind". A PASS is "consistent with" an edge; it is not a
 | V3. Rivals | On the same names and dates, the rank correlation of P50 / price beats EACH rival (step 6) in the mean over the cuts, with t of 2.0 or more on the paired differences (cut by cut) | Any rival not beaten: the page says "the engine does not beat a simple ratio" |
 
 The total is PASS only if S, P, H, B, V1, V2 and V3 pass. Reported on the page with no pass rule: V1, V2 and V3 with and
-without the years 2020 to 2022 (a reader must see whether one regime carries the result); the exit sensitivity (step
+without the years 2020 to 2022 (a reader must see whether one regime carries the result); the exit rows (step
 7); the groups (index members, other, leavers; size; sector).
 
 **The blind table.** The defaults were chosen on 2017 to 2026, so the cuts before 2014 that M3 brings were never seen.
@@ -93,6 +98,20 @@ get the same table when they arrive.
   over 3 years.
 - **Ranks inside the sector and inside the size group** (V1 neutral to sector and to size), beside the plain ranks.
 - **Companies with no model:** for each base year, the count refused, with the reason.
+- **Factor exposure of the top quintile (added 2026-11-30 through the design gate, before any run):** the monthly return
+  of the top quintile of P50 / price less the equal weight of the scored names, regressed on the French factors
+  (market, size, value, profitability, investment, momentum), with Newey-West errors. The page gives the loadings, the
+  intercept (the part that the plain classes do not explain) with its t, and the share of the variance that the factors
+  explain. Reason: the class "cheap on cash flow against the price" earned +3.0% a year from 1951 to 2026 in large
+  companies but -6.8% a year in 2017 to 2025 (`analysis/macro/2026-11-30-value-history.md`); if the signal is that
+  class with a new name, the sleeve is a bet on its recovery. The French files are used under the decision of Quality
+  and Risk (a private store copy; the page shows only public aggregates, with the citation). Conditions of the gate:
+  (1) the page prints only the loadings, the intercept with its t (Newey-West, 12 lags), the share of variance explained
+  and the month count, never a monthly series of our quintile or of the factors; (2) the intercept is not a pass rule
+  and not a claim of an excess return: the row says what the signal is exposed to (a risk fact for the sleeve), and it
+  is never a reason to change the engine without a model-change gate; (3) the months are aligned: our daily returns are
+  compounded to calendar months, and only the months that both sides have are used (the French files end at their
+  build month). A report, no pass rule.
 - **The part of P50 / price that the rivals do not explain:** its rank correlation, as a report beside V3.
 - **The ladder (a FIXED list of 4 variants, named now, each counted as a variant; never a search):** L1 the free cash
   flow yield of the model's first year (no growth, no fade); L2 L1 plus the growth fade of the model; L3 L2 plus the
