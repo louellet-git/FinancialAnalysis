@@ -2,7 +2,7 @@
 id: T-20261130-economics-delisting-returns
 title: M5 - the return of a stock from its last traded price to its exit, by exit reason, from published studies (a third bound for gone companies in M2)
 area: data
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 story: E1
