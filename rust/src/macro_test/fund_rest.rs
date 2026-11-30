@@ -85,14 +85,14 @@ pub fn parse_wgc(text: &str, ends: &[&str]) -> Result<Vec<f64>, String> {
         }
         let mut it = line.split(',');
         let (d, v) = (it.next().unwrap_or("").trim(), it.next().unwrap_or("").trim());
-        let Ok(t) = v.parse::<f64>() else {
+        let Some(t) = v.parse::<f64>().ok().filter(|x| x.is_finite()) else {
             if n == 0 || found.is_empty() {
                 continue; // header
             }
-            return Err(format!("WGC file line {}: no number in '{line}'", n + 1));
+            return Err(format!("WGC file line {}: no finite number (the value is not printed)", n + 1));
         };
         if crate::market::parse_date(d).is_none() {
-            return Err(format!("WGC file line {}: '{d}' is not a date YYYY-MM-DD", n + 1));
+            return Err(format!("WGC file line {}: no date YYYY-MM-DD", n + 1));
         }
         found.push((d.to_string(), t));
     }
@@ -477,6 +477,9 @@ fn events_of(table: &[&str], exclude: &[String]) -> Vec<String> {
 
 pub fn run_rest(cache: &Path, o: &RestOptions, u_reader: &dyn Fn() -> Result<URead, String>) -> RestResults {
     let mut res = RestResults { design: "analysis/macro/2026-11-30-fund-rest-design.md (R1)", test_a: None, test_b: None, test_c_ura_r: None, test_c_gld: None, not_run: vec![], notes: vec![] };
+    if !o.exclude.is_empty() {
+        res.notes.push(format!("news days excluded by --exclude-event: {}", o.exclude.join(", ")));
+    }
     // Test A.
     let a = (|| -> Result<TestA, String> {
         let (points, errors) = cached_points(cache)?;
@@ -487,6 +490,8 @@ pub fn run_rest(cache: &Path, o: &RestOptions, u_reader: &dyn Fn() -> Result<URe
             None => None,
         };
         let mut t = test_a(&y, &f, cb.as_deref())?;
+        // No yearly fits for test A: 4 points for 3 numbers in a year, and the output must stay results only (record R1).
+        t.model.yearly.clear();
         if !errors.is_empty() {
             t.note = format!("{} {} filing(s) not read", t.note, errors.len()).trim().to_string();
         }
