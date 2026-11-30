@@ -137,7 +137,7 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | G4 | The evaluation rule | done 2026-11-30 (PR 298, PR 303): what "better than the benchmark" means, the size of the record for each read, what each result does | quality | - | S2, S3, S4 |
 | Q1 | The option pricer has no known fault | the findings B1 to B4 are closed with tests | quant | - | S1b, S2, I1 |
 | S2 | Sleeve 2: one SPY option | admitted by code; first fill | quant | G3, G4, Q1 | - |
-| S3a | The fixed rule of the DCF stock sleeve | the hypothesis file is on main before any order | fundamental | - | S3b |
+| S3a | The fixed rule of the DCF stock sleeve | done 2026-11-30 (PR 314) | fundamental | - | S3b |
 | S3b | The backtest report of that rule | the report exists on the panel; no tuning | fundamental, technology | S3a, B2 | S3 |
 | S3 | Sleeve 3: stocks from the DCF values (a forward test) | admitted by code; first fills | quant | S3b, G3, G4 | - |
 | I1 | The design page of the option insurer: the book (index, sectors, single companies, tenors as a ladder, strikes), its size at the design capital, and the loss with all equity lines hit together | fixed and on main before any backtest | quant | Q1 | I2, I4 |

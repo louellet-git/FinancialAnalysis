@@ -56,4 +56,4 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
 - Mark-to-market model (his idea 2026-11-28): our value = lower bound, value at the market premium = upper.
   Started 2026-11-30 (E3.S6): Fundamental writes the fixed design page; I read it and send it to him.
 - The chain (his word 2026-11-30: no dates; when one deliverable is met, the next starts; think of the
-  whole): `EPICS.md`, last section. I keep it true after each result. Cboe files: in no shared store (Quality, 2026-11-30).
+  whole): `EPICS.md`, last section. I keep it true after each result. Cboe: no store copy, no consent e-mail (his word).

@@ -746,3 +746,17 @@ Result of the same hour: Quality and Risk decided I3: yes with conditions (contr
 - Consequence that I gave to him: the risk appetite uses own equity only. Money that is owed adds cash, but it
   adds no capacity to write.
 - V1 is on main (PR 313). X4 has a local result for gold, oil and emerging markets (messages only).
+
+## 2026-11-30, 16:25 UTC: store access approved, no Cboe e-mail, the capital floor is open
+
+His words, after my status list of three items that waited for him:
+
+> "Tell all the heads I approve, I already said the attach fa-data component. Don't do cboe consent email, and
+> I haven't checked capital floor"
+
+What I did with them:
+- Store: he approves the attach of `fa-data` (read) for the heads. I gave his words to each head. A head calls
+  the attach one time; a refusal comes back to me and is not tried again.
+- Cboe: no consent e-mail. The rule of Quality and Risk is permanent: no Cboe file in the shared store, no Cboe
+  value in a public file. Quality and Risk decides on the values that are already merged.
+- The capital floor of the insurer (R floor) is not set. Gate I5 waits for it. Nothing before I5 waits.
