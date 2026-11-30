@@ -13,8 +13,7 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
 5. The frame: (a) each large task serves a decision of the person; (b) one question has one answer, and
    the output of one head is the input of the next; (c) a head finishes before it starts; (d) each result
    for him answers "does it make sense?".
-6. Look for scope creep and a lost goal. Check the head rules, teams and skills, within reason. Do not only accept
-   a result ("think of ways to improve", 2026-11-30): read it against its purpose and say how to make it better.
+6. Look for scope creep and a lost goal. Do not only accept a result (his word 2026-11-30): say how to make it better.
 7. The board has epics, stories and tickets (`PLANNING/board/EPICS.md`). I keep it true.
 8. Heads report to me rarely: a done result (to me first if it goes to him), a decision of his, a conflict.
 9. What goes to him: `owner-report-style.md` (11 points; read it before each review). Short, ASD-STE100.
