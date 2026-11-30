@@ -74,6 +74,18 @@ Other models: `docs/models/process-calibration.md`, `implied-and-attribute.md`, 
 `share-basis.md` (A-016, A-017), `driver-and-classic-engines.md`.
 
 ## Limits
+- The low end of the free cash flow range is too high (V2, `T-20261130-fcf-low-side`). Point-in-time test, free cash
+  flow below P10 at T+1 (target 10%): 16.6% to 19.5% in the periods 2014, 2017 and 2020. The cause is the years with a
+  large deal: with a spend above 5% of revenue in the target year, 63% of the real values are below P10. The real free
+  cash flow pays the whole spend; the model charges w times the mean spend (A-002). Against the like-for-like real value
+  (less w times the real spend; a diagnostic row of the test) the low tail is 10.1% to 13.4%. This row flatters the
+  result a little: a company with no charge in its history (f = 0) gets its whole later spend added back, so its first
+  large deal is out of the row (220 of 4,243 company-years on half 0 of the cut 2015; 168, 159 and 199 in the periods
+  2014, 2017 and 2020). The output says "large
+  acquirer" for a company with a year above 5% of revenue in its history; that group has more real values below the
+  P10 (half 0 of the cut 2015: 21.7% against 16.7% for the other companies), and no group is at 10%. The 5% is the
+  existing bin of A-002 and A-010 (a convention, not fitted). The 63% uses the spend of the target year, which is known
+  only later: it describes those years and is not a forecast of the warning, which uses the history only.
 - Share basis (A-017, `docs/models/share-basis.md`). The price files are split-adjusted; the SEC share counts are not.
   The model multiplies each count by the split factors with `filing date < ex_date <= last date of the price file`
   (`share_basis.rs`, `splits.rs`; one place: `YearData::from_period`). A missing split table is a warning in `auto`,
