@@ -577,3 +577,23 @@ What I did in the same turn:
 4. Technology: build 2 (the weekly market premium), the timing of the large screen, and the items of story
    E5 that need no private store.
 The IBM page stays stopped: I do not push a route that the permission system refused.
+
+## 2026-11-30, about 13:45 UTC. An automatic gate for algo trading
+
+His words: "Quality and risk needs to create an automated model of some kind to expedite its allowance of
+algo trading. It should verify the code being deployed fine but it can't gate every trade where continuity is
+prized"
+
+My reading (not his words): Quality and Risk verifies the order code when it is deployed. After that, paper
+trading inside approved limits continues with no gate of a person or an agent for each trade, each day or
+each small step. Paper only; "No live order" does not change.
+
+What I started in the same turn (the Head of Quality and Risk designs, Quant Research builds):
+1. One committed envelope of limits. A change of the envelope is the only thing with a manual gate.
+2. A deploy check in code (a command and a CI step): the tests of each control of section 8, the order task
+   inside the envelope, the guard of the scheduled firing. A pass admits the task to `--send`.
+3. Run-time stops in code, with tests.
+4. A daily risk report in code, with one line PASS or BREACH. A BREACH pauses the daily task.
+5. The role of Quality and Risk: the envelope, the checker, and a weekly sample of the reports.
+Step B (1 SPY option contract) is to pass by the deploy check, not by a new gate cycle. The owner word is
+the approval for the change of sections 5 and 8 of `docs/QUALITY-STANDARDS.md`.
