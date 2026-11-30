@@ -416,12 +416,13 @@ mod tests {
     fn levels_never_take_a_gsw_row_after_the_release() {
         // Release 2020-03-20. A row after the release (0.099 on 2020-03-23) must never be used.
         let rows = vec![row(2020, 2.2, 2.0, 6.4, "2020-03-20", false)];
-        let (g, v) = (vec![d("2020-03-19"), d("2020-03-20"), d("2020-03-23")], vec![0.040, 0.045, 0.099]);
+        // A poison row one day after the release (2020-03-21) tests a 1-day look-ahead.
+        let (g, v) = (vec![d("2020-03-19"), d("2020-03-20"), d("2020-03-21"), d("2020-03-23")], vec![0.040, 0.045, 0.077, 0.099]);
         let (l, _) = levels(&rows, &g, &v);
         assert!((l[0].gsw10_points - 4.5).abs() < 1e-9);
         assert_eq!(l[0].gsw_gap_days, 0);
-        // No row on the release day: the row of the day before, never the later one.
-        let (g, v) = (vec![d("2020-03-19"), d("2020-03-23")], vec![0.040, 0.099]);
+        // No row on the release day: the row of the day before, never a later one (1 day or 3 days after).
+        let (g, v) = (vec![d("2020-03-19"), d("2020-03-21"), d("2020-03-23")], vec![0.040, 0.077, 0.099]);
         let (l, _) = levels(&rows, &g, &v);
         assert!((l[0].gsw10_points - 4.0).abs() < 1e-9);
         assert_eq!(l[0].gsw_gap_days, 1);
