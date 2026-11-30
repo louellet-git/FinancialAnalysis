@@ -175,8 +175,9 @@ R0 (2026-11-30, written before any JST value was read; the reader code f058759 r
 6. OOS slope b(t) (R-6): the pooled within-country slope over all pairs with s + 10 <= t; a country forecasts only after 20 pairs of its own; all countries feed b(t).
 7. Block-20 check (R-9): the same 10 phases; only the block length changes.
 8. Country test (R-8): the phase-mean slope of one country with the shared-year bootstrap; Holm-adjusted p < 0.05; m from pair coverage before the root test.
-9. Size simulation (R-9): 1,000 panels, K = 999 each; the pair pattern of each country is its real pattern; one simulation for the engine mask and one for P1; burn-in 100 years; common factor 0.5 for the premium and for the return, independent; the correlation of premium innovations with return innovations is -0.7 within a country and -0.35 across countries.
+9. Size simulation (R-9; the constants are conventions in the range of the literature, not fitted to JST): 1,000 panels, K = 999 each; the pair pattern of each country is its real pattern; one simulation for the engine mask and one for P1; burn-in 100 years; common factor 0.5 for the premium and for the return, independent; the correlation of premium innovations with return innovations is -0.7 within a country and -0.35 across countries.
 10. D_Y exists only when Y is inside a segment (R-1).
 11. The US check (JST against Shiller, R-8 descriptive) is not in this command; the USA is not in the 15.
 12. The two sensitivities (R-2, R-7) use the plain rule of R-6, without the size condition of R-9.
 Constants that the design leaves open: endpoint distance 1e-9 (a root closer to an end of the search counts as "at an endpoint"); descriptive blocks of 30 years.
+R0 decision (Head of Quality and Risk, 2026-11-30, before any JST value was read): all 12 items accepted; item 1 as proposed (10 steps; R-5.2 = the first D year + 12; the code changes from 9 to 10 steps, with a test that fails at 9); item 9 with the label "conventions, not fitted". After the first run on the JST file, a change of any reading is a new design gate, and the page prints the commit of R0.
