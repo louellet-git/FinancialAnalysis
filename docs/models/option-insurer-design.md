@@ -394,6 +394,10 @@ END{for(i=1;i<=NR-H;i++){y=substr(d[i],1,4);s=S[i];st=S[i+H];atm=0.95*v[i]/100;r
 The block gives the means of table 6.2 (the full run also gives the shares, the yearly sums, the +-2.35 vol point
 credits, the VIX bins and the legs of 6.1, with the same functions). Check of the functions: put(100,100,1,5%,0,20%) =
 5.5735 (closed form 5.5735); put-call parity holds to 4 decimals.
+The awk is a one-time copy of the form of `pricing.rs` for this page only. It is not a second pricer: the
+engine code is correct, and the backtest I4 uses the Rust engine. One difference: the awk scales the half-spread
+limits 0.01 and 0.05 USD with the price (S / 730.2), so that a result in a share of S does not change with the
+level of SPY; the engine uses the fixed USD limits.
 
 ## 13. Review status
 Not reviewed. Written by the quant session, 2026-11-30.
