@@ -27,6 +27,8 @@ fa portfolio backtest --strategy NAME --start D [--end D] [OPTIONS]
                        trades each open position back to 1/39 at each rebalance (A-009 holds without a rebalance). The
                        data checks that need the mapping status and the share-count guard are not in the backtest.)
                      momentum (12-1 month price momentum, equal weight in the top quintile)
+                     dcf-sleeve (the report of the rule dcf-sleeve-paper-v1 on a signal panel with --rebalance sleeve: 20 names, the data
+                       check of rule 7, the benchmark of all eligible names; its own options: see below; not a hypothesis run)
   --cache DIR        company facts and prices (default <repo>/data/raw). The command only reads it.
   --start D          first day, YYYY-MM-DD
   --end D            last day (default: the last SPY day)
@@ -122,7 +124,7 @@ pub fn read_tickers(text: &str) -> Vec<String> {
 pub fn run(repo: &Path, args: &[String]) -> u8 {
     let sub = args.first().map(String::as_str);
     if !matches!(sub, Some("backtest" | "calibrate" | "panel")) || args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("{USAGE}\n\n{CALIBRATE_USAGE}\n\n{}", super::panel::USAGE);
+        println!("{USAGE}\n\n{}\n\n{CALIBRATE_USAGE}\n\n{}", super::sleeve_report::USAGE, super::panel::USAGE);
         return u8::from(!matches!(sub, Some("backtest" | "calibrate" | "panel")) && !args.is_empty());
     }
     let result = match sub {
@@ -140,9 +142,9 @@ pub fn run(repo: &Path, args: &[String]) -> u8 {
 }
 
 /// Each option that `backtest` knows. Each takes one value.
-const KNOWN: [&str; 21] = [
+const KNOWN: [&str; 25] = [
     "--strategy", "--cache", "--start", "--end", "--rebalance", "--cost-bp", "--tickers-file", "--paths", "--seed", "--table", "--out", "--hypothesis", "--trades", "--poison-check", "--neutral", "--pick",
-    "--holdings", "--hold", "--panel", "--signal", "--shuffle",
+    "--holdings", "--hold", "--panel", "--signal", "--shuffle", "--checks-out", "--names-out", "--page", "--rule",
 ];
 
 /// Each option that `calibrate` knows. Each takes one value.
@@ -356,7 +358,10 @@ struct Body {
 
 fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
     check_options(args_in, &KNOWN)?;
-    refuse_existing(args_in, &["--trades", "--out", "--holdings"])?;
+    refuse_existing(args_in, &["--trades", "--out", "--holdings", "--checks-out", "--names-out", "--page"])?;
+    if opt(args_in, "--strategy") == Some("dcf-sleeve") {
+        return super::sleeve_report::run(repo, args_in);
+    }
     let hyp: Option<(Hypothesis, harness::FileProof)> = match opt(args_in, "--hypothesis") {
         Some(f) => {
             let file = PathBuf::from(f);

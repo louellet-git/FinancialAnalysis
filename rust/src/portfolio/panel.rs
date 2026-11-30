@@ -391,6 +391,8 @@ pub struct Loaded {
     pub sha256: String,
     /// The compiler of the build of the panel (`RUSTC` of that binary).
     pub rustc: String,
+    /// The rows of the panel (the sleeve report reads the model value, the close day, the revenue and the dollar volume of each).
+    pub rows: Vec<PanelRow>,
 }
 
 /// Read the panel file for a backtest. Refuses it (a message that names the field) when the key differs from the run, or
@@ -410,7 +412,7 @@ pub fn load_for_backtest(path: &Path, now: &Provenance, want: &Want, cal: &[i64]
         ));
     }
     let universe: Vec<String> = h.get("universe").split(',').filter(|t| !t.is_empty()).map(str::to_string).collect();
-    Ok(Loaded { scores: scores_of(&rows), universe, beta_by_day: parse_beta(h.get("beta_by_day"))?, sha256: sha256_hex(text.as_bytes()), rustc: h.get("rustc").to_string() })
+    Ok(Loaded { scores: scores_of(&rows), universe, beta_by_day: parse_beta(h.get("beta_by_day"))?, sha256: sha256_hex(text.as_bytes()), rustc: h.get("rustc").to_string(), rows })
 }
 
 /// `beta_by_day`: `YYYY-MM-DD:n,...`.
@@ -906,9 +908,9 @@ mod tests {
     }
 
     /// The scorer: `ValueRank` and its helpers (`strategies.rs`), the panel code, the engine types (`mod.rs`) and the loaders (`cli.rs`;
-    /// the edges from `cli.rs` and `harness.rs` to the risk output and the calibration are for the report and the run log, not for the score).
+    /// the edges from `cli.rs` and `harness.rs` to the risk output, the calibration and the sleeve report are for the report and the run log, not for the score).
     const ROOTS: [&str; 4] = ["portfolio/strategies.rs", "portfolio/panel.rs", "portfolio/mod.rs", "portfolio/cli.rs"];
-    const SKIP: [(&str, &str); 3] = [("portfolio/cli.rs", "portfolio/risk.rs"), ("portfolio/cli.rs", "portfolio/calibrate.rs"), ("portfolio/harness.rs", "portfolio/risk.rs")];
+    const SKIP: [(&str, &str); 4] = [("portfolio/cli.rs", "portfolio/risk.rs"), ("portfolio/cli.rs", "portfolio/calibrate.rs"), ("portfolio/harness.rs", "portfolio/risk.rs"), ("portfolio/cli.rs", "portfolio/sleeve_report.rs")];
 
     fn exclude_list() -> Vec<String> {
         include_str!("../../score_key_exclude.txt").lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(str::to_string).collect()

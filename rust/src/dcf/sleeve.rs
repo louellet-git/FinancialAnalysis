@@ -50,6 +50,13 @@ pub struct Pick {
     pub weight: f64,
 }
 
+/// Rule 1, (a) to (e): the P50 and the close of a name that is eligible, else `None`. The data check (rule 7) is not here.
+pub fn eligible_values(x: &Candidate) -> Option<(f64, f64)> {
+    let (p50, close) = (x.p50?, x.close?);
+    let liquid = x.dollar_volume.is_some_and(|v| v >= MIN_DOLLAR_VOLUME);
+    (p50 > 0.0 && x.base_revenue < MAX_REVENUE && close >= MIN_CLOSE && liquid).then_some((p50, close))
+}
+
 /// Rules 1 to 3: the eligible names, ranked by P50 / close (highest first, a tie by ticker), the first `NAMES`. No data
 /// check (see `select_checked`).
 pub fn select(c: &[Candidate]) -> Vec<Pick> {
@@ -83,11 +90,7 @@ pub struct Selection {
 pub fn select_checked(c: &[Candidate], check: &dyn Fn(&str) -> Vec<String>, price_checked: &dyn Fn(&str) -> bool) -> Selection {
     let mut ok: Vec<(&Candidate, f64, f64)> = c
         .iter()
-        .filter_map(|x| {
-            let (p50, close) = (x.p50?, x.close?);
-            let liquid = x.dollar_volume.is_some_and(|v| v >= MIN_DOLLAR_VOLUME);
-            (p50 > 0.0 && x.base_revenue < MAX_REVENUE && close >= MIN_CLOSE && liquid).then_some((x, p50, close))
-        })
+        .filter_map(|x| eligible_values(x).map(|(p50, close)| (x, p50, close)))
         .collect();
     ok.sort_by(|a, b| (b.1 / b.2).total_cmp(&(a.1 / a.2)).then_with(|| a.0.ticker.cmp(&b.0.ticker)));
     let (mut picks, mut skipped, mut unchecked) = (Vec::new(), Vec::new(), 0usize);
@@ -187,6 +190,58 @@ pub fn data_cut(index: &[(String, f64)], date: &str) -> Option<String> {
     index.iter().map(|(d, _)| d.get(..10).unwrap_or(d)).filter(|d| *d < date).max().map(|d| d.to_string())
 }
 
+/// The flags and the notes of the data check of one name.
+pub type CheckResult = (Vec<String>, Vec<String>);
+
+/// The notes of the data check: ticker, text.
+pub type Notes = Vec<(String, String)>;
+
+/// The flag of a name with no SEC facts file (the name is skipped).
+pub const NO_FACTS: &str = "no SEC facts file for the check";
+
+/// Rule 7 for one name: the flags and the notes ("not checked" parts) from its SEC facts (`None`: no facts file) and its
+/// price points, with the data up to `cut` only. The one function under `fa dcf sleeve` and the backtest of the sleeve.
+pub fn check_ticker(facts: Option<&serde_json::Value>, points: &[crate::market::prices::PricePoint], cut: &str) -> CheckResult {
+    match facts {
+        None => (vec![NO_FACTS.to_string()], Vec::new()),
+        Some(f) => check_facts(f, points, cut),
+    }
+}
+
+/// Rules 1 to 3 and 7 with the notes of the check: `check_one` gives the flags and the notes of a name (see `check_ticker`).
+/// Returns the selection and the notes (ticker, text) of the names that the check asked about. A pick has its price basis
+/// "not checked" when a note of that name starts with "price basis not checked".
+pub fn select_with_notes(c: &[Candidate], check_one: &dyn Fn(&str) -> CheckResult) -> (Selection, Notes) {
+    let notes = std::cell::RefCell::new(Notes::new());
+    let check = |t: &str| -> Vec<String> {
+        let (flags, n) = check_one(t);
+        notes.borrow_mut().extend(n.into_iter().map(|x| (t.to_string(), x)));
+        flags
+    };
+    let price_checked = |t: &str| !notes.borrow().iter().any(|(x, n)| x == t && n.starts_with("price basis not checked"));
+    let sel = select_checked(c, &check, &price_checked);
+    (sel, notes.take())
+}
+
+/// The rows of the log of the data check for one date (`LOG_HEADER`): each skip, each pick with a part not checked, and the
+/// refusal. The same rows in `fa dcf sleeve` and in the backtest.
+pub fn log_rows(date: &str, cut: &str, sel: &Selection, notes: &[(String, String)]) -> Vec<String> {
+    let row = |t: &str, rank: String, check: &str, detail: &str, action: &str| format!("{date},{cut},{t},{rank},{check},{},{action}", csv_field(detail));
+    let mut rows = Vec::new();
+    for (t, rank, reasons) in &sel.skipped {
+        rows.push(row(t, rank.to_string(), "data check", &reasons.join("; "), "skipped"));
+    }
+    for (t, n) in notes {
+        if sel.picks.iter().any(|p| &p.ticker == t) {
+            rows.push(row(t, String::new(), "data check", n, "kept (part not checked)"));
+        }
+    }
+    if let Some(why) = &sel.refuse {
+        rows.push(row("", String::new(), "refuse", why, "no trade"));
+    }
+    rows
+}
+
 /// The close of the cut day and the median dollar volume of the last `VOLUME_DAYS` days up to the cut, from the price
 /// points of a ticker. Points after the cut are not read.
 pub fn close_and_volume(points: &[crate::market::prices::PricePoint], cut: &str) -> (Option<f64>, Option<f64>) {
@@ -244,12 +299,12 @@ pub fn command(repo: &Path, args: &[String]) -> u8 {
     }
 }
 
-fn read_facts(cache: &Path, ticker: &str) -> Option<serde_json::Value> {
+pub(crate) fn read_facts(cache: &Path, ticker: &str) -> Option<serde_json::Value> {
     let f = std::fs::File::open(cache.join(ticker).join("company_facts.json.gz")).ok()?;
     serde_json::from_reader(flate2::read::GzDecoder::new(f)).ok()
 }
 
-fn csv_field(s: &str) -> String {
+pub(crate) fn csv_field(s: &str) -> String {
     if s.contains([',', '"']) {
         format!("\"{}\"", s.replace('"', "\"\""))
     } else {
@@ -320,29 +375,10 @@ fn run(repo: &Path, args: &[String]) -> R<bool> {
         logrow(t, String::new(), "manual", "a data fault that the automatic check cannot see (--exclude)", "skipped");
     }
     let cands: Vec<Candidate> = cands.into_iter().filter(|c| !exclude.contains(&c.ticker)).collect();
-    let notes = std::cell::RefCell::new(Vec::<(String, String)>::new());
-    let check = |t: &str| -> Vec<String> {
-        let Some(facts) = read_facts(&cache, t) else {
-            return vec!["no SEC facts file for the check".to_string()];
-        };
-        let (flags, n) = check_facts(&facts, points.get(t).map(Vec::as_slice).unwrap_or(&[]), &cut);
-        notes.borrow_mut().extend(n.into_iter().map(|x| (t.to_string(), x)));
-        flags
-    };
-    let price_checked = |t: &str| !notes.borrow().iter().any(|(x, n)| x == t && n.starts_with("price basis not checked"));
-    let sel = select_checked(&cands, &check, &price_checked);
-    for (t, rank, reasons) in &sel.skipped {
-        logrow(t, rank.to_string(), "data check", &reasons.join("; "), "skipped");
-    }
-    for (t, n) in notes.borrow().iter() {
-        if sel.picks.iter().any(|p| &p.ticker == t) {
-            logrow(t, String::new(), "data check", n, "kept (part not checked)");
-        }
-    }
-    if let Some(why) = &sel.refuse {
-        logrow("", String::new(), "refuse", why, "no trade");
-    }
-    let eligible = cands.iter().filter(|c| c.p50.is_some_and(|p| p > 0.0) && c.base_revenue < MAX_REVENUE && c.close.is_some_and(|x| x >= MIN_CLOSE) && c.dollar_volume.is_some_and(|v| v >= MIN_DOLLAR_VOLUME)).count();
+    let check_one = |t: &str| check_ticker(read_facts(&cache, t).as_ref(), points.get(t).map(Vec::as_slice).unwrap_or(&[]), &cut);
+    let (sel, notes) = select_with_notes(&cands, &check_one);
+    rows_log.extend(log_rows(&date, &cut, &sel, &notes));
+    let eligible = cands.iter().filter(|c| eligible_values(c).is_some()).count();
     eprintln!("# {RULE_ID}: rebalance {date}, data cut {cut}; {} tickers, {} with a standard-template value, {eligible} eligible; {} picks; skipped by the data check: {}; manual: {}; log: {}", tickers.len(), cands.iter().filter(|c| c.p50.is_some()).count(), sel.picks.len(), if sel.skipped.is_empty() { "none".to_string() } else { sel.skipped.iter().map(|s| s.0.as_str()).collect::<Vec<_>>().join(",") }, if exclude.is_empty() { "none".to_string() } else { exclude.join(",") }, log.display());
     if let Some(dir) = log.parent() {
         std::fs::create_dir_all(dir).map_err(|x| DcfError(format!("{}: {x}", dir.display())))?;
