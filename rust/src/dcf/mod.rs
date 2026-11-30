@@ -29,6 +29,7 @@ pub mod cli;
 pub mod driver;
 pub mod market;
 pub mod market_score;
+pub mod miner;
 pub mod model;
 pub mod nprandom;
 pub mod pathrate;
@@ -44,6 +45,8 @@ mod ziggurat_tables;
 
 #[cfg(test)]
 mod paths_tests;
+#[cfg(test)]
+mod miner_tests;
 mod calibrate_tests;
 #[cfg(test)]
 mod runner_tests;
