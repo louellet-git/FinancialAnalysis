@@ -53,5 +53,21 @@ median value / price at the premium -4% was 0.000; the old rule gave 3.784); aft
 premium is 4.61% (the old rule: 4.61%). On 2026-11-20 (store 48f0b33) the values at the means and the list premium
 (3.19%) do not change; 47 companies get an implied premium that was "not monotone" before.
 
+### The regime dates (the rule of PR 363, section 5)
+`fa dcf screen --as-of D` and `fa dcf implied --price-date D`, default table, S&P 500 list, store d2a5a7e, main 5433772
+against the branch (the same store and list). Refused by reason: the same on both sides except where named.
+
+| Date | Screen: value / refused (main = branch) | Implied: with a value / refused (main = branch) | Non-monotone searches, main -> branch | List premium (list size), main -> branch |
+|---|---|---|---|---|
+| 2019-01-11 | 390 / 113 | 354 / 149 (no fixed point 12) | 300 -> 1 | NaN (363) -> 5.65% (363) |
+| 2020-04-17 | 388 / 115 | 370 / 133 (no fixed point 15 -> 13, engine error 0 -> 2) | 340 -> 0 | NaN (381) -> 6.37% (381) |
+| 2023-10-20 | 418 / 85 | 382 / 121 (no fixed point 20) | 35 -> 0 | 3.69% (401) -> 3.69% (401) |
+| 2026-11-20 | 418 / 85 | 418 / 85 (no fixed point 13) | 45 -> 3 | 3.19% (430) -> 3.19% (430) |
+
+The one count that rises: "engine error" 0 -> 2 on 2020-04-17 (CRWD, DDOG). Reason: at our premium in April 2020 (a
+10-year yield near 0.6%) their cost of capital is too low for a value, so the value is above any price; main counted them
+as "no fixed point" and so as 0 in the median. They stay in the list median (as a company with no positive equity
+stays): at each trial premium their value is "above any price" while the engine has no value, and their value after.
+
 ## When to examine it again
 When the floor 0.2 or the cut at 1.0 of the weight is studied (A-020), or when the weight is drawn on the paths.

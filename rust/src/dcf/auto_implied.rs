@@ -538,9 +538,12 @@ pub(super) fn market_premium(bases: &[Base], cfg: &ImpliedConfig) -> R<Option<Ma
 /// `market_premium` of the list without the base number `skip` (the premium of the list without one stock).
 pub(super) fn market_premium_skip(bases: &[Base], skip: Option<usize>, cfg: &ImpliedConfig) -> R<Option<MarketPremium>> {
     // a company with no positive model equity at our premium (A-039) stays in the list: at each trial premium its value
-    // is computed again (0 while its equity is not positive), as the old rule kept such a company with its low value
+    // is computed again (0 while its equity is not positive), as the old rule kept such a company with its low value;
+    // a company whose engine has no value at our premium (the cost of capital too low, for example in April 2020) stays
+    // too: at each trial premium its value is "above any price" while the engine has no value, and its value after
+    // (T-20261130-ew-fixed-point-low-premium)
     let list: Vec<(&Base, f64)> = bases.iter().enumerate().filter(|(k, _)| Some(*k) != skip).filter_map(|(_, b)| match (&b.base, b.market.price) {
-        (Ok(_), Some(p)) | (Err(Failure::Refusal(Refusal::NoEquityWeight(_))), Some(p)) => Some((b, p)),
+        (Ok(_), Some(p)) | (Err(Failure::Refusal(Refusal::NoEquityWeight(_))), Some(p)) | (Err(Failure::Engine(_)), Some(p)) => Some((b, p)),
         _ => None,
     }).collect();
     if list.is_empty() {
