@@ -1,12 +1,17 @@
 # A-147: in-sample and out-of-sample split of the bot backtest
 
-Updated: 2026-11-21. Commit: not yet made.
+Updated: 2026-11-30. Commit: not yet made.
 
 ## Choice
 The first 70% of the bars of a bot are in-sample. The last 30% are out-of-sample (OOS). The cut is by bar
 count, in time order: `cut = floor(n * 0.7)`. A trade is in OOS if its entry time is at or after the cut bar
 (`rust/src/trading/metrics.rs`). Default 0.7: `rust/src/trading/cli.rs`; option `--is-fraction F`.
 This is one split in time. It is not a rolling walk-forward test.
+B4 (2026-11-30): `--oos-from D` sets the split by a date, the same for each bot: the first bar on or after D is the first out-of-sample bar (`Split::Date`, `metrics.rs`).
+It replaces `--is-fraction` (not together; not with `--cut-scan` and `--price-grid`). The Sharpe columns are net of the risk-free rate: the daily return minus rate/252,
+with the rate of the day (`^IRX`, A-144); the output also prints the gross Sharpe. A flat curve (no trade) has Sharpe 0.
+Each `fa trade backtest` run appends a line to `data/processed/trade_backtest_runs.jsonl` and prints the count of distinct variants (bot and setting) that all runs of that file have.
+The date or the fraction does not make the columns a clean test: the authors saw all bars.
 The bot s20 refits its own model every 21 sessions. That is a different thing (`rust/src/trading/bots/s20_walkforward_model.rs`).
 The OOS statistics use the equity curve from the cut bar (the first OOS bar is the start of the curve).
 
@@ -20,7 +25,7 @@ The OOS statistics use the equity curve from the cut bar (the first OOS bar is t
 | Alternative | Why not chosen |
 |---|---|
 | Rolling walk-forward windows | Not known. No record |
-| A split by date, equal for all bots | Not known. The bots have different bar sets (5-minute, hourly from 2023, daily from 2005) |
+| A split by date, equal for all bots | Now an option (`--oos-from`). The default stays 0.7 of the bars, so a published number keeps its meaning |
 | Cross-validation with a purge | Not known |
 
 ## Why this choice
@@ -37,5 +42,4 @@ bot with hourly bars from 2023 is a short OOS span, with few trades. The notes c
 Not known. Python code, then the Rust port (commits b57fe03 and e692700, 2026-11-19).
 
 ## When to examine it again
-Before a decision on a bot. When a variance count of the runs of `fa trade backtest` exists (the run log of
-`trading/runs/README.md` covers `fa portfolio backtest` only). When the cache has more bars.
+Before a decision on a bot. When the variant count of `data/processed/trade_backtest_runs.jsonl` is large (it is a local file, not in git: copy it into a result that uses OOS columns). When the cache has more bars.

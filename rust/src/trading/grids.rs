@@ -189,6 +189,7 @@ mod tests {
             date: (0..20).map(|k| 20_000 + k).collect(),
             minute: vec![0; 20],
             utc: (0..20i64).map(|k| (20_000 + k) * 86_400).collect(),
+            rate: vec![0.0; 20],
             trades,
             open_positions: vec![],
             pending: vec![],

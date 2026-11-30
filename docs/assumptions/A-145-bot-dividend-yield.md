@@ -1,6 +1,6 @@
-# A-145: no dividend yield in the model price of the option bots
+# A-145: no dividend yield in the model price of the option bots (REPLACED by A-159)
 
-Updated: 2026-11-21. Commit: not yet made.
+Updated: 2026-11-30. Commit: not yet made. This record is the old choice. Since 2026-11-30 the model has a yield for SPY and QQQ: see `A-159-bot-dividend-yield-constants.md`.
 
 ## Choice
 The dividend yield of SPY and QQQ is 0. `bs_price` and `bs_delta` have no dividend input
