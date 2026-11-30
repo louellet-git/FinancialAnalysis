@@ -2,7 +2,7 @@
 id: T-20261130-economics-crash-cross-asset
 title: X2 - which lines do not fall with the stock market (bonds, gold, oil, dollar, sectors in each catastrophe event)
 area: data
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 story: E4
