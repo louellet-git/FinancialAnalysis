@@ -2048,10 +2048,10 @@ impl PaperHook {
         }
         match self.option_entry(spot) {
             Ok(c) => {
-                println!("    would choose {} expiry {} ({} days; rule 7 to 45, nearest to {}), strike {:.2} (the nearest to the SPY mid {spot:.2} whose debit is inside the 5% cap and which passes 6 c), indicative bid {:.2} ask {:.2}", c.symbol, c.expiry, c.days, option::TARGET_DAYS, c.strike, c.bid, c.ask);
+                println!("    would choose {} expiry {} ({} days; rule 7 to 45, nearest to {}), strike {:.2} (the nearest to the SPY mid {spot:.2} that passes 6 c; a dry run does not read the account, so the 5% cap of the sleeve is not applied here: a --send run can choose a strike further out), indicative bid {:.2} ask {:.2}", c.symbol, c.expiry, c.days, option::TARGET_DAYS, c.strike, c.bid, c.ask);
                 println!("    6 b: limit {:.2} x 100 = max loss {:.2} USD (counts for the 5% cap, the 10% position limit, the gross exposure and the cash)", c.limit, c.limit * option::MULTIPLIER as f64);
                 println!("    6 c: limit {:.2} is at most the ask {:.2}; quote age {} s (at most {}); spread {:.1}% of the mid (at most {:.0}%); open interest {:.0} from {} (at least {:.0}): all pass", c.limit, c.ask, c.age_secs, option::MAX_QUOTE_AGE_SECS, (c.ask - c.bid) / ((c.ask + c.bid) / 2.0) * 100.0, option::MAX_SPREAD_SHARE * 100.0, c.oi, c.oi_source, option::MIN_OPEN_INTEREST);
-                println!("    6 a: at most one open option position, 1 contract, no short leg, no multi-leg order, the program never exercises; 6 e: ALERT lines from the first loop of the last two trading days before {} (the task ends at 11:55)", c.expiry);
+                println!("    6 a: at most one open option position, 1 contract, no short leg, no multi-leg order, the program never exercises; 6 e: ALERT lines from the first loop of the last two trading days before {}", c.expiry);
                 if self.tr.is_none() {
                     println!("    (a dry run does not read the account or the market calendar: the 5% cap of the sleeve, the cash, the trading day of the expiry and the end of the task are checked in a --send run)");
                 }
@@ -4445,7 +4445,14 @@ sleeve = "spy-a"
     fn the_committed_order_task_file_has_the_two_approved_entries() {
         let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(ORDER_TASKS_FILE)).unwrap();
         let want = OrderTask { name: "paper-spy-step-a".into(), owner_word: "2026-11-30".into(), end: "2026-12-31".into(), strategy: "demo".into(), symbol: "SPY".into(), broker: "alpaca-paper".into(), latest_until: Some("15:55".into()), window_reason: None, flat_at_close: false, poll_secs: 5.0, instrument: "stock".into(), sleeve: "spy-a".into() };
-        let b = OrderTask { name: "paper-spy-option-b".into(), instrument: "option".into(), sleeve: "spy-opt-b".into(), ..want.clone() };
+        let b = OrderTask {
+            name: "paper-spy-option-b".into(),
+            instrument: "option".into(),
+            sleeve: "spy-opt-b".into(),
+            latest_until: Some("09:50".into()),
+            window_reason: Some("pipe test of one long call: one check a day (entry, mark, ALERT, sell to close before the 15:00 deadline of 6e) is enough; it cannot run at the same time as spy-a until G5 (temporary, Head of Staff 2026-11-30)".into()),
+            ..want.clone()
+        };
         assert_eq!(parse_order_tasks(&text).unwrap(), vec![want, b]);
         assert!(parse_order_tasks("task = 5").is_err());
         assert!(parse_order_tasks("").unwrap().is_empty());
@@ -6557,7 +6564,8 @@ sleeve = "spy-a"
     #[test]
     fn a_task_has_the_full_session_by_default_and_a_shorter_window_needs_its_reason() {
         let env = parse_envelope(&envelope_text()).unwrap();
-        let text = tasks_text().replace("latest_until = \"15:55\"\n", "");
+        // The committed file without its windows: every task then has the full session.
+        let text: String = tasks_text().lines().filter(|l| !l.starts_with("latest_until") && !l.starts_with("window_reason")).map(|l| format!("{l}\n")).collect();
         let tasks = parse_order_tasks(&text).unwrap();
         assert!(tasks.iter().all(|t| t.latest_until.is_none() && t.latest() == "15:55" && !t.flat_at_close), "no latest_until: the envelope time, no flat at close");
         for t in &tasks {
