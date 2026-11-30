@@ -640,3 +640,75 @@ fn a_refusing_bls_source_leaves_the_cpi_out_of_the_verdict_inflation_only() {
     assert!(i.cpi_12m.is_none() && i.core_cpi_12m.is_none());
     assert!(i.forward_5y5y.value > 0.0 && i.real_10y.value > 0.0);
 }
+
+// ---------------------------------------------------------------------------
+// The cache-only switch
+// ---------------------------------------------------------------------------
+
+/// Run `f` with the switch on for this thread, then remove the setting.
+fn with_cache_only<T>(f: impl FnOnce() -> T) -> T {
+    mapcheck::http::set_cache_only_for_thread(Some(true));
+    let out = f();
+    mapcheck::http::set_cache_only_for_thread(None);
+    out
+}
+
+#[test]
+fn cache_only_sends_no_request_and_names_the_missing_file() {
+    let count = Rc::new(RefCell::new(0));
+    let net = FnNet(Box::new(|_| Ok(read("treasury_nominal_2025.csv"))), count.clone());
+    let dir = tmp("cache-only-miss");
+    let mut r = Rates::with_net(dir.clone(), Box::new(net), day(TODAY).unwrap());
+    let e = with_cache_only(|| r.load_treasury_curve(2025, false, false)).unwrap_err();
+    assert!(e.contains("treasury_nominal_2025.csv"), "{e}");
+    assert!(e.contains("`fa sync --only rates`"), "{e}");
+    assert_eq!(*count.borrow(), 0);
+    assert!(!dir.join("rates").exists());
+    let e = with_cache_only(|| r.load_cpi(false)).unwrap_err();
+    assert!(e.contains("bls_cpi.json") && e.contains("fa sync --only rates"), "{e}");
+    let e = with_cache_only(|| r.load_fred("HQMCB10YR", false)).unwrap_err();
+    assert!(e.contains("fa sync --only bonds"), "{e}");
+    assert_eq!(*count.borrow(), 0);
+}
+
+#[test]
+fn cache_only_uses_an_old_cache_file_with_no_request() {
+    let dir = tmp("cache-only-hit");
+    let ok = FnNet(Box::new(|_| Ok(read("treasury_nominal_2026.csv"))), Rc::new(RefCell::new(0)));
+    // The current year is "old" after 6 hours; with `refresh` true the file is not fresh by the rules of the default run.
+    Rates::with_net(dir.clone(), Box::new(ok), day(TODAY).unwrap()).load_treasury_curve(2026, false, false).unwrap();
+    let count = Rc::new(RefCell::new(0));
+    let net = FnNet(Box::new(|_| Err("down".into())), count.clone());
+    let mut r = Rates::with_net(dir, Box::new(net), day(TODAY).unwrap());
+    let curves = with_cache_only(|| r.load_treasury_curve(2026, false, true)).unwrap();
+    assert!(curves.contains_key(&day("2026-01-05").unwrap()));
+    assert_eq!(*count.borrow(), 0);
+}
+
+#[test]
+fn nyfed_refuses_with_the_switch_on() {
+    let count = Rc::new(RefCell::new(0));
+    let net = FnNet(Box::new(|_| Ok(read("nyfed_sofr.json"))), count.clone());
+    let mut r = Rates::with_net(tmp("cache-only-nyfed"), Box::new(net), day(TODAY).unwrap());
+    let e = with_cache_only(|| r.nyfed_rate("SOFR", day("2025-01-15"))).unwrap_err();
+    assert!(e.contains("cache-only") && e.contains("no cache file"), "{e}");
+    assert_eq!(*count.borrow(), 0);
+}
+
+#[test]
+fn nyfed_warns_when_the_value_is_not_of_the_date() {
+    let net = FnNet(
+        Box::new(|_| Ok(r#"{"refRates":[{"effectiveDate":"2025-01-10","type":"SOFR","percentRate":4.3},{"effectiveDate":"2025-01-13","type":"SOFR","percentRate":4.31}]}"#.into())),
+        Rc::new(RefCell::new(0)),
+    );
+    let mut r = Rates::with_net(tmp("nyfed-warn"), Box::new(net), day(TODAY).unwrap());
+    // 2025-01-20 is not in the data: the value is of 2025-01-13 (7 days before), and the note says so.
+    let o = r.nyfed_rate("SOFR", day("2025-01-20")).unwrap();
+    assert_eq!(o.date, "2025-01-13");
+    assert!(o.note.contains("no SOFR value for 2025-01-20") && o.note.contains("2025-01-13"), "{}", o.note);
+    // A weekend gap (2 days) is normal: no note (the warning goes to stderr only).
+    assert_eq!(r.nyfed_rate("SOFR", day("2025-01-15")).unwrap().note, "");
+    // A date that is in the data has no note.
+    let o = r.nyfed_rate("SOFR", day("2025-01-13")).unwrap();
+    assert_eq!(o.note, "");
+}

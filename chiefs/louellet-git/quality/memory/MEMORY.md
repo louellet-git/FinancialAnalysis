@@ -17,8 +17,8 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. Memory of this head: the patterns of
 - Week 2026-11-25 to 12-02 (Staff): gate order (1) quant paper-order code (gate "Order code (paper only)", section 8)
   (2) T1 projection fix (3) Cameco IFRS (4) other. Share 6%, about 113 USD: get_session cost_usd less 284.85. Large gate close: `fa usage record && fa usage show`
   table to the author (copy to Staff once); also before a ticket worktree goes. One agent a gate where enough; 2 builds max.
-- HANDOVER (2026-11-30 14:45 UTC): auto gate + paper sleeve rule on main (PR 291, 298); envelope v2 on my branch, to main
-  with Quant build gate; insurer story: my capital/reserve/appetite parts by 12-04; fa-data public: Tech removes SPF+FRED.
+- HANDOVER (2026-11-30): auto gate + sleeve rule on main (PR 291, 298, 303); envelope v2 = proposal file on main, in force with G3 (Quant build gate); I3 = YES WITH CONDITIONS (control 6f, not in force until spread code gate + control 0 + envelope); next by deliverable: G3, then I2 after I1; fa-data public: owner to set private.
+- I2 inputs (Staff 14:34): a book of many lines (index, sectors, companies, tenor ladder); capital by cat scenarios with all equity lines hit together, no diversification between equity lines in a crash; money owed to another person = a liability the book repays in the worst case; appetite numbers at design capital 200,000 USD; I5 = envelope change for the book after I2 and backtest I4. Source of money: private, never in a file.
 - Precedents: an author who moves the target mid-review: redirect the same agent by SendMessage (its context and cache
   stay; cheaper than a new agent); ask the author to freeze until the verdict. Resume a finished agent for cycle 2.
 

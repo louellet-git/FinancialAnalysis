@@ -119,34 +119,39 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | Id | Deliverable | Met when | Head | Needs | Opens |
 |---|---|---|---|---|---|
 | D1 | The store updates itself each market day (public sets) | done 2026-11-30 | technology | - | D3 |
-| D2 | The store is private | the visibility reads private | **owner** (no agent can) | - | D3, D4, D5, D6, V6 |
+| D2 | The store is private | done 2026-11-30 (the owner set it; Technology read it private) | **owner** (no agent can) | - | D3, D4, D5, D6, V6 |
 | D3 | Daily closes and estimates in the store | a run adds the closes of the day for both lists | technology | D2 | V6, the weekly premium |
-| D4 | Option quotes saved each day | the store has quotes for 20 market days | technology | D2 | real quotes in the insurer backtest |
+| D4 | Option bid and ask quotes saved each day | the store has quotes for 20 market days | technology | D2 | spreads in the backtest (the real trade prices from February 2024 come from the Alpaca data API at run time, with no need of the store) |
 | D5 | A permanent log of the paper orders | the daily report writes to the store | technology, quant | D2 | counts of clean days as a rule |
 | D6 | The market premium as a weekly series | the run writes one row for a new Friday | technology | D3 | the market gauge |
 | B1 | Backtest fairness with the data we have, and the risk outputs | on main; the reruns of record replace the invalid files | technology | - | B2 |
 | B2 | The signal panel, computed once and cached | a variant runs in seconds; the time before and after is written | technology | B1 | S3b, the trade rules |
 | B3 | One report and one run log for all strategies | a strategy of each kind gives the same report form; the admission can read it | technology | B2 | S1b, I4 |
-| X1 | Regimes, event days and the catastrophe set as data | the files are on main with their sources | economics | - | B3 reports by regime, I2 |
+| X1 | Regimes, event days and the catastrophe set as data | done 2026-11-30 (PR 301, PR 312) | economics | - | B3 reports by regime, I2 |
+| X2 | The crash lines: what each asset class did in the equity crashes | done 2026-11-30 (PR 317) | economics | X1 | I1 |
+| X3 | The variance margin of the S&P 500: implied against realised volatility | done 2026-11-30 (PR 319) | economics | - | I1, I4 |
+| X4 | The variance margin of other lines (a second index, sectors, other asset classes) | done 2026-11-30 (PR 322): a second equity index gives little diversification; a local run for gold and oil waits for the store access of Economics; the Cboe index files are in no shared store and give no new public value (decision of Quality and Risk, 2026-11-30) | economics | X3 | I1 |
 | G1 | The order code is verified for the cloud task | done 2026-11-30 | quality | - | G2 |
 | G2 | The first paper order | the broker shows the fill; the daily task exists | quant | G1 | G3 |
 | G3 | Admission by code, the envelope as data, the daily report with the scorecard | one code gate passed; the report prints PASS or BREACH and the benchmark line | quant, quality | G2 | S2, S3, S4 |
-| G4 | The evaluation rule | on main: what "better than the benchmark" means, the size of the record for each read, what each result does | quality | - | S2, S3, S4 |
+| G4 | The evaluation rule | done 2026-11-30 (PR 298, PR 303): what "better than the benchmark" means, the size of the record for each read, what each result does | quality | - | S2, S3, S4 |
 | Q1 | The option pricer has no known fault | the findings B1 to B4 are closed with tests | quant | - | S1b, S2, I1 |
 | S2 | Sleeve 2: one SPY option | admitted by code; first fill | quant | G3, G4, Q1 | - |
 | S3a | The fixed rule of the DCF stock sleeve | the hypothesis file is on main before any order | fundamental | - | S3b |
 | S3b | The backtest report of that rule | the report exists on the panel; no tuning | fundamental, technology | S3a, B2 | S3 |
 | S3 | Sleeve 3: stocks from the DCF values (a forward test) | admitted by code; first fills | quant | S3b, G3, G4 | - |
-| I1 | The design page of the option insurer | fixed and on main before any backtest | quant | Q1 | I2, I3 |
+| I1 | The design page of the option insurer: the book (index, sectors, single companies, tenors as a ladder, strikes), its size at the design capital, and the loss with all equity lines hit together | fixed and on main before any backtest | quant | Q1 | I2, I4 |
 | I2 | The capital and reserving standards, the risk appetite | on main | quality | I1, X1 | I3 |
-| I3 | The envelope permits one put credit spread | the manual gate of Quality and Risk passed | quality | I1, I2 | I4 |
-| I4 | The backtest of the insurer with the crash periods | the report exists; model prices are labelled | quant | I3, B3 | S4 |
-| S4 | Sleeve 4: the insurer on paper, with insurer reports | admitted by code; the first policy is written | quant | I4, G3, G4 | - |
+| I3 | The envelope permits one put credit spread (1 contract, both legs in one order, a fixed largest loss) | decided 2026-11-30: yes with conditions (control 6f, PR 309); in force when the spread code passed its gate, the envelope is in force and the Alpaca terms are noted | quality | - | the first policy, I4 |
+| I4 | The backtest of the insurer: real option prices from 2024, model prices for the older crashes (labelled) | the report exists, with the gap between model and real prices | quant | I1, I3, B3, X1 | S4 |
+| S4 | Sleeve 4: the insurer on paper, with insurer reports | admitted by code; the first policy is written | quant | I2, I4, G3, G4 | - |
+| I5 | The envelope permits the book: more underlyings and more contracts, inside the capital standard | the manual gate of Quality and Risk decided | quality | I2, I4, the first policy ran | S5 |
+| S5 | The insurer's book on paper at the design capital | admitted by code; policies on more than one line | quant | I5 | R, then the question of real money to the owner |
 | S1b | A real strategy in sleeve 1 | a hypothesis file, a backtest report, admitted by code | quant | Q1, B3 | - |
 | V1 | The miner model (NexGen first) | on main with its gate | fundamental | - | the look-through of URA (E3.S5) |
 | V2 | The low end of the free cash flow range | the model-change gate passed | fundamental | V1 | T1, the width |
 | V3 | A value for the utilities | the evaluator is on main; 16 companies get a value | fundamental | V2 | E3.S1 next class |
-| V4 | The premium of our own model | the study is on main; the gate decided on the change | economics, fundamental | - | the level of each internal value |
+| V4 | The premium of our own model | done 2026-11-30 (PR 305): the premium stays at 4.41% | economics, fundamental | - | the level of each internal value |
 | V5 | The trade rules of the trade-level backtest | on the panel | fundamental | B2, V3 | E1.S1 |
 | V6 | A price page on the last close | the IBM page goes to the owner | fundamental | D3 | each later price request |
 | R | The read of a sleeve | the record has the size that G4 names | quality | the sleeve | stop, continue, or the question of real money to the owner |
@@ -158,18 +163,3 @@ a review of the same weight (`docs/QUALITY-STANDARDS.md`, section 8).
 
 How a head reads its own token use: `fa usage show --week` in its own session, or `get_session` with no
 session id (`usage.cost_usd`). The weekly limit resets each Wednesday at 16:00 UTC. A share is not a stop.
-
-The table below stays because `fa usage show --week` reads it. It is a measurement, not a plan.
-
-**Table: the share of each head for the week to 2026-12-02** (session cost in USD at list price; 1% of the
-weekly limit is about 19 USD, an estimate). See: a head reads its own use with one call and one subtraction.
-
-| Head | Share of the limit | Share in USD | Cost of the session at the reset (USD) | Used on 2026-11-25, 21:50 UTC |
-|---|---|---|---|---|
-| Technology | 12% | about 227 | 674.19 | 30 (13% of its share) |
-| Fundamental Research | 13% | about 246 | 407.65 | 59 (24%) |
-| Quality and Risk | 6% | about 113 | 284.85 | 20 (18%) |
-| Quant Research | 5% | about 95 | 169.53 | 26 (27%) |
-| Economics | 2% | about 38 | 153.84 | 16 (42%) |
-| Staff | 4% (2% from the reserve, 2026-11-26) | about 76 | 108.23 | about 33 |
-| Reserve | 5%: used (the uranium page 1.5%, the URA and GLD pages and layer 3 1.7%, staff 2%) | about 95 | - | - |
