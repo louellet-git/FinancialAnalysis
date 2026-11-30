@@ -2,11 +2,11 @@
 
 *Why the whole US stock market looks expensive in November 2026, measured by the extra return over bonds that its price implies, with 140 years of history.*
 
-You asked: "how is it that like the entire stock market is just overpriced?". The premium is the extra yearly return over government bonds that a buyer gets at today's price, if the cash flows come as our models expect. A low premium means a high price.
+You asked: "how is it that like the entire stock market is just overpriced?". The premium is the extra yearly return over government bonds that a buyer gets at today's price, if the cash flows come as our models expect. A low premium means a high price. The answer: the price implies an extra return of about 3%, lower than in about 95% of the weeks since 2019; in the past, such low readings came before lower 10-year returns on average, but with a wide spread and no date for a fall.
 
 ## The answer
 
-1. **The price implies a low premium.** For the S&P 500 list, the price implies about 3% (2.5% to 3.1% in the last two weeks, by week and engine version), lower than in about 95% of the weeks since 2019. On the long dividend model, the reading is 1.5% to 1.6%, in the lowest quarter of the months since 1883. Our own models use 4.41%. That is why half or more of the stocks look expensive in our valuations: the market accepts a smaller extra return than we assume.
+1. **The price implies a low premium.** For the S&P 500 list, the price implies about 3% (2.5% to 3.1% in the last two weeks, by week and engine version), lower than in about 95% of the weeks since 2019. On the long dividend model, the reading is 1.5% to 1.6%, in the lowest quarter of the months since 1883. Our own models use 4.41%. This is one reason why half or more of the stocks look expensive in our valuations: the market accepts a smaller extra return than we assume.
 2. **The market's reason is AI earnings.** The Federal Reserve says the premium is "near the lower end of the range of its historical distribution", partly from "market enthusiasm" for AI (Financial Stability Report, 2026-11-13). J.P. Morgan says that the expected earnings growth for 2026 doubled during the year, from 15% to 33% (2026-11-16). Critics compare the level with 1999 (CAPE 40.3 against 44.2 at the 1999 peak; CFA Institute, 2026-11-18). Our research agent read these three sources at their own pages on 2026-11-30; they are not in the repo.
 3. **History: low readings came before lower 10-year returns, on average.** After the lowest fifth of the readings, the real return over bills in the next 10 years was 3.1% a year, against 6.2% after the other readings. The spread is wide, and the history gives no date for a fall.
 
@@ -26,7 +26,7 @@ The two gauges differ in level (dividends only against free cash flow, other rat
 | Time | Reason given then | The next decade (after inflation) |
 |---|---|---|
 | 1929 | "a permanently high plateau" (Irving Fisher, Time, secondary) | about -3% a year (secondary) |
-| 1968 to 1972 | "one-decision" growth stocks, the "Nifty Fifty" | the Dow about -3.6% a year, 1966 to 1982 (secondary) |
+| 1968 to 1972 | "one-decision" growth stocks, the "Nifty Fifty" | the Dow from 1966 to 1982: about -3.6% a year (secondary) |
 | 1996 to 2002 | a new economy; "the premium should be close to zero" (Hassett, 1999, Wharton interview) | about -1.4% a year, 1998 to 2008 (secondary) |
 | 2026 | AI earnings growth | not known |
 
@@ -45,7 +45,7 @@ The months overlap: the sample (1893 to 2016) has only 12 separate 10-year perio
 **Limits.** Page 2 lists them.
 
 ---
-Status: `fa dcf market` (Shiller data and CPI, data store) and the weekly S&P 500 run of record (`fa dcf premium-series`); the market's reasons from the sources named in the text.
+Status: `fa dcf market` (Robert J. Shiller, U.S. stock market data, https://shillerdata.com/, file read 2026-11-21; CPI; data store) and the weekly S&P 500 run of record (`fa dcf premium-series`); the market's reasons from the sources named in the text.
 
 <div style="page-break-before: always"></div>
 
