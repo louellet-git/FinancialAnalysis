@@ -40,9 +40,14 @@ it once a month. For each cut year Y:
    income to common of the last fiscal year; book value = common equity at its end; all from the first-reported facts
    of the vintage. At the 10-K filing date the last fiscal year is the trailing 12 months. Each is divided by the market
    value (the close times the shares of the vintage).
-7. **Exits.** A company that leaves: its return is the total return to its last price (M1); a company that leaves with no
-   final price takes its last price. A sensitivity row uses -100% for each exit by bankruptcy or delisting for failure.
-   The page shows both rows for V1, V2 and V3.
+7. **Exits (the primary rule, changed before the first run; head check of Quality and Risk).** A company that leaves:
+   the total return to its last price (M1), plus a last return by the reason of the exit (from the SEC archive: Form 25,
+   Form 15, 8-K item 2.01). A merger or a purchase: the last price (the literature gives about +2%). A performance exit
+   (a delisting for failure, a bankruptcy): the last price, then -30% (the literature standard: Shumway 1997; Boualam,
+   Gomes and Ward 2012; `analysis/macro/2026-11-30-delisting-returns.md`, M5). An exit with an unknown reason, and a
+   voluntary exit (CRSP-type codes 570 to 573): the last price. Report rows for V1, V2 and V3: performance exits at -42%
+   (severe; 2000-2011) and at -100% (the worst bound), and all exits at the last price only (the old rule). The reason
+   for the change: the last price alone biases the return of a performance exit up.
 
 ## 3. The page
 
@@ -72,7 +77,7 @@ design is labelled "not blind". A PASS is "consistent with" an edge; it is not a
 | V3. Rivals | On the same names and dates, the rank correlation of P50 / price beats EACH rival (step 6) in the mean over the cuts, with t of 2.0 or more on the paired differences (cut by cut) | Any rival not beaten: the page says "the engine does not beat a simple ratio" |
 
 The total is PASS only if S, P, H, B, V1, V2 and V3 pass. Reported on the page with no pass rule: V1, V2 and V3 with and
-without the years 2020 to 2022 (a reader must see whether one regime carries the result); the exit sensitivity (step
+without the years 2020 to 2022 (a reader must see whether one regime carries the result); the exit rows (step
 7); the groups (index members, other, leavers; size; sector).
 
 **The blind table.** The defaults were chosen on 2017 to 2026, so the cuts before 2014 that M3 brings were never seen.
