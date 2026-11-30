@@ -15,9 +15,11 @@ built with w = 1. If that final build fails too, the result is an engine failure
 price". Before the correction of 2026-11-30 (ticket `T-20261130-ew-fixed-point-low-premium`), such a step went to the
 floor. The search then counted the refusal as the value 0, so the list premium had no solution on most Fridays from
 2019 to 2022. The cut to 0.2 to 1.0 stays. If the end point has no positive equity, or the steps do not converge in 60,
-the model has NO VALUE (the refusal "no fixed point of the equity weight"). Such a company stays in the median of a list
-search with its value at each trial premium (0 while its equity is not positive). A company with an engine failure also
-stays in the median, with its value "above any price" at each trial premium where the engine has no value. An input
+the model has NO VALUE (the refusal "no fixed point of the equity weight"). Such a company is not in the median of a list
+search: a refusal is never a number of the median (second correction of 2026-11-30, below). A company with a value at
+our premium is a member; at each trial premium it has its model value there (0 where its equity is not positive at that
+trial premium). A company with an engine failure stays in the median, with its value "above any price" at each trial
+premium where the engine has no value. An input
 that is not valid is not an engine failure: a share count at or below 0, or a cash or debt value that is not a finite
 number, is a refusal of the builder ("missing"). Such a company leaves the list and never enters the median.
 `fa dcf implied` prints the count of the companies that have no engine value at the top of the premium range, and the
@@ -87,6 +89,19 @@ The 3 non-monotone searches that stay on 2026-11-20: DASH, MRNA and PLTR (the pr
 has a small value at the means against the price (value / price 0.026 to 0.055). A probable cause is a negative free
 cash flow in the first years, so that the value does not move in one direction with the discount rate. This cause is
 not proven.
+
+## Second correction of 2026-11-30 (a refusal leaves the list)
+Ticket `T-20261130-no-fixed-point-out-of-list`, asked by the Head of Staff after the trace of the list premium of
+2026-11-20 (3.07% with the code of PR 280 to PR 325, 3.19% from PR 333). The first version of this record kept a
+company with the refusal "no fixed point of the equity weight" in the median as the value 0 ("as the old rule kept such a
+company with its low value"). That is a refusal counted as a number, the defect class of the first correction. For a
+company such as AMZN the 0 is a limit of the free-cash-flow model, not a value. Before PR 333, 15 utilities counted as 0
+in this way; that is the whole step from 3.07% to 3.19%. Now the company leaves the list, and `fa dcf implied` prints
+its count by reason ("not in the list"). The membership is fixed at our premium: a member with a value at our premium
+keeps its model value at each trial premium, which is 0 where its equity is not positive at that trial premium (a
+continuous model result, not a refusal). The sector median of `fa dcf price` uses the same members and the same ratio.
+
+The regime dates: the table follows in the next commit of this branch (the runs of main and of the branch).
 
 ## When to examine it again
 When the floor 0.2 or the cut at 1.0 of the weight is studied (A-020), or when the weight is drawn on the paths.

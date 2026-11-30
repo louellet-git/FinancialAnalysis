@@ -482,7 +482,7 @@ fn an_engine_failure_stays_in_the_list_and_counts_above_every_finite_ratio() {
         with(Ok(ok()), None),
     ];
     let members = list_members(&bases, None);
-    assert_eq!(members.len(), 3, "a value, an engine failure and a no-equity refusal are members");
+    assert_eq!(members.len(), 2, "a value and an engine failure are members; a no-equity refusal is not (T-20261130-no-fixed-point-out-of-list)");
     assert!(matches!(members[1].0.base, Err(Failure::Engine(_))));
     // the ratio of no engine value is above any finite ratio, also a very large one, and not 0
     let big = Point { value: 1e12, rate: 0.0, cagr: 0.0, margin: 0.0 };
@@ -522,4 +522,22 @@ fn a_share_count_of_0_is_a_refusal_that_leaves_the_list_and_the_median() {
     };
     assert_eq!(at(&all), at(&without), "the median with the refused company is the median without it");
     assert_eq!(market_premium_skip(&all, None, &cfg).unwrap().unwrap().found.x, market_premium_skip(&without, None, &cfg).unwrap().unwrap().found.x);
+}
+
+#[test]
+fn a_company_with_no_fixed_point_leaves_the_list_and_the_median() {
+    // the refusal "no fixed point of the equity weight" at our premium is a refusal, never the number 0 of the median
+    // (T-20261130-no-fixed-point-out-of-list; for example AMZN on 2026-11-20)
+    let cfg = ImpliedConfig { table: &table(), fade: &[], rules: plain_rules(), cache: None };
+    let inp = inputs();
+    let ok = point(&inp, cfg.table, cfg.fade, &market(), &cfg.rules).map_err(|_| ()).unwrap();
+    let with = |base, price: f64| Base { inp: &inp, market: Market { price: Some(price), ..market() }, base };
+    let without = vec![with(Ok(ok.clone()), 10.0), with(Ok(ok.clone()), 20.0), with(Ok(ok.clone()), 40.0)];
+    let mut all = vec![with(Ok(ok.clone()), 10.0), with(Ok(ok.clone()), 20.0), with(Ok(ok.clone()), 40.0)];
+    all.push(with(Err(Failure::Refusal(Refusal::NoEquityWeight("the model equity is not positive".into()))), 1.0));
+    assert_eq!(list_members(&all, None).len(), 3, "the refused company is not a member");
+    assert_eq!(not_in_list(&all, None), vec![("no fixed point of the equity weight".to_string(), 1)]);
+    let a = market_premium_skip(&all, None, &cfg).unwrap().unwrap();
+    let b = market_premium_skip(&without, None, &cfg).unwrap().unwrap();
+    assert_eq!((a.n, a.median_at_model, a.found.x), (b.n, b.median_at_model, b.found.x), "the median and the premium are the same without it");
 }

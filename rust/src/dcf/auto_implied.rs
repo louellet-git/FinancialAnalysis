@@ -341,14 +341,16 @@ pub struct MarketPremium {
     pub not_in_list: Vec<(String, usize)>,
 }
 
-/// The members of a list search and their price: a company with a value, a company with no positive model equity at our
-/// premium (A-039), and a company whose engine has no value at our premium (the cost of capital too low); each with a
-/// price. Other refusals and a company with no price are not members. An input that is not valid (a share count at or
-/// below 0, a balance value that is not finite) is a refusal of the builder (`Refusal::Missing`), so such a company is
-/// never a member.
+/// The members of a list search and their price: a company with a value at our premium, and a company whose engine has
+/// no value at our premium (the cost of capital too low: its value is above any price); each with a price. A refusal is
+/// never a member: the refusal "no fixed point of the equity weight" at our premium (A-039;
+/// T-20261130-no-fixed-point-out-of-list), an input that is not valid (a share count at or below 0, a balance value that
+/// is not finite: `Refusal::Missing`), and the other refusals. A company with no price is not a member. The membership is
+/// fixed at our premium and does not change inside a search: a member keeps its model value at each trial premium (0
+/// where its equity is not positive at that trial premium, a continuous model result).
 pub(super) fn list_members<'b, 'a>(bases: &'b [Base<'a>], skip: Option<usize>) -> Vec<(&'b Base<'a>, f64)> {
     bases.iter().enumerate().filter(|(k, _)| Some(*k) != skip).filter_map(|(_, b)| match (&b.base, b.market.price) {
-        (Ok(_), Some(p)) | (Err(Failure::Refusal(Refusal::NoEquityWeight(_))), Some(p)) | (Err(Failure::Engine(_)), Some(p)) => Some((b, p)),
+        (Ok(_), Some(p)) | (Err(Failure::Engine(_)), Some(p)) => Some((b, p)),
         _ => None,
     }).collect()
 }
@@ -358,7 +360,7 @@ pub(super) fn not_in_list(bases: &[Base], skip: Option<usize>) -> Vec<(String, u
     let mut by: BTreeMap<String, usize> = BTreeMap::new();
     for (_, b) in bases.iter().enumerate().filter(|(k, _)| Some(*k) != skip) {
         let reason = match (&b.base, b.market.price) {
-            (Ok(_), Some(_)) | (Err(Failure::Refusal(Refusal::NoEquityWeight(_))), Some(_)) | (Err(Failure::Engine(_)), Some(_)) => continue,
+            (Ok(_), Some(_)) | (Err(Failure::Engine(_)), Some(_)) => continue,
             (Err(Failure::Refusal(r)), _) => r.key(),
             (_, None) => "no price".to_string(),
         };
@@ -574,11 +576,9 @@ pub(super) fn market_premium(bases: &[Base], cfg: &ImpliedConfig) -> R<Option<Ma
 
 /// `market_premium` of the list without the base number `skip` (the premium of the list without one stock).
 pub(super) fn market_premium_skip(bases: &[Base], skip: Option<usize>, cfg: &ImpliedConfig) -> R<Option<MarketPremium>> {
-    // a company with no positive model equity at our premium (A-039) stays in the list: at each trial premium its value
-    // is computed again (0 while its equity is not positive), as the old rule kept such a company with its low value;
-    // a company whose engine has no value at our premium (the cost of capital too low) stays too: at each trial premium
-    // its value is "above any price" while the engine has no value, and its value after; an input that is not valid (a
-    // share count of 0) is a refusal of the builder and is not in the list (T-20261130-ew-fixed-point-low-premium)
+    // the members (`list_members`): a refusal at our premium is never a number of the median; a member with no positive
+    // equity at a trial premium has the value 0 there; a member whose engine has no value at a trial premium is "above any
+    // price" there (T-20261130-ew-fixed-point-low-premium, T-20261130-no-fixed-point-out-of-list)
     let list = list_members(bases, skip);
     if list.is_empty() {
         return Ok(None);
