@@ -311,3 +311,4 @@
 | PR 361 head check 2 | 2026-11-30 | 7bbe1fa: builder refuses invalid shares/cash/debt before fixed point; test; not-in-list reasons; regime dates; PASS | head only | model-change gate |
 | G3 cycle 3 | 2026-11-30 | 8ad213d: both MAJ fixed, 6/6 mutants; PASS-WITH-NOTES; envelope v2 in force with merge | large (resumed Opus, about 315k tokens total) | gate G3 |
 | V5 trade rules design | 2026-11-30 | 1c64773 head read: PASS with 5 changes (survivor bias blocks pass; select on MTM of open trades; placebo runs full selection; 300bp borrow row, shorts backtest only; trial count + DSR) | head only | design read |
+| V5 pre-registration | 2026-11-30 | afebe65: 5 changes in; PASS | head only | design read |
