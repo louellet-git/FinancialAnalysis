@@ -1,0 +1,111 @@
+# NexGen Energy (NXE), Rook I project: the typed inputs of the miner value model (`fa dcf miner`).
+# Design: analysis/priors/miner_value_model_design_2026-11-25.md. Ticket: T-20261130-miner-model-nexgen.
+# Money: C$ million unless the name says otherwise. Each number has its source. No input is a stock price.
+
+[company]
+ticker = "NXE"
+name = "NexGen Energy Ltd."
+# Shares at 2026-11-09: MD&A Q3 2026 (prepared 2026-11-09), "Outstanding Share Data".
+shares = 688034761.0
+# The balance items: MD&A Q3 2026, statement of financial position at 2026-09-30 (C$ thousand / 1000).
+balance_date = "2026-09-30"
+filed = "2026-11-09"
+cash = 567.172
+short_term_investments = 254.398
+# 2024 Debentures, US$250 million principal outstanding at 2026-11-09 (the 2023 Debentures were converted into the
+# shares above). The principal, not the carrying amount (C$508.521 at 2026-09-30, which includes the 2023 Debentures).
+debt_usd = 250.0
+# Strategic inventory: about 2.7 million lb U3O8 (MD&A, "Debentures" and "Liquidity"). Valued at the dated spot.
+uranium_held_mlb = 2.7
+# Investment in associate (IsoEnergy), equity method carrying amount at 2026-09-30. Not a market price.
+other_assets = 181.010
+# Corporate costs: Q3 2026 salaries, benefits and directors' fees 3.004 + professional fees and insurance 3.640 +
+# office, administrative and travel 10.533 (MD&A, three months to 2026-09-30) = 17.177 a quarter, x 4.
+corporate_cost_year = 68.708
+minorities = 0.0
+closure_no_plan = 0.0
+
+[study]
+name = "Rook I Feasibility Study (NI 43-101), effective 2021-02-22, report 2021-03-10"
+filed = "2021-03-10"
+# The base case of the study: US$50/lb, C$1 = US$0.75, 8% real, Q4 2020 C$.
+price_usd = 50.0
+fx_usd_per_cad = 0.75
+discount_real = 0.08
+npv_after_tax = 3465.0
+npv_pre_tax = 5577.0
+# Gross revenue royalties: resource surcharge 3% + basic royalty net of the credit 4.25% (Table 22-2).
+gross_royalty = 0.0725
+# Saskatchewan profit royalty: 10% of the profit up to C$24.22/kg U3O8 sold, 15% above (study, section 22).
+profit_royalty_low = 0.10
+profit_royalty_high = 0.15
+profit_royalty_tier_cad_per_kg = 24.22
+# Federal 15% + Saskatchewan 12% income tax.
+income_tax = 0.27
+# Pools of spending before the study (C$ million): read from the printed year-1 rows of the study (the income tax
+# and the profit royalty of year 1 are the only rows that need them). Income tax: taxable income of year 1 before
+# pools 1,075 less the losses of years -4 to -1 (480) less 239 = 356 = (53 + 43) / 0.27. Profit royalty: 1,740 - 140
+# - 1,141 - 72 - 276 = 111; 10% = 11.
+opening_tax_pool = 239.0
+opening_royalty_pool = 276.0
+# Rows of Tables 22-1 to 22-4 (pages 337 to 341), as printed: year, U3O8 klb, operating cost, project capital,
+# working capital, sustaining capital, salvage, depreciation (CCA, CDE, CEE). Year 14: sustaining capital 20 (the
+# capital expenditures row; the sustaining row prints 2, which does not add to the total row).
+rows = [
+  [-4, 0, 0, 119, -28, 0, 0, 26],
+  [-3, 0, 0, 262, -17, 0, 0, 50],
+  [-2, 0, 0, 488, -19, 0, 0, 103],
+  [-1, 0, 0, 272, 25, 0, 0, 301],
+  [1, 26103, 140, 0, 142, 72, 0, 388],
+  [2, 29059, 179, 0, -54, 75, 0, 185],
+  [3, 29713, 185, 0, 41, 66, 0, 155],
+  [4, 29664, 182, 0, -22, 57, 0, 130],
+  [5, 29669, 175, 0, 5, 39, 0, 109],
+  [6, 15534, 165, 0, -39, 9, 0, 84],
+  [7, 16785, 164, 0, 3, 11, 0, 64],
+  [8, 18109, 161, 0, 5, 5, 0, 49],
+  [9, 15398, 157, 0, -7, 5, 0, 38],
+  [10, 15750, 150, 0, 2, 0, 0, 29],
+  [11, 7813, 112, 0, -24, 23, 0, 28],
+  [12, 0, 0, 0, -14, 24, -9, 19],
+  [13, 0, 0, 0, -1, 20, 0, 13],
+  [14, 0, 0, 0, 0, 20, 0, 9],
+  [15, 0, 0, 0, 2, 8, 0, 7],
+  [16, 0, 0, 0, 0, 8, 0, 5],
+  [17, 0, 0, 0, 1, 0, 0, 4],
+]
+
+[update]
+name = "Interim Trend Update of the costs (news release 2024-08-01; MD&A Q3 2026), Q4 2023 C$"
+filed = "2024-08-01"
+# Each factor scales the rows of the study: the total of the update over the total of the study, as the release
+# gives them. The mine plan and the production are "consistent with the FS" (release).
+# Capital: C$2.2 billion / C$1.3 billion, two totals of the same scope. The 1.3 billion is the study's "Pre-production
+# Capital Cost (Pre-Commitment & Project)" C$1,299.9 million = early works 157.9 + Total Project Capital 1,142.0 (Table
+# 1-3); the economic model of the study, and so the rows (sum 1,141), do not include the early works. The factor scales
+# the project part; the early works were spent before the construction. Alternative reading (all of the 2.2 billion in
+# the rows): 2,200 / 1,141 = 1.9281 (A-041, sensitivity).
+capital_factor = 1.6923    # also the depreciation rows
+opex_factor = 1.8285       # operating cost C$13.86/lb / C$7.58/lb (also the working capital rows)
+sustaining_factor = 1.8129 # sustaining capital and closure C$785 million / 433 (the sum of the rows of the study)
+fx_usd_per_cad = 0.72
+# After-tax NPV at 8% (C$ billion) of the update at each price (US$/lb): release and MD&A p. 8.
+npv8 = [[30.0, 0.23], [40.0, 1.19], [50.0, 2.10], [60.0, 3.04], [70.0, 3.96], [80.0, 4.89], [90.0, 5.84], [100.0, 6.79], [150.0, 11.52]]
+
+[valuation]
+# Year -4 of the plan starts at the start of the licensed construction (MD&A: licence 2026-03-05, construction
+# from 2026-06-08). The company gives no date of first production; this is a reading of the schedule.
+construction_start = "2026-06-08"
+# The licence of the Canadian Nuclear Safety Commission was received on 2026-03-05 and construction started.
+permit_probability = 1.0
+# Measured and indicated resources outside the plan: none valued in this version (conversion share 0).
+resources_outside_plan = 0.0
+# Volatility of the real uranium price, a year: the standard deviation of the 12-month log changes of the month-end
+# spot, 1988-01 to 2026-10 (454 overlapping changes, Cameco page of UxC and TradeTech averages, read 2026-11-30).
+# One-month changes give 0.219 a year; 30-month changes 0.325; 75-month changes 0.346 (no sign of a return to a level).
+volatility = 0.30
+erp = 0.0441
+
+# The dated uranium spot and exchange rate are NOT stored here (no copy of the values of an outside source; the rule of
+# 2026-11-26 for the IMF series). Give them at run time: --spot DATE=US$/lb (the month-end spot of the Cameco page, the
+# average of UxC and TradeTech) and --fx DATE=C$ for US$1 (Bank of Canada, series FXUSDCAD).
