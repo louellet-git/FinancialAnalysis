@@ -941,10 +941,13 @@ mod tests {
     #[test]
     fn a_panel_built_on_data_cut_at_day_d_has_the_same_rows_before_d() {
         use crate::portfolio::panel::{build_rows, panel_days};
-        let cut = d("2020-09-01");
+        // D is a panel day (a Friday). The data are cut at D itself: no close of D or later, so a model that reads the close of D
+        // or of the next day (D + 1) gives another row on D, and the test fails.
+        let cut = d("2020-09-04");
         let (full, short) = (run_series(None), run_series(Some(cut)));
         let days = panel_days(&calendar(&full), d("2020-03-02"), d("2021-06-30"));
-        let before: Vec<i64> = days.iter().copied().filter(|x| *x < cut).collect();
+        let before: Vec<i64> = days.iter().copied().filter(|x| *x <= cut).collect();
+        assert_eq!(before.last(), Some(&cut), "D is a day of the panel");
         assert!(before.len() > 20 && before.len() < days.len());
         let rows = |years, series| with_panel_scorer(years, series, None, None, Pick::Top, |s, prices| build_rows(&s, prices, &tickers(), &before).0);
         // the vintage filed on 2021-02-19 is also cut: the facts of the short data end before D

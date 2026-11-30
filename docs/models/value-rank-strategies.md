@@ -83,12 +83,14 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
     - Cache key (in the header). The commit of the store; the SHA-256 and the commit of `_corporate/splits.csv`; the
       SHA-256 of the tickers file and of the parameter table; paths and seed; start and end. The store must be a git
       repository with no uncommitted change, else the panel is refused. The code key is not the commit of the
-      repository: that would make each commit (a document, a risk change) invalidate the panel. `build.rs` hashes the
-      source files that make the score: `src/dcf` (not the test files), the split and price readers, `forwards.rs`,
-      `portfolio/strategies.rs`, `portfolio/panel.rs`, `portfolio/cli.rs` (the loaders: tickers, vintages call),
-      `mapcheck/src` and `standard_variables.toml`. The key is compiled into the binary. A change in the harness, the
-      risk code or a document does not change it. A change in `cli.rs` changes it, also when the change is only in the
-      text output: then build the panel again (about 4 to 8 minutes). A wrong score with no message is worse.
+      repository: that would make each commit (a document, a risk change) invalidate the panel. `build.rs` hashes ALL of
+      `rust/src` (also the random numbers, the curves and the portfolio code), `mapcheck/src`,
+      `standard_variables.toml`, `Cargo.lock` and the manifests, except the test files and the short list
+      `rust/score_key_exclude.txt` (the reports, the risk output, the calibration, the macro and volatility models and other modules
+      that the score never reaches). A test walks the `use crate::` and `super::` imports from `portfolio/strategies.rs`,
+      `panel.rs`, `mod.rs` and `cli.rs` and fails if the score reaches a listed module. A new module is in the key until
+      someone lists it. The key is compiled into the binary. The header also holds `rustc` (`rustc -V`); a backtest with
+      another compiler prints a warning (the last digits of a score can differ).
     - Refusal. The command stops before any work, with a message that names the field (`code_key`, `store`,
       `store_dirty`, `splits_sha256`, `splits_commit`, `tickers_sha256`, `table_sha256`, `paths`, `seed`, `start`,
       `end`), if the panel differs from the run. A run that starts before the panel start or ends after the panel end is

@@ -47,6 +47,12 @@ pub const CODE_KEY: &str = match option_env!("FA_SCORE_CODE_KEY") {
     None => "",
 };
 
+/// The compiler of this binary (`rustc -V`, '_' for each space), from `build.rs`. The float code of a new compiler can differ in the last digit.
+pub const RUSTC: &str = match option_env!("FA_RUSTC_VERSION") {
+    Some(k) => k,
+    None => "unknown",
+};
+
 /// One row of the panel: one ticker on one day that has a score.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PanelRow {
@@ -267,6 +273,8 @@ pub struct Loaded {
     /// The number of models that dropped the beta at the build, for each day (only days above 0).
     pub beta_by_day: BTreeMap<i64, usize>,
     pub sha256: String,
+    /// The compiler of the build of the panel (`RUSTC` of that binary).
+    pub rustc: String,
 }
 
 /// Read the panel file for a backtest. Refuses it (a message that names the field) when the key differs from the run, or
@@ -286,7 +294,7 @@ pub fn load_for_backtest(path: &Path, now: &Provenance, want: &Want, cal: &[i64]
         ));
     }
     let universe: Vec<String> = h.get("universe").split(',').filter(|t| !t.is_empty()).map(str::to_string).collect();
-    Ok(Loaded { scores: scores_of(&rows), universe, beta_by_day: parse_beta(h.get("beta_by_day"))?, sha256: sha256_hex(text.as_bytes()) })
+    Ok(Loaded { scores: scores_of(&rows), universe, beta_by_day: parse_beta(h.get("beta_by_day"))?, sha256: sha256_hex(text.as_bytes()), rustc: h.get("rustc").to_string() })
 }
 
 /// `beta_by_day`: `YYYY-MM-DD:n,...`.
@@ -354,6 +362,7 @@ pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
         ("tickers_sha256", tickers_sha),
         ("n_days", days.len().to_string()),
         ("n_rows", rows.len().to_string()),
+        ("rustc", RUSTC.to_string()),
         ("beta_by_day", beta.iter().map(|(d, n)| format!("{}:{n}", mapcheck::dates::format(*d))).collect::<Vec<_>>().join(",")),
         ("universe", universe.join(",")),
     ] {
@@ -498,9 +507,168 @@ mod tests {
     }
 
     #[test]
+    fn a_file_with_the_right_key_is_read_and_a_rebalance_day_that_is_not_a_panel_day_is_refused() {
+        let cal: Vec<i64> = (d("2018-01-01")..=d("2021-06-30")).filter(|x| (x + 3).rem_euclid(7) < 5).collect();
+        let mut h = header();
+        for (k, v) in [("n_rows", "0"), ("universe", "A,B"), ("beta_by_day", "2018-02-02:3"), ("rustc", "rustc_1.0")] {
+            h.0.insert(k.into(), v.into());
+        }
+        let path = std::env::temp_dir().join(format!("fa_panel_test_{}.csv", std::process::id()));
+        std::fs::write(&path, format!("{}\n{COLUMNS}\n", h.line())).unwrap();
+        let w = Want { start: d("2018-01-01"), end: d("2021-06-30"), ..want() };
+        let monthly = rebalance_days(&cal, w.start, w.end, Rebalance::Monthly);
+        let ok = load_for_backtest(&path, &now(), &w, &cal, &monthly).unwrap();
+        assert_eq!((ok.universe, ok.rustc.as_str(), ok.beta_by_day.get(&d("2018-02-02"))), (vec!["A".to_string(), "B".to_string()], "rustc_1.0", Some(&3)));
+        // a monthly run that starts in the middle of a month has a first day that the panel does not have
+        let late = Want { start: d("2019-03-14"), ..want() };
+        let needed = rebalance_days(&cal, late.start, late.end, Rebalance::Monthly);
+        let e = load_for_backtest(&path, &now(), &late, &cal, &needed).err().unwrap();
+        assert!(e.contains("2019-03-14") && e.contains("not a day of the panel"), "{e}");
+        // a key that differs is refused before the days are read
+        let other = Provenance { store: "s9".into(), ..now() };
+        assert!(load_for_backtest(&path, &other, &w, &cal, &monthly).err().unwrap().contains("store: panel s1"));
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
     fn the_header_line_reads_back() {
         let h = header();
         assert_eq!(Header::parse(&h.line()).unwrap(), h);
         assert!(Header::parse("# fa-trades v1 a=1").is_err());
+    }
+
+    // ---- the key of the score code: the exclude list must not hold a module that the score reaches ----
+
+    /// The files (paths from `src`, with '/') that `use crate::..` and `super::..` paths reach from `roots`, through the files
+    /// themselves (a path is resolved to the module files on its way: `dcf/mod.rs`, then `dcf/auto.rs`). Test files are not walked.
+    /// `skip`: pairs (file, file) whose edge is not followed.
+    fn reached(src: &Path, roots: &[&str], skip: &[(&str, &str)]) -> std::collections::BTreeSet<String> {
+        // the module files on the way of a path (segments from the crate root)
+        let resolve = |segs: &[String]| -> Vec<String> {
+            let mut out = Vec::new();
+            let mut dir = PathBuf::new();
+            if src.join("mod.rs").exists() {
+                out.push("mod.rs".to_string());
+            }
+            for seg in segs {
+                let file = dir.join(format!("{seg}.rs"));
+                let sub = dir.join(seg);
+                if src.join(&file).is_file() {
+                    out.push(file.to_string_lossy().replace('\\', "/"));
+                    if !src.join(&sub).is_dir() {
+                        break;
+                    }
+                }
+                if src.join(&sub).is_dir() {
+                    if src.join(&sub).join("mod.rs").is_file() {
+                        out.push(sub.join("mod.rs").to_string_lossy().replace('\\', "/"));
+                    }
+                    dir = sub;
+                    continue;
+                }
+                break;
+            }
+            out
+        };
+        let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        let mut seen = std::collections::BTreeSet::new();
+        let mut todo: Vec<String> = roots.iter().map(|r| r.to_string()).collect();
+        while let Some(f) = todo.pop() {
+            if !seen.insert(f.clone()) {
+                continue;
+            }
+            let Ok(full) = std::fs::read_to_string(src.join(&f)) else { continue };
+            // the test module at the end of a file is not code of the score
+            let text = full.split("#[cfg(test)]").next().unwrap_or("");
+            // the module path of the file
+            let mut module: Vec<String> = f.trim_end_matches(".rs").split('/').map(str::to_string).collect();
+            if module.last().map(String::as_str) == Some("mod") {
+                module.pop();
+            }
+            let mut found: Vec<Vec<String>> = Vec::new(); // paths from the crate root
+            for kind in ["crate::", "super::"] {
+                for (pos, _) in text.match_indices(kind) {
+                    if text[..pos].chars().next_back().is_some_and(ident) {
+                        continue; // part of a longer name
+                    }
+                    // the base: the crate root, or the parent module (one `super` for each `super::` in a row)
+                    let mut base: Vec<String> = Vec::new();
+                    let mut rest = &text[pos..];
+                    if kind == "super::" {
+                        let mut up = module.clone();
+                        while let Some(r) = rest.strip_prefix("super::") {
+                            up.pop();
+                            rest = r;
+                        }
+                        base = up;
+                    } else {
+                        rest = &rest["crate::".len()..];
+                    }
+                    found.push(base.clone());
+                    // the path: idents joined by '::', or a brace list of paths
+                    let mut path = base.clone();
+                    let mut cur = rest;
+                    loop {
+                        let n = cur.find(|c: char| !ident(c)).unwrap_or(cur.len());
+                        if n == 0 {
+                            break;
+                        }
+                        path.push(cur[..n].to_string());
+                        found.push(path.clone());
+                        match cur[n..].strip_prefix("::") {
+                            Some(more) => cur = more,
+                            None => break,
+                        }
+                    }
+                    if let Some(list) = cur.strip_prefix('{') {
+                        let end = list.find('}').unwrap_or(list.len());
+                        for item in list[..end].split(',') {
+                            let mut p = base.clone();
+                            p.extend(path.iter().skip(base.len()).cloned());
+                            p.extend(item.trim().split("::").take_while(|w| !w.is_empty() && w.chars().all(ident)).map(str::to_string));
+                            found.push(p);
+                        }
+                    }
+                }
+            }
+            for p in found {
+                for g in resolve(&p) {
+                    let is_test = g.rsplit('/').next().is_some_and(|n| n.contains("tests"));
+                    if !is_test && g != f && !skip.contains(&(f.as_str(), g.as_str())) {
+                        todo.push(g);
+                    }
+                }
+            }
+        }
+        seen
+    }
+
+    /// The scorer: `ValueRank` and its helpers (`strategies.rs`), the panel code, the engine types (`mod.rs`) and the loaders (`cli.rs`;
+    /// the edges from `cli.rs` and `harness.rs` to the risk output and the calibration are for the report and the run log, not for the score).
+    const ROOTS: [&str; 4] = ["portfolio/strategies.rs", "portfolio/panel.rs", "portfolio/mod.rs", "portfolio/cli.rs"];
+    const SKIP: [(&str, &str); 3] = [("portfolio/cli.rs", "portfolio/risk.rs"), ("portfolio/cli.rs", "portfolio/calibrate.rs"), ("portfolio/harness.rs", "portfolio/risk.rs")];
+
+    fn exclude_list() -> Vec<String> {
+        include_str!("../../score_key_exclude.txt").lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(str::to_string).collect()
+    }
+
+    #[test]
+    fn the_score_reaches_no_module_of_the_exclude_list_of_the_key() {
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let reach = reached(&manifest.join("src"), &ROOTS, &SKIP);
+        // the walk works: it finds the models, the random numbers, the curves and the prices
+        for must in ["dcf/auto.rs", "dcf/paths.rs", "dcf/auto_returns.rs", "ratemodels/rng.rs", "portfolio/mod.rs", "forwards.rs"] {
+            assert!(reach.contains(must), "the walk of the imports does not reach {must}: {reach:?}");
+        }
+        let exclude = exclude_list();
+        assert!(!exclude.is_empty());
+        for x in &exclude {
+            assert!(manifest.join(x).exists(), "the exclude list has {x}, which does not exist");
+            let hit: Vec<&String> = reach.iter().filter(|f| {
+                let p = format!("src/{f}");
+                p == *x || p.starts_with(&format!("{x}/"))
+            }).collect();
+            assert!(hit.is_empty(), "the exclude list has {x}, which the score reaches by use crate:: ({hit:?}): do not exclude it");
+        }
     }
 }

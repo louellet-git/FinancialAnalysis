@@ -458,6 +458,9 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
             if let Some(t) = loaded.universe.iter().find(|t| !tickers.contains(t)) {
                 return Err(format!("the panel has the ticker {t}, which has no price file in this run: the panel does not match the store"));
             }
+            if loaded.rustc != super::panel::RUSTC {
+                eprintln!("WARNING: the panel was built with {}, this binary with {}: the last digits of a score can differ.", loaded.rustc, super::panel::RUSTC);
+            }
             eprintln!("panel: {} ({} days, {} tickers); no model is run", f.display(), loaded.scores.len(), loaded.universe.len());
             Some(loaded)
         }
@@ -922,7 +925,20 @@ pub fn render(r: &Report, ew: &Report, cfg: &Config, args: &[String], info: &Inf
 
 #[cfg(test)]
 mod tests {
-    use super::{check_options, poison_days, publish, refuse_existing, spread, write_new, CALIBRATE_KNOWN, KNOWN};
+    use super::{backtest, check_options, poison_days, publish, refuse_existing, spread, write_new, CALIBRATE_KNOWN, KNOWN};
+
+    #[test]
+    fn a_panel_is_refused_with_a_poison_check_and_with_a_strategy_that_is_not_value_rank() {
+        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        // both refusals come before any file is read: the panel file and the store do not exist
+        let poison = backtest(&repo, &a(&["--strategy", "value-rank", "--start", "2020-01-02", "--panel", "no-such-panel.csv", "--poison-check", "2020-03-02"])).unwrap_err();
+        assert!(poison.contains("--panel") && poison.contains("--poison-check"), "{poison}");
+        let momentum = backtest(&repo, &a(&["--strategy", "momentum", "--start", "2020-01-02", "--panel", "no-such-panel.csv"])).unwrap_err();
+        assert!(momentum.contains("--panel") && momentum.contains("value-rank"), "{momentum}");
+        // control: the same arguments without --panel pass the option checks (the error comes later, from the missing store)
+        let later = backtest(&repo, &a(&["--strategy", "momentum", "--start", "2020-01-02", "--cache", "no-such-store", "--tickers-file", "no-such-list.txt"])).unwrap_err();
+        assert!(!later.contains("--panel"), "{later}");
+    }
 
     fn a(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()
