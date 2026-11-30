@@ -483,3 +483,23 @@ does not lift "No trades until T1 passes". Branch `claude/t1-middle`, store 2d46
 - If candidate 1 fails, the result goes to the Head of Staff with the cells; a second candidate needs its reason
   written here before its run.
 Count of runs of part C: 0.
+
+**Part C, candidate 1 (05:48 UTC, 2026-11-30): `band_q=1,acq_cv=1` on the three valid periods. Result by the written rule:
+FAIL (the period 2020).** Code e605090 (the program built before the run), store 2d4619d. Rows "all", below P10 /
+inside / above P90 at T+1, T+2, T+3:
+| Period | Revenue | Free cash flow |
+|---|---|---|
+| 2014 | 9.0/83.2/7.8; 10.0/79.7/10.3; 7.7/82.5/9.7 (pass) | 14.2/78.6/7.2; 9.9/82.4/7.7; 9.7/81.7/8.6 (pass) |
+| 2017 | 12.2/81.2/6.6; 11.5/78.1/10.3; 8.3/79.6/12.1 (pass) | 13.8/78.2/7.9; 10.9/79.3/9.7; 11.5/77.2/11.3 (pass) |
+| 2020 | 5.9/77.0/**17.1**; 6.1/78.0/**15.9**; **4.6**/84.0/11.4 (fail) | **15.1**/76.6/8.3; 9.8/82.1/8.1; 7.8/82.6/9.6 (fail) |
+- The periods 2014 and 2017 pass in each of their 36 cells. The model of main failed both (run 0).
+- The period 2020 fails in 4 cells: the revenue high tail at T+1 and T+2 (17.1%, 15.9%), the revenue low tail at T+3
+  (4.6%), and the free cash flow low tail at T+1 (15.1%, limit 15%). Its centre is too low (median error +2.0%,
+  +2.7%, +3.6%; 43% below the P50 in run 1): the real revenue of the years after 2020 was higher than the history of
+  the table. Consistent with a common effect of those years, as the 2014 cell of part B (in the other direction).
+- Reading of this head: the two rules correct the width where the centre is near (2014, 2017). They cannot correct a
+  common year effect in the centre. A rule for that would be a fit to the years 2021 and 2022.
+- Both rules change the width only: the value at the means (the two values of E3.S6) does not change.
+- Decision for the Head of Staff (system decisions): (a) propose the two rules as defaults through the model-change
+  gate, with this result as its evidence (recommended), or (b) keep them off.
+Count of runs of part C: 1 (three periods).
