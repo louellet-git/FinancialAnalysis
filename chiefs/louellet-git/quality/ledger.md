@@ -257,3 +257,4 @@
 | Cboe terms decision | 2026-11-30 | Technology X4 question: no Cboe file in the shared store (VIX, cboe_settle leave head); no new Cboe-derived value public until consent; fetch offered files only; consent ask to Luc via Staff | head only | terms of sources |
 | X4 VXN public question | 2026-11-30 | no public VXN row; words only; numbers in messages or local run | head only | terms of sources |
 | X4 margin by line PR 322 | 2026-11-30 | 582c6ad head read: PASS-WITH-NOTES (GVZ/OVX/VXEEM may run locally from a personal copy; run.sh wording: local cache; comment on not-offered indices) | head only | gate X4 |
+| PR 315 backtest risk gate | 2026-11-30 | 8fa79cb; model-validator (Sonnet): DSR formula correct, mutant caught; headline numbers do not reproduce (-1.46%/yr, -45.8%); exploratory PSR under DSR heading; conditions 2 + 4 notes; PASS-WITH-NOTES on conditions | small (1 agent, about 67k tokens) | gate PR 315 |
