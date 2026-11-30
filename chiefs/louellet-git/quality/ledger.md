@@ -254,3 +254,4 @@
 | V3 utility design read | 2026-11-30 | claude/evaluator-utility 2dcf687; head read: PASS with 4 changes (PIT constants for U3; U4 is coverage, add U6 report V/B, TV share, k-g; equity and share basis; mixed holding companies) | head only | design read |
 | X3 head check | 2026-11-30 | 8be7cfd: rebuild equal; conditions and notes closed (event rows no diff_var); PASS, merge allowed | head only | gate X3 |
 | PR 313 head check | 2026-11-30 | 4b4405e: capital base shown from study Table 1-3 (project 1,142 + early works 157.9 = 1,299.9; like scope), 1.9281 as sensitivity; T1 pools stated; notes closed; PASS | head only | model-change gate |
+| Cboe terms decision | 2026-11-30 | Technology X4 question: no Cboe file in the shared store (VIX, cboe_settle leave head); no new Cboe-derived value public until consent; fetch offered files only; consent ask to Luc via Staff | head only | terms of sources |

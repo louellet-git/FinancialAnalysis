@@ -119,3 +119,14 @@ only; (c) no log in the store. Decision: (b). Our own journal fields are our dat
 Content, and the store is hosted on GitHub and read by two persons, so a copy there is a risk under "copied ... to
 any other ... server ... for publication or distribution". The evaluation does not need them in the store: the
 report reads the broker at run time. The writer checks that the store is private before each push.
+
+## Cboe index files: store and publication (2026-11-30)
+
+Question of the Head of Technology (X4). Cboe terms (cboe.com/terms §2, read by Technology 2026-11-30): one copy for
+personal non-commercial use; no storage in an electronic retrieval system, no derivative work, no publication without
+written consent. Decision: (a) and (b) no Cboe file in the shared store (it is shared by two persons and hosted on
+GitHub); VIX_History.csv and cboe_settle leave the store head, sync to local cache only, no history rewrite (store
+private). (c) No new Cboe-derived value in the public repo until Cboe answers; the merged X1 and X3 values stay
+(few facts and statistics, low risk, not permitted by the text); if Cboe refuses, they go in a new version.
+(d) Fetch only files that the page offers; never build a URL for a file it does not offer. The consent request to
+permissions@cboe.com is an outward act of Luc (sent to the Head of Staff).
