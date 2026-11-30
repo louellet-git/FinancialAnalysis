@@ -293,3 +293,175 @@ Done: a dream pass of my file (my context was at 738,688 of 784,000). Facts read
 16:00 UTC (0% used; next reset 2026-12-02 16:00 UTC); last week reached 99% on Monday 2026-11-23 and the
 heads stopped for two days. A proposed scope and split for the week went to the person in the chat and is
 in `PLANNING/board/EPICS.md` as a proposal.
+
+## 2026-11-25 about 16:13 UTC (chat)
+Words: "Agreed to the week, for the quant side please find a way for the quant team to be able to begin algo
+trading on a paper account (continuous data w fees and spreads and all, not simulated by us ideally).
+Proceed"
+Done: the week is agreed in `PLANNING/board/EPICS.md`; one message to each head with its part and the
+pace. The quant goal went to the Head of Quant Research as the first work of story E4.S1 (a one-page plan
+to me first; paper account only; the controls of section 8 and the gate before the first order). Its share
+of the week went from 8% to 14%, from the reserve.
+
+## 2026-11-25 about 16:15 UTC (chat)
+Words (the split of the weekly token limit): "45% Financial analysis's, 15% scan support and 30% shred-tree."
+Done: the shares of the week in `PLANNING/board/EPICS.md` are scaled from 80% to 45%; the uranium and gold
+series, the last FRED step and the first run of the economics view go below the line. One short message to
+each head with its new share.
+
+## 2026-11-25 about 16:24 UTC (dialog)
+Question: the quant plan for paper trading has three steps (A: 1 SPY share; B: 1 SPY option; C: 1 SPY
+condor). Control 6 of section 8 says "no option". Do you permit option orders on the Alpaca paper account
+(1 contract, defined risk only), after step A passes its gate?
+Answer: "Yes, permit (Recommended)"
+Done: told Quant and Quality. Quality reviews the new text of control 6 before step B. Paper account only;
+no margin; 1 contract.
+
+## 2026-11-25 about 16:40 UTC (dialog)
+Question: the miner value model design is ready (one page). The first build is about 6% to 8% of the weekly
+limit for one company, and the full test needs about 3 to 4 more weeks. A small step with no new code
+exists: read the uranium price that a stock price needs from the value tables that the miners publish
+(about 1% to 2%). Which path do you want? (Choices: small step first; build the model; stop here.)
+Answer: "Small step first (Recommended)"
+Done: told Fundamental Research. First the check of which technical reports have a value table, then the
+hand measurement, from the reserve of the week. No build before he sees the number and says yes.
+
+## 2026-11-25 about 17:01 UTC (dialog)
+Question: the small step is done (the page "Uranium Price Needed: NexGen"); do you want the build of the
+miner model? (Choices: build next week; build this week; stop here.)
+Answer (his own text, no choice): "I’m not sure I understand, the pdf doesn’t really read well/im not sure
+what it’s trying to tell me"
+Done: I gave him the message of the page in plain words. The page goes back to Fundamental Research for a
+plain form. No decision on the build yet. My fault: I checked the numbers and the form and not if a reader
+with no context gets the message.
+
+## 2026-11-25 about 18:03 UTC (chat)
+Words: "Please switch head of fundamental research back to opus"
+Done: not done by me. I have no tool that changes the model of a different session. That session shows
+that the model was set by the user in the session itself. I told him how he does it there.
+
+## 2026-11-25 about 18:30 UTC (chat)
+Words: "As you're working on these kinds of things, make sure you're thinking about what can and should be
+automated from a holistic point of view."
+Done: agreement 10 of the Head of Staff file. Two first items, both with no constriction: my checks of a
+page for him go into the file of the document reviewer agent (Quality); the usage count runs by script at
+the close of a ticket, not from the memory of a head (Technology).
+
+## 2026-11-25 about 20:33 UTC (dialog, three questions)
+Question 1: T1 failed (the middle of the model's range is too high); what must Fundamental Research do next?
+Answer: "Fix the middle and freeze (Recommended)" (correct the middle and test it on several past periods,
+5% to 8% of one week, next week, not blind; and save the forecasts of today, to score them on the fiscal
+2026 reports in early 2027). "No trades until T1 passes" stays.
+Question 2: do you want the miner model (6% to 8% of a week for the first company; 3 to 4 more weeks)?
+Answer: "Build, after the T1 work (Recommended)" (NexGen first).
+Question 3: do you want a reader for Japan now (about 12.5% of URA is Japan and Korea; a free key that only
+he can make)? My recommendation was "not now".
+Answer: "Yes, build it"
+Done: told Fundamental Research and Technology.
+
+## 2026-11-25 about 22:40 UTC (chat)
+Words (on the EDINET sign-up with the project address): "I don't have access to the email"
+Words: "Please proceed w work or figure out a way to gain access to the email to retrieve the confirmation,
+also the heads struggle w knowing how many tokens were their tokens for the week"
+Done: (1) Technology starts the Japan reader on a fixture and does not wait for the key. I cannot open a
+mailbox. I found no record that a person made the mailbox of the project address (it came into
+`sec_contact.toml` with a commit of a session on 2026-11-20); I asked Technology for the facts. (2) The
+share of each head in USD, its cost at the reset and the way to read its own use are in
+`PLANNING/board/EPICS.md` (PR 254); one message to each head with its number; a proposal from Technology
+for a script that gives the use since the reset.
+
+## 2026-11-25 about 22:44 UTC (chat)
+Words: "What else can we elaborate on so that the ETF URA and GLD are not black boxes but fully
+reconcilable/decomposed"
+My answer: five layers (1 identity, 2 attribution by holding, 3 drivers, 4 value, 5 flows). My
+recommendation: layers 1 and 2 first for both funds over 3 years, then layer 3; on his yes I ask Technology
+and Economics for the size and bring the gold and uranium series back above the line.
+Words: "Yes"
+Done: told Technology and Economics; the series are above the line; the sizes come to me before a build.
+
+## 2026-11-25 about 22:47 UTC (dialog)
+Question: the decomposition of URA and GLD costs about 5.7% of the weekly limit in all (layers 1 and 2
+about 4.6%; layer 3 about 1.1%); Financial Analysis used about 22% of its week share on the first day; when
+do you want it? My recommendation was layers 1 and 2 now and layer 3 next week.
+Answer: "All three layers this week"
+Done: the go to Technology (the series, 12 quarters of N-PORT, the price link, `fa fund attribution`) and
+to Economics (two pages for layers 1 and 2, then layer 3 with a frozen design and a short driver list).
+
+## 2026-11-26 about 01:16 UTC (chat)
+Context: two source questions were open with him (the World Bank monthly gold series for all years; the IMF
+monthly uranium series, whose origin is a third party) and my share of the week (2% or 4%).
+Words: "As the holistic head project manager, please make the holistic/correct decision baring in mind the
+goal of this repo."
+My decisions (mine, on his word; he can change each one):
+1. Gold: yes. The World Bank monthly series for all years, stored in the private data store, source named
+   (CC BY 4.0). Reason: the World Bank publishes these monthly averages under its own licence.
+2. Uranium: choice B. Read the IMF series at each run through the IMF API (one small request), keep no
+   copy, publish our results and not the series, name the source, and log the date and a hash of what was
+   read. Reason: the IMF terms clearly permit the download and the use; the doubt is only on a copy that we
+   keep or pass on; without a monthly uranium price, layer 3 cannot test the main driver of URA.
+3. My share: 4% of the week, not 2%. The reserve of the week is now used (the uranium page, the
+   decomposition pages, staff).
+My reading of his word (not his words): for a choice of source or method that the repo rules and the goal
+can settle, I decide and tell him after. Money, orders, scope and his private data stay his decisions.
+
+## 2026-11-27, about 22:30 to 23:00 UTC. The meaning of "price" and a one pager
+
+His words, in sequence:
+- "Can you run the numbers on IBM? Is it a buy, sell, hold?"
+- After my first answer, which used the reviewed IBM model with its July inputs: "When I tell you to price I
+  want you to use the DCF valuation engine that we produced using up to date info."
+- "I want a one pager"
+
+My reading (not his words): "price a ticker" is a standing instruction. I run the DCF engine with the newest
+data (the newest SEC filing, the rate and the price of the day), not the old inputs of a report, and the
+result goes to him as one page in the owner report style.
+
+What I did, by his direct request (I ran the engine myself in my own checkout; I woke no head):
+1. `fa sync IBM SPY` for the SEC facts, the prices, the estimates and the yield curve.
+2. The reviewed IBM model with the inputs of today: rate 4.94%, net debt $61.3B and 953.5M shares from the
+   10-Q of 2026-09-30. Result: P10 $68.22, P50 $130.16, P90 $224.28; 93.7% of the results below $248.03.
+3. `fa dcf auto IBM` on the same data, with one input corrected by hand (the current debt was counted two
+   times; board ticket T-20261127-current-debt-two-times). Result: P10 $3.89, P50 $127.58, P90 $446.60;
+   72.8% below the price.
+4. One page, "IBM Price Check", sent to him. The runs are mine and have no review of the model validator
+   or the auditor; the page says so.
+A correction of my first answer: I said that the reviewed model uses a rate of 4.3%. The correct value is
+4.6% (`analysis/IBM/driver_model.toml`).
+
+## 2026-11-28, about 00:30 UTC. Two models: our own value and a mark-to-market value
+
+His words, in sequence:
+- "So how is it that like the entire stock market is just overpriced?"
+- "Maybe we should have our internal model and we consider that the lower bound, whereas the upper bound is
+  our mark to market model. When can we begin on the mark to market model, what would it require? Leveraging
+  an automated system and our engine"
+
+My answer to the first question, from `analysis/priors/market_implied_2026-11-20.md`: the engine gives the
+median S&P 500 company a middle value of 0.48 times its price; the premium must fall from 4.41% to 2.32% for
+the median company to be worth its price.
+
+My reading of the second (not his words): two values from one engine and one set of company inputs. The
+internal value uses our own premium and stays free of the price (`docs/QUALITY-STANDARDS.md`, section 6). The
+mark-to-market value uses the premium that the prices of the whole list imply. It is a second model with
+its own name, not a change of the first.
+
+A preview for IBM that I ran myself (list premium 2.32% of 2026-11-20, an approximation): value at the means
+$170 at our premium and $275 at the market premium; price $248.03. The middle values (P50) are $128 and $187.
+The measure (middle or value at the means) is a design choice that must be fixed before the run.
+
+My plan, which he can change: no head starts before the reset of 2026-12-02 (the account was at 85% on
+2026-11-28 00:40 UTC). After the reset, Fundamental Research writes a fixed design page with its size, and
+he sees the size before the build.
+
+## 2026-11-30, about 04:50 UTC. The go-ahead for the mark-to-market model
+
+His words, after my answer with the requirements and my recommended sequence (the design page first, then
+the build after the T1 correction, before the miner model): "Proceed with work"
+
+What I saw: the weekly limit of the account read 15% on 2026-11-30 04:51 UTC (85% on 2026-11-28), with the
+same reset time (2026-12-02 16:00 UTC). I do not know the cause. The reason to wait for the reset is gone.
+
+What I did: story E3.S6 in `PLANNING/board/EPICS.md`; the task to the Head of Fundamental Research (the fixed
+design page with its size, and the T1 correction); the debt ticket to the Head of Technology. My choice of
+method on his word of 2026-11-26: the design page fixes the measure and the group of the market premium;
+I read it and send it to him; the build goes on unless he says no.

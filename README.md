@@ -142,10 +142,17 @@ fa prices show IBM [--from D] [--to D]            # rows of the cache
 fa prices last IBM JNJ                            # last close, date, source; warns when older than 5 weekdays
 fa prices check MSFT --sources yahoo,nasdaq       # compare two sources on the common dates (network)
 fa estimates get IBM MSFT [--tickers-file F] [--endpoints forecast,surprise,targets,momentum] [--momentum] [--refresh]   # consensus EPS, price targets, surprises into data/raw (Nasdaq site, no key; network)
+fa commodity get gold [--cache DIR]   # World Bank Pink Sheet monthly file into data/raw/commodity/worldbank (2 requests; CC BY 4.0; network)
+fa commodity show uranium [--from YYYY-MM]   # IMF PCPS uranium, USD per pound, read at each run from api.imf.org (1 request, no copy kept; log line in data/raw/commodity/imf/reads.log; network)
+fa commodity show gold [--from YYYY-MM]   # monthly gold price, USD per troy ounce, 1960 to the last month of the file (cache only)
 fa estimates show IBM [--price P]                 # consensus by period, revisions, forward P/E, target against the last close, next report date
 fa earnings calendar [IBM...] [--tickers-file F] [--from D] [--days 60]   # Nasdaq earnings calendar scan, next report date of each ticker (network)
 fa earnings dates IBM JNJ [--tolerance 1]         # past report dates against the SEC 8-K list (mapcheck fetch --submissions TICKER)
+fa fund holdings URA --from 2023-07-31       # SEC N-PORT history of an ETF into data/raw/URA/nport (network; the fields: currency, exchange rate, net assets, monthly returns, flows)
+fa fund attribution URA [--from D]               # layers 1 and 2 of an ETF: net assets, price against NAV return, the parts of the return and a named remainder; reads the cache, no request
+fa fund attribution GLD [--fetch] [--refresh] [--from D]   # the SPDR Gold Trust from its own 10-Q and 10-K, quarter ends: ounces x gold price - fee against the NAV, the premium level, NAV return = gold + fee drag + named rest; --fetch gets the SEC files that the cache lacks ; then a monthly view: World Bank monthly average gold against GLD month-end closes (approximate)
 fa sync [IBM MSFT...] [--tickers-file F] [--only A,B] [--skip A,B] [--force] [--dry-run] [--max-minutes N] [--bond-days N]   # bring all old data sets up to date, one queue for each host; --bond-days N asks for the FedInvest prices of the last N market days (network)
+fa usage show --week [--since RFC3339] [--head NAME]   # tokens and USD at list price for each ticket since the last weekly reset (Wednesday 16:00 UTC); with --head: the share, the use and the rest from PLANNING/board/EPICS.md
 fa sync --status [IBM...]                         # one line for each data set: current, old, no data; no request
 fa board check [--json]                         # the rule faults of the ticket board, for each head; reads git only (run `git fetch` first), changes no file, exit 0
 fa verdict IBM [--price 228.53] [--simulations 10000] [--seed 7] [--rf-date today] [--rf-base-date 2026-07-16] [--rating A-]
@@ -491,6 +498,7 @@ rust/target/release/fa trade backtest                 # all bots, leaderboard (R
 rust/target/release/fa trade backtest --bot s14b_spy_trend_calls -v
 rust/target/release/fa trade backtest --max-risk 250  # larger risk for each trade
 rust/target/release/fa trade paper                    # one paper-trade step for each bot
+rust/target/release/fa algo replay --strategy demo --date 2026-11-18   # algo engine on stored bars; live: fa algo run --strategy demo (needs the Alpaca keys; own simulator, no order; a pipe test outside the trading sleeves; run one Alpaca command at a time). PowerShell, from the REPO folder: $env:APCA_API_KEY_ID="..."; $env:APCA_API_SECRET_KEY="..."; .\rust\target\release\fa.exe algo run --strategy demo; stop and flatten: New-Item "$PWD\data\processed\algo\STOP" (the run prints the full path of this file; remove it before the next run). A run or a replay writes under `data/processed/algo/` of the repo folder, which git ignores
 ```
 
 `fa trade backtest --help` shows all options (`--out FILE` writes the leaderboard as CSV,

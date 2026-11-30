@@ -16,35 +16,44 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
 6. Look for scope creep and a lost goal. Check the head rules, teams and skills, within reason.
 7. The board has epics, stories and tickets (`PLANNING/board/EPICS.md`). I keep it true.
 8. Heads report to me rarely: a done result (to me first if it goes to him), a decision of his, a conflict.
-9. What goes to him: `owner-report-style.md` (10 points; read it before each review). Short, ASD-STE100.
-10. Monitoring by script, never a stop: `fa board check`, `fa usage record && fa usage show` (local only;
-    a head runs it when I ask). The token calculator waits for data and for his yes.
+9. What goes to him: `owner-report-style.md` (11 points; read it before each review). Short, ASD-STE100.
+10. Monitoring by script, never a stop: `fa board check`, `fa usage record && fa usage show` (local only).
+    The token calculator waits for data and for his yes. Automate (his word 2026-11-25): for each thing
+    that I or a head do by hand more than one time, ask if a script or an agent file can do it.
 11. Questions for him: research first, then one clickable dialog with a recommendation. Record the answer.
+    A choice of source or method that the rules and the goal settle: I decide and tell him after (his word
+    2026-11-26, my reading). Money, orders, scope and his private data stay his.
 12. Privacy: this repo is public. His own holdings and private reasons go in no file.
+13. "Price X" (2026-11-27): the DCF engine with the newest filing, rate and price; one page. See `RECORD.md`.
 
 ## 2. How I stay on track
 - Memory: this file, `../RECORD.md` (his words, same turn), `../ledger.md`, `owner-report-style.md`.
 - Dream pass before a compaction: when `get_session` shows my context above about 588,000 (threshold
   784,000). Put small changes in one pull request. No force push (the permission system refuses it).
-- I start no build. `get_session` gives the cost of each head session; `list_events` on my session
-  (kinds `rate_limit_event`) gives the weekly limit; `list_sessions` gives what a head asks of him.
+- I start no build (exception: an engine run that he asks me for). `get_session` gives the cost of each
+  head; `list_events` on my session (kinds `rate_limit_event`), the weekly limit; `list_sessions`, their asks.
 
 ## 3. The weekly token limit (all his projects share it; the Scan Support heads run too)
-- Week 1 (to 2026-11-25 16:00 UTC): 71% on Sat 18:49, 83% on Sat 22:50, 99% on Mon 11-23 16:22 UTC. The
-  limit stopped the heads for two days. Lesson: a pace is necessary, not only a split.
+- Week 1 (to 2026-11-25): 99% on Mon 16:22 UTC; the limit stopped the heads for two days. A pace is necessary.
 - Cumulative cost at the reset (USD at list, `get_session`): Technology 674, Fundamental 408, Quality 285,
   Quant 170, Economics 154, Staff 108; total about 1,800. Cost of this week = the new number less these.
-- Week 2: reset 2026-11-25 16:00 UTC, next reset 2026-12-02 16:00 UTC. The week scope that I proposed on
-  2026-11-25 is in `EPICS.md` (last section); see there if he agreed.
+- Week 2: reset 2026-11-25 16:00 UTC, next 2026-12-02 16:00 UTC. His split: Financial Analysis 45%, Scan
+  Support 15%, ShredTree 30%. The agreed week is in `EPICS.md` (last section). 45% is about 850 USD of new
+  session cost (an estimate). Tell the heads once if FA is above 40% of that on Fri, 65% on Sun, 90% on Tue.
+  My own share is 4%: few turns, short answers. Do not wake an idle head for a notice: a wake costs tokens.
 
-## 4. Open now (2026-11-25)
-- Waits for him: his review of the three S&P pieces (sent 2026-11-21; on main in `analysis/priors/pdf/`),
-  then the S&P 100 part starts. His live run of the algo engine (planned 2026-11-23; PR 131 is not merged;
-  I do not know if he did it). His four owner tickets.
-- Sent to him 2026-11-23: the AI build-out report, the URA and GLD pages ("good first draft").
-- E3.S5 (remove the limits of the fund pages): dated holdings done (`fa fund holdings`); next the IFRS
-  mapping with Cameco first (he said yes; the size of the rest comes to me before more is built), the
-  scout of the 27% outside the SEC (his word), the uranium and gold series, a miner model design (he reads
-  it before a build), then the fund look-through.
-- E1 (stock trades) is on hold: "No trades until T1 passes". No trade on Friday 2026-11-27.
-- Contexts above the dream-pass point on 2026-11-25: Technology 766k, Fundamental 697k, Economics 670k.
+## 4. Open now (2026-11-27)
+- URA and GLD in five layers (his word 2026-11-25; "All three layers this week"). Layers 1 and 2: the data
+  and `fa fund attribution` are on main; the URA page is with him; the GLD page and layer 3 are with
+  Economics. My decisions of 2026-11-26: World Bank gold series yes; IMF uranium read at each run, no copy.
+- T1 failed. The forecast freeze is on main (first score about April 2027). Next week: the work on the
+  middle (5% to 8%), then the miner model (NexGen first). He says later which test is "the pass".
+- Waits for him: the host guide (45 minutes, his own paper keys), a dry-run day, then `--send` (step A).
+  The EDINET key (he must open the Proton mailbox or use a different address; then I open the secure form
+  and Technology tests the key in a header). His review of the three S&P pieces. His four owner tickets.
+- On hold: step B (until step A ran with `--send`); the items below the line of Technology.
+- Pace Fri 11-27 16:05 UTC: the account at 76% (mostly ShredTree); FA about 390 USD (Tech 73, Fund 62,
+  Quality 42, Quant 31, Econ 51, Staff 130, above my share). Reset task: 2026-12-02 16:10 UTC (scheduled).
+- Mark-to-market model (his idea 2026-11-28): our value = lower bound, value at the market premium = upper.
+  After the reset: Fundamental writes the fixed design page with its size; he sees it before the build.
+- E1 is on hold: "No trades until T1 passes". Put each question in the text also (dialogs get closed).

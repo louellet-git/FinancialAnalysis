@@ -39,7 +39,7 @@ USAGE:
                                                   stochastic rate models (Rust); see below
   fa vol fit heston|bates --symbol T --date D [--rate R] [--expiry-max DAYS]
                                                   fit Heston or Bates to a stored option snapshot (fa vol --help)
-  fa usage record|show ...                        tokens by ticket, head and agent type from session transcripts (fa usage --help)
+  fa usage record|show [--week] ...                tokens by ticket, head and agent type from session transcripts; --week: USD of this week (fa usage --help)
   fa dcf drivers|classic|scenarios|models ...     Monte Carlo DCF in Rust (fa dcf --help)
   fa selftest golden [--case NAME] [--cases PATH] [--update REASON [--case NAME | --all]]
                                                   stored commands with the SHA-256 of their expected output; an input file that changed makes a case SKIPPED (fa selftest golden --help)
@@ -57,17 +57,21 @@ USAGE:
                                                   option chain of today, or the surface of past dates from daily closes (fa options --help)
   fa prices show TICKER [--from D] [--to D] | last TICKER... | check TICKER... [--sources A,B]
                                                   rows of the cache, last close, or a cross-check of two sources
-  fa fund holdings TICKER [--cache DIR] [--top N]  ETF holdings from the newest SEC N-PORT report
+  fa fund holdings TICKER [--cache DIR] [--top N] [--from D] [--to D]  ETF holdings from the SEC N-PORT report (newest, or the history from D)
+  fa fund attribution TICKER [--from D] [--to D] [--cache DIR]  ETF layers 1 and 2 from the N-PORT history: net assets, premium, parts of the return
   fa estimates get TICKER... [--tickers-file F] [--endpoints LIST] [--momentum] [--refresh]
                                                   analyst consensus EPS, price targets, surprises into data/raw (Nasdaq site, no key)
   fa estimates show TICKER [--price P]            consensus by period, revisions, forward P/E, target against the last close
   fa spf get [--cache DIR]                        Philadelphia Fed SPF medianLevel.xlsx into DIR/macro/spf (dated copy)
   fa spf show [--cache DIR] [--file F]            Q1 long-run medians (RGDP10, CPI10, STOCK10, BOND10, BILL10), release dates
+  fa commodity get gold|uranium [--cache DIR]     gold: World Bank Pink Sheet file (CC BY 4.0); uranium: IMF PCPS series, one API request (IMF attribution)
+  fa commodity show gold|uranium [--from YYYY-MM] monthly price: gold USD per troy ounce, uranium USD per pound (monthly averages)
   fa earnings calendar [TICKER...] [--tickers-file F] [--from D] [--days N]
                                                   Nasdaq earnings calendar scan, then the next report date of each ticker
   fa earnings dates TICKER... [--tolerance N]     past report dates against the SEC filing list (8-K item 2.02), next date
   fa macro premium-test --series FILE [--dfii10 FILE] [--t10yie FILE] [--cache DIR] [--out FILE] [--exclude-from D --exclude-to D] [--list sp500|sp100]
                                                   frozen test of the weekly change of the implied premium (fa macro premium-test --help)
+  fa macro fund-drivers [--cache DIR] [--out FILE]  frozen layer-3 study of URA and GLD against outside drivers (design 2026-11-25-fund-drivers)
   fa recon bonds [--date D] [--out FILE]          bond values from our rates vs market prices (see: fa recon help)
   fa recon bills [--date D]                       tests of each cause of the bill difference of recon bonds
   fa recon rich-cheap [--date D] [--out FILE]     fitted NSS curve, difference of each security, rich and cheap candidates
@@ -81,6 +85,7 @@ USAGE:
   fa trade backtest [--bot ID]... [--max-risk N] [--out FILE] [-v]   backtest the option bots (fa trade backtest --help)
   fa trade paper [BOT]... [--no-refresh] [--no-live]   forward paper trading (needs --no-live: the live chain is refused) (fa trade paper --help)
   fa trade premium [--horizon N] [--lag N]   implied against realised variance of SPY (VIX 21 days, VIX1D 1 day)
+  fa algo run|replay --strategy demo [--date D] [--poll-secs N] [--max-pos N] [--max-loss USD] ...   algo engine, own paper simulator, no order (fa algo --help)
   fa sync [TICKER...] [--tickers-file F] [--only A,B] [--skip A,B] [--force] [--dry-run] [--max-minutes N]
                                                   bring all cached data sets up to date, only the old ones, one queue for each host (fa sync --help)
   fa sync --status [TICKER...]                    age of each data set from the cache files, no request
@@ -323,6 +328,10 @@ fn dispatch(fa: &Fa, args: &[String]) -> financial_analysis::Result<ExitCode> {
             Ok(code) => Ok(ExitCode::from(code as u8)),
             Err(e) => Ok(usage_error(&e)),
         },
+        Some("commodity") => match financial_analysis::market::commodity::run(&fa.repo, &args[1..]) {
+            Ok(code) => Ok(ExitCode::from(code as u8)),
+            Err(e) => Ok(usage_error(&e)),
+        },
         Some("spf") => match financial_analysis::market::spf::run(&fa.repo, &args[1..]) {
             Ok(code) => Ok(ExitCode::from(code as u8)),
             Err(e) => Ok(usage_error(&e)),
@@ -388,6 +397,10 @@ fn dispatch(fa: &Fa, args: &[String]) -> financial_analysis::Result<ExitCode> {
             Err(e) => Ok(usage_error(&e)),
         },
         Some("board") => match financial_analysis::board_check::command(&fa.repo, &args[1..]) {
+            Ok(code) => Ok(ExitCode::from(code as u8)),
+            Err(e) => Ok(usage_error(&e)),
+        },
+        Some("algo") => match financial_analysis::trading::algo::cli::command(&fa.repo, &args[1..]) {
             Ok(code) => Ok(ExitCode::from(code as u8)),
             Err(e) => Ok(usage_error(&e)),
         },

@@ -25,3 +25,11 @@
 | Backtest harness part 1 merged | 2026-11-21 | 1 Sonnet rust-engineer agent over 4 rounds (~1.1M); two gate cycles plus conditions | ~1.2M | poison check, run log, variant count, oos lock |
 | Split table merged | 2026-11-21 | 1 Sonnet data-engineer agent over 3 rounds (~420k); three gate rounds | ~450k | 327 rows; store 58e54a2 |
 | sp500 members command | 2026-11-21 | fa members get (1 data-engineer agent, ~45k); fetch verified (SHA match, 2720 dates); gate pending | ~60k | kept out of the store, data/local |
+| URA N-PORT history and fund attribution | 2026-11-25 | 1 Sonnet data-engineer agent (~209k); 13 reports, 12 quarters, remainder within 0.35 pp in 10 of 12 | about 1% of the week | 21 new tests; PR 260 |
+| EDINET reader part 1 | 2026-11-25 | 1 Sonnet data-engineer agent (~253k); fixture from the documentation, no key | about 1.5% of the week | mapcheck 154 tests; PR 258; real read on the laptop open |
+| fa usage show --week | 2026-11-25 | 1 Sonnet rust-engineer agent (~66k); USD from the transcripts, +0.5% against the platform cost | 2.67 USD | 13 usage tests; PR 257 |
+| GLD attribution part 1 (quarter ends) | 2026-11-26 | 1 Sonnet data-engineer agent (~176k); 13 filings; identity within 0.004 USD | about 1% of the week | 9 new tests; PR 262 |
+| Commodity series part 1 (gold) | 2026-11-26 | 1 Sonnet data-engineer agent (~99k); World Bank gold loaded; IMF stopped (403 on the terms page) | under 0.5% of the week | 7 tests; PR 261 |
+| Commodity series part 2 (IMF uranium, run-time read) | 2026-11-26 | 1 Sonnet data-engineer agent (~175k); 9 IMF requests in all; no copy kept | about 0.5% of the week | PR 265 |
+| URA distribution history | 2026-11-26 | 1 Sonnet data-engineer agent (~108k); Yahoo 1 request, SEC N-CSR check to the cent | about 0.3% of the week | 2 new tests; PR 264 |
+| GLD attribution part 2 (monthly view) | 2026-11-26 | 1 Sonnet data-engineer agent (~238k, both parts); averaging error up to 7 pp, so a direction view only | about 0.3% of the week | 2 new tests; PR 266 |

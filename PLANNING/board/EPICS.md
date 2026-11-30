@@ -52,6 +52,7 @@ a recorded reason for no model, and each report that the person uses passed the 
 | E3.S3 Ticker reports | fundamental | `T-20261025-ibm-q2-grading`, `T-20261119-duol-depth` (a decision of the person), `T-20261025-orcl-frontier-run` | next |
 | E3.S4 Old tickets | fundamental | `T-20261119-engine-fixed-answer-tests` (names Pytest; the repo has no Python), `T-20261025-v3-reproducibility-drift` (names a Python module) | old |
 | E3.S5 Value what a fund holds: remove the limits of the URA page (owner word 2026-11-23) | technology (data), fundamental (models) | dated fund holdings from the SEC form N-PORT → a scout of which holdings our SEC data can read (foreign filers) → the uranium prices and the physical trust in the store → a design of a value model for a miner → `T-20261119-evaluator-etf-fund` (the look-through) | now (the small parts), next (after the token reset) |
+| E3.S6 Two values for each stock: the internal value (lower bound) and a mark-to-market value (upper bound), with one page for a price request (owner word 2026-11-27 and 2026-11-28) | fundamental (technology: the debt fault and the weekly run; quality: the rule of section 6) | `T-20261127-current-debt-two-times` → a fixed design page with its size → the correction from T1 → the command for both values → the weekly automatic run of the market premium → a test of the band against later returns | now (the design page and the debt fault) |
 
 ## E4. Trade options and arbitrage from the quant models
 
@@ -78,7 +79,7 @@ S&P 100, and each head runs its checks from the store with no network.
 
 | Story | Lead | Tickets, in order | Mark |
 |---|---|---|---|
-| E5.S1 The store has no known defect | technology | `T-20261121-data-audit` → `T-20261121-revenue-old-tags` (on its branch), `T-20261121-share-count-scale-guard`, `T-20261121-missing-price-files`, `T-20261119-filing-values-in-variables` | now |
+| E5.S1 The store has no known defect | technology | `T-20261121-data-audit` (done) → `T-20261121-revenue-old-tags` (on its branch), `T-20261121-share-count-scale-guard`, `T-20261121-missing-price-files`, `T-20261125-bwxt-lease-scale`, `T-20261119-filing-values-in-variables` | now |
 | E5.S2 Each source is permitted | technology | `T-20261121-cboe-off` (done), `T-20261121-fred-local` → `T-20261121-economics-data` → `T-20261121-daily-history` (a decision of the person) | now |
 | E5.S3 Work with no network | technology | `T-20261121-cache-only-switch`, `T-20261120-store-arb-data-rest`, `T-20261120-sync-chains` | next |
 | E5.S4 Live view | technology | `T-20261119-live-data-stream` | next (last) |
@@ -102,27 +103,56 @@ open on `main`): `T-20261121-nvda-assumption-records`, `T-20261120-agent-teams-f
 
 ## Order across the epics
 
-**Week of 2026-11-25 to 2026-12-02 (the token limit resets at 16:00 UTC on each date). PROPOSAL of the
-Head of Staff, 2026-11-25; it is an order and a pace, not a stop. The person has not agreed yet.**
+**Week of 2026-11-25 to 2026-12-02 (the token limit resets at 16:00 UTC on each date). Agreed with the
+person on 2026-11-25 ("Agreed to the week"); it is an order and a pace, not a stop.**
 
 Facts of the week before: the limit reached 99% on Monday 2026-11-23, and the heads stopped for two days.
 All projects of the person share the limit. The shares below are estimates from the cost of that week.
 
 | Order | Story | Result of the week | Head | Share of the week (estimate) |
 |---|---|---|---|---|
-| 1 | E2.S1 | The S&P 100 part, after the review of the three S&P pieces by the person | fundamental | 10% |
-| 2 | E3.S5 | The IFRS mapping for Cameco and the size of the rest; the scout of the sources outside the SEC; the uranium and gold series; the design of a miner model (one page, for the person) | technology, fundamental | 18% |
-| 3 | E1.S1 | The T1 correction of the projection test, with its gate | fundamental | 10% |
-| 4 | E4.S1 | The algo engine on main after the live run of the person; then the continuous capture | quant, technology | 8% |
-| 5 | E5.S1, E5.S2 | The data audit closed; the last step of the FRED replacement | technology | 6% |
-| 6 | E6.S5 | The usage table of each head at the close of each ticket above (the first tokens by ticket) | each head | 1% |
-| - | Gates | The reviews of the work above | quality | 10% |
-| - | Staff | The board map, the reads before the person | staff | 3% |
-| - | Reserve | The questions of the person, new requests such as the fund pages of the week before | - | 14% |
-| | | **Financial Analysis in all** | | **80%** |
+| 1 | E4.S1 | Owner word 2026-11-25: the quant team begins algo trading on the Alpaca paper account (live data; the broker makes the fills, the spreads and the fees). First a one-page plan, then the gate "Order code (paper only)", then the first paper orders; the always-on host | quant, technology | 8% |
+| 2 | E3.S5 | The IFRS mapping for Cameco and the size of the rest; the scout of the sources outside the SEC; the design of a miner model (one page, for the person) | technology, fundamental | 10% |
+| 3 | E1.S1 | The T1 correction of the projection test, with its gate | fundamental | 6% |
+| 4 | E2.S1 | The S&P 100 part, after the review of the three S&P pieces by the person | fundamental | 5% |
+| 5 | E5.S1, E6.S5 | The data audit closed; the usage table of each head at the close of each ticket | technology, each head | 3% |
+| - | Gates | The reviews of the work above | quality | 6% |
+| - | Staff | The board map, the reads before the person | staff | 2% |
+| - | Reserve | The questions of the person and new requests | - | 5% |
+| | | **Financial Analysis in all (owner word 2026-11-25: 45%; Scan Support 15%, ShredTree 30%)** | | **45%** |
+
+Below the line if the 45% is used: the uranium and gold series, the last step of the FRED replacement,
+the first real run of the economics view. They move to the next week; no result is lost.
+
+Owner word 2026-11-25 (E2.S6, E3.S5): URA and GLD are decomposed in five layers, so that a fund is not a
+black box: 1 identity (the price against what the fund holds), 2 attribution (which holdings made the move),
+3 drivers, 4 value, 5 flows. Layers 1 and 2 are first, for both funds, over 3 years; then layer 3. The gold
+and uranium series are above the line again for this. The sizes come to the Head of Staff before a build.
 
 Not in this week: the models for banks, utilities, insurers and REITs; the volatility models; the token
 calculator; the live data view; the trade-level backtest.
 
-Pace: about 12% of the week for each day in all. The Head of Staff reads the limit when it is awake and
-tells the heads once if the week is above 35% on Friday, 60% on Sunday or 85% on Tuesday (each at 16:00 UTC).
+Pace: Financial Analysis uses about 6% to 7% of the week for each day. The Head of Staff measures it as the
+cost of the six sessions since the reset (`get_session`; about 850 USD at list price is 45%, an estimate
+from the week before) and tells the heads once if it is above 40% of that on Friday, 65% on Sunday or 90%
+on Tuesday (each at 16:00 UTC).
+
+**Table: the share of each head for the week to 2026-12-02** (session cost in USD at list price; 1% of the
+weekly limit is about 19 USD, an estimate). See: a head reads its own use with one call and one subtraction.
+
+| Head | Share of the limit | Share in USD | Cost of the session at the reset (USD) | Used on 2026-11-25, 21:50 UTC |
+|---|---|---|---|---|
+| Technology | 12% | about 227 | 674.19 | 30 (13% of its share) |
+| Fundamental Research | 13% | about 246 | 407.65 | 59 (24%) |
+| Quality and Risk | 6% | about 113 | 284.85 | 20 (18%) |
+| Quant Research | 5% | about 95 | 169.53 | 26 (27%) |
+| Economics | 2% | about 38 | 153.84 | 16 (42%) |
+| Staff | 4% (2% from the reserve, 2026-11-26) | about 76 | 108.23 | about 33 |
+| Reserve | 5%: used (the uranium page 1.5%, the URA and GLD pages and layer 3 1.7%, staff 2%) | about 95 | - | - |
+
+How a head reads its own use: run `fa usage show --week` in its own session (after `git pull` and a build
+of `fa`). It gives the tokens and the USD at list price for each ticket since the reset, the share from this
+table and the rest. A second way with no build: call `get_session` with no session id and read
+`usage.cost_usd`; the use of this week is that number less the cost at the reset in the table. The reset is each Wednesday at 16:00 UTC.
+The Head of Staff writes the new reset costs in this table after each reset. A share is a guide for the
+order and the pace of the work. It is not a stop.

@@ -114,7 +114,19 @@ impl Company {
         }
         let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let value: Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-        Company::from_store(registry, &value).map_err(|e| format!("{}: {e}", path.display()))
+        let company = Company::from_store(registry, &value).map_err(|e| format!("{}: {e}", path.display()))?;
+        company.usd_only()?;
+        Ok(company)
+    }
+
+    /// The import path (verdict, analyze, classic, report, backtest) values in USD only. A period in a
+    /// different reporting currency (an IFRS filer: CAD, ZAR) is refused here, explicitly, so that a later
+    /// change of the form filter of `annual()` cannot let it in.
+    pub fn usd_only(&self) -> Result<(), String> {
+        match self.periods.iter().find(|p| p.currency != "USD") {
+            Some(p) => Err(format!("NO VALUE: reporting currency {}, no conversion ({} {})", p.currency, p.form, p.period_end)),
+            None => Ok(()),
+        }
     }
 
     pub fn annual(&self) -> impl Iterator<Item = &Period> {
@@ -193,9 +205,51 @@ pub fn import_command(repo: &Path, args: &[String]) -> Result<i32, String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_period_in_cad_is_refused_on_the_import_path() {
+        let registry = registry();
+        let p = Period {
+            ticker: "CCJ".into(),
+            period_end: "2025-12-31".into(),
+            form: "40-F".into(),
+            filed_date: "2026-03-20".into(),
+            currency: "USD".into(),
+            values: vec![None; registry.variables.len()],
+            sources: BTreeMap::new(),
+            raw_extras: BTreeMap::new(),
+        };
+        let mut c = Company { ticker: "CCJ".into(), cik: "1009001".into(), company_name: "Cameco".into(), periods: vec![p] };
+        assert!(c.usd_only().is_ok());
+        c.periods[0].currency = "CAD".into();
+        let e = c.usd_only().unwrap_err();
+        assert!(e.starts_with("NO VALUE: reporting currency CAD"), "{e}");
+    }
+
     use super::*;
     use mapcheck::facts::CompanyFacts;
     use mapcheck::store::store_json;
+
+    /// An EDINET annual report (ITOCHU, JPY) reaches the store with its currency and `fa` refuses it.
+    #[test]
+    fn an_edinet_period_in_jpy_is_refused_on_the_import_path() {
+        let registry = registry();
+        let unit = |name: &str, value: f64, start: &str| {
+            format!(r#""{name}": {{"units": {{"JPY": [{{"start": {start}, "end": "2025-03-31", "val": {value}, "form": "EDINET-120", "filed": "2025-06-20"}}]}}}}"#)
+        };
+        let json = format!(
+            r#"{{"cik": "E02513", "entityName": "ITOCHU Corporation", "facts": {{"jpigp_cor": {{{}, {}}}}}}}"#,
+            unit("RevenueIFRS", 14.7e12, "\"2024-04-01\""),
+            unit("AssetsIFRS", 15.1e12, "null")
+        );
+        let facts: CompanyFacts = serde_json::from_str(&json).unwrap();
+        let mapped = mapcheck::mapper::map_company(&registry, &facts, 12);
+        let c = Company::from_store(&registry, &store_json(&registry, "8001.T", "E02513", &mapped)).unwrap();
+        assert_eq!(c.periods[0].currency, "JPY");
+        assert_eq!(c.periods[0].get(&registry, "revenue"), Some(14.7e12));
+        assert_eq!(c.annual().count(), 0);
+        assert!(c.usd_only().unwrap_err().starts_with("NO VALUE: reporting currency JPY"));
+    }
 
     fn registry() -> Registry {
         Registry::embedded().unwrap()
