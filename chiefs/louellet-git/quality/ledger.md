@@ -294,3 +294,4 @@
 | M2 factor report row | 2026-11-30 | claude/m2-factor-row: PASS with 3 conditions (aggregates only, intercept not a claim, month alignment); pre-registration hash updates | head only | design read |
 | PR 356 M2 factor row head check | 2026-11-30 | 8922be3: conditions in text; PASS; new pre-registration hash | head only | design read |
 | PR 339 signal panel | 2026-11-30 | 3950172; code-reviewer (Sonnet): FAIL, key misses ratemodels/portfolio mod/curve/fit/richcheap (mutant: stale panel accepted, 54 lines differ); truncation test blind to 1-day; CLI refusal tests | small (1 agent) | code gate |
+| JST terms | 2026-11-30 | NC: research ok, no real-money input without owner; reader local; aggregates with citation and BY-NC-SA notice; no store copy | head only | terms |
