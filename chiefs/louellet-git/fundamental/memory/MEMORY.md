@@ -52,8 +52,7 @@ person decided. Keep this file below 60 lines. Started 2026-11-20. Dream pass: 2
 - No push to a branch under review until the verdict. A change under `rust/` or `analysis/` starts a check run (put
   such changes in one pull request); `docs/`, `chiefs/` and `PLANNING/` do not. Run `fa selftest golden` before a merge
   that changes the output of a command (pull request 190 made a case fail on main).
-- The data store is private (add_repo read, then clone). No Cboe automatic reads. A push that the permission system
-  refuses: do not retry and do not work around it; tell Technology.
+- The store fa-data was public on 2026-11-30 (its prices end 2026-11-20 until Luc sets it private). No Cboe reads. A refused push: tell Technology.
 
 ## Pages
 - `attribution-state.md`: the week study (branches, commits, commands, numbers, open items).
