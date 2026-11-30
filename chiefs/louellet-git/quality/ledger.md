@@ -266,3 +266,4 @@
 | control 7 first send | 2026-11-30 | JOURNAL of trig_01GxqdwGN1vqqVGCVzCNnmoV chunk 3: intent before POST, reply after, cap 1 of 50, no key; PASS; export allow-list must exclude broker account values | head only | control 7 |
 | Cboe final | 2026-11-30 | owner: no consent e-mail; X1 VIX columns and X3 file leave the repo (new version); I1 quotes to words; told Economics, Quant, Staff | head only | terms of sources |
 | PR 331 Cboe removal head check | 2026-11-30 | c2663f0: X1 VIX columns empty, X3 csv removed, pages in words; PASS; Technology asked to fix DATA-SOURCES line 113 | head only | terms of sources |
+| PR 316 10-K/A vintage gate | 2026-11-30 | d2e6e9d; model-validator (Sonnet): filter-first correct, IBM vintage by hand, mutant fails 14/17; notes: IBM fixture synthetic not labelled; JNJ horizon shifted; header; PASS-WITH-NOTES | small (1 agent) | model-change gate |
