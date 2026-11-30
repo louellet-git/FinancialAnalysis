@@ -315,3 +315,4 @@
 | market gauge rule G1-G4 | 2026-11-30 | Fundamental proposal accepted into section 6; G4 both numbers always, flag at 0.25 pt (convention) | head only | standard change |
 | PR 367 CI fix | 2026-11-30 | 3e63583: exact_host moved to alpaca.rs, TRADING_BASE==PAPER_HOST test, lookalike refused; PASS | head only | gate G3 |
 | control 7 day 2026-11-30 | 2026-11-30 | firing C stopped by Quant at 15:21 (pre-G3 cap risk); report 9 orders, cap reached not breach, RISK PASS; G3 merged (PR 367), envelope v2 in force | head only | control 7 |
+| PR 364 JST reader | 2026-11-30 | 56b768f; code-reviewer (Sonnet): FAIL 2 MAJ (no notice/citation on outputs; seed per panel untested, mutant survived), 3 MIN | small (1 agent) | code gate |
