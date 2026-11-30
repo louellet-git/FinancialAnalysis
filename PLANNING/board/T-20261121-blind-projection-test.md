@@ -538,6 +538,14 @@ trades until T1 passes" stays; the pass of T1 is the score of the forecasts froz
 hold until then. The free cash flow low side (a corrected acquisition draw) is normal engine work, not a condition of
 the pass; it comes after the miner model unless it is small. A-009 has the same note.
 
+**A paper forward test (2026-11-30, about 14:20 UTC).** Decision of the Head of Staff after a question of the person
+("For our firm to be up and running and for us to begin making our own trades and tracking them + ensuring we do
+better than benchmark, what's our plan?"): a PAPER sleeve from the DCF values is permitted as a forward test, with a
+rule fixed before any order (`trading/hypotheses/dcf-sleeve-paper-v1.toml`). "No trades until T1 passes" stays for any
+claim that the model is proven. The words of the person of 2026-11-21 04:50 UTC were "paper included": the paper
+forward test is permitted by the Head of Staff on the owner's delegation of 2026-11-30 ("Please take ownership and make
+decisions yourself", the answer to the question with this option, RECORD, PR 285); a forward test, not a proof.
+
 **The width of the free cash flow (V2, 2026-11-30).** It fails for the years with a large deal: with a target-year
 spend above 5% of revenue, 63% of the real values are below the P10. The cause is known: the real free cash flow pays
 the whole deal, the model charges w times the mean spend (A-002). Against the like-for-like real value the low tail is
