@@ -291,3 +291,4 @@
 | PR 354 M4 value history | 2026-11-30 | 9d981b2; model-validator (Sonnet) with own French copy: all numbers reproduce; 4 MIN (ex-post labels, integer counts, arithmetic/t wording, survivorship pre-1951); PASS-WITH-NOTES | small (1 agent) | gate M4 |
 | PR 354 head check | 2026-11-30 | aaa35d2: 4 notes closed; PASS | head only | gate M4 |
 | premium-macro VIX regressor | 2026-11-30 | form (a) allowed: aggregates (R2, signs, coefficients, placebo count); no weekly series or by-date values | head only | terms |
+| M2 factor report row | 2026-11-30 | claude/m2-factor-row: PASS with 3 conditions (aggregates only, intercept not a claim, month alignment); pre-registration hash updates | head only | design read |
