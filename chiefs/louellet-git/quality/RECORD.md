@@ -130,3 +130,13 @@ private). (c) No new Cboe-derived value in the public repo until Cboe answers; t
 (few facts and statistics, low risk, not permitted by the text); if Cboe refuses, they go in a new version.
 (d) Fetch only files that the page offers; never build a URL for a file it does not offer. The consent request to
 permissions@cboe.com is an outward act of Luc (sent to the Head of Staff).
+
+## I2: capital, reserves and risk appetite of the option insurer (2026-11-30)
+
+QUALITY-STANDARDS section 9. Input: I1 (Quant, claude/quant-insurer-i1 029cb8d), X1 to X4, the owner words (many
+lines; design capital 200,000 USD). A risk-compliance-officer attacked the draft: ACCEPT-WITH-CHANGES, 8 MAJ and 5
+MIN; all applied (control 4 stops stay until I5; E = cash - cost to close - money owed; SPY-only numbers named; public
+numbers as monthly aggregates only, broker numbers under control 7; 6e sell-to-close never a leg of 6f and never after a
+stop; early exercise driven by interest; XSP needs a 6a gate). Decisions: A = 10% on SL; no diversification credit
+between equity lines; liquidity = SL + the largest assignment (or all legs within 1% of strike); 15% drawdown stop to be
+justified at I5; R floor set by the owner before I5. Control 6e: sell to close a long option before the deadline (G3 Q1).
