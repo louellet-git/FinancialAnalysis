@@ -283,3 +283,4 @@
 | run-of-record claims rule | 2026-11-30 | owner word 17:35 via Staff; section 6: claims from auto_returns_2026-11-30 limited (year mean t 1.6, in sample, no size claim, no overlap t) | head only | standard change |
 | PR 333 head check | 2026-11-30 | e9eb8bd: U3 failure in doc + banner both outputs; k band; notes closed; PASS as labelled screen | head only | model-change gate |
 | M2 design read | 2026-11-30 | d1659a7 head read: PASS with 8 changes (first-reported facts by filing date; V3 rivals; placebo; with/without 2020-22; blind pre-2014 cuts read once; V2 mean excess t>=2; exit rule -100% sensitivity; report rows + fixed ladder <=4) | head only | design read |
+| PR 326 head check; SPF/FRED decision | 2026-11-30 | ce9da16 poison release+1 test, PASS; SPF back in private store; FRED by source | head only | code gate; terms |
