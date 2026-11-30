@@ -44,7 +44,7 @@ pub fn rates_context(model: &ModelSpec, rates: &mut Rates, rf_date: &str, base_d
     let obs = rates.treasury_yield("10Y", on, false)?;
     let obs_day = mapcheck::dates::parse(&obs.date).ok_or("bad date")?;
     let model_rf = model.driver("rf").map_err(|e| e.0)?.mean;
-    let infl = rates.inflation_snapshot(Some(obs_day))?;
+    let infl = rates.inflation_snapshot_lenient(Some(obs_day))?;
     let tg = model.driver("terminal_growth").map_err(|e| e.0)?.mean;
     let fwd = infl.forward_5y5y.value;
     let (real_10y, breakeven_10y) = (infl.real_10y.value, infl.breakeven_10y.value);
@@ -53,7 +53,7 @@ pub fn rates_context(model: &ModelSpec, rates: &mut Rates, rf_date: &str, base_d
         Some(b) => {
             let b_nom = rates.treasury_yield("10Y", parse_on(Some(b))?, false)?;
             let b_day = mapcheck::dates::parse(&b_nom.date).ok_or("bad date")?;
-            let b_infl = rates.inflation_snapshot(Some(b_day))?;
+            let b_infl = rates.inflation_snapshot_lenient(Some(b_day))?;
             Some(BaseSplit {
                 date: b_nom.date.clone(),
                 nominal_10y: b_nom.value,

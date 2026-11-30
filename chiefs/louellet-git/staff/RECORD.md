@@ -465,3 +465,42 @@ What I did: story E3.S6 in `PLANNING/board/EPICS.md`; the task to the Head of Fu
 design page with its size, and the T1 correction); the debt ticket to the Head of Technology. My choice of
 method on his word of 2026-11-26: the design page fixes the measure and the group of the market premium;
 I read it and send it to him; the build goes on unless he says no.
+
+## 2026-11-30, about 05:10 UTC. System decisions are mine; three priorities
+
+His words: "Please take ownership of decisions regarding the system, we need quant trading on w live paper
+data to begin algo trading plus refining the DCF engine + enhancing the data warehouse"
+
+My reading (not his words): a decision about how the system is built and run is mine now: the design, the
+sequence, the method, the tools, the automation, and a change of a rule of ours through its gate. I decide
+and tell him after. What stays his: money, a live order (section 8: paper only), his private data and his
+accounts, and each act that only he can do (for example the visibility of a repo). His three priorities:
+1. Paper algo trading on live market data begins. 2. The DCF engine gets better. 3. The data warehouse
+gets better.
+
+My decisions of this turn (he can change each one):
+1. Paper orders can come from a scheduled cloud task, not only from his laptop or a host. Reason: step A
+   waited five days for the host guide (45 minutes of his time). The cloud environment reaches the Alpaca
+   paper account now (checked 2026-11-30: account active, 100,000 USD of paper cash, no position), and it
+   holds no key for the live host, so a live order from the cloud is not possible. The change of "`--send`
+   is an act of the person" goes through the gate "Order code (paper only)" of Quality and Risk before the
+   first order. A dry-run day stays before the first `--send`. He stops it by a pause of the scheduled task.
+2. DCF engine, in this sequence: the T1 correction, story E3.S6 (two values), the grade of the IBM model
+   against the Q2 and Q3 results, then the miner model.
+3. Data warehouse: Technology writes a short plan with sizes (what the store has, how old, what the three
+   priorities need) and builds first an automatic daily update of the store. A database comes only if the
+   plan shows what it gives that files do not give.
+
+## 2026-11-30, about 05:20 UTC. My decisions on two results of Fundamental Research (system decisions)
+
+No new words of his. Decisions that I made on his word of 2026-11-30, and that I told him in the same hour:
+1. The design page of story E3.S6 (`analysis/priors/pdf/mark_to_market_design_2026-11-30.pdf`; Quality and
+   Risk: PASS) is accepted. Both values use the value at the means; the market premium is that of the whole
+   S&P 500 list without the stock, on the price date. The build of the command goes on.
+2. T1, the middle: no model change. Run 1 on four periods fails by one cell of nine (2014, revenue of the
+   first year: 61.5% of the real values below the middle; limit 60%). The cause of the first fail was a
+   parameter table of 3 years. The run stays in the record as a fail. The rule "a point-in-time table needs
+   6 years or more" is for the next tests and is written before they run. No candidate for the effect of
+   one year, because that is a fit. Next T1 part: the width. "No trades until T1 passes" stays.
+A correction of my IBM preview of 2026-11-28: with the engine of main the market premium of 2026-11-20 is
+2.83%, not 2.32%. The IBM value at the means at 2.83% is about $242 (not $275); the price was $248.03.
