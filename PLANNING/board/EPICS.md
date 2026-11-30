@@ -121,7 +121,7 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | D1 | The store updates itself each market day (public sets) | done 2026-11-30 | technology | - | D3 |
 | D2 | The store is private | the visibility reads private | **owner** (no agent can) | - | D3, D4, D5, D6, V6 |
 | D3 | Daily closes and estimates in the store | a run adds the closes of the day for both lists | technology | D2 | V6, the weekly premium |
-| D4 | Option quotes saved each day | the store has quotes for 20 market days | technology | D2 | real quotes in the insurer backtest |
+| D4 | Option bid and ask quotes saved each day | the store has quotes for 20 market days | technology | D2 | spreads in the backtest (the real trade prices from February 2024 come from the Alpaca data API at run time, with no need of the store) |
 | D5 | A permanent log of the paper orders | the daily report writes to the store | technology, quant | D2 | counts of clean days as a rule |
 | D6 | The market premium as a weekly series | the run writes one row for a new Friday | technology | D3 | the market gauge |
 | B1 | Backtest fairness with the data we have, and the risk outputs | on main; the reruns of record replace the invalid files | technology | - | B2 |
@@ -139,9 +139,9 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | S3 | Sleeve 3: stocks from the DCF values (a forward test) | admitted by code; first fills | quant | S3b, G3, G4 | - |
 | I1 | The design page of the option insurer | fixed and on main before any backtest | quant | Q1 | I2, I3 |
 | I2 | The capital and reserving standards, the risk appetite | on main | quality | I1, X1 | I3 |
-| I3 | The envelope permits one put credit spread | the manual gate of Quality and Risk passed | quality | I1, I2 | I4 |
-| I4 | The backtest of the insurer with the crash periods | the report exists; model prices are labelled | quant | I3, B3 | S4 |
-| S4 | Sleeve 4: the insurer on paper, with insurer reports | admitted by code; the first policy is written | quant | I4, G3, G4 | - |
+| I3 | The envelope permits one put credit spread (1 contract, both legs in one order, a fixed largest loss) | the manual gate of Quality and Risk decided | quality | - | the first policy, I4 |
+| I4 | The backtest of the insurer: real option prices from 2024, model prices for the older crashes (labelled) | the report exists, with the gap between model and real prices | quant | I1, I3, B3, X1 | S4 |
+| S4 | Sleeve 4: the insurer on paper, with insurer reports | admitted by code; the first policy is written | quant | I2, I4, G3, G4 | - |
 | S1b | A real strategy in sleeve 1 | a hypothesis file, a backtest report, admitted by code | quant | Q1, B3 | - |
 | V1 | The miner model (NexGen first) | on main with its gate | fundamental | - | the look-through of URA (E3.S5) |
 | V2 | The low end of the free cash flow range | the model-change gate passed | fundamental | V1 | T1, the width |
