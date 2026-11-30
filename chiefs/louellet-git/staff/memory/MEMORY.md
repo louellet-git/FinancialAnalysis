@@ -20,7 +20,7 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
 10. Monitoring by script, never a stop: `fa board check`, `fa usage record && fa usage show` (local only).
     The token calculator waits for data and for his yes. Automate (his word 2026-11-25): for each thing
     that I or a head do by hand more than one time, ask if a script or an agent file can do it.
-11. Questions for him: research first, then one clickable dialog with a recommendation. Record the answer.
+11. No question when I have a recommendation ("make decisions yourself", 2026-11-30): decide, tell him after.
     System decisions are mine (his word 2026-11-30: design, sequence, method, tools, a rule change through
     its gate): I decide and tell him after. Money, live orders, his accounts and private data stay his.
 12. Privacy: this repo is public. His own holdings and private reasons go in no file.
@@ -56,4 +56,4 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
   Quality 42, Quant 31, Econ 51, Staff 130, above my share). Reset task: 2026-12-02 16:10 UTC (scheduled).
 - Mark-to-market model (his idea 2026-11-28): our value = lower bound, value at the market premium = upper.
   Started 2026-11-30 (E3.S6): Fundamental writes the fixed design page; I read it and send it to him.
-- E1 is on hold: "No trades until T1 passes". Put each question in the text also (dialogs get closed).
+- E1 is on hold: "No trades until T1 passes"; the pass is the frozen forecast score, about April 2027 (mine).
