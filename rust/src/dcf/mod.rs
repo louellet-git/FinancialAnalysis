@@ -39,12 +39,15 @@ pub mod process;
 pub mod panel;
 pub mod scenarios;
 pub mod share_basis;
+pub mod sleeve;
 pub mod stats;
 pub mod verdict;
 mod ziggurat_tables;
 
 #[cfg(test)]
 mod paths_tests;
+#[cfg(test)]
+mod sleeve_tests;
 #[cfg(test)]
 mod miner_tests;
 mod calibrate_tests;
