@@ -1,0 +1,66 @@
+# Utility Value Model: Design
+
+*An excess-return model on book equity for the regulated utilities: the set, the equations, the inputs, the decisions
+and the tests. Ticket `T-20261120-evaluator-utility` (chain row V3). Nothing is built before the read of Quality and
+Risk.*
+
+**Why.** The free-cash-flow model gives no value to a regulated utility. A utility invests more than its operating cash
+flow for years, because its rate base grows and earns a regulated return. On 2026-11-20, 16 of the 28 companies with no
+value (the equity-weight study, A-039) are utilities. The study `analysis/priors/bank_utility_study_2026-11-20.md`
+(Part B) measured the data; this design uses its numbers and adds no new fitted number.
+
+## 1. The set
+
+The template `utility`: a company with any of the tags `PublicUtilitiesPropertyPlantAndEquipmentNet`, `...PlantInService`,
+`PublicUtilitiesAllowanceForFundsUsedDuringConstruction...`, `UtilitiesOperatingExpenseMaintenanceAndOperations` in a
+fiscal year that ends after 2024-06-30, or with (regulatory assets + regulatory liabilities) / total assets of 7% or
+more (the rule of the study: 36 tickers, no false member). The independent producers (CEG, NRG, AES, VST, TLN) have no
+rate base: they stay in the free-cash-flow model (decision of this head; reason: no regulated return, so the excess
+return model has no anchor for them).
+
+## 2. The model (version 1)
+
+Excess return on book equity, 10 explicit years, the same path engine form as the other models (a value at the means
+and paths):
+- ROE: `r(t) = mu + phi (r(t-1) - mu) + e(t)`, `phi = 0.20`, `sd(e) = 5.8` points (study B4: 323 pairs). `mu` = 0.10 x
+  the own mean of the last ROE years + 0.90 x the class median 10.1% (the weight of the own mean that the study measured:
+  `tau` 0.7 points).
+- Book equity: `B(t) = B(t-1) (1 + r(t) (1 - pi))`, with `pi` = the own median net payout ((dividends + buybacks - share
+  issues) / net income) of the last 5 years, cut to the class P10 and P90 of the study (0.48 and 1.04).
+- Value: `V = B(0) + sum_t (r(t) - k) B(t-1) / (1 + k)^t + TV / (1 + k)^10`, with
+  `TV = B(10) (mu - k) / (k - g)` and `g = min(the long-run growth of A-001, mu (1 - pi))`. If `k - g` is below 1
+  point, the model gives no value (a refusal).
+- Cost of equity `k`: the rule of the automatic model (the 10-year yield of the curve + beta x 4.41%; beta 2/3 raw + 1/3
+  of 1, weekly returns of 5 years). No floor (decision of this head; reason: one rule for all companies; a floor is a
+  judgment with no measure). The page shows the value at `k` - 1 and `k` + 1 point.
+- The price of the stock is never an input. The equity is the book value of the last 10-K or 10-Q filed before the date.
+
+## 3. Inputs
+
+All in the registry today (study, coverage 31 to 34 of 34): net income to common, common equity, dividends, buybacks,
+share issues, shares. The only code change of `rust/mapcheck` is the template rule of section 1. The rate base tags and
+the allowed return of each state (the step 2 of the ticket) are not in version 1.
+
+## 3a. Tests (pass rules written before the first run)
+
+| Test | Pass rule |
+|---|---|
+| U1 Fixed answers | With the shocks off, a hand calculation of `V` for one made-up company within 1e-9 |
+| U2 Template | The rule finds the 34 regulated utilities of the study and none of the producers CEG and NRG as `utility` |
+| U3 Point in time | `fa dcf pit` with the utility rows, cut 2017 and cut 2020: the ROE and the growth of equity at T+1 to T+3 inside P10 to P90 in 75% to 85% of the company-years, each tail 5% to 15% |
+| U4 Acceptance | `fa dcf screen --as-of 2026-11-20`: a value above 0 for each of the 34 utilities, the 16 with no value under A-039 included |
+| U5 No price | Three times the closes of a utility give the same value (the beta reads returns) |
+
+U3 is not blind (the study used all years). If U4 fails for a company, the page says why; no number is changed to make
+it pass.
+
+## 4. Decisions and size
+
+Decisions of this head (system decisions, the delegation of 2026-11-30): the producers stay in the free-cash-flow
+model; no beta floor; the terminal ROE is `mu` (the allowed return persists; regulation resets the ROE to it); the
+allowed return of each state is not an input in version 1. The decisions go to the gate with this design.
+
+Size: about 80 to 120 USD of the weekly limit (the engine form, the template, five tests, one gate). The bank model
+(`T-20261119-evaluator-bank`) can use the same engine form later.
+
+Status: a design only; no code and no run.
