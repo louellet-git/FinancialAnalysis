@@ -109,11 +109,13 @@ pub(crate) fn shared_strings(xml: &str) -> Result<Vec<String>> {
         let mut part = &rest[body_start..end];
         while let Some(t) = part.find("<t") {
             let open_end = part[t..].find('>').ok_or("sharedStrings.xml is damaged")? + t + 1;
-            let close = part[open_end..].find("</t>").ok_or("sharedStrings.xml is damaged")? + open_end;
-            // `<t/>` has no text.
-            if !part[t..open_end].ends_with("/>") {
-                s.push_str(&unescape(&part[open_end..close]));
+            // `<t/>` has no text and no closing tag.
+            if part[t..open_end].ends_with("/>") {
+                part = &part[open_end..];
+                continue;
             }
+            let close = part[open_end..].find("</t>").ok_or("sharedStrings.xml is damaged")? + open_end;
+            s.push_str(&unescape(&part[open_end..close]));
             part = &part[close + 4..];
         }
         out.push(s);
@@ -332,6 +334,14 @@ pub fn policy_path(repo: &Path, date: Option<&str>) -> Result<PolicyPath> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_empty_shared_string_t_slash_is_read_as_empty() {
+        // The JST R6 file has `<si><t/></si>` between two strings.
+        let xml = r#"<sst count="4"><si><t>BASE</t></si><si><t/></si><si><t xml:space="preserve">a &amp; b</t></si><si><r><t>x</t></r><r><t/></r><r><t>y</t></r></si></sst>"#;
+        assert_eq!(shared_strings(xml).unwrap(), vec!["BASE", "", "a & b", "xy"]);
+        assert!(shared_strings("<sst><si><t>open</si></sst>").is_err());
+    }
 
     /// A zip with stored entries. The reader does not check the CRC.
     fn make_zip(files: &[(&str, &str)]) -> Vec<u8> {

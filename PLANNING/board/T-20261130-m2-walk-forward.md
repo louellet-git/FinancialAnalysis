@@ -7,7 +7,7 @@ owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 0.022
-branch: claude/m2-walk-forward-design
+branch: claude/m2-design-v4
 created: 2026-11-30
 acceptance: The design passed its gate before the first run; the run of record is on main with its run time and token cost.
 ---

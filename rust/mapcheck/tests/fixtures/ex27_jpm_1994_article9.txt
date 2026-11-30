@@ -1,0 +1,70 @@
+<TYPE>EX-27.1
+<SEQUENCE>9
+<DESCRIPTION>FINANCIAL DATA SCHEDULE
+<TEXT>
+
+<TABLE> <S> <C>
+
+<ARTICLE> 9
+<MULTIPLIER> 1,000,000
+<CURRENCY> UNITED STATES DOLLAR
+       
+<S>                             <C>
+<PERIOD-TYPE>                   YEAR
+<FISCAL-YEAR-END>                          DEC-31-1994
+<PERIOD-START>                             JAN-01-1994
+<PERIOD-END>                               DEC-31-1994
+<EXCHANGE-RATE>                                      1
+<CASH>                                            8832
+<INT-BEARING-DEPOSITS>                            5649
+<FED-FUNDS-SOLD>                                 12797
+<TRADING-ASSETS>                                 28802
+<INVESTMENTS-HELD-FOR-SALE>                      18431
+<INVESTMENTS-CARRYING>                            8566
+<INVESTMENTS-MARKET>                              8106
+<LOANS>                                          78767
+<ALLOWANCE>                                     (2480)
+<TOTAL-ASSETS>                                  171423
+<DEPOSITS>                                       96506
+<SHORT-TERM>                                     34941
+<LIABILITIES-OTHER>                              21273
+<LONG-TERM>                                       7991
+<COMMON>                                           254
+<PREFERRED-MANDATORY>                                0
+<PREFERRED>                                       1450
+<OTHER-SE>                                        9008
+<TOTAL-LIABILITIES-AND-EQUITY>                  171423
+<INTEREST-LOAN>                                   5730
+<INTEREST-INVEST>                                 1715
+<INTEREST-OTHER>                                  1643
+<INTEREST-TOTAL>                                  9088
+<INTEREST-DEPOSIT>                                2378
+<INTEREST-EXPENSE>                                4414
+<INTEREST-INCOME-NET>                             4674
+<LOAN-LOSSES>                                      550
+<SECURITIES-GAINS>                                  66
+<EXPENSE-OTHER>                                   5509
+<INCOME-PRETAX>                                   2212
+<INCOME-PRE-EXTRAORDINARY>                        1294
+<EXTRAORDINARY>                                      0
+<CHANGES>                                            0
+<NET-INCOME>                                      1294
+<EPS-PRIMARY>                                     4.64
+<EPS-DILUTED>                                        0
+<YIELD-ACTUAL>                                    3.61
+<LOANS-NON>                                        888
+<LOANS-PAST>                                       330
+<LOANS-TROUBLED>                                    41
+<LOANS-PROBLEM>                                      0
+<ALLOWANCE-OPEN>                                  3020
+<CHARGE-OFFS>                                   (1414)
+<RECOVERIES>                                       319
+<ALLOWANCE-CLOSE>                                 2480
+<ALLOWANCE-DOMESTIC>                              2111
+<ALLOWANCE-FOREIGN>                                369
+<ALLOWANCE-UNALLOCATED>                              0
+        
+
+</TABLE>
+</TEXT>
+</DOCUMENT>

@@ -313,3 +313,23 @@
 | V5 trade rules design | 2026-11-30 | 1c64773 head read: PASS with 5 changes (survivor bias blocks pass; select on MTM of open trades; placebo runs full selection; 300bp borrow row, shorts backtest only; trial count + DSR) | head only | design read |
 | V5 pre-registration | 2026-11-30 | afebe65: 5 changes in; PASS | head only | design read |
 | market gauge rule G1-G4 | 2026-11-30 | Fundamental proposal accepted into section 6; G4 both numbers always, flag at 0.25 pt (convention) | head only | standard change |
+| PR 367 CI fix | 2026-11-30 | 3e63583: exact_host moved to alpaca.rs, TRADING_BASE==PAPER_HOST test, lookalike refused; PASS | head only | gate G3 |
+| control 7 day 2026-11-30 | 2026-11-30 | firing C stopped by Quant at 15:21 (pre-G3 cap risk); report 9 orders, cap reached not breach, RISK PASS; G3 merged (PR 367), envelope v2 in force | head only | control 7 |
+| PR 364 JST reader | 2026-11-30 | 56b768f; code-reviewer (Sonnet): FAIL 2 MAJ (no notice/citation on outputs; seed per panel untested, mutant survived), 3 MIN | small (1 agent) | code gate |
+| PR 371 option window | 2026-11-30 | option task 09:35-09:50 with window_reason; spy-a 09:55-15:55; PASS; 6e person deadline named + ALERT push; --send 12-02 after clean dry-run JOURNAL | head only | task change |
+| G5 sleeve ledger form | 2026-11-30 | accepted with 6 points (long only by sleeve; wash-trade opposite orders; same_view with known prefixes; per-sleeve and account loss stops; KILL/BREACH all; tests) | head only | design read |
+| control 7 day close | 2026-11-30 | orders 0006-0009 checked; P&L +1.07 afternoon, +1.78 day = fills; no order after stop; PASS | head only | control 7 |
+| PR 364 JST cycle 2 | 2026-11-30 | 9c21934: survivors killed, notice on all outputs; condition: test that run_with calls check_accounting (mutant survived); PASS-WITH-NOTES | small (resumed) | code gate |
+| PR 364 head check | 2026-11-30 | d199473: cfg(test) seam test of accounting wiring; mutant fails; PASS; R1 output before any score | head only | code gate |
+| G5 risk part; control 4 and 6e text | 2026-11-30 | risk-compliance (Opus): FAIL 2 MAJ (sleeve peak resets per firing; account stop base); decisions: account stop on sum of sleeve capitals; 6e program close any time; control 4 fa algo close + adjustments | medium (1 agent, about 158k tokens) | gate G5 |
+| PR 376 xlsx <t/>; JST R1 | 2026-11-30 | PASS with check: old code silently skipped the next string after <t/> -> grep SPF and CMO files; R1: name every country with reason (code), diagnosis of R-0 inputs only, R0d before change | head only | code gate; design read |
+| JST R0d | 2026-11-30 | R-0 kept frozen; primary BE/FR/UK m=3; wider set only as labelled secondary through new design gate; R0d in country-lines PR; power note | head only | design read |
+| PR 373 no-fixed-point out of list | 2026-11-30 | 08a8e45; model-validator (Sonnet): 4 dates reproduce, membership no bias, tests fail on main; notes: non-convergence wording + solution count line; 12 vs 11; live MtM change recorded; PASS-WITH-NOTES | small (1 agent) | model-change gate |
+| PR 374 panel v2 | 2026-11-30 | f322819; code-reviewer (Sonnet): parity byte-identical, PIT mutants caught, shuffle within date; notes: ratios on model universe, adjclose dollar volume; PASS-WITH-NOTES | small (1 agent) | code gate |
+| PR 373 head check; PR 374 notes | 2026-11-30 | 06011d2 typed causes, solution FLAG line, A-039 dated move; PASS. PR 374 merged 9c2aa27, notes 268b83d | head only | model-change gate |
+| PR 379 JST country lines | 2026-11-30 | 361b690 head check: one state per country with stop and seam test; R0d recorded; PASS with item 1 label change (0 of 0 not 'in') | head only | code gate |
+| PR 377 + 378 SEC fetch | 2026-11-30 | code-reviewer (Sonnet): pacing, UA, cache, fixtures ok; condition each: hard request cap ~400 with --all; notes: 5xx stop, redirects, path guard, no-request test, crawl sentence, diff scope | small (1 agent) | code gate |
+| JST score read | 2026-11-30 | class FAIL accepted as pre-registered; page allowed with 5 points (p type, blocks as description, excluded countries named, slopes descriptive, notice and commits) | head only | result read |
+| JST score page | 2026-11-30 | econ/jst-score-page head check: 5 points in; PASS | head only | result read |
+| PR 377/378 head checks | 2026-11-30 | b984fef, cfbd612: caps, stops, path guard, redirect hops paced/counted/same-host headers/guarded; PASS both | head only | code gate |
+| G5 code review | 2026-11-30 | ef44098; code-reviewer (Opus, resumed): PASS-WITH-NOTES, 13/14 mutants, 2 items before merge (start chain test; PATCH read-back); control 4 closecap + cancel recorded | large (about 428k tokens) | gate G5 |
