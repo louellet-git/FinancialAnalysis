@@ -299,3 +299,4 @@
 | regime dates rule | 2026-11-30 | Staff lesson PR 361; section 5: 4 regime dates branch vs main; refusal never a number | head only | standard change |
 | M2 exit rule | 2026-11-30 | 26290cc: -30% primary for performance exits before first run; PASS; count of exits by reason on page | head only | design read |
 | JST R0 readings | 2026-11-30 | 88eed18: 12 items accepted before data (10 steps; sim constants labelled conventions); change after first run = design gate | head only | design read |
+| G3 cycle 2 | 2026-11-30 | 5c68d97; code-reviewer (Opus, resumed): all earlier fixes verified, 29/29 mutants killed; FAIL on 2 small MAJ (10th order + its cancel makes 11 -> BREACH; no ALERT on expiry day); short cycle 3 | large (about 300k tokens) | gate G3 |
