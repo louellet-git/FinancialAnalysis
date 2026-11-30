@@ -65,6 +65,22 @@ scratch scripts that read the CSV files are not in the repository.
 - Run time: (a) builds each model until the weight is fixed; `fa dcf implied` on the list: searches 41 s against 3 s,
   models 0.54 s against 0.27 s. `fa dcf price` stays near one minute. `fa dcf pit` is not changed (it has no price).
 
+**Table 3: The 28 companies with no value under rule (a) on 2026-11-20, and their value at the means under the old
+rule (US$ a share).**
+See: all had a value at or below 0 under the old rule, except COIN and DDOG (a small positive value). A screen shows
+them as refusals ("no fixed point of the equity weight").
+
+| | | | | | | |
+|---|---|---|---|---|---|---|
+| AEE -142.94 | AMZN -32.59 | APD -23.78 | ATO -37.88 | AWK -109.96 | AXON -97.22 | CEG -38.96 |
+| CMS -51.30 | CNP -65.77 | COIN 0.69 | D -57.00 | DDOG 5.74 | EVRG -41.71 | EXC -30.51 |
+| HOOD -5.45 | INTC -3.40 | LITE -17.47 | LNT -110.40 | NEE -151.61 | NI -53.01 | OKTA -13.04 |
+| PCG -45.83 | PNW -189.84 | RDDT -21.60 | SRE -44.79 | TTWO -21.50 | TWLO -30.49 | XEL -24.14 |
+
+Many are utilities and companies with large planned spending: the automatic model gives their free cash flow a low
+or negative path, so no weight gives them a positive equity. That is a limit of the model for those companies (a
+regulated utility needs its own model), not of the weight rule.
+
 ## 3. Decision of this head (the reason does not use the price)
 
 (a), the fixed point, as the default. It removes the price of the stock from both of its values (Table 1), it keeps
