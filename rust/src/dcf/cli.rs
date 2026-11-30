@@ -651,6 +651,7 @@ pub fn run(repo: &Path, args: &[String]) -> u8 {
         Some("baserates") => return super::auto_baserate::command(repo, &args[1..]),
         Some("market") => return super::market::command(repo, &args[1..]),
         Some("pit") => return super::auto_pit::command(repo, &args[1..]),
+        Some("utility") => return super::auto_utility_cli::command(repo, &args[1..]),
         Some("assumptions") => return super::assumptions::command(repo, &args[1..]),
         Some("returns") => return super::auto_returns::command(repo, &args[1..]),
         Some(other) => {
