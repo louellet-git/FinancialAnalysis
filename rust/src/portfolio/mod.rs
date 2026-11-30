@@ -13,6 +13,7 @@
 pub mod calibrate;
 pub mod cli;
 pub mod harness;
+pub mod risk;
 pub mod strategies;
 
 use std::collections::BTreeMap;
@@ -199,6 +200,9 @@ pub struct Trade {
     pub signal: Option<(f64, String)>,
 }
 
+/// The signal of a ticker: name, value, filing accession.
+pub type Signal = (String, f64, String);
+
 #[derive(Debug, Clone)]
 pub struct Report {
     pub strategy: String,
@@ -224,6 +228,12 @@ pub struct Report {
     pub targets: Vec<(i64, Vec<(String, f64)>)>,
     /// The changes of the positions, in date order and then ticker order.
     pub trades: Vec<Trade>,
+    /// The value held in positions at each close of `dates` (nav less cash, in units of the start value).
+    pub invested: Vec<f64>,
+    /// The weights after the trades of each rebalance day (the share of the portfolio value after the cost), in date order.
+    pub holdings: Vec<(i64, Vec<(String, f64)>)>,
+    /// The signal of each ticker of the universe that has one, on each rebalance day (the poison check compares them).
+    pub signals: Vec<(i64, Vec<Signal>)>,
     pub fund: Perf,
     pub bench_perf: Perf,
 }
@@ -278,7 +288,8 @@ pub fn run_mode(prices: &Prices, universe: &[String], strat: &dyn Strategy, cfg:
     let (mut ri, mut turnover_total, mut cost_total, mut skipped, mut stale_sales) = (0usize, 0.0f64, 0.0f64, 0usize, 0usize);
     let (mut dates, mut nav, mut bench) = (Vec::new(), Vec::new(), Vec::new());
     let mut cash_days = 0usize;
-    let (mut targets, mut trades) = (Vec::new(), Vec::new());
+    let (mut targets, mut trades, mut holdings) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut invested, mut signals) = (Vec::new(), Vec::new());
     // The series starts on the first rebalance date with a position: a strategy with no data yet holds cash, and that
     // time is not in the result (it would be flat, and SPY would run alone).
     let mut spy_first = f64::NAN;
@@ -289,6 +300,10 @@ pub fn run_mode(prices: &Prices, universe: &[String], strat: &dyn Strategy, cfg:
             let w = strat.weights(&View::new(d, prices), universe)?;
             check_weights(&w, prices)?;
             targets.push((d, w.clone()));
+            let day_signals: Vec<Signal> = universe.iter().filter_map(|t| strat.signal(&View::new(d, prices), t).map(|(x, a)| (t.clone(), x, a))).collect();
+            if !day_signals.is_empty() {
+                signals.push((d, day_signals));
+            }
             let v = marked(&shares, cash, d);
             let mut target: BTreeMap<String, (f64, f64)> = BTreeMap::new();
             for (t, x) in w.iter().filter(|(_, x)| *x > 0.0) {
@@ -359,6 +374,7 @@ pub fn run_mode(prices: &Prices, universe: &[String], strat: &dyn Strategy, cfg:
                 }
             }
             cash = v - target_sum - cost;
+            holdings.push((d, new_shares.iter().map(|(t, s)| (t.clone(), if after_value > 0.0 { s * prices.asof(t, d).map_or(0.0, |x| x.1) / after_value } else { 0.0 })).collect::<Vec<_>>()));
             shares = new_shares;
             cost_total += cost;
             if v > 0.0 {
@@ -376,6 +392,7 @@ pub fn run_mode(prices: &Prices, universe: &[String], strat: &dyn Strategy, cfg:
         }
         dates.push(d);
         cash_days += usize::from(shares.is_empty());
+        invested.push(marked(&shares, 0.0, d));
         nav.push(marked(&shares, cash, d));
         bench.push(prices.asof("SPY", d).map_or(f64::NAN, |x| x.1) / spy_first);
     }
@@ -383,7 +400,7 @@ pub fn run_mode(prices: &Prices, universe: &[String], strat: &dyn Strategy, cfg:
         return Err("the strategy held no position on any rebalance date".into());
     }
     let (fund, bench_perf) = (perf(&nav, &dates), perf(&bench, &dates));
-    Ok(Report { strategy: strat.name().to_string(), dates, nav, bench, rebalances: rdays.len(), turnover_total, cost_total, skipped, stale_sales, cash_days, scored: strat.scored_counts(), targets, trades, fund, bench_perf })
+    Ok(Report { strategy: strat.name().to_string(), dates, nav, bench, rebalances: rdays.len(), turnover_total, cost_total, skipped, stale_sales, cash_days, scored: strat.scored_counts(), targets, trades, invested, holdings, signals, fund, bench_perf })
 }
 
 #[cfg(test)]
