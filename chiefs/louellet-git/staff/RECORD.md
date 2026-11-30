@@ -548,3 +548,12 @@ My decisions of this turn:
    with the GitHub API. If the token has no right for it, the act stays his, and then a price request gets
    the closes of the list at run time into the local cache of the session, with nothing pushed (an exception
    to the rule "no bulk download from the sources", until the store is private).
+
+## 2026-11-30, 13:20 UTC. The result of the store decision
+
+No new words of his. Technology tried the visibility change one time: the GitHub proxy refused it (HTTP 403,
+"Repository settings writes are not permitted through this proxy"). The store `louellet-git/fa-data` is
+still public, and the act stays with him. As I told him in advance, I permitted Fundamental Research a local
+download of the closes of `sp500.txt` and SPY for a price request, one time for each price date, with nothing
+pushed. The A part of the daily update (prices, estimates, options, the log of the paper order task) does not
+start while the store is public.
