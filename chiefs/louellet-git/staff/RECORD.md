@@ -528,3 +528,23 @@ Each one was told to him in the same hour. He can change each one.
    PR 275). An assumption study compares the fixed point, a list or sector median, an all-equity rate and
    the rule of today. Until then the page names the limit. My statement to him of 2026-11-28 that the
    internal value is free of the price was not fully correct.
+
+## 2026-11-30, about 08:15 UTC. "make decisions yourself"
+
+His words, after I put the T1 question to him in text (the dialog closed two times) and after I asked him four
+times in one night to set the data store private: "Please take ownership and make decisions yourself"
+
+My reading (not his words): he does not want a question when I have a recommendation. I decide and tell him
+after, also for a rule in his own words and for an act on the system that I asked him to do, when my
+recommendation restores a decision that he recorded. What stays his: money, a live order, his private data.
+
+My decisions of this turn:
+1. T1 and his rule "No trades until T1 passes": the rule stays. The pass is the score of the forecasts frozen
+   on 2026-11-25, against the fiscal 2026 reports (about April 2027). It is the only blind test that is left.
+   Story E1 (stock trades from value) stays on hold until then. The SPY paper algo of Quant Research is not
+   part of this rule.
+2. The data store `louellet-git/fa-data`: it must be private again. This restores his decision of 2026-11-21
+   ("I changed to private"; the private copy of the SPF data). I ask Technology to try the change one time
+   with the GitHub API. If the token has no right for it, the act stays his, and then a price request gets
+   the closes of the list at run time into the local cache of the session, with nothing pushed (an exception
+   to the rule "no bulk download from the sources", until the store is private).
