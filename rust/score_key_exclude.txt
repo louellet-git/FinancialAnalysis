@@ -1,0 +1,18 @@
+# Modules (paths from rust/) that are NOT in the key of the score code (build.rs, score_code_key).
+# One path for each line: a file or a folder. Everything else under src, mapcheck/src, the variable list and Cargo.lock is in the key.
+# A test in src/portfolio/panel.rs fails if the score reaches a listed module by `use crate::` (it walks the imports from
+# portfolio/strategies.rs, panel.rs, mod.rs and cli.rs). When unsure, do not list a module.
+src/macro_test
+src/report
+src/volmodels
+src/usage.rs
+src/serve.rs
+src/analyze.rs
+src/board_check.rs
+src/company.rs
+src/selftest.rs
+src/verdict_rates.rs
+src/rates_derived.rs
+src/main.rs
+src/portfolio/risk.rs
+src/portfolio/calibrate.rs

@@ -306,6 +306,13 @@ pub struct YearData {
     pub shares_basic: Option<f64>,
     /// `dividends_paid` (positive).
     pub dividends: Option<f64>,
+    /// The utility evaluator (`auto_utility.rs`): net income to common holders (`net_income_to_common`, else `net_income` less
+    /// `preferred_dividends`), common equity (`equity` less `preferred_equity`; a balance), the cash paid for buybacks
+    /// (`repurchases_common_stock`, positive) and the cash from share issues (`proceeds_stock_issuance`).
+    pub net_income_common: Option<f64>,
+    pub equity_common: Option<f64>,
+    pub buybacks: Option<f64>,
+    pub stock_issuance: Option<f64>,
 }
 
 impl YearData {
@@ -360,6 +367,10 @@ impl YearData {
             shares_outstanding: p.get(registry, "shares_outstanding").map(|v| v * f_out),
             shares_basic: p.get(registry, "shares_basic").map(|v| v * f_basic),
             dividends: p.get(registry, "dividends_paid").map(f64::abs),
+            net_income_common: p.get(registry, "net_income_to_common").or_else(|| p.get(registry, "net_income").map(|n| n - p.get(registry, "preferred_dividends").unwrap_or(0.0).abs())),
+            equity_common: p.get(registry, "equity").map(|e| e - p.get(registry, "preferred_equity").unwrap_or(0.0).abs()),
+            buybacks: p.get(registry, "repurchases_common_stock").map(f64::abs),
+            stock_issuance: p.get(registry, "proceeds_stock_issuance"),
         }
     }
 
@@ -385,6 +396,8 @@ pub struct BalanceData {
     /// The count at the end of the period, and the weighted basic count of the period.
     pub shares_outstanding: Option<f64>,
     pub shares_basic: Option<f64>,
+    /// Common equity of the period (`YearData::equity_common`): the book equity of the utility evaluator.
+    pub equity_common: Option<f64>,
 }
 
 impl BalanceData {
@@ -402,6 +415,7 @@ impl BalanceData {
             long_term_investments: y.long_term_investments,
             shares_outstanding: y.shares_outstanding,
             shares_basic: y.shares_basic,
+            equity_common: y.equity_common,
         }
     }
 
@@ -417,6 +431,7 @@ impl BalanceData {
             long_term_investments: y.long_term_investments,
             shares_outstanding: y.shares_outstanding,
             shares_basic: y.shares_basic,
+            equity_common: y.equity_common,
             ..Default::default()
         }
     }
@@ -446,6 +461,9 @@ pub struct AutoInputs {
     /// Fiscal years, oldest first.
     pub years: Vec<YearData>,
     pub balance: Option<BalanceData>,
+    /// The class numbers of the template `utility` on the date of the model (`auto_utility::attach_class`). `None` for any
+    /// other template, and for a utility before the attach step.
+    pub utility_class: Option<super::auto_utility::UtilityClass>,
 }
 
 /// True for dollars: an empty currency (an input made by hand or by a test) or `USD`.
@@ -824,6 +842,8 @@ pub struct AutoModel {
     pub rows: Vec<ExplainRow>,
     pub warnings: Vec<String>,
     pub summary: Summary,
+    /// The excess-return model of a company with the template `utility` (then `toml` is empty: there is no path model file).
+    pub utility: Option<Box<super::auto_utility::UtilityModel>>,
 }
 
 /// The reasons for no value.
@@ -843,8 +863,10 @@ pub enum Refusal {
     NoPriors(String),
     /// The values are in a currency that is not USD, and no conversion exists.
     Currency(String),
-    /// The equity weight has no fixed point with a positive model equity (A-039).
-    NoEquityWeight(String),
+    /// The equity weight has no fixed point with a positive model equity (A-039), with the cause.
+    NoEquityWeight(NoFixedPoint),
+    /// The excess-return model of a utility has no value (`k - g` below 1 point, or no positive common equity).
+    Excess(String),
 }
 
 impl Refusal {
@@ -859,6 +881,7 @@ impl Refusal {
             Refusal::NoPriors(_) => "no table cell".to_string(),
             Refusal::Currency(c) => format!("reporting currency {c}"),
             Refusal::NoEquityWeight(_) => "no fixed point of the equity weight".to_string(),
+            Refusal::Excess(_) => "excess-return model: no value".to_string(),
         }
     }
 }
@@ -873,7 +896,26 @@ impl fmt::Display for Refusal {
             Refusal::ShortHistory(m) => write!(f, "history too short: {m}"),
             Refusal::NoPriors(m) => write!(f, "no table cell: {m}"),
             Refusal::Currency(c) => write!(f, "reporting currency {c}, no conversion"),
-            Refusal::NoEquityWeight(m) => write!(f, "no fixed point of the equity weight with a positive model equity: {m}"),
+            Refusal::NoEquityWeight(c) => write!(f, "no fixed point of the equity weight with a positive model equity: {c}"),
+            Refusal::Excess(m) => write!(f, "the excess-return model has no value: {m}"),
+        }
+    }
+}
+
+/// Why the equity weight has no fixed point (A-039). A typed cause, so that a count by cause never reads a message text.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum NoFixedPoint {
+    /// The model equity is not positive at the end point (the floor 0.2 of the weight); the number is that equity.
+    NotPositive(f64),
+    /// The steps do not converge in 60; the number is the last weight.
+    NoConvergence(f64),
+}
+
+impl fmt::Display for NoFixedPoint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            NoFixedPoint::NotPositive(e) => write!(f, "the model equity is not positive ({e:.0}) at the floor 0.2 of the weight"),
+            NoFixedPoint::NoConvergence(w) => write!(f, "no convergence in 60 steps (last weight {w:.3})"),
         }
     }
 }
@@ -1091,6 +1133,37 @@ fn chain(years: &[YearData], organic: bool, bought: f64, second: bool) ->(Vec<Ye
     (data, growth, counts)
 }
 
+/// The share count of the model: the weighted diluted count of the period, or (`latest`) the count at the end of the period plus
+/// the dilution of the period when it is within 85% to 110% of the weighted count. One rule for the path model and the
+/// utility model.
+pub(crate) fn share_count(balance: &BalanceData, latest: bool, warnings: &mut Vec<String>) -> f64 {
+    let weighted = balance.shares.unwrap_or(1.0);
+    match (latest, balance.shares_outstanding) {
+        (true, Some(o)) if o > 0.0 => {
+            let latest = o + (weighted - balance.shares_basic.unwrap_or(weighted)).max(0.0);
+            if (0.85..=1.10).contains(&(latest / weighted)) {
+                latest
+            } else {
+                warnings.push(format!("shares_outstanding {:.1}M at the end of the period is not within 85% to 110% of the weighted diluted count {:.1}M (one class of several, or a unit error): the weighted count is used", o / 1e6, weighted / 1e6));
+                weighted
+            }
+        }
+        _ => weighted,
+    }
+}
+
+/// The mean of the terminal growth (and the level that the company growth fades to, for `cap`): the one long-run growth L of
+/// the record A-001 (`terminal_rf`, `long_run`, else the old `terminal_growth`). `rf_long` is the 10-year zero yield.
+pub(crate) fn terminal_mean_growth(rules: &Rules, rf_long: f64) -> f64 {
+    if rules.terminal_rf {
+        rf_long
+    } else if let Some(x) = rules.long_run {
+        x.min(rf_long)
+    } else {
+        rules.terminal_growth.0
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // The builder
 // ---------------------------------------------------------------------------------------------
@@ -1111,6 +1184,10 @@ impl Default for BuildOptions {
 
 /// Make the model of a company. `fade` are the cells of the fade table (empty: the default half-life, with a warning).
 pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], market: &Market, rules: &Rules, opts: BuildOptions) -> Result<AutoModel, Refusal> {
+    // a regulated utility has its own model: the excess return on book equity (`auto_utility.rs`)
+    if opts.valuation && inputs.template == "utility" {
+        return super::auto_utility::build_utility(inputs, market, rules);
+    }
     if !(rules.ew_fixed_point && opts.valuation) {
         return build_once(inputs, table, fade, market, rules, opts);
     }
@@ -1137,27 +1214,31 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
 /// equity at the weight w (`None`: the engine has no value). From w = 1.0 with half steps until the change is below
 /// 1e-6, at most 60 steps. Ok: (the weight, the steps, the weight is the floor 0.2 with a positive equity). Err: no
 /// fixed point with a positive equity (the model equity is not positive, the engine has no value, or no convergence).
-pub fn equity_weight_fixed_point(equity_at: &dyn Fn(f64) -> Option<f64>, debt: f64) -> Result<(f64, usize, bool), String> {
+pub fn equity_weight_fixed_point(equity_at: &dyn Fn(f64) -> Option<f64>, debt: f64) -> Result<(f64, usize, bool), NoFixedPoint> {
     let mut w = 1.0;
     for k in 1..=60 {
-        // a step with no value or no positive equity goes toward the floor 0.2 (a lower cost of capital); only the end
-        // point decides
+        // a step with no positive equity goes toward the floor 0.2 (a lower cost of capital); a step where the engine has
+        // no value (the cost of capital is too low for a value) has an equity above any value, so it goes to 1; only the
+        // end point decides (T-20261130-ew-fixed-point-low-premium)
         let e = equity_at(w);
         let raw = match e {
             Some(e) if e > 0.0 => e / (e + debt.max(0.0)),
+            None => 1.0,
             _ => 0.0,
         };
         let next = raw.clamp(0.2, 1.0);
         if (next - w).abs() < 1e-6 {
             return match e {
                 Some(e) if e > 0.0 => Ok((next, k, raw < 0.2)),
-                Some(e) => Err(format!("the model equity is not positive ({e:.0}) at the floor 0.2 of the weight")),
-                None => Err("the engine has no value at the means at the floor 0.2 of the weight".to_string()),
+                Some(e) => Err(NoFixedPoint::NotPositive(e)),
+                // the engine has no value at the weight 1: the model is built there; its engine failure is a value above
+                // any price in a search, as for every other model
+                None => Ok((next, k, false)),
             };
         }
         w = 0.5 * (w + next);
     }
-    Err(format!("no convergence in 60 steps (last weight {w:.3})"))
+    Err(NoFixedPoint::NoConvergence(w))
 }
 
 fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], market: &Market, rules: &Rules, opts: BuildOptions) -> Result<AutoModel, Refusal> {
@@ -1206,11 +1287,16 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
         BalanceData::from_year(last)
     };
     if opts.valuation {
-        if balance.cash.is_none() {
+        if !balance.cash.is_some_and(f64::is_finite) {
             missing.push("cash_and_equivalents".into());
         }
-        if balance.shares.is_none() {
+        // a share count at or below 0, or not a finite number, is a data gap, not a model with no value: a refusal that
+        // leaves a list search (T-20261130-ew-fixed-point-low-premium; for example CRWD and DDOG on 2020-04-17)
+        if !balance.shares.is_some_and(|s| s.is_finite() && s > 0.0) {
             missing.push("shares_diluted".into());
+        }
+        if balance.total_debt.is_some_and(|d| !d.is_finite()) {
+            missing.push("total_debt".into());
         }
     }
     if !missing.is_empty() {
@@ -1272,13 +1358,7 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
     // terminal_rf sets both the fade level and the terminal mean to the yield (it wins over long_run); long_cap sets the level
     let cap = rules.long_cap.unwrap_or_else(|| if rules.terminal_rf { rf_long } else { rules.long_run.map_or(rf_long, |x| x.min(rf_long)) });
     // the mean terminal growth: the same number L as the fade level (terminal_rf and long_run), else the rule value
-    let tg_mean = if rules.terminal_rf {
-        rf_long
-    } else if let Some(x) = rules.long_run {
-        x.min(rf_long)
-    } else {
-        rules.terminal_growth.0
-    };
+    let tg_mean = terminal_mean_growth(rules, rf_long);
     let g_long = if rules.fade_to_cap { mu.min(cap) } else { mu };
     let slow_h = match slow_half_life(fade) {
         Some(h) => h.clamp(1.0, 10.0),
@@ -1374,19 +1454,8 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
     let leases = if rules.bridge_leases { balance.operating_leases.unwrap_or(0.0).max(0.0) } else { 0.0 };
     let cash = balance.cash.unwrap_or(0.0) + lti;
     let net_debt = debt + leases - cash;
+    let shares = share_count(&balance, rules.shares_latest && opts.valuation, &mut warnings);
     let weighted = balance.shares.unwrap_or(1.0);
-    let shares = match (rules.shares_latest && opts.valuation, balance.shares_outstanding) {
-        (true, Some(o)) if o > 0.0 => {
-            let latest = o + (weighted - balance.shares_basic.unwrap_or(weighted)).max(0.0);
-            if (0.85..=1.10).contains(&(latest / weighted)) {
-                latest
-            } else {
-                warnings.push(format!("shares_outstanding {:.1}M at the end of the period is not within 85% to 110% of the weighted diluted count {:.1}M (one class of several, or a unit error): the weighted count is used", o / 1e6, weighted / 1e6));
-                weighted
-            }
-        }
-        _ => weighted,
-    };
     // the timing of the discount: from the date of the model to the end of year 1; the part of year 1 before the
     // balance sheet date is in the bridge
     let timing = if rules.stub && opts.valuation { stub_and_share(&last.end, &balance.end, &market.as_of) } else { None };
@@ -1687,7 +1756,7 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
             }
         }
     }
-    Ok(AutoModel { toml: t, rows, warnings, summary })
+    Ok(AutoModel { toml: t, rows, warnings, summary, utility: None })
 }
 
 #[cfg(test)]

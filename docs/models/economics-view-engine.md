@@ -66,15 +66,15 @@ R3.1 (the caller gives the windows in `--windows FILE`) sets no value, so it has
 |---|---|
 | Code | `rust/src/macro_test/view.rs` (also `mod.rs`; `spf_dir` and `newest` in `rust/src/market/spf.rs`) |
 | Command | `fa macro view --windows FILE [--cache DIR] [--out FILE]` |
-| Windows file | lines `d1,date` (YYYY-MM-DD); a header line is allowed |
+| Windows file | lines `d1,date` (YYYY-MM-DD), exactly two fields; the first non-empty line is a header only if neither field is a date (one bad date is an error) |
 | Tests | `cargo test --manifest-path rust/Cargo.toml --locked macro_test::view`: tests with fixed answers. Names are in `view.rs`. |
 
 The tests cover: level formula, unit (0.40 points = 0.0040), step by release date, release-file line format, EMPTY row,
-no survey at D1, header and sources, poison, truncation, left-out surveys, GSW row choice, windows file, the 10-day GSW gap (10 kept, 11 left out), the older survey that fills a left-out place, and the reader path of `command()` on a synthetic cache.
+no survey at D1, header and sources, poison, truncation, left-out surveys, GSW row choice (never a row after the release, also with a poisoned later GSW row), windows file (header, bad first line, field count), the stderr count and gap lines, the 10-day GSW gap (10 kept, 11 left out), the older survey that fills a left-out place, and the reader path of `command()` on a synthetic cache.
 
 ## Backtest
 Backtest: none applies, because the command splits an attribution and moves no value or trade rule; its point-in-time check is the poison and truncation tests.
 
 ## Review status
-Code gate: not yet run. No review record of the code is known to this document. No run on the real SPF file exists.
-The first real run waits for the code gate (R1). Other conditions of R1 are in the design.
+Code gate (R1), 2026-11-30: passed. A code review found 3 minor defects (the windows parser and a double count in the summary line), and a test review found 2 gaps (GSW look-ahead in `levels`, the stderr lines); all are corrected with tests on branch `econ/view-engine-gate`. Two mutations (a GSW row up to 3 days after the release; the sign of the ERP) each fail the tests; a third (a GSW row 1 day after the release) fails after the Quality and Risk condition (PASS, 2026-11-30).
+First real run, 2026-11-30: `fa macro view --windows FILE --cache <store 9e263a8>` read the SPF file of 2026-11-21 and the GSW file; 35 Q1 surveys used (1993 to 2026), 0 left out, the GSW10 gap 0 days for each; 4 test windows, 3 covered, the week window with no release gives the EMPTY row. The output goes to its reader (Fundamental Research); the repo keeps SPF results only. Other conditions of R1 are in the design.

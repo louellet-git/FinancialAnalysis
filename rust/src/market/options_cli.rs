@@ -465,7 +465,7 @@ mod tests {
     #[test]
     fn alpaca_chain_becomes_a_snapshot_in_the_live_form() {
         let items = vec![
-            alpaca::ChainItem { symbol: "SPY240419C00500000".into(), bid: Some(4.15), ask: Some(4.3), last: Some(4.1), iv: Some(0.14), volume: Some(120.0) },
+            alpaca::ChainItem { symbol: "SPY240419C00500000".into(), bid: Some(4.15), ask: Some(4.3), last: Some(4.1), iv: Some(0.14), volume: Some(120.0), ..Default::default() },
             alpaca::ChainItem { symbol: "SPY240419P00500000".into(), ..Default::default() },
             alpaca::ChainItem { symbol: "SPY1240419C00500000".into(), ..Default::default() },
         ];

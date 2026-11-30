@@ -6,7 +6,8 @@
 //! test uses a text built from the documented reply.
 //!
 //! - Base addresses: `https://data.alpaca.markets` (data) and `https://paper-api.alpaca.markets` (the contract
-//!   list of the trading API; `APCA_API_BASE_URL` changes it).
+//!   list of the trading API). Both are constants. The contract list is read with the data keys, so no setting changes
+//!   its host (`APCA_API_BASE_URL` is NOT read), and its host is compared exactly before the request.
 //! - Authentication: the headers `APCA-API-KEY-ID` and `APCA-API-SECRET-KEY`, never the URL. The keys come from
 //!   the environment (`APCA_API_KEY_ID`, `APCA_API_SECRET_KEY`), else from `<repo>/.env`. Each error text has
 //!   the key values taken out.
@@ -61,8 +62,36 @@ pub fn feed_from_env() -> String {
     std::env::var(FEED_ENV).ok().map(|f| f.trim().to_lowercase()).filter(|f| matches!(f.as_str(), "iex" | "sip" | "otc")).unwrap_or_else(|| "iex".into())
 }
 
+/// The host of the contract list: the constant. The variable `TRADING_BASE_ENV` is not read: the data keys go to this host, so a setting must not
+/// move them to another host (docs/QUALITY-STANDARDS.md section 8, control 1).
 pub fn trading_base() -> String {
-    std::env::var(TRADING_BASE_ENV).ok().map(|b| b.trim().trim_end_matches('/').to_string()).filter(|b| b.starts_with("https://")).unwrap_or_else(|| TRADING_BASE.into())
+    TRADING_BASE.to_string()
+}
+
+/// The host of an https URL, exactly as written: `None` for a URL that is not https, has a user, a port, an escape or a
+/// space. The order code (`trading/algo/paper.rs`) and the contract list use this one function; the data module never
+/// calls the order code.
+pub fn exact_host(url: &str) -> Option<&str> {
+    let rest = url.strip_prefix("https://")?;
+    let host = rest.split(['/', '?', '#']).next()?;
+    let bad = |c: char| c.is_whitespace() || c.is_control() || matches!(c, '@' | ':' | '\\' | '%');
+    if host.is_empty() || host.chars().any(bad) || url.chars().any(|c| c.is_whitespace() || c.is_control() || c == '\\') {
+        return None;
+    }
+    Some(host)
+}
+
+/// The URL of the contract list. The parsed host must equal the host of `TRADING_BASE`, exactly (the same compare as the order path); any other
+/// result is an error and no request is made.
+pub fn contracts_url(underlying: &str, status: &str, expiry_from: &str, expiry_to: &str, strike_min: f64, strike_max: f64) -> Result<String, FetchError> {
+    let url = format!(
+        "{}/v2/options/contracts?underlying_symbols={underlying}&status={status}&expiration_date_gte={expiry_from}&expiration_date_lte={expiry_to}&strike_price_gte={strike_min:.2}&strike_price_lte={strike_max:.2}&type=call&limit=10000",
+        trading_base()
+    );
+    if exact_host(&url) != TRADING_BASE.strip_prefix("https://") {
+        return Err(FetchError::Failed("refused: the contract list URL is not on the paper host".into()));
+    }
+    Ok(url)
 }
 
 /// A client that sends the keys in headers, counts its requests, and takes the keys out of each error.
@@ -361,6 +390,8 @@ pub struct ContractInfo {
     pub expiry: String,
     pub call: bool,
     pub strike: f64,
+    /// The open interest of the contract list (`open_interest`, text in the reply), the count of the day before. `None` when the field is missing.
+    pub open_interest: Option<f64>,
 }
 
 fn number(v: &Value) -> Option<f64> {
@@ -379,7 +410,7 @@ pub fn parse_contracts(page: &Value) -> Result<Vec<ContractInfo>, String> {
     let mut out = Vec::new();
     for c in list {
         let (Some(symbol), Some(expiry), Some(kind), Some(strike)) = (c["symbol"].as_str(), c["expiration_date"].as_str(), c["type"].as_str(), number(&c["strike_price"])) else { continue };
-        out.push(ContractInfo { symbol: symbol.to_string(), expiry: expiry.chars().take(10).collect(), call: kind.eq_ignore_ascii_case("call"), strike });
+        out.push(ContractInfo { symbol: symbol.to_string(), expiry: expiry.chars().take(10).collect(), call: kind.eq_ignore_ascii_case("call"), strike, open_interest: number(&c["open_interest"]).filter(|x| x.is_finite() && *x >= 0.0) });
     }
     Ok(out)
 }
@@ -388,10 +419,7 @@ impl Client {
     /// The contracts of an underlying with an expiry in a window and a strike in a range. `status` is `active` or
     /// `inactive` (expired). The depth of the inactive list is not in the documentation (#231).
     pub fn contracts(&self, underlying: &str, status: &str, expiry_from: &str, expiry_to: &str, strike_min: f64, strike_max: f64) -> Result<Vec<ContractInfo>, FetchError> {
-        let base = format!(
-            "{}/v2/options/contracts?underlying_symbols={underlying}&status={status}&expiration_date_gte={expiry_from}&expiration_date_lte={expiry_to}&strike_price_gte={strike_min:.2}&strike_price_lte={strike_max:.2}&limit=10000",
-            trading_base()
-        );
+        let base = contracts_url(underlying, status, expiry_from, expiry_to, strike_min, strike_max)?;
         let mut all = Vec::new();
         self.paged(&base, |page| {
             all.extend(parse_contracts(page)?);
@@ -409,6 +437,10 @@ pub struct ChainItem {
     pub last: Option<f64>,
     pub iv: Option<f64>,
     pub volume: Option<f64>,
+    /// The time of the latest quote (`latestQuote.t`), UTC seconds.
+    pub quote_t: Option<i64>,
+    /// `openInterest` of the snapshot, when the reply has the field (the indicative feed of 2026-11-30 has not).
+    pub open_interest: Option<f64>,
 }
 
 /// One page of `GET /v1beta1/options/snapshots/{underlying}` (https://docs.alpaca.markets/reference/optionchain):
@@ -428,8 +460,20 @@ pub fn parse_chain(page: &Value) -> Result<Vec<ChainItem>, String> {
             last: pos(&s["latestTrade"]["p"]),
             iv: s["impliedVolatility"].as_f64().filter(|x| x.is_finite()),
             volume: s["dailyBar"]["v"].as_f64(),
+            quote_t: s["latestQuote"]["t"].as_str().and_then(parse_rfc3339),
+            open_interest: number(&s["openInterest"]).filter(|x| x.is_finite() && *x >= 0.0),
         })
         .collect())
+}
+
+impl Client {
+    /// The snapshots of named contracts (one request, no paging): `GET /v1beta1/options/snapshots?symbols=A,B&feed=indicative`
+    /// (https://docs.alpaca.markets/reference/optionsnapshots). The reply has the shape of the chain page.
+    pub fn option_snapshots(&self, symbols: &[String], feed: &str) -> Result<Vec<ChainItem>, FetchError> {
+        let url = format!("{DATA_BASE}/v1beta1/options/snapshots?symbols={}&feed={feed}", symbols.join(","));
+        let page = self.get_one(&url)?;
+        parse_chain(&page).map_err(FetchError::Failed)
+    }
 }
 
 impl Client {
@@ -631,6 +675,34 @@ mod tests {
     }
 
     #[test]
+    fn the_contract_list_stays_on_the_paper_host_whatever_the_base_url_setting_says() {
+        // The variable is set to a lookalike host, to the live host and to a host with a user part: the URL and the request stay on the constant host.
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let old = std::env::var(TRADING_BASE_ENV).ok();
+        let live = format!("https://{}", ["api", "alpaca", "markets"].join("."));
+        for setting in [live.as_str(), "https://paper-api.alpaca-markets.com", "https://paper-api.alpaca.markets@evil.example", "https://evil.example"] {
+            std::env::set_var(TRADING_BASE_ENV, setting);
+            assert_eq!(trading_base(), TRADING_BASE, "{setting}");
+            let url = contracts_url("SPY", "active", "2026-12-07", "2027-01-14", 670.0, 690.0).unwrap();
+            assert!(url.starts_with("https://paper-api.alpaca.markets/v2/options/contracts?"), "{url}");
+            let seen: Rc<std::cell::RefCell<Vec<String>>> = Rc::default();
+            let s = seen.clone();
+            let get: Get = Box::new(move |u| {
+                s.borrow_mut().push(u.to_string());
+                Ok(br#"{"option_contracts":[],"next_page_token":null}"#.to_vec())
+            });
+            let c = Client::new(keys(), get);
+            assert!(c.contracts("SPY", "active", "2026-12-07", "2027-01-14", 670.0, 690.0).unwrap().is_empty());
+            assert!(seen.borrow().iter().all(|u| u.starts_with("https://paper-api.alpaca.markets/") && !u.contains("evil") && !u.contains(&live)), "{:?}", seen.borrow());
+        }
+        match old {
+            Some(v) => std::env::set_var(TRADING_BASE_ENV, v),
+            None => std::env::remove_var(TRADING_BASE_ENV),
+        }
+    }
+
+    #[test]
     fn contracts_and_chain_fixtures() {
         // https://docs.alpaca.markets/reference/get-options-contracts
         let page: Value = serde_json::from_str(r#"{"option_contracts":[
@@ -639,7 +711,7 @@ mod tests {
             {"symbol":"broken"}],"next_page_token":null}"#).unwrap();
         let c = parse_contracts(&page).unwrap();
         assert_eq!(c.len(), 2);
-        assert_eq!(c[0], ContractInfo { symbol: "SPY240419C00500000".into(), expiry: "2024-04-19".into(), call: true, strike: 500.0 });
+        assert_eq!(c[0], ContractInfo { symbol: "SPY240419C00500000".into(), expiry: "2024-04-19".into(), call: true, strike: 500.0, open_interest: Some(10.0) });
         assert!(!c[1].call && c[1].strike == 500.5);
         // https://docs.alpaca.markets/reference/optionchain (the sample contract of the page)
         let chain: Value = serde_json::from_str(r#"{"snapshots":{"AAPL240426C00162500":{"latestTrade":{"t":"2024-04-23T19:59:59Z","x":"C","p":4.1,"s":1,"c":"I"},
@@ -650,6 +722,7 @@ mod tests {
         assert_eq!(items.len(), 2);
         let call = items.iter().find(|i| i.symbol.contains("C00162500")).unwrap();
         assert_eq!((call.bid, call.ask, call.last, call.iv), (Some(4.15), Some(4.3), Some(4.1), Some(0.337)));
+        assert_eq!((call.quote_t, call.open_interest), (Some(1_713_902_400), None), "the quote time is read; this feed gives no open interest");
         let put = items.iter().find(|i| i.symbol.contains("P00162500")).unwrap();
         assert_eq!((put.bid, put.ask, put.iv), (None, None, None), "a zero quote is no quote");
         assert!(parse_chain(&serde_json::json!({"message":"x"})).is_err());

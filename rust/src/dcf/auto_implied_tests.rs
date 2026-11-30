@@ -442,3 +442,119 @@ fn the_list_premium_of_a_small_list_is_the_premium_of_the_implied_code() {
     // the closed meaning: at that premium the median of value / price is 1 (a solution of the search, not a bound)
     assert_eq!(a.found.bound, Bound::Exact, "{a:?}");
 }
+
+/// The rule of PR 363 (section 5 of the standards, the regime dates of the model-change gate), for the defect of
+/// T-20261130-ew-fixed-point-low-premium: a model with no value never enters a median or a search as the value 0. At a
+/// trial premium where the cost of capital is too low for a value (here -20% with the default yield, so it is below
+/// 0), the engine has no value: with the fixed-point equity weight (A-039) and with the old rule, the point is `None`
+/// ("above any price" in a search), never the value 0. On main before the fix, the fixed point refused such a model and
+/// the point was the value 0. The value 0 stays only for a model whose own equity is at or below 0 (A-039, a value
+/// below any price).
+#[test]
+fn a_model_with_no_value_at_a_trial_premium_is_never_the_value_0() {
+    let t = table();
+    for fixed in [true, false] {
+        let cfg = ImpliedConfig { table: &t, fade: &[], rules: Rules { ew_fixed_point: fixed, ..plain_rules() }, cache: None };
+        let low = point_at_premium(&inputs(), &cfg, &market(), -0.20).unwrap();
+        assert!(low.is_none(), "fixed point {fixed}: a model with no value must be None (above any price), got {:?}", low.map(|p| p.value));
+        // at our premium the same company has a positive value (the test is not empty)
+        let mid = point_at_premium(&inputs(), &cfg, &market(), 0.0441).unwrap().expect("a value at 4.41%");
+        assert!(mid.value > 0.0, "{}", mid.value);
+    }
+}
+
+/// Section 5 (PR 363) for change 3 of T-20261130-ew-fixed-point-low-premium: a company whose engine has no value at our
+/// premium stays a member of the list search (as a company with no positive equity does), and its ratio at a trial premium
+/// with no engine value is above every finite ratio, never 0. Other refusals and a company with no price are not members.
+#[test]
+fn an_engine_failure_stays_in_the_list_and_counts_above_every_finite_ratio() {
+    let inp = inputs();
+    let with = |base: Result<(Point, Summary), Failure>, price: Option<f64>| Base { inp: &inp, market: Market { price, ..market() }, base };
+    let ok = || {
+        let cfg = ImpliedConfig { table: &table(), fade: &[], rules: plain_rules(), cache: None };
+        point(&inp, cfg.table, cfg.fade, &market(), &cfg.rules).map_err(|_| ()).unwrap()
+    };
+    let bases = vec![
+        with(Ok(ok()), Some(10.0)),
+        with(Err(Failure::Engine("the cost of capital is not positive".into())), Some(10.0)),
+        with(Err(Failure::Refusal(Refusal::NoEquityWeight(NoFixedPoint::NotPositive(-1.0)))), Some(10.0)),
+        with(Err(Failure::Refusal(Refusal::ShortHistory("1 year".into()))), Some(10.0)),
+        with(Ok(ok()), None),
+    ];
+    let members = list_members(&bases, None);
+    assert_eq!(members.len(), 2, "a value and an engine failure are members; a no-equity refusal is not (T-20261130-no-fixed-point-out-of-list)");
+    assert!(matches!(members[1].0.base, Err(Failure::Engine(_))));
+    // the ratio of no engine value is above any finite ratio, also a very large one, and not 0
+    let big = Point { value: 1e12, rate: 0.0, cagr: 0.0, margin: 0.0 };
+    assert!(list_ratio(None, 10.0) > list_ratio(Some(big), 10.0));
+    assert!(list_ratio(None, 10.0) > 0.0);
+    assert_eq!(list_ratio(Some(Point { value: 5.0, rate: 0.0, cagr: 0.0, margin: 0.0 }), 10.0), 0.5);
+}
+
+#[test]
+fn a_share_count_of_0_is_a_refusal_that_leaves_the_list_and_the_median() {
+    // a data gap (CRWD and DDOG on 2020-04-17: the share count of the facts is 0) is a refusal of the builder, never a
+    // company with no engine value and never "above any price" (T-20261130-ew-fixed-point-low-premium)
+    let cfg = ImpliedConfig { table: &table(), fade: &[], rules: plain_rules(), cache: None };
+    let mut zero = inputs();
+    if let Some(b) = zero.balance.as_mut() {
+        b.shares = Some(0.0);
+    }
+    let base_zero = point(&zero, cfg.table, cfg.fade, &market(), &cfg.rules);
+    assert!(matches!(&base_zero, Err(Failure::Refusal(Refusal::Missing(v))) if v == &vec!["shares_diluted".to_string()]), "a share count of 0 is a refusal");
+    let mut nan = inputs();
+    if let Some(b) = nan.balance.as_mut() {
+        b.shares = Some(f64::NAN);
+    }
+    assert!(matches!(point(&nan, cfg.table, cfg.fade, &market(), &cfg.rules), Err(Failure::Refusal(Refusal::Missing(_)))));
+    let inp = inputs();
+    let ok = point(&inp, cfg.table, cfg.fade, &market(), &cfg.rules).map_err(|_| ()).unwrap();
+    let with = |inp, base, price: f64| Base { inp, market: Market { price: Some(price), ..market() }, base };
+    let without = vec![with(&inp, Ok(ok.clone()), 10.0), with(&inp, Ok(ok.clone()), 20.0), with(&inp, Ok(ok.clone()), 40.0)];
+    let mut all = vec![with(&inp, Ok(ok.clone()), 10.0), with(&inp, Ok(ok.clone()), 20.0), with(&inp, Ok(ok.clone()), 40.0)];
+    all.push(with(&zero, base_zero, 1.0));
+    let members = list_members(&all, None);
+    assert_eq!(members.len(), 3, "the company with a share count of 0 is not a member");
+    assert_eq!(not_in_list(&all, None), vec![("missing shares_diluted".to_string(), 1)]);
+    let at = |list: &[Base]| -> f64 {
+        let ratios: Vec<f64> = list_members(list, None).iter().map(|(b, p)| list_ratio(point_at_premium(b.inp, &cfg, &b.market, 0.0441).unwrap(), *p)).collect();
+        median(ratios)
+    };
+    assert_eq!(at(&all), at(&without), "the median with the refused company is the median without it");
+    assert_eq!(market_premium_skip(&all, None, &cfg).unwrap().unwrap().found.x, market_premium_skip(&without, None, &cfg).unwrap().unwrap().found.x);
+}
+
+#[test]
+fn a_company_with_no_fixed_point_leaves_the_list_and_the_median() {
+    // the refusal "no fixed point of the equity weight" at our premium is a refusal, never the number 0 of the median
+    // (T-20261130-no-fixed-point-out-of-list; for example AMZN on 2026-11-20)
+    let cfg = ImpliedConfig { table: &table(), fade: &[], rules: plain_rules(), cache: None };
+    let inp = inputs();
+    let ok = point(&inp, cfg.table, cfg.fade, &market(), &cfg.rules).map_err(|_| ()).unwrap();
+    let with = |base, price: f64| Base { inp: &inp, market: Market { price: Some(price), ..market() }, base };
+    let without = vec![with(Ok(ok.clone()), 10.0), with(Ok(ok.clone()), 20.0), with(Ok(ok.clone()), 40.0)];
+    let mut all = vec![with(Ok(ok.clone()), 10.0), with(Ok(ok.clone()), 20.0), with(Ok(ok.clone()), 40.0)];
+    all.push(with(Err(Failure::Refusal(Refusal::NoEquityWeight(NoFixedPoint::NotPositive(-1.0)))), 1.0));
+    assert_eq!(list_members(&all, None).len(), 3, "the refused company is not a member");
+    assert_eq!(not_in_list(&all, None), vec![("no fixed point of the equity weight".to_string(), 1)]);
+    let a = market_premium_skip(&all, None, &cfg).unwrap().unwrap();
+    let b = market_premium_skip(&without, None, &cfg).unwrap().unwrap();
+    assert_eq!((a.n, a.median_at_model, a.found.x), (b.n, b.median_at_model, b.found.x), "the median and the premium are the same without it");
+}
+
+#[test]
+fn the_members_with_no_fixed_point_at_a_premium_are_counted_by_cause() {
+    // QR note 1 of PR 373: a member that has no fixed point at the solution counts 0 there; the count is printed by cause
+    let cfg = ImpliedConfig { table: &table(), fade: &[], rules: Rules { ew_fixed_point: true, ..plain_rules() }, cache: None };
+    let good = inputs();
+    let mut bad = inputs();
+    for y in &mut bad.years {
+        let r = y.revenue.unwrap();
+        y.operating_cash_flow = Some(-0.3 * r);
+    }
+    let base = |inp| Base { inp, market: Market { price: Some(10.0), ..market() }, base: Err(Failure::Engine("not used".into())) };
+    let (g, b) = (base(&good), base(&bad));
+    let list = vec![(&g, 10.0), (&b, 10.0)];
+    assert_eq!(no_fixed_point_at(&list, &cfg, 0.0441).unwrap(), (1, 0), "one member with a non-positive equity, none with no convergence");
+    assert_eq!(no_fixed_point_at(&list[..1], &cfg, 0.0441).unwrap(), (0, 0));
+}

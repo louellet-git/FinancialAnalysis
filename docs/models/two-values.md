@@ -22,7 +22,11 @@ price, two times, and the place of the price between the two values, on one page
 1. Build the model of each stock of the list and of the stock (the automatic path model).
 2. The internal value: the value at the means of the stock at our equity risk premium (4.41%).
 3. The market premium: the premium for which the median value at the means / price of the list WITHOUT the stock is
-   1.0 (the search of `fa dcf implied`), on the price date, in the same run.
+   1.0 (the search of `fa dcf implied`), on the price date, in the same run. A company that is refused at our premium
+   (also "no fixed point of the equity weight", A-039) is not in the median; the sector median of step 6 uses the same
+   members. Change of 2026-11-30 (PR 373): before it, a company with no fixed point counted as 0, so the market
+   premium of record moved. IBM on 2026-11-20 (store 48f0b33): 3.45% (416 stocks) and US$215.59, against 3.19% (429)
+   and US$226.53 before; the sector BusEq 96 -> 89 stocks.
 4. The mark-to-market value: the value at the means of the stock at that premium.
 5. The position: (price - the lower value) / (the higher value - the lower value). The order of the two values depends
    on the market premium against 4.41%; the page names the lower and the higher one. When the two values differ by
@@ -36,7 +40,7 @@ of the internal value, of the T1 test, or of a model choice.
 
 The weekly series (`fa dcf premium-series --values-out FILE --less-out FILE`) uses the same functions: for each
 Friday, the two values of each ticker, and s1 of the list without the name with the highest and the lowest value /
-price at s1. The premium of a stock without itself is near one of the two (IBM, 2026-11-20: 3.11%, the first one).
+price at s1. The premium of a stock without itself is near one of the two (IBM, 2026-11-20: 3.11%, the first one; a number of the engine before PR 373, not run again).
 
 ## Outputs
 The page (Markdown, `--out`): the answer, Table 1 (the two values and the price), Table 2 (the stock against the list

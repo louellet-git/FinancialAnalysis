@@ -15,4 +15,8 @@
 | 11 | 2026-11-30 | X2 crash lines (`rates-credit-quant` x2, auditor; QR gate with model-validator) | 135,000 | QR PASS 736f53e |
 | 12 | 2026-11-30 | X3 variance margin (computation, auditor x2; QR gate with model-validator) | 110,000 | QR PASS 8be7cfd |
 | 13 | 2026-11-30 | X4 margin by line (script, Nasdaq 100 run; Cboe terms: result in words only, QR decision) | 45,000 | QR: no public row; words only |
+| 14 | 2026-11-30 | E2.S3 view engine code gate R1 (code-reviewer, test-engineer; fixes, 3 tests, 2 mutations) | 140,000 | pending QR |
 | 15 | 2026-11-30 | Cboe removal (X1 VIX columns, X3 file and page numbers); X4 local gold and oil run (message only) | 40,000 | pending QR head check |
+| 16 | 2026-11-30 | M4 value history (French library; web-fetch terms, auditor); view engine first real run and QR condition | 90,000 | pending QR |
+| 17 | 2026-11-30 | M5 delisting returns (general-purpose literature search, auditor); JST reader started (valuation-quant) | 300,000 | pending QR |
+| 18 | 2026-11-30 | JST reader (valuation-quant x2, code-reviewer, test-engineer; records R0, R0b) | 450,000 | pending QR code gate |

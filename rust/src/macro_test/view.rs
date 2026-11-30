@@ -66,12 +66,6 @@ impl Level {
     }
 }
 
-/// GSW10 (decimals) on the last day on or before `day`. `days` is sorted.
-pub fn gsw_on(days: &[i64], values: &[f64], day: i64) -> Option<f64> {
-    let n = days.partition_point(|&d| d <= day);
-    n.checked_sub(1).map(|i| values[i])
-}
-
 /// The last GSW10 row on or before `day`: (its day, value in decimals).
 pub fn gsw_last(days: &[i64], values: &[f64], day: i64) -> Option<(i64, f64)> {
     let n = days.partition_point(|&d| d <= day);
@@ -149,22 +143,26 @@ pub fn csv(rows: &[ViewRow]) -> String {
     s
 }
 
-/// The windows file: `d1,date` on each line; a first line that is not a date pair is a header.
+/// The windows file: `d1,date` on each line (exactly two fields). The first non-empty line is a header only
+/// when neither of its fields is a date; a line with one bad date is an error, never a skipped header.
 pub fn parse_windows(text: &str) -> Result<Vec<(i64, i64)>, String> {
     let mut out = Vec::new();
+    let mut first = true;
     for (i, line) in text.lines().enumerate() {
         let line = line.trim();
         if line.is_empty() {
             continue;
         }
+        let is_first = first;
+        first = false;
         let p: Vec<&str> = line.split(',').map(str::trim).collect();
-        if p.len() < 2 {
-            return Err(format!("windows line {}: want d1,date", i + 1));
+        if p.len() != 2 {
+            return Err(format!("windows line {}: want d1,date (two fields)", i + 1));
         }
         match (parse_date(p[0]), parse_date(p[1])) {
             (Ok(a), Ok(b)) if a < b => out.push((a, b)),
             (Ok(_), Ok(_)) => return Err(format!("windows line {}: d1 must be before date", i + 1)),
-            _ if out.is_empty() && i == 0 => {}
+            (Err(_), Err(_)) if is_first => {}
             _ => return Err(format!("windows line {}: bad date", i + 1)),
         }
     }
@@ -179,6 +177,16 @@ pub fn build(levels: &[Level], windows: &[(i64, i64)]) -> (Vec<ViewRow>, usize) 
     let rows: Vec<ViewRow> = windows.iter().map(|&(a, b)| view_row(levels, a, b)).collect();
     let covered = rows.iter().filter(|r| r.source == SOURCE_SPF).count();
     (rows, covered)
+}
+
+/// The count line on stderr (design rule 2.5).
+pub fn summary_line(windows: usize, covered: usize, used: usize, left_out: usize) -> String {
+    format!("fa: windows {windows} | covered {covered} | surveys used {used} | surveys left out {left_out}")
+}
+
+/// The gap line of one survey on stderr (R4.2).
+pub fn gap_line(l: &Level) -> String {
+    format!("fa: survey {} GSW10 gap {} days", fmt_date(l.release), l.gsw_gap_days)
 }
 
 fn resolve(repo: &Path, p: &str) -> PathBuf {
@@ -231,7 +239,7 @@ pub fn command(repo: &Path, a: &[String]) -> Result<i32, CmdError> {
     let (gd, gv) = gsw.history("SVENY10").map_err(Data)?;
     let (levels, skipped) = levels(&rows, &gd, &gv);
     for l in &levels {
-        eprintln!("fa: survey {} GSW10 gap {} days", fmt_date(l.release), l.gsw_gap_days);
+        eprintln!("{}", gap_line(l));
     }
     let (view, covered) = build(&levels, &wins);
     let text = csv(&view);
@@ -243,8 +251,7 @@ pub fn command(repo: &Path, a: &[String]) -> Result<i32, CmdError> {
         }
         None => print!("{text}"),
     }
-    let rel_windows = view.iter().filter(|r| r.source == SOURCE_SPF).count();
-    eprintln!("fa: windows {} | covered {} | release windows {} | surveys used {} | surveys left out {}", view.len(), covered, rel_windows, levels.len(), skipped);
+    eprintln!("{}", summary_line(view.len(), covered, levels.len(), skipped));
     Ok(0)
 }
 
@@ -400,9 +407,44 @@ mod tests {
     #[test]
     fn gsw_takes_the_last_row_on_or_before_the_release() {
         let (g, v) = gsw();
-        assert_eq!(gsw_on(&g, &v, d("2020-03-19")), Some(0.045));
-        assert_eq!(gsw_on(&g, &v, d("2020-03-25")), Some(0.045));
-        assert_eq!(gsw_on(&g, &v, d("2019-02-28")), None);
+        assert_eq!(gsw_last(&g, &v, d("2020-03-19")), Some((d("2020-03-19"), 0.045)));
+        assert_eq!(gsw_last(&g, &v, d("2020-03-25")), Some((d("2020-03-20"), 0.045)));
+        assert_eq!(gsw_last(&g, &v, d("2019-02-28")), None);
+    }
+
+    #[test]
+    fn levels_never_take_a_gsw_row_after_the_release() {
+        // Release 2020-03-20. A row after the release (0.099 on 2020-03-23) must never be used.
+        let rows = vec![row(2020, 2.2, 2.0, 6.4, "2020-03-20", false)];
+        // A poison row one day after the release (2020-03-21) tests a 1-day look-ahead.
+        let (g, v) = (vec![d("2020-03-19"), d("2020-03-20"), d("2020-03-21"), d("2020-03-23")], vec![0.040, 0.045, 0.077, 0.099]);
+        let (l, _) = levels(&rows, &g, &v);
+        assert!((l[0].gsw10_points - 4.5).abs() < 1e-9);
+        assert_eq!(l[0].gsw_gap_days, 0);
+        // No row on the release day: the row of the day before, never a later one (1 day or 3 days after).
+        let (g, v) = (vec![d("2020-03-19"), d("2020-03-21"), d("2020-03-23")], vec![0.040, 0.077, 0.099]);
+        let (l, _) = levels(&rows, &g, &v);
+        assert!((l[0].gsw10_points - 4.0).abs() < 1e-9);
+        assert_eq!(l[0].gsw_gap_days, 1);
+        // A poisoned GSW row after a release and before the next one moves no window.
+        let (g0, v0) = gsw();
+        let wins = [(d("2019-06-07"), d("2020-04-01")), (d("2020-04-01"), d("2020-12-31"))];
+        let (base, _) = build(&levels(&base_rows(), &g0, &v0).0, &wins);
+        let mut g1 = g0.clone();
+        let mut v1 = v0.clone();
+        let at = g1.partition_point(|&x| x < d("2019-03-04"));
+        g1.insert(at, d("2019-03-04"));
+        v1.insert(at, 9.99);
+        let (poisoned, _) = build(&levels(&base_rows(), &g1, &v1).0, &wins);
+        assert_eq!(csv(&base), csv(&poisoned));
+    }
+
+    #[test]
+    fn summary_and_gap_lines() {
+        assert_eq!(summary_line(2, 1, 2, 0), "fa: windows 2 | covered 1 | surveys used 2 | surveys left out 0");
+        let (g, v) = gsw();
+        let (l, _) = levels(&base_rows(), &g, &v);
+        assert_eq!(gap_line(&l[1]), "fa: survey 2020-03-20 GSW10 gap 0 days");
     }
 
     #[test]
@@ -411,6 +453,21 @@ mod tests {
         assert_eq!(w, vec![(d("2019-01-04"), d("2019-01-11"))]);
         assert!(parse_windows("2019-01-11,2019-01-04\n").is_err());
         assert!(parse_windows("d1,date\n").is_err());
+    }
+
+    #[test]
+    fn windows_file_rejects_a_bad_first_line_and_extra_fields() {
+        // A first line with one bad date is an error, not a skipped header.
+        let e = parse_windows("2019-01-04,2019-1-11x\n2019-01-11,2019-01-18\n").unwrap_err();
+        assert!(e.contains("line 1: bad date"), "{e}");
+        // A header after a blank line is still a header.
+        let w = parse_windows("\n\nd1,date\n2019-01-04,2019-01-11\n").unwrap();
+        assert_eq!(w, vec![(d("2019-01-04"), d("2019-01-11"))]);
+        // A header that is not the first non-empty line is an error.
+        assert!(parse_windows("2019-01-04,2019-01-11\nd1,date\n").is_err());
+        // Exactly two fields.
+        let e = parse_windows("2019-01-04,2019-01-11,x\n").unwrap_err();
+        assert!(e.contains("two fields"), "{e}");
     }
 
     #[test]
@@ -475,24 +532,151 @@ mod tests {
     /// The reader path of `command()`: synthetic xlsx, release dates and GSW in a temp dir; fixed answer.
     #[test]
     fn command_reads_the_cache_and_writes_the_rows() {
-        let root = std::env::temp_dir().join(format!("fa_view_test_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("macro/spf")).unwrap();
-        std::fs::create_dir_all(root.join("rates")).unwrap();
-        std::fs::write(root.join("macro/spf/medianLevel_2026-11-21.xlsx"), xlsx_fixture()).unwrap();
-        std::fs::write(root.join("macro/spf/spf-release-dates_2026-11-21.txt"), "2019 Q1 2/22/19 3/1/19\n2020 Q1 3/2/20 3/20/20\n").unwrap();
-        std::fs::write(root.join("rates/gsw_feds200628.csv"), gsw_csv()).unwrap();
-        std::fs::write(root.join("w.csv"), "d1,date\n2019-06-07,2019-06-14\n2019-06-07,2020-04-01\n").unwrap();
+        let tmp = TempCache::new("full");
+        let root = &tmp.0;
         let out = root.join("out.csv");
-        let args: Vec<String> = ["--cache", root.to_str().unwrap(), "--windows", root.join("w.csv").to_str().unwrap(), "--out", out.to_str().unwrap()]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
-        assert_eq!(command(&root, &args).unwrap(), 0);
+        let args = tmp.args(&["--out", out.to_str().unwrap()]);
+        assert_eq!(command(root, &args).unwrap(), 0);
         let text = std::fs::read_to_string(&out).unwrap();
         // ERP 2019 = 6.0 - 4.0 = 2.0; ERP 2020 = 6.4 - 4.5 = 1.9; growth 4.3 to 4.2.
         let want = "date,d1,erp_change,growth_change,source,growth_parts\n2019-06-14,2019-06-07,,,no release,\n2020-04-01,2019-06-07,-0.00100000,-0.00100000,spf,RGDP10 2.2 + CPI10 2.0\n";
         assert_eq!(text, want);
-        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A unique temp dir with the synthetic cache; it is removed on drop, also when a test fails.
+    struct TempCache(PathBuf);
+
+    impl TempCache {
+        fn new(tag: &str) -> TempCache {
+            use std::sync::atomic::{AtomicUsize, Ordering};
+            static N: AtomicUsize = AtomicUsize::new(0);
+            let root = std::env::temp_dir().join(format!("fa_view_test_{}_{}_{}", std::process::id(), tag, N.fetch_add(1, Ordering::SeqCst)));
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(root.join("macro/spf")).unwrap();
+            std::fs::create_dir_all(root.join("rates")).unwrap();
+            let t = TempCache(root);
+            let r = &t.0;
+            std::fs::write(r.join("macro/spf/medianLevel_2026-11-21.xlsx"), xlsx_fixture()).unwrap();
+            std::fs::write(r.join("macro/spf/spf-release-dates_2026-11-21.txt"), "2019 Q1 2/22/19 3/1/19\n2020 Q1 3/2/20 3/20/20\n").unwrap();
+            std::fs::write(r.join("rates/gsw_feds200628.csv"), gsw_csv()).unwrap();
+            std::fs::write(r.join("w.csv"), "d1,date\n2019-06-07,2019-06-14\n2019-06-07,2020-04-01\n").unwrap();
+            t
+        }
+        /// `--cache DIR --windows DIR/w.csv` plus the extra arguments.
+        fn args(&self, extra: &[&str]) -> Vec<String> {
+            let mut a = vec!["--cache".to_string(), self.0.to_str().unwrap().to_string(), "--windows".to_string(), self.0.join("w.csv").to_str().unwrap().to_string()];
+            a.extend(extra.iter().map(|s| s.to_string()));
+            a
+        }
+    }
+
+    impl Drop for TempCache {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn strs(a: &[&str]) -> Vec<String> {
+        a.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn empty_inputs_give_no_level_and_the_empty_row() {
+        let (l, skipped) = levels(&[], &[], &[]);
+        assert_eq!((l.len(), skipped), (0, 0));
+        let r = view_row(&[], d("2019-06-07"), d("2019-06-14"));
+        assert_eq!((r.erp_change, r.growth_change, r.source), (None, None, SOURCE_NONE));
+        assert!(r.growth_parts.is_empty());
+    }
+
+    #[test]
+    fn a_window_over_three_releases_uses_the_survey_at_d2_and_the_one_at_d1() {
+        let (g, v) = gsw();
+        let (l, _) = levels(&base_rows(), &g, &v);
+        // D1 2019-06-07 -> survey 2019 (ERP 6.0-4.0 = 2.0, growth 2.0+2.3 = 4.3).
+        // D2 2021-04-01 -> survey 2021 (ERP 7.0-3.0 = 4.0, growth 1.8+2.1 = 3.9), not the 2020 one.
+        let r = view_row(&l, d("2019-06-07"), d("2021-04-01"));
+        assert_eq!(r.source, SOURCE_SPF);
+        assert!((r.erp_change.unwrap() - 0.02).abs() < 1e-12); // +2.0 points
+        assert!((r.growth_change.unwrap() + 0.004).abs() < 1e-12); // -0.4 points
+        assert_eq!(r.growth_parts, "RGDP10 1.8 + CPI10 2.1");
+    }
+
+    #[test]
+    fn windows_file_crlf_equals_lf() {
+        let lf = parse_windows("d1,date\n2019-01-04,2019-01-11\n2019-01-11,2019-01-18\n").unwrap();
+        let crlf = parse_windows("d1,date\r\n2019-01-04,2019-01-11\r\n2019-01-11,2019-01-18\r\n").unwrap();
+        assert_eq!(lf, crlf);
+        assert_eq!(lf.len(), 2);
+    }
+
+    #[test]
+    fn windows_file_error_texts() {
+        let e = parse_windows("2019-01-04\n").unwrap_err();
+        assert_eq!(e, "windows line 1: want d1,date (two fields)");
+        let e = parse_windows("2019-01-04,2019-01-04\n").unwrap_err();
+        assert!(e.contains("line 1") && e.contains("d1 must be before date"), "{e}");
+        let e = parse_windows("2019-01-04,2019-01-11\n2019-01-11,2019-13-45\n").unwrap_err();
+        assert_eq!(e, "windows line 2: bad date");
+    }
+
+    #[test]
+    fn command_errors_and_help() {
+        let t = TempCache::new("err");
+        let root = &t.0;
+        // A missing windows file and a missing GSW file: the text says that nothing is downloaded.
+        let mut a = t.args(&[]);
+        a[3] = root.join("none.csv").to_str().unwrap().to_string();
+        match command(root, &a) {
+            Err(CmdError::Data(m)) => assert!(m.contains("downloads nothing"), "{m}"),
+            x => panic!("{x:?}"),
+        }
+        std::fs::remove_file(root.join("rates/gsw_feds200628.csv")).unwrap();
+        match command(root, &t.args(&[])) {
+            Err(CmdError::Data(m)) => assert!(m.contains("downloads nothing"), "{m}"),
+            x => panic!("{x:?}"),
+        }
+        // No release-dates file: an error that names the file kind.
+        std::fs::remove_file(root.join("macro/spf/spf-release-dates_2026-11-21.txt")).unwrap();
+        match command(root, &t.args(&[])) {
+            Err(CmdError::Data(m)) => assert!(m.contains("no spf-release-dates_*.txt"), "{m}"),
+            x => panic!("{x:?}"),
+        }
+        // No medianLevel file.
+        std::fs::remove_file(root.join("macro/spf/medianLevel_2026-11-21.xlsx")).unwrap();
+        match command(root, &t.args(&[])) {
+            Err(CmdError::Data(m)) => assert!(m.contains("no medianLevel_*.xlsx"), "{m}"),
+            x => panic!("{x:?}"),
+        }
+        // Usage errors.
+        assert_eq!(command(root, &strs(&["--cache"])), Err(CmdError::Usage("--cache needs a value".into())));
+        assert_eq!(command(root, &strs(&["--bogus"])), Err(CmdError::Usage("unknown flag '--bogus'".into())));
+        assert_eq!(command(root, &strs(&["--help"])), Ok(0));
+    }
+
+    #[test]
+    fn command_writes_to_stdout_without_out() {
+        let t = TempCache::new("stdout");
+        assert_eq!(command(&t.0, &t.args(&[])).unwrap(), 0);
+    }
+
+    #[test]
+    fn levels_skip_unparsable_date_missing_gsw_and_missing_values() {
+        let (g, v) = gsw();
+        // A release string that is not a date.
+        let (l, s) = levels(&[row(2019, 2.0, 2.3, 6.0, "soon", false)], &g, &v);
+        assert_eq!((l.len(), s), (0, 1));
+        // No GSW row at all.
+        let (l, s) = levels(&base_rows()[..1], &[], &[]);
+        assert_eq!((l.len(), s), (0, 1));
+        // Missing RGDP10, then missing CPI10.
+        let mut r = base_rows();
+        r[0].1[0] = None;
+        let (l, s) = levels(&r[..1], &g, &v);
+        assert_eq!((l.len(), s), (0, 1));
+        let mut r = base_rows();
+        r[0].1[1] = None;
+        let (l, s) = levels(&r[..1], &g, &v);
+        assert_eq!((l.len(), s), (0, 1));
     }
 }
