@@ -2,7 +2,7 @@
 id: T-20261130-dcf-paper-sleeve-rule
 title: Fix the rule of the paper sleeve from the DCF values before any order
 area: strategy
-status: in-progress
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
@@ -23,3 +23,7 @@ are flagged or fewer than 20 names stay (no trade on that date). `--exclude` onl
 
 Signal list for the order task (one CSV for each rebalance, made by `fa dcf auto` on the rebalance day):
 `rebalance_date,ticker,rank,p50,close_prior,ratio,base_revenue_usd,weight` with 20 rows, weight 0.05 each.
+
+**Merged:** PR 314 (b6109ad), 2026-11-30, after the gate of Quality and Risk (two cycles, PASS). A note of the gate for
+a later change: in the run path, `price_checked` finds "not checked" by the start of a note text; if that text changes,
+the count drops to 0 with no error. A typed flag is safer.
