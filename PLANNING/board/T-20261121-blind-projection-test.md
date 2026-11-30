@@ -452,3 +452,19 @@ real / P50 - 1:
 - Decision for the person (through the Head of Staff): accept that the middle needs no model change (recommended), or
   ask for a candidate for the year effect. Count of runs of part B: 1 (four periods; the three scored periods again
   with one decimal, the same numbers).
+
+**Part B: decision (05:28 UTC, 2026-11-30).** The Head of Staff decided under the delegation of the person of 2026-11-30
+("Please take ownership of decisions regarding the system ...", `chiefs/louellet-git/staff/RECORD.md`, PR 273):
+choice (a), no model change for the middle. Run 1 stays in the record as FAIL by one cell of nine. No candidate for the
+year effect.
+
+**Rule for the next point-in-time tests, written before the next run (05:28 UTC, 2026-11-30):** a table of a cut needs
+at least 6 fiscal years of data (with the store of today: `--cut 2014` or later). A cut with fewer years is not a
+valid test. Reason: with 3 years (cut 2011) the spread of the company means is 0 in each cell but one, so each company
+gets the class mean of those years (the T1 score and run 1 of part B, 74% to 77% below the P50); with 6 years or more
+the median error of the middle is inside -5% to +5% (run 1). The number 6 is the shortest table of run 1 that was
+inside, not a fit to a pass. This rule does not change the result of a test that already ran (the T1 score stays a
+FAIL; run 1 stays a FAIL).
+
+**Next part of T1: the width** (the revenue band and the free cash flow low tail). It does not change the value at the
+means, so the command of the two values (`T-20261130-two-values-command`) does not wait for it.
