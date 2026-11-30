@@ -2,7 +2,7 @@
 
 *What long Treasury bonds, gold, oil, the dollar and the stock sectors did in each of the 13 US stock market falls of the catastrophe set, 1997 to 2026.*
 
-The option insurer wants to sell protection across many lines. Its capital depends on the falls in which all lines lose together. This page and the file `analysis/macro/calendar/crash_lines.csv` give the evidence. The answer: long Treasury bonds rose in most falls, but not in 2022 and 2018-02, when they fell with stocks; the dollar fund and the consumer staples stocks fell less than the index in all 6 falls since 2016; the chip stocks, energy and materials usually fell more. With 6 to 13 events, each statement is a description, not a rule.
+The option insurer wants to sell protection across many lines. Its capital depends on the falls in which all lines lose together. This page and the file `analysis/macro/calendar/crash_lines.csv` give the evidence. The answer: long Treasury bonds rose in most falls, but not in 2022 and 2018-02 (and the 30-year bond not in 2025-04), when they fell with stocks; the dollar fund and the consumer staples stocks fell less than the index in all 6 falls since 2016; the chip stocks, energy and materials usually fell more. With 6 to 13 events, each statement is a description, not a rule.
 
 ## The answer
 
@@ -17,9 +17,9 @@ The option insurer wants to sell protection across many lines. Its capital depen
 | Gold fund GLD (from 2016) | 3 of 6 | 3 of 6 | 2 of 6 |
 | Dollar fund UUP (from 2016) | 4 of 6 | 3 of 6 | 5 of 6 |
 
-- **Bonds failed in 2022 and 2018-02.** In 2022 the 30-year zero fell 43.8% and the 10-year zero 17.7% from the stock peak to the low, while SPY fell 25.4%: stocks and bonds fell together because rates rose. In 2018-02 both zeros fell too (30-year -6.5%). In 2025-04 the 30-year zero fell over the month to the low (-4.9%).
+- **Bonds failed in 2022 and 2018-02.** In 2022 the 30-year zero fell 43.8% and the 10-year zero 17.7% from the stock peak to the low, while SPY fell 25.4%: stocks and bonds fell together because rates rose. In 2018-02 both zeros fell too (30-year -6.5%). In 2025-04 the 30-year zero fell over the month to the low (-4.9%) and from the peak to the low (-2.6%).
 - **Gold is mixed.** By the monthly average, gold rose in 6 of 11 falls (for example +22.4% in 2007-2009), but the gold fund fell with stocks in 2020-03 (-3.6%) and fell more than stocks in 2026-11.
-- **Oil fell with stocks** in 10 of 11 falls (2020-03: -39.6%); it rose only in 2022.
+- **Oil fell with stocks** in 9 of 11 falls (2020-03: -39.6%); it was flat in 2000-2002 and rose only in 2022. A flat value (0.0%) counts as "did not rise" in Table 1.
 
 **Table 2: The sectors against the index, peak to low** (equal-weight baskets of today's S&P 500 members; 6 falls since 2016; "better" = fell less than SPY). See that the defensive sectors held, and that the falls of 2022 and 2026 differ from the others.
 
@@ -46,4 +46,4 @@ The option insurer wants to sell protection across many lines. Its capital depen
 | (e) Price only; 6 to 13 events | No dividends or coupons; each count is a description, not a frequency | Economics | stated |
 | (f) The 2026-11 fall is open | Its rows can change | Economics | each update |
 
-Sources: the data store (commit 48f0b33): SPY daily bars, the Federal Reserve GSW zero curve, World Bank Commodity Price Data (CC BY 4.0), Nasdaq closes of GLD, UUP, QQQ, SMH and the S&P 500 members. The calculation: `analysis/macro/data/crash-lines-2026-11-30/run.sh`.
+Sources: the data store (commit 48f0b33): SPY daily bars; the Federal Reserve GSW zero curve (a staff research product, not an official statistical release); World Bank Commodity Price Data (the Pink Sheet), CC BY 4.0, monthly averages changed here into percent changes by Economics, Nasdaq closes of GLD, UUP, QQQ, SMH and the S&P 500 members. The calculation: `analysis/macro/data/crash-lines-2026-11-30/run.sh`.
