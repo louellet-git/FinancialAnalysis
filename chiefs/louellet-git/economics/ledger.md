@@ -16,3 +16,4 @@
 | 12 | 2026-11-30 | X3 variance margin (computation, auditor x2; QR gate with model-validator) | 110,000 | QR PASS 8be7cfd |
 | 13 | 2026-11-30 | X4 margin by line (script, Nasdaq 100 run; Cboe terms: result in words only, QR decision) | 45,000 | QR: no public row; words only |
 | 15 | 2026-11-30 | Cboe removal (X1 VIX columns, X3 file and page numbers); X4 local gold and oil run (message only) | 40,000 | pending QR head check |
+| 16 | 2026-11-30 | M4 value history (French library; web-fetch terms, auditor); view engine first real run and QR condition | 90,000 | pending QR |

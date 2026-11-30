@@ -2,7 +2,7 @@
 id: T-20261130-economics-value-history
 title: M4 - long-history check of the signal class (cash flow to price, earnings to price, book to market) with the Kenneth French library
 area: data
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 story: E1
