@@ -1,4 +1,9 @@
 # A-009: rule of the weekly fundamental trades (side, choice, size, exit)
+> **ON HOLD until T1 passes (decision of the Head of Staff, 2026-11-30, under the delegation of the person: "Please
+> take ownership and make decisions yourself", `chiefs/louellet-git/staff/RECORD.md`, PR 285).** The rule "No trades
+> until T1 passes" stays. The pass of T1 is the score of the forecasts frozen on 2026-11-25
+> (`analysis/priors/forecast_freeze_2026-11-25/`) against the fiscal 2026 reports, about April 2027. Story E1 stays on
+> hold until then.
 > **INVALID (2026-11-21, CRIT F1 of the strategy gate): split look-ahead in the backtest prices.** Its test results
 > (R1, R2) are not valid until `T-20261121-split-basis-fix` and the reruns. See the findings file.
 Updated: 2026-11-21. Written before any test of this exact rule. Do not tune it on a later result.
