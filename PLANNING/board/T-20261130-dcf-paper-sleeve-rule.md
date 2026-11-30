@@ -17,7 +17,9 @@ order task. The paper forward test is permitted by the Head of Staff on the owne
 forward test, not a proof (T1 ticket).
 
 Command for the order task: `fa dcf sleeve --rule trading/hypotheses/dcf-sleeve-paper-v1.toml --date D [--cache DIR]
-[--out FILE] [--exclude T1,T2]` (rule 7: the names with a confirmed data fault).
+[--out FILE] [--log FILE] [--exclude T1,T2]`. Rule 7 is in the code: the data check of each name, skip and replace, the
+log `trading/runs/dcf-sleeve-paper-v1/data_checks.csv`; exit 3 with a REFUSE line when more than 3 of the 20 places
+are flagged or fewer than 20 names stay (no trade on that date). `--exclude` only for a fault that the check cannot see.
 
 Signal list for the order task (one CSV for each rebalance, made by `fa dcf auto` on the rebalance day):
 `rebalance_date,ticker,rank,p50,close_prior,ratio,base_revenue_usd,weight` with 20 rows, weight 0.05 each.

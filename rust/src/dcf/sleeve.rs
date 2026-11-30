@@ -2,7 +2,9 @@
 //! date (the rule: `trading/hypotheses/dcf-sleeve-paper-v1.toml`). The order task of Quant Research reads the CSV.
 //!
 //! The numbers of the rule are constants here; the command refuses a rule file with another id (a change of the rule is a
-//! new id and new code). The data cut is the trading day before the date (the last SPY close before it).
+//! new id and new code; a test checks that the numbers here are the numbers of the rule text). The data cut is the trading
+//! day before the date (the last SPY close before it). The rebalance dates belong to the order task (rule 4), and
+//! `cost_bp` is a parameter of a backtest: this command reads neither.
 
 use super::auto::*;
 use super::auto_cli::{load_table, map_inputs_pit, screen_rows, ScreenConfig};
@@ -48,8 +50,28 @@ pub struct Pick {
     pub weight: f64,
 }
 
-/// Rules 1 to 3: the eligible names, ranked by P50 / close (highest first, a tie by ticker), the first `NAMES`.
+/// Rules 1 to 3: the eligible names, ranked by P50 / close (highest first, a tie by ticker), the first `NAMES`. No data
+/// check (see `select_checked`).
 pub fn select(c: &[Candidate]) -> Vec<Pick> {
+    select_checked(c, &|_| Vec::new()).picks
+}
+
+/// The most flagged names of the checked part of the rank before the date refuses (rule 7).
+pub const MAX_FLAGS: usize = 3;
+
+/// The result of rules 1 to 3 and 7 for one date.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Selection {
+    pub picks: Vec<Pick>,
+    /// The names skipped by the data check: ticker, rank in the eligible list, the reasons.
+    pub skipped: Vec<(String, usize, Vec<String>)>,
+    /// A reason not to trade this date: more than `MAX_FLAGS` flags, or fewer than `NAMES` names.
+    pub refuse: Option<String>,
+}
+
+/// Rules 1 to 3 and 7: the eligible names in the order of the rank; a name with a data flag (`check` gives its reasons)
+/// is skipped and the next name takes its place, until `NAMES` names. The ranks of the picks are 1 to `NAMES`.
+pub fn select_checked(c: &[Candidate], check: &dyn Fn(&str) -> Vec<String>) -> Selection {
     let mut ok: Vec<(&Candidate, f64, f64)> = c
         .iter()
         .filter_map(|x| {
@@ -59,8 +81,87 @@ pub fn select(c: &[Candidate]) -> Vec<Pick> {
         })
         .collect();
     ok.sort_by(|a, b| (b.1 / b.2).total_cmp(&(a.1 / a.2)).then_with(|| a.0.ticker.cmp(&b.0.ticker)));
-    let n = ok.len().min(NAMES);
-    ok.into_iter().take(n).enumerate().map(|(i, (x, p50, close))| Pick { ticker: x.ticker.clone(), rank: i + 1, p50, close, ratio: p50 / close, base_revenue: x.base_revenue, weight: 1.0 / NAMES as f64 }).collect()
+    let (mut picks, mut skipped) = (Vec::new(), Vec::new());
+    for (i, (x, p50, close)) in ok.into_iter().enumerate() {
+        if picks.len() == NAMES {
+            break;
+        }
+        let flags = check(&x.ticker);
+        if !flags.is_empty() {
+            skipped.push((x.ticker.clone(), i + 1, flags));
+            continue;
+        }
+        picks.push(Pick { ticker: x.ticker.clone(), rank: picks.len() + 1, p50, close, ratio: p50 / close, base_revenue: x.base_revenue, weight: 1.0 / NAMES as f64 });
+    }
+    let refuse = if skipped.len() > MAX_FLAGS {
+        Some(format!("{} names flagged by the data check (more than {MAX_FLAGS}): no trade on this date", skipped.len()))
+    } else if picks.len() < NAMES {
+        Some(format!("{} names after the data check (fewer than {NAMES}): no trade on this date", picks.len()))
+    } else {
+        None
+    };
+    Selection { picks, skipped, refuse }
+}
+
+/// The limits of the data check of rule 7.
+pub const FLOAT_RATIO: (f64, f64) = (0.1, 1.25);
+pub const SHARE_CHANGE: (f64, f64) = (0.8, 1.25);
+
+/// The values of a `dei` fact (unit `unit`) filed on or before `cut`: (end, value, form).
+fn dei_values(facts: &serde_json::Value, name: &str, unit: &str, cut: &str) -> Vec<(String, f64, String)> {
+    facts["facts"]["dei"][name]["units"][unit]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+        .iter()
+        .filter(|f| f["filed"].as_str().is_some_and(|d| d <= cut))
+        .filter_map(|f| Some((f["end"].as_str()?.to_string(), f["val"].as_f64()?, f["form"].as_str().unwrap_or("").to_string())))
+        .collect()
+}
+
+/// Rule 7, the data check of one name from its SEC facts and its price points, with the data up to `cut` only.
+/// 1. Price basis: the public float of the last 10-K cover (`dei:EntityPublicFloat`, at least 1 million US$) over the
+///    close on or before its date (at most 10 days older) times the cover share count nearest to that date (at most 120
+///    days away); a ratio outside `FLOAT_RATIO` is a flag (the float is at most the market value; a controlled company
+///    can have a float of 18% of it, for example PPC).
+/// 2. A split, a merger or a large issue since the last 10-K: the last cover share count over the cover share count of
+///    the last 10-K, outside `SHARE_CHANGE`, is a flag.
+///
+/// No data for a part: that part gives no flag (the log says "not checked").
+pub fn check_facts(facts: &serde_json::Value, points: &[crate::market::prices::PricePoint], cut: &str) -> (Vec<String>, Vec<String>) {
+    let (mut flags, mut notes) = (Vec::new(), Vec::new());
+    let shares = dei_values(facts, "EntityCommonStockSharesOutstanding", "shares", cut);
+    let days = |d: &str| crate::curve::parse_iso(d.get(..10).unwrap_or(d));
+    let float = dei_values(facts, "EntityPublicFloat", "USD", cut).into_iter().filter(|f| f.1 >= 1e6).max_by(|a, b| a.0.cmp(&b.0));
+    match float {
+        Some((end, fv, _)) => {
+            let e = days(&end);
+            let close = points.iter().filter(|p| p.date.get(..10).is_some_and(|d| d <= end.as_str()) && p.close > 0.0).max_by(|a, b| a.date.cmp(&b.date)).filter(|p| matches!((days(&p.date), e), (Some(a), Some(b)) if b - a <= 10));
+            let sh = shares.iter().filter_map(|s| Some((((days(&s.0)?) - e?).abs(), s.1))).filter(|(gap, v)| *gap <= 120 && *v > 0.0).min_by_key(|(gap, _)| *gap);
+            match (close, sh) {
+                (Some(c), Some((_, n))) => {
+                    let r = fv / (c.close * n);
+                    if !(FLOAT_RATIO.0..=FLOAT_RATIO.1).contains(&r) {
+                        flags.push(format!("price basis: public float / (close x shares) = {r:.2} on {end} (limit {} to {})", FLOAT_RATIO.0, FLOAT_RATIO.1));
+                    }
+                }
+                _ => notes.push(format!("price basis not checked: no close or no share count near {end}")),
+            }
+        }
+        None => notes.push("price basis not checked: no public float on or before the cut".to_string()),
+    }
+    let last = shares.iter().max_by(|a, b| a.0.cmp(&b.0));
+    let at_10k = shares.iter().filter(|s| s.2.starts_with("10-K")).max_by(|a, b| a.0.cmp(&b.0));
+    match (last, at_10k) {
+        (Some(l), Some(k)) if k.1 > 0.0 => {
+            let r = l.1 / k.1;
+            if !(SHARE_CHANGE.0..=SHARE_CHANGE.1).contains(&r) {
+                flags.push(format!("share count since the last 10-K: {r:.2} times ({} to {}; limit {} to {})", k.0, l.0, SHARE_CHANGE.0, SHARE_CHANGE.1));
+            }
+        }
+        _ => notes.push("share change not checked: no cover share count".to_string()),
+    }
+    (flags, notes)
 }
 
 /// The data cut: the last date of `index` before `date` (the trading day before the rebalance).
@@ -107,11 +208,17 @@ struct RuleParams {
     table: String,
 }
 
-const USAGE: &str = "usage: fa dcf sleeve --rule trading/hypotheses/dcf-sleeve-paper-v1.toml --date YYYY-MM-DD [--cache DIR] [--out FILE] [--exclude T1,T2]";
+const USAGE: &str = "usage: fa dcf sleeve --rule trading/hypotheses/dcf-sleeve-paper-v1.toml --date YYYY-MM-DD [--cache DIR] [--out FILE] [--log FILE] [--exclude T1,T2]\n\
+exit 0: the list; exit 3: REFUSE (no trade on this date; the reason is on stderr and in the log); exit 2: an error";
+
+/// The fixed place of the log of the data check (rule 7), from the repository root.
+pub const LOG: &str = "trading/runs/dcf-sleeve-paper-v1/data_checks.csv";
+pub const LOG_HEADER: &str = "rebalance_date,data_cut,ticker,rank,check,detail,action";
 
 pub fn command(repo: &Path, args: &[String]) -> u8 {
     match run(repo, args) {
-        Ok(()) => 0,
+        Ok(true) => 0,
+        Ok(false) => 3,
         Err(x) => {
             eprintln!("fa: {x}\n{USAGE}");
             2
@@ -119,8 +226,22 @@ pub fn command(repo: &Path, args: &[String]) -> u8 {
     }
 }
 
-fn run(repo: &Path, args: &[String]) -> R<()> {
-    let (mut rule, mut date, mut cache, mut out, mut exclude) = (None, None, repo.join("data").join("raw"), None, Vec::<String>::new());
+fn read_facts(cache: &Path, ticker: &str) -> Option<serde_json::Value> {
+    let f = std::fs::File::open(cache.join(ticker).join("company_facts.json.gz")).ok()?;
+    serde_json::from_reader(flate2::read::GzDecoder::new(f)).ok()
+}
+
+fn csv_field(s: &str) -> String {
+    if s.contains([',', '"']) {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s.to_string()
+    }
+}
+
+/// `Ok(true)`: the list; `Ok(false)`: REFUSE.
+fn run(repo: &Path, args: &[String]) -> R<bool> {
+    let (mut rule, mut date, mut cache, mut out, mut log, mut exclude) = (None, None, repo.join("data").join("raw"), None, repo.join(LOG), Vec::<String>::new());
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let mut val = || it.next().cloned().ok_or_else(|| DcfError(format!("{a} needs a value")));
@@ -129,6 +250,7 @@ fn run(repo: &Path, args: &[String]) -> R<()> {
             "--date" => date = Some(val()?),
             "--cache" => cache = val()?.into(),
             "--out" => out = Some(val()?),
+            "--log" => log = val()?.into(),
             "--exclude" => exclude = val()?.split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect(),
             other => return e(format!("unknown option {other}")),
         }
@@ -148,10 +270,21 @@ fn run(repo: &Path, args: &[String]) -> R<()> {
     let cut_day = mapcheck::dates::parse(&cut).ok_or_else(|| DcfError(format!("bad cut {cut}")))?;
     let (table, fade) = load_table(&repo.join(&r.params.table))?;
     let (inputs, _) = map_inputs_pit(&cache, &tickers, &cut, cut_day, None)?;
+    let mut rows_log: Vec<String> = Vec::new();
+    let mut logrow = |t: &str, rank: String, check: &str, detail: &str, action: &str| rows_log.push(format!("{date},{cut},{t},{rank},{check},{},{action}", csv_field(detail)));
+    let mut points: HashMap<String, Vec<crate::market::prices::PricePoint>> = HashMap::new();
     let mut closes: HashMap<String, (Option<f64>, Option<f64>)> = HashMap::new();
     for t in &tickers {
-        let pts = crate::market::prices::read_cache(&crate::market::prices::cache_path(&cache, t)).unwrap_or_default();
+        let pts = match crate::market::prices::read_cache(&crate::market::prices::cache_path(&cache, t)) {
+            Ok(p) => p,
+            Err(x) => {
+                // a data fault, not a silent "no close": the name is not eligible and the log says why
+                logrow(t, String::new(), "price file", &x, "not eligible");
+                Vec::new()
+            }
+        };
         closes.insert(t.clone(), close_and_volume(&pts, &cut));
+        points.insert(t.clone(), pts);
     }
     let prices: HashMap<String, f64> = closes.iter().filter_map(|(t, (c, _))| c.map(|c| (t.clone(), c))).collect();
     let cfg = ScreenConfig { table: &table, fade: &fade, rules: Rules::default(), sims: r.params.paths, seed: r.params.seed, implied_rate: false };
@@ -164,15 +297,51 @@ fn run(repo: &Path, args: &[String]) -> R<()> {
             Candidate { ticker: row.ticker.clone(), p50: v.map(|v| v.p50), base_revenue: v.map_or(f64::INFINITY, |v| v.base_revenue), close, dollar_volume }
         })
         .collect();
-    // rule 7: the names with a confirmed data fault
+    // rule 7: the manual list is only for a fault that the check cannot see; it is logged
+    for t in &exclude {
+        logrow(t, String::new(), "manual", "a data fault that the automatic check cannot see (--exclude)", "skipped");
+    }
     let cands: Vec<Candidate> = cands.into_iter().filter(|c| !exclude.contains(&c.ticker)).collect();
-    let picks = select(&cands);
-    let body = csv(&date, &picks);
+    let notes = std::cell::RefCell::new(Vec::<(String, String)>::new());
+    let check = |t: &str| -> Vec<String> {
+        let Some(facts) = read_facts(&cache, t) else {
+            return vec!["no SEC facts file for the check".to_string()];
+        };
+        let (flags, n) = check_facts(&facts, points.get(t).map(Vec::as_slice).unwrap_or(&[]), &cut);
+        notes.borrow_mut().extend(n.into_iter().map(|x| (t.to_string(), x)));
+        flags
+    };
+    let sel = select_checked(&cands, &check);
+    for (t, rank, reasons) in &sel.skipped {
+        logrow(t, rank.to_string(), "data check", &reasons.join("; "), "skipped");
+    }
+    for (t, n) in notes.borrow().iter() {
+        if sel.picks.iter().any(|p| &p.ticker == t) {
+            logrow(t, String::new(), "data check", n, "kept (part not checked)");
+        }
+    }
+    if let Some(why) = &sel.refuse {
+        logrow("", String::new(), "refuse", why, "no trade");
+    }
     let eligible = cands.iter().filter(|c| c.p50.is_some_and(|p| p > 0.0) && c.base_revenue < MAX_REVENUE && c.close.is_some_and(|x| x >= MIN_CLOSE) && c.dollar_volume.is_some_and(|v| v >= MIN_DOLLAR_VOLUME)).count();
-    eprintln!("# {RULE_ID}: rebalance {date}, data cut {cut}; {} tickers, {} with a standard-template value, {eligible} eligible; {} picks; excluded (data fault, rule 7): {}", tickers.len(), cands.iter().filter(|c| c.p50.is_some()).count(), picks.len(), if exclude.is_empty() { "none".to_string() } else { exclude.join(",") });
+    eprintln!("# {RULE_ID}: rebalance {date}, data cut {cut}; {} tickers, {} with a standard-template value, {eligible} eligible; {} picks; skipped by the data check: {}; manual: {}; log: {}", tickers.len(), cands.iter().filter(|c| c.p50.is_some()).count(), sel.picks.len(), if sel.skipped.is_empty() { "none".to_string() } else { sel.skipped.iter().map(|s| s.0.as_str()).collect::<Vec<_>>().join(",") }, if exclude.is_empty() { "none".to_string() } else { exclude.join(",") }, log.display());
+    if let Some(dir) = log.parent() {
+        std::fs::create_dir_all(dir).map_err(|x| DcfError(format!("{}: {x}", dir.display())))?;
+    }
+    let mut text_log = if log.exists() { std::fs::read_to_string(&log).map_err(|x| DcfError(format!("{}: {x}", log.display())))? } else { format!("{LOG_HEADER}\n") };
+    for row in &rows_log {
+        text_log.push_str(row);
+        text_log.push('\n');
+    }
+    std::fs::write(&log, text_log).map_err(|x| DcfError(format!("{}: {x}", log.display())))?;
+    if let Some(why) = sel.refuse {
+        eprintln!("REFUSE: {why}");
+        return Ok(false);
+    }
+    let body = csv(&date, &sel.picks);
     if let Some(o) = out {
         std::fs::write(&o, &body).map_err(|x| DcfError(format!("{o}: {x}")))?;
     }
     print!("{body}");
-    Ok(())
+    Ok(true)
 }

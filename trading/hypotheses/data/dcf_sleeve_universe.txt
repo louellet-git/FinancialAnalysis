@@ -1,5 +1,6 @@
 # The universe of the DCF paper sleeve (dcf-sleeve-paper-v1): the tickers of rust/mapcheck/universe/sp500.txt and
-# next500.txt of main on 2026-11-30, one each. Names of today: survivor bias in any backtest on this list.
+# next500.txt of main on 2026-11-30, one each. Origin: the S&P 500 list of en.wikipedia.org (CC BY-SA), read
+# 2026-11-19; the SEC company ticker list, read 2026-11-19. Names of today: survivor bias in any backtest on this list.
 A
 AA
 AAL
