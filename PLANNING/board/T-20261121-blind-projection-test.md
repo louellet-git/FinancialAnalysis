@@ -423,3 +423,32 @@ later which test is the pass for trades. Branch `claude/t1-middle` (main ee42e35
   came from the table of 3 years, and the change is a rule for the table, not for the model); (2) a candidate change,
   only if run 1 fails, written here with its reason before its run; one candidate at a time, and each run is counted.
 Count of runs of part B: 0.
+
+**Part B, run 1 (05:13 UTC, 2026-11-30): the model of main, no change. Result by the written rule: FAIL by one cell of
+nine.** Commands: `fa dcf pit --cut Y --base-to Y+2 --cache <store 2d4619d>`, code 0fb16f4 (the shares printed with one
+decimal: a format change only, in the next commit). Rows "all", real below the P50 (T+1 / T+2 / T+3), and the median of
+real / P50 - 1:
+| Period (table years) | Company-years | Revenue below P50 | Revenue median error | FCF below P50 |
+|---|---:|---|---|---|
+| 2011 (3; not scored) | 1604 | 74 / 74 / 75% | -4.3 / -9.1 / -13.7% | 68 / 68 / 68% |
+| 2014 (6) | 2793 | **61.5** / 54.4 / 52.8% | -2.3 / -1.5 / -1.4% | 57.9 / 54.9 / 51.3% |
+| 2017 (9) | 3189 | 60.0 / 53.1 / 48.1% | -2.1 / -1.3 / +1.0% | 50.9 / 49.2 / 50.5% |
+| 2020 (12) | 3677 | 43.2 / 43.3 / 42.3% | +2.0 / +3.4 / +4.9% | 59.1 / 54.7 / 47.6% |
+- The one cell that fails: 2014, revenue T+1, 61.5% (limit 60%). Each median error of the scored periods is inside
+  -5% to +5%, and each free cash flow cell is inside 40% to 60%.
+- The failing cell is in all size classes (T+1 below the P50 in 2014: <1B 63.7%, 1-10B 60.5%, 10-30B 59.3%, 30-100B
+  63.6%, >100B 70.4%). The sign changes between the periods: 2014 and 2017 too high at T+1, 2020 too low (43%). This
+  is consistent with a common effect of the year after the base year, which a model of company data cannot see.
+- Reading of this head: the large middle error of the T1 score (77% below the P50, -15% at T+3) came from the table of
+  3 years (the period 2011 repeats it: 74% to 75%). With a table of 6 years or more, the middle of the model of main is
+  inside -5% to +5% at each horizon. This head does NOT write a model candidate for the one cell: a change that
+  moves the P50 of one year by 1.5 points would be a fit to the effect of that year.
+- Proposed change (a rule for the test, not for the model): a point-in-time table needs at least 6 years of data; a
+  cut with fewer years is not a valid test. The model of the price command uses the table of all years (2009 to 2025).
+- What T1 still fails on, from the same runs (the band rule, reported and not scored here): the revenue band is too
+  wide (inside 86.6%, 85.5%, 81.8% at T+1 for 2014, 2017, 2020; the rule `band_q` of part A narrows it), and the free
+  cash flow low tail is too fat in each period (below P10 at T+1: 17.9%, 16.6%, 19.4%; limit 15%). The width of the
+  free cash flow (A-010) is the next open part of T1, not the middle.
+- Decision for the person (through the Head of Staff): accept that the middle needs no model change (recommended), or
+  ask for a candidate for the year effect. Count of runs of part B: 1 (four periods; the three scored periods again
+  with one decimal, the same numbers).
