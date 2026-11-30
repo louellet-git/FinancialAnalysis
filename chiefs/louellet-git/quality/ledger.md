@@ -289,3 +289,4 @@
 | PR 351 FRED/SPF list | 2026-11-30 | head check PASS; SAHMREALTIME may go to store (public domain, citation) | head only | terms |
 | M2 pre-registration final | 2026-11-30 | 84230a2 = v3 + 4 words of v2 read; PASS holds | head only | design read |
 | PR 354 M4 value history | 2026-11-30 | 9d981b2; model-validator (Sonnet) with own French copy: all numbers reproduce; 4 MIN (ex-post labels, integer counts, arithmetic/t wording, survivorship pre-1951); PASS-WITH-NOTES | small (1 agent) | gate M4 |
+| PR 354 head check | 2026-11-30 | aaa35d2: 4 notes closed; PASS | head only | gate M4 |
