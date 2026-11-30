@@ -2,6 +2,12 @@
 
 Updated: 2026-11-30.
 
+Changes of the defaults that move old numbers: 2026-11-30, A-038 (`band_q`, PR 277): the P50 of a screen moves by a
+median +5.7% and the P10 to P90 width by -14% (S&P 500 list), because a narrower draw moves the median of the paths;
+the value at the means does not change. 2026-11-30, A-039 (the equity weight, this change): the value at the means
+moves by a median +0.05% (P10 -9.7%, P90 +14.3%), 28 companies with no positive model equity get no value (for
+example AMZN and NEE), and the close of a stock no longer enters its own value.
+
 Backtest: `fa dcf pit` (the point-in-time test of the projections, T1 of `T-20261121-blind-projection-test`) and `fa portfolio backtest --strategy value-rank` (pull request 136: no evidence of an edge on split-corrected prices).
 
 ## Purpose
@@ -58,6 +64,7 @@ value, 3 no value, 2 an error. `fa dcf screen` gives one CSV row for each ticker
 | A-025 | Beta | 2/3 regression beta + 1/3 | 260 weeks, at least 104, SPY with 520 rows or more: no source |
 | A-026 | SBC | A cost of the model | IBM review F5 |
 | A-011 | Cost of debt spread | 1.50% | Judgment; no source. Equity weight limited to 0.2 to 1.0 |
+| A-039 | Equity weight | the fixed point of the model's own equity value at the means (`--rules ew_fixed_point=0`: the close x the shares) | The close of the stock does not set its own value; no positive model equity at the fixed point: no value (a refusal). Study `analysis/priors/equity_weight_study_2026-11-30.md` |
 | A-012 | Age of a price | 10 days (curve flag: 3 days) | Conventions |
 | A-013 | Design of the process table | 60% jump, buckets, 150 obs | `docs/models/process-calibration.md` |
 | A-020 | Smaller builder conventions | `min_years` 3, `own_sigma_nu` 4, others | One record for many rows |

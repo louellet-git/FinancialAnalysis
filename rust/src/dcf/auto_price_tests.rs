@@ -118,7 +118,7 @@ fn the_position_uses_the_lower_and_the_higher_value() {
 
 #[test]
 fn the_page_has_the_title_the_answer_the_two_tables_and_the_status() {
-    let m = PageMeta { price_date: "2026-11-27".into(), close: "close of 2026-11-27 (last on or before 2026-11-27)".into(), list: "S&P 500".into(), curve: "par 2026-11-27 (10-year zero 4.90%)".into(), fiscal_end: "2025-12-31".into(), filed: "2026-02-24".into(), balance: "2026-09-30 (10-Q)".into(), engine: "abc1234".into(), store: "2d4619d".into() };
+    let m = PageMeta { price_date: "2026-11-27".into(), close: "close of 2026-11-27 (last on or before 2026-11-27)".into(), list: "S&P 500".into(), weight_fixed_point: false, curve: "par 2026-11-27 (10-year zero 4.90%)".into(), fiscal_end: "2025-12-31".into(), filed: "2026-02-24".into(), balance: "2026-09-30 (10-Q)".into(), engine: "abc1234".into(), store: "2d4619d".into() };
     let p = page_text(&two(100.0, Some(150.0), 125.0), &m);
     assert!(p.starts_with("# Price Check: ACME\n\n*"));
     assert!(p.contains("**between the two values (position 0.50: 0 is the internal value, 1 is the mark-to-market value)**"));
@@ -128,7 +128,8 @@ fn the_page_has_the_title_the_answer_the_two_tables_and_the_status() {
     assert!(p.contains("| Our model, P10 / P50 / P90 (our premium) | US$60.00 / US$120.00 / US$200.00 |"));
     assert!(p.contains("**Table 1: ") && p.contains("**Table 2: The stock against the median of the list") && p.contains("never becomes an input"));
     assert!(p.contains("| Price, close of 2026-11-27 (last on or before 2026-11-27) | | US$125.00 |"));
-    assert!(p.contains("not point in time") && p.contains("not a value") && p.contains("weight of the equity"));
+    assert!(p.contains("not point in time") && p.contains("not a value") && p.contains("The close of the stock enters both values"));
+    assert!(page_text(&two(100.0, Some(150.0), 125.0), &PageMeta { weight_fixed_point: true, ..m.clone() }).contains("does not enter the two values"));
     assert!(p.trim_end().lines().last().unwrap().starts_with("Status: facts of the fiscal year to 2025-12-31 (filed 2026-02-24), balance sheet 2026-09-30 (10-Q); curve par 2026-11-27 (10-year zero 4.90%); engine abc1234, data store 2d4619d"));
     assert!(page_text(&two(100.0, Some(101.0), 100.0), &m).contains("**band too narrow**"));
     // a negative amount has its sign before the currency

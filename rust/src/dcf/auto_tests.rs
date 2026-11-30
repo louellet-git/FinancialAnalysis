@@ -60,7 +60,8 @@ pub(crate) fn table() -> ProcessTable {
 /// The rules of the fixed-answer tests: no own spread, no level pull, and the past spend as the charge base
 /// (`acq_persist` off), so that a test of the charge reads the spend that it sets.
 pub(crate) fn plain_rules() -> Rules {
-    Rules { own_sigma_nu: 0.0, level_kappa: 0.0, acq_persist: None, ..Rules::default() }
+    // the old rule of the equity weight (the close x the shares): the tests of the builder check it by hand (A-039 has its own test)
+    Rules { own_sigma_nu: 0.0, level_kappa: 0.0, acq_persist: None, ew_fixed_point: false, ..Rules::default() }
 }
 
 /// Six fiscal years 2020 to 2025: revenue +10% each year from $1B, operating cash flow 20% of revenue, capex 5%, interest 2%,
@@ -1701,6 +1702,34 @@ fn a_cad_filer_gives_no_value() {
 }
 
 #[test]
+fn the_two_rules_of_the_equity_weight_study_do_not_use_the_price_of_the_stock() {
+    let at = |price: f64, rules: &Rules| build(&inputs(), &table(), &[], &Market { price: Some(price), price_source: "test".into(), ..market() }, rules, BuildOptions::default()).unwrap();
+    // the rule of today: the weight moves with the price
+    let base = plain_rules();
+    assert!(at(10.0, &base).summary.equity_weight < at(100.0, &base).summary.equity_weight);
+    // one weight for all companies: the price does not enter; the value is cut to 0.2 to 1.0
+    let fixed = Rules { ew_value: Some(0.879), ..plain_rules() };
+    assert_eq!(at(10.0, &fixed).summary.equity_weight, 0.879);
+    assert_eq!(at(100.0, &fixed).toml, at(10.0, &fixed).toml);
+    assert_eq!(at(10.0, &Rules { ew_value: Some(5.0), ..plain_rules() }).summary.equity_weight, 1.0);
+    assert!(Rules::default().ew_fixed_point, "the fixed point is the default (A-039)");
+    // the fixed point: the same model at any price, and the weight is E / (E + debt) of its own value at the means
+    let fp = Rules { ew_fixed_point: true, ..plain_rules() };
+    let (a, b) = (at(10.0, &fp), at(1000.0, &fp));
+    assert_eq!(a.toml, b.toml);
+    let w = a.summary.equity_weight;
+    let spec = super::super::process::PathsSpec::from_toml(&a.toml).unwrap();
+    let v = super::super::auto_implied::deterministic_value(&spec).unwrap().0;
+    let e = v * a.summary.shares;
+    assert!((w - (e / (e + a.summary.debt)).clamp(0.2, 1.0)).abs() < 1e-4, "w {w}, E {e}, debt {}", a.summary.debt);
+    assert!(a.warnings.iter().any(|x| x.contains("fixed point")));
+    // the keys of --rules
+    let p = parse_rules("ew_value=0.85,ew_fixed_point=0").unwrap();
+    assert_eq!((p.ew_value, p.ew_fixed_point), (Some(0.85), false));
+    assert_eq!(parse_rules("ew_value=0").unwrap().ew_value, None);
+}
+
+#[test]
 fn the_production_table_has_the_shape_ratios_and_band_q_narrows_a_model_built_from_it() {
     let repo = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
     let (t, fade) = super::super::auto_cli::load_table(&repo.join(DEFAULT_TABLE)).unwrap();
@@ -1717,4 +1746,41 @@ fn the_production_table_has_the_shape_ratios_and_band_q_narrows_a_model_built_fr
     let sigma = |m: &AutoModel| -> f64 { m.toml.split("[process.growth]").nth(1).unwrap().lines().find(|l| l.starts_with("sigma = ")).unwrap().trim_start_matches("sigma = ").parse().unwrap() };
     assert!(sigma(&on) < sigma(&off), "{} {}", sigma(&on), sigma(&off));
     assert_eq!((on.summary.growth_start, on.summary.growth_company_mean), (off.summary.growth_start, off.summary.growth_company_mean));
+}
+
+#[test]
+fn the_fixed_point_of_the_equity_weight_has_fixed_answers_and_refuses_the_hard_cases() {
+    // healthy: E(w) = 100 - 40 w, D = 20. w (E + D) = E gives 40 w^2 - 160 w + 100 = 0, w = (4 - sqrt(6)) / 2
+    let (w, steps, clamped) = equity_weight_fixed_point(&|w| Some(100.0 - 40.0 * w), 20.0).unwrap();
+    assert!((w - (4.0 - 6.0f64.sqrt()) / 2.0).abs() < 1e-5, "{w}");
+    assert!(!clamped && steps < 60);
+    // a small positive equity against a large debt: E / (E + D) below 0.2 gives the floor, with the flag
+    let (w, _, clamped) = equity_weight_fixed_point(&|_| Some(10.0), 1000.0).unwrap();
+    assert_eq!((w, clamped), (0.2, true));
+    // the model equity is not positive: no fixed point, an error with the reason (not a value at the floor)
+    let e = equity_weight_fixed_point(&|_| Some(-10.0), 20.0).unwrap_err();
+    assert!(e.contains("not positive"), "{e}");
+    // the engine has no value at the means
+    assert!(equity_weight_fixed_point(&|_| None, 20.0).unwrap_err().contains("no value"));
+    // no fixed point: E jumps at w = 0.5 (10 above, 1000 below, D = 100), so the step swings around 0.5 for 60 steps
+    let e = equity_weight_fixed_point(&|w| Some(if w > 0.5 { 10.0 } else { 1000.0 }), 100.0).unwrap_err();
+    assert!(e.contains("no convergence"), "{e}");
+}
+
+#[test]
+fn a_company_with_a_negative_model_equity_is_refused_by_the_fixed_point_and_valued_by_the_old_rule() {
+    let mut i = inputs();
+    for y in &mut i.years {
+        let r = y.revenue.unwrap();
+        y.operating_cash_flow = Some(-0.3 * r);
+    }
+    let mk = Market { price: Some(20.0), price_source: "test".into(), ..market() };
+    let fixed = build(&i, &table(), &[], &mk, &Rules { ew_fixed_point: true, ..plain_rules() }, BuildOptions::default());
+    match fixed {
+        Err(Refusal::NoEquityWeight(m)) => assert!(m.contains("not positive"), "{m}"),
+        other => panic!("expected the refusal of the fixed point, got {:?}", other.map(|m| m.summary.equity_weight)),
+    }
+    assert_eq!(Refusal::NoEquityWeight("x".into()).key(), "no fixed point of the equity weight");
+    // the old rule gives a value (a negative one) for the same company
+    assert!(build(&i, &table(), &[], &mk, &plain_rules(), BuildOptions::default()).is_ok());
 }

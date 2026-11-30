@@ -91,7 +91,8 @@ pub fn two_values(ticker: &str, inputs: &[AutoInputs], market_of: &(dyn Fn(&str)
     let mut ratios = Vec::new();
     if !sector.is_empty() && x.is_finite() {
         for b in bases.iter().enumerate().filter(|(k, _)| *k != i).map(|(_, b)| b) {
-            if let (Ok(_), Some(p)) = (&b.base, b.market.price) {
+            let in_list = matches!(&b.base, Ok(_) | Err(super::auto_implied::Failure::Refusal(Refusal::NoEquityWeight(_))));
+            if let (true, Some(p)) = (in_list, b.market.price) {
                 if groups_of(&b.inp.ticker, groups, cfg.cache).0 == sector {
                     if let Some(v) = named(&b.inp.ticker, point_at_premium(b.inp, cfg, &b.market, x))? {
                         ratios.push(v.value / p);
@@ -119,6 +120,8 @@ pub struct PageMeta {
     pub close: String,
     /// The name of the list of the market premium ("S&P 500", or the file).
     pub list: String,
+    /// The rule of the equity weight is the fixed point of the model (A-039): the close does not enter the two values.
+    pub weight_fixed_point: bool,
     /// The curve: its source (GSW, or the par fit), its date and the 10-year zero yield.
     pub curve: String,
     pub fiscal_end: String,
@@ -169,7 +172,7 @@ pub fn page_text(v: &TwoValues, m: &PageMeta) -> String {
         Some(q) => s.push_str(&format!("| Our model, P10 / P50 / P90 (our premium) | {} / {} / {} |\n\n", usd(q[0]), usd(q[2]), usd(q[4]))),
         None => s.push_str("| Our model, P10 / P50 / P90 | no paths |\n\n"),
     }
-    s.push_str("**Limits.** The two values are the value at the means (each parameter at its mean); it is not the expected value. The P10 to P90 is the range of the paths of the engine, not a value. The close of the stock enters both values through the weight of the equity in the cost of capital. The mark-to-market value is a measurement: its premium comes from the prices of the list, and it never becomes an input of our value. This is the automatic model of the engine, not a reviewed valuation, and not a trade view.\n\n");
+    s.push_str(&format!("**Limits.** The two values are the value at the means (each parameter at its mean); it is not the expected value. The P10 to P90 is the range of the paths of the engine, not a value. {} The mark-to-market value is a measurement: its premium comes from the prices of the list, and it never becomes an input of our value. This is the automatic model of the engine, not a reviewed valuation, and not a trade view.\n\n", if m.weight_fixed_point { "The weight of the equity in the cost of capital comes from the model's own equity value (A-039), so the close of the stock does not enter the two values." } else { "The close of the stock enters both values through the weight of the equity in the cost of capital." }));
     s.push_str(&format!(
         "Status: facts of the fiscal year to {} (filed {}), balance sheet {}; curve {}; engine {}, data store {}; no review of the model validator or the auditor.\n",
         m.fiscal_end, m.filed, m.balance, m.curve, m.engine, m.store
@@ -250,6 +253,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         price_date: market_of(&ticker).as_of,
         close: market_of(&ticker).price_source,
         list: if o.get("--tickers-file").is_none() { "S&P 500".into() } else { format!("list ({list_file})") },
+        weight_fixed_point: rules.ew_fixed_point,
         curve: format!("{} {} (10-year zero {:.2}%)", source.name(), curve.date, curve.zero10 * 100.0),
         fiscal_end: last.map_or("-".into(), |y| y.end.clone()),
         filed: last.map_or("-".into(), |y| y.filed.clone()),
