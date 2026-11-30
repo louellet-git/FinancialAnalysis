@@ -504,3 +504,27 @@ No new words of his. Decisions that I made on his word of 2026-11-30, and that I
    one year, because that is a fit. Next T1 part: the width. "No trades until T1 passes" stays.
 A correction of my IBM preview of 2026-11-28: with the engine of main the market premium of 2026-11-20 is
 2.83%, not 2.32%. The IBM value at the means at 2.83% is about $242 (not $275); the price was $248.03.
+
+## 2026-11-30, 05:20 to 06:30 UTC. More system decisions of mine (no new words of his)
+
+Each one was told to him in the same hour. He can change each one.
+1. Paper orders from the cloud (design of Quant Research, `chiefs/louellet-git/quant/
+   design-cloud-order-task-2026-11-30.md`): one approved task named in a committed file, end date
+   2026-12-31; all state from the broker at each start. My three answers: the log is the transcript of the
+   run plus the broker records until the store is private; one run each market day, 10:00 to 11:55 New
+   York; the next run continues a position that agrees with our own orders, else it stops. The prompt of
+   the task is fixed text. No `--send` before the gate of Quality and Risk.
+2. Data warehouse (plan of Technology): build 1 the daily update of the store, build 2 the weekly run of the
+   market premium, build 3 the estimates for next500 and the timing of the large screen. No database for
+   now. Build 1 runs as a GitHub schedule with no model for the public sets (done 2026-11-30); the sets
+   that need a key or that have terms wait for a private store. Each automatic run ends with a check that
+   the data is in the store (the option save reported success from 2026-11-23 and wrote nothing).
+3. T1, the width: the rules `band_q` and `acq_cv` go to the model-change gate as a proposal (PR 277). The
+   test stays a fail by its written rule (4 cells of the 2020 period). "No trades until T1 passes" stays his.
+4. The test of the band against later returns does not run: the two ratios rank the list the same (rank
+   correlation 0.997 to 0.9996 on three dates). The market premium was 5.01% (2017), 6.27% (2020), 4.87%
+   (2023) and is about 3.1% now; our premium is 4.41%.
+5. The equity weight of the cost of capital uses the stock's own price in both values (found by the gate of
+   PR 275). An assumption study compares the fixed point, a list or sector median, an all-equity rate and
+   the rule of today. Until then the page names the limit. My statement to him of 2026-11-28 that the
+   internal value is free of the price was not fully correct.
