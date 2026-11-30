@@ -289,12 +289,17 @@ pub fn read_file(path: &str, sheet: Option<&str>) -> R<(Jst, ReadStats)> {
 // R-0: the convention check
 // ---------------------------------------------------------------------------
 
+/// A required column and its presence test.
+type Has = (&'static str, fn(&Rec) -> bool);
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConventionRow {
     pub country: String,
     /// Years with eq_tr, eq_capgain and eq_div_rtn all present.
     pub checked: usize,
     pub failed: usize,
+    /// The columns that a covered pair needs and that have no value in any year of the country (empty when all are there).
+    pub missing: Vec<&'static str>,
     /// More than 5% of the checked years fail: the country leaves the primary.
     pub out: bool,
 }
@@ -339,7 +344,16 @@ pub fn convention_check(j: &Jst) -> R<Convention> {
             }
         }
         let out = checked > 0 && failed as f64 > CONVENTION_MAX_SHARE * checked as f64;
-        rows.push(ConventionRow { country: name.clone(), checked, failed, out });
+        let has: [Has; 6] = [
+            ("eq_tr", |r| r.eq_tr.is_some()),
+            ("eq_capgain", |r| r.eq_capgain.is_some()),
+            ("eq_div_rtn", |r| r.eq_div_rtn.is_some()),
+            ("bill_rate", |r| r.bill_rate.is_some()),
+            ("ltrate", |r| r.ltrate.is_some()),
+            ("cpi", |r| r.cpi.is_some()),
+        ];
+        let missing = has.iter().filter(|(_, f)| !years.values().any(f)).map(|(c, _)| *c).collect();
+        rows.push(ConventionRow { country: name.clone(), checked, failed, missing, out });
     }
     let median_abs_bill = median(bills).ok_or_else(|| DcfError("R-0: no bill_rate value".into()))?;
     let median_abs_tr = median(trs).ok_or_else(|| DcfError("R-0: no eq_tr value".into()))?;
