@@ -70,11 +70,36 @@ design is labelled "not blind". A PASS is "consistent with" an edge; it is not a
 |---|---|---|
 | S. Survivorship | Every cut uses the M1 universe with the companies that left | Any cut on the names of today: the page prints SURVIVOR BIAS and no part can pass |
 | P. Point in time | The poison run gives the same rows | Any row moves |
-| H. Placebo (the check of the harness) | One fixed placebo row on every page: the same tests with P50 / price shuffled inside each date (seed 7) give a mean rank correlation with t below 2.0 in size | t of 2.0 or more: the harness is wrong and the total is FAIL whatever V1 says |
+| H. Placebo (the check of the harness) | One fixed placebo row on every page: the same tests with P50 / price shuffled inside each cut (seed 7; version 4) give a mean rank correlation with t below 2.0 in size | t of 2.0 or more: the harness is wrong and the total is FAIL whatever V1 says |
 | B. Bands | The T1 band rule (inside 75% to 85%, each tail 5% to 15%) in at least 80% of the cells (cut x series x horizon, row of record) | Below 80%; each failing cell is listed |
-| V1. Rank, honest error bars | The mean rank correlation of P50 / price with the 3-year total return is above 0, with a t of 2.0 or more by Newey-West (the overlap of the windows) AND with two-way clusters (year and company), AND above the 95th percentile of 1,000 shuffles inside each date | Any of the three fails |
+| V1. Rank, honest error bars | The mean rank correlation of P50 / price with the 3-year excess return (version 4, below) is above 0, with a t of 2.0 or more by Newey-West (the overlap of the windows) AND with two-way clusters (year and company), AND above the 95th percentile of 1,000 shuffles inside each cut | Any of the three fails |
 | V2. Spread | The top quintile beats the equal weight in at least 60% of the cuts at 1 year, AND the mean excess of the top quintile over the equal weight over the cuts is above 0 with t of 2.0 or more (Newey-West) | Either fails |
 | V3. Rivals | On the same names and dates, the rank correlation of P50 / price beats EACH rival (step 6) in the mean over the cuts, with t of 2.0 or more on the paired differences (cut by cut) | Any rival not beaten: the page says "the engine does not beat a simple ratio" |
+
+**Version 4 (2026-11-30, after run 1; the design gate of Quality and Risk).** The return of the tests H, V1, V2 and V3 is
+the EXCESS return: the total return of the company less the equal-weight total return of all scored names of the same cut
+over the SAME window (from the entry close of that company to its end close). The rank correlation of V1 is computed
+inside each cut on these excess returns. The shuffle of H and of V1 permutes P50 / price inside each cut. The raw total
+return is a report row. Reason: run 1 (PR 382; sp500, cuts 2017 to 2023) shuffled inside each filing date, as version 3
+said; a filing date holds 1 to 3 companies, so the shuffle kept the timing of the filings, and H failed (placebo t 2.59,
+near the real V1). The change is to the null (the shuffle group) and to the return measure of the score (the excess over
+the equal weight of the same cut and window). Both changed after run 1. No threshold changed. H can no longer pass or fail
+by the timing.
+
+The design gate of Quality and Risk accepted version 4 with 5 conditions (2026-11-30). The change of the return measure
+also changes the score, after a seen result, so:
+1. Run 1 stays the record: TOTAL FAIL (S, H, B, V1, V2 FAIL; P, V3 PASS). The version 4 page prints the run-1 rows beside
+   the version 4 rows, and its first lines say that H, the shuffle group and the return measure changed after run 1, and
+   why.
+2. The seen cuts (2017 to 2023) under version 4 are "design changed after a seen result; not blind" and cannot make a
+   PASS of record on their own. The decisive test is the blind table: the cuts before 2014 (M3) and the years after the
+   date of this design, read one time under version 4, with no further change before that read.
+3. H first: if the version 4 placebo gives a t of 2.0 or more in size, the page stops after H (no V row is read as a
+   result), and the harness is corrected before any V reading.
+4. No other change: the thresholds, the three conditions of V1, V2, V3, B, P and S stay as in the commits 84230a2,
+   8922be3 and 26290cc. The raw total-return rows stay on the page as report rows.
+5. The variant count goes up by one (version 4), and the deflated measures use it.
+The page prints the commit of this version.
 
 The total is PASS only if S, P, H, B, V1, V2 and V3 pass. Reported on the page with no pass rule: V1, V2 and V3 with and
 without the years 2020 to 2022 (a reader must see whether one regime carries the result); the exit rows (step
@@ -141,6 +166,7 @@ run; one page.
 - The classes with no model (banks, insurers, real estate, funds, others): the first lines give their share; the chain
   rows V1, V3 and the bank form close it.
 
-Status: a design only; no code and no run. Author: the Head of Fundamental Research, 2026-11-30. Version 3: the 13
+Status: version 4 (the excess return and the shuffle inside each cut, after run 1). Author: the Head of Fundamental
+Research, 2026-11-30. Version 3: the 13
 points of the Head of Staff and the 8 changes of the read of Quality and Risk (PASS WITH 8 CHANGES, on version 1). After
 it: a code gate, and a read of the first page with M1 data before anyone quotes it.
