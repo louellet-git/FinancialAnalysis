@@ -98,3 +98,15 @@ GitHub search (2026-11-30 05:50 UTC): `louellet-git/fa-data` has visibility "pub
 owner and is not done. The store holds data whose terms forbid a public copy (Nasdaq, Yahoo, Cboe, FRED, ICE, per
 that record). Reported to the owner. Until it is private: no order log, no key-bearing file and no new restricted
 data set goes to fa-data.
+
+## I3: the envelope permits one put credit spread (2026-11-30)
+
+Owner request (2026-11-30, about 14:40 UTC, relayed by the Head of Staff): an option insurer. Decision of this
+head: YES WITH CONDITIONS. Control 6 point f of `docs/QUALITY-STANDARDS.md` section 8, and the spread keys in
+`envelope-v2-proposal.toml`. A risk-compliance-officer attacked the draft: ACCEPT-WITH-CHANGES, 4 major and 5 minor
+points; I accepted all 9. The conditions that the draft did not have: short strike at least 3% below SPY; cash at
+least the short strike times 100 (assignment); a close at SPY within 1% of the short strike; mark at the cost to
+close; a one-leg state or an assignment stops all orders until a person reads the account; an unfilled close is
+cancelled at 15:00 and a person closes; the option level is read; no open on a Friday or before a holiday; one new
+spread a week. Point f is not in force until the spread code passes a code gate of this head, the envelope with the
+spread keys is in force, and control 0 records the Alpaca multi-leg, option level, requirement and exercise terms.
