@@ -682,3 +682,21 @@ What I did in the same turn:
 3. The rare large claim: the capital comes from the scenarios, not from the paper record. The design page
    says so.
 The chain on the board is changed to match (D4, I3, I4, S4).
+
+## 2026-11-30, 14:32 UTC (machine clock). A correction of the times above, and three results
+
+The times of my entries of today from "Full steam" to "these need to be fixed" are too late: I wrote
+estimates (13:35 to 15:20 UTC) and did not read the clock. By the clock, all of those words came between
+about 13:27 and 14:28 UTC. The order of the entries is correct. From now on an entry has the clock time.
+
+Results that reached me, no new words of his:
+1. The evaluation rule is on main (PR 298, PR 303): a safety read at 60 trading days or 15 closed trades; a
+   decision read at 120 trading days and 30 closed trades; "better" needs a t value of 2 or more and a
+   drawdown of at most 1.5 times the benchmark. A DCF sleeve fixes its engine commit.
+2. Quality and Risk asks again, as urgent, for the one act of the owner: set `louellet-git/fa-data` private.
+   Files with no right of a public copy are in the public store (Nasdaq prices and estimates, Yahoo files,
+   Alpaca option chains, Cboe files). Technology removed the SPF and FRED files from the head of the store.
+3. The basis of the paper forward test of the DCF sleeve, for the record: I put the question of the pass of
+   T1 to him with three options at about 07:35 UTC; his answer was "make decisions yourself" (PR 285). The
+   choice between the options is mine by that word. Fundamental Research asked for this basis, correctly.
+The share table is removed from `EPICS.md`: `fa usage show --week` works with no table (Technology).

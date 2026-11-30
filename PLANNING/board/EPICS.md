@@ -158,18 +158,3 @@ a review of the same weight (`docs/QUALITY-STANDARDS.md`, section 8).
 
 How a head reads its own token use: `fa usage show --week` in its own session, or `get_session` with no
 session id (`usage.cost_usd`). The weekly limit resets each Wednesday at 16:00 UTC. A share is not a stop.
-
-The table below stays because `fa usage show --week` reads it. It is a measurement, not a plan.
-
-**Table: the share of each head for the week to 2026-12-02** (session cost in USD at list price; 1% of the
-weekly limit is about 19 USD, an estimate). See: a head reads its own use with one call and one subtraction.
-
-| Head | Share of the limit | Share in USD | Cost of the session at the reset (USD) | Used on 2026-11-25, 21:50 UTC |
-|---|---|---|---|---|
-| Technology | 12% | about 227 | 674.19 | 30 (13% of its share) |
-| Fundamental Research | 13% | about 246 | 407.65 | 59 (24%) |
-| Quality and Risk | 6% | about 113 | 284.85 | 20 (18%) |
-| Quant Research | 5% | about 95 | 169.53 | 26 (27%) |
-| Economics | 2% | about 38 | 153.84 | 16 (42%) |
-| Staff | 4% (2% from the reserve, 2026-11-26) | about 76 | 108.23 | about 33 |
-| Reserve | 5%: used (the uranium page 1.5%, the URA and GLD pages and layer 3 1.7%, staff 2%) | about 95 | - | - |
