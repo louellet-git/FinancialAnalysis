@@ -6,6 +6,7 @@ status: backlog
 owner: louellet-git
 requested_by: louellet-git
 head: technology
+story: E3.S6
 order: 4
 branch:
 created: 2026-11-27
