@@ -1,0 +1,1 @@
+rust/target/release/fa dcf market --shiller <fa-data>/macro/shiller/shiller_monthly.csv --cpi <fa-data>/macro/fred/CPIAUCNS.csv --tb3ms <fa-data>/macro/fred/TB3MS.csv --nber <fa-data>/macro/fred/M13002US35620M156NNBR.csv --gs10 <fa-data>/macro/fred/GS10.csv --out <out>/engine.csv --months-out <out>/months.csv --score <out>/score.txt
