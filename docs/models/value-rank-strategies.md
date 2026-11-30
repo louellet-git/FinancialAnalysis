@@ -122,12 +122,17 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
       market cap is the close times the share count of the model (`share_count` with the rule `shares_latest`). If an input
       or the share count is missing, the cell is empty. Nothing is guessed. A negative equity gives a negative
       `book_to_price`: the value stays in the file. A ranking on it puts such a company last.
+      The ratios exist only for a row with a model value: P50 > 0 and a finite score (`strategies.rs`, `model_row`). So
+      the rival signals are measured on the universe of the model, the same names as the score (the M2 design asks for
+      this). A company that the model cannot value has no ratio either.
     - `p10`, `p25`, `p75`, `p90`, `mean`: the quantiles and the mean (over the finite paths) of the per-share value of the
       same simulation as `p50`. `base_revenue`: the revenue of the base year of the model (US$). A value that is not finite
       gives an empty cell.
     - `dollar_volume_med20`: the median of close times volume over the last 20 rows of the price file up to `close_day`.
       A row with no volume (0) is left out. With fewer than 10 rows left the cell is empty. The close of the store is
-      adjusted for splits and dividends, so the old values are a little low.
+      adjusted for splits and dividends, and the volume is not, so an old value is too low by the cumulative dividend
+      factor. Use the column to rank liquidity inside one date. A fixed US$ threshold (for example the 10 million of the
+      dcf-stocks sleeve) on an old date is stricter than it reads. For a live sleeve date the factor is near 1.
     - The fourth calendar, `sleeve` (`--rebalance sleeve`): the first trading day on or after the 20th of March, May, August
       and November. The panel holds it beside the weekly, monthly and quarterly days. The data cut is the day before (the
       close day of the row).
