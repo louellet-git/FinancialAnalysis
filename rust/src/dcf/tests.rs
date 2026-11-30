@@ -903,6 +903,14 @@ fn money_format_is_the_format_of_run_dcf() {
 // ---------------------------------------------------------------------------
 
 mod backtest_parity {
+    //! Reference change of ticket `T-20261121-backtest-10ka-vintage`: `expected.json` was recorded by the
+    //! Python code. Only the two IBM runs changed, and only the vintage 2013-03-31 and the figures that
+    //! sum over it (coverage, bias by horizon, the text output). A vintage now filters by
+    //! `filed_date <= as_of` BEFORE it keeps the row filed last for a fiscal year. The IBM 10-K/A of FY2012
+    //! (filed 2013-09-01) no longer hides the 10-K of FY2012 (filed 2013-02-15) from the vintage of
+    //! 2013-03-31: its base is FY2012, not FY2011. The Python code had the old order. The new values come
+    //! from the Rust code and are not a second Python run; see the table in the model document
+    //! `docs/models/vintage-backtest.md`. The other vintages are equal to the Python values.
     use super::super::backtest::*;
     use super::super::classic::Company;
     use super::{close, hex};
@@ -919,6 +927,66 @@ mod backtest_parity {
 
     fn hexo(v: &Value) -> Option<f64> {
         v.as_str().map(|_| hex(v))
+    }
+
+    fn ibm_years(v: &[&super::super::classic::Period]) -> Vec<i32> {
+        v.iter().map(|p| p.period_end[..4].parse().unwrap()).collect()
+    }
+
+    #[test]
+    fn ibm_vintage_before_the_10ka_uses_the_10k_of_that_year() {
+        // fixture: FY2012 10-K filed 2013-02-15 (revenue 102181676820.35374), 10-K/A filed 2013-09-01
+        // (revenue 103203493588.55728)
+        let c = company("IBM");
+        let early = vintage_periods(&c, "2013-03-31");
+        assert_eq!(ibm_years(&early).last(), Some(&2012), "FY2012 is the base of the vintage 2013-03-31");
+        assert_eq!(early.last().unwrap().filed_date, "2013-02-15");
+        assert_eq!(early.last().unwrap().revenue, Some(102181676820.35374));
+        // the day of the 10-K/A: the 10-K/A is the row filed last
+        let late = vintage_periods(&c, "2013-09-01");
+        assert_eq!(late.last().unwrap().filed_date, "2013-09-01");
+        assert_eq!(late.last().unwrap().revenue, Some(103203493588.55728));
+        // a vintage before the 10-K has no FY2012
+        assert_eq!(ibm_years(&vintage_periods(&c, "2013-02-14")).last(), Some(&2011));
+        // as currently reported (actuals): the 10-K/A
+        assert_eq!(clean_annuals(&c).iter().find(|p| p.period_end.starts_with("2012-")).unwrap().revenue, Some(103203493588.55728));
+        let r = run_backtest(&c, 3, 1000, 7);
+        let v = r.vintages.iter().find(|v| v.params.as_of.as_deref() == Some("2013-03-31")).unwrap();
+        assert_eq!(v.params.base_fiscal_year, 2012);
+        assert_eq!(v.params.base_revenue, 102181676820.35374);
+    }
+
+    /// Point in time: no vintage uses a row filed after its date, and a row filed after the date
+    /// does not change the result (poison test: the late rows get absurd values).
+    fn assert_point_in_time(c: &Company) {
+        let r = run_backtest(c, 3, 500, 7);
+        assert!(r.vintages.len() >= 3, "{}: too few vintages", c.ticker);
+        for anchor in clean_annuals(c) {
+            let as_of = add_days(&anchor.period_end, FILING_LAG_DAYS);
+            let visible = vintage_periods(c, &as_of);
+            assert!(visible.iter().all(|p| p.filed_date.as_str() <= as_of.as_str()), "{} {as_of}: a row filed after the vintage date", c.ticker);
+            let mut poisoned = c.clone();
+            for p in poisoned.periods.iter_mut().filter(|p| p.filed_date.as_str() > as_of.as_str()) {
+                p.revenue = Some(1.0e15);
+                p.operating_cash_flow = Some(-1.0e15);
+                p.capex = Some(1.0e15);
+            }
+            let a = mechanical_params(&visible, &c.ticker, Some(&as_of));
+            let b = mechanical_params(&vintage_periods(&poisoned, &as_of), &c.ticker, Some(&as_of));
+            assert_eq!(a, b, "{} {as_of}: the vintage reads a row filed after its date", c.ticker);
+        }
+    }
+
+    #[test]
+    fn no_vintage_of_ibm_or_jnj_uses_a_row_filed_after_its_date() {
+        use std::io::Read;
+        assert_point_in_time(&company("IBM"));
+        let gz = std::fs::read(format!("{}/tests/fixtures/report/JNJ.store.json.gz", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let mut text = String::new();
+        flate2::read::GzDecoder::new(&gz[..]).read_to_string(&mut text).unwrap();
+        let jnj: Company = serde_json::from_str(&text).unwrap();
+        // JNJ: the filed dates come from later filings (trap 4), so a vintage sees fewer rows; never more
+        assert_point_in_time(&jnj);
     }
 
     #[test]
@@ -1065,6 +1133,27 @@ mod backtest_behavior {
         let v = vintage_periods(&c, "2030-01-01");
         assert_eq!(v.len(), 4);
         assert_eq!(v[2].revenue, Some(1.0e9));
+    }
+
+    #[test]
+    fn a_vintage_before_the_10ka_keeps_the_10k_and_a_10ka_before_the_date_wins() {
+        // FY2020: 10-K filed 2021-02-15 (revenue BASE * 1.05^2), 10-K/A filed 2021-09-01 (revenue 1e9)
+        let mut c = company(4, "SYN");
+        let k_rev = BASE * 1.05f64.powi(2);
+        c.periods.push(annual(2020, Some(1.0e9), Some(1.0e8), Some(-1.0e7), Some("2021-09-01"), "10-K/A"));
+        let before = vintage_periods(&c, "2021-03-31");
+        assert_eq!(years(&before), vec![2018, 2019, 2020]);
+        assert_eq!(before[2].revenue, Some(k_rev));
+        assert_eq!(before[2].form, "10-K");
+        let on_day = vintage_periods(&c, "2021-09-01");
+        assert_eq!(years(&on_day), vec![2018, 2019, 2020]);
+        assert_eq!(on_day[2].revenue, Some(1.0e9));
+        assert_eq!(on_day[2].form, "10-K/A");
+        let p = mechanical_params(&before, "SYN", Some("2021-03-31")).unwrap();
+        assert_eq!(p.base_fiscal_year, 2020);
+        assert_eq!(p.base_revenue, k_rev);
+        // the actuals are the figures as currently reported: the 10-K/A
+        assert_eq!(clean_annuals(&c)[2].revenue, Some(1.0e9));
     }
 
     #[test]

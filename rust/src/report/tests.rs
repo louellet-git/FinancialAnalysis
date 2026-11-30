@@ -173,6 +173,9 @@ fn ibm_texts_tables_and_chips_equal_the_python_page() {
 
 #[test]
 fn jnj_texts_tables_and_chips_equal_the_python_page() {
+    // Reference change of ticket T-20261121-backtest-10ka-vintage: the backtest chips (coverage 8/14, bias)
+    // and the rows of the last vintage (2025-03-29) of the backtest table come from the Rust code; the
+    // reason is in `jnj_figures_equal_the_python_figures`. The rest of the page is the Python page.
     check_skeleton("JNJ");
 }
 
@@ -354,6 +357,12 @@ fn ibm_figures_equal_the_python_figures() {
 
 #[test]
 fn jnj_figures_equal_the_python_figures() {
+    // Reference change of ticket T-20261121-backtest-10ka-vintage: figures 13 and 14 (the vintage fans of
+    // revenue and FCF) have another last vintage (2025-03-29): base FY2023 (period end 2023-01-01, filed
+    // 2025-02-13) and not FY2022. A vintage filters by `filed_date <= as_of` before it keeps the row filed
+    // last for a year, and the 10-K with period end 2023-12-31 (filed 2026-02-11) is not yet public. 15 values
+    // in each figure (data[2]: name, x, y, error bars) come from the Rust code, not from Python. All other
+    // values are the Python values. The table of the change: `docs/models/vintage-backtest.md`.
     let c = check_figures("JNJ", 19);
     assert!(c.numbers > 1_000);
 }

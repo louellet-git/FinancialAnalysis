@@ -34,3 +34,4 @@
 | URA distribution history | 2026-11-26 | 1 Sonnet data-engineer agent (~108k); Yahoo 1 request, SEC N-CSR check to the cent | about 0.3% of the week | 2 new tests; PR 264 |
 | GLD attribution part 2 (monthly view) | 2026-11-26 | 1 Sonnet data-engineer agent (~238k, both parts); averaging error up to 7 pp, so a direction view only | about 0.3% of the week | 2 new tests; PR 266 |
 | Current debt counted two times; verdict without BLS | 2026-11-30 | 1 Sonnet data-engineer agent (~138k); 1 of 503 tickers moves at the latest period (after two gate REVISE cycles) | about 1.1% of the week | 4 new tests; PR 271 |
+| backtest 10-K before 10-K/A | 2026-11-30 | 1 Sonnet valuation-quant agent (~109k); IBM 2013-03-31 vintage gains FY2012; JNJ 52/53-week defect found | about 0.6% of the week | PR 316 |
