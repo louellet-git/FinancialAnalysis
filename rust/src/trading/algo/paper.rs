@@ -586,6 +586,11 @@ pub fn is_close_cap_id(cid: &str, sleeve: &str) -> bool {
     id_tail(cid).is_some_and(|t| t.starts_with(&format!("-{sleeve}-{CLOSE_CAP_ID}-")))
 }
 
+/// Is this the client id of a close by a person (`fa algo close`: `-close-` or `-closecap-`) of the sleeve?
+pub fn is_close_id(cid: &str, sleeve: &str) -> bool {
+    id_tail(cid).is_some_and(|t| [CLOSE_ID, CLOSE_CAP_ID].iter().any(|c| t.starts_with(&format!("-{sleeve}-{c}-"))))
+}
+
 /// Is this a client id of the sleeve and the tag, made by the strategy or by `fa algo close` (on any day)?
 pub fn is_sleeve_or_close_id(cid: &str, sleeve: &str, strategy: &str, tag: &str) -> bool {
     is_sleeve_id(cid, sleeve, strategy, tag) || [CLOSE_ID, CLOSE_CAP_ID].iter().any(|c| id_tail(cid).is_some_and(|t| t.starts_with(&format!("-{sleeve}-{c}-{tag}-"))))
@@ -681,7 +686,7 @@ pub fn parse_order_list(list: &[Value], sleeve: &str, strategy: &str, tag: &str,
         out.push(DayOrder {
             client_order_id: cid.to_string(),
             symbol: osym.to_string(),
-            mult,
+            mult: if option::parse_occ(osym).is_some() { mult } else { 1 },
             side,
             status: o["status"].as_str().unwrap_or("unknown").to_string(),
             filled_qty: fq as i64,
@@ -799,6 +804,66 @@ pub fn read_order_history(get: &mut dyn FnMut(&str) -> Result<Value, String>, fr
         after = crate::usage::format_utc(t - 1);
     }
     Err(format!("the order history has more than {MAX_HISTORY_PAGES} pages"))
+}
+
+/// The replace chains (Quality and Risk, 2026-11-30: "a cancel or a replacement counts as an order", and the ledger counts each fill once). A
+/// replacement (`PATCH /v2/orders/{id}`) is a new order with a new id; its `replaces` field names the order that it replaces, whose `replaced_by`
+/// names it back. The documentation does not say whether a replacement of a partly filled order carries the earlier fills in its `filled_qty`
+/// (read 2026-11-30). The quantity says it: a chain of total `Q` whose fills before an order are `F` carries `max(0, F - (Q - qty))` of them into
+/// it (0 when the replacement has the rest, `qty = Q - F`; all of them when it has the whole `Q`). This function rewrites `filled_qty` and
+/// `filled_avg_price` of each order of a chain to its OWN fills, so that every reader (the ledger, the orders of a sleeve, the report) counts each
+/// fill once. A `replaces` of an order of a known sleeve that is not in the list, or a chain whose two fields do not agree, is an error (fail closed).
+pub fn follow_replace_chains(mut list: Vec<Value>) -> Result<Vec<Value>, String> {
+    let index: std::collections::HashMap<String, usize> = list.iter().enumerate().filter_map(|(i, o)| Some((o["id"].as_str()?.to_string(), i))).collect();
+    let mut pred: Vec<Option<usize>> = vec![None; list.len()];
+    for (i, o) in list.iter().enumerate() {
+        let Some(p) = o["replaces"].as_str().filter(|p| !p.is_empty()) else { continue };
+        let cid = o["client_order_id"].as_str().unwrap_or("");
+        match index.get(p) {
+            Some(&j) => {
+                if o["id"].as_str().is_some_and(|me| list[j]["replaced_by"].as_str().is_some_and(|b| !b.is_empty() && b != me)) {
+                    return Err(format!("the order history: order {cid} replaces {p}, whose replaced_by names another order (fail closed)"));
+                }
+                pred[i] = Some(j);
+            }
+            None if known_sleeve_of(cid).is_some() => return Err(format!("the order history: our order {cid} replaces {p}, which is not in the history (fail closed)")),
+            None => {}
+        }
+    }
+    // (chain quantity Q, own fills of the chain up to and including the order, their value)
+    let mut info: Vec<Option<(f64, f64, f64)>> = vec![None; list.len()];
+    for start in 0..list.len() {
+        let mut path = vec![start];
+        while let Some(p) = pred[*path.last().unwrap_or(&start)].filter(|p| info[*p].is_none()) {
+            if path.contains(&p) || path.len() > 100 {
+                return Err("the order history: a replace chain loops or is too long (fail closed)".into());
+            }
+            path.push(p);
+        }
+        for &i in path.iter().rev() {
+            if info[i].is_some() {
+                continue;
+            }
+            let o = &list[i];
+            let qty = num(&o["qty"]).unwrap_or(0.0);
+            let fq = if o["filled_qty"].is_null() { 0.0 } else { num(&o["filled_qty"]).unwrap_or(0.0) };
+            let avg = num(&o["filled_avg_price"]).unwrap_or(0.0);
+            let (q, before, value) = match pred[i].and_then(|p| info[p]) {
+                None => (qty, 0.0, 0.0),
+                Some(x) => x,
+            };
+            let carried = (before - (q - qty)).max(0.0).min(fq);
+            let own = fq - carried;
+            let own_value = fq * avg - if before > 0.0 { carried * value / before } else { 0.0 };
+            info[i] = Some((q, before + own, value + own_value));
+            if pred[i].is_some() && carried > 0.0 {
+                let o = &mut list[i];
+                o["filled_qty"] = json!(format!("{own}"));
+                o["filled_avg_price"] = if own > 0.0 { json!(format!("{}", own_value / own)) } else { Value::Null };
+            }
+        }
+    }
+    Ok(list)
 }
 
 /// One filled order of a known sleeve, as the ledger reads it.
@@ -1133,7 +1198,7 @@ pub fn read_sleeve_state(get: &mut dyn FnMut(&str) -> Result<Value, String>, sle
     let pos_reply = get("/v2/positions").map_err(|e| format!("positions: {e}"))?;
     let (_, gross) = parse_positions(&pos_reply, "").map_err(|e| format!("positions: {e}"))?;
     let acct_pos = parse_all_positions(&pos_reply).map_err(|e| format!("positions: {e}"))?;
-    let all = read_order_history(get, LEDGER_FROM)?;
+    let all = follow_replace_chains(read_order_history(get, LEDGER_FROM)?)?;
     // The ledger: the orders of the known sleeves, the option events of the broker (expiry, exercise, assignment) and the adjustments of the file.
     let events = read_option_events(get)?;
     let ledger = build_ledger(&ledger_orders(&all)?, &events, adjustments)?;
@@ -1150,7 +1215,8 @@ pub fn read_sleeve_state(get: &mut dyn FnMut(&str) -> Result<Value, String>, sle
     let ap = acct_pos.iter().find(|p| p.symbol == held_symbol);
     let held = HeldPosition { qty, avg_entry: ap.and_then(|p| p.avg_entry), last_day_price: ap.and_then(|p| p.last_day_price) };
     let mark_price = ap.and_then(|p| p.current_price.or(p.last_day_price).or(p.avg_entry));
-    let own = parse_order_list(&all, sleeve, strategy, &tag, &ok, mult, None).map_err(|e| format!("our orders: {e}"))?;
+    // The orders of the sleeve: of its instrument, and (the option sleeve) a person's close of the shares that an exercise left (`fa algo close`).
+    let own = parse_order_list(&all, sleeve, strategy, &tag, &|s: &str| sleeve_symbol_ok(option_run, underlying, s), mult, None).map_err(|e| format!("our orders: {e}"))?;
     let today: Vec<DayOrder> = own.iter().filter(|o| o.client_order_id.starts_with(&format!("fa-{date}-"))).cloned().collect();
     // The entries of this sleeve that are not orders: the broker events (`ev-`) and the adjustments (`aj-`).
     let synthetic: Vec<&LedgerOrder> = ledger.iter().filter(|o| o.sleeve == sleeve && !o.cid.starts_with("fa-")).collect();
@@ -1195,12 +1261,23 @@ pub fn read_sleeve_state(get: &mut dyn FnMut(&str) -> Result<Value, String>, sle
     }
     // The notices of the last 7 days (control 6 e): an expiry, an exercise or an assignment (the option events from 7 days before today).
     let week = ny_midnight(now_secs - 7 * 86_400);
-    let notices = if option_run { events.iter().filter(|e| e.date.as_str() >= week.get(..10).unwrap_or("")).count() } else { 0 };
+    let recent: Vec<String> = events.iter().filter(|e| e.date.as_str() >= week.get(..10).unwrap_or("")).map(|e| format!("{} {} {} x{}", e.kind, e.date, e.symbol, e.qty)).collect();
+    let notices = if option_run { recent.len() } else { 0 };
+    let notice_list = if option_run { recent } else { vec![] };
+    // The shares of the underlying in this sleeve's ledger (an exercise of a call gives them to the option sleeve).
+    let underlying_held = if option_run { led.get(underlying).and_then(|m| m.get(sleeve)).copied().unwrap_or(0) } else { 0 };
+    let underlying_value = underlying_held as f64 * acct_pos.iter().find(|p| p.symbol == underlying).and_then(|p| p.current_price.or(p.last_day_price).or(p.avg_entry)).unwrap_or(0.0);
     let positions = if option_run && qty != 0 { vec![OptPos { symbol: held_symbol.clone(), qty, avg_entry: held.avg_entry, last_day_price: held.last_day_price }] } else { vec![] };
-    Ok((BrokerState { held, gross, today, ours_net_all: Some(ours_net), all_ids, history_peak: history, open_orders, foreign_open, own_cash_all, mark_price, steps, other_today_qty }, OptExtra { positions, notices }))
+    Ok((BrokerState { held, gross, today, ours_net_all: Some(ours_net), all_ids, history_peak: history, open_orders, foreign_open, own_cash_all, mark_price, steps, other_today_qty }, OptExtra { positions, notices, notice_list, underlying_held, underlying_value }))
 }
 
 /// The start state of the stock sleeve spy-a (step A).
+/// The symbols of the orders of a sleeve: the stock of the stock sleeve; the options of the underlying for the option sleeve, and the underlying
+/// itself (only `fa algo close` sells it there: the shares that an exercise left).
+pub fn sleeve_symbol_ok(option_run: bool, underlying: &str, s: &str) -> bool {
+    s == underlying || (option_run && option::is_option_of(s, underlying))
+}
+
 pub fn read_broker_state(get: &mut dyn FnMut(&str) -> Result<Value, String>, symbol: &str, strategy: &str, now_secs: i64, adjustments: &[Adjustment]) -> Result<BrokerState, String> {
     read_sleeve_state(get, SLEEVE_STOCK, symbol, strategy, false, now_secs, adjustments).map(|(s, _)| s)
 }
@@ -1245,6 +1322,12 @@ pub fn parse_option_positions(v: &Value) -> Result<Vec<OptPos>, String> {
 /// What the start of a step B run reads besides `BrokerState`.
 #[derive(Debug, Clone)]
 pub struct OptExtra {
+    /// The notices of the last 7 days, named (`OPEXC 2026-10-12 SPY261012C00700000 x1`).
+    pub notice_list: Vec<String>,
+    /// The option sleeve's shares of the underlying in its ledger (from an exercise): a person may close them with `fa algo close`.
+    pub underlying_held: i64,
+    /// Their value at the broker mark (part of the sleeve P&L).
+    pub underlying_value: f64,
     /// The option position of this sleeve's ledger (at most one).
     pub positions: Vec<OptPos>,
     /// Exercise and assignment notices of the last 7 days (control 6 e): any one is a stop.
@@ -1521,6 +1604,10 @@ struct CloseRun {
     cap: bool,
     /// The broker has a closing order above the cap of today for this sleeve already: a second one is refused.
     cap_used: bool,
+    /// The option sleeve: the notices of the last 7 days (named in the journal line of the order), and the shares of the underlying in its ledger
+    /// (from an exercise), which the close sells when the sleeve holds no call.
+    notices: Vec<String>,
+    shares: i64,
 }
 
 /// The limit of a working order (the program close of 6 e) follows the bid at most this often (ms).
@@ -1664,10 +1751,16 @@ impl PaperHook {
         self
     }
 
+    /// No source of the daily closes (the production default of `PaperHook::new`): a start whose sleeve has fills refuses.
+    pub fn with_no_closes(mut self) -> Self {
+        self.closes = None;
+        self
+    }
+
     /// `fa algo close`: this hook makes one sell of the sleeve's own position. `after_kill`: it may run while a kill file exists. `dry`: it reads and
     /// checks, and sends no order.
     pub fn with_close(mut self, after_kill: bool, dry: bool) -> Self {
-        self.close = Some(CloseRun { after_kill, dry, cap: false, cap_used: false });
+        self.close = Some(CloseRun { after_kill, dry, cap: false, cap_used: false, notices: vec![], shares: 0 });
         self
     }
 
@@ -1942,7 +2035,15 @@ impl PaperHook {
         let held_symbol = extra.as_ref().and_then(|e| e.positions.first()).map(|p| p.symbol.clone());
         check_position_is_ours(qty, st.ours_net_all.unwrap_or(0), held_symbol.as_deref().unwrap_or(&symbol))?;
         if let Some(e) = extra.as_ref().filter(|e| e.notices > 0) {
-            return Err(format!("{} expiry, exercise or assignment notice(s) of the last 7 days: a stop of control 4 (control 6 e); the run sends no order and a person reads the account", e.notices));
+            // A notice refuses the start of a run. It does not refuse a close by a person: after a notice a person closes what the event left.
+            if !closing {
+                return Err(format!("{} expiry, exercise or assignment notice(s) of the last 7 days: a stop of control 4 (control 6 e); the run sends no order and a person reads the account", e.notices));
+            }
+            notes.push(format!("the broker notice(s) of the last 7 days {}: a close by a person may run after a notice", e.notice_list.join(", ")));
+        }
+        if let (Some(c), Some(e)) = (self.close.as_mut(), extra.as_ref()) {
+            c.notices = e.notice_list.clone();
+            c.shares = e.underlying_held;
         }
         if st.foreign_open != 0 {
             return Err(format!("the account has open orders for {symbol} with no known sleeve prefix ({}): not ours, so no sleeve starts; tell the Head of Staff", st.foreign_open));
@@ -2013,7 +2114,7 @@ impl PaperHook {
             None => st.mark_price,
         };
         // The sleeve stop (G5): a fall of 10% of the sleeve capital from the peak of the sleeve P&L (its own fills, events and marks, the whole history).
-        let sleeve_pnl = cash_all + qty as f64 * mark_price.unwrap_or(0.0) * mult as f64;
+        let sleeve_pnl = cash_all + qty as f64 * mark_price.unwrap_or(0.0) * mult as f64 + extra.as_ref().map_or(0.0, |e| e.underlying_value);
         if qty != 0 && mark_price.is_none() {
             return Err(format!("the position of sleeve {sleeve} has no broker mark: the sleeve stop cannot be checked, so no start"));
         }
@@ -2040,7 +2141,8 @@ impl PaperHook {
             notes.push(format!("{why}: a close by a person may run after the sleeve stop"));
         }
         self.sleeve_pnl_peak = pnl_peak;
-        self.sleeve_pnl_offset = cash_all - broker_cf - carried_adjust;
+        // The shares of an exercise that the option sleeve holds are kept at their mark of the start (the run trades the call only).
+        self.sleeve_pnl_offset = cash_all - broker_cf - carried_adjust + extra.as_ref().map_or(0.0, |e| e.underlying_value);
         self.facts = Facts { capital: Some(capital), cash: Some(acct.cash), gross: Some(st.gross), position_qty: Some(qty), adv, ..Facts::default() };
         self.day_loss_limit = capital * LIMITS.day_loss_pct / 100.0;
         for n in &notes {
@@ -2215,7 +2317,9 @@ impl PaperHook {
     /// Everything after the decision: checks, the journal, and the request (only in a real run).
     fn submit(&mut self, mut t: Tracked) {
         let date = crate::market::alpaca::ny_day(self.now_ms.div_euclid(1000)).0;
-        let req = OrderReq { instrument: self.instrument, symbol: t.symbol.clone(), side: t.side, qty: t.qty, limit: t.limit };
+        // The instrument of the order (the option sleeve's close of the shares of an exercise is a stock order).
+        let shares_close = self.is_option() && self.close.is_some() && t.side == Side::Sell && option::parse_occ(&t.symbol).is_none();
+        let req = OrderReq { instrument: if shares_close { Instrument::Stock } else { self.instrument }, symbol: t.symbol.clone(), side: t.side, qty: t.qty, limit: t.limit };
         if self.stopped {
             t.refused.push("the run is stopped: no new order".into());
             self.finish_refused(t);
@@ -2261,6 +2365,10 @@ impl PaperHook {
         let strict = self.tr.is_some();
         if strict {
             self.refresh();
+            if shares_close {
+                // The position of the check is the sleeve's own shares (its ledger; the broker total was read in `close_send`).
+                self.facts.position_qty = self.close.as_ref().map(|c| c.shares);
+            }
         } else {
             // A dry run keeps the position that the simulator holds, and checks what it can.
             self.facts.position_qty = Some(self.broker_pos);
@@ -2275,6 +2383,10 @@ impl PaperHook {
         let (mut refusals, skipped) = check_order(&req, &self.facts, strict);
         if self.close.as_ref().is_some_and(|c| c.cap) {
             refusals.retain(|r| !r.contains(CAP_REACHED_TEXT));
+        }
+        if shares_close && t.qty <= self.close.as_ref().map_or(0, |c| c.shares) {
+            // The size cap of a new position does not limit the sale of the shares that an exercise left (at most the sleeve's own shares).
+            refusals.retain(|r| !r.starts_with("quantity "));
         }
         // The cap of orders a day is a planned stop: the refusal ends the run (no BREACH; the report shows "cap reached").
         if refusals.iter().any(|r| r.contains(CAP_REACHED_TEXT)) {
@@ -2302,7 +2414,7 @@ impl PaperHook {
             self.known_ids.insert(id.clone());
         }
         let close_dry = self.close.as_ref().is_some_and(|c| c.dry);
-        let intent = json!({"kind": "paper_intent", "dry_run": !strict || close_dry, "client_order_id": id, "decision_id": t.decision_id, "request": t.request, "bid": t.bid, "ask": t.ask, "host": PAPER_HOST, "not_evaluated": skipped, "close_by_person": self.close.is_some(), "above_the_cap": self.close.as_ref().is_some_and(|c| c.cap)});
+        let intent = json!({"kind": "paper_intent", "dry_run": !strict || close_dry, "client_order_id": id, "decision_id": t.decision_id, "request": t.request, "bid": t.bid, "ask": t.ask, "host": PAPER_HOST, "not_evaluated": skipped, "close_by_person": self.close.is_some(), "above_the_cap": self.close.as_ref().is_some_and(|c| c.cap), "after_notices": self.close.as_ref().map(|c| c.notices.clone()).unwrap_or_default()});
         if let Err(e) = self.log(intent) {
             t.refused.push(e);
             self.finish_refused(t);
@@ -2414,7 +2526,7 @@ impl PaperHook {
         let all = self.call(Method::Get, &format!("/v2/orders?status=all{scope}&after={}&direction=asc&limit={MAX_ORDER_LIST}", ny_midnight(now)), None).map_err(|e| format!("cannot check the orders of today before the send: {e}"))?;
         let under = self.symbol.clone();
         let (tag, mult) = (self.tag(), self.mult());
-        let mine = parse_orders_with(&all, &sleeve, &self.strategy, &tag, &|s| if opt { option::is_option_of(s, &under) } else { s == under }, mult, Some(&day)).map_err(|e| format!("cannot check the orders of today before the send: {e}"))?;
+        let mine = parse_orders_with(&all, &sleeve, &self.strategy, &tag, &|s| sleeve_symbol_ok(opt, &under, s), mult, Some(&day)).map_err(|e| format!("cannot check the orders of today before the send: {e}"))?;
         if let Some(o) = mine.iter().find(|o| !self.known_ids.contains(&o.client_order_id)) {
             return Err(format!("another process may be running: an order of sleeve {sleeve} today that this process did not send (client id {})", o.client_order_id));
         }
@@ -2479,7 +2591,11 @@ impl PaperHook {
             let avg = num(&v["filled_avg_price"]).filter(|a| *a > 0.0).ok_or("the order has fills and no valid filled average price")?;
             let sign = t.side.sign() as f64;
             self.cash_flow -= sign * (fq as f64 * avg - t.filled_qty as f64 * t.filled_avg) * t.mult as f64;
-            self.broker_pos += t.side.sign() * (fq - t.filled_qty);
+            match self.close.as_mut().filter(|_| self.instrument == Instrument::Option && option::parse_occ(&t.symbol).is_none()) {
+                // The option sleeve's close of the shares of an exercise: its shares, not its call position.
+                Some(c) => c.shares += t.side.sign() * (fq - t.filled_qty),
+                None => self.broker_pos += t.side.sign() * (fq - t.filled_qty),
+            }
             t.filled_qty = fq;
             t.filled_avg = avg;
         }
@@ -3087,12 +3203,35 @@ impl PaperHook {
         }
         self.now_ms = now_ms;
         let sleeve = self.sleeve_name();
-        if self.broker_pos <= 0 {
+        let shares = self.close.as_ref().map_or(0, |c| c.shares);
+        // The option sleeve with no call and shares of the underlying in its ledger (an exercise): the close sells those shares.
+        let sell_shares = self.is_option() && self.broker_pos <= 0 && shares > 0;
+        if self.broker_pos <= 0 && !sell_shares {
             return Err(format!("sleeve {sleeve} holds nothing in its ledger: nothing to close (a close never buys)"));
         }
-        let qty = self.broker_pos.min(LIMITS.max_qty);
+        let qty = if sell_shares { shares } else { self.broker_pos.min(LIMITS.max_qty) };
         let mut t = Tracked { decision_id: None, side: Side::Sell, qty, decision_ms: now_ms, written: false, ..Tracked::blank() };
-        if self.is_option() {
+        if sell_shares {
+            // The broker must hold them (the ledger reconciled at the start; this read is the second check before the sell).
+            let total = self.call(Method::Get, "/v2/positions", None).and_then(|v| parse_positions(&v, &self.symbol).map(|x| x.0)).map_err(|e| format!("the positions are not readable: {e}"))?;
+            if total < shares {
+                return Err(format!("the account holds {total} {}, below the {shares} of sleeve {sleeve}: nothing is sold", self.symbol));
+            }
+            match check_close_quote(stock_quote, now_ms) {
+                Ok((bid, ask)) => {
+                    t.symbol = self.symbol.clone();
+                    t.limit = option::cents_up(bid);
+                    t.bid = bid;
+                    t.ask = ask;
+                }
+                Err(r) => {
+                    let why = r.join("; ");
+                    t.refused = r;
+                    self.finish_refused(t);
+                    return Err(why);
+                }
+            }
+        } else if self.is_option() {
             t.mult = option::MULTIPLIER;
             match self.option_exit() {
                 Ok(c) => {
@@ -4092,7 +4231,7 @@ pub fn fetch_report_data(get: &mut dyn FnMut(&str) -> Result<Value, String>, now
     let (ts, eq) = (hist["timestamp"].as_array().ok_or("portfolio history: no timestamps")?, hist["equity"].as_array().ok_or("portfolio history: no equity list")?);
     let history = ts.iter().zip(eq).filter_map(|(t, e)| Some((crate::market::alpaca::ny_day(t.as_i64()?).0, num(e).filter(|x| *x > 0.0)?))).collect();
     let after = ny_midnight(now_secs - REPORT_LOOKBACK_DAYS * 86_400);
-    let orders = parse_report_list(&read_order_history(get, LEDGER_FROM)?)?;
+    let orders = parse_report_list(&follow_replace_chains(read_order_history(get, LEDGER_FROM)?)?)?;
     let pos = get("/v2/positions").map_err(|e| format!("positions: {e}"))?;
     let positions = pos
         .as_array()
@@ -4174,9 +4313,27 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
         if let Some(w) = times.windows(e.caps.max_orders_per_minute + 1).find(|w| w[w.len() - 1] - w[0] < 60) {
             breaches.push(format!("sleeve {name}: more than {} orders inside 60 seconds (from {})", e.caps.max_orders_per_minute, crate::usage::format_utc(w[0])));
         }
+        // The notices of the 7 days before the date: a close by a person after one is named in a note.
+        let week_before = crate::trading::calendar::parse_iso(date).map(|d| crate::trading::calendar::iso(d - 7)).unwrap_or_default();
+        let notices: Vec<String> = d.events.iter().filter(|x| x.date.as_str() >= week_before.as_str() && x.date.as_str() <= date).map(|x| format!("{} {} {} x{}", x.kind, x.date, x.symbol, x.qty)).collect();
         for o in orders {
             let mult = order_mult(&o.symbol);
             let is_opt = mult != 1;
+            if is_close_id(&o.cid, name) {
+                if o.side == Side::Buy {
+                    breaches.push(format!("order {} has the id of a close by a person and is a buy", o.cid));
+                }
+                if !notices.is_empty() {
+                    lines.push(format!("  sleeve {name}: closing order {} by a person after the broker notice(s) {}: a note, not a breach", o.cid, notices.join(", ")));
+                }
+                // The option sleeve's sale of the shares that an exercise left: a stock sell of its underlying, at most its ledger (checked at the send).
+                if !is_opt && o.side == Side::Sell && sl.underlyings.as_ref().is_some_and(|u| u.contains(&o.symbol)) {
+                    if o.kind != "limit" || !e.task.time_in_force.contains(&o.tif) {
+                        breaches.push(format!("order {} is not a limit day order", o.cid));
+                    }
+                    continue;
+                }
+            }
             if o.kind != "limit" || !e.task.order_types.contains(&o.kind) {
                 breaches.push(format!("order {} has the type '{}', not limit", o.cid, o.kind));
             }
@@ -4214,15 +4371,25 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
             }
         }
     }
-    // Long only: the running net of the filled orders up to the end of the date never goes below zero.
-    let mut all: Vec<&ReportOrder> = d.orders.iter().filter(|o| o.date.as_str() <= date).collect();
-    all.sort_by(|a, b| (a.submitted_secs, &a.cid).cmp(&(b.submitted_secs, &b.cid)));
-    let mut net: std::collections::BTreeMap<&str, i64> = Default::default();
-    for o in &all {
-        let n = net.entry(o.symbol.as_str()).or_insert(0);
-        *n += o.side.sign() * o.filled_qty;
+    // Long only: the running net of the filled orders up to the end of the date never goes below zero. The broker events count too (at the start of
+    // their date: an exercise brings the shares that a person may then sell) and the adjustments (at the end of their date).
+    let mut steps: Vec<(String, i64, String, i64, String)> = d.orders.iter().filter(|o| o.date.as_str() <= date).map(|o| (o.date.clone(), o.submitted_secs.unwrap_or(0), o.symbol.clone(), o.side.sign() * o.filled_qty, o.cid.clone())).collect();
+    let as_ledger: Vec<LedgerOrder> = d.orders.iter().filter_map(|o| Some(LedgerOrder { cid: o.cid.clone(), sleeve: known_sleeve_of(&o.cid)?, symbol: o.symbol.clone(), side: o.side, filled_qty: o.filled_qty })).collect();
+    if let Ok(led) = build_ledger(&as_ledger, &d.events, &d.adjustments) {
+        for x in led.iter().filter(|x| !x.cid.starts_with("fa-")) {
+            let day = x.cid.get(3..13).unwrap_or("").to_string();
+            if day.as_str() <= date {
+                steps.push((day, if x.cid.starts_with("ev-") { i64::MIN } else { i64::MAX }, x.symbol.clone(), x.side.sign() * x.filled_qty, x.cid.clone()));
+            }
+        }
+    }
+    steps.sort_by(|a, b| (&a.0, a.1, &a.4).cmp(&(&b.0, b.1, &b.4)));
+    let mut net: std::collections::BTreeMap<String, i64> = Default::default();
+    for (_, _, sym, q, cid) in &steps {
+        let n = net.entry(sym.clone()).or_insert(0);
+        *n += q;
         if *n < 0 {
-            breaches.push(format!("a short position in {} after order {} (long only)", o.symbol, o.cid));
+            breaches.push(format!("a short position in {sym} after order {cid} (long only)"));
             *n = 0;
         }
     }
@@ -4262,7 +4429,7 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
     // the ledgers of the known sleeves (the net fills of their orders of the whole history, by the client id prefix), and no sleeve is short.
     // The adjustments of the date (a manual close outside the program, from the file on main).
     for a in d.adjustments.iter().filter(|a| a.date == date) {
-        lines.push(format!("  adjustment of {date} ({ADJUSTMENTS_FILE}): sleeve {} removes {} {} (a manual close outside the program); reason: {}; by {}", a.sleeve, a.qty, a.symbol, a.reason, a.by_whom));
+        lines.push(format!("  adjustment of {date} ({ADJUSTMENTS_FILE}): sleeve {} removes {} {} (a manual close outside the program), valued at the close of {date}; reason: {}; by {}", a.sleeve, a.qty, a.symbol, a.reason, a.by_whom));
     }
     for ev in d.events.iter().filter(|x| x.date == date) {
         lines.push(format!("  broker event of {date}: {} {} x {} (the ledger gives it to the sleeve that holds the contract)", ev.kind, ev.qty, ev.symbol));
@@ -8371,9 +8538,11 @@ sleeve = "spy-a"
         let patches = |r: &ORig| r.log.borrow().iter().filter(|q| q.method == Method::Patch).cloned().collect::<Vec<_>>();
         assert!(patches(&r).is_empty(), "no reprice before 5 minutes");
         // After 5 minutes its limit follows the bid: one replacement, a new client id of the sleeve's prefix, a limit at least the bid.
+        let before = r.h.orders_today;
         tick(&mut r, t0 + 300_000, 11.903);
         let p = patches(&r);
         assert_eq!(p.len(), 1, "{}", r.buf.text());
+        assert_eq!(r.h.orders_today, before + 1, "a replacement counts as an order");
         let b: Value = serde_json::from_str(p[0].body.as_deref().unwrap()).unwrap();
         assert_eq!(b["limit_price"].as_str(), Some("11.91"));
         assert!(b["client_order_id"].as_str().unwrap().starts_with("fa-2026-10-09-spy-opt-b-demo-SPYOPT-"), "{b}");
@@ -8381,11 +8550,92 @@ sleeve = "spy-a"
         // Within the next 5 minutes: no second reprice.
         tick(&mut r, t0 + 400_000, 11.5);
         assert_eq!(patches(&r).len(), 1);
-        // A reprice counts as an order: at the cap it does not go (the order keeps working at its limit).
-        r.h.orders_today = LIMITS.orders_per_day - 1;
+        // Each replacement counts; it needs 2 free orders (itself and one for a person's close). At cap - 2 it goes; then at cap - 1 it holds.
+        r.h.orders_today = LIMITS.orders_per_day - 2;
         tick(&mut r, t0 + 700_000, 11.0);
-        assert_eq!(patches(&r).len(), 1, "no reprice at the cap");
+        assert_eq!((patches(&r).len(), r.h.orders_today), (2, LIMITS.orders_per_day - 1), "at cap - 2 a reprice goes and counts");
+        tick(&mut r, t0 + 1_100_000, 10.5);
+        assert_eq!(patches(&r).len(), 2, "at cap - 1 it holds its last order at its limit");
         assert!(r.buf.text().contains("the cap of the day has no room"));
+        assert_eq!(r.h.orders_today, LIMITS.orders_per_day - 1, "one order stays free for a person's close");
+    }
+
+    #[test]
+    fn a_replace_chain_with_a_part_fill_on_the_first_and_the_rest_on_the_last_gives_the_right_ledger() {
+        // Invented orders of spy-a: A (2 shares, 1 filled) is replaced by B, B by C; C fills the rest. Two readings of a replacement's quantity:
+        // B and C have the rest (1), or the whole (2) with the earlier fill in their filled quantity. Both must give 2 shares once.
+        let o = |id: &str, n: u32, qty: &str, fq: &str, avg: Option<&str>, status: &str, replaces: Option<&str>, by: Option<&str>| json!({"id": id, "client_order_id": format!("fa-2026-09-21-spy-a-demo-SPY-{n:04}"), "symbol": "SPY", "side": "buy", "type": "limit", "time_in_force": "day", "qty": qty, "filled_qty": fq, "filled_avg_price": avg, "status": status, "replaces": replaces, "replaced_by": by, "submitted_at": format!("2026-09-21T14:0{n}:00Z")});
+        let rest = vec![o("A", 1, "2", "1", Some("700"), "replaced", None, Some("B")), o("B", 2, "1", "0", None, "replaced", Some("A"), Some("C")), o("C", 3, "1", "1", Some("702"), "filled", Some("B"), None)];
+        let whole = vec![o("A", 1, "2", "1", Some("700"), "replaced", None, Some("B")), o("B", 2, "2", "1", Some("700"), "replaced", Some("A"), Some("C")), o("C", 3, "2", "2", Some("701"), "filled", Some("B"), None)];
+        for (name, list) in [("the rest", rest), ("the whole", whole)] {
+            let list = follow_replace_chains(list).unwrap();
+            let led = ledger_orders(&list).unwrap();
+            assert_eq!(ledger_positions(&led)["SPY"]["spy-a"], 2, "{name}");
+            assert!(reconcile(&[("SPY".into(), 2)], &led).is_ok(), "{name}");
+            // The cash: 1 at 700 and 1 at 702 (the second fill alone).
+            let own = parse_order_list(&list, "spy-a", "demo", "SPY", &|s| s == "SPY", 1, None).unwrap();
+            let cash: f64 = own.iter().map(DayOrder::cash_flow).sum();
+            assert!((cash + 1402.0).abs() < 1e-6, "{name}: {cash}");
+            // The report reads the same: 3 orders (each replacement counts as an order), 2 shares filled.
+            let rep = parse_report_list(&list).unwrap();
+            assert_eq!((rep.len(), rep.iter().map(|r| r.filled_qty).sum::<i64>()), (3, 2), "{name}");
+        }
+        // A chain whose fields do not agree, or a replaced order that is not in the history: fail closed.
+        let bad = vec![o("A", 1, "2", "1", Some("700"), "replaced", None, Some("X")), o("B", 2, "1", "0", None, "accepted", Some("A"), None)];
+        assert!(follow_replace_chains(bad).is_err());
+        assert!(follow_replace_chains(vec![o("B", 2, "1", "0", None, "accepted", Some("GONE"), None)]).is_err());
+    }
+
+    #[test]
+    fn a_start_with_fills_and_no_source_of_the_daily_closes_refuses() {
+        // The production default of `PaperHook::new` has no source of the closes (the tests set one): the peak cannot be rebuilt, so no start.
+        let w = world();
+        sleeve_order(&w, "fa-2026-09-18-spy-a-demo-SPY-0001", "buy", "filled");
+        w.borrow_mut().pos = 1;
+        let mut r = rig_build("no-closes", &w, "spy-a", |h| h.with_no_closes());
+        assert!(started(&mut r).unwrap_err().contains("no source of the daily closes"));
+        // A sleeve with no fill needs no close.
+        let mut r = rig_build("no-closes-flat", &world(), "spy-a", |h| h.with_no_closes());
+        assert!(started(&mut r).is_ok());
+    }
+
+    #[test]
+    fn after_a_notice_a_person_closes_what_the_event_left_and_a_run_is_still_refused() {
+        // Invented: spy-opt-b bought 1 call on 09-18; it was exercised today (OPEXC): the account holds 100 SPY of the option sleeve and no call.
+        let w = oworld();
+        {
+            let mut x = w.borrow_mut();
+            x.orders.push(OOrd { id: "b1".into(), cid: "fa-2026-09-18-spy-opt-b-demo-SPYOPT-0001".into(), symbol: OSYM.into(), side: "buy".into(), qty: 1, limit: "10.40".into(), status: "filled".into(), avg: None });
+            x.notices.push(json!({"activity_type": "OPEXC", "date": "2026-09-21", "symbol": OSYM, "qty": "-1"}));
+            x.extra_positions.push(("SPY".into(), 100));
+        }
+        // The notice still refuses the start of a run.
+        let (_, s) = orig_with("notice-run", base_contracts(), vec![], w.clone(), true);
+        assert!(s.unwrap_err().contains("expiry, exercise or assignment"));
+        // A close by a person starts (the notice named in a note) and sells the 100 shares of the ledger.
+        let (mut r, _) = orig_with("notice-close", base_contracts(), vec![], w.clone(), false);
+        r.h = std::mem::replace(&mut r.h, PaperHook::new(Mode::DryRun, "SPY", "demo", PathBuf::from("/no/stop"), Box::new(Buf::default()), "", 1)).with_close(false, false);
+        let lines = r.h.start(T0, Err("not read".into()), &r.dir.join("peak.json")).unwrap();
+        assert!(lines.iter().any(|l| l.contains("OPEXC 2026-09-21") && l.contains("may run after a notice")), "{lines:?}");
+        r.h.close_send(T0, Ok((T0 - 500, 700.0, 700.1))).unwrap();
+        let p = oposts(&r);
+        let b: Value = serde_json::from_str(p[0].body.as_deref().unwrap()).unwrap();
+        assert_eq!((p.len(), b["symbol"].as_str(), b["side"].as_str(), b["qty"].as_str(), b["limit_price"].as_str()), (1, Some("SPY"), Some("sell"), Some("100"), Some("700.00")));
+        assert!(b["client_order_id"].as_str().unwrap().starts_with("fa-2026-09-21-spy-opt-b-close-SPYOPT-"));
+        let intent = r.buf.lines().into_iter().find(|v| v["kind"] == "paper_intent").unwrap();
+        assert!(intent["after_notices"].to_string().contains("OPEXC 2026-09-21"), "the journal line of the order names the notice: {intent}");
+        assert!(w.borrow().extra_positions.is_empty(), "the shares are sold");
+        // The report: a note that names the notice; the stock sell of the option sleeve's close is not a breach.
+        let mut d = rep_data();
+        d.orders = vec![
+            ReportOrder { date: "2026-09-18".into(), cid: "fa-2026-09-18-spy-opt-b-demo-SPYOPT-0001".into(), ..rep_order(1, OSYM, Side::Buy, 1, 1, 10.4, 10.4, -86_400 * 3) },
+            ReportOrder { cid: "fa-2026-09-21-spy-opt-b-close-SPYOPT-0002".into(), ..rep_order(2, "SPY", Side::Sell, 100, 100, 700.0, 700.0, 60) },
+        ];
+        d.events = vec![OptEvent { kind: "OPEXC".into(), date: "2026-09-21".into(), symbol: OSYM.into(), qty: 1 }];
+        d.positions = vec![];
+        let rep = evaluate_report(&d, "2026-09-21", &report_env(), None);
+        assert!(rep.lines.iter().any(|l| l.contains("closing order fa-2026-09-21-spy-opt-b-close-SPYOPT-0002 by a person after the broker notice(s) OPEXC 2026-09-21")), "{:?}", rep.lines);
+        assert!(rep.breaches.iter().all(|b| !b.contains("SPYOPT-0002") && !b.contains("position not ours") && !b.contains("short")), "{:?}", rep.breaches);
     }
 
     // ---- fa algo close, the adjustments, the broker events (Quality and Risk, 2026-11-30)
@@ -8578,7 +8828,7 @@ sleeve = "spy-a"
         d.adjustments = vec![adj("2026-09-21", "spy-a", "SPY", 1)];
         let rep = evaluate_report(&d, "2026-09-21", &report_env(), None);
         assert!(rep.breaches.is_empty(), "{:?}", rep.breaches);
-        assert!(rep.lines.iter().any(|l| l.contains("adjustment of 2026-09-21") && l.contains("sleeve spy-a removes 1 SPY")), "{:?}", rep.lines);
+        assert!(rep.lines.iter().any(|l| l.contains("adjustment of 2026-09-21") && l.contains("sleeve spy-a removes 1 SPY") && l.contains("valued at the close of 2026-09-21")), "{:?}", rep.lines);
     }
 
     #[test]
