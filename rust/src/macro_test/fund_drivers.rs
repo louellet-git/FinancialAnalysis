@@ -413,6 +413,48 @@ pub fn foreign_outcomes(reports: &[Report], class_id: &str, map: &HashMap<String
     Ok((f, fx))
 }
 
+/// The ticker map of the 16 holdings (ISIN or CUSIP to ticker).
+pub(super) fn ticker_map() -> HashMap<String, String> {
+    parse_map(MAP_CSV)
+}
+
+/// The URA N-PORT reports from the cache and the share class (layer-2 rule; a note on stderr if the SEC ticker file is absent).
+pub(super) fn load_ura_reports(cache: &Path) -> Result<(Vec<Report>, String), String> {
+    let path = cache.join("_sec").join("company_tickers_mf.json");
+    let (series_id, class_id) = match std::fs::read_to_string(&path) {
+        Ok(text) => {
+            let s = series_of(&text, "URA").map_err(|e| format!("URA in {}: {e}", path.display()))?;
+            (Some(s.series_id), s.class_id)
+        }
+        Err(_) => {
+            eprintln!("note: {} is not in the cache: no share-class filter (the same rule as fa fund attribution)", path.display());
+            (None, String::new())
+        }
+    };
+    let (loaded, _) = select_reports(read_cached_reports(cache, "URA", series_id.as_deref()));
+    Ok((loaded.into_iter().map(|l| l.report).collect(), class_id))
+}
+
+/// The month-end log returns of one ticker from the Nasdaq closes of the cache.
+pub(super) fn log_returns_of(cache: &Path, t: &str, dates: &[String]) -> Result<Vec<f64>, String> {
+    price_log_returns(cache, t, dates)
+}
+
+/// The log changes of the monthly U series at the month-end dates.
+pub(super) fn u_changes(months: &BTreeMap<String, f64>, dates: &[String]) -> Result<Vec<f64>, String> {
+    log_changes_of_months(months, dates, "U")
+}
+
+/// The URA-M and URA-R monthly outcomes only (no foreign group).
+pub(super) fn monthly_group_outcomes(cache: &Path, dates: &[String]) -> Result<UraOutcomes, String> {
+    let (reports, _) = load_ura_reports(cache)?;
+    let mut prices: Prices = HashMap::new();
+    for t in URA_M.iter().chain(URA_R.iter()) {
+        prices.insert((*t).to_string(), price_cache::history(cache, t));
+    }
+    group_outcomes(&reports, &prices, &ticker_map(), dates)
+}
+
 fn ura_outcomes(cache: &Path, dates: &[String]) -> Result<UraOutcomes, String> {
     let map = parse_map(MAP_CSV);
     let path = cache.join("_sec").join("company_tickers_mf.json");
@@ -612,7 +654,13 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, CmdError> {
     use CmdError::{Data, Usage};
     if args.iter().any(|x| x == "-h" || x == "--help") {
         println!("{USAGE}");
+        if args.iter().any(|x| x == "--rest") {
+            println!("\n{}", super::fund_rest::USAGE);
+        }
         return Ok(0);
+    }
+    if args.iter().any(|x| x == "--rest") {
+        return super::fund_rest::command(repo, args);
     }
     let mut i = 0;
     while i < args.len() {
