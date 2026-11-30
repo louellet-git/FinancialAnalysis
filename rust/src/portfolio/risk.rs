@@ -214,7 +214,7 @@ pub fn render(k: &Risk, bench: Option<&Risk>) -> String {
         pct(k.cvar99),
         k.n_returns
     ));
-    t.push_str(&format!("capital need at the peak: {:.2} of the start value (long only, no leverage, no added money: the start capital funds the largest exposure); trades {}, turnover {:.2} a year (one way)\n", k.exposure_max, k.trades, k.turnover_per_year));
+    t.push_str(&format!("gross notional peak {:.2}: the largest value held in positions, in units of the start value; it includes the gains, so it is the portfolio value at its best, not the capital that the run needs (long only, no leverage, no added money: the start capital of 1.00 funds the largest exposure of {:.0}%); trades {}, turnover {:.2} a year (one way)\n", k.gross_peak, 100.0 * k.exposure_max, k.trades, k.turnover_per_year));
     t.push_str("stress windows (return from the close before the window to the last close in it; \"not in the run\": fewer than 5 days in the window or no day before it):\n");
     for (i, (name, v)) in k.stress.iter().enumerate() {
         let b = bench.and_then(|b| b.stress.get(i)).and_then(|x| x.1);
@@ -232,7 +232,6 @@ pub fn json(k: &Risk) -> Value {
         "max_drawdown": d.depth, "drawdown_peak": day(d.peak), "drawdown_trough": day(d.trough),
         "drawdown_recovery": d.recovery.map(day), "drawdown_days_to_trough": d.days_to_trough, "drawdown_days_underwater": d.days_underwater,
         "exposure_mean": k.exposure_mean, "exposure_min": k.exposure_min, "exposure_max": k.exposure_max, "gross_notional_mean": k.gross_mean, "gross_notional_peak": k.gross_peak,
-        "capital_need_peak": k.exposure_max,
         "largest_weight_mean": k.largest_mean, "largest_weight_max": k.largest_max, "top10_share_mean": k.top10_mean,
         "effective_n_mean": k.eff_n_mean, "effective_n_min": k.eff_n_min,
         "worst_day": k.worst_day, "worst_day_date": day(k.worst_day_date), "worst_5_days": k.worst_5d, "worst_5_days_end": day(k.worst_5d_end),
@@ -292,17 +291,22 @@ pub fn dsr(rets: &[f64], n_trials: usize, trial_srs: &[f64]) -> Option<Dsr> {
     Some(Dsr { sharpe_daily: sr, sharpe_annual: sr * a, skew, kurt, n_obs: t, n_trials: n_trials.max(1), sr_var, sr_var_source: source, sr0_daily: sr0, sr0_annual: sr0 * a, prob })
 }
 
-pub fn render_dsr(d: &Dsr, trials_from: &str) -> String {
+/// `deflated`: the run belongs to a hypothesis family and the trials are its variant count. Otherwise the figure is the probabilistic
+/// Sharpe ratio (one trial, SR0 = 0): it has its own heading, and it is never a control for the search.
+pub fn render_dsr(d: &Dsr, trials_from: &str, deflated: bool) -> String {
+    let head = if deflated { "deflated Sharpe ratio, DSR (Bailey and Lopez de Prado 2014)" } else { "PSR (exploratory, not deflated; not a control for the search; Bailey and Lopez de Prado 2014)" };
+    let tail = if deflated { "A probability below 0.95 means the result can come from the search." } else { "This is not a DSR: there is no hypothesis family, so the number of trials is not known." };
     format!(
-        "deflated Sharpe ratio (Bailey and Lopez de Prado 2014): Sharpe {:.2} a year ({:.4} a day, {} days, skew {:.2}, kurtosis {:.2}); trials {} ({trials_from}); \
+        "{head}: Sharpe {:.2} a year ({:.4} a day, {} days, skew {:.2}, kurtosis {:.2}); trials {} ({trials_from}); \
          SR0 (the best Sharpe of that many trials by chance) {:.2} a year; probability that the true Sharpe is above SR0: {:.3} [{}]. \
-         A probability below 0.95 means the result can come from the search.\n",
+         {tail}\n",
         d.sharpe_annual, d.sharpe_daily, d.n_obs, d.skew, d.kurt, d.n_trials, d.sr0_annual, d.prob, d.sr_var_source
     )
 }
 
-pub fn dsr_json(d: &Dsr) -> Value {
+pub fn dsr_json(d: &Dsr, deflated: bool) -> Value {
     json!({
+        "kind": if deflated { "dsr" } else { "psr" },
         "sharpe_daily": d.sharpe_daily, "sharpe_annual": d.sharpe_annual, "skew": d.skew, "kurtosis": d.kurt, "n_obs": d.n_obs,
         "n_trials": d.n_trials, "sr_variance": d.sr_var, "sr_variance_source": d.sr_var_source,
         "sr0_daily": d.sr0_daily, "sr0_annual": d.sr0_annual, "probability": d.prob,
@@ -464,6 +468,18 @@ mod tests {
         assert!((d.prob - 0.5542).abs() < 5e-4, "{}", d.prob);
         // a flat series has no Sharpe ratio
         assert_eq!(dsr(&[0.01, 0.01, 0.01], 5, &[]), None);
+    }
+
+    #[test]
+    fn an_exploratory_value_has_the_psr_heading_and_only_a_family_run_has_the_dsr_heading() {
+        let r = [0.02, 0.0, 0.02, 0.0];
+        let d = dsr(&r, 1, &[]).unwrap();
+        let psr = render_dsr(&d, "exploratory", false);
+        assert!(psr.starts_with("PSR (exploratory, not deflated; not a control for the search") && !psr.contains("deflated Sharpe ratio, DSR"), "{psr}");
+        assert_eq!(dsr_json(&d, false)["kind"], "psr");
+        let ds = render_dsr(&d, "family", true);
+        assert!(ds.starts_with("deflated Sharpe ratio, DSR") && !ds.contains("PSR"), "{ds}");
+        assert_eq!(dsr_json(&d, true)["kind"], "dsr");
     }
 
     #[test]
