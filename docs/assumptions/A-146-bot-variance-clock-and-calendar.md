@@ -20,8 +20,11 @@ Calendar (`rust/src/trading/calendar.rs`):
   The function `busday_*` (Monday to Friday only) stays for the dates of test fixtures. The early closes (13:00) are not modelled.
 - An option exists only on a listed expiry (`is_listed_expiry`, `Ctx::expiry`, `engine.rs`): before 2018-01-01 the Friday only (the Thursday when the Friday is a
   holiday); from 2018-01-01 Monday, Wednesday and Friday; from 2022-11-14 each session (the SPY and QQQ start, later than the SPX start of 2022-05-11). The two dates are approximate and were NOT confirmed from a page in this session
-  (my sources: the Monday and Wednesday weeklies of SPY came in 2016 to 2017, and the Tuesday and Thursday expiries of SPY and QQQ in April and May 2022). The owner or
-  Technology should confirm them. The effect is small: the bots with 5 or more sessions to expiry roll to the next listed day, and the 0DTE bots start in 2023.
+  (the two memories differ: the agent that wrote the code recalls April and May 2022 for the Tuesday and Thursday expiries of SPY and QQQ, and the
+  head recalls 2022-11 for SPY and QQQ, with April and May 2022 for SPX; the Monday and Wednesday weeklies of SPY came in 2016 to 2017). The code uses the
+  later date on purpose: before it, a bot can use only the Monday, Wednesday and Friday expiries, so it never trades an expiry that was perhaps not listed.
+  If the earlier date is right, the bots miss some expiries from May to November 2022 (a small cost, not a look-ahead). The owner or Technology should
+  confirm both dates from a page (B9). The effect is small: the bots with 5 or more sessions to expiry roll to the next listed day, and the 0DTE bots start in 2023.
 - The wall time is New York time with a US daylight saving rule (`calendar.rs`).
 
 ## Where used

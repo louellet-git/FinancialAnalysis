@@ -150,7 +150,7 @@ static ATM_MULT: AtomicU64 = AtomicU64::new(0x3FF0_0000_0000_0000); // 1.0
 /// The ATM volatility of the pricer is this multiple of the volatility index of the underlying (B2, A-140). The
 /// first version used the index as it is (1.00) and added the skew on top. Against the Alpaca bar closes
 /// (`fa trade pricecheck`, 2024-02 to 2026-11) the model vol was 0.6 to 0.9 vol points too high for SPY and 0.5
-/// too low for QQQ at 1.00; the means are 0.0 (all options) at SPY 0.95 and QQQ 1.03. The skew stays: without it
+/// too low for QQQ at 1.00; the means are +0.08 vol points (SPY at 0.95) and -0.12 (QQQ at 1.03), all options (A-140). The skew stays: without it
 /// the puts at K/S 0.90 to 0.95 were 9 vol points too cheap. The scale is a fit on 2024 to 2026 and is used for
 /// all years of the backtest: that is an extrapolation (A-140).
 pub fn atm_scale(symbol: &str) -> f64 {

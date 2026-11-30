@@ -36,6 +36,10 @@ Mean of (model vol - vol of the bar close), in vol points, out-of-the-money side
 index x 1.00: +0.84 (puts +0.59, calls +1.30); x 0.95: +0.08 (puts -0.16, calls +0.51); x 0.92: -0.38; x 0.90: -0.69.
 By year at x 1.00: +0.87 (2024), +0.79 (2025), +0.89 (2026); at x 0.95: +0.18, -0.03, +0.14. QQQ at x 0.95: -1.56; at x 1.00: -0.66; at x 1.03: -0.12.
 So SPY 0.95 and QQQ 1.03. This is a measurement against bar closes, not against the market; the sample is 2024 to 2026 only.
+The fit is censored: pricecheck drops bar closes below 0.10 USD and bars with a volume below 10. This removes many cheap far
+out-of-the-money bars, so the mean vol-point gap is biased toward the options that trade more. Every backtest output and run-log line
+says "model prices; ATM scale fitted on 2024-2026 bar closes, extrapolated before 2024" (Q1 gate). A split of each bot result at
+2024-02 and a sensitivity with `--atm-mult` 0.95, 1.00 and 1.05 are open in B9.
 Before B2 the reason was convenience: VIX, VXN and VIX1D are the free daily series of implied volatility. No review record or study
 gave the choice. Source: author choice, no study. The earlier Python pricer did the same (`pricing.rs`).
 The VIX is a variance-swap number that includes the skew. The pricer then adds a skew (A-141), so the

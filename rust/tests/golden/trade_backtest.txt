@@ -148,6 +148,7 @@ s21_bollinger_fade: 2005-01-03→2026-10-09  final $2,000
 <masked>
 
 LEADERBOARD (sorted by out-of-sample Sharpe; option prices are model-priced)
+prices: model prices; ATM scale fitted on 2024-2026 bar closes, extrapolated before 2024
 strategy                 interval       start         end  final_equity  all_return_pct  all_max_dd_pct  all_sharpe  all_trades  all_win_rate_pct  all_profit_factor  oos_return_pct  oos_max_dd_pct  oos_sharpe  oos_trades  oos_win_rate_pct  oos_profit_factor  rejected  pdt_blocks
 s02_vwap_revert_0dte     1h        2023-12-21  2026-10-09       1775.22          -11.24          -19.97       -1.14          63             52.38               0.76            5.86           -0.70        0.84           5             80.00              11.30       240           0
 s14b_spy_trend_calls     1d        2005-01-03  2026-10-09       7521.09          276.05          -28.67        0.39         511             64.19               1.36           80.10          -27.14        0.55         160             70.62               1.53         8           0

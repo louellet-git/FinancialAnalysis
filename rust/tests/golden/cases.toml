@@ -27,8 +27,8 @@ sha256 = "be087a66749ec746a5c8dc9bf7f80ed6ce84a6e43bf6ff653aa3bca482e21bc3"
 name = "trade_backtest"
 args = ["trade", "backtest", "--end", "2026-10-09"]
 store = "2a0d1f22b7741be47d035e46817715e29a86cb46"
-sha256 = "b56bca1eca40fda0d1f0058e50b31810c030ae9dbb29a63001f94442edba31bc"
-reason = "Q1 pricer fixes B1 (dividend yield SPY 1.04% QQQ 0.47%, A-159), B2 (ATM scale SPY 0.95 QQQ 1.03, A-140), B3 (NYSE holidays and listed expiries, SPY/QQQ daily expiries from 2022-11-14, A-146), B4 (Sharpe net of the risk-free rate; the variant log line is masked)"
+sha256 = "f5aff554928822f3cd8bc7830c4718710dc335c1cef8923d5e9ac6d48c52c2fa"
+reason = "Q1 pricer fixes B1 (dividend yield SPY 1.04% QQQ 0.47%, A-159), B2 (ATM scale SPY 0.95 QQQ 1.03, A-140), B3 (NYSE holidays and listed expiries, SPY/QQQ daily expiries from 2022-11-14, A-146), B4 (Sharpe net of the risk-free rate; the variant log line is masked); the fixed prices label line (Q1 gate)"
 updated = "2026-11-30"
 
 [[case.mask]]

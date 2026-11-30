@@ -140,6 +140,10 @@ fn market_key(symbols: &[&str], interval: &str, start: Option<&str>) -> String {
 /// The append-only log of the runs of `fa trade backtest` (the variant count), under the processed data of the repository.
 pub const RUN_LOG: &str = "data/processed/trade_backtest_runs.jsonl";
 
+/// The fixed label of every backtest result and run-log line (Q1 gate, condition 1): the ATM scale of A-140 is a fit
+/// on 2024 to 2026 bar closes and prices every older trade.
+pub const PRICE_LABEL: &str = "model prices; ATM scale fitted on 2024-2026 bar closes, extrapolated before 2024";
+
 /// Run the command on the cache of the repository. Returns the exit code. Each run is appended to `RUN_LOG`.
 pub fn backtest(repo: &Path, args: &[String]) -> Result<i32, String> {
     run_logged(&Store::from_env(repo), args, Some(&repo.join(RUN_LOG)))
@@ -184,7 +188,7 @@ fn log_run(path: &Path, kind: &str, keys: &[String], args: &[String]) -> Result<
         })
         .unwrap_or_default();
     let now = crate::market::alpaca::now_utc();
-    let line = serde_json::json!({ "utc": super::calendar::iso(now.div_euclid(86_400) as i32), "unix": now, "kind": kind, "args": args, "variants": keys });
+    let line = serde_json::json!({ "utc": super::calendar::iso(now.div_euclid(86_400) as i32), "unix": now, "kind": kind, "args": args, "variants": keys, "prices": PRICE_LABEL });
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
@@ -269,6 +273,7 @@ pub fn run_logged(store: &Store, args: &[String], log: Option<&Path>) -> Result<
         }
         let knobs = (a.spread_mult.unwrap_or(1.0), a.skew_mult.unwrap_or(1.0), a.mid_fill);
         let code = grids_command(&names[0], &markets, &risk, a.start.as_deref(), is_fraction, (step as i32, span as i32), (a.cut_scan, a.price_grid), knobs)?;
+        println!("prices: {PRICE_LABEL}");
         if let Some(path) = log {
             // A grid is several variants of one bot: the price grid has 5 rows; a cut scan has one run for each cut.
             let kind = if a.cut_scan { "cut-scan" } else { "price-grid" };
@@ -334,6 +339,7 @@ pub fn run_logged(store: &Store, args: &[String], log: Option<&Path>) -> Result<
             std::fs::write(out, leaderboard_csv(&rows)).map_err(|e| format!("{}: {e}", out.display()))?;
         }
         println!("LEADERBOARD (sorted by out-of-sample Sharpe; option prices are model-priced)");
+        println!("prices: {PRICE_LABEL}");
         print!("{}", leaderboard_table(&rows));
     }
     if let Some(path) = log {
@@ -633,6 +639,11 @@ pub(crate) mod tests {
         assert_eq!(log_run(&log, "backtest", std::slice::from_ref(&k1), &[]).unwrap(), (1, 0, 1));
         assert_eq!(log_run(&log, "backtest", &[k1, k2], &[]).unwrap(), (2, 1, 2));
         assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 3);
+        // Each line carries the fixed price label (Q1 gate, condition 1).
+        for l in std::fs::read_to_string(&log).unwrap().lines() {
+            let v: serde_json::Value = serde_json::from_str(l).unwrap();
+            assert_eq!(v["prices"], "model prices; ATM scale fitted on 2024-2026 bar closes, extrapolated before 2024");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
