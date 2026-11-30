@@ -304,3 +304,4 @@
 | ruling simulator defect | 2026-11-30 | (a) continue: controls read broker position before each order; hand run inside task with conditions | head only | control ruling |
 | PR 361 A-039 correction | 2026-11-30 | dd66ccd; model-validator (Sonnet): reproduced 3 dates vs main, no live value changes, separation clean, tests fail on revert; condition: test for list-median change; 5 notes; PASS-WITH-NOTES | small (1 agent) | model-change gate |
 | JST R0c | 2026-11-30 | P1 window never crosses an excluded span (segment ends at span); pairs dropped only if engine or shortened P1 inputs touch; fixture test | head only | design read |
+| PR 339 cycle 2 | 2026-11-30 | db3fce2; same reviewer: MAJ fixed (stale panel refused), truncation catches D+1, walk test hole on nested braces (MIN), Cargo.toml count; PASS-WITH-NOTES | small (resumed) | code gate |
