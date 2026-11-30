@@ -13,3 +13,17 @@ symbol = "SPY"
 broker = "alpaca-paper"
 latest_until = "11:55"
 poll_secs = 5
+sleeve = "spy-a"
+
+# Step B: one long SPY call (control 6 a to e), the same pins as step A. The first --send of this entry waits for the gate of the order code of step B.
+[[task]]
+name = "paper-spy-option-b"
+owner_word = "2026-11-30"
+end = "2026-12-31"
+strategy = "demo"
+symbol = "SPY"
+broker = "alpaca-paper"
+latest_until = "11:55"
+poll_secs = 5
+instrument = "option"
+sleeve = "spy-opt-b"

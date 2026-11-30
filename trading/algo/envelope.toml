@@ -7,8 +7,10 @@
 # Paper account only. No live order. A value here never widens a constant of the code: the code refuses to start
 # when the two differ (a test).
 
-version = 1
+version = 2
 date = "2026-11-30"
+# v2: three sleeves (owner question of 2026-11-30, 14:20 UTC; the plan of the Head of Staff). The account limits below
+# hold for every sleeve; a [[sleeve]] table can only narrow them, never widen them.
 
 [account]
 host = "https://paper-api.alpaca.markets"   # control 1; the only host
@@ -22,9 +24,9 @@ time_in_force = ["day"]       # control 6: day orders only
 brokers = ["alpaca-paper"]
 
 [stock]
-symbols = ["SPY"]
-max_qty = 1                   # shares for each order and for the position
 long_only = true              # control 8: a short needs its own review (borrow cost, maximum loss)
+universe_limit = "SPY, and the S&P 500 and next 500 lists of the repo (rust/mapcheck/universe)"
+min_price_usd = 5.0
 
 [caps]                        # control 6
 max_orders_per_day = 10       # for each sleeve; a cancel or a replacement counts as an order
@@ -54,3 +56,40 @@ min_days_to_expiry = 7        # d
 max_days_to_expiry = 45
 close_before_new_york = "15:00"   # e: on the last trading day before the expiry, by a person
 alert_from_new_york = "12:00"
+
+# ---- Sleeves (v2). Each sleeve: its name is the client order id part (fa-<date>-<sleeve>-...), its capital share of
+# the paper account, its benchmarks, and its own limits. The evaluation rule: docs/QUALITY-STANDARDS.md section 8,
+# "Paper sleeve evaluation" (a sleeve record fixed at the start; reads at 3 and 6 months).
+
+[[sleeve]]
+name = "spy-a"                # step A: 1 SPY share
+capital_share_pct = 5.0
+instruments = ["stock"]
+symbols = ["SPY"]
+max_qty = 1                   # shares for each order and for the position
+benchmarks = ["SPY total return"]
+
+[[sleeve]]
+name = "spy-opt-b"            # step B: 1 long SPY option (control 6, a to e)
+capital_share_pct = 5.0
+instruments = ["option"]
+underlyings = ["SPY"]
+benchmarks = ["SPY total return"]
+
+[[sleeve]]
+name = "dcf-stocks"           # sleeve 3: the DCF signal of Fundamental Research (a forward test, not a proof of the model)
+capital_share_pct = 20.0
+instruments = ["stock"]
+universe = "standard-template names of sp500.txt and next500.txt with revenue below 30B USD (rule file of Fundamental Research)"
+universe_note = "chosen after the run of record of PR 295 (not blind): a forward test only"
+long_only = true
+max_names = 20
+max_name_pct_at_rebalance = 5.0
+max_name_pct_after_drift = 7.5
+max_orders_per_name_per_day = 1
+min_price_usd = 5.0
+min_median_dollar_volume_20d_usd = 10000000
+max_order_pct_of_dollar_volume_20d = 1.0
+rebalance = "dates of the rule file only (quarterly after the filings)"
+rebalance_spread_max_market_days = 4   # option A: the 10-a-day cap stays; sells first, then buys
+benchmarks = ["SPY total return", "equal weight of the same universe (same start capital, same days)"]

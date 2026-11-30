@@ -1,12 +1,13 @@
 # Model: algo engine and its paper broker (`fa algo`)
 
-Updated: 2026-11-30. Commit: of the pull request "cloud order task" (set at the merge).
+Updated: 2026-11-30. Commit: of the pull request "step B, admission and risk report" (set at the merge).
 
 ## Purpose
 `fa algo` runs one rule on live quotes, or on a replay, with one engine. It tests the pipe: data, decision, order, fill, journal.
 The rule is `demo`, a mean reversion on one-minute closes. It has no edge. No result is used for a decision.
 With `--broker alpaca-paper --send` the engine also sends LIMIT orders of 1 share to the Alpaca PAPER account.
 Without `--send` the run is a dry run. It prints and journals the order that it would send.
+With `--instrument option` (step B) the order is 1 long SPY call, not 1 share (section "Step B").
 
 ## Inputs
 | Input | Source | Note |
@@ -29,7 +30,7 @@ The simulator flattens its own position at a stop, for its own P&L. It never tou
 - The Alpaca account object has no field "paper". The check is the host constant (a live key does not work there), status `ACTIVE` or `PAPER_ONLY`, no block, and USD.
   The run log says "paper: yes" or "paper: no". It never shows the account number.
 - Each reply must match the request: id, client id, symbol, side, quantity, type and limit price. A mismatch stops the run.
-- Orders are limit orders, day orders, 1 share, long only, with no margin and no option (A-156, A-157).
+- Orders are limit orders, day orders, 1 share (step B: 1 call contract), long only, with no margin (A-156, A-157, A-158).
 - The constant `LIMITS` holds the paper limits of `chiefs/louellet-git/quality/proposal-sleeve-limits.md`. A limit that cannot be checked refuses the order.
 - The sleeve stop (10% below the peak) refuses a run at its start. The peak is the largest of: the equity now, the largest equity of the broker history of the last month, and the local peak file.
 - A stop (kill file, 2% daily loss, three API errors, the end time `--until`) cancels all open orders and keeps the position.
@@ -109,11 +110,60 @@ printed to stdout with the prefix `JOURNAL `, with no key and no account number.
 fill by client id. A dry run with `--order-task` also reads the state at the broker with GET only (a transport that refuses any other method) and prints a
 summary. The data store is public, so no log goes there. Whether this transcript meets control 7 beyond the interim is a decision of Quality and Risk.
 
+## Step B: one long SPY call (`--instrument option`, `rust/src/trading/algo/option.rs`, `paper.rs`)
+The default is `--instrument stock` (step A, unchanged). With `--instrument option` the rule is the same demo rule. Where it buys, the run buys 1 call to open. Where it sells, the run sells that call to close.
+Only a long call: no put, no short leg, no multi-leg order, no index option, no exercise by the program. The simulator still trades the stock (a pipe test of the rule); the
+journal pair shows the option fill of the broker next to the stock fill of the simulator.
+- Contract (control 6 d, A-158): the expiry nearest to 21 calendar days inside 7 to 45 days; the strike nearest to the SPY quote. The list is `GET /v2/options/contracts` of the trading
+  API (the data keys, a read). The quote of the one contract is the Alpaca snapshot, feed `indicative`. Each option price that the run prints or journals is labelled `indicative`.
+- Control 6 b: the order value is the limit x 100 (the maximum loss). It is the value of the 5% cap, of the position limits and of the gross exposure, and it must be at most the account cash.
+- Control 6 c: the limit is the ask rounded down to the cent. The entry is refused when the quote is missing, crossed, older than 15 s, when the spread is more than 10% of the mid, or when the open
+  interest is below 500. The snapshot of 2026-11-30 has no open interest field; the contract list has `open_interest` (the count of the day before). The code takes the snapshot field if it exists, else the
+  contract list, and refuses when neither has it. The code never invents it.
+- Control 6 a: at most one open option position. The state at the start reads the option positions, our option orders (client id `fa-<date>-demo-SPYOPT-NNNN`) and the exercise notices (`GET /v2/account/activities?activity_types=OPEXC,OPASN`).
+  Each list is read with no symbol filter (the filter for an option symbol is not documented) and found by the id prefix. A position that is not the net fill of our option orders refuses the start.
+- Control 6 e: while a position is open, each loop marks it at its bid (zero with no bid) for the daily stop, and, from 12:00 New York on the last trading day before the expiry (Monday to Friday; holidays are not
+  known), writes an `ALERT:` line to the screen and the journal in each loop. Every 10 s the run reads the account positions: an option position that no order of ours made, or our position gone, is a stop of control 4.
+  Every 5 minutes it reads the notices: one is a stop. The Alpaca paper account syncs these notices at the start of the next day, so a stop on a notice can come late.
+- Facts of control 0 for options (`docs/DATA-SOURCES.md`): our plan has the Indicative Pricing Feed (not OPRA). On the expiry day, opening orders for SPY must go in before 15:30 New York (later ones are rejected, and working
+  opening orders on expiring contracts are cancelled); closing orders are allowed, but Alpaca may cancel a working close and liquidate at market; do-not-exercise requests are before 15:00 New York. Step B never opens
+  on the expiry day (control 6 d), and a person closes before 15:00 on the last trading day before it.
+- The close (OPEN QUESTION FOR THE GATE). Control 6 e says that a person closes before 15:00 on the last trading day before the expiry. It does not say if the program may sell to close earlier. The code sells to close where the
+  demo rule sells, with a limit at the bid (a day order), behind the same `--send`. The close needs a bid and a quote that is not crossed and not older than 15 s; it does not test the spread and the open interest. The gate decides
+  if the program may close, and if the close skips the tests of the entry.
+- The order task `paper-spy-option-b` (`trading/algo/order-tasks.toml`) has the same pins as step A and `instrument = "option"`. Its first `--send` waits for the gate of the order code of step B.
+
+## Admission, risk report and CLEARED (`docs/QUALITY-STANDARDS.md` section 8, "Automatic admission")
+- The envelope `trading/algo/envelope.toml` (Quality and Risk owns it) holds the limits as data. `admit(task, envelope)` in `paper.rs` refuses a task with a field outside the envelope, an `end` in the past, or an `end` more than
+  92 days after its `owner_word`. At each `--send` the run checks, after the session and entry guards and before any key is read: the envelope parses, each limit equals the constant of the code (`check_envelope_constants`;
+  the envelope never widens a constant), and the named task is admitted. `cargo test` admits each task of `order-tasks.toml`, so a pull request with a task outside the envelope fails.
+  `fa algo admit FILE` prints the result for each task: exit 0 all admitted, 1 any refused, 64 usage.
+- `fa algo report --date D` reads the broker with GET only and writes no file. It prints the orders, fills, refusals and errors of that New York date against the envelope and the stops, and, when the journal of the day is on the machine, the simulator fill
+  next to the broker fill and the spread paid against the decision mid. The last line is exactly `RISK PASS` or `RISK BREACH: <reasons>`. A report that cannot be made is a BREACH. Reasons: more than 10 orders in a day or 6 in 60 s;
+  an order that is not a limit and day order, of another symbol, a put, over 1 share or 1 contract, or over 5% of the sleeve; a short; a daily loss over 2%; the equity 10% below the peak; an exercise or assignment notice; and (for today) a position that no order of ours made.
+- A BREACH of today or of the 6 days before blocks each start with `--send` (also the order task) until the file `trading/algo/CLEARED-<date>` is on origin/main. The start reads the broker (GET) and the file like the kill file
+  (`git fetch`, `git cat-file -e`; any error stops the run). Only Quality and Risk writes the file.
+
+## Sleeves (envelope v2)
+The envelope has `[[sleeve]]` tables. A sleeve has a name, a share of the paper account and its own limits; it only narrows the account limits. The code runs two: `spy-a` (1 SPY share, step A) and `spy-opt-b`
+(1 long SPY call, step B), each 5% of the account (constants `SLEEVE_STOCK`, `SLEEVE_OPTION`, `SLEEVE_CAPITAL_SHARE_PCT`, compared with the envelope at each start). `dcf-stocks` is in the envelope, but the code
+does not run it: `admit` refuses a task for a sleeve whose fields it cannot check.
+- Each task of `order-tasks.toml` has a `sleeve`. `admit` checks the task against the account limits and the limits of its sleeve (the instrument, the symbols and the quantity, or the underlyings). `--order-task` also
+  pins the sleeve to the `--instrument`.
+- The client order id carries the sleeve: `fa-<date>-<sleeve>-<strategy>-<tag>-NNNN`. The old id of step A (`fa-<date>-demo-SPY-NNNN`) is read as the sleeve `spy-a`, so today's orders still count.
+- The percent limits (5% for an order, 10% for a position, 2% a day, 10% from the peak) still use the account equity, as before. OPEN QUESTION FOR QUALITY AND RISK: if "5% of the sleeve" means 5% of the sleeve capital
+  (5% of 5% of the account), a 1 share SPY order and a 1 contract option order are far above it. The code does not read it that way. The sleeve share is the start capital of the scorecard only.
+- `fa algo report` groups the orders by the sleeve of their id and checks the caps, the order types and the sleeve limits for each sleeve. It prints a scorecard for each sleeve (`scorecard.rs`): the value of each day,
+  the return since the sleeve start, the SPY total return over the same days with the same start capital, the difference, the largest fall from a peak, and the costs (the spread paid, from the journal if it is on the
+  machine). The sleeve starts at its first fill; its start capital is its share of the account equity of that day. SPY prices come from the Alpaca daily bars (raw for the position, adjusted for dividends for the benchmark);
+  an option is marked at its daily close of the indicative feed. It also prints the trading days since the start, the closed trades, and the lines "safety read due" (60 trading days or 15 closed trades) and "decision read due"
+  (120 trading days and 30 closed trades). The scorecard is a measurement and never makes a BREACH. It makes no claim before the minimum counts of `docs/QUALITY-STANDARDS.md` section 8.
+
 ## Limits of use
 - No live order. A live order needs a new owner approval and a review.
 - A paper result is not evidence for a live result. A paper fill has no queue, no market impact, no regulatory fee and no depth.
 - IEX quotes are not the NBBO. The NBBO is at least as good as the IEX quote, so a limit at the IEX touch is marketable.
-- Step A allows SPY shares only. Options are not allowed (section 8, control 6).
+- Step A allows SPY shares only. Step B allows 1 long SPY call (control 6 a to e) and waits for its gate.
 - The sleeve capital is the equity of the paper account. The write-up limits (exit price, spread and fees) are for a person, not for this code.
 - A run is a pipe test and a cost measurement. It does not show an edge.
 
@@ -130,13 +180,22 @@ summary. The data store is public, so no log goes there. Whether this transcript
 | State at the start | `paper.rs`: `read_broker_state`, `parse_our_orders`, `check_position_is_ours`, `dry_state_report`, `GetOnly`; `source.rs`: `parse_minute_bars`, `warm_up_closes`; `demo.rs`: `warm_up` | `the_counter_the_cap_and_the_next_id_come_from_the_broker_when_the_journal_is_empty`, `the_day_loss_stop_uses_the_fills_at_the_broker`, `a_position_of_ours_from_an_earlier_day_is_continued_and_the_rule_may_sell_it`, `a_full_page_of_orders_refuses_because_the_list_may_be_cut`, `a_dry_run_reads_the_state_with_get_only_and_prints_a_summary_without_the_account_number`, `minute_bars_give_the_last_20_completed_closes_oldest_first`, `the_warm_up_is_one_read_on_the_data_host_with_the_bars_path_and_never_pages`, `a_warm_up_window_lets_the_first_minute_change_decide`, `a_warm_up_from_bars_lets_a_chunk_decide_at_the_first_minute_change`, `a_start_position_can_be_sold_by_the_rule_and_long_only_stays` |
 | 5 Duplicates, errors | `paper.rs`: `next_id`, `accept_reply`, `verify_order`, `apply_fill` | `client_order_ids_are_unique_short_journaled_and_never_repeated`, `a_failed_send_reads_the_order_by_its_client_id_and_never_retries`, `three_api_errors_in_a_row_end_the_run`, `one_failed_send_counts_once_in_the_error_count`, `a_reply_that_does_not_match_the_request_marks_the_order_failed_and_stops_the_run`, `a_filled_quantity_above_the_order_or_negative_or_not_whole_is_refused`, `a_reply_with_no_id_is_read_by_the_client_id_so_no_open_order_is_untracked`, `a_status_read_for_another_order_or_with_a_bad_fill_stops_the_run`, `a_status_read_that_falls_from_filled_1_to_filled_0_is_refused_and_stops_the_run` |
 | 6 Caps | `paper.rs`: `check_order`, `Budget` | `orders_are_day_limit_orders_with_the_quote_as_the_limit`, `no_option_and_no_other_symbol`, `no_margin_the_order_value_must_be_inside_the_cash`, `at_most_six_orders_a_minute_and_ten_a_day_and_the_budget`, `the_ten_a_day_cap_counts_the_orders_at_the_broker` |
+| 6 a (option) | `option.rs`, `paper.rs`: `check_order` (option branch), `read_option_state`, `option_account_checks` | `control_6_a_one_long_call_only_one_position_no_put_no_short_no_second_contract`, `a_second_entry_while_a_position_is_open_is_refused_through_the_hook`, `a_call_of_ours_from_an_earlier_day_is_continued_and_the_rule_may_close_it` |
+| 6 b (option) | `paper.rs`: `check_order` (value x 100) | `control_6_b_the_max_loss_is_the_debit_times_100_and_must_be_inside_the_cap_and_the_cash` |
+| 6 c (option) | `option.rs`: `check_entry_quote`, `check_exit_quote`, `cents_down` | `control_6_c_each_quote_refusal_sends_nothing_and_says_why`, `control_6_c_each_quote_test_refuses`, `a_close_needs_a_bid_and_a_fresh_uncrossed_quote_only` |
+| 6 d (option) | `option.rs`: `choose_contract`, `expiry_window` | `the_expiry_is_the_nearest_to_21_days_inside_7_to_45_and_the_strike_is_the_nearest_to_the_quote`, `the_expiry_choice_and_the_window_of_control_6_d`, `step_b_buys_one_call_nearest_21_days_at_the_money_with_a_limit_at_the_ask` |
+| 6 e (option) | `option.rs`: `alert_line`, `mark_bid`; `paper.rs`: `option_poll`, `option_account_checks` | `the_alert_starts_at_noon_on_the_last_trading_day_before_the_expiry`, `control_6_e_the_alert_starts_at_noon_the_day_before_the_expiry_and_repeats_in_each_loop`, `control_6_e_a_position_that_no_order_of_ours_made_and_a_notice_are_stops`, `control_6_e_the_daily_stop_marks_a_long_option_at_its_bid_and_at_zero_with_no_bid` |
+| Step B other controls | `paper.rs` | `the_sell_rule_closes_the_call_with_a_limit_at_the_bid_and_a_wrong_reply_symbol_stops_the_run`, `the_kill_file_the_other_process_and_the_cap_apply_to_the_option_branch`, `a_dry_run_of_step_b_names_the_contract_makes_no_order_request_and_previews_the_checks` |
+| Admission | `paper.rs`: `admit`, `admit_send`, `check_envelope_constants`; `cli.rs`: `plan_mode_with`, `admit_command` | `every_committed_task_is_admitted_by_the_committed_envelope`, `a_task_outside_the_envelope_is_refused_for_each_field`, `the_code_refuses_to_start_when_a_limit_of_the_envelope_and_of_the_code_differ` |
+| Sleeves, scorecard | `paper.rs`: `sleeve_of_cid`, `is_our_id`, `admit`; `scorecard.rs` | `the_client_id_carries_the_sleeve_and_the_old_id_of_step_a_still_counts`, `the_report_names_the_sleeve_of_each_id_and_prints_the_scorecard_and_the_reads`, `a_stock_sleeve_is_valued_each_day_and_compared_with_spy`, `an_option_sleeve_uses_the_option_close_and_counts_closed_trades`, `the_safety_and_the_decision_reads_come_from_the_size_of_the_record` |
+| Risk report, CLEARED | `paper.rs`: `fetch_report_data`, `evaluate_report`, `breach_gate`; `cli.rs`: `report_command`, `breach_start_gate`, `remote_file_exists` | `the_report_passes_a_clean_day_and_prints_the_pairs_and_the_spread_paid`, `the_report_breaches_for_each_reason`, `a_breach_blocks_the_start_until_the_cleared_file_is_on_main_and_an_unreadable_file_blocks_too`, `the_report_data_is_read_with_get_requests_only_and_our_orders_are_found` |
 | 7 Log | `paper.rs`: `PaperHook::log`, `write_pairs`, `journal_path` | `the_order_journal_is_under_the_ignored_folder_and_each_line_has_the_time`, `each_journal_line_is_also_printed_with_the_prefix_and_without_a_key_or_an_account_number` |
 | 8 Shorts | `paper.rs`: `check_order` (sell branch); `engine.rs`: `long_only` | `a_sell_that_makes_the_position_negative_is_refused`, `long_only_rejects_a_sell_that_makes_the_position_negative` |
 | Tripwire | `source.rs` | `no_order_code_in_the_repo`, `the_tripwire_catches_planted_forms` |
 
 ## Records
-A-155 (simulator fill rule), A-156 (order caps), A-157 (limit price).
+A-155 (simulator fill rule), A-156 (order caps), A-157 (limit price), A-158 (step B choices: 21 days, at the money, the exit rule).
 
 ## Code and command
-`rust/src/trading/algo/`. Command: `fa algo run --strategy demo --symbol SPY --broker alpaca-paper [--send [--order-task NAME]]`.
+`rust/src/trading/algo/`. Command: `fa algo run --strategy demo --symbol SPY --broker alpaca-paper [--instrument stock|option] [--send [--order-task NAME]]`; `fa algo admit FILE`; `fa algo report --date D`.
 Tests: `cargo test --manifest-path rust/Cargo.toml --locked algo`.

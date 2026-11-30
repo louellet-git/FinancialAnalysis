@@ -1,0 +1,388 @@
+//! Step B of the paper orders: one long SPY call. This file has the choice of the contract, the quote checks (control 6 c),
+//! the expiry rules (control 6 d, 6 e) and the read of the option data. It has NO order code: the orders are in `paper.rs`.
+//!
+//! Rules of `docs/QUALITY-STANDARDS.md` section 8, control 6 (a to e), and the choices of the record A-158:
+//! - The expiry is 7 to 45 calendar days after the order date; the run takes the expiry nearest to 21 days (a tie takes the earlier one).
+//! - The strike is the listed strike nearest to the SPY quote (at the money; a tie takes the lower strike).
+//! - The quote must exist, not be crossed, not be older than 15 seconds; the spread is at most 10% of the mid; the open interest
+//!   is at least 500. These are constants, not fitted.
+//! - The data is the Alpaca indicative feed (`docs/DATA-SOURCES.md`). The snapshot has no open interest (read 2026-11-30); the contract
+//!   list of the trading API has it (`open_interest`, the count of the day before). If neither has it, the order is refused.
+
+use crate::market::alpaca::{ny_day, ChainItem, Client, ContractInfo};
+use crate::trading::calendar::{busday_offset, iso, parse_iso};
+
+/// The expiry window after the order date, in calendar days (control 6 d; a convention, not fitted).
+pub const MIN_DAYS: i32 = 7;
+pub const MAX_DAYS: i32 = 45;
+/// The expiry that the run prefers (A-158).
+pub const TARGET_DAYS: i32 = 21;
+/// Control 6 c.
+pub const MAX_QUOTE_AGE_SECS: i64 = 15;
+pub const MAX_SPREAD_SHARE: f64 = 0.10;
+pub const MIN_OPEN_INTEREST: f64 = 500.0;
+/// Shares in one SPY contract.
+pub const MULTIPLIER: i64 = 100;
+/// Control 6 e: the ALERT line starts at 12:00 New York on the last trading day before the expiry; a person closes before 15:00.
+pub const ALERT_FROM_SECS: i64 = 12 * 3600;
+pub const CLOSE_BEFORE_SECS: i64 = 15 * 3600;
+/// The strike range of the contract list around the SPY quote (USD).
+pub const STRIKE_WINDOW: f64 = 10.0;
+/// The feed of the option quotes (the free plan).
+pub const OPTION_FEED: &str = "indicative";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Instrument {
+    Stock,
+    Option,
+}
+
+impl Instrument {
+    pub fn parse(text: &str) -> Result<Instrument, String> {
+        match text {
+            "stock" => Ok(Instrument::Stock),
+            "option" => Ok(Instrument::Option),
+            other => Err(format!("--instrument {other}: use stock or option")),
+        }
+    }
+}
+
+/// A contract symbol in the OCC form: root, `YYMMDD`, `C` or `P`, and the strike times 1000 in 8 digits.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Occ {
+    pub underlying: String,
+    pub expiry: String,
+    pub call: bool,
+    pub strike: f64,
+}
+
+pub fn parse_occ(s: &str) -> Option<Occ> {
+    let b = s.as_bytes();
+    if !(16..=21).contains(&b.len()) || !s.is_ascii() {
+        return None;
+    }
+    let root = b.len() - 15;
+    if !b[..root].iter().all(u8::is_ascii_uppercase) || !b[root..root + 6].iter().all(u8::is_ascii_digit) || !b[root + 7..].iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    let call = match b[root + 6] {
+        b'C' => true,
+        b'P' => false,
+        _ => return None,
+    };
+    let d = &s[root..root + 6];
+    let expiry = format!("20{}-{}-{}", &d[0..2], &d[2..4], &d[4..6]);
+    if parse_iso(&expiry).map(iso).as_deref() != Some(expiry.as_str()) {
+        return None;
+    }
+    let strike = s[root + 7..].parse::<f64>().ok()? / 1000.0;
+    Some(Occ { underlying: s[..root].to_string(), expiry, call, strike })
+}
+
+/// Is this a call of the underlying, in the OCC form?
+pub fn is_call_of(symbol: &str, underlying: &str) -> bool {
+    parse_occ(symbol).is_some_and(|o| o.call && o.underlying == underlying)
+}
+
+/// Is the symbol an option contract of the underlying (call or put)?
+pub fn is_option_of(symbol: &str, underlying: &str) -> bool {
+    parse_occ(symbol).is_some_and(|o| o.underlying == underlying)
+}
+
+/// The contract of control 6 d and A-158: the listed call with the expiry nearest to `TARGET_DAYS` inside `MIN_DAYS..=MAX_DAYS` after
+/// `today` (New York date), and, at that expiry, the strike nearest to `spot`. A contract whose symbol, expiry or strike disagree is skipped.
+pub fn choose_contract(today: &str, spot: f64, underlying: &str, list: &[ContractInfo]) -> Result<ContractInfo, String> {
+    let t = parse_iso(today).ok_or_else(|| format!("the order date '{today}' is not a date"))?;
+    if !(spot.is_finite() && spot > 0.0) {
+        return Err("the underlying quote is not valid: no strike can be chosen".into());
+    }
+    let days = |c: &ContractInfo| parse_iso(&c.expiry).map(|e| e - t);
+    let ok: Vec<(&ContractInfo, i32)> = list
+        .iter()
+        .filter(|c| c.call && parse_occ(&c.symbol).is_some_and(|o| o.call && o.underlying == underlying && o.expiry == c.expiry && (o.strike - c.strike).abs() < 1e-6))
+        .filter_map(|c| days(c).map(|d| (c, d)))
+        .filter(|(_, d)| (MIN_DAYS..=MAX_DAYS).contains(d))
+        .collect();
+    let best = ok.iter().map(|(_, d)| *d).min_by_key(|d| ((d - TARGET_DAYS).abs(), *d)).ok_or_else(|| format!("no listed {underlying} call expires {MIN_DAYS} to {MAX_DAYS} calendar days after {today}"))?;
+    ok.iter()
+        .filter(|(_, d)| *d == best)
+        .map(|(c, _)| *c)
+        .min_by(|a, b| (a.strike - spot).abs().total_cmp(&(b.strike - spot).abs()).then(a.strike.total_cmp(&b.strike)))
+        .cloned()
+        .ok_or_else(|| "no strike is listed at the chosen expiry".to_string())
+}
+
+/// The first and the last expiry date of the contract list, for the order date `today`.
+pub fn expiry_window(today: &str) -> Result<(String, String), String> {
+    let t = parse_iso(today).ok_or_else(|| format!("the order date '{today}' is not a date"))?;
+    Ok((iso(t + MIN_DAYS), iso(t + MAX_DAYS)))
+}
+
+/// What the entry needs from the quote of the contract: the bid and the ask.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EntryQuote {
+    pub bid: f64,
+    pub ask: f64,
+}
+
+fn quote_problems(q: Option<&ChainItem>, now_secs: i64, need_ask: bool) -> (Vec<String>, Option<(f64, f64)>) {
+    let mut no = vec![];
+    let Some(q) = q else {
+        return (vec!["the option quote is missing (no snapshot for the contract)".into()], None);
+    };
+    let (bid, ask) = (q.bid, q.ask);
+    if bid.is_none() || (need_ask && ask.is_none()) {
+        no.push(format!("the option quote is missing ({})", if bid.is_none() && ask.is_none() { "no bid and no ask" } else if bid.is_none() { "no bid" } else { "no ask" }));
+    }
+    if let (Some(b), Some(a)) = (bid, ask) {
+        if b > a {
+            no.push(format!("the option quote is crossed (bid {b:.2} is above ask {a:.2})"));
+        }
+    }
+    match q.quote_t {
+        None => no.push("the option quote has no time, so its age is not known".into()),
+        Some(t) if now_secs - t > MAX_QUOTE_AGE_SECS => no.push(format!("the option quote is {} s old (the limit is {MAX_QUOTE_AGE_SECS} s)", now_secs - t)),
+        Some(t) if t - now_secs > 5 => no.push("the option quote time is after the read time".into()),
+        Some(_) => {}
+    }
+    let pair = bid.zip(ask);
+    (no, pair)
+}
+
+/// Control 6 c for an order to open: the quote exists, is not crossed, is at most 15 s old; the spread is at most 10% of the mid; the open
+/// interest is known and at least 500. Returns each refusal. `oi` is the open interest that the caller found (the snapshot or the contract list).
+pub fn check_entry_quote(q: Option<&ChainItem>, oi: Option<f64>, now_secs: i64) -> Result<EntryQuote, Vec<String>> {
+    let (mut no, pair) = quote_problems(q, now_secs, true);
+    if let Some((b, a)) = pair {
+        let mid = (a + b) / 2.0;
+        if b <= a && !(mid > 0.0 && (a - b) <= MAX_SPREAD_SHARE * mid) {
+            no.push(format!("the spread {:.2} is more than {:.0}% of the mid {mid:.2}", a - b, MAX_SPREAD_SHARE * 100.0));
+        }
+    }
+    match oi {
+        None => no.push("the open interest is not known (the snapshot has no such field and the contract list gave none): not invented, so the order is refused".into()),
+        Some(x) if x < MIN_OPEN_INTEREST => no.push(format!("the open interest {x:.0} is below {MIN_OPEN_INTEREST:.0}")),
+        Some(_) => {}
+    }
+    match (no.is_empty(), pair) {
+        (true, Some((bid, ask))) => Ok(EntryQuote { bid, ask }),
+        _ => Err(no),
+    }
+}
+
+/// The quote for an order to close: a bid must exist, the quote must not be crossed or older than 15 s. The spread and the open interest are
+/// not tested: they are tests of an entry (a close lowers the risk; the gate decides if they apply, see the open question in the report).
+pub fn check_exit_quote(q: Option<&ChainItem>, now_secs: i64) -> Result<EntryQuote, Vec<String>> {
+    let (no, _) = quote_problems(q, now_secs, false);
+    match (no.is_empty(), q.and_then(|q| q.bid.zip(q.ask.or(q.bid)))) {
+        (true, Some((bid, ask))) => Ok(EntryQuote { bid, ask }),
+        _ => Err(no),
+    }
+}
+
+/// A price in whole cents that is not above `x` (the limit price of a buy is at most the ask; a sell at the bid is not above the bid).
+pub fn cents_down(x: f64) -> f64 {
+    ((x * 100.0) + 1e-6).floor() / 100.0
+}
+
+/// The mark of a long option for the daily stop (control 6 e): its bid, zero with no bid.
+pub fn mark_bid(q: Option<&ChainItem>) -> f64 {
+    q.and_then(|q| q.bid).filter(|b| b.is_finite() && *b > 0.0).unwrap_or(0.0)
+}
+
+/// The last trading day before the expiry (Monday to Friday; a holiday is not known: no holiday calendar exists in the repo).
+pub fn last_day_before(expiry: &str) -> Option<String> {
+    parse_iso(expiry).map(|e| iso(busday_offset(e, -1, false)))
+}
+
+/// Control 6 e: the text of the ALERT line, from 12:00 New York on the last trading day before the expiry (and after it), or `None`.
+pub fn alert_line(symbol: &str, expiry: &str, now_secs: i64) -> Option<String> {
+    let last = last_day_before(expiry)?;
+    let (day, tod) = ny_day(now_secs);
+    let due = day.as_str() > last.as_str() || (day == last && tod >= ALERT_FROM_SECS);
+    if !due {
+        return None;
+    }
+    let past = day.as_str() > last.as_str() || tod >= CLOSE_BEFORE_SECS;
+    let when = if past { format!("THE TIME IS PAST: the person closes before {:02}:00 New York on {last}", CLOSE_BEFORE_SECS / 3600) } else { format!("a person closes it before {:02}:00 New York today", CLOSE_BEFORE_SECS / 3600) };
+    Some(format!("ALERT: the option position {symbol} expires on {expiry}; {last} is its last trading day before the expiry; {when}; the program never exercises"))
+}
+
+/// The reads of the option data. The real one is `AlpacaOptionFeed`; a test gives a fixture.
+pub trait OptionFeed {
+    /// The listed contracts of the underlying (calls and puts) with an expiry in `from..=to` and a strike in a range.
+    fn contracts(&mut self, underlying: &str, from: &str, to: &str, strike_min: f64, strike_max: f64) -> Result<Vec<ContractInfo>, String>;
+    /// The snapshots of named contracts.
+    fn quotes(&mut self, symbols: &[String]) -> Result<Vec<ChainItem>, String>;
+}
+
+/// The Alpaca data client (the data keys). It reads only.
+pub struct AlpacaOptionFeed {
+    client: Client,
+}
+
+impl AlpacaOptionFeed {
+    pub fn new(client: Client) -> AlpacaOptionFeed {
+        AlpacaOptionFeed { client }
+    }
+}
+
+impl OptionFeed for AlpacaOptionFeed {
+    fn contracts(&mut self, underlying: &str, from: &str, to: &str, strike_min: f64, strike_max: f64) -> Result<Vec<ContractInfo>, String> {
+        self.client.contracts(underlying, "active", from, to, strike_min, strike_max).map_err(|e| format!("the contract list: {e}"))
+    }
+    fn quotes(&mut self, symbols: &[String]) -> Result<Vec<ChainItem>, String> {
+        self.client.option_snapshots(symbols, OPTION_FEED).map_err(|e| format!("the option snapshots: {e}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn info(sym: &str, oi: Option<f64>) -> ContractInfo {
+        let o = parse_occ(sym).unwrap();
+        ContractInfo { symbol: sym.into(), expiry: o.expiry, call: o.call, strike: o.strike, open_interest: oi }
+    }
+
+    fn item(bid: Option<f64>, ask: Option<f64>, t: Option<i64>) -> ChainItem {
+        ChainItem { symbol: "SPY261218C00680000".into(), bid, ask, quote_t: t, ..Default::default() }
+    }
+
+    #[test]
+    fn occ_symbols_are_parsed_strictly() {
+        let o = parse_occ("SPY261218C00680500").unwrap();
+        assert_eq!((o.underlying.as_str(), o.expiry.as_str(), o.call, o.strike), ("SPY", "2026-12-18", true, 680.5));
+        assert!(!parse_occ("SPY261218P00680000").unwrap().call);
+        for bad in ["SPY", "SPY1261218C00680000", "spy261218C00680000", "SPY261318C00680000", "SPY261218X00680000", "SPY261218C0068000", "SPY261218C0068000A", "SPY261232C00680000"] {
+            assert!(parse_occ(bad).is_none(), "{bad}");
+        }
+        assert!(is_call_of("SPY261218C00680000", "SPY") && !is_call_of("SPY261218P00680000", "SPY") && !is_call_of("QQQ261218C00680000", "SPY") && !is_call_of("SPY", "SPY"));
+        assert!(is_option_of("SPY261218P00680000", "SPY") && !is_option_of("SPYG261218C00680000", "SPY"));
+    }
+
+    /// The fixture: today is Monday 2026-11-30. Days after: 12-04 is 4, 12-07 is 7, 12-11 is 11, 12-18 is 18, 12-21 is 21, 12-23 is 23,
+    /// 12-28 is 28, 2027-01-15 is 46.
+    fn chain() -> Vec<ContractInfo> {
+        let mut v = vec![];
+        for exp in ["261204", "261207", "261211", "261218", "261221", "261223", "261228", "270115"] {
+            for k in [678_000, 679_000, 680_000, 681_000, 682_000] {
+                v.push(info(&format!("SPY{exp}C{k:08}"), Some(900.0)));
+            }
+            v.push(info(&format!("SPY{exp}P00680000"), Some(900.0)));
+        }
+        v
+    }
+
+    #[test]
+    fn the_expiry_is_the_nearest_to_21_days_inside_7_to_45_and_the_strike_is_the_nearest_to_the_quote() {
+        // 12-21 is exactly 21 days after 11-30; the strike nearest to 680.4 is 680.
+        let c = choose_contract("2026-11-30", 680.4, "SPY", &chain()).unwrap();
+        assert_eq!(c.symbol, "SPY261221C00680000");
+        // The strike: 680.6 is nearer to 681; a tie (680.5) takes the lower strike.
+        assert_eq!(choose_contract("2026-11-30", 680.6, "SPY", &chain()).unwrap().symbol, "SPY261221C00681000");
+        assert_eq!(choose_contract("2026-11-30", 680.5, "SPY", &chain()).unwrap().symbol, "SPY261221C00680000");
+        // The window: with no expiry at 21 days, the nearest inside 7..=45 wins; 4 days and 46 days are outside.
+        let only: Vec<ContractInfo> = chain().into_iter().filter(|c| !c.symbol.starts_with("SPY261221")).collect();
+        assert_eq!(choose_contract("2026-11-30", 680.0, "SPY", &only).unwrap().expiry, "2026-12-23"); // 23 days; 18 days is farther by 1: |23-21|=2, |18-21|=3
+        let edge: Vec<ContractInfo> = chain().into_iter().filter(|c| c.symbol.starts_with("SPY261204") || c.symbol.starts_with("SPY270115") || c.symbol.starts_with("SPY261207")).collect();
+        assert_eq!(choose_contract("2026-11-30", 680.0, "SPY", &edge).unwrap().expiry, "2026-12-07", "7 days is inside, 4 and 46 are not");
+        // A tie of distance takes the earlier expiry: 18 and 24 days are both 3 from 21.
+        let tie: Vec<ContractInfo> = vec![info("SPY261218C00680000", Some(900.0)), info("SPY261224C00680000", Some(900.0))];
+        assert_eq!(choose_contract("2026-11-30", 680.0, "SPY", &tie).unwrap().expiry, "2026-12-18");
+        // The day 45 is inside, the day 46 is not.
+        assert!(choose_contract("2026-12-01", 680.0, "SPY", &[info("SPY270115C00680000", None)]).is_ok());
+        assert!(choose_contract("2026-11-30", 680.0, "SPY", &[info("SPY270115C00680000", None)]).is_err());
+        assert!(choose_contract("2026-11-30", 680.0, "SPY", &[]).unwrap_err().contains("7 to 45"));
+    }
+
+    #[test]
+    fn only_a_call_of_the_underlying_with_a_symbol_that_agrees_is_chosen() {
+        let put = info("SPY261221P00680000", Some(900.0));
+        assert!(choose_contract("2026-11-30", 680.0, "SPY", &[put]).is_err(), "no put");
+        let mut wrong = info("SPY261221C00680000", Some(900.0));
+        wrong.expiry = "2026-12-22".into();
+        assert!(choose_contract("2026-11-30", 680.0, "SPY", &[wrong]).is_err(), "the expiry of the list and the symbol disagree");
+        let adjusted = ContractInfo { symbol: "SPY1261221C00680000".into(), expiry: "2026-12-21".into(), call: true, strike: 680.0, open_interest: None };
+        assert!(choose_contract("2026-11-30", 680.0, "SPY", &[adjusted]).is_err(), "an adjusted contract is not chosen");
+        assert!(choose_contract("2026-11-30", 680.0, "SPX", &chain()).is_err(), "another underlying");
+        assert!(choose_contract("2026-11-30", f64::NAN, "SPY", &chain()).is_err());
+        assert_eq!(expiry_window("2026-11-30").unwrap(), ("2026-12-07".to_string(), "2027-01-14".to_string()));
+    }
+
+    const NOW: i64 = 1_790_000_000;
+
+    #[test]
+    fn control_6_c_each_quote_test_refuses() {
+        let good = item(Some(10.0), Some(10.5), Some(NOW - 3));
+        let q = check_entry_quote(Some(&good), Some(500.0), NOW).unwrap();
+        assert_eq!((q.bid, q.ask), (10.0, 10.5));
+        let refused = |q: Option<ChainItem>, oi: Option<f64>, word: &str| {
+            let e = check_entry_quote(q.as_ref(), oi, NOW).unwrap_err().join("; ");
+            assert!(e.contains(word), "{word}: {e}");
+        };
+        refused(None, Some(900.0), "missing");
+        refused(Some(item(None, Some(10.5), Some(NOW))), Some(900.0), "no bid");
+        refused(Some(item(Some(10.0), None, Some(NOW))), Some(900.0), "no ask");
+        refused(Some(item(None, None, Some(NOW))), Some(900.0), "no bid and no ask");
+        refused(Some(item(Some(10.6), Some(10.5), Some(NOW))), Some(900.0), "crossed");
+        refused(Some(item(Some(10.0), Some(10.5), Some(NOW - 16))), Some(900.0), "16 s old");
+        refused(Some(item(Some(10.0), Some(10.5), None)), Some(900.0), "no time");
+        refused(Some(item(Some(10.0), Some(10.5), Some(NOW + 60))), Some(900.0), "after the read time");
+        // The spread: 10% of the mid is the limit. Mid 10.0: a spread of 1.0 is exactly 10%, 1.01 is over.
+        assert!(check_entry_quote(Some(&item(Some(9.5), Some(10.5), Some(NOW))), Some(900.0), NOW).is_ok());
+        refused(Some(item(Some(9.49), Some(10.5), Some(NOW))), Some(900.0), "spread");
+        // The age: 15 s is allowed, 16 s is not.
+        assert!(check_entry_quote(Some(&item(Some(10.0), Some(10.5), Some(NOW - 15))), Some(900.0), NOW).is_ok());
+        // The open interest: 500 is allowed, 499 is not, and none is refused with a clear text.
+        assert!(check_entry_quote(Some(&good), Some(500.0), NOW).is_ok());
+        refused(Some(good.clone()), Some(499.0), "below 500");
+        refused(Some(good), None, "not known");
+    }
+
+    #[test]
+    fn a_close_needs_a_bid_and_a_fresh_uncrossed_quote_only() {
+        let wide = item(Some(8.0), Some(12.0), Some(NOW));
+        assert_eq!(check_exit_quote(Some(&wide), NOW).unwrap().bid, 8.0, "the spread is not tested for a close");
+        assert!(check_exit_quote(Some(&item(None, Some(1.0), Some(NOW))), NOW).is_err());
+        assert!(check_exit_quote(Some(&item(Some(1.0), Some(1.2), Some(NOW - 20))), NOW).is_err());
+        assert!(check_exit_quote(Some(&item(Some(2.0), Some(1.2), Some(NOW))), NOW).is_err());
+        assert!(check_exit_quote(None, NOW).is_err());
+        // A bid with no ask is enough for a limit at the bid.
+        assert_eq!(check_exit_quote(Some(&item(Some(1.0), None, Some(NOW))), NOW).unwrap().bid, 1.0);
+    }
+
+    #[test]
+    fn the_limit_is_never_above_the_price_and_the_mark_is_the_bid() {
+        assert_eq!(cents_down(57.03), 57.03);
+        assert_eq!(cents_down(12.349), 12.34);
+        assert_eq!(cents_down(0.07), 0.07);
+        assert!(cents_down(10.999_999_9) <= 10.999_999_9);
+        assert_eq!(mark_bid(Some(&item(Some(3.5), Some(3.6), None))), 3.5);
+        assert_eq!(mark_bid(Some(&item(None, Some(3.6), None))), 0.0, "no bid is zero");
+        assert_eq!(mark_bid(None), 0.0);
+    }
+
+    #[test]
+    fn the_alert_starts_at_noon_on_the_last_trading_day_before_the_expiry() {
+        // Expiry Friday 2026-12-18: the last trading day before it is Thursday 2026-12-17. 2026-12-17 12:00 EST = 17:00 UTC.
+        let at = |date: &str, hh: i64, mm: i64| parse_iso(date).unwrap() as i64 * 86_400 + (hh + 5) * 3600 + mm * 60;
+        assert_eq!(last_day_before("2026-12-18").unwrap(), "2026-12-17");
+        assert_eq!(last_day_before("2026-12-21").unwrap(), "2026-12-18", "Monday: the Friday before");
+        assert!(alert_line("SPY261218C00680000", "2026-12-18", at("2026-12-17", 11, 59)).is_none());
+        let l = alert_line("SPY261218C00680000", "2026-12-18", at("2026-12-17", 12, 0)).unwrap();
+        assert!(l.starts_with("ALERT:") && l.contains("before 15:00 New York today") && l.contains("never exercises"), "{l}");
+        assert!(alert_line("SPY261218C00680000", "2026-12-18", at("2026-12-17", 14, 59)).unwrap().contains("before 15:00 New York today"));
+        assert!(alert_line("SPY261218C00680000", "2026-12-18", at("2026-12-17", 15, 0)).unwrap().contains("PAST"));
+        assert!(alert_line("SPY261218C00680000", "2026-12-18", at("2026-12-18", 9, 31)).unwrap().contains("PAST"), "the day of the expiry");
+        assert!(alert_line("SPY261218C00680000", "2026-12-18", at("2026-12-16", 15, 59)).is_none());
+        assert!(alert_line("SPY261218C00680000", "not a date", at("2026-12-17", 12, 0)).is_none());
+    }
+
+    #[test]
+    fn the_instrument_option_is_parsed() {
+        assert_eq!(Instrument::parse("stock").unwrap(), Instrument::Stock);
+        assert_eq!(Instrument::parse("option").unwrap(), Instrument::Option);
+        assert!(Instrument::parse("future").is_err());
+    }
+}

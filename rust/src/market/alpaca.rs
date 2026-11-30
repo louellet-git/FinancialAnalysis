@@ -361,6 +361,8 @@ pub struct ContractInfo {
     pub expiry: String,
     pub call: bool,
     pub strike: f64,
+    /// The open interest of the contract list (`open_interest`, text in the reply), the count of the day before. `None` when the field is missing.
+    pub open_interest: Option<f64>,
 }
 
 fn number(v: &Value) -> Option<f64> {
@@ -379,7 +381,7 @@ pub fn parse_contracts(page: &Value) -> Result<Vec<ContractInfo>, String> {
     let mut out = Vec::new();
     for c in list {
         let (Some(symbol), Some(expiry), Some(kind), Some(strike)) = (c["symbol"].as_str(), c["expiration_date"].as_str(), c["type"].as_str(), number(&c["strike_price"])) else { continue };
-        out.push(ContractInfo { symbol: symbol.to_string(), expiry: expiry.chars().take(10).collect(), call: kind.eq_ignore_ascii_case("call"), strike });
+        out.push(ContractInfo { symbol: symbol.to_string(), expiry: expiry.chars().take(10).collect(), call: kind.eq_ignore_ascii_case("call"), strike, open_interest: number(&c["open_interest"]).filter(|x| x.is_finite() && *x >= 0.0) });
     }
     Ok(out)
 }
@@ -409,6 +411,10 @@ pub struct ChainItem {
     pub last: Option<f64>,
     pub iv: Option<f64>,
     pub volume: Option<f64>,
+    /// The time of the latest quote (`latestQuote.t`), UTC seconds.
+    pub quote_t: Option<i64>,
+    /// `openInterest` of the snapshot, when the reply has the field (the indicative feed of 2026-11-30 has not).
+    pub open_interest: Option<f64>,
 }
 
 /// One page of `GET /v1beta1/options/snapshots/{underlying}` (https://docs.alpaca.markets/reference/optionchain):
@@ -428,8 +434,20 @@ pub fn parse_chain(page: &Value) -> Result<Vec<ChainItem>, String> {
             last: pos(&s["latestTrade"]["p"]),
             iv: s["impliedVolatility"].as_f64().filter(|x| x.is_finite()),
             volume: s["dailyBar"]["v"].as_f64(),
+            quote_t: s["latestQuote"]["t"].as_str().and_then(parse_rfc3339),
+            open_interest: number(&s["openInterest"]).filter(|x| x.is_finite() && *x >= 0.0),
         })
         .collect())
+}
+
+impl Client {
+    /// The snapshots of named contracts (one request, no paging): `GET /v1beta1/options/snapshots?symbols=A,B&feed=indicative`
+    /// (https://docs.alpaca.markets/reference/optionsnapshots). The reply has the shape of the chain page.
+    pub fn option_snapshots(&self, symbols: &[String], feed: &str) -> Result<Vec<ChainItem>, FetchError> {
+        let url = format!("{DATA_BASE}/v1beta1/options/snapshots?symbols={}&feed={feed}", symbols.join(","));
+        let page = self.get_one(&url)?;
+        parse_chain(&page).map_err(FetchError::Failed)
+    }
 }
 
 impl Client {
@@ -639,7 +657,7 @@ mod tests {
             {"symbol":"broken"}],"next_page_token":null}"#).unwrap();
         let c = parse_contracts(&page).unwrap();
         assert_eq!(c.len(), 2);
-        assert_eq!(c[0], ContractInfo { symbol: "SPY240419C00500000".into(), expiry: "2024-04-19".into(), call: true, strike: 500.0 });
+        assert_eq!(c[0], ContractInfo { symbol: "SPY240419C00500000".into(), expiry: "2024-04-19".into(), call: true, strike: 500.0, open_interest: Some(10.0) });
         assert!(!c[1].call && c[1].strike == 500.5);
         // https://docs.alpaca.markets/reference/optionchain (the sample contract of the page)
         let chain: Value = serde_json::from_str(r#"{"snapshots":{"AAPL240426C00162500":{"latestTrade":{"t":"2024-04-23T19:59:59Z","x":"C","p":4.1,"s":1,"c":"I"},
@@ -650,6 +668,7 @@ mod tests {
         assert_eq!(items.len(), 2);
         let call = items.iter().find(|i| i.symbol.contains("C00162500")).unwrap();
         assert_eq!((call.bid, call.ask, call.last, call.iv), (Some(4.15), Some(4.3), Some(4.1), Some(0.337)));
+        assert_eq!((call.quote_t, call.open_interest), (Some(1_713_902_400), None), "the quote time is read; this feed gives no open interest");
         let put = items.iter().find(|i| i.symbol.contains("P00162500")).unwrap();
         assert_eq!((put.bid, put.ask, put.iv), (None, None, None), "a zero quote is no quote");
         assert!(parse_chain(&serde_json::json!({"message":"x"})).is_err());
