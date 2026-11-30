@@ -127,6 +127,9 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | B1 | Backtest fairness with the data we have, and the risk outputs | done 2026-11-30 (PR 315, PR 316) | technology | - | B2 |
 | B2 | The signal panel, computed once and cached | a variant runs in seconds; the time before and after is written | technology | B1 | S3b, the trade rules |
 | B3 | One report and one run log for all strategies | a strategy of each kind gives the same report form; the admission can read it | technology | B2 | S1b, I4 |
+| M1 | The test universe is the S&P 500 as it was on each date: the removed companies and total returns are in it | the panel holds the members of each date from the first year with SEC data; the count of removed members with and without data is written | technology | B2 | M2 |
+| M2 | One walk-forward command for the automatic model: calibrate to year Y, score the years after Y, one report page; a scheduled run with no agent | the design passed its gate before the first run; the run of record is on main with its run time and token cost | fundamental, technology | M1, B2 | S3, the evidence beside T1 |
+| M3 | Company data before 2009 (more than 20 years of history) | the list of sources with history, terms and cost is with the owner; a purchase is his decision | technology | - | M2 on the longer history |
 | X1 | Regimes, event days and the catastrophe set as data | done 2026-11-30 (PR 301, PR 312) | economics | - | B3 reports by regime, I2 |
 | X2 | The crash lines: what each asset class did in the equity crashes | done 2026-11-30 (PR 317) | economics | X1 | I1 |
 | X3 | The variance margin of the S&P 500: implied against realised volatility | done 2026-11-30 (PR 319) | economics | - | I1, I4 |

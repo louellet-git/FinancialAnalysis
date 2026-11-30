@@ -774,3 +774,19 @@ What I did with them:
 - Quant Research changes the window of `paper-spy-step-a` and of the daily task through the gate of Quality and
   Risk. The limits of section 8 stay; a control that must change value for a full session goes through its gate.
 - "Full steam" a second time: no work waits for my caution. The gates and the refusals stay.
+
+## 2026-11-30, 17:20 UTC: the model test on all S&P 500 stocks across time
+
+His words:
+
+> "Where are we with our market model and seeing how it performs by backtesting? Not just for stocks we're
+> interested in but for all, we need an efficient low token cost way to do so/calibrate and test. For S&P500
+> stocks across time. We need more than only 20 years of data."
+
+What I did with them:
+- The facts that I gave him: the company test of record has 735 companies of today's lists and 9 test years
+  (2017 to 2025). The SEC XBRL facts start about 2009, so company data before that needs a different source.
+  The index-level model has data from 1883.
+- Three new chain rows: M1 (the universe as it was on each date, with the removed companies and total returns),
+  M2 (one walk-forward command, one report page, a scheduled run with no agent), M3 (the list of sources of
+  company data before 2009). A purchase of data is his decision.
