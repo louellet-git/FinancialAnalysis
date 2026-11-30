@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 /// The options of `--strategy dcf-sleeve`. Each takes one value.
-pub const OPTIONS: [&str; 11] = ["--strategy", "--cache", "--start", "--end", "--rebalance", "--panel", "--rule", "--checks-out", "--names-out", "--page", "--out"];
+pub const OPTIONS: [&str; 12] = ["--strategy", "--cache", "--start", "--end", "--rebalance", "--panel", "--rule", "--checks-out", "--names-out", "--page", "--out", "--shuffle"];
 
 /// The default rule file, from the repository root.
 pub const RULE_FILE: &str = "trading/hypotheses/dcf-sleeve-paper-v1.toml";
@@ -47,6 +47,8 @@ fa portfolio backtest --strategy dcf-sleeve --panel FILE --start D [--end D] [OP
   --checks-out FILE  the log of the data check of each date as CSV (the columns of the log of the paper sleeve; not that file)
   --names-out FILE   the names held after each date as CSV: date, ticker, weight, rank, ratio
   --page FILE        write the page to a file as well as to the screen        --out FILE  the daily value: date, sleeve, benchmark, spy
+  --shuffle SEED     the PLACEBO: the P50 / close of the eligible names is shuffled inside each date (seeded); the excess over the
+                     benchmark must be near 0, else the harness has a drag
   Rule 7 per date: a flagged name is skipped and the next takes its place; more than 3 skips, more than 10 picks with the price basis not
   checked, or fewer than 20 names: REFUSE, no trade on that date (the portfolio stays as it is). The benchmark is the equal weight of all
   eligible names (rule 1, a to e) on the same dates with the same cost. No --hypothesis: this is a report of the rule, not a run of it.";
@@ -114,6 +116,19 @@ pub fn candidates(rows: &[&PanelRow], cut: i64) -> Vec<Candidate> {
             dollar_volume: r.dollar_volume_med20,
         })
         .collect()
+}
+
+/// The placebo of the report (`--shuffle SEED`): the P50 / close ratios of the ELIGIBLE names of one date (rule 1, a to e)
+/// are permuted among them (the seeded permutation of `backtest --shuffle`), and each P50 is set to its new ratio times its
+/// close. The eligible set, and so the benchmark, does not change; the rank has no information. The excess of the sleeve over
+/// the benchmark must then be near 0; if not, the harness has a drag (a request of Quality and Risk on PR 381).
+pub fn shuffle_candidates(cands: &mut [Candidate], seed: u64, day: i64) {
+    let idx: Vec<usize> = (0..cands.len()).filter(|&i| sleeve::eligible_values(&cands[i]).is_some()).collect();
+    let mut ratios: Vec<(String, f64, String)> = idx.iter().map(|&i| (cands[i].ticker.clone(), cands[i].p50.unwrap_or(0.0) / cands[i].close.unwrap_or(1.0), String::new())).collect();
+    super::strategies::shuffle_scores(&mut ratios, seed, day);
+    for (k, &i) in idx.iter().enumerate() {
+        cands[i].p50 = Some(ratios[k].1 * cands[i].close.unwrap_or(1.0));
+    }
 }
 
 /// The result of rules 1 to 3 and 7 on one date.
@@ -628,12 +643,19 @@ pub fn run(repo: &Path, args: &[String]) -> Result<(), String> {
     }
     let index: Vec<(String, f64)> = spy_days.iter().map(|d| (mapcheck::dates::format(*d), 0.0)).collect();
     let source = Source::new(&cache, crate::market::splits::load_splits(&cache)?);
+    let shuffle: Option<u64> = match opt(args, "--shuffle") {
+        Some(x) => Some(x.parse().map_err(|_| format!("--shuffle {x}: a whole number"))?),
+        None => None,
+    };
     let mut plans: BTreeMap<i64, DatePlan> = BTreeMap::new();
     for d in &dates {
         let date_text = mapcheck::dates::format(*d);
         let cut = sleeve::data_cut(&index, &date_text).ok_or_else(|| format!("no trading day before {date_text} in the SPY series"))?;
         let cut_day = mapcheck::dates::parse(&cut).ok_or_else(|| format!("bad cut {cut}"))?;
-        let cands = candidates(by_day.get(d).map(Vec::as_slice).unwrap_or(&[]), cut_day);
+        let mut cands = candidates(by_day.get(d).map(Vec::as_slice).unwrap_or(&[]), cut_day);
+        if let Some(seed) = shuffle {
+            shuffle_candidates(&mut cands, seed, *d);
+        }
         let check_one = |t: &str| source.check(t, &cut);
         plans.insert(*d, plan_date(*d, &cut, &cands, &check_one));
         eprintln!("{date_text}: {} eligible, {} skips, {}", plans[d].eligible.len(), plans[d].selection.skipped.len(), plans[d].selection.refuse.as_deref().map_or("trade".to_string(), |w| format!("REFUSE ({w})")));
@@ -655,7 +677,7 @@ pub fn run(repo: &Path, args: &[String]) -> Result<(), String> {
         mapcheck::dates::format(start),
         mapcheck::dates::format(end)
     );
-    let page = render(&PageInput { sleeve: &report, bench: &bench, plans: &plans, price_line: price_line(&cache), run_line, cost_bp: rule.cost_bp, trials: trials(&rule) });
+    let page = shuffle.map_or(String::new(), |seed| format!("PLACEBO (--shuffle {seed}): the P50 / close of the eligible names is shuffled inside each date; the rank has no information, so the excess of the sleeve over the benchmark must be near 0 (a check of the harness, not a result)\n")) + &render(&PageInput { sleeve: &report, bench: &bench, plans: &plans, price_line: price_line(&cache), run_line, cost_bp: rule.cost_bp, trials: trials(&rule) });
 
     let mut series = String::from("date,sleeve,benchmark,spy\n");
     let at: BTreeMap<i64, f64> = bench.dates.iter().copied().zip(bench.nav.iter().copied()).collect();
@@ -1031,5 +1053,40 @@ mod tests {
         assert!(e.contains("not a run of the hypothesis"), "{e}");
         let e = run(Path::new("."), &["--paths".to_string(), "300".to_string()]).unwrap_err();
         assert!(e.contains("--paths is not an option"), "{e}");
+    }
+}
+
+#[cfg(test)]
+mod placebo_tests {
+    use super::*;
+
+    fn cand(t: &str, p50: f64, close: f64) -> Candidate {
+        Candidate { ticker: t.into(), p50: Some(p50), base_revenue: 1e9, close: Some(close), dollar_volume: Some(20e6) }
+    }
+
+    #[test]
+    fn the_placebo_permutes_the_ratios_of_the_eligible_names_only_and_keeps_the_eligible_set() {
+        let mut c: Vec<Candidate> = (0..30).map(|i| cand(&format!("T{i:02}"), 10.0 + i as f64, 10.0)).collect();
+        // two names that are not eligible: a close below 5, and no dollar volume
+        c.push(cand("LOW", 50.0, 4.0));
+        c.push(Candidate { dollar_volume: None, ..cand("NOVOL", 60.0, 10.0) });
+        let before: Vec<String> = c.iter().filter(|x| sleeve::eligible_values(x).is_some()).map(|x| x.ticker.clone()).collect();
+        let mut ratios_before: Vec<f64> = c.iter().filter(|x| sleeve::eligible_values(x).is_some()).map(|x| x.p50.unwrap() / x.close.unwrap()).collect();
+        let mut s = c.clone();
+        shuffle_candidates(&mut s, 7, 20000);
+        let after: Vec<String> = s.iter().filter(|x| sleeve::eligible_values(x).is_some()).map(|x| x.ticker.clone()).collect();
+        assert_eq!(before, after, "the eligible set does not change");
+        let mut ratios_after: Vec<f64> = s.iter().filter(|x| sleeve::eligible_values(x).is_some()).map(|x| x.p50.unwrap() / x.close.unwrap()).collect();
+        assert_ne!(ratios_before, ratios_after, "the order changes");
+        ratios_before.sort_by(f64::total_cmp);
+        ratios_after.sort_by(f64::total_cmp);
+        for (a, b) in ratios_before.iter().zip(&ratios_after) {
+            assert!((a - b).abs() < 1e-12, "the same ratios, permuted");
+        }
+        // the names that are not eligible keep their values; the same seed and day give the same permutation
+        assert_eq!(s.iter().find(|x| x.ticker == "LOW").unwrap().p50, Some(50.0));
+        let mut s2 = c.clone();
+        shuffle_candidates(&mut s2, 7, 20000);
+        assert_eq!(s, s2);
     }
 }
