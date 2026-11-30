@@ -17,7 +17,7 @@ makes no claim of an edge.
 | Item | Value |
 |---|---|
 | Command | `fa portfolio backtest --strategy dcf-sleeve --panel PANEL --start 2018-01-01 --cache STORE --checks-out F --names-out F --page F --out F` |
-| Panel | `fa portfolio panel --tickers-file trading/hypotheses/data/dcf_sleeve_universe.txt --start 2018-01-01 --table analysis/priors/process_priors_2026-11-19.toml --paths 1000 --seed 7`; 339,467 rows, 804 tickers with a standard-template model, 585 days; sha256 a06ed9922ae5...; build 823 s on 4 threads |
+| Panel | `fa portfolio panel --tickers-file trading/hypotheses/data/dcf_sleeve_universe.txt --start 2018-01-01 --table analysis/priors/process_priors_2026-11-19.toml --paths 1000 --seed 7`; 339,467 rows, 804 tickers with a standard-template model, 585 days; build 823 s on 4 threads. The header of the panel holds the build time and the thread count, so a panel built again has another hash (here a06ed9922ae5...) and gives the same results (the validator of Quality and Risk reproduced each number from its own build) |
 | Code | branch `claude/sleeve-backtest-report`, commit 703ef75 (main 82d749c merged) |
 | Store | 48f0b333 |
 | Run time | 22 s (the panel is read; no model is run) |
@@ -53,8 +53,10 @@ The sleeve is above the benchmark in 7 of 9 years. Three years (2021, 2022, 2026
 **Monthly excess** (printed by the command; calendar months): 105 months, mean +0.74% a month, above 0 in 62 months;
 Newey-West t 2.35 with 12 lags.
 
-**Deflated Sharpe ratio** (printed by the command): Sharpe 0.90 a year over 2,181 days; 23 trials (the 22 prior variants
-of the rule file and the 30 billion US$ cut, chosen on these years); the best Sharpe of 23 trials by chance is 0.66 a
+**Deflated Sharpe ratio** (printed by the command): Sharpe 0.90 a year over 2,181 days; at least 23 trials (the 22 prior
+variants of the rule file and the 30 billion US$ cut, chosen on these years; the signal, the universe and the 20 names
+were choices too, so the true count is higher). With no other logged result, SR0 uses the variance of the estimate of this
+Sharpe ratio as the variance of the trials (a convention of risk.rs); the best Sharpe of 23 trials by chance is 0.66 a
 year; the probability that the true Sharpe is above it is 0.757. That is below 0.95: the result can come from the search
 that chose the rule.
 
@@ -86,8 +88,9 @@ shared). The split correction of the closes is in the backtest only; the live co
    measure. M1 (the universe of each date with the companies that left) is needed to measure it.
 3. **Price returns.** No dividends on any line. The sleeve and the benchmark hold similar kinds of companies, so the
    effect on the excess is probably small; it is not measured.
-4. **The liquidity floor** uses the dividend-adjusted close, so the 10 million US$ floor is stricter on old dates than it
-   reads. The 20-day volume of the panel needs 10 days with a volume (the live command needs 20).
+4. **The liquidity floor.** The prices of the store are adjusted for splits only (prices.meta.json), so the close x the
+   volume is the traded dollars of each date, and the 10 million US$ floor is in the dollars of each date (no inflation
+   change). The 20-day volume of the panel needs 10 days with a volume (the live command needs 20).
 5. **Concentration.** Three years give most of the excess; the 2026 row is a partial year.
 
 ## 6. What it does

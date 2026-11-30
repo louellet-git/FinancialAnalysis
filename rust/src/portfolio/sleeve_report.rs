@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 /// The options of `--strategy dcf-sleeve`. Each takes one value.
-pub const OPTIONS: [&str; 12] = ["--strategy", "--cache", "--start", "--end", "--rebalance", "--panel", "--rule", "--checks-out", "--names-out", "--page", "--out", "--shuffle"];
+pub const OPTIONS: [&str; 13] = ["--strategy", "--cache", "--start", "--end", "--rebalance", "--panel", "--rule", "--checks-out", "--names-out", "--page", "--out", "--shuffle", "--placebo-seeds"];
 
 /// The default rule file, from the repository root.
 pub const RULE_FILE: &str = "trading/hypotheses/dcf-sleeve-paper-v1.toml";
@@ -49,6 +49,8 @@ fa portfolio backtest --strategy dcf-sleeve --panel FILE --start D [--end D] [OP
   --page FILE        write the page to a file as well as to the screen        --out FILE  the daily value: date, sleeve, benchmark, spy
   --shuffle SEED     the PLACEBO: the P50 / close of the eligible names is shuffled inside each date (seeded); the excess over the
                      benchmark must be near 0, else the harness has a drag
+  --placebo-seeds N  with the rule run, also the placebo for the seeds 1 to N: the page gives the mean, the spread and the range of the
+                     placebo excess, and says if the harness has a drag (the run of record uses 20)
   Rule 7 per date: a flagged name is skipped and the next takes its place; more than 3 skips, more than 10 picks with the price basis not
   checked, or fewer than 20 names: REFUSE, no trade on that date (the portfolio stays as it is). The benchmark is the equal weight of all
   eligible names (rule 1, a to e) on the same dates with the same cost. No --hypothesis: this is a report of the rule, not a run of it.";
@@ -129,6 +131,36 @@ pub fn shuffle_candidates(cands: &mut [Candidate], seed: u64, day: i64) {
     for (k, &i) in idx.iter().enumerate() {
         cands[i].p50 = Some(ratios[k].1 * cands[i].close.unwrap_or(1.0));
     }
+}
+
+/// The lines of the placebo of the harness: the excess of the shuffled sleeve over the benchmark for each seed, its mean,
+/// standard deviation, range, and the count of seeds below the excess of the rule. Empty with no seed.
+pub fn placebo_text(placebo: &[f64], real: f64) -> String {
+    if placebo.is_empty() {
+        return String::new();
+    }
+    let n = placebo.len() as f64;
+    let mean = placebo.iter().sum::<f64>() / n;
+    let sd = if placebo.len() > 1 { (placebo.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n - 1.0)).sqrt() } else { f64::NAN };
+    let (lo, hi) = placebo.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), x| (a.min(*x), b.max(*x)));
+    let below = placebo.iter().filter(|x| **x < real).count();
+    let se = sd / n.sqrt();
+    let centred = mean.abs() <= 2.0 * se;
+    format!(
+        "\nPLACEBO OF THE HARNESS ({} seeds: the P50 / close of the eligible names shuffled inside each date; same dates, cost, data check and benchmark)\n\
+         excess annual return over the benchmark: mean {} (standard error {}), standard deviation {}, from {} to {}; the rule's excess {} is above {} of {} seeds\n\
+         {}\n",
+        placebo.len(),
+        pct(mean),
+        pct(se),
+        pct(sd),
+        pct(lo),
+        pct(hi),
+        pct(real),
+        below,
+        placebo.len(),
+        if centred { "the placebo is centred: its mean is inside 2 standard errors of 0 (no drag found in this harness)".to_string() } else { format!("the placebo is NOT centred: a drag of {} a year in this harness; read the excess of the rule against the placebo mean, not against 0", pct(mean)) }
+    )
 }
 
 /// The result of rules 1 to 3 and 7 on one date.
@@ -377,7 +409,7 @@ pub fn first_lines(price_line: &str) -> String {
          {UNIVERSE_LABEL}\n\
          {SURVIVOR_FOR_SLEEVE}\n\
          {price_line}\n\
-         dollar_volume_med20 uses the dividend-adjusted close: the 10 million US$ floor is stricter on old dates than it reads\n"
+         dollar_volume_med20 is the close x the volume of the price file (adjusted for splits only, prices.meta.json): the 10 million US$ floor is in the dollars of each date\n"
     )
 }
 
@@ -459,7 +491,8 @@ pub fn render(p: &PageInput) -> String {
     let _ = writeln!(t, "{}", drawdown_line(s.fund.max_drawdown, b.fund.max_drawdown));
     let rets: Vec<f64> = s.nav.windows(2).map(|w| w[1] / w[0] - 1.0).collect();
     if let Some(d) = risk::dsr(&rets, p.trials, &[]) {
-        t.push_str(&risk::render_dsr(&d, &format!("the {} prior variants of the rule file and the 30 billion cut chosen on these years", p.trials - 1), true));
+        t.push_str(&risk::render_dsr(&d, &format!("at least {}: the {} prior variants of the rule file and the 30 billion cut chosen on these years; the signal, the universe and the count of 20 names were choices too, so the true count is higher", p.trials, p.trials - 1), true));
+        let _ = writeln!(t, "  convention: with no other logged result, SR0 uses the variance of the estimate of this Sharpe ratio as the variance of the trials (risk.rs)");
     }
 
     let _ = writeln!(t, "\nRISK OUTPUTS (daily returns, historical, no model)");
@@ -643,29 +676,48 @@ pub fn run(repo: &Path, args: &[String]) -> Result<(), String> {
     }
     let index: Vec<(String, f64)> = spy_days.iter().map(|d| (mapcheck::dates::format(*d), 0.0)).collect();
     let source = Source::new(&cache, crate::market::splits::load_splits(&cache)?);
+    let placebo_seeds: u64 = match opt(args, "--placebo-seeds") {
+        Some(x) => x.parse().map_err(|_| format!("--placebo-seeds {x}: a whole number"))?,
+        None => 0,
+    };
     let shuffle: Option<u64> = match opt(args, "--shuffle") {
         Some(x) => Some(x.parse().map_err(|_| format!("--shuffle {x}: a whole number"))?),
         None => None,
     };
-    let mut plans: BTreeMap<i64, DatePlan> = BTreeMap::new();
-    for d in &dates {
-        let date_text = mapcheck::dates::format(*d);
-        let cut = sleeve::data_cut(&index, &date_text).ok_or_else(|| format!("no trading day before {date_text} in the SPY series"))?;
-        let cut_day = mapcheck::dates::parse(&cut).ok_or_else(|| format!("bad cut {cut}"))?;
-        let mut cands = candidates(by_day.get(d).map(Vec::as_slice).unwrap_or(&[]), cut_day);
-        if let Some(seed) = shuffle {
-            shuffle_candidates(&mut cands, seed, *d);
+    // the plans of all dates, with the signal shuffled inside each date when `seed` is given (the placebo)
+    let make_plans = |seed: Option<u64>, verbose: bool| -> Result<BTreeMap<i64, DatePlan>, String> {
+        let mut plans: BTreeMap<i64, DatePlan> = BTreeMap::new();
+        for d in &dates {
+            let date_text = mapcheck::dates::format(*d);
+            let cut = sleeve::data_cut(&index, &date_text).ok_or_else(|| format!("no trading day before {date_text} in the SPY series"))?;
+            let cut_day = mapcheck::dates::parse(&cut).ok_or_else(|| format!("bad cut {cut}"))?;
+            let mut cands = candidates(by_day.get(d).map(Vec::as_slice).unwrap_or(&[]), cut_day);
+            if let Some(k) = seed {
+                shuffle_candidates(&mut cands, k, *d);
+            }
+            let check_one = |t: &str| source.check(t, &cut);
+            plans.insert(*d, plan_date(*d, &cut, &cands, &check_one));
+            if verbose {
+                eprintln!("{date_text}: {} eligible, {} skips, {}", plans[d].eligible.len(), plans[d].selection.skipped.len(), plans[d].selection.refuse.as_deref().map_or("trade".to_string(), |w| format!("REFUSE ({w})")));
+            }
         }
-        let check_one = |t: &str| source.check(t, &cut);
-        plans.insert(*d, plan_date(*d, &cut, &cands, &check_one));
-        eprintln!("{date_text}: {} eligible, {} skips, {}", plans[d].eligible.len(), plans[d].selection.skipped.len(), plans[d].selection.refuse.as_deref().map_or("trade".to_string(), |w| format!("REFUSE ({w})")));
-    }
+        Ok(plans)
+    };
+    let plans = make_plans(shuffle, true)?;
 
     let cfg = Config { start, end, rebalance: Rebalance::Sleeve, cost_bp: rule.cost_bp };
     let report = super::run_mode(&prices, &loaded.universe, &SleeveStrategy(&plans), &cfg, false)?;
     let bench = super::run_mode(&prices, &loaded.universe, &EligibleEqual(&plans), &cfg, false)?;
+    // the placebo of the harness (a request of Quality and Risk on PR 381): the same rule with the signal shuffled inside
+    // each date, for the seeds 1 to N; its excess over the benchmark must be near 0
+    let mut placebo: Vec<f64> = Vec::new();
+    for k in 1..=placebo_seeds {
+        let pk = make_plans(Some(k), false)?;
+        let rk = super::run_mode(&prices, &loaded.universe, &SleeveStrategy(&pk), &cfg, false)?;
+        placebo.push(rk.fund.annual - bench.fund.annual);
+    }
     let run_line = format!(
-        "panel {} (sha256 {}); rule file {} (paths {}, seed {}, table {}, tickers {}); store {}; start {}, end {}",
+        "panel {} (sha256 {}: the header holds the build time and the thread count, so a panel built again has another hash and the same results); rule file {} (paths {}, seed {}, table {}, tickers {}); store {}; start {}, end {}",
         panel_file.display(),
         loaded.sha256.get(..12).unwrap_or(&loaded.sha256),
         rule_path.display(),
@@ -677,7 +729,7 @@ pub fn run(repo: &Path, args: &[String]) -> Result<(), String> {
         mapcheck::dates::format(start),
         mapcheck::dates::format(end)
     );
-    let page = shuffle.map_or(String::new(), |seed| format!("PLACEBO (--shuffle {seed}): the P50 / close of the eligible names is shuffled inside each date; the rank has no information, so the excess of the sleeve over the benchmark must be near 0 (a check of the harness, not a result)\n")) + &render(&PageInput { sleeve: &report, bench: &bench, plans: &plans, price_line: price_line(&cache), run_line, cost_bp: rule.cost_bp, trials: trials(&rule) });
+    let page = shuffle.map_or(String::new(), |seed| format!("PLACEBO (--shuffle {seed}): the P50 / close of the eligible names is shuffled inside each date; the rank has no information, so the excess of the sleeve over the benchmark must be near 0 (a check of the harness, not a result)\n")) + &render(&PageInput { sleeve: &report, bench: &bench, plans: &plans, price_line: price_line(&cache), run_line, cost_bp: rule.cost_bp, trials: trials(&rule) }) + &placebo_text(&placebo, report.fund.annual - bench.fund.annual);
 
     let mut series = String::from("date,sleeve,benchmark,spy\n");
     let at: BTreeMap<i64, f64> = bench.dates.iter().copied().zip(bench.nav.iter().copied()).collect();
@@ -1033,7 +1085,7 @@ mod tests {
         assert_eq!(l[1], "universe: names of today (survivor bias)");
         assert_eq!(l[2], SURVIVOR_FOR_SLEEVE);
         assert_eq!(l[3], "price returns (no dividends)");
-        assert_eq!(l[4], "dollar_volume_med20 uses the dividend-adjusted close: the 10 million US$ floor is stricter on old dates than it reads");
+        assert_eq!(l[4], "dollar_volume_med20 is the close x the volume of the price file (adjusted for splits only, prices.meta.json): the 10 million US$ floor is in the dollars of each date");
         // the log: a skip and a refuse row
         let check = |t: &str| if t == "T01" { (vec!["a, b".to_string()], Vec::new()) } else { (Vec::new(), Vec::new()) };
         let plan = plan_date(d("2020-03-20"), "2020-03-19", &field().into_iter().take(19).collect::<Vec<_>>(), &check);
@@ -1059,6 +1111,16 @@ mod tests {
 #[cfg(test)]
 mod placebo_tests {
     use super::*;
+
+    #[test]
+    fn the_placebo_text_says_centred_or_names_the_drag() {
+        let t = placebo_text(&[0.01, -0.01, 0.02, -0.02], 0.08);
+        assert!(t.contains("the placebo is centred"), "{t}");
+        assert!(t.contains("is above 4 of 4 seeds"), "{t}");
+        let d = placebo_text(&[-0.03, -0.031, -0.029, -0.030], 0.08);
+        assert!(d.contains("NOT centred: a drag of -3.00%"), "{d}");
+        assert_eq!(placebo_text(&[], 0.08), "");
+    }
 
     fn cand(t: &str, p50: f64, close: f64) -> Candidate {
         Candidate { ticker: t.into(), p50: Some(p50), base_revenue: 1e9, close: Some(close), dollar_volume: Some(20e6) }
