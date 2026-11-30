@@ -297,7 +297,7 @@ impl<S: Strategy> Engine<S> {
         if let Some(h) = self.hook.as_mut() {
             h.poll(inp);
         }
-        if self.cfg.stop_file.exists() || self.cfg.kill_file.as_ref().is_some_and(|k| k.exists()) {
+        if super::marker_present(&self.cfg.stop_file) || self.cfg.kill_file.as_ref().is_some_and(|k| super::marker_present(k)) {
             self.flatten(inp, Stop::Kill);
             return false;
         }

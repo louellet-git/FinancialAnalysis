@@ -748,6 +748,8 @@ pub struct PaperHook {
     last_poll_ms: i64,
     /// A second kill file: the committed `trading/algo/KILL` of the repo checkout (a cloud order task).
     kill_file: Option<PathBuf>,
+    /// The client ids that this process knows at the broker today: those at the start and those that it sent.
+    known_ids: HashSet<String>,
     /// The position that the run continues at its start (`qty`, entry price): the engine starts with it. `None`: the run starts flat.
     start_position: Option<(i64, f64)>,
     pub paper_check: String,
@@ -812,6 +814,7 @@ impl PaperHook {
             day_loss_limit: f64::INFINITY,
             last_poll_ms: 0,
             kill_file: None,
+            known_ids: HashSet::new(),
             start_position: None,
             paper_check: "not checked (dry run)".into(),
         }
@@ -833,7 +836,7 @@ impl PaperHook {
     }
 
     fn kill_present(&self) -> bool {
-        self.stop_file.exists() || self.kill_file.as_ref().is_some_and(|k| k.exists())
+        super::marker_present(&self.stop_file) || self.kill_file.as_ref().is_some_and(|k| super::marker_present(k))
     }
     /// The daily loss limit in USD (2% of the capital). Infinite before `start` and in a dry run.
     pub fn day_loss_limit(&self) -> f64 {
@@ -972,6 +975,7 @@ impl PaperHook {
         self.orders_today = self.orders_today.max(st.today.len());
         self.counter = self.counter.max(st.today.iter().filter_map(|o| o.counter).max().unwrap_or(0));
         self.seen_ids.extend(st.all_ids.iter().cloned());
+        self.known_ids = st.today.iter().map(|o| o.client_order_id.clone()).collect();
         let recent: Vec<i64> = st.today.iter().filter_map(|o| o.submitted_ms).filter(|m| *m > now_ms - 60_000).collect();
         self.sent_ms.retain(|m| *m > now_ms - 60_000);
         if recent.len() > self.sent_ms.len() {
@@ -1056,7 +1060,7 @@ impl PaperHook {
         t.client_order_id = id.clone();
         t.request = json!({"symbol": self.symbol, "qty": t.qty.to_string(), "side": format!("{:?}", t.side).to_lowercase(), "type": "limit", "time_in_force": "day", "limit_price": format!("{:.2}", t.limit), "client_order_id": id});
         if self.kill_present() {
-            let which = if self.stop_file.exists() { &self.stop_file } else { self.kill_file.as_ref().unwrap_or(&self.stop_file) };
+            let which = if super::marker_present(&self.stop_file) { &self.stop_file } else { self.kill_file.as_ref().unwrap_or(&self.stop_file) };
             t.refused.push(format!("the kill file {} exists", which.display()));
         }
         let strict = self.tr.is_some();
@@ -1077,6 +1081,19 @@ impl PaperHook {
         if !t.refused.is_empty() {
             self.finish_refused(t);
             return;
+        }
+        if strict {
+            // Two processes with the same account: the broker is the only common truth. Before each send, the open orders and our orders of today
+            // must be the ones that this process knows. Any other order stops the run (control 4: cancel ours, keep the position).
+            if let Err(e) = self.same_view_as_broker() {
+                t.refused.push(e.clone());
+                if e.starts_with("another process") {
+                    self.failed.get_or_insert(e);
+                }
+                self.finish_refused(t);
+                return;
+            }
+            self.known_ids.insert(id.clone());
         }
         let intent = json!({"kind": "paper_intent", "dry_run": !strict, "client_order_id": id, "decision_id": t.decision_id, "request": t.request, "bid": t.bid, "ask": t.ask, "host": PAPER_HOST, "not_evaluated": skipped});
         if let Err(e) = self.log(intent) {
@@ -1104,6 +1121,12 @@ impl PaperHook {
             Ok(v) => self.accept_reply(&mut t, &v),
             Err(e) => {
                 self.log_soft(json!({"kind": "paper_error", "client_order_id": id, "stage": "send", "error": e}));
+                // A refusal of the client id (HTTP 422 or 409) means that another process sent this id: stop, never adopt that order.
+                if e.starts_with("HTTP 422") || e.starts_with("HTTP 409") {
+                    let why = format!("another process may have sent the client id {id} (the broker refused it): stopped, the order is not adopted");
+                    t.refused.push(why.clone());
+                    self.failed.get_or_insert(why);
+                } else {
                 // The order may exist (a timeout): read it by its client id, and never send it again with a new id.
                 match self.call_lookup(Method::Get, &format!("/v2/orders:by_client_order_id?client_order_id={id}"), None) {
                     Ok(v) if v["client_order_id"].as_str() == Some(id.as_str()) => {
@@ -1116,6 +1139,7 @@ impl PaperHook {
                         self.failed.get_or_insert("the state of an order is not known".into());
                     }
                 }
+                }
             }
         }
         if !t.refused.is_empty() {
@@ -1124,6 +1148,26 @@ impl PaperHook {
         }
         println!("  PAPER ORDER sent: {} {} {} limit {:.2} day, status {} (client_order_id {id})", t.side_text(), t.qty, self.symbol, t.limit, t.status);
         self.tracked.push(t);
+    }
+
+    /// The check before each send. `Err("another process ...")` is a stop: the broker shows an open order for the symbol that this process did
+    /// not send, or an order of ours today (our prefix) that this process does not know. Another error: the reads failed, the order is refused.
+    fn same_view_as_broker(&mut self) -> Result<(), String> {
+        let open = self.call(Method::Get, &format!("/v2/orders?status=open&symbols={}&limit=50", self.symbol), None).map_err(|e| format!("cannot check the open orders before the send: {e}"))?;
+        for o in open.as_array().ok_or("cannot check the open orders before the send: the reply is not a list")? {
+            let id = o["id"].as_str().unwrap_or("");
+            if id.is_empty() || !self.tracked.iter().any(|t| t.open() && t.broker_id.as_deref() == Some(id)) {
+                return Err(format!("another process may be running: an open order for {} that this process did not send (client id {})", self.symbol, o["client_order_id"].as_str().unwrap_or("?")));
+            }
+        }
+        let now = self.now_ms.div_euclid(1000);
+        let day = crate::market::alpaca::ny_day(now).0;
+        let all = self.call(Method::Get, &format!("/v2/orders?status=all&symbols={}&after={}&direction=asc&limit={MAX_ORDER_LIST}", self.symbol, ny_midnight(now)), None).map_err(|e| format!("cannot check the orders of today before the send: {e}"))?;
+        let mine = parse_our_orders(&all, &self.strategy, &self.symbol, Some(&day)).map_err(|e| format!("cannot check the orders of today before the send: {e}"))?;
+        if let Some(o) = mine.iter().find(|o| !self.known_ids.contains(&o.client_order_id)) {
+            return Err(format!("another process may be running: an order of ours today that this process did not send (client id {})", o.client_order_id));
+        }
+        Ok(())
     }
 
     /// Accept the reply to a send (or the read by client id) only when it matches the request. A reply with no id is read again by the
@@ -1805,10 +1849,12 @@ mod tests {
         history: (u16, String),
         /// The reply of the list of all orders of `status=all` (a test sets it); else the orders of the world.
         all_override: Option<String>,
+        /// Orders that appear at the broker when the next POST arrives (another process sent them).
+        on_post: Vec<Ord1>,
     }
 
     fn world() -> Rc<RefCell<World>> {
-        Rc::new(RefCell::new(World { pos: 0, cash: 100_000.0, equity: 100_000.0, status: "ACTIVE", orders: vec![], fill: true, fill_on_get: false, post_override: None, get_override: None, fail_all: false, clock_open: true, history: (200, json!({"timestamp": [1, 2, 3, 4], "equity": [99_000.0, 100_000.0, null, 100_000.0], "timeframe": "1D"}).to_string()), all_override: None }))
+        Rc::new(RefCell::new(World { pos: 0, cash: 100_000.0, equity: 100_000.0, status: "ACTIVE", orders: vec![], fill: true, fill_on_get: false, post_override: None, get_override: None, fail_all: false, clock_open: true, on_post: vec![], history: (200, json!({"timestamp": [1, 2, 3, 4], "equity": [99_000.0, 100_000.0, null, 100_000.0], "timeframe": "1D"}).to_string()), all_override: None }))
     }
 
     struct Mock {
@@ -1843,6 +1889,8 @@ mod tests {
                 (Method::Get, p) if p.starts_with("/v2/orders?status=all") => ok(w.all_override.clone().unwrap_or_else(|| Value::Array(w.orders.iter().map(|o| serde_json::from_str(&order_json(o)).unwrap()).collect()).to_string())),
                 (Method::Get, p) if p.starts_with("/v2/orders?status=open") => ok(Value::Array(w.orders.iter().filter(|o| o.status == "accepted").map(|o| serde_json::from_str(&order_json(o)).unwrap()).collect()).to_string()),
                 (Method::Post, "/v2/orders") => {
+                    let extra = std::mem::take(&mut w.on_post);
+                    w.orders.extend(extra);
                     if let Some(r) = w.post_override.clone() {
                         return r.map(|(status, body)| Reply { status, body });
                     }
@@ -2502,7 +2550,7 @@ mod tests {
     #[test]
     fn a_reply_with_no_id_is_read_by_the_client_id_so_no_open_order_is_untracked() {
         let mut r = rig("noid");
-        r.w.borrow_mut().orders.push(Ord1 { id: "pre-1".into(), cid: "fa-2026-09-21-demo-SPY-0001".into(), side: "buy".into(), qty: 1, limit: "100.10".into(), status: "accepted".into() });
+        r.w.borrow_mut().on_post.push(Ord1 { id: "pre-1".into(), cid: "fa-2026-09-21-demo-SPY-0001".into(), side: "buy".into(), qty: 1, limit: "100.10".into(), status: "accepted".into() });
         let mut v = good_reply();
         v.as_object_mut().unwrap().remove("id");
         r.w.borrow_mut().post_override = Some(Ok((200, v.to_string())));
@@ -3036,6 +3084,74 @@ poll_secs = 5
         r.w.borrow_mut().all_override = Some(Value::Array(page).to_string());
         let e = started(&mut r).unwrap_err();
         assert!(e.contains("orders of today") && e.contains("page limit"), "{e}");
+    }
+
+    // ---- two processes at the same time
+
+    #[test]
+    fn an_order_of_another_process_between_the_start_and_the_send_stops_the_run_and_is_not_adopted() {
+        // (an open order, or an order of ours today that this process did not send) appears after the start.
+        for (name, status) in [("open", "accepted"), ("filled", "filled")] {
+            let mut r = rig(&format!("twoproc-{name}"));
+            // The second process read the same counter and sent ...-0001 first.
+            r.w.borrow_mut().orders.push(Ord1 { id: "other-1".into(), cid: "fa-2026-09-21-demo-SPY-0001".into(), side: "buy".into(), qty: 1, limit: "100.10".into(), status: status.into() });
+            decide(&mut r.h, 0, Side::Buy, 1, &inp(T0 + 1000, 100.0, 100.1));
+            assert!(posts(&r).is_empty(), "{name}: no POST");
+            let why = r.h.stop_request().unwrap_or_else(|| panic!("{name}: the run was not stopped"));
+            assert!(why.contains("another process"), "{name}: {why}");
+            assert!(r.h.tracked.iter().all(|t| t.broker_id.is_none()), "{name}: nothing adopted");
+            assert!(!r.buf.text().contains("\"kind\":\"paper_intent\""), "{name}: no intent is written for a refused send");
+        }
+        // The same view as the broker: our own earlier order does not stop the run.
+        let mut r = rig("twoproc-same");
+        decide(&mut r.h, 0, Side::Buy, 1, &inp(T0 + 1000, 100.0, 100.1));
+        decide(&mut r.h, 1, Side::Sell, 1, &inp(T0 + 2000, 100.2, 100.3));
+        assert_eq!(posts(&r).len(), 2);
+        assert!(r.h.stop_request().is_none());
+        // An order of a person (not our prefix) is not ours: the open one stops the run (it is not ours to adopt), a closed one does not.
+        let mut r = rig("twoproc-person");
+        r.w.borrow_mut().orders.push(Ord1 { id: "p1".into(), cid: "person-own-order".into(), side: "buy".into(), qty: 1, limit: "1.00".into(), status: "filled".into() });
+        decide(&mut r.h, 0, Side::Buy, 1, &inp(T0 + 1000, 100.0, 100.1));
+        assert_eq!(posts(&r).len(), 1);
+        // When the check cannot read the broker, the order is refused (fail closed).
+        let mut r = rig("twoproc-unread");
+        r.w.borrow_mut().all_override = Some("not a list".into());
+        decide(&mut r.h, 0, Side::Buy, 1, &inp(T0 + 1000, 100.0, 100.1));
+        assert!(posts(&r).is_empty() && r.buf.text().contains("cannot check the orders of today"));
+    }
+
+    #[test]
+    fn a_refused_client_id_stops_the_run_and_the_existing_order_is_not_adopted() {
+        for code in [422u16, 409] {
+            let mut r = rig(&format!("dup-{code}"));
+            r.w.borrow_mut().post_override = Some(Ok((code, "{\"message\":\"client_order_id must be unique\"}".into())));
+            // An order with this id exists at the broker (it appears when the POST arrives): the lookup must not be used.
+            r.w.borrow_mut().on_post.push(Ord1 { id: "o-x".into(), cid: "fa-2026-09-21-demo-SPY-0001".into(), side: "buy".into(), qty: 1, limit: "100.10".into(), status: "accepted".into() });
+            decide(&mut r.h, 0, Side::Buy, 1, &inp(T0 + 1000, 100.0, 100.1));
+            assert_eq!(posts(&r).len(), 1);
+            assert!(r.h.stop_request().unwrap().contains("not adopted"), "{code}");
+            assert!(r.h.tracked.iter().all(|t| t.broker_id.is_none()));
+            assert!(r.log.borrow().iter().all(|q| !q.url.contains("by_client_order_id")), "{code}: no lookup");
+        }
+    }
+
+    #[test]
+    fn the_journal_tee_takes_out_a_key_and_an_account_number_itself() {
+        let (inner, out) = (Buf::default(), Buf::default());
+        let mut tee = JournalTee::new(Box::new(inner.clone()), Box::new(out.clone()), vec![KEY.into(), SECRET.into()]);
+        // A line that arrives in two writes, and a second line in the same write as the end of the first.
+        write!(tee, "{{\"a\":\"{KEY}\",\"account_number\":\"{ACCOUNT_NUMBER}\",").unwrap();
+        write!(tee, "\"b\":\"{SECRET}\"}}\n{{\"c\":1}}\n").unwrap();
+        tee.flush().unwrap();
+        let printed = out.text();
+        assert_eq!(printed.lines().count(), 2, "{printed}");
+        assert!(printed.lines().all(|l| l.starts_with(JOURNAL_PREFIX)));
+        for secret in [KEY, SECRET, ACCOUNT_NUMBER] {
+            assert!(!printed.contains(secret), "{secret} leaked: {printed}");
+        }
+        assert!(printed.contains("\"account_number\":\"***\""), "{printed}");
+        // The inner journal keeps the line as it was written.
+        assert!(inner.text().contains(KEY) && inner.text().contains(ACCOUNT_NUMBER));
     }
 
     // ---- the kill file on main

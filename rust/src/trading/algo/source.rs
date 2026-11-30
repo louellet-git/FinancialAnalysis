@@ -226,7 +226,7 @@ pub fn parse_minute_bars(page: &serde_json::Value, now_secs: i64, want: usize) -
 pub fn warm_up_closes(client: &DataClient, symbol: &str, feed: &str, now_secs: i64, want: usize) -> Result<Vec<f64>, String> {
     let (_, tod) = ny_day(now_secs);
     let start = crate::usage::format_utc(now_secs - tod);
-    let page = client.get_one(&DataUrl::minute_bars(&alpaca::api_symbol(symbol), feed, &start, want))?;
+    let page = client.get_one(&DataUrl::minute_bars(&alpaca::api_symbol(symbol), feed, &start, want + 1))?;
     parse_minute_bars(&page, now_secs, want)
 }
 
@@ -284,7 +284,7 @@ impl<F: QuoteFeed> Source for Live<F> {
                 (self.sleep_ms)(self.poll_ms);
             }
             self.started = true;
-            if self.stop_file.exists() || self.kill_file.as_ref().is_some_and(|k| k.exists()) {
+            if super::marker_present(&self.stop_file) || self.kill_file.as_ref().is_some_and(|k| super::marker_present(k)) {
                 return Next::End("kill file".into());
             }
             let now = (self.now_ms)();
@@ -439,7 +439,7 @@ mod tests {
         let urls = seen.borrow();
         assert_eq!(urls.len(), 1, "the next_page_token is not followed");
         // The New York midnight of 2026-09-21 (EDT) is 04:00 UTC.
-        assert_eq!(urls[0], "https://data.alpaca.markets/v2/stocks/SPY/bars?timeframe=1Min&limit=20&feed=iex&sort=desc&start=2026-09-21T04:00:00Z");
+        assert_eq!(urls[0], "https://data.alpaca.markets/v2/stocks/SPY/bars?timeframe=1Min&limit=21&feed=iex&sort=desc&start=2026-09-21T04:00:00Z");
         assert!(!urls[0].contains("paper") && !urls[0].contains("order"));
         assert_eq!(client.requests(), 1);
     }

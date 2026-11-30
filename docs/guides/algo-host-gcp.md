@@ -3,7 +3,12 @@
 > Update 2026-11-30: this host is an option, not a condition. The Head of Staff decided (owner word 2026-11-30) that
 > `--send` may also run in a scheduled cloud task, on the paper account only: see `docs/models/algo-engine.md`, section "The cloud order task",
 > and `trading/algo/order-tasks.toml`. That task reads its whole state from the broker at each start, so it needs no machine that stays on.
-> The host described here still works as before (the order host file rule). The three ways to stop the cloud task do not need this host.
+> The host described here still works as before (the order host file rule). The ways to stop the cloud task do not need this host.
+>
+> How you stop the cloud task (in your words, from the phone):
+> - Fast: open the Claude app and pause or delete the scheduled task. Then open the Alpaca web site and disable trading on the paper account.
+> - Slow: make the file `trading/algo/KILL` on main through a pull request in the GitHub app. Each new chunk reads it from GitHub and does not start.
+> - A chunk that already runs lasts at most 9 minutes. After you pause the task, no new chunk starts.
 
 For the person (Luc). Time: about 45 minutes, one time. Ticket `T-20261121-algo-host-gcp`. The program sends
 orders only to the Alpaca PAPER account (`CLAUDE.md`, "Purpose"; `docs/QUALITY-STANDARDS.md` section 8).

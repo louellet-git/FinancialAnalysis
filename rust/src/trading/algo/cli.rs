@@ -12,7 +12,7 @@ use super::source::{read_recorded, read_stored_bars, AlpacaQuotes, DataClient, L
 use super::Strategy;
 use crate::market::alpaca::{feed_from_env, ny_day, now_utc, Client, Keys};
 use crate::trading::data::Store;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 const USAGE: &str = "usage:
@@ -73,6 +73,13 @@ pub fn parse_opts(args: &[String]) -> Result<Opts, String> {
             "--send" => o.send = true,
             "--order-task" => o.order_task = Some(val()?),
             other => return Err(format!("unknown option {other}\n{USAGE}")),
+        }
+    }
+    if o.order_task.is_some() {
+        // The approved task pins all arguments: the other options keep their defaults (a free --stale-secs would price from any old quote).
+        const PINNED: [&str; 7] = ["--stale-secs", "--max-pos", "--max-loss", "--spread-share", "--latency-ms", "--fee", "--date"];
+        if let Some(f) = args.iter().find(|a| PINNED.contains(&a.as_str())) {
+            return Err(format!("{f} is not allowed with --order-task: the approved task takes the default of this option"));
         }
     }
     if o.strategy != "demo" {
@@ -224,10 +231,71 @@ fn read_adv(keys: &Keys, symbol: &str, date: &str) -> Result<f64, String> {
 /// The kill file of the repo checkout stops a run at its start. Only a person makes it (the GitHub app).
 pub fn check_kill_file(repo: &Path) -> Result<(), String> {
     let kill = paper::kill_path(repo);
-    if kill.exists() {
-        return Err(format!("the kill file {} exists: no run starts (a person removes it by a pull request)", kill.display()));
+    if super::marker_present(&kill) {
+        return Err(format!("the kill file {} exists (or cannot be checked): no run starts (a person removes it by a pull request)", kill.display()));
     }
     Ok(())
+}
+
+/// A git call: arguments in, `(exit code, text of stdout and stderr)` out. A test gives its own.
+pub type GitRun<'a> = &'a mut dyn FnMut(&[&str]) -> Result<(i32, String), String>;
+
+/// The kill file on main, read from origin (the checkout of a firing is fixed at its start, so a KILL committed later is not in it):
+/// `git fetch origin main`, then `git cat-file -e origin/main:trading/algo/KILL`. The file exists: stop. A fetch or read error: stop (fail closed).
+/// Only a clean "does not exist" lets the run go.
+pub fn check_remote_kill(git: GitRun) -> Result<(), String> {
+    let path = format!("origin/main:{}", paper::KILL_FILE);
+    let (code, out) = git(&["fetch", "origin", "main"]).map_err(|e| format!("cannot read origin/main (git fetch: {e}): no run starts (fail closed)"))?;
+    if code != 0 {
+        return Err(format!("cannot read origin/main (git fetch gave {code}: {}): no run starts (fail closed)", out.trim().chars().take(200).collect::<String>()));
+    }
+    match git(&["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]) {
+        Ok((0, _)) => {}
+        other => return Err(format!("origin/main is not readable ({other:?}): no run starts (fail closed)")),
+    }
+    let (code, out) = git(&["cat-file", "-e", &path]).map_err(|e| format!("cannot read {path} (git: {e}): no run starts (fail closed)"))?;
+    match code {
+        0 => Err(format!("the kill file {} exists on origin/main: no run starts (a person removes it by a pull request)", paper::KILL_FILE)),
+        _ if out.contains("does not exist in") || out.contains("exists on disk, but not in") => Ok(()),
+        c => Err(format!("cannot read {path} (git gave {c}: {}): no run starts (fail closed)", out.trim().chars().take(200).collect::<String>())),
+    }
+}
+
+/// The real git runner: `git -C <repo> ARGS`, English messages, no prompt, at most `secs` seconds (then the process is killed and the call fails).
+pub fn git_runner(repo: PathBuf, secs: u64) -> impl FnMut(&[&str]) -> Result<(i32, String), String> {
+    move |args: &[&str]| {
+        let mut child = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&repo)
+            .args(args)
+            .env("LC_ALL", "C")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("git did not start: {e}"))?;
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    let mut text = String::new();
+                    for pipe in [child.stdout.take().map(|p| Box::new(p) as Box<dyn std::io::Read>), child.stderr.take().map(|p| Box::new(p) as Box<dyn std::io::Read>)].into_iter().flatten() {
+                        let mut pipe = pipe;
+                        let _ = pipe.read_to_string(&mut text);
+                    }
+                    return Ok((status.code().unwrap_or(-1), text));
+                }
+                Ok(None) if std::time::Instant::now() < end => std::thread::sleep(std::time::Duration::from_millis(50)),
+                Ok(None) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(format!("git timed out after {secs} s"));
+                }
+                Err(e) => return Err(format!("git: {e}")),
+            }
+        }
+    }
 }
 
 /// The warm-up of the demo window from the last completed one-minute bars (read only). A failure is not fatal: the window fills in 20 minutes.
@@ -246,6 +314,9 @@ fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
     let today = ny_day(now_utc()).0;
     // The kill file, the mode and the machine checks come first: a refused run makes no request at all.
     check_kill_file(repo)?;
+    if o.order_task.is_some() {
+        check_remote_kill(&mut git_runner(repo.to_path_buf(), 60))?;
+    }
     let mode = plan_mode(&o, repo, &paper::OrderEnv::from_process(), &today, || paper::PaperKeys::read(repo), |k| Box::new(paper::RealTransport::new(k)))?;
     let keys = Keys::read(repo).ok_or("no Alpaca keys: set APCA_API_KEY_ID and APCA_API_SECRET_KEY (environment or .env). They must be paper keys or data keys, never live keys")?;
     let paper_keys = paper::PaperKeys::read(repo);
@@ -528,6 +599,102 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         // The replay does not read it (a replay changes nothing at a broker).
         assert!(config(&opts("--strategy demo"), &dir, "x").unwrap().kill_file.is_none());
+    }
+
+    #[test]
+    fn the_kill_file_on_origin_main_stops_a_run_and_any_error_stops_it_too() {
+        let run = |script: Vec<Result<(i32, String), String>>| {
+            let mut it = script.into_iter();
+            let mut calls: Vec<String> = vec![];
+            let r = check_remote_kill(&mut |a: &[&str]| {
+                calls.push(a.join(" "));
+                it.next().unwrap_or(Err("no more answers".into()))
+            });
+            (r, calls)
+        };
+        let ok = || Ok((0, String::new()));
+        let missing = || Ok((128, "fatal: path 'trading/algo/KILL' does not exist in 'origin/main'".to_string()));
+        // Clean: fetched, readable, no file.
+        let (r, calls) = run(vec![ok(), ok(), missing()]);
+        assert!(r.is_ok());
+        assert_eq!(calls, vec!["fetch origin main", "rev-parse --verify --quiet origin/main^{commit}", "cat-file -e origin/main:trading/algo/KILL"]);
+        // The file exists: stop.
+        assert!(run(vec![ok(), ok(), ok()]).0.unwrap_err().contains("exists on origin/main"));
+        // Each error stops (fail closed): the fetch, the ref, the read, a timeout, an unknown message.
+        for (name, script) in [
+            ("fetch code", vec![Ok((1, "could not resolve host".to_string()))]),
+            ("fetch error", vec![Err("git timed out after 60 s".to_string())]),
+            ("no ref", vec![ok(), Ok((1, String::new()))]),
+            ("read error", vec![ok(), ok(), Err("git did not start".to_string())]),
+            ("unknown message", vec![ok(), ok(), Ok((128, "fatal: unable to read tree".to_string()))]),
+        ] {
+            let e = run(script).0.unwrap_err();
+            assert!(e.contains("fail closed"), "{name}: {e}");
+        }
+    }
+
+    #[test]
+    fn the_real_git_runner_sees_a_kill_file_committed_to_main_and_a_missing_origin() {
+        let dir = std::env::temp_dir().join(format!("fa-cli-git-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let git = |wd: &Path, a: &[&str]| {
+            let st = std::process::Command::new("git").arg("-C").arg(wd).args(["-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "init.defaultBranch=main"]).args(a).output().unwrap();
+            assert!(st.status.success(), "{a:?}: {}", String::from_utf8_lossy(&st.stderr));
+        };
+        let (origin, work) = (dir.join("origin.git"), dir.join("work"));
+        std::fs::create_dir_all(&origin).unwrap();
+        std::fs::create_dir_all(&work).unwrap();
+        git(&origin, &["init", "--bare"]);
+        git(&work, &["init"]);
+        git(&work, &["remote", "add", "origin", origin.to_str().unwrap()]);
+        std::fs::write(work.join("README"), "x").unwrap();
+        git(&work, &["add", "."]);
+        git(&work, &["commit", "-m", "one"]);
+        git(&work, &["branch", "-M", "main"]);
+        git(&work, &["push", "origin", "main"]);
+        assert!(check_remote_kill(&mut git_runner(work.clone(), 60)).is_ok(), "no file on main: the run may go");
+        std::fs::create_dir_all(work.join("trading").join("algo")).unwrap();
+        std::fs::write(work.join("trading").join("algo").join("KILL"), "stop").unwrap();
+        git(&work, &["add", "."]);
+        git(&work, &["commit", "-m", "kill"]);
+        git(&work, &["push", "origin", "main"]);
+        // A second checkout that does not have the file in its working tree still sees it on origin.
+        let other = dir.join("other");
+        git(&dir, &["clone", origin.to_str().unwrap(), other.to_str().unwrap()]);
+        git(&other, &["reset", "--hard", "HEAD~1"]);
+        assert!(!other.join("trading").join("algo").join("KILL").exists());
+        assert!(check_remote_kill(&mut git_runner(other.clone(), 60)).unwrap_err().contains("exists on origin/main"));
+        // The origin is gone: the fetch fails, and the run is stopped.
+        git(&work, &["remote", "set-url", "origin", dir.join("nowhere.git").to_str().unwrap()]);
+        assert!(check_remote_kill(&mut git_runner(work.clone(), 60)).unwrap_err().contains("fail closed"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_kill_file_that_cannot_be_checked_counts_as_present() {
+        let dir = std::env::temp_dir().join(format!("fa-cli-marker-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(!super::super::marker_present(&dir.join("none")));
+        std::fs::write(dir.join("file"), "x").unwrap();
+        assert!(super::super::marker_present(&dir.join("file")));
+        // A parent that is a file: the error is not "not found" (ENOTDIR), so it counts as a stop.
+        #[cfg(unix)]
+        assert!(super::super::marker_present(&dir.join("file").join("KILL")));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_order_task_run_refuses_each_free_option() {
+        let base = "--strategy demo --broker alpaca-paper --order-task paper-spy-step-a";
+        for flag in ["--stale-secs 100", "--max-pos 5", "--max-loss 9", "--spread-share 0.5", "--latency-ms 1", "--fee 0.1", "--date 2026-11-30"] {
+            let e = parse_opts(&args(&format!("{base} {flag}"))).unwrap_err();
+            assert!(e.contains(flag.split_whitespace().next().unwrap()) && e.contains("not allowed with --order-task"), "{flag}: {e}");
+            // Without the task the same option is fine (a simulator run).
+            assert!(parse_opts(&args(&format!("--strategy demo {flag}"))).is_ok(), "{flag}");
+        }
+        assert!(parse_opts(&args(&format!("{base} --symbol SPY --poll-secs 5 --until 11:55 --send"))).is_ok());
     }
 
     /// The warm-up: 20 completed one-minute bars fill the window, so that the first minute change decides at once.
