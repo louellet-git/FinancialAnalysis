@@ -199,7 +199,8 @@ pub struct Rules {
     pub acq_cv: bool,
 }
 
-/// A year with acquisitions above this share of revenue is a large deal (the warning "large acquirer"; V2).
+/// A year with acquisitions above this share of revenue is a large deal (the warning "large acquirer"; V2). The existing
+/// bin of A-002 and A-010: a convention, not a fitted number.
 pub const LARGE_DEAL: f64 = 0.05;
 
 /// The population standard deviation of the spend ratios of a company (`acquisitions_net_of_cash` / revenue, one value for
@@ -1355,8 +1356,9 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
         _ => acq_past,
     };
     let acq_ratio = if acq_share > 0.0 && !acq_vals.is_empty() { acq_share * acq_base } else { 0.0 };
-    // V2 (T-20261130-fcf-low-side): in a year with a deal above 5% of revenue, 63% of the real free cash flows are below
-    // the P10 of the model (the real flow pays the whole spend; the model charges w of the mean)
+    // V2 (T-20261130-fcf-low-side): the warning "large acquirer". 5% is the existing bin of A-002 and A-010 (a convention,
+    // not fitted). The warning uses the history only; the result of the test (a year with a spend above 5% is often below
+    // the P10) describes the target years and is not a forecast of this warning
     if acq_vals.iter().any(|v| *v > LARGE_DEAL) {
         warnings.push(format!("large acquirer: a year of the last {} with acquisitions above {:.0}% of revenue; the low end of the free cash flow range is too high in a year with a large deal (the model charges w times the mean spend; the real flow pays the whole deal)", acq_vals.len(), LARGE_DEAL * 100.0));
     }

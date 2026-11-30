@@ -609,6 +609,7 @@ fn the_coverage_counts_below_inside_and_above() {
         acq_act: [0.0; HORIZON],
         fcff_act_ll: [None; HORIZON],
         large_acquirer: false,
+        no_charge: false,
     };
     let o = vec![obs(80.0), obs(95.0), obs(100.0), obs(105.0), obs(120.0)];
     let c = coverage(&o, Series::Revenue, 0, &|_| true);

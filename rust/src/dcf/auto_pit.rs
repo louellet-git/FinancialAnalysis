@@ -92,6 +92,8 @@ pub struct PitObs {
     pub fcff_act_ll: [Option<f64>; HORIZON],
     /// The model warns "large acquirer" (a year of the history with a spend above `LARGE_DEAL`).
     pub large_acquirer: bool,
+    /// The model has no charge (f = 0: no spend in the history), so the like-for-like value adds back the whole later spend.
+    pub no_charge: bool,
 }
 
 /// The free cash flow of a fiscal year as the model defines it.
@@ -196,6 +198,7 @@ pub fn company_observations(ticker: &str, years: &[YearData], table: &ProcessTab
             acq_act: [0.0; HORIZON],
             fcff_act_ll: [None; HORIZON],
             large_acquirer: model.warnings.iter().any(|w| w.starts_with("large acquirer")),
+            no_charge: model.summary.acq_share == 0.0,
         };
         let mut ok = true;
         for (h, year_h) in later.iter().enumerate() {
@@ -400,6 +403,9 @@ pub fn render(obs: &[PitObs], header: &str) -> String {
             let c: Vec<Cover> = (0..HORIZON).map(|h| coverage(obs, Series::FcffLikeForLike, h, &all)).collect();
             if c[0].n > 0 {
                 let _ = writeln!(out, "  like for like (real free cash flow less w times the real spend), a diagnostic: {:>6}  {:^15} {:^15} {:^15}", c[0].n, pct_cell(&c[0]), pct_cell(&c[1]), pct_cell(&c[2]));
+                // a company with no charge (f = 0) gets its whole later spend added back: a first large deal is out of this row
+                let first = obs.iter().filter(|o| o.no_charge && o.acq_act.iter().any(|a| *a > 0.0)).count();
+                let _ = writeln!(out, "    of these, {first} company-years have no charge in the history (f = 0) and a spend after T: the whole spend is added back, so a first large deal is out of the diagnostic");
             }
             let large = |o: &PitObs| o.large_acquirer;
             let c: Vec<Cover> = (0..HORIZON).map(|h| coverage(obs, Series::Fcff, h, &large)).collect();
