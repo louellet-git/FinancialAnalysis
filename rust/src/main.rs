@@ -72,6 +72,7 @@ USAGE:
   fa macro premium-test --series FILE [--dfii10 FILE] [--t10yie FILE] [--cache DIR] [--out FILE] [--exclude-from D --exclude-to D] [--list sp500|sp100]
                                                   frozen test of the weekly change of the implied premium (fa macro premium-test --help)
   fa macro fund-drivers [--cache DIR] [--out FILE]  frozen layer-3 study of URA and GLD against outside drivers (design 2026-11-25-fund-drivers)
+  fa macro fund-drivers --rest [--cache DIR] [--wgc FILE] [--exclude-event D] [--out FILE]   the three tests of design 2026-11-30-fund-rest
   fa recon bonds [--date D] [--out FILE]          bond values from our rates vs market prices (see: fa recon help)
   fa recon bills [--date D]                       tests of each cause of the bill difference of recon bonds
   fa recon rich-cheap [--date D] [--out FILE]     fitted NSS curve, difference of each security, rich and cheap candidates
@@ -100,7 +101,11 @@ USAGE:
 D is YYYY-MM-DD or 'today'. Rates are decimals (0.0507 = 5.07%).
 
 ENVIRONMENT:
-  FA_REPO    repository root (default: the repository that holds this crate)";
+  FA_REPO    repository root (default: the repository that holds this crate)
+  FA_CACHE_ONLY=1 (or the flag --cache-only on any command)
+             no request and no file write: a missing cache file is an error that names the file and the command that fetches it
+             (fa sync and the get or fetch commands refuse). It does not stop git: the KILL check of the order task
+             still runs `git fetch`; an order run under cache-only stops at its first broker call";
 
 /// Default subcommand "snapshot" when none (or only a flag) is given.
 fn with_default_sub(rest: &[String]) -> (Vec<String>, String) {
@@ -432,7 +437,8 @@ fn dispatch(fa: &Fa, args: &[String]) -> financial_analysis::Result<ExitCode> {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    financial_analysis::cache_only::take_flag(&mut args);
     match dispatch(&Fa::from_env(), &args) {
         Ok(code) => code,
         Err(e) => {

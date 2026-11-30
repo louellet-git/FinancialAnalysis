@@ -41,3 +41,5 @@ cache first, or do not run the command.
 
 **Stop and ask** when a source blocks the program or its terms are unclear, or a result
 needs a paid source.
+
+**Cache only.** Run `fa` with `FA_CACHE_ONLY=1` (or `--cache-only`). Then no command sends a request or writes a cache file. A missing file is an error: ask the Head of Technology to fetch it (`fa sync`).

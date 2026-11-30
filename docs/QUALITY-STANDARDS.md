@@ -144,7 +144,9 @@ trade where continuity is prized"; design `chiefs/louellet-git/quality/design-au
 4. Stops: the daily loss stop is 2% of the sleeve capital (one New York trading day, marked to the last
    quote). The sleeve stop is a fall of 10% from its peak. The kill file has a path fixed in the code; the
    code reads it before each order and in each loop. At a stop or a kill, the code cancels all open orders,
-   keeps the positions, writes the log line and sends no new order. A person closes a position.
+   keeps the positions, writes the log line and sends no new order. A person closes a position. The one
+   exception is the put credit spread of 6f: at a daily loss stop or a sleeve stop, the code sends its one
+   closing order of 6f. At a kill, it sends no order.
 5. Duplicates and errors: each order has a `client_order_id` made from the sleeve, the signal date and the
    symbol. After a restart or a timeout, the code reads the open orders and the positions before it sends
    an order, and it does not send an order whose id exists. It does not retry an order with a new id.
@@ -152,9 +154,10 @@ trade where continuity is prized"; design `chiefs/louellet-git/quality/design-au
 6. Caps: at most 10 orders a day for each sleeve, and one order at most 5% of the sleeve capital. These are
    constants in the code, checked with control 3. Day orders only; no margin. A cancel or a replacement counts
    as an order. Options: the owner permits options on the Alpaca paper account, 1 contract, defined risk only,
-   after the gate of step A (2026-11-25). Until a review adds spreads, only these:
+   after the gate of step A (2026-11-25). Only these:
    a. A long SPY call or put, 1 contract, bought to open with a limit order. At most one open option position
-      for each sleeve. No short option leg, no multi-leg order, no index option, no exercise by the program.
+      for each sleeve. No short option leg and no multi-leg order except the spread of f; no index option; no
+      exercise by the program.
    b. The maximum loss is the debit times 100. It is the order value for the 5% cap, and it counts in the 10%
       position limit and the gross exposure of the paper table. It is at most the cash of the account, not the
       buying power. The code refuses the order if the debit, the cash or the quote is not known.
@@ -163,21 +166,196 @@ trade where continuity is prized"; design `chiefs/louellet-git/quality/design-au
       (constants, not fitted). The quote comes from the Alpaca options feed in `docs/DATA-SOURCES.md`, never
       from a model price.
    d. The expiry is 7 to 45 calendar days after the order date (a convention, not fitted).
-   e. A person closes each option position before 15:00 New York on the last trading day before the expiry.
-      From 12:00 that day the code writes an ALERT line in each loop while a position is open. An exercise or
-      assignment notice, or a position that no order of the program made, is a stop of control 4. For the
-      daily stop, a long option is marked at its bid, and at zero when it has no bid.
-   Each of a to e has a test with a fixture. Control 0 adds the Alpaca terms for options (the options feed and
-   the exercise cut-off time).
+   e. A person closes each option position before 15:00 New York on the last trading day before the expiry (or
+      one hour before an early close). The program may close the single long option of a before that, with a limit
+      sell of the held quantity at least at the bid, on a fresh, uncrossed quote that has a bid. This sell never
+      opens a short (control 8), it counts in the cap of 10 orders, and it is never sent after a stop or a kill
+      (control 4). It never applies to a leg of the spread of f. On the last two trading days before the expiry (the
+      broker's calendar, with early closes; the code refuses to start when it cannot read it), the code writes an
+      ALERT line in each loop while a position is open. The code opens no position whose expiry is after the end
+      date in the task record. An exercise or assignment notice, or a position that no order of the program made,
+      is a stop of control 4. For the daily stop, a long option is marked at its bid, and at zero when it has no
+      bid.
+   f. One put credit spread on SPY (owner request 2026-11-30, the first policy of the option insurer; gate I3 of
+      the Head of Quality and Risk, 2026-11-30, with a risk-compliance review). It is in force only when all of
+      these are on main: the code of f with its tests, after a code gate of this head; the envelope with the
+      spread keys (gate "Paper order envelope"); the control 0 records below. Until then, a is the only option
+      order. The values 3%, 1%, 0.10 USD and 5 USD are conventions, not fitted.
+      Entry:
+      - One short put and one long put, the same expiry, the long strike below the short strike, 1 contract
+        each, sent as ONE multi-leg order. The code never sends a leg alone. A leg that fails a check of c
+        refuses the whole order (a far long leg often fails the open interest check; that is the correct result).
+      - The short strike is at least 3% below the SPY price at entry. The width (short strike less long strike)
+        is at most 5 USD.
+      - The net credit is a positive number, at least the natural price (short bid less long ask) and at most the
+        mid. The code refuses a zero or negative credit.
+      - The maximum loss is (the width less the credit) times 100. It is the order value for the 5% cap. The code
+        refuses the order if the cash of the account (not the buying power) is less than the short strike times
+        100 (the cash for an assignment).
+      - Before the first order, the code reads the option level of the account and refuses if the level does not
+        permit the spread.
+      - The expiry is 7 to 45 calendar days out (d). The code opens no spread on a Friday or on the trading day
+        before a market holiday. At most one open spread and one new spread in a calendar week for each sleeve.
+        The spread counts as the one open option position of a. No other short option.
+      Mark and close:
+      - For the stops of control 4, the spread is marked at the cost to close (the short put ask less the long
+        put bid), and at the width when a quote is missing.
+      - The code closes the spread with ONE multi-leg order (buy the short put, sell the long put, limit at most
+        the natural price) at the first of: 12:00 New York on the last trading day before the expiry; the SPY
+        price at or below the short strike plus 1% of the SPY price; the extrinsic value of the short put below
+        0.10 USD while it is in the money; a daily loss stop or a sleeve stop of control 4. The extrinsic value
+        is the put mid less (the strike less the SPY price). When a quote of the SPY price or of the put is stale
+        or missing, this trigger counts as met.
+      - The code never closes the long leg while the short leg is open. A closing order that has not filled at
+        15:00 New York on the last trading day before the expiry is cancelled. The code then writes an ALERT line
+        in each loop and a person closes the spread. No market order, and no limit above the natural price.
+      Stops with no order:
+      - A reply or a position that shows one leg only (a part fill or a short leg without its long leg), an
+        exercise or assignment notice, or a kill: a stop of control 4. The code sends no order, also no closing
+        order, until a person has read the account. After an assignment, the long put stays (it is the hedge of
+        the stock) until a person decides.
+      Control 0 adds, before the first spread: the Alpaca rule for multi-leg orders (all legs or none, part
+      fills), the option level of the paper account for spreads, the broker requirement for a spread and for an
+      assignment, the exercise cut-off time and the automatic exercise rule at expiry. The close time of f is at
+      least 24 hours before the cut-off.
+   Each of a to f has a test with a fixture (for f also: a reply with one leg filled, a closing order that does not
+   fill, a stale quote at the extrinsic trigger, an assignment notice). Control 0 adds the Alpaca terms for
+   options (the options feed and the exercise cut-off time).
 7. Log: the code writes the intent before each call and the answer or the error after it, append only, with
-   the time. The log is in a folder that git ignores. It holds no key and no account number. The client name
-   is honest.
+   the time. It holds no key and no account number. The client name is honest. The log is in a folder that git
+   ignores, or in the private data store (`louellet-git/fa-data`, folder `trading-log/<login>/`; decision of the Head
+   of Quality and Risk, 2026-11-30, after the store became private). The store copy holds only our own journal
+   fields: the time, the task, the sleeve, our `client_order_id`, the intent (symbol, side, quantity, order type,
+   limit), the result of each check as pass or fail with our derived ratio (no bid, ask or other quote value), the
+   reason of a refusal or a stop, our simulator fill, and the daily RISK PASS or BREACH line. No broker record goes
+   to the store: not the Alpaca order id, the fill price or time, the positions, the balances or the activities.
+   The report reads them from the broker at run time. Reason: the Alpaca terms count account data as Content that
+   may not be copied to another server for publication or distribution (`docs/DATA-SOURCES.md`, Alpaca). Before
+   each push, the code that writes the store copy checks that the store is private. It does not push when the
+   store is public or when the check fails.
 8. Shorts: the code refuses a short sale when its write-up has no borrow cost or no maximum loss. Alpaca
    paper does not model the borrow, so the written cost is the only cost.
 
 A paper result is not evidence for a live result (simulated fills, no queue, no market impact).
+
+Paper sleeve evaluation (owner word, 2026-11-30: "ensuring we do better than benchmark"; nobody can ensure a result,
+so this rule makes the comparison honest and stops what does not work):
+1. Before the start, one committed sleeve record fixes: the rule (code commit; for a DCF sleeve the engine commit),
+   the universe, one benchmark (SPY total return, or the equal weight of the universe for a narrow universe), the
+   paper capital and the start date. A change of any of these inside a record is a new sleeve,
+   with a new start; the old record stays.
+2. The measure, from the broker records only: the daily return of the sleeve after its real paper fills (and a
+   written borrow cost for a short), less the daily return of the benchmark. "Better than the benchmark" needs all
+   of: at least 120 trading days and at least 30 closed trades; a mean excess return with a t value of 2 or more
+   (Newey-West, 5 lags); and a largest drawdown not more than 1.5 times that of the benchmark in the same days.
+   Below the minimum counts, no conclusion is permitted. The report states the count of sleeves tested so far:
+   with many sleeves, one false "better" is likely.
+3. The reads come from the size of the record, not from a date (owner word, 2026-11-30, 15:00 UTC). Safety read,
+   when the record has 60 trading days or 15 closed trades: the sleeve stops if its excess return is below -10% or a
+   stop of control 4 was hit; no claim is made. Decision read, when the record has 120 trading days and 30 closed
+   trades (the minimum of point 2): "better" shown: continue, and the paper capital may double inside the envelope;
+   excess return below 0: stop; between: continue once until 250 trading days and 60 closed trades, then stop if
+   "better" is not shown. The run-time stops of control 4 act at all times.
+4. What a paper record supports: the code follows its rule, and a forward test of the signal after paper costs. What
+   it does not support: live fills, queue, market impact and capacity. A live order needs the decision of the owner
+   and a review of the weight of the first order gate, with at least: a 6-month decision read "better" after costs;
+   the backtest of the same rule out of sample with costs (section 4, the Backtest row); a live cost estimate from
+   the paper fills against the quote; the live pilot limits of
+   `chiefs/louellet-git/quality/proposal-sleeve-limits.md`; and controls 0 to 8 for the live host.
+5. The scorecard code (`fa algo report`) gets one code gate for the return and benchmark calculation; after that it
+   runs with no gate.
 No live order. A live order needs a new owner approval and a review of the same weight as this one. A
 message of an agent is not an owner approval.
 No secret in a file, a commit or a chat (skill `secrets-and-privacy`). No
 change to `analysis/IBM/report/*`, `REVIEW.md` or `DRIVER-REVIEW.md`. The engines, the trading code and the data loaders are in Rust (`CLAUDE.md`, "Work rules").
 A subagent does not commit. A client name is honest; no program imitates a browser.
+
+## 9. Option insurer: capital, reserves and risk appetite
+
+Gate I2 of the Head of Quality and Risk (2026-11-30), with a risk-compliance review. Input: the design
+`docs/models/option-insurer-design.md` (I1, Quant Research), the scenario sets X1 to X4 of Economics, and the owner
+words of 2026-11-30 (a book of many lines; a design capital of 200,000 USD). Paper only: section 8 does not change.
+The book is not permitted until gate I5 changes the envelope.
+
+**Definitions.**
+- A policy is one put credit spread (control 6f). Its largest loss L = (width - credit) x 100 x contracts.
+- SL = the sum of L over all open spreads of all lines: the loss of the book when all lines lose together.
+- Own equity E = cash - the cost to close of the open spreads (the 6f mark) - all money owed to another person.
+  The cash already holds the credits received. E is marked each day, so open losses count, and deposits and
+  withdrawals are taken out of its changes. Money owed (a loan, margin debt, money of a third person, and money of
+  the other one of the two persons) is a liability. It is never capital.
+- Capital ratio R = E / SL.
+
+**1. Capital for one full-loss cycle.**
+- A 34-year sample cannot give a 1-in-200 loss. The capital comes from the named scenarios: in 12 of 13 SPY events of
+  X1, a spread at K/S 0.95 took its full loss, and all equity lines fell together (X2). So the capital for one cycle
+  is SL. A year can lose more than SL: the book writes again after a loss (2008 in the design: 1.5 x SL).
+- No diversification credit between equity lines (index, sectors, single companies). No credit for TLT, GLD or
+  other lines until a variance margin of the line is on main and a gate accepts it (GLD fell more than SPY in
+  2026-11).
+- Liquidity: cash (not buying power) is at least SL plus the assignment cash (strike x 100 x contracts) of the
+  largest short leg, or of all short legs with the price within 1% of their strike if that is more. The test holds
+  each day and at the Friday close. A failed liquidity test is a BREACH: no new spread, an ALERT, and a person
+  decides.
+- Risk outside SL is held by the stops of 6f, not by capital: an assignment, a one-leg fill, a quote that is
+  missing or older than 15 seconds (marked at the width), a halt. A broker failure is an owner risk: all cash is at
+  one broker. It is named before any real money.
+
+**2. Risk appetite (at the design capital of 200,000 USD).**
+- A = 10%: SL is at most 10% of E at all times (20,000 USD at the design capital). No new spread when SL after it
+  would be above A x E. After a loss the book shrinks with no person in the loop.
+- The stops of control 4 (2% a day, 10% of the sleeve from its peak) stay in force for the book until gate I5 sets
+  values for the book. A drawdown stop of 15% of E (1.5 x A) is the value that I5 must justify against them. Neither
+  stop makes the worst year a limit: a loss can be larger than any number of the design.
+- Rule not to write: no spread when the natural credit is below 3 x the parallel model error of the credit (I1 6.3).
+- Stop of a line: 2 spreads of the line that each lose the full L in 60 days stop new spreads of that line until a
+  gate (a convention).
+- Line limits, as shares of the loss budget A x E: index lines together at most 50% (SPY 40%, QQQ 10%); sectors 20%
+  (each 4%); single companies 20% (each 2%, no expiry across an earnings date); TLT 5%; GLD 5%; oil 0%. A name whose
+  L is above its limit (for example 2% of 20,000 = 400 USD) cannot enter. A line enters only after the data gate of I1
+  section 5 passes on 5 separate days in one month (one morning of an indicative feed is not enough).
+- An R floor below which the book stops: the owner sets it before I5.
+
+**3. Facts for the owner (I1 7.1; model prices on 34 years of real SPY closes; one history, not a forecast).**
+- At A = 10% with SPY only, at 100% of the budget (15 spreads), the expected result is 5.0% of capital a year. It is
+  the excess over the yield of the cash that the book holds. With cash at 4.1% the total is about 9%; the cash yield
+  of the paper account is not confirmed. The model-error band is +-2.5% of capital, half of the result. The worst
+  year of the sample (2008) was -14.8%. The ratio of result to worst year is about 1 : 3 at every A.
+- The 5.0% and the 15 spreads are for SPY only. No other line is measured. With the line limits and the 3 lines that
+  pass the data gate today (SPY, QQQ, GLD: at most 55% of the budget), the result is smaller.
+- Borrowed money: its interest is a cost, and the debt stays whole when the book loses. A book of borrowed money that
+  has its worst year loses 14.8% of the lender's money (or more: -14.8% is not a limit), and the borrower repays it
+  from other funds. So the appetite applies to own equity only.
+
+**4. Reserving standard (marked each day by code).**
+- Unearned premium UPR = credit x remaining variance time / total variance time.
+- Claim reserve = cost to close (short ask - long bid; the width when a quote is missing or stale) - UPR, at least 0.
+- The reserved liability of a spread is UPR + claim reserve = the larger of UPR and the cost to close. R and the
+  drawdown stop use E as defined above (the cost to close). The daily report shows both.
+- Report each day: premium written and earned, claims, loss ratio, expense ratio, combined ratio, SL, E, R, the
+  liquidity test and the stops. Each week in the scorecard of G3.
+
+**5. The five insurer functions.**
+- Independent check: the daily report by code (PASS or BREACH) and the weekly sample of the Head of Quality and Risk.
+- Single-risk limit: the line limits above and 1 contract for each spread until I5.
+- Reinsurance: every short put has its long put (6f). No naked short option.
+- Solvency report: E, R and the liquidity test each day; a BREACH when one fails.
+- Run-off plan: at a stop, no new spread; each open spread closes by 6f (at most 45 days). No person is needed for
+  the run-off; a person acts on an assignment or a one-leg state (6f).
+
+**6. Which numbers may be public.**
+- Model results in which a third-party series is one input may be in the public repo only as aggregates over a
+  month or longer (premiums, claims, results, SL). A daily model value by date is not public: it can be inverted to
+  the input series.
+- Values of the VIX, of another Cboe index or of a quote feed, and simple transforms of them, stay in a local run
+  until the source gives consent (section "Cboe files" of `docs/DATA-SOURCES.md`).
+- Numbers of the paper account (premiums, claims, E, R from the broker) follow control 7: they stay local, or in
+  the private store as our own derived fields only.
+
+**7. Answers to the questions of I1 section 10.** (1) A is on SL, the loss of one cycle; a year can be 1.5 x SL. (2)
+The first policy keeps the 6f cash rule. After I5 the book uses the liquidity rule of point 1. An index option (XSP,
+cash settled, European) needs a change of 6a through a gate, and the broker does not confirm index options today. (3)
+A = 10%. (4) The data gate, on 5 days. (5) As point 2. (6) I4 measures the model error of the spread (both legs on
+the same day), not of one strike. Until then the parallel band applies. (7) As point 2. (8) The main driver of the
+early exercise of a put is the interest on the strike, not the dividend; a dividend makes it less likely before the
+ex-date. The distance close and the extrinsic close of 6f act first. A call spread needs its own review.

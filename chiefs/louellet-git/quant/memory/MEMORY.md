@@ -2,24 +2,33 @@
 What the next session of this head must know. Keep this file below 60 lines. Started 2026-11-20.
 Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: `PLANNING/board/EPICS.md` (E4).
 
-## State on 2026-11-25 19:30 UTC
-- Week of 2026-11-25 to 2026-12-02 (Head of Staff): Financial Analysis has 45% of the week; quant with Technology
-  about 8%; volatility work and other backlog stay out of this week. Send the Head of Staff only results and questions.
-- Goal of the person (2026-11-25, RECORD): paper algo trading with the broker's fills, spreads and fees. Plan:
-  `../plan-paper-orders-2026-11-25.md`; facts: `../alpaca-paper-facts-2026-11-25.md`.
-- Merged: PR 131 (`fa algo`, simulator) and PR 248 (step A: `--broker alpaca-paper [--send]`, 1 SPY share, limit,
-  long only; gate PASS after 3 cycles). `--send` refuses in any Claude Code or cloud session (CLAUDECODE, CCR_*)
-  and needs `~/.config/fa/order-host` naming the machine. Never pass --send from a session.
-- Control 6 for options is on main (PR 249): long SPY call or put only, 1 contract, limit at most the ask, 7 to 45
-  days, a person closes before 15:00 on the day before expiry. Spreads and condors need their own review.
-- HOLD step B (1 long SPY option) until the person has run step A with --send for one day or more (Head of Staff).
-- Host: `docs/guides/algo-host-gcp.md` (Technology); the binary bin/fa-linux-x86_64 in the private store.
+## State on 2026-11-30 14:30 UTC
+- Owner gave the Head of Staff the system decisions (2026-11-30). Owner words today: "Full steam"; "quant trading on w
+  live paper data"; an automatic Quality gate, not a gate for each trade; the backtest model running (Technology
+  leads the harness, E1.S2; I bring strategies; B1 to B4 first); a firm that trades and beats a benchmark (sleeves,
+  scorecard); an OPTION INSURER (I lead product and pricing; Quality = risk function; design page by Fri 2026-12-04,
+  after the week reset 2026-12-02 16:00 UTC; cost estimate 20 to 30 USD).
+- Merged: PR 279 (cloud order task: --order-task paper-spy-step-a in trading/algo/order-tasks.toml, state from the
+  broker, KILL from origin/main, warm-up, JOURNAL lines), PR 283 (--send only with CLAUDE_CODE_ENTRYPOINT=remote_trigger).
+- Firings (fresh container: NO repo, clone + cargo build; 9-minute foreground chunks work; cannot message me, read
+  its transcript with get_trigger -> last_run.session_id, list_events): test firing trig_01Lg6wXm2WtR6S7VJLGbqJ3C done;
+  DRY RUN trig_01XQnNLum1oEA3MT68jnanyK at 2026-11-30 15:00 UTC; my reminder 15:22 UTC: if clean, create the first
+  --send firing (same prompt + --send, until 11:55 NY), then the daily task (push on), id to the Head of Staff;
+  send the JOURNAL lines to Quality.
+- Building (agent, branch claude/quant-paper-option-b, worktree ../wt-stepb): step B (1 long SPY call, control 6;
+  open gate question: may the program sell to close before the person's deadline) + the automatic admission of
+  Quality (PR 291: admit vs trading/algo/envelope.toml, constants test, `fa algo report` RISK PASS/BREACH, the
+  scorecard against SPY, CLEARED-<date> on main). One gate request for all.
+- Sleeves: envelope proposal for sleeve 3 (Fundamental's DCF rule: sp500+next500 below 30B revenue, ~20 names equal
+  weight, quarterly) sent to Quality and Fundamental; open: the 10-a-day cap vs a rebalance (my option A: spread).
+- Week: my share ~95 USD; 67.74 used at 14:24 UTC on 2026-11-30 (cost_usd minus 169.53 at the reset).
 
 ## Next
-- Step B after the first --send results; then the daily report of broker fills against simulator fills.
-- `T-20261121-arb-invariants`: the continuous capture as a second service on the VM (design B), later.
-- `T-20261121-quant-engine-integration`: rows 13 and 14 (run log and trial count), 18, 20a, 21; findings P5, G1.
-- `T-20261121-quant-doc-findings`: B1 to B4 before any new bot result.
+- I1 the option insurer design page after Q1 (inputs: `../insurer-design-inputs-2026-11-30.md`; no date). Nine points of the Head of
+  Staff message of 2026-11-30 14:24 UTC: product, pricing, reserves, capital, reinsurance, accumulation, reporting,
+  evidence plan, the smallest envelope change: one SPY put credit spread).
+- Findings B1 to B4 (option pricer) before any bot result; Technology asks for them for its harness.
+- Then the register capture, arb-3; engine rows 13/14, 18, 20a.
 
 ## Rules learned (tested)
 - Run the real command myself before I pass an agent report on; check a defect report of a head against the data.
@@ -45,4 +54,4 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
 - `../industry-2026-11-21.md`, `responsibilities.md`, `arbitrage/register/README.md`,
   `analysis/priors/arb_invariants_*.md`, `analysis/macro/2026-11-21-stress-windows.md`.
 
-Dream pass: 2026-11-25 19:30 UTC. Next: before the next compaction.
+Dream pass: 2026-11-30 14:30 UTC. Next: before the next compaction.

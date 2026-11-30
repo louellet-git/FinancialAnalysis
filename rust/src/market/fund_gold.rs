@@ -508,6 +508,22 @@ pub fn point_of(f: &Filing, text: &str, facts: &Value) -> Result<Point, String> 
     Ok(Point { period_end: f.period_end.clone(), form: f.form.clone(), accession: f.accession.clone(), filed: f.filed.clone(), doc, fee_q: fee_quarter(facts, &f.period_end), xbrl_note: notes.join("; ") })
 }
 
+/// The filing points of the trust from the cache only (no request: a missing file is an error), oldest first. A filing that
+/// cannot be read is left out and named in the second value. The same read as `fa fund attribution GLD` without `--fetch`.
+pub fn cached_points(cache: &Path) -> Result<(Vec<Point>, Vec<String>), String> {
+    let (loaded, facts) = load(cache, None, None, false, false)?;
+    let dir = trust_dir(cache);
+    let (mut points, mut errors) = (Vec::new(), Vec::new());
+    for f in &loaded.filings {
+        let text = std::fs::read_to_string(dir.join(format!("{}.htm", f.accession))).map_err(|e| format!("{}: {e}", f.accession))?;
+        match point_of(f, &text, &facts) {
+            Ok(p) => points.push(p),
+            Err(e) => errors.push(e),
+        }
+    }
+    Ok((points, errors))
+}
+
 /// The run of `fa fund attribution GLD`.
 pub fn run(repo: &Path, o: &super::fund_attribution::Options) -> Result<i32, String> {
     let cache = o.cache.clone().unwrap_or_else(|| repo.join("data").join("raw"));

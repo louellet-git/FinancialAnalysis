@@ -96,6 +96,25 @@ Data sets with no source for the past, with no payment:
 10. A data set that the source has not published yet (FedInvest at the end of the day) is "not available yet". It is not a failure and does not set the exit code.
 11. The exit code is 0 when no data set failed as a whole. A block of a fallback source alone is not a failure.
 
+## Cboe files (decision of Quality and Risk, 2026-11-30)
+
+Read on 2026-11-30: cboe.com/terms section 2 ("You may view, print and download one copy of the Materials for your personal
+non-commercial use in connection with products and services offered by Cboe ... You may not otherwise copy, reproduce, alter,
+store either in hard copy or in an electronic retrieval system, ... create a derivative work ..., publish, ... distribute ...
+without Cboe's prior written consent") and cboe.com/use-of-content (data use needs approval from permissions@cboe.com and a
+license agreement). The VIX historical data page offers daily CSV files for VIX, VVIX, VIX9D, OVX, GVZ, VXAPL, VXAZN, VXEEM.
+
+- **No Cboe file in the data store.** A store that two persons read is storage "in an electronic retrieval system", not one
+  personal copy. `vix/VIX_History.csv` and `futures/cboe_settle_*` were removed from the store head (store d2a5a7e); `fa sync
+  --only vix` and the VX settlement step of `fa options archive` write the local cache only.
+- **Each person may download an offered file to the own machine and use it at run time** (one personal copy each).
+- **Fetch only a file that the page offers. Never build a URL to get a file that the page does not offer** (on 2026-11-30 an
+  agent fetched VXN, RVX and VXTLT by the CDN address form; the copies were deleted). A 403 is a refusal, not a retry.
+- **Public repo:** no Cboe-derived value is in the public repo. Owner decision 2026-11-30: no consent request. The values
+  merged before that date (the X1 VIX columns of catastrophes.csv, X3 variance_margin.csv) are removed in PR 331 (git
+  history keeps them).
+- **Rule: permanent** (no consent will be requested).
+
 ## Alpaca paper trading (control 0 of QUALITY-STANDARDS section 8)
 
 Read on 2026-11-21: the Alpaca Terms and Conditions (PDF, files.alpaca.markets, "Alpaca Terms and
@@ -131,6 +150,40 @@ Not read: a separate agreement for market data (IEX quotes) beyond these terms; 
   API, the paper buying power, and the pattern day trader rule on paper. The program must not depend
   on them: it uses the caps of control 6.
 - **Market data of a paper-only account.** IEX data only.
+- **Options (control 0 for step B of the paper orders; read 2026-11-30, Head of Technology).**
+  - *Data feed.* Our plan (no paid market data plan) gets the Alpaca "Indicative Pricing Feed" for options, free to all
+    authenticated users; the OPRA feed needs the paid Algo Trader Plus plan and a signed OPRA agreement
+    (docs.alpaca.markets, "About Market Data API" and "Options Trading"). The indicative quotes are not OPRA quotes:
+    Alpaca calls them derivatives of the OPRA feed and says the feed is mainly for testing and should not be used for live
+    trading decisions (forum.alpaca.markets, "What is the Indicative Pricing Feed for options?", staff answer; a forum page,
+    not a term). Free users cannot read the latest 15 minutes of historical option data. Thus a paper option price is not
+    an exchange price: write "indicative" next to each option price in a result, and do not use it as evidence for a live
+    order.
+  - *Expiration day.* Opening orders: before 3:15 PM ET for stocks and most equity options, before 3:30 PM ET for broad
+    ETFs such as SPY and QQQ; later opening orders are rejected, and Alpaca cancels working opening orders on contracts that
+    expire that day. Closing orders stay allowed, but Alpaca can cancel a working close order and send a market order to
+    liquidate. Self-serve exercise requests stop at 4:00 PM ET; do-not-exercise requests before 3:00 PM ET (later: best
+    effort). Source: docs.alpaca.markets, "Options Expiration & 0 DTE FAQ" (read 2026-11-30). Thus a SPY option task must
+    not open a position on its expiration day after 3:30 PM ET, and must close or decide on exercise before 3:00 PM ET.
+  - *Not read:* the OPRA agreement itself (we do not sign it), and a separate term for the indicative feed beyond the
+    Alpaca Terms and Conditions; until read, indicative option quotes stay out of git (the store rule above applies).
+- **Historical option data and the contract list (control 0 for the pricer check Q1 and the backtest; read 2026-11-30, Head of
+  Technology).**
+  - *Endpoints:* `GET data.alpaca.markets/v1beta1/options/bars` (daily bars of each contract, from February 2024: "we only offer
+    historical option data since February 2024") and `GET paper-api.alpaca.markets/v2/options/contracts` (the contract list).
+  - *Which trades:* the docs name two sources and do not say which one the bars of our plan use. Free (Basic) plan: "Indicative
+    Pricing Feed is a free derivative of the original OPRA feed: the quotes are not actual OPRA quotes ... The trades are also
+    derivatives and they're delayed by 15 minutes"; "OPRA feed is only available to subscribed users" (Algo Trader Plus, $99 a
+    month). So, on our plan, do NOT call the bars "real option trades" until a check proves it: label them "Alpaca historical bars
+    (feed of our plan: probably indicative)". Source: docs.alpaca.markets "Historical Option Data" and "About Market Data API".
+  - *Limits of the free plan:* 200 historical API calls a minute; historical data of the latest 15 minutes is not available.
+  - *Terms:* no separate market-data agreement is named on the Alpaca data pages (Market Data FAQ, Historical Option Data, About
+    Market Data API, read 2026-11-30); the Alpaca Terms and Conditions govern, and the bars are "Content" (see "Our own account
+    data" above: no copy to another server or medium for publication or distribution).
+  - *Our use (permitted by that reading):* read at run time into the local session cache for the pricer check and the backtest;
+    no copy in the repo or the store; pages show results only (statistics, not the bars).
+  - *Not read:* the contract list endpoint answered 401 to an unauthenticated page read (it needs the keys); its limits are not
+    documented on the data pages.
 - **Alpaca data in the shared store.** The owner decided on 2026-11-21: "Shared store, I accept". The daily
   save of the Alpaca SPX, SPY and VIX chains goes into the private store, which a second person
   (merlan1996) reads. The owner accepts this terms risk. Only results go into the public repo.

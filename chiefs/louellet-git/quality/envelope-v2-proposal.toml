@@ -1,0 +1,119 @@
+# PROPOSAL (not in force): envelope v2 with three sleeves. It goes to trading/algo/envelope.toml with the Quant build gate
+# (gate "Paper order envelope": code-reviewer and risk-compliance-officer). Head of Quality and Risk, 2026-11-30.
+# The envelope of paper order tasks: the limits inside which an order task needs no gate request.
+# Owner word 2026-11-30 ("It should verify the code being deployed fine but it can't gate every trade where
+# continuity is prized"). Rules: docs/QUALITY-STANDARDS.md section 8 (controls 3 to 8 and "Automatic admission").
+# Design: chiefs/louellet-git/quality/design-auto-gate-2026-11-30.md.
+# Only the Head of Quality and Risk changes this file, through the gate "Paper order envelope" of section 5.
+# The order code refuses a task outside it before any key is read; `cargo test` refuses it in the pull request.
+# Paper account only. No live order. A value here never widens a constant of the code: the code refuses to start
+# when the two differ (a test).
+
+version = 2
+date = "2026-11-30"
+# v2: three sleeves (owner question of 2026-11-30, 14:20 UTC; the plan of the Head of Staff). The account limits below
+# hold for every sleeve; a [[sleeve]] table can only narrow them, never widen them.
+
+[account]
+host = "https://paper-api.alpaca.markets"   # control 1; the only host
+paper_only = true
+
+[task]
+max_life_days = 92            # end - owner_word, at most
+latest_until_new_york = "15:30"
+order_types = ["limit"]
+time_in_force = ["day"]       # control 6: day orders only
+brokers = ["alpaca-paper"]
+
+[stock]
+long_only = true              # control 8: a short needs its own review (borrow cost, maximum loss)
+universe_limit = "SPY, and the S&P 500 and next 500 lists of the repo (rust/mapcheck/universe)"
+min_price_usd = 5.0
+
+[caps]                        # control 6
+max_orders_per_day = 10       # for each sleeve; a cancel or a replacement counts as an order
+max_orders_per_minute = 6
+max_order_pct_of_sleeve = 5.0
+margin = false
+
+[stops]                       # control 4
+daily_loss_pct = 2.0
+sleeve_drawdown_pct = 10.0
+max_api_errors = 3            # control 5
+
+[options]                     # control 6, a to e
+allowed = true
+underlyings = ["SPY"]
+long_only = true              # a: a long call or put, bought to open
+max_contracts = 1
+max_open_positions = 1        # for each sleeve
+multi_leg = false
+exercise_by_program = false
+max_loss_is_debit_x100 = true # b: inside the 5% cap and inside the cash (not the buying power)
+limit_at_most_ask = true      # c
+max_quote_age_secs = 15
+max_spread_pct_of_mid = 10.0
+min_open_interest = 500
+min_days_to_expiry = 7        # d
+max_days_to_expiry = 45
+close_before_new_york = "15:00"   # e: on the last trading day before the expiry, by a person
+alert_from_new_york = "12:00"
+
+[options.put_credit_spread]   # control 6f (gate I3, 2026-11-30); in force only with the code gate of the spread code
+allowed = true
+underlyings = ["SPY"]
+contracts_each_leg = 1
+one_multi_leg_order = true    # open and close; never one leg alone
+max_open_spreads = 1          # for each sleeve; it is the one open option position of a
+max_new_spreads_per_week = 1  # calendar week, for each sleeve
+min_short_otm_pct = 3.0       # short strike at least 3% below SPY at entry
+max_width_usd = 5.0
+credit_positive = true        # limit between the natural price and the mid
+max_loss_is_width_less_credit_x100 = true   # the order value for the 5% cap
+cash_at_least_short_strike_x100 = true      # the cash for an assignment, not the buying power
+check_option_level = true
+no_open_friday_or_pre_holiday = true
+mark = "cost_to_close"        # short ask less long bid; the width when a quote is missing
+close_distance_pct = 1.0      # close when SPY <= short strike + 1% of SPY
+close_extrinsic_below_usd = 0.10   # stale or missing quote: the trigger counts as met
+close_from_new_york = "12:00" # on the last trading day before the expiry
+cancel_unfilled_close_new_york = "15:00"    # then ALERT; a person closes
+close_limit_at_most_natural = true
+no_order_after_one_leg_or_assignment = true # a stop of control 4 until a person reads the account
+
+# ---- Sleeves (v2). Each sleeve: its name is the client order id part (fa-<date>-<sleeve>-...), its capital share of
+# the paper account, its benchmarks, and its own limits. The evaluation rule: docs/QUALITY-STANDARDS.md section 8,
+# "Paper sleeve evaluation" (a sleeve record fixed at the start; reads at 3 and 6 months).
+
+[[sleeve]]
+name = "spy-a"                # step A: 1 SPY share
+capital_share_pct = 5.0
+instruments = ["stock"]
+symbols = ["SPY"]
+max_qty = 1                   # shares for each order and for the position
+benchmarks = ["SPY total return"]
+
+[[sleeve]]
+name = "spy-opt-b"            # step B: 1 long SPY option (control 6, a to e)
+capital_share_pct = 5.0
+instruments = ["option"]
+underlyings = ["SPY"]
+benchmarks = ["SPY total return"]
+
+[[sleeve]]
+name = "dcf-stocks"           # sleeve 3: the DCF signal of Fundamental Research (a forward test, not a proof of the model)
+capital_share_pct = 20.0
+instruments = ["stock"]
+universe = "standard-template names of sp500.txt and next500.txt with revenue below 30B USD (rule file of Fundamental Research)"
+universe_note = "chosen after the run of record of PR 295 (not blind): a forward test only"
+long_only = true
+max_names = 20
+max_name_pct_at_rebalance = 5.0
+max_name_pct_after_drift = 7.5
+max_orders_per_name_per_day = 1
+min_price_usd = 5.0
+min_median_dollar_volume_20d_usd = 10000000
+max_order_pct_of_dollar_volume_20d = 1.0
+rebalance = "dates of the rule file only (quarterly after the filings)"
+rebalance_spread_max_market_days = 4   # option A: the 10-a-day cap stays; sells first, then buys
+benchmarks = ["SPY total return", "equal weight of the same universe (same start capital, same days)"]

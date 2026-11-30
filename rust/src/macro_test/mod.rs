@@ -27,6 +27,7 @@
 pub mod data;
 pub mod design;
 pub mod fund_drivers;
+pub mod fund_rest;
 pub mod extras;
 pub mod stats;
 pub mod view;

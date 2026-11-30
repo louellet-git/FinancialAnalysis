@@ -246,6 +246,9 @@ pub fn looks_like_block_page(body: &[u8]) -> bool {
 /// `f` gets the shared client of the host (no delay of its own). With the gate on, a stopped host gives its error
 /// at once, and a block in the answer stops the host.
 pub fn paced<R>(group: &str, pause: f64, url_for_errors: &str, f: impl FnOnce(&mut Client) -> Result<R, String>) -> Result<R, String> {
+    if crate::cache_only() {
+        return Err(mapcheck::http::cache_only_refusal(url_for_errors));
+    }
     let s = slot(group);
     let mut st = lock(&s);
     if STOP.load(Ordering::SeqCst) {

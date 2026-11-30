@@ -7,3 +7,12 @@
 | 3 | 2026-11-21 | Design pre-registration (3 runs), historian agent first note and fixes (2 runs), conditions | 590,000 | Four PRs merged (#118, #120, #124, #126) |
 | 4 | 2026-11-21 | US findings, stock-signal checks, JST terms, JST design (2 cycles), cycle-model brief | 260,000 | #129, #138 merged |
 | 5 | 2026-11-26 | URA and GLD decomposition (E2.S6): layer-3 design, URA, GLD and drivers pages, `fa macro fund-drivers` (auditor 4 runs, document reviewer 1, code reviewer 1, rates-credit-quant 2) | 440,000 | Gates: QR PASS on the three pages and the run of record |
+| 6 | 2026-11-30 | Market premium page for Luc (E3.S6): numbers (`macro-economist`), history (`general-purpose` as market-historian), auditor | 220,000 | QR PASS aa5a3d3 |
+| 7 | 2026-11-30 | Rest of layer 3 (E2.S6): design, WGC hand-read and checks (`general-purpose`, `web-fetch`), tests A-C (`rates-credit-quant`), code review, run of record, page, auditor | 470,000 | QR PASS-WITH-NOTES 5f51231; squash merge (R1) |
+| 9 | 2026-11-30 | ERP assumption study A-022 (`macro-economist`, `web-fetch` x2) | 120,000 | FR decision: keep 4.41%, adopt range and rule |
+| 8 | 2026-11-30 | Regimes and event days for the backtest harness (`general-purpose` dates, `web-fetch` NBER and FOMC checks, auditor) | 260,000 | QR PASS 9c2321c |
+| 10 | 2026-11-30 | Catastrophe scenario set (X1): computation, `web-fetch` 1987, auditor; QR gate with model-validator and risk-compliance | 120,000 | QR PASS 7730c62 |
+| 11 | 2026-11-30 | X2 crash lines (`rates-credit-quant` x2, auditor; QR gate with model-validator) | 135,000 | QR PASS 736f53e |
+| 12 | 2026-11-30 | X3 variance margin (computation, auditor x2; QR gate with model-validator) | 110,000 | QR PASS 8be7cfd |
+| 13 | 2026-11-30 | X4 margin by line (script, Nasdaq 100 run; Cboe terms: result in words only, QR decision) | 45,000 | QR: no public row; words only |
+| 15 | 2026-11-30 | Cboe removal (X1 VIX columns, X3 file and page numbers); X4 local gold and oil run (message only) | 40,000 | pending QR head check |

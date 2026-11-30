@@ -58,7 +58,7 @@ value, 3 no value, 2 an error. `fa dcf screen` gives one CSV row for each ticker
 | A-003 | Floor on the growth of the base year | 0% | A base year with growth below 0% enters the company mean and the first step of the growth as 0% (`last_floor`) |
 | A-010 | Acquisition charge as a draw | off (`--rules acq_cv=1`) | The charge has the spend variation of the company. Not adopted: the blind score of 2026-11-21 failed, and the gate of 2026-11-30 found that it moves the centre of the free cash flow (wrong scale of the draw) |
 | A-038 | Widths of the growth draws | on (`--rules band_q=0` turns it off) | Each normal draw of the growth has its standard deviation times the shape ratio of its cell ((P90 - P10) / (2.563 x sd) of the calibration sample, `shape` in the table). The means do not change |
-| A-022 | Equity risk premium | 4.41% (std 0.75%, lower bound 2%) | Source of 4.41% not confirmed (the study could not match it to Damodaran). Decider: not known |
+| A-022 | Equity risk premium | 4.41% (std 0.75%, lower bound 2%) | Kept 2026-11-30 (Head of Fundamental Research): inside the range 3.5% to 5.5% that non-price evidence supports (realised premium over the 10-year bond, SPF); checked each January; never set from the price |
 | A-023 | Risk-free rate | 10-year zero yield of the GSW curve | Hull-White `a` 0.14, `sigma` 0.0075, `long_flat` (`HIDDEN-ASSUMPTIONS.md` #160) |
 | A-024 | Horizon | 10 years | The code says "owner rule"; no dated source |
 | A-025 | Beta | 2/3 regression beta + 1/3 | 260 weeks, at least 104, SPY with 520 rows or more: no source |

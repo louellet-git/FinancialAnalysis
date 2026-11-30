@@ -133,7 +133,7 @@ fa dcf pit [--cache DIR] [--cut YEAR] [--rules K=V,..] [--out FILE]   # point-in
 fa dcf assumptions [--md]   # the register of the assumptions of the automatic model: id, rule key, default (read from the code), state, record, code place
 fa dcf assumptions --effect K=V[,K=V] --tickers-file F --cache DIR --as-of D [--cut Y] [--half H]   # the screen and the point-in-time test with the default rules and with the rules: one block for a record
 fa dcf returns [--cache DIR] [--rules K=V,..] [--lag DAYS] [--out FILE]   # the point-in-time model value (P50 / price) against the later 1-year and 3-year returns
-fa portfolio backtest --strategy value-rank|momentum --start D [--end D] [--rebalance monthly|quarterly] [--cost-bp N] [--tickers-file F] [--cache DIR] [--out FILE] [--hypothesis FILE] [--trades FILE] [--poison-check D]   # portfolio backtest (a run with a committed hypothesis file writes an add-only run log, trading/runs/): weights on each rebalance date, daily value, cost, SPY and an equal-weight line of the list as references (the ticker list is today's list: the result is too good)
+fa portfolio backtest --strategy value-rank|momentum --start D [--end D] [--rebalance monthly|quarterly] [--cost-bp N] [--tickers-file F] [--cache DIR] [--out FILE] [--hypothesis FILE] [--trades FILE] [--poison-check D]   # portfolio backtest (a run with a committed hypothesis file writes an add-only run log, trading/runs/): weights on each rebalance date, daily value, cost, SPY and an equal-weight line of the list as references (the ticker list is today's list: the result is too good); the output also has the risk outputs (drawdown, exposure, concentration, tail returns, stress windows), the deflated Sharpe ratio and the equal-weight line of the scored names
 fa dcf screen ... --implied [--rules K=V,..]      # also the cost of capital that gives the price; --rules: an alternative rule (list: fa dcf auto --help)
 fa dcf implied [--tickers-file FILE | TICKER ...] [--cache DIR] [--as-of D] [--groups FILE] [--prices FILE] [--rules K=V,..] [--out FILE] [--jobs N]   # what the price implies: cost of capital, growth, margin; medians by size, sector, industry; the premium of the whole list; no random part
 fa dcf attribute [--tickers-file FILE | TICKER ...] --from D1 --to D2 [--cache DIR] [--rules K=V,..] [--out FILE] [--jobs N]   # where the price went between two dates: facts, rates, premium (or growth), rest; no random part. fa dcf implied also has --price-date D
@@ -375,6 +375,15 @@ cargo run --example dcf_rates -- IBM 231.09 A-    # library example
 ```
 
 Set `FA_REPO` to select the repository.
+
+### The cache-only switch
+
+`FA_CACHE_ONLY=1` (environment), or the flag `--cache-only` on any `fa` command, makes `fa` send no request and write no file.
+A cache file that exists is used, also when it is old. A file that does not exist is an error that names the file and the
+command that fetches it (for example `fa sync --only rates`). `fa rates nyfed` has no cache file, so it refuses.
+`fa sync` and the commands that fetch on purpose (`estimates get`, `trade fetch`, `mapcheck fetch`) refuse too.
+Agents of the heads run with the switch on; only the Head of Technology fetches (`CLAUDE.md`, "Data").
+`fa rates nyfed --date D` also writes a warning (stderr and the `note` field) when the value is not of the day D.
 
 ## Local viewer
 
