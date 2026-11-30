@@ -82,6 +82,10 @@ pub struct Rules {
     /// larger spread). Negative: the ratio of the fade table (spread of the growth one year after a start year, over the
     /// start growth). 0: off.
     pub level_kappa: f64,
+    /// The widths of the normal draws of the growth (the shock, the company mean, year 1) come from the 10th and 90th
+    /// percentile of the calibration data: each standard deviation times the shape ratio of the table
+    /// (`Ar1Params::shape`). Default on (A-038, decided 2026-11-30); off: `--rules band_q=0`.
+    pub band_q: bool,
     /// Smallest number of fiscal years in the chain (three: two growth values).
     pub min_years: usize,
     /// The growth history keeps a jump that has no cash for businesses behind it (organic: NVDA 2024); a jump with
@@ -183,6 +187,21 @@ pub struct Rules {
     pub last_floor: Option<f64>,
     /// The weight (in years) of the table shock in the shock size of the margin. `None`: `own_sigma_nu`.
     pub margin_sigma_nu: Option<f64>,
+    /// The acquisition charge is a draw, not a fixed ratio: its size has the variation of the company's own spend history
+    /// (the coefficient of variation of the ratios of the margin history years, `acq_cv_of`). The mean stays. Off: the
+    /// fixed charge of A-002 (`--rules acq_cv=0`).
+    pub acq_cv: bool,
+}
+
+/// The population standard deviation of the spend ratios of a company (`acquisitions_net_of_cash` / revenue, one value for
+/// each year of the margin history). 0 if there are fewer than 2 values.
+pub fn acq_sd_of(vals: &[f64]) -> f64 {
+    let n = vals.len();
+    if n < 2 {
+        return 0.0;
+    }
+    let m = vals.iter().sum::<f64>() / n as f64;
+    (vals.iter().map(|v| (v - m).powi(2)).sum::<f64>() / n as f64).sqrt()
 }
 
 impl Default for Rules {
@@ -200,6 +219,7 @@ impl Default for Rules {
             default_slow_half_life: 4.0,
             own_sigma_nu: 4.0,
             level_kappa: -1.0,
+            band_q: true,
             min_years: 3,
             history_organic: true,
             margin_pool_se: 0.08,
@@ -230,6 +250,7 @@ impl Default for Rules {
             acq_fade: true,
             last_floor: Some(0.0),
             margin_sigma_nu: None,
+            acq_cv: false,
             growth_shift: 0.0,
             margin_shift: 0.0,
         }
@@ -1160,7 +1181,17 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
             *l = floor(*l);
         }
     }
-    let gfit = ar1_fit_w(&fit_hist, last_growth.map(floor), &Ar1Params { sigma: sg_eff, phi: rules.growth_phi.unwrap_or(gp.phi), ..gp.clone() }, rules.growth_w);
+    let mut gfit = ar1_fit_w(&fit_hist, last_growth.map(floor), &Ar1Params { sigma: sg_eff, phi: rules.growth_phi.unwrap_or(gp.phi), ..gp.clone() }, rules.growth_w);
+    // band_q: the widths of the draws come from the 10th and 90th percentile of the calibration data (the shape ratios of
+    // the table). The weight, the company mean and the level term do not change.
+    let (r_s, r_t) = if rules.band_q { gp.shape.unwrap_or((1.0, 1.0)) } else { (1.0, 1.0) };
+    let sg_draw = sg_own * r_s;
+    if rules.band_q {
+        let sg1 = sg_draw.max(kappa * g_level);
+        gfit.var_post *= r_t * r_t;
+        gfit.start_sd = ((1.0 - gfit.phi).powi(2) * gfit.var_post + sg1 * sg1).sqrt();
+        gfit.corr = if gfit.start_sd > 0.0 && gfit.var_post > 0.0 { (1.0 - gfit.phi) * gfit.var_post.sqrt() / gfit.start_sd } else { 0.0 };
+    }
     // the long-run cap and the company mean
     let rf_long = market.curve.as_ref().map_or(DEFAULT_RF, |c| c.zero10);
     if market.curve.is_none() {
@@ -1468,7 +1499,7 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
     let _ = writeln!(tw, "start = {}", draw(g_start, gfit.start_sd, g_lo, g_hi));
     let _ = writeln!(tw, "target = {}", draw(mu_company.clamp(g_lo + 0.01, g_hi - 0.01), gfit.var_post.sqrt(), g_lo, g_hi));
     let _ = writeln!(tw, "half_life = {}", f(g_half));
-    let _ = writeln!(tw, "sigma = {}", f(sg_own));
+    let _ = writeln!(tw, "sigma = {}", f(sg_draw));
     if kappa > 0.0 {
         let _ = writeln!(tw, "sigma_level = {}", f(kappa));
     }
@@ -1491,11 +1522,18 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
     let _ = writeln!(tw, "[process.sbc]\nrole = \"sbc\"\nstart = {}\ntarget = {}\nshape = \"ramp\"\nramp_years = 2", f(sbc_ratio), f(sbc_ratio));
     let _ = writeln!(tw, "rationale = {}\n", q(&format!("SBC ratio: mean of the last {} years, fixed. SBC is a cost of the model (repo convention).", sbc_vals.len())));
     if acq_ratio > 0.0 {
+        // acq_cv: the year-1 charge is a draw with the standard deviation of the own spend ratios (the whole spend: the cash
+        // flow of the test pays the whole spend, the charge is the share w of its mean); the shock of later years is that
+        // size over the charge of year 1, times the charge of the year (`sigma_level`), so it falls with the fade; floor 0
+        let sd0 = if rules.acq_cv { acq_sd_of(&acq_vals) } else { 0.0 };
+        let cv = sd0 / acq_ratio;
+        let start_text = if cv > 0.0 { draw(acq_ratio, sd0, 0.0, 1.0) } else { f(acq_ratio) };
+        let shock_text = if cv > 0.0 { format!("\nsigma = 1e-9\nsigma_level = {}\nlo = 0.0\nhi = 1.0", f(cv)) } else { String::new() };
         if acq_fades {
             let kept = if rules.acq_keep && mu > 0.0 { g_long / mu } else { 0.0 };
-            let _ = writeln!(tw, "[process.charge]\nrole = \"charge\"\nstart = {}\ntarget = {}\nshape = \"ramp\"\nramp_years = {}", f(acq_ratio), f(acq_ratio * kept), ramp_n);
+            let _ = writeln!(tw, "[process.charge]\nrole = \"charge\"\nstart = {}\ntarget = {}\nshape = \"ramp\"\nramp_years = {}{}", start_text, f(acq_ratio * kept), ramp_n, shock_text);
         } else {
-            let _ = writeln!(tw, "[process.charge]\nrole = \"charge\"\nstart = {}\ntarget = {}\nshape = \"ramp\"\nramp_years = 2", f(acq_ratio), f(acq_ratio));
+            let _ = writeln!(tw, "[process.charge]\nrole = \"charge\"\nstart = {}\ntarget = {}\nshape = \"ramp\"\nramp_years = 2{}", start_text, f(acq_ratio), shock_text);
         }
         let fade_text = if acq_fades { if rules.acq_keep { format!(" The charge falls linearly in {ramp_n} years to the share L / mean of its year 1 value (the credited growth that stays), as the credited growth above the long-run level does (the drift of the growth).") } else { format!(" The charge falls linearly to zero in {ramp_n} years, as the credited growth above the long-run level does (the drift of the growth).") } } else { " The charge is constant.".to_string() };
         let _ = writeln!(tw, "rationale = {}\n", q(&format!("Cash paid for businesses: mean of acquisitions_net_of_cash / revenue of the last {} years, times the share f.{} The growth history keeps the bought growth, so the cost is a cost of the model (IBM review F2, F16; record A-002).", acq_vals.len(), fade_text)));
