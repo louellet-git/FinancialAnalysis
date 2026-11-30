@@ -16,6 +16,8 @@ The backtest harness of Technology reads two files with no network: `regimes.csv
 
 The rows can overlap: for example, March 2020 is in a recession, a VIX window and a drawdown. A report shows each id and each kind. A day in no row is "normal".
 
+**Known from.** Each row has a column `known_from`: the first date on which the whole row was public. For a recession it is the NBER announcement of the trough (for 2020: 2021-07-19); for a VIX window or a drawdown it is its end date; the open window has none. Rule: a regime is a description and a stress window, never an input of a strategy before its `known_from` date.
+
 ## The event days (`events.csv`)
 
 **Table 2: The three kinds of event.** See the column "Moved": the 2020 emergency meetings and the 2025 and 2026 delays are marked.
@@ -32,6 +34,7 @@ The October 2025 CPI and Employment Situation were cancelled by BLS, so they hav
 
 - The harness maps each date to a trading session. For a release on a day with no session, it uses the next session. An 08:30 release comes before the open of its session.
 - The file gives the date of each release, not its content (no surprise, no data values).
+- A "future" row (a published schedule) can still move: a harness must not score it.
 - The owner of the files is the Head of Economics. A change of a row goes through a pull request with its source. The `version` line in each header changes with the file.
 
 ## Limits
