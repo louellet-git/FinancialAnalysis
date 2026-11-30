@@ -2,7 +2,7 @@
 id: T-20261130-economics-view-min-tests
 title: View engine - the MIN test items of the test review (empty inputs, CRLF, command errors and flags, levels skip paths)
 area: engine
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 story: E2.S3
