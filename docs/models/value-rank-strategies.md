@@ -72,6 +72,13 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
     with `--tickers-file rust/mapcheck/universe/sp500.txt` (502 tickers, 431 scored), store copy of 2026-11-30 (the commit
     was not printed then), start 2018-01-01: +13.94% a year, equal weight on the scored names +14.64% (excess -0.70%),
     maximum drawdown -41.5%. The two runs differ in the ticker list, so their numbers do not compare.
+    Note (2026-11-30, market-gauge rule G3, a class change): Run A and Run B are from BEFORE pull request 333 (the
+    utility value model, merge commit 454c9bd, 2026-11-30 17:34 UTC). That change gives the regulated utilities the
+    template `utility`, and the value-rank score reads the standard template only. 22 regulated utilities left the
+    scored set of the sp500 list (AEE, AEP, ATO, AWK, CMS, CNP, D, DUK, ED, EIX, ES, ETR, EVRG, EXC, FE, NI, PEG, PNW,
+    PPL, SO, SRE, WEC); BF-B came in. The current sp500 set is 405 scored (store 7b43b81e): +14.83% a year, excess
+    -0.81% against the scored equal weight, maximum drawdown -41.6%. The effect of the class change alone is not
+    measured: the runs before and after it also differ in the store commit.
 12. The signal panel (`panel.rs`, ticket `T-20261130-signal-panel`). The score of step 1 does not depend on the weights, the
     cost, the sector rule, the pick, the hold or the calendar of a variant. `fa portfolio panel --tickers-file F --start D
     --cache <store> --out FILE` computes it once for each ticker and each rebalance day of the three calendars (weekly,
