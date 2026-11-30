@@ -15,6 +15,8 @@ pub mod auto_baserate;
 pub mod auto_cli;
 pub mod auto_implied;
 pub mod auto_price;
+pub mod auto_utility;
+pub mod auto_utility_cli;
 pub mod auto_pit;
 pub mod auto_premium;
 pub mod assumptions;
@@ -27,6 +29,7 @@ pub mod calibrate;
 pub mod classic;
 pub mod cli;
 pub mod driver;
+pub mod excess_return;
 pub mod market;
 pub mod market_score;
 pub mod miner;
@@ -39,12 +42,17 @@ pub mod process;
 pub mod panel;
 pub mod scenarios;
 pub mod share_basis;
+pub mod sleeve;
 pub mod stats;
 pub mod verdict;
 mod ziggurat_tables;
 
 #[cfg(test)]
+mod auto_utility_tests;
+#[cfg(test)]
 mod paths_tests;
+#[cfg(test)]
+mod sleeve_tests;
 #[cfg(test)]
 mod miner_tests;
 mod calibrate_tests;

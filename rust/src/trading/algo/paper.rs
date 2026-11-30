@@ -2826,7 +2826,7 @@ poll_secs = 5
     #[test]
     fn the_committed_order_task_file_has_the_one_approved_entry() {
         let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(ORDER_TASKS_FILE)).unwrap();
-        let want = OrderTask { name: "paper-spy-step-a".into(), owner_word: "2026-11-30".into(), end: "2026-12-31".into(), strategy: "demo".into(), symbol: "SPY".into(), broker: "alpaca-paper".into(), latest_until: "11:55".into(), poll_secs: 5.0 };
+        let want = OrderTask { name: "paper-spy-step-a".into(), owner_word: "2026-11-30".into(), end: "2026-12-31".into(), strategy: "demo".into(), symbol: "SPY".into(), broker: "alpaca-paper".into(), latest_until: "15:45".into(), poll_secs: 5.0 };
         assert_eq!(parse_order_tasks(&text).unwrap(), vec![want]);
         assert!(parse_order_tasks("task = 5").is_err());
         assert!(parse_order_tasks("").unwrap().is_empty());
@@ -2908,7 +2908,7 @@ poll_secs = 5
             ("--strategy demo --symbol SPY --broker alpaca-paper --poll-secs 5 --until 11:55 --send", "2026-11-30", "--order-task"),
             ("--strategy demo --symbol SPY --broker alpaca-paper --poll-secs 2 --until 11:55 --send --order-task paper-spy-step-a", "2026-11-30", "--poll-secs"),
             ("--strategy demo --symbol SPY --broker alpaca-paper --poll-secs 5 --send --order-task paper-spy-step-a", "2026-11-30", "--until"),
-            ("--strategy demo --symbol SPY --broker alpaca-paper --poll-secs 5 --until 11:56 --send --order-task paper-spy-step-a", "2026-11-30", "--until"),
+            ("--strategy demo --symbol SPY --broker alpaca-paper --poll-secs 5 --until 15:46 --send --order-task paper-spy-step-a", "2026-11-30", "--until"),
             (exact, "2027-01-01", "ended on"),
         ] {
             let e = plan_mode(&opts(cmd), &repo, &env, day, no_keys, boom).err().unwrap_or_else(|| panic!("not refused: {cmd}"));

@@ -2,32 +2,30 @@
 What the next session of this head must know. Keep this file below 60 lines. Started 2026-11-20.
 Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: `PLANNING/board/EPICS.md` (E4).
 
-## State on 2026-11-30 14:30 UTC
-- Owner gave the Head of Staff the system decisions (2026-11-30). Owner words today: "Full steam"; "quant trading on w
-  live paper data"; an automatic Quality gate, not a gate for each trade; the backtest model running (Technology
-  leads the harness, E1.S2; I bring strategies; B1 to B4 first); a firm that trades and beats a benchmark (sleeves,
-  scorecard); an OPTION INSURER (I lead product and pricing; Quality = risk function; design page by Fri 2026-12-04,
-  after the week reset 2026-12-02 16:00 UTC; cost estimate 20 to 30 USD).
-- Merged: PR 279 (cloud order task: --order-task paper-spy-step-a in trading/algo/order-tasks.toml, state from the
-  broker, KILL from origin/main, warm-up, JOURNAL lines), PR 283 (--send only with CLAUDE_CODE_ENTRYPOINT=remote_trigger).
-- Firings (fresh container: NO repo, clone + cargo build; 9-minute foreground chunks work; cannot message me, read
-  its transcript with get_trigger -> last_run.session_id, list_events): test firing trig_01Lg6wXm2WtR6S7VJLGbqJ3C done;
-  DRY RUN trig_01XQnNLum1oEA3MT68jnanyK at 2026-11-30 15:00 UTC; my reminder 15:22 UTC: if clean, create the first
-  --send firing (same prompt + --send, until 11:55 NY), then the daily task (push on), id to the Head of Staff;
-  send the JOURNAL lines to Quality.
-- Building (agent, branch claude/quant-paper-option-b, worktree ../wt-stepb): step B (1 long SPY call, control 6;
-  open gate question: may the program sell to close before the person's deadline) + the automatic admission of
-  Quality (PR 291: admit vs trading/algo/envelope.toml, constants test, `fa algo report` RISK PASS/BREACH, the
-  scorecard against SPY, CLEARED-<date> on main). One gate request for all.
-- Sleeves: envelope proposal for sleeve 3 (Fundamental's DCF rule: sp500+next500 below 30B revenue, ~20 names equal
-  weight, quarterly) sent to Quality and Fundamental; open: the 10-a-day cap vs a rebalance (my option A: spread).
-- Week: my share ~95 USD; 67.74 used at 14:24 UTC on 2026-11-30 (cost_usd minus 169.53 at the reset).
+## State on 2026-11-30 17:15 UTC
+- Owner words today (via the Head of Staff, RECORD.md): "Full steam"; an automatic Quality gate; a firm with sleeves and
+  a scorecard; an OPTION INSURER at a design capital of 200,000 USD; chain of deliverables in EPICS.md, no dates.
+  Cboe: no consent e-mail, so no Cboe value in a public file, ever. The insurer capital floor (R) is not set: I5 waits.
+- MET today: G2 (first paper order 11:02 NY, 1 SPY at 730.66; day: 4 orders, 4 fills, flat, +0.71 USD), Q1 (PR 334),
+  I1 (PR 336, docs/models/option-insurer-design.md; "Not reviewed" until its gate; branch delete refused by the proxy,
+  Luc deletes it).
+- Daily paper task trig_01CPfiXgNbrp8pxT7hB6TbaT, weekdays 09:53-11:55 NY, push on (fresh container: clone + build;
+  read its transcript: get_trigger -> last_run.session_id, list_events). Fast stop: pause it, then the Alpaca
+  dashboard. Task end 2026-12-31 (order-tasks.toml).
+- G3 cycle 2 (branch claude/quant-paper-option-b, ../wt-stepb, 05723eb + 3 more changes of Quality in work):
+  alert_last_trading_days = 2, admit() blocks dcf-stocks until sleeve-own-value stops, wider strike search.
+  Then PR, merge on green; then `fa algo log-export` (allow-list: no broker value, no broker object; test).
+- Next build after G3: log-export, the two-leg put credit spread order (I3, control 6f), the scorecard sleeve
+  history (ticket T-20261130-scorecard-sleeve-history), then I4 (the insurer backtest; measure the SPREAD error).
+- S3 (dcf-stocks): waits for G3, S3b, the owner's T1 word, and sleeve-own-value stops; build fa dcf sleeve from the
+  rule commit b6109ad (PR 314), not from the newest main. Benchmark: equal weight of the same universe.
+- Variance margin of a line (PR 338): (a) a local run that Quality reproduces, words on main; or (b) our own
+  implied volatility from broker option prices (from 2024-02). (b) for GLD and TLT is mine (I4, I5).
+- Known items: warm-up on last-trade closes vs live mid (basis change; open after G3); B9 (leaderboard old, expiry
+  dates need a page, 2024-02 split, --atm-mult sensitivity, run-log variant key).
 
 ## Next
-- I1 the option insurer design page after Q1 (inputs: `../insurer-design-inputs-2026-11-30.md`; no date). Nine points of the Head of
-  Staff message of 2026-11-30 14:24 UTC: product, pricing, reserves, capital, reinsurance, accumulation, reporting,
-  evidence plan, the smallest envelope change: one SPY put credit spread).
-- Findings B1 to B4 (option pricer) before any bot result; Technology asks for them for its harness.
+- G3 cycle 2 verdict -> PR -> merge. Then log-export, the spread code, the scorecard ticket, I4.
 - Then the register capture, arb-3; engine rows 13/14, 18, 20a.
 
 ## Rules learned (tested)
@@ -54,4 +52,4 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
 - `../industry-2026-11-21.md`, `responsibilities.md`, `arbitrage/register/README.md`,
   `analysis/priors/arb_invariants_*.md`, `analysis/macro/2026-11-21-stress-windows.md`.
 
-Dream pass: 2026-11-30 14:30 UTC. Next: before the next compaction.
+Dream pass: 2026-11-30 17:15 UTC. Next: before the next compaction.

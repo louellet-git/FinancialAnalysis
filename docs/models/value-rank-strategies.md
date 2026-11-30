@@ -35,11 +35,48 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
    - The text gives each test with its pass rule, its value and PASS or FAIL.
 6. The harness (`harness.rs`) reads a registered hypothesis file (`trading/hypotheses/<id>.toml`), writes the
    add-only run log (`trading/runs/<id>/`), the variant count, the out-of-sample flag and the poison check
-   (`--poison-check D`: each close and fact from D on is changed; a target weight must not move).
+   (`--poison-check D`: each close and fact from D on is changed; a target weight and the signal of each name must not move).
+7. The risk outputs (`risk.rs`) come from the daily values and the holdings of the run, with no model: maximum
+   drawdown with its peak, trough and length in calendar days; exposure and gross notional (the largest value held in positions, in units of the start value; it includes the gains, so it is
+   not the capital that the run needs: a long-only run with no leverage and no added money needs the start capital); concentration at the rebalances (largest
+   weight, share of the 10 largest, effective N = 1 / sum of squared weights); worst day and worst 5 days; CVaR 95
+   and 99 (the mean of the worst 5% and 1% of the daily returns); the return in four stress windows (2008-10, 2020-03,
+   2022, 2026-11; "not in the run" if the run has fewer than 5 days in the window or no day before it); trade count;
+   turnover a year.
+8. The deflated Sharpe ratio (Bailey and Lopez de Prado, 2014; one copy in `trading/stats.rs`, shared with the option
+   bots) uses the daily Sharpe ratio of the net daily returns, their skew and kurtosis, and the number of trials. The
+   trials are the variants of the family (prior variants and logged runs); an exploratory run has one trial, and the
+   value is then the probabilistic Sharpe ratio (PSR). The output gives it the heading "PSR (exploratory, not deflated; not a
+   control for the search)"; the heading "deflated Sharpe ratio, DSR" is only for a run with a hypothesis family. The run
+   log field `results.deflated_sharpe.kind` is `psr` or `dsr`. A gate must never read a PSR as a pass. The variance of the trial Sharpe ratios comes from the logged results
+   of the family (an old log: annual return / volatility / sqrt 252); with no other result it is the variance of the
+   estimate of this Sharpe ratio. It is a control for the search, not a proof: the runs of one family are not
+   independent trials.
+9. Each result and each run log says first: "today's members (survivorship), price returns (no dividends)", until a
+   source with terms exists for point-in-time members and for dividends. The headline equal-weight line is on the
+   scored names (the whole list for momentum); the whole-list line is in the harness part. The equal-weight lines use the
+   same mode as the strategy (`--hold`). The harness part prints the inputs: the tickers file (or "none"), the count read,
+   the count with a price file, the count scored, the store commit and the start. The run log has the same in
+   `results.inputs`.
+10. The last line of stdout is a machine line for the gate:
+    `GATE: OK|BREACH breaches=<list|none> excess_pct_yr=<x> maxdd_pct=<x> cvar95_pct_day=<x> trials=<n> psr_or_dsr=<p> psr_or_dsr_kind=<psr|dsr> scope=today_members_price_returns`.
+    The excess is the annual return less the annual return of the equal-weight line on the scored names. BREACH means
+    that a check of the harness failed: `poison_failed` (a poison check), `oos_read` (a hypothesis run that ends on or
+    after the start of its out-of-sample window), `registered_window_read` (an exploratory run that reads a registered
+    window), or `code_dirty` (code with changes that are not committed). OK does not say that the result is good or
+    that it may be used: an exploratory run has no hypothesis file and is never used for a decision.
+11. Numbers that the document quotes need their command, store commit and start date. Run A: `fa portfolio backtest
+    --strategy value-rank --start 2018-01-01 --cache <store>` (no tickers file: 1005 tickers with a price file, 843
+    scored), store commit d2a5a7e3, start 2018-01-01, last day 2026-11-20: value-rank +20.47% a year, equal weight on
+    the scored names +21.93% (excess -1.46%), whole list +19.71%, SPY +11.20%, maximum drawdown -45.8%. Run B: the same
+    with `--tickers-file rust/mapcheck/universe/sp500.txt` (502 tickers, 431 scored), store copy of 2026-11-30 (the commit
+    was not printed then), start 2018-01-01: +13.94% a year, equal weight on the scored names +14.64% (excess -0.70%),
+    maximum drawdown -41.5%. The two runs differ in the ticker list, so their numbers do not compare.
 
 ## Outputs
 Total and annual return, volatility, maximum drawdown, turnover and cost, against SPY and the equal-weight
-line; `--out` (daily value), `--holdings`, `--trades` (CSV). The run log of a registered hypothesis.
+lines (whole list and scored names); the risk outputs and the deflated Sharpe ratio (also in the run log, `results.risk`
+and `results.deflated_sharpe`); `--out` (daily value), `--holdings`, `--trades` (CSV). The run log of a registered hypothesis.
 `calibrate`: T2, T3, T4 and a headline (ALL PASS or NOT ALL PASS). It has no run log.
 
 ## Assumptions
@@ -64,7 +101,7 @@ line; `--out` (daily value), `--holdings`, `--trades` (CSV). The run log of a re
 ## Code and command
 | What | Path or command |
 |---|---|
-| Code | `rust/src/portfolio/mod.rs`, `strategies.rs`, `harness.rs`, `calibrate.rs`, `cli.rs` |
+| Code | `rust/src/portfolio/mod.rs`, `strategies.rs`, `harness.rs`, `risk.rs`, `calibrate.rs`, `cli.rs` |
 | Model or parameter file | `trading/hypotheses/value-rank-sp500-v2.toml`, `a009-weekly-hold-v1.toml`, `analysis/priors/process_priors_2026-11-19.toml` |
 | Command | `fa portfolio backtest --strategy value-rank --start 2018-01-01`; `--strategy value-rank-weekly --rebalance weekly --hold true`; `fa portfolio calibrate --start D` |
 | Tests | `cargo test --manifest-path rust/Cargo.toml --locked` (tests in `portfolio/`) |

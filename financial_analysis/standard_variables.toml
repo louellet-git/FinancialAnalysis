@@ -422,6 +422,18 @@ tags = [
 ]
 
 [[variable]]
+name = "preferred_dividends"
+statement = "income_statement"
+memo = true
+note = "Dividends on preferred stock. An of-which number: it is inside dividends_paid (PaymentsOfDividends has all classes) and it is the difference between net income and net income to common. Used by the utility excess-return model (template utility)."
+tags = [
+    "us-gaap/DividendsPreferredStockCash",
+    "us-gaap/PreferredStockDividendsIncomeStatementImpact",
+    "us-gaap/DividendsPreferredStock",
+    "us-gaap/PreferredStockDividendsAndOtherAdjustments",
+]
+
+[[variable]]
 name = "discontinued_operations_income"
 statement = "income_statement"
 tags = [
@@ -1007,6 +1019,18 @@ statement = "balance_sheet"
 tags = [
     "us-gaap/MinorityInterest",
     "us-gaap/PartnersCapitalAttributableToNoncontrollingInterest",
+]
+
+[[variable]]
+name = "preferred_equity"
+statement = "balance_sheet"
+memo = true
+note = "Preferred stock at its carrying value. An of-which number: it is inside equity (StockholdersEquity has all classes of the parent). Common equity = equity - preferred_equity. Used by the utility excess-return model (template utility)."
+tags = [
+    "us-gaap/PreferredStockValue",
+    "us-gaap/PreferredStockIncludingAdditionalPaidInCapitalNetOfDiscount",
+    "us-gaap/PreferredStockValueOutstanding",
+    "us-gaap/PreferredStockIncludingAdditionalPaidInCapital",
 ]
 
 [[variable]]

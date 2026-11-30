@@ -59,7 +59,10 @@ fa dcf pit [OPTIONS]
                    table shock in the shock size of the margin, tested on the panel with the margin of the next year)
   --freeze FILE    score nothing: write the forecast of the LAST fiscal year of each company (P10, P50, P90 of the revenue
                    and the free cash flow of the 3 years after it) to FILE, for a score when the real values are filed
-  --min-end DATE   with --freeze: only companies whose last fiscal year ends on or after DATE (default 2025-01-01)";
+  --min-end DATE   with --freeze: only companies whose last fiscal year ends on or after DATE (default 2025-01-01)
+  --template utility  test the utilities (template `utility`) instead of the standard template: the bands of the ROE and of
+                   the growth of the book value for each share at T+1 to T+3 of the excess-return model, with the class numbers of the
+                   utilities from the fiscal years up to --cut (needed); the other options of this test do not apply";
 
 /// One base year of one company, with the model band and the real values.
 #[derive(Debug, Clone, PartialEq)]
@@ -87,6 +90,13 @@ pub struct PitObs {
     pub fcff_act: [Option<f64>; HORIZON],
     /// `acquisitions_net_of_cash` of T+1 to T+3 over the revenue of T (a missing value counts as 0). A diagnosis only.
     pub acq_act: [f64; HORIZON],
+    /// The real free cash flow like for like with the model: less `f` times the real spend (the part that the model
+    /// charges), not the whole spend. A diagnostic row; the row of record is `fcff_act`.
+    pub fcff_act_ll: [Option<f64>; HORIZON],
+    /// The model warns "large acquirer" (a year of the history with a spend above `LARGE_DEAL`).
+    pub large_acquirer: bool,
+    /// The model has no charge (f = 0: no spend in the history), so the like-for-like value adds back the whole later spend.
+    pub no_charge: bool,
 }
 
 /// The free cash flow of a fiscal year as the model defines it.
@@ -189,6 +199,9 @@ pub fn company_observations(ticker: &str, years: &[YearData], table: &ProcessTab
             fcff_q: [[0.0; 3]; HORIZON],
             fcff_act: [None; HORIZON],
             acq_act: [0.0; HORIZON],
+            fcff_act_ll: [None; HORIZON],
+            large_acquirer: model.warnings.iter().any(|w| w.starts_with("large acquirer")),
+            no_charge: model.summary.acq_share == 0.0,
         };
         let mut ok = true;
         for (h, year_h) in later.iter().enumerate() {
@@ -199,6 +212,8 @@ pub fn company_observations(ticker: &str, years: &[YearData], table: &ProcessTab
                 None => ok = false,
             }
             obs.fcff_act[h] = fcff_of_rules(year_h, tax, p.rules);
+            let charged = p.rules.acq_charge || p.rules.acq_f.is_some() || p.rules.acq_w;
+            obs.fcff_act_ll[h] = obs.fcff_act[h].map(|v| if charged { v + (1.0 - model.summary.acq_share) * year_h.acq_spend(p.rules.acq_second) } else { v });
             obs.acq_act[h] = year_h.acquisitions.unwrap_or(0.0).abs() / model.summary.base_revenue;
         }
         if !ok {
@@ -254,6 +269,8 @@ impl Cover {
 pub enum Series {
     Revenue,
     Fcff,
+    /// The free cash flow against the like-for-like real value (`fcff_act_ll`): a diagnostic.
+    FcffLikeForLike,
 }
 
 /// Coverage of the observations that pass `keep`, at horizon `h`.
@@ -264,6 +281,11 @@ pub fn coverage(obs: &[PitObs], s: Series, h: usize, keep: &dyn Fn(&PitObs) -> b
             Series::Revenue => c.add(o.rev_act[h], &o.rev_q[h]),
             Series::Fcff => {
                 if let Some(a) = o.fcff_act[h] {
+                    c.add(a, &o.fcff_q[h]);
+                }
+            }
+            Series::FcffLikeForLike => {
+                if let Some(a) = o.fcff_act_ll[h] {
                     c.add(a, &o.fcff_q[h]);
                 }
             }
@@ -280,6 +302,7 @@ pub fn median_error(obs: &[PitObs], s: Series, h: usize, keep: &dyn Fn(&PitObs) 
         .filter_map(|o| match s {
             Series::Revenue => Some(o.rev_act[h] / o.rev_q[h][1] - 1.0),
             Series::Fcff => o.fcff_act[h].map(|a| (a - o.fcff_q[h][1]) / o.base),
+            Series::FcffLikeForLike => o.fcff_act_ll[h].map(|a| (a - o.fcff_q[h][1]) / o.base),
         })
         .collect();
     if v.is_empty() {
@@ -377,6 +400,21 @@ pub fn render(obs: &[PitObs], header: &str) -> String {
                 c[1].below_p50 as f64 / c[1].n.max(1) as f64 * 100.0,
                 c[2].below_p50 as f64 / c[2].n.max(1) as f64 * 100.0,
             );
+        }
+        if s == Series::Fcff {
+            // V2: the row of record is "all" above; this row is a diagnostic
+            let c: Vec<Cover> = (0..HORIZON).map(|h| coverage(obs, Series::FcffLikeForLike, h, &all)).collect();
+            if c[0].n > 0 {
+                let _ = writeln!(out, "  like for like (real free cash flow less w times the real spend), a diagnostic: {:>6}  {:^15} {:^15} {:^15}", c[0].n, pct_cell(&c[0]), pct_cell(&c[1]), pct_cell(&c[2]));
+                // a company with no charge (f = 0) gets its whole later spend added back: a first large deal is out of this row
+                let first = obs.iter().filter(|o| o.no_charge && o.acq_act.iter().any(|a| *a > 0.0)).count();
+                let _ = writeln!(out, "    of these, {first} company-years have no charge in the history (f = 0) and a spend after T: the whole spend is added back, so a first large deal is out of the diagnostic");
+            }
+            let large = |o: &PitObs| o.large_acquirer;
+            let c: Vec<Cover> = (0..HORIZON).map(|h| coverage(obs, Series::Fcff, h, &large)).collect();
+            if c[0].n > 0 {
+                let _ = writeln!(out, "  with the warning \"large acquirer\" (row of record):                  {:>6}  {:^15} {:^15} {:^15}", c[0].n, pct_cell(&c[0]), pct_cell(&c[1]), pct_cell(&c[2]));
+            }
         }
         let _ = writeln!(out, "  (err = median of the real value over the P50 less 1, for revenue; median of (real - P50) / revenue of T, for the free cash flow)");
         let _ = writeln!(out, "\n{name} by growth of the base year (organic)");
@@ -760,6 +798,10 @@ pub fn render_fcf_diag(obs: &[PitObs], z: &[(i32, f64, usize)], cut: Option<i32>
                         Some(a) => (a, o.fcff_q[h]),
                         None => continue,
                     },
+                    Series::FcffLikeForLike => match o.fcff_act_ll[h] {
+                        Some(a) => (a, o.fcff_q[h]),
+                        None => continue,
+                    },
                     Series::Revenue => (o.rev_act[h], o.rev_q[h]),
                 };
                 n += 1;
@@ -1067,7 +1109,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         println!("{USAGE}");
         return Ok(());
     }
-    let known = ["--cache", "--table", "--cut", "--paths", "--seed", "--rules", "--out", "--limit", "--half", "--diag", "--base-to", "--freeze", "--min-end"];
+    let known = ["--cache", "--table", "--cut", "--paths", "--seed", "--rules", "--out", "--limit", "--half", "--diag", "--base-to", "--freeze", "--min-end", "--template"];
     let mut i = 0;
     while i < args.len() {
         if known.contains(&args[i].as_str()) {
@@ -1090,6 +1132,19 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         return Err(DcfError("--diag: the names are decline, nu, acq, fcf and rev".into()));
     }
 
+    match opt(args, "--template") {
+        None | Some("standard") => {}
+        Some("utility") => {
+            let cut = cut.ok_or_else(|| DcfError("--template utility needs --cut YEAR".into()))?;
+            let text = super::auto_utility_cli::pit_report(&cache, cut, paths, seed, &rules)?;
+            print!("{text}");
+            if let Some(path) = opt(args, "--out") {
+                std::fs::write(path, &text).map_err(|x| DcfError(format!("{path}: {x}")))?;
+            }
+            return Ok(());
+        }
+        Some(t) => return Err(DcfError(format!("--template: '{t}' is not standard or utility"))),
+    }
     let t0 = Instant::now();
     let base_to: Option<i32> = opt(args, "--base-to").map(|v| v.parse().map_err(|_| DcfError(format!("bad --base-to '{v}'")))).transpose()?;
     let mut setup = pit_setup(&cache, &table_file, cut, limit, None, half)?;

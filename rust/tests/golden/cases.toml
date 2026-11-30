@@ -27,9 +27,9 @@ sha256 = "be087a66749ec746a5c8dc9bf7f80ed6ce84a6e43bf6ff653aa3bca482e21bc3"
 name = "trade_backtest"
 args = ["trade", "backtest", "--end", "2026-10-09"]
 store = "2a0d1f22b7741be47d035e46817715e29a86cb46"
-sha256 = "a98bb8a8a3c65c43dbe2a05e2c7fe795e673c299c19c104f1a5d5772e1700fcb"
-reason = "trade_backtest: the time of a bot is on its own line (G1, the rejected-entry counts are checked now)"
-updated = "2026-11-21"
+sha256 = "f5aff554928822f3cd8bc7830c4718710dc335c1cef8923d5e9ac6d48c52c2fa"
+reason = "Q1 pricer fixes B1 (dividend yield SPY 1.04% QQQ 0.47%, A-159), B2 (ATM scale SPY 0.95 QQQ 1.03, A-140), B3 (NYSE holidays and listed expiries, SPY/QQQ daily expiries from 2022-11-14, A-146), B4 (Sharpe net of the risk-free rate; the variant log line is masked); the fixed prices label line (Q1 gate)"
+updated = "2026-11-30"
 
 [[case.mask]]
 prefix = "  time "
@@ -38,6 +38,10 @@ timing = true
 [[case.mask]]
 prefix = "total time"
 timing = true
+
+[[case.mask]]
+prefix = "variant log:"
+why = "the count of the variants and the path belong to the local run log (data/processed/trade_backtest_runs.jsonl), not to the result"
 
 [[case.inputs]]
 path = "data/raw/trading/QQQ_1d.csv"

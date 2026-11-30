@@ -607,6 +607,9 @@ fn the_coverage_counts_below_inside_and_above() {
         fcff_q: [[1.0, 2.0, 3.0]; HORIZON],
         fcff_act: [Some(actual / 50.0); HORIZON],
         acq_act: [0.0; HORIZON],
+        fcff_act_ll: [None; HORIZON],
+        large_acquirer: false,
+        no_charge: false,
     };
     let o = vec![obs(80.0), obs(95.0), obs(100.0), obs(105.0), obs(120.0)];
     let c = coverage(&o, Series::Revenue, 0, &|_| true);
@@ -1783,4 +1786,55 @@ fn a_company_with_a_negative_model_equity_is_refused_by_the_fixed_point_and_valu
     assert_eq!(Refusal::NoEquityWeight("x".into()).key(), "no fixed point of the equity weight");
     // the old rule gives a value (a negative one) for the same company
     assert!(build(&i, &table(), &[], &mk, &plain_rules(), BuildOptions::default()).is_ok());
+}
+
+/// V2: a year of the history with acquisitions above 5% of revenue gives the warning "large acquirer"; 5% or less does not.
+#[test]
+fn a_large_deal_in_the_history_gives_the_large_acquirer_warning() {
+    let warn = |share: f64| {
+        let mut y = years();
+        y[4].acquisitions = Some(share * y[4].revenue.unwrap());
+        let mut i = inputs();
+        i.years = y;
+        let m = build(&i, &table(), &[], &market(), &plain_rules(), BuildOptions::default()).unwrap();
+        m.warnings.iter().any(|w| w.starts_with("large acquirer"))
+    };
+    assert!(warn(0.06));
+    assert!(!warn(0.05));
+    assert!(!warn(0.0));
+}
+
+/// V2: the like-for-like real free cash flow adds back the part of the spend that the model does not charge,
+/// (1 - f) times the spend; the row of record keeps the whole spend out.
+#[test]
+fn the_like_for_like_free_cash_flow_adds_back_the_part_not_charged() {
+    let rules = Rules::default();
+    // nine fiscal years as in `no_later_value_enters_the_model_of_a_base_year`, with a spend in the history (so f > 0)
+    let mut y: Vec<YearData> = (0..9)
+        .map(|k| {
+            let rev = 1e9 * 1.08f64.powi(k);
+            YearData {
+                end: format!("{}-12-31", 2015 + k),
+                filed: format!("{}-02-15", 2016 + k),
+                revenue: Some(rev),
+                operating_cash_flow: Some(0.2 * rev),
+                capex: Some(0.05 * rev),
+                sbc: Some(0.02 * rev),
+                interest: Some(0.01 * rev),
+                acquisitions: Some(0.01 * rev),
+                ..Default::default()
+            }
+        })
+        .collect();
+    for v in &mut y[6..] {
+        v.acquisitions = Some(9e9);
+    }
+    let obs = company_observations("ACME", &y, &table(), &[], &PitParams { rules: &rules, paths: 200, seed: 7, min_year: None, max_year: None });
+    let o = &obs[1];
+    let f = model_at("ACME", &y, 5, &table(), &[], &rules).unwrap().summary.acq_share;
+    assert!(f > 0.0 && f < 1.0, "{f}");
+    for h in 0..3 {
+        let d = o.fcff_act_ll[h].unwrap() - o.fcff_act[h].unwrap();
+        assert!((d - (1.0 - f) * 9e9).abs() < 1.0, "{h}: {d}");
+    }
 }

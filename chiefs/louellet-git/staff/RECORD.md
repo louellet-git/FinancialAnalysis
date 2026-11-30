@@ -738,3 +738,103 @@ Result of the same hour: Quality and Risk decided I3: yes with conditions (contr
   offered index files for two persons, and permission to publish derived statistics).
 - X4 of Economics closes with the permitted data. First result: the margin of the Nasdaq 100 moves with
   the margin of the S&P 500 (correlation 0.89), so a second equity index gives little diversification.
+
+## 2026-11-30, 16:15 UTC: results, no new word of the person
+
+- I2 is on main (PR 327, `docs/QUALITY-STANDARDS.md` section 9). Open for the person, before I5: the R floor
+  (own equity divided by the largest loss of the open book) below which the book stops.
+- Consequence that I gave to him: the risk appetite uses own equity only. Money that is owed adds cash, but it
+  adds no capacity to write.
+- V1 is on main (PR 313). X4 has a local result for gold, oil and emerging markets (messages only).
+
+## 2026-11-30, 16:25 UTC: store access approved, no Cboe e-mail, the capital floor is open
+
+His words, after my status list of three items that waited for him:
+
+> "Tell all the heads I approve, I already said the attach fa-data component. Don't do cboe consent email, and
+> I haven't checked capital floor"
+
+What I did with them:
+- Store: he approves the attach of `fa-data` (read) for the heads. I gave his words to each head. A head calls
+  the attach one time; a refusal comes back to me and is not tried again.
+- Cboe: no consent e-mail. The rule of Quality and Risk is permanent: no Cboe file in the shared store, no Cboe
+  value in a public file. Quality and Risk decides on the values that are already merged.
+- The capital floor of the insurer (R floor) is not set. Gate I5 waits for it. Nothing before I5 waits.
+
+## 2026-11-30, 17:10 UTC: paper trading runs the full session
+
+His words, after I told him that the daily task runs from 09:53 to 11:55 New York:
+
+> "It's not a daily task run it'll be an all day affair unless the algo strat explicitly states otherwise. Full
+> steam."
+
+What I did with them:
+- The default window of a paper strategy is the full market session (09:30 to 16:00 New York). A shorter window
+  exists only when the hypothesis file of the strategy says so with its reason.
+- Quant Research changes the window of `paper-spy-step-a` and of the daily task through the gate of Quality and
+  Risk. The limits of section 8 stay; a control that must change value for a full session goes through its gate.
+- "Full steam" a second time: no work waits for my caution. The gates and the refusals stay.
+
+## 2026-11-30, 17:20 UTC: the model test on all S&P 500 stocks across time
+
+His words:
+
+> "Where are we with our market model and seeing how it performs by backtesting? Not just for stocks we're
+> interested in but for all, we need an efficient low token cost way to do so/calibrate and test. For S&P500
+> stocks across time. We need more than only 20 years of data."
+
+What I did with them:
+- The facts that I gave him: the company test of record has 735 companies of today's lists and 9 test years
+  (2017 to 2025). The SEC XBRL facts start about 2009, so company data before that needs a different source.
+  The index-level model has data from 1883.
+- Three new chain rows: M1 (the universe as it was on each date, with the removed companies and total returns),
+  M2 (one walk-forward command, one report page, a scheduled run with no agent), M3 (the list of sources of
+  company data before 2009). A purchase of data is his decision.
+
+## 2026-11-30, 17:30 UTC: no purchase of data
+
+His words, after I said that a purchase of company data before 2009 is his decision:
+
+> "Purchase is not my decision get a way around."
+
+My reading: no paid data; get the long history from free sources. "A way around" is a free source with terms
+that permit our use. It is not a way around the terms of a source or a refusal of the permission system.
+
+What I did with them:
+- Row M3 changed: Technology builds the company history before 2009 from the free SEC archive with a program
+  (XBRL comparatives, the EX-27 schedules of 1993 to 2001, a parser for the years between), a sample of about
+  20 companies first.
+- New row M4: Economics tests the signal class on the free sorted portfolios of the Kenneth French library
+  (from about 1951), after the terms check.
+
+Correction of a time (2026-11-30, 17:25 UTC): the entry above with the heading "17:30 UTC: no purchase of data"
+has an estimated time. The clock read 17:23 UTC after I wrote it, so his word came at about 17:22 UTC.
+
+## 2026-11-30, 17:25 UTC: improve the company test, do not only accept
+
+His words, after I gave him the state of the company test and the data work:
+
+> "You should think of ways to improve the company test, not just accept"
+
+What I did with them:
+- I read the test of record and found four faults of validity: the parameter table was estimated on all
+  years, restated values enter the base year, the 3-year windows overlap (so the t value is too high), and the
+  1-year signal comes from 2020 to 2022.
+- I gave Fundamental Research 11 points for the design of M2 (valid dates and values, honest error bars, an
+  observation at each filing, simple rival signals, a ladder of model parts, the skill of the middle forecast,
+  who moves to whom, ranks inside sector and size, the companies with no model).
+- For my work: I read a result against its purpose and say how to make it better before I pass it.
+
+## 2026-11-30, 17:26 UTC: all stocks, no survivor bias
+
+His words (he stopped my turn to say them):
+
+> "Tbh yeah I don't want a model just for s&p500 I want for all stocks, that did poorly and well. We don't want
+> survivor  bias in our model."
+
+What I did with them:
+- Row M1 changed: the universe of the calibration and of the test is every company with a listed stock and SEC
+  filings on each date, with the ones that failed or were bought. The index members are one group in it.
+- Fundamental Research got three points more for the M2 design: the full universe, a parameter table without
+  the survivor bias, and how the value treats a company that can fail.
+- The hard gap that I named to Technology: free prices of companies that do not exist now.

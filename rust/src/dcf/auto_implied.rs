@@ -185,7 +185,21 @@ pub fn deterministic_value(spec: &PathsSpec) -> R<(f64, f64, f64)> {
 }
 
 pub(super) fn point(inp: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], market: &Market, rules: &Rules) -> Result<(Point, Summary), Failure> {
-    let m = build(inp, table, fade, market, rules, BuildOptions::default()).map_err(Failure::Refusal)?;
+    // k - g below 1 point (the excess-return model of a utility) is an engine failure, as the engine failure of the path model: the
+    // value is above any price there, so a search over the premium goes on
+    let m = build(inp, table, fade, market, rules, BuildOptions::default()).map_err(|r| match r {
+        Refusal::Excess(x) => Failure::Engine(x),
+        r => Failure::Refusal(r),
+    })?;
+    if let Some(u) = &m.utility {
+        // a utility: the value at the means of the excess-return model; it has no growth or margin number
+        let value = u.at_means().map_err(|x| Failure::Engine(x.to_string()))?.value / u.shares;
+        if !value.is_finite() {
+            return Err(Failure::Engine("the value is not a finite number".into()));
+        }
+        let rate = model_rate_of(&m.summary);
+        return Ok((Point { value, rate, cagr: f64::NAN, margin: f64::NAN }, m.summary));
+    }
     let spec = PathsSpec::from_toml(&m.toml).map_err(|x| Failure::Refusal(Refusal::NoPriors(format!("the model file does not parse: {x}"))))?;
     let (value, rev, fcff) = deterministic_value(&spec).map_err(|x| Failure::Engine(x.to_string()))?;
     if !value.is_finite() {
@@ -463,6 +477,7 @@ fn searches(b: &Base, p: &Point, sm: &Summary, cfg: &ImpliedConfig) -> ImpliedVa
         notes: Vec::new(),
     };
     let Some(price) = b.market.price else { return v };
+    let utility = sm.size == "utility";
     // 1. the premium (a higher premium gives a lower value)
     let erp_search = solve(|x| Ok(point_at_premium(b.inp, cfg, &b.market, x)?.map_or(NO_VALUE, |p| p.value)), ERP_RANGE.0, ERP_RANGE.1, price, false, Some((sm.erp, p.value)));
     match erp_search {
@@ -477,6 +492,11 @@ fn searches(b: &Base, p: &Point, sm: &Summary, cfg: &ImpliedConfig) -> ImpliedVa
             v.premium = Some(f);
         }
         Err(x) => v.notes.push(format!("premium:{x}")),
+    }
+    // a utility has no growth or margin input (the ROE and the payout come from the class): the two searches do not apply
+    if utility {
+        v.notes.push("utility:no growth or margin search".into());
+        return v;
     }
     // 2. the growth (a higher growth gives a higher value)
     match solve(|d| Ok(point_with(b.inp, cfg, &b.market, d, cfg.rules.margin_shift)?.value), GROWTH_RANGE.0, GROWTH_RANGE.1, price, true, Some((0.0, p.value))) {
