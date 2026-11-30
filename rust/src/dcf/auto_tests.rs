@@ -1763,8 +1763,13 @@ fn the_fixed_point_of_the_equity_weight_has_fixed_answers_and_refuses_the_hard_c
     // the model equity is not positive: no fixed point, an error with the reason (not a value at the floor)
     let e = equity_weight_fixed_point(&|_| Some(-10.0), 20.0).unwrap_err();
     assert!(e.contains("not positive"), "{e}");
-    // the engine has no value at the means
-    assert!(equity_weight_fixed_point(&|_| None, 20.0).unwrap_err().contains("no value"));
+    // the engine has no value at the means (the cost of capital is too low, at a low trial premium): the equity is above
+    // any value, so the weight is 1 and the model is built there (the engine failure comes later and is "above any price"
+    // in a search); it is not "no positive equity" (T-20261130-ew-fixed-point-low-premium)
+    assert_eq!(equity_weight_fixed_point(&|_| None, 20.0).unwrap(), (1.0, 1, false));
+    // no value at the higher weights only (a lower cost of capital), a value below: the weight still goes to 1
+    let (w, _, _) = equity_weight_fixed_point(&|w| if w > 0.9 { None } else { Some(500.0) }, 20.0).unwrap();
+    assert_eq!(w, 1.0);
     // no fixed point: E jumps at w = 0.5 (10 above, 1000 below, D = 100), so the step swings around 0.5 for 60 steps
     let e = equity_weight_fixed_point(&|w| Some(if w > 0.5 { 10.0 } else { 1000.0 }), 100.0).unwrap_err();
     assert!(e.contains("no convergence"), "{e}");

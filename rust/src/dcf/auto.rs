@@ -1199,11 +1199,13 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
 pub fn equity_weight_fixed_point(equity_at: &dyn Fn(f64) -> Option<f64>, debt: f64) -> Result<(f64, usize, bool), String> {
     let mut w = 1.0;
     for k in 1..=60 {
-        // a step with no value or no positive equity goes toward the floor 0.2 (a lower cost of capital); only the end
-        // point decides
+        // a step with no positive equity goes toward the floor 0.2 (a lower cost of capital); a step where the engine has
+        // no value (the cost of capital is too low for a value) has an equity above any value, so it goes to 1; only the
+        // end point decides (T-20261130-ew-fixed-point-low-premium)
         let e = equity_at(w);
         let raw = match e {
             Some(e) if e > 0.0 => e / (e + debt.max(0.0)),
+            None => 1.0,
             _ => 0.0,
         };
         let next = raw.clamp(0.2, 1.0);
@@ -1211,7 +1213,9 @@ pub fn equity_weight_fixed_point(equity_at: &dyn Fn(f64) -> Option<f64>, debt: f
             return match e {
                 Some(e) if e > 0.0 => Ok((next, k, raw < 0.2)),
                 Some(e) => Err(format!("the model equity is not positive ({e:.0}) at the floor 0.2 of the weight")),
-                None => Err("the engine has no value at the means at the floor 0.2 of the weight".to_string()),
+                // the engine has no value at the weight 1: the model is built there; its engine failure is a value above
+                // any price in a search, as for every other model
+                None => Ok((next, k, false)),
             };
         }
         w = 0.5 * (w + next);
@@ -1265,11 +1269,16 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
         BalanceData::from_year(last)
     };
     if opts.valuation {
-        if balance.cash.is_none() {
+        if !balance.cash.is_some_and(f64::is_finite) {
             missing.push("cash_and_equivalents".into());
         }
-        if balance.shares.is_none() {
+        // a share count at or below 0, or not a finite number, is a data gap, not a model with no value: a refusal that
+        // leaves a list search (T-20261130-ew-fixed-point-low-premium; for example CRWD and DDOG on 2020-04-17)
+        if !balance.shares.is_some_and(|s| s.is_finite() && s > 0.0) {
             missing.push("shares_diluted".into());
+        }
+        if balance.total_debt.is_some_and(|d| !d.is_finite()) {
+            missing.push("total_debt".into());
         }
     }
     if !missing.is_empty() {
