@@ -150,6 +150,22 @@ pub trait OrderHook {
     fn stop_request(&self) -> Option<String>;
     /// The end of the run: write what is open.
     fn finish(&mut self);
+    /// The differences between the broker and the simulator that the hook found since the last call (an order that ended with another filled
+    /// quantity than the simulator fill of its decision). The engine moves its own position to follow the broker; it never sends an order for this.
+    fn take_syncs(&mut self) -> Vec<BrokerSync> {
+        vec![]
+    }
+}
+
+/// One difference between the broker and the simulator for one decision. The engine position moves by `side.sign() * (broker_qty - sim_qty)`, at
+/// `price` (the broker fill price, the simulator fill price that is undone, or the mid of the input when neither is known).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BrokerSync {
+    pub decision_id: Option<usize>,
+    pub side: Side,
+    pub broker_qty: i64,
+    pub sim_qty: i64,
+    pub price: Option<f64>,
 }
 
 pub struct Engine<S: Strategy> {
@@ -259,6 +275,25 @@ impl<S: Strategy> Engine<S> {
         }
     }
 
+    /// With a paper broker the engine position follows the broker: each difference that the hook reports moves the position and the cash. No order.
+    fn follow_broker(&mut self, inp: &Input) {
+        let syncs = match self.hook.as_mut() {
+            Some(h) => h.take_syncs(),
+            None => return,
+        };
+        for s in syncs {
+            let delta = s.side.sign() * (s.broker_qty - s.sim_qty);
+            if delta == 0 {
+                continue;
+            }
+            let price = s.price.filter(|p| p.is_finite() && *p > 0.0).unwrap_or(inp.mid());
+            let before = self.pos;
+            self.pos += delta;
+            self.cash -= delta as f64 * price;
+            self.write(json!({"kind": "broker_sync", "decision_id": s.decision_id, "broker_qty": s.broker_qty, "simulator_qty": s.sim_qty, "pos_before": before, "pos": self.pos, "price": price, "quote_ms": inp.quote_ms}));
+        }
+    }
+
     fn flatten(&mut self, inp: &Input, why: Stop) {
         if !self.pending.is_empty() {
             let n = self.pending.len();
@@ -306,6 +341,7 @@ impl<S: Strategy> Engine<S> {
             return false;
         }
         self.fill_due(inp);
+        self.follow_broker(inp);
         let pnl = self.mark(inp.mid());
         if pnl <= -self.cfg.max_loss {
             self.flatten(inp, Stop::MaxLoss);

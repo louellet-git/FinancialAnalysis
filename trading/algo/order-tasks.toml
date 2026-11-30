@@ -11,5 +11,21 @@ end = "2026-12-31"
 strategy = "demo"
 symbol = "SPY"
 broker = "alpaca-paper"
-latest_until = "15:45"   # the full session (owner word 2026-11-30 17:10 UTC; section 8 trading window). 15:45, not 15:55: this code does not tell an opening order from a closing one, so no order after 15:45 (stricter than section 8)
+# The full session (owner word 2026-11-30 17:10 UTC; section 8 trading window): opening orders until 15:45, closing orders until 15:55 (the code enforces both).
+latest_until = "15:55"
 poll_secs = 5
+sleeve = "spy-a"
+
+# Step B: one long SPY call (control 6 a to e), the same pins as step A. The first --send of this entry waits for the gate of the order code of step B.
+[[task]]
+name = "paper-spy-option-b"
+owner_word = "2026-11-30"
+end = "2026-12-31"
+strategy = "demo"
+symbol = "SPY"
+broker = "alpaca-paper"
+latest_until = "09:50"
+window_reason = "pipe test of one long call: one check a day (entry, mark, ALERT, sell to close before the 15:00 deadline of 6e) is enough; it cannot run at the same time as spy-a until G5 (temporary, Head of Staff 2026-11-30)"
+poll_secs = 5
+instrument = "option"
+sleeve = "spy-opt-b"

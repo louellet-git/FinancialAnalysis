@@ -6,7 +6,7 @@
 //! the scores and runs no model. The model of day D reads nothing from D or later (the tests of `strategies.rs` hold the
 //! poison tests; the truncation test of this file holds the panel).
 //!
-//! File: one header line `# fa-panel v1 key=value ...`, then a CSV. The header holds the keys of the inputs; a reader
+//! File: one header line `# fa-panel v2 key=value ...`, then a CSV. The header holds the keys of the inputs; a reader
 //! (`check_use`) refuses a file whose key differs from the run. The code key is a hash of the source files of the score
 //! (`build.rs`, `score_code_key`), not the commit of the repository.
 
@@ -23,8 +23,9 @@ use std::path::{Path, PathBuf};
 
 pub const USAGE: &str = "\
 fa portfolio panel --tickers-file F --start D [OPTIONS]
-  The signal panel of value-rank: for each ticker and each rebalance day (the weekly, the monthly and the quarterly days of the
-  backtest calendar, from --start), the score (model P50 over the close of the day before), with the same point-in-time inputs
+  The signal panel of value-rank: for each ticker and each rebalance day (the weekly, the monthly, the quarterly and the sleeve days of the
+  backtest calendar, from --start), the score (model P50 over the close of the day before; also P10, P25, P75, P90, the mean and the base
+  revenue of the same run), the three ratios of the rival signals, and the median dollar volume of 20 days, with the same point-in-time inputs
   as `fa portfolio backtest --strategy value-rank`. It is computed once, in parallel. Then
   `fa portfolio backtest --strategy value-rank --panel FILE ...` reads the scores and runs no model. No network.
   --tickers-file F   the universe (the text is hashed into the header)
@@ -38,8 +39,18 @@ fa portfolio panel --tickers-file F --start D [OPTIONS]
   commit), the hash of the tickers file, the hash of the parameter table, start, end, paths and seed. The backtest refuses a
   panel whose key differs from the run.";
 
-/// The scores of a panel: day, then ticker, then (score, accession number).
-pub type Scores = BTreeMap<i64, BTreeMap<String, (f64, String)>>;
+/// What a backtest reads of one panel row: the score, the accession number and the three ratios of the signals.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Cell {
+    pub score: f64,
+    pub accession: String,
+    pub fcf_yield: Option<f64>,
+    pub earnings_yield: Option<f64>,
+    pub book_to_price: Option<f64>,
+}
+
+/// The scores of a panel: day, then ticker, then the cell.
+pub type Scores = BTreeMap<i64, BTreeMap<String, Cell>>;
 
 /// The key of the source of the score, from `build.rs`.
 pub const CODE_KEY: &str = match option_env!("FA_SCORE_CODE_KEY") {
@@ -65,9 +76,53 @@ pub struct PanelRow {
     /// `p50 / close`: the score that the strategy ranks.
     pub score: f64,
     pub accession: String,
+    /// FCF / market cap, net income to common / market cap, common equity / market cap (negative with a negative equity). Empty: an
+    /// input is missing.
+    pub fcf_yield: Option<f64>,
+    pub earnings_yield: Option<f64>,
+    pub book_to_price: Option<f64>,
+    /// The other quantiles and the mean of the per-share value of the same model run (empty: not finite).
+    pub p10: Option<f64>,
+    pub p25: Option<f64>,
+    pub p75: Option<f64>,
+    pub p90: Option<f64>,
+    pub mean: Option<f64>,
+    /// The revenue of the base year of the model (US$).
+    pub base_revenue: Option<f64>,
+    /// The median of close x volume over the last 20 trading days up to the close day (days with no volume left out; empty with fewer than 10 days).
+    pub dollar_volume_med20: Option<f64>,
 }
 
-const COLUMNS: &str = "date,ticker,close_day,close,p50,score,accession";
+const COLUMNS: &str = "date,ticker,close_day,close,p50,score,accession,fcf_yield,earnings_yield,book_to_price,p10,p25,p75,p90,mean,base_revenue,dollar_volume_med20";
+const N_COLUMNS: usize = 17;
+
+/// The first line of a panel file up to the version.
+const MAGIC: &str = "# fa-panel v2 ";
+
+/// A finite number, else `None`.
+fn fin(x: f64) -> Option<f64> {
+    x.is_finite().then_some(x)
+}
+
+/// A daily row of a price file: day, close, volume (0 when the file has none).
+pub type Bar = (i64, f64, i64);
+
+/// The median of close x volume over the last 20 rows up to `day` (the row of `day` included). A row with no volume (0) is left out;
+/// fewer than 10 rows with a volume: `None`.
+pub fn dollar_volume_med20(bars: &[Bar], day: i64) -> Option<f64> {
+    let end = bars.partition_point(|b| b.0 <= day);
+    let mut v: Vec<f64> = bars[end.saturating_sub(20)..end].iter().filter(|b| b.2 > 0 && b.1.is_finite()).map(|b| b.1 * b.2 as f64).collect();
+    if v.len() < 10 {
+        return None;
+    }
+    v.sort_by(|a, b| a.total_cmp(b));
+    let n = v.len();
+    Some(if n % 2 == 1 { v[n / 2] } else { 0.5 * (v[n / 2 - 1] + v[n / 2]) })
+}
+
+fn cell(x: Option<f64>) -> String {
+    x.map_or(String::new(), |v| v.to_string())
+}
 
 /// The header line: `key=value` words (no space in a value).
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -76,11 +131,14 @@ pub struct Header(pub BTreeMap<String, String>);
 impl Header {
     pub fn line(&self) -> String {
         let words: Vec<String> = self.0.iter().map(|(k, v)| format!("{k}={v}")).collect();
-        format!("# fa-panel v1 {}", words.join(" "))
+        format!("{MAGIC}{}", words.join(" "))
     }
 
     pub fn parse(line: &str) -> Result<Header, String> {
-        let rest = line.strip_prefix("# fa-panel v1 ").ok_or("the first line is not a 'fa-panel v1' header")?;
+        if line.starts_with("# fa-panel v1 ") {
+            return Err("this is a panel of the old format (fa-panel v1: no ratio, quantile or sleeve columns): build it again with fa portfolio panel".into());
+        }
+        let rest = line.strip_prefix(MAGIC).ok_or("the first line is not a 'fa-panel v2' header")?;
         let mut m = BTreeMap::new();
         for w in rest.split_whitespace() {
             let (k, v) = w.split_once('=').ok_or_else(|| format!("header word '{w}' is not key=value"))?;
@@ -141,9 +199,9 @@ pub struct Want {
     pub end: i64,
 }
 
-/// The days of the panel: the weekly, the monthly and the quarterly rebalance days of the calendar `cal`, from `start` to `end`.
+/// The days of the panel: the weekly, the monthly, the quarterly and the sleeve rebalance days of the calendar `cal`, from `start` to `end`.
 pub fn panel_days(cal: &[i64], start: i64, end: i64) -> Vec<i64> {
-    let mut v: Vec<i64> = [Rebalance::Weekly, Rebalance::Monthly, Rebalance::Quarterly].iter().flat_map(|r| rebalance_days(cal, start, end, *r)).collect();
+    let mut v: Vec<i64> = [Rebalance::Weekly, Rebalance::Monthly, Rebalance::Quarterly, Rebalance::Sleeve].iter().flat_map(|r| rebalance_days(cal, start, end, *r)).collect();
     v.sort_unstable();
     v.dedup();
     v
@@ -202,7 +260,7 @@ pub fn check_use(h: &Header, now: &Provenance, want: &Want) -> Result<(), String
 /// The rows of the panel for the days and the tickers, sorted by day and ticker, and the number of models that dropped the beta
 /// on each day (only the days with a count above 0). Parallel over the tickers of one day. The model is
 /// `ValueRank::model_row`, the one function under the score of the strategy.
-pub fn build_rows(vr: &ValueRank, prices: &Prices, universe: &[String], days: &[i64]) -> (Vec<PanelRow>, Vec<(i64, usize)>) {
+pub fn build_rows(vr: &ValueRank, prices: &Prices, bars: &BTreeMap<String, Vec<Bar>>, universe: &[String], days: &[i64]) -> (Vec<PanelRow>, Vec<(i64, usize)>) {
     let mut rows = Vec::new();
     let mut beta = Vec::new();
     for d in days {
@@ -212,7 +270,26 @@ pub fn build_rows(vr: &ValueRank, prices: &Prices, universe: &[String], days: &[
             .par_iter()
             .filter_map(|t| {
                 let r = vr.model_row(&view, t)?;
-                Some(PanelRow { date: *d, ticker: t.clone(), close_day: r.close_day, close: r.close, p50: r.p50, score: r.ratio, accession: r.accession })
+                let dv = bars.get(t).and_then(|b| dollar_volume_med20(b, r.close_day));
+                Some(PanelRow {
+                    date: *d,
+                    ticker: t.clone(),
+                    close_day: r.close_day,
+                    close: r.close,
+                    p50: r.p50,
+                    score: r.ratio,
+                    accession: r.accession,
+                    fcf_yield: r.ratios.fcf_yield,
+                    earnings_yield: r.ratios.earnings_yield,
+                    book_to_price: r.ratios.book_to_price,
+                    p10: fin(r.p10),
+                    p25: fin(r.p25),
+                    p75: fin(r.p75),
+                    p90: fin(r.p90),
+                    mean: fin(r.mean),
+                    base_revenue: fin(r.base_revenue),
+                    dollar_volume_med20: dv,
+                })
             })
             .collect();
         rows.extend(day);
@@ -228,7 +305,27 @@ pub fn rows_csv(rows: &[PanelRow]) -> String {
     let mut s = String::with_capacity(rows.len() * 80);
     let _ = writeln!(s, "{COLUMNS}");
     for r in rows {
-        let _ = writeln!(s, "{},{},{},{},{},{},{}", mapcheck::dates::format(r.date), r.ticker, mapcheck::dates::format(r.close_day), r.close, r.p50, r.score, r.accession);
+        let _ = writeln!(
+            s,
+            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+            mapcheck::dates::format(r.date),
+            r.ticker,
+            mapcheck::dates::format(r.close_day),
+            r.close,
+            r.p50,
+            r.score,
+            r.accession,
+            cell(r.fcf_yield),
+            cell(r.earnings_yield),
+            cell(r.book_to_price),
+            cell(r.p10),
+            cell(r.p25),
+            cell(r.p75),
+            cell(r.p90),
+            cell(r.mean),
+            cell(r.base_revenue),
+            cell(r.dollar_volume_med20)
+        );
     }
     s
 }
@@ -241,14 +338,33 @@ pub fn read_panel(text: &str) -> Result<(Header, Vec<PanelRow>), String> {
         return Err("the panel columns are not the expected ones".into());
     }
     let num = |w: &str, what: &str| w.parse::<f64>().map_err(|_| format!("panel: bad {what} '{w}'"));
+    let opt_num = |w: &str, what: &str| if w.is_empty() { Ok(None) } else { num(w, what).map(Some) };
     let day = |w: &str| mapcheck::dates::parse(w).ok_or_else(|| format!("panel: bad date '{w}'"));
     let mut rows = Vec::new();
     for l in lines {
         let w: Vec<&str> = l.split(',').collect();
-        if w.len() != 7 {
-            return Err(format!("panel: a row has {} fields, not 7: '{l}'", w.len()));
+        if w.len() != N_COLUMNS {
+            return Err(format!("panel: a row has {} fields, not {N_COLUMNS}: '{l}'", w.len()));
         }
-        rows.push(PanelRow { date: day(w[0])?, ticker: w[1].to_string(), close_day: day(w[2])?, close: num(w[3], "close")?, p50: num(w[4], "p50")?, score: num(w[5], "score")?, accession: w[6].to_string() });
+        rows.push(PanelRow {
+            date: day(w[0])?,
+            ticker: w[1].to_string(),
+            close_day: day(w[2])?,
+            close: num(w[3], "close")?,
+            p50: num(w[4], "p50")?,
+            score: num(w[5], "score")?,
+            accession: w[6].to_string(),
+            fcf_yield: opt_num(w[7], "fcf_yield")?,
+            earnings_yield: opt_num(w[8], "earnings_yield")?,
+            book_to_price: opt_num(w[9], "book_to_price")?,
+            p10: opt_num(w[10], "p10")?,
+            p25: opt_num(w[11], "p25")?,
+            p75: opt_num(w[12], "p75")?,
+            p90: opt_num(w[13], "p90")?,
+            mean: opt_num(w[14], "mean")?,
+            base_revenue: opt_num(w[15], "base_revenue")?,
+            dollar_volume_med20: opt_num(w[16], "dollar_volume_med20")?,
+        });
     }
     if header.get("n_rows") != rows.len().to_string() {
         return Err(format!("the panel header says {} rows, the file has {}: the file is cut", header.get("n_rows"), rows.len()));
@@ -260,7 +376,7 @@ pub fn read_panel(text: &str) -> Result<(Header, Vec<PanelRow>), String> {
 pub fn scores_of(rows: &[PanelRow]) -> Scores {
     let mut m = Scores::new();
     for r in rows {
-        m.entry(r.date).or_default().insert(r.ticker.clone(), (r.score, r.accession.clone()));
+        m.entry(r.date).or_default().insert(r.ticker.clone(), Cell { score: r.score, accession: r.accession.clone(), fcf_yield: r.fcf_yield, earnings_yield: r.earnings_yield, book_to_price: r.book_to_price });
     }
     m
 }
@@ -325,7 +441,7 @@ pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
         return Err("--tickers-file is needed (the panel of a whole cache is not a default)".into());
     }
     let t0 = std::time::Instant::now();
-    let Inputs { tickers, raw, prices, universe_text } = load_inputs(args, &cache)?;
+    let Inputs { tickers, raw, prices, universe_text, bars } = load_inputs(args, &cache)?;
     let tickers_sha = sha256_hex(universe_text.unwrap_or_default().as_bytes());
     let spy_last = prices.0["SPY"].last().map(|x| x.0).ok_or("SPY has no prices")?;
     let end = day_of(args, "--end")?.unwrap_or(spy_last);
@@ -344,9 +460,9 @@ pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
     eprintln!("panel: {} of {} tickers have SEC facts with the standard template; {} days", universe.len(), tickers.len(), days.len());
     let index = index_from_cache(&cache);
     let params = RetParams { table: &parts.table, fade: &parts.fade, rules: &parts.rules, curves: parts.curves.as_ref(), index: None, lag: 100, paths, seed };
-    let vr = ValueRank { years, series: &raw, index: index.as_deref(), params, scored: Default::default(), signals: Default::default(), sectors: None, pick: Pick::Top, panel: None };
+    let vr = ValueRank { years, series: &raw, index: index.as_deref(), params, scored: Default::default(), signals: Default::default(), sectors: None, pick: Pick::Top, panel: None, signal: super::strategies::Signal::P50Ratio, shuffle: None };
     let t_model = std::time::Instant::now();
-    let (rows, beta) = build_rows(&vr, &prices, &universe, &days);
+    let (rows, beta) = build_rows(&vr, &prices, &bars, &universe, &days);
     let secs = t_model.elapsed().as_secs_f64();
 
     let prov = Provenance::current(&cache);
@@ -399,9 +515,28 @@ mod tests {
     }
 
     fn rows() -> Vec<PanelRow> {
+        let none = PanelRow { date: d("2020-09-04"), ticker: "B".into(), close_day: d("2020-09-03"), close: 7.0, p50: 0.3, score: 0.1, accession: String::new(), fcf_yield: None, earnings_yield: None, book_to_price: None, p10: None, p25: None, p75: None, p90: None, mean: None, base_revenue: None, dollar_volume_med20: None };
         vec![
-            PanelRow { date: d("2020-09-04"), ticker: "A".into(), close_day: d("2020-09-03"), close: 12.3456789012345, p50: 20.0 / 3.0, score: 10.0 / 3.0, accession: "0000000001-20-000001".into() },
-            PanelRow { date: d("2020-09-04"), ticker: "B".into(), close_day: d("2020-09-03"), close: 7.0, p50: 0.3, score: 0.1, accession: String::new() },
+            PanelRow {
+                date: d("2020-09-04"),
+                ticker: "A".into(),
+                close_day: d("2020-09-03"),
+                close: 12.3456789012345,
+                p50: 20.0 / 3.0,
+                score: 10.0 / 3.0,
+                accession: "0000000001-20-000001".into(),
+                fcf_yield: Some(0.05),
+                earnings_yield: Some(-0.01),
+                book_to_price: Some(-0.2),
+                p10: Some(1.0),
+                p25: Some(2.0),
+                p75: Some(9.5),
+                p90: Some(12.0),
+                mean: Some(7.25),
+                base_revenue: Some(1.5e9),
+                dollar_volume_med20: Some(2.5e7),
+            },
+            none,
         ]
     }
 
@@ -425,6 +560,65 @@ mod tests {
         let cut: String = text.lines().take(3).collect::<Vec<_>>().join("\n");
         assert!(read_panel(&cut).unwrap_err().contains("cut"));
         assert!(read_panel("date,ticker\n").is_err());
+    }
+
+    #[test]
+    fn an_old_panel_of_version_1_is_refused_with_a_clear_message() {
+        let e = read_panel("# fa-panel v1 code_key=abc n_rows=0\ndate,ticker,close_day,close,p50,score,accession\n").unwrap_err();
+        assert!(e.contains("old format") && e.contains("fa-panel v1") && e.contains("build it again"), "{e}");
+        assert_eq!(read_panel(&text_of(&rows())).map(|x| x.1.len()), Ok(2));
+    }
+
+    fn bars(n: usize, volume: impl Fn(usize) -> i64) -> Vec<Bar> {
+        (0..n).map(|i| (1000 + i as i64, 10.0 + i as f64, volume(i))).collect()
+    }
+
+    #[test]
+    fn the_dollar_volume_is_the_median_of_close_times_volume_over_20_days() {
+        // days 0..30, volume 100 each: the last 20 days up to day index 29 are 10..=29, close 20..=39, dollar volume 2000..=3900;
+        // 20 values: the median is the mean of the 10th and 11th = (2900 + 3000) / 2 = 2950
+        let b = bars(30, |_| 100);
+        assert_eq!(dollar_volume_med20(&b, 1029), Some(2950.0));
+        // a later day (after the last bar) gives the same window
+        assert_eq!(dollar_volume_med20(&b, 1100), Some(2950.0));
+        // the cut at an earlier day moves the window: up to index 19, closes 10..=29, values 1000..=2900, median (1900 + 2000) / 2
+        assert_eq!(dollar_volume_med20(&b, 1019), Some(1950.0));
+    }
+
+    #[test]
+    fn days_with_no_volume_are_left_out_and_fewer_than_10_days_give_an_empty_cell() {
+        // 20 days; the 8 even days up to index 15 have no volume: 12 days left (9 odd up to 15 are 8, plus 16..19 = 12), still 10 or more
+        let b = bars(20, |i| if i % 2 == 0 && i < 16 { 0 } else { 10 });
+        let left = b[0..20].iter().filter(|x| x.2 > 0).count();
+        assert_eq!(left, 12);
+        // the values: 10*(11, 13, 15, 17, 19, 20, 21, 22, 23, 24, 25 ...) are computed from the closes 10 + i
+        let mut v: Vec<f64> = b.iter().filter(|x| x.2 > 0).map(|x| x.1 * 10.0).collect();
+        v.sort_by(|a, c| a.total_cmp(c));
+        assert_eq!(dollar_volume_med20(&b, 1019), Some(0.5 * (v[5] + v[6])));
+        // 9 days with a volume: no value
+        let few = bars(20, |i| if i < 9 { 10 } else { 0 });
+        assert_eq!(dollar_volume_med20(&few, 1019), None);
+        // fewer than 10 rows in total
+        assert_eq!(dollar_volume_med20(&bars(9, |_| 5), 1008), None);
+    }
+
+    #[test]
+    fn the_sleeve_days_are_the_first_trading_day_on_or_after_the_20th_of_march_may_august_and_november() {
+        // a calendar of weekdays in 2020 (1970-01-01 was a Thursday)
+        let cal: Vec<i64> = (d("2020-01-01")..=d("2020-12-31")).filter(|x| (x + 3).rem_euclid(7) < 5).collect();
+        let got: Vec<String> = rebalance_days(&cal, d("2020-01-01"), d("2020-12-31"), Rebalance::Sleeve).iter().map(|x| mapcheck::dates::format(*x)).collect();
+        // 20 March 2020 is a Friday; 20 May a Wednesday; 20 August a Thursday; 20 November a Friday
+        assert_eq!(got, ["2020-03-20", "2020-05-20", "2020-08-20", "2020-11-20"]);
+        // 20 June 2020 is a Saturday, but June is not a sleeve month; 20 Sept 2020 is a Sunday: not a sleeve month either.
+        // A calendar that has no 20th: the next trading day (21 March 2021 is a Sunday: the 22nd)
+        let cal21: Vec<i64> = (d("2021-01-01")..=d("2021-12-31")).filter(|x| (x + 3).rem_euclid(7) < 5).collect();
+        let got21: Vec<String> = rebalance_days(&cal21, d("2021-01-01"), d("2021-12-31"), Rebalance::Sleeve).iter().map(|x| mapcheck::dates::format(*x)).collect();
+        assert_eq!(got21[0], "2021-03-22");
+        // a start after the 20th of March skips that day
+        assert_eq!(rebalance_days(&cal, d("2020-03-21"), d("2020-12-31"), Rebalance::Sleeve).len(), 3);
+        // the panel has the sleeve days
+        let days = panel_days(&cal, d("2020-01-01"), d("2020-12-31"));
+        assert_eq!(missing_day(&days, &rebalance_days(&cal, d("2020-01-01"), d("2020-12-31"), Rebalance::Sleeve)), None);
     }
 
     fn now() -> Provenance {
@@ -535,6 +729,7 @@ mod tests {
         let h = header();
         assert_eq!(Header::parse(&h.line()).unwrap(), h);
         assert!(Header::parse("# fa-trades v1 a=1").is_err());
+        assert!(h.line().starts_with("# fa-panel v2 "));
     }
 
     // ---- the key of the score code: the exclude list must not hold a module that the score reaches ----
