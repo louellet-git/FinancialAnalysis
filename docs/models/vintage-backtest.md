@@ -1,6 +1,6 @@
 # Model: vintage backtest of revenue and FCF
 
-Updated: 2026-11-30. Commit: not committed yet (ticket `T-20261121-backtest-10ka-vintage`).
+Updated: 2026-11-30. Commit: d2e6e9d and the note commit after it, pull request 316 (ticket `T-20261121-backtest-10ka-vintage`).
 
 ## Purpose
 Question: how wrong is a mechanical projection of revenue and free cash flow (FCF) when it uses only the
@@ -43,9 +43,13 @@ year: JNJ periods ending 2017-01-01 and 2017-12-31), only one row can keep that 
 with the later period end won even when it was filed after the vintage date, and the year was lost. Now the
 vintage uses the other row.
 
-### Changed reference values (IBM, `expected.json`; Python values before, Rust values after)
+### Changed reference values (IBM fixture, `expected.json`; Python values before, Rust values after)
+The IBM fixture is synthetic test data (old import data). It is not SEC data: FY2011 is $91.94B (the real value
+is about $106.9B), each filed date is 15 February, and the SEC company facts have no IBM 10-K/A for FY2012 (the
+real 10-K of FY2012: revenue $104.507B, filed 2013-02-26). The 10-K/A below is a row of the fixture only.
+
 Only the vintage 2013-03-31 of the two IBM runs has other inputs. It gains FY2012 (10-K filed 2013-02-15; the
-10-K/A is filed 2013-09-01). Window before: 2008 to 2011. Window after: 2008 to 2012.
+fixture 10-K/A is filed 2013-09-01). Window before: 2008 to 2011. Window after: 2008 to 2012.
 
 | Value, vintage 2013-03-31 | Before (base FY2011) | After (base FY2012) |
 |---|---|---|
@@ -94,6 +98,10 @@ is now visible).
 | Bias +3y revenue / FCF | +7.3% / -0.6% (n 3) | +2.1% / -2.3% (n 2) |
 | Figures 13 and 14, data[2] | name v2022, x 2022 to 2025 | name v2023, x 2023 to 2026 |
 
+The JNJ horizons are shifted by one year. The base $79.99B is FY2022 (period end 2023-01-01) with the label 2023, so
+"+1y 2024" is really the second year after the base, and the +1y bias is mislabelled (the old reference had the
+same fault). This stays until `T-20261130-fiscal-year-label-5253` is done; then the JNJ reference is pinned again.
+
 Figures 13 (revenue) and 14 (FCF) have 15 changed numbers each: name, 4 x values, 4 y values, and 6 error bar values.
 
 ## Limits
@@ -115,4 +123,6 @@ Figures 13 (revenue) and 14 (FCF) have 15 changed numbers each: name, 4 x values
 | Fixtures | `rust/tests/fixtures/backtest/expected.json` (IBM runs: Rust values since this change), `rust/tests/fixtures/report/JNJ.*` |
 
 ## Review status
-Not reviewed. The change of the reference values waits for the gate of the model change (Head of Quality and Risk).
+Reviewed: gate of Quality and Risk, 2026-11-30, PASS-WITH-NOTES (a fresh model-validator; notes: the IBM fixture is
+synthetic, the JNJ horizons are shifted, this header). Not checked: figures 13 and 14 value by value; the real SEC
+history of an IBM FY2012 10-K/A.

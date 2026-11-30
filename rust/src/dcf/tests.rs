@@ -906,7 +906,8 @@ mod backtest_parity {
     //! Reference change of ticket `T-20261121-backtest-10ka-vintage`: `expected.json` was recorded by the
     //! Python code. Only the two IBM runs changed, and only the vintage 2013-03-31 and the figures that
     //! sum over it (coverage, bias by horizon, the text output). A vintage now filters by
-    //! `filed_date <= as_of` BEFORE it keeps the row filed last for a fiscal year. The IBM 10-K/A of FY2012
+    //! `filed_date <= as_of` BEFORE it keeps the row filed last for a fiscal year. The IBM fixture is synthetic
+    //! (old import data, not SEC data; the SEC facts have no IBM 10-K/A of FY2012). Its 10-K/A of FY2012
     //! (filed 2013-09-01) no longer hides the 10-K of FY2012 (filed 2013-02-15) from the vintage of
     //! 2013-03-31: its base is FY2012, not FY2011. The Python code had the old order. The new values come
     //! from the Rust code and are not a second Python run; see the table in the model document
@@ -935,7 +936,7 @@ mod backtest_parity {
 
     #[test]
     fn ibm_vintage_before_the_10ka_uses_the_10k_of_that_year() {
-        // fixture: FY2012 10-K filed 2013-02-15 (revenue 102181676820.35374), 10-K/A filed 2013-09-01
+        // synthetic fixture (not SEC data): FY2012 10-K filed 2013-02-15 (revenue 102181676820.35374), 10-K/A filed 2013-09-01
         // (revenue 103203493588.55728)
         let c = company("IBM");
         let early = vintage_periods(&c, "2013-03-31");
