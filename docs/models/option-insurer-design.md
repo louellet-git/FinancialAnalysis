@@ -17,7 +17,7 @@ scenarios. A paper record cannot show a rare large claim. So the capital comes f
 |---|---|---|
 | CAT | `analysis/macro/calendar/catastrophes.csv` (version 2026-11-30; 13 SPY events, price only) | history |
 | CL | `analysis/macro/calendar/crash_lines.csv` (X2; price only; sector rows from 2018, equal weight of today's S&P 500 members) | history |
-| VM | `analysis/macro/calendar/variance_margin.csv` (X3; VIX less realised volatility; 403 months, 1993-02 to 2026-10; look-ahead notes in its header) | history |
+| VM | X3 of Economics, a local run (VIX less realised volatility, monthly from 1993; Cboe-derived, so no value of it is on this page or in a file on main) | history, local run |
 | SIM | The one-time awk command of section 12, on the store files `trading/SPY_1d.csv` and `trading/_IRX_1d.csv`, and each person's own local copy of the Cboe file `VIX_History.csv` (run time only; it is not in the store; aggregates only; no VIX value of a single date is on this page) | model price on real SPY closes |
 | PC | `fa trade pricecheck --from 2024-02-01 --to 2026-11-27 --underlying SPY` (binary of branch `claude/quant-pricer-q1`, commit 3a26179, run 2026-11-30, no request) | model against Alpaca bar closes |
 | ALP | Alpaca (feed of our plan, probably indicative), requests of 2026-11-30 (section 5) | indicative, not OPRA |
@@ -33,7 +33,7 @@ The Q1 branch is not on main. This page waits for Q1 on main (row I1).
 | # | Insurer term | In our terms |
 |---|---|---|
 | 1 Product | A policy covers a loss of the buyer. The insurer takes the premium and pays the claim. A reinsurer caps the claim. | SPY put credit spread: short put (the policy) and a long put further out, same expiry (the reinsurance). Both legs in ONE order (6f). The buyer of our short put is the market: mostly a holder who hedges a fall. The buyer pays because the loss is certain to be small and the cover is a hedge. We do not choose the buyer. SPY first (K/S 0.95, 35 days, width 2% of the price). |
-| 2 Pricing | Premium = expected claims (real-world measure) + risk load + expenses. | Premium = credit of the spread (market). Expected claims = mean payoff of the spread on real SPY paths (SIM). Risk load and margin = credit less claims less costs. The margin comes from the variance risk premium (VM: VIX above realised volatility in 83.9% of 403 months, median 4.29 points) and from the skew (the short put sits on the steeper part). It is thin when VIX is low (table 7.3). Rule not to write: section 8. |
+| 2 Pricing | Premium = expected claims (real-world measure) + risk load + expenses. | Premium = credit of the spread (market). Expected claims = mean payoff of the spread on real SPY paths (SIM). Risk load and margin = credit less claims less costs. The margin comes from the variance risk premium (VM, a local run: VIX was above realised volatility in most months, and the median margin was positive) and from the skew (the short put sits on the steeper part). It is thin when VIX is low (table 7.3). Rule not to write: section 8. |
 | 3 Reserves | Unearned premium (UPR) and a reserve for claims, marked each day. | UPR = credit x remaining variance time / total time. Claim reserve = cost to close (short put ask less long put bid, as in 6f; the width if a quote is missing) less UPR, floor 0. Equity = cash + premium received - sum of the cost to close. Marked each day by code. |
 | 4 Capital | Capital for a 1-in-200 year and for named stress events. A rule stops new business at a low capital ratio. | The worst case of the book is the sum of the largest losses of its spreads: SL = sum of (width - credit) x 100. Capital ratio R = equity / SL. R starts at 1/A (A = appetite). A 34-year paper sample cannot give a 1-in-200 loss, so the stress events set the capital (section 7.2). Rule to stop: section 8 (for I2). |
 | 5 Reinsurance | The reinsurer pays above a limit. The insurer pays a ceded premium. | The long put. Its cost is large: section 6. It turns an unlimited loss (stock to zero: short strike x 100 = 69,400 USD for one SPY spread) into the width less the credit (about 1,290 USD). |
@@ -213,10 +213,9 @@ the VIX is known at the writing). USD per spread and roll.
 | 17 to 22 | 2,115 | 190.9 | 13.1% | 156.3 | 28.2 | 14.4% | 7.8% |
 | 22 to 30 | 1,699 | 265.8 | 18.2% | 159.1 | 96.9 | 13.3% | 8.5% |
 | 30 and above | 705 | 385.9 | 26.4% | 185.2 | 187.9 | 15.2% | 10.4% |
-VM (X3): the margin VIX less realised volatility is positive in the median of every VIX fifth (median 3.19 points
-in the lowest fifth, 6.88 in the highest); the share of months with a loss over 2 times the median is 2.5% in
-the lowest fifth and 6.2% in the highest. The fifth cuts of VM use the whole sample (look-ahead): use them to
-describe, not to write a rule. The bin 17 to 22 holds the start of 2000 and of 2007: the premium looked normal
+VM (X3, a local run): the median margin of VIX less realised volatility is positive at every VIX level; it is
+larger when VIX is high, and so is the share of months with a large loss. The level cuts of VM use the whole
+sample (look-ahead): use them to describe, not to write a rule. The bin 17 to 22 holds the start of 2000 and of 2007: the premium looked normal
 before those falls. The VIX does not warn.
 
 ## 7. The two numbers at 200,000 USD
@@ -364,7 +363,7 @@ The book of this page is not allowed today: the envelope allows one SPY spread o
 |---|---|
 | Pricer | `rust/src/trading/pricing.rs` (branch `claude/quant-pricer-q1`; A-140, A-141, A-142, A-143, A-146) |
 | Model against Alpaca closes | `fa trade pricecheck --from 2024-02-01 --to 2026-11-27 --underlying SPY` |
-| Scenario tables | `analysis/macro/calendar/catastrophes.csv`, `crash_lines.csv`, `variance_margin.csv` |
+| Scenario tables | `analysis/macro/calendar/catastrophes.csv`, `crash_lines.csv`; VM is a local run of Economics (X3) |
 | Alpaca requests | 99 of 150 on 2026-11-30, see the report of the ticket (contracts, snapshots, bars; raw replies in `/tmp` only) |
 | SIM | the awk below; no script file in the repo |
 
