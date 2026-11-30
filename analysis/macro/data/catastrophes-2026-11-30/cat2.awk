@@ -1,4 +1,5 @@
 BEGIN{FS=","}
+# VIX columns: a local run only. The committed catastrophes.csv leaves them empty (Cboe terms, owner decision 2026-11-30).
 FILENAME==ARGV[1]{v[$1]=$2; vd[++nv]=$1; vi[$1]=nv; next}
 FILENAME==ARGV[2]{n++; d[n]=$1; c[n]=$2; l[n]=$3; next}
 { split($0,e," "); id=e[1]; a=e[2]; b=e[3]; z=e[4];
