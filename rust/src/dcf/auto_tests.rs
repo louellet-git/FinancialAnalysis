@@ -15,7 +15,6 @@ fn ar1(phi: f64, mean: f64, tau: f64, sigma: f64) -> Ar1Params {
         mean,
         mean_se: 0.01,
         mean_sd_units: tau,
-        mean_sd_robust: None,
         shape: None,
         sigma,
         n_obs: 1000,
@@ -1008,11 +1007,11 @@ fn band_q_scales_the_draws_of_the_growth_and_keeps_the_weight_and_the_means() {
     // a table from a file has no ratios: the switch changes nothing
     let plain = |on: bool| build(&inputs(), &table(), &[], &market(), &Rules { band_q: on, ..Rules::default() }, BuildOptions::default()).unwrap().toml;
     assert_eq!(plain(false), plain(true));
-    // the switches of the T1 work are off by default
+    // the two rules of the T1 width are on by default (A-038, A-010); 0 turns each off
     let d = Rules::default();
-    assert!(!d.band_q && !d.tau_robust && !d.level_last);
-    let p = parse_rules("band_q=1,tau_robust=1,level_last=1").unwrap();
-    assert!(p.band_q && p.tau_robust && p.level_last);
+    assert!(d.band_q && d.acq_cv);
+    let p = parse_rules("band_q=0,acq_cv=0").unwrap();
+    assert!(!p.band_q && !p.acq_cv);
 }
 
 #[test]
@@ -1563,7 +1562,7 @@ fn the_acquisition_draw_has_the_standard_deviation_of_the_own_spend_history() {
         y.acquisitions = Some(if (n - 1 - k).is_multiple_of(2) { 0.04 } else { 0.0 } * y.revenue.unwrap());
     }
     let run = |r: Rules| build(&i, &table(), &[], &market(), &r, BuildOptions::default()).unwrap();
-    let off = run(plain_rules());
+    let off = run(Rules { acq_cv: false, ..plain_rules() });
     let on = run(Rules { acq_cv: true, ..plain_rules() });
     // the mean of the charge does not change
     assert_eq!(off.summary.acq_ratio, on.summary.acq_ratio);
@@ -1581,7 +1580,7 @@ fn the_acquisition_draw_has_the_standard_deviation_of_the_own_spend_history() {
     let ch = &sn.process["charge"];
     assert!((start_std(&ch.start) - 0.000384f64.sqrt()).abs() < 1e-9, "{}", start_std(&ch.start));
     assert!((ch.sigma_level - 0.000384f64.sqrt() / c0).abs() < 1e-9);
-    assert!(parse_rules("acq_cv=1").unwrap().acq_cv && !Rules::default().acq_cv && !parse_rules("acq_cv=off").unwrap().acq_cv);
+    assert!(parse_rules("acq_cv=1").unwrap().acq_cv && Rules::default().acq_cv && !parse_rules("acq_cv=off").unwrap().acq_cv);
 }
 
 #[test]
@@ -1699,4 +1698,23 @@ fn a_cad_filer_gives_no_value() {
     assert_eq!(e.to_string(), "reporting currency CAD, no conversion");
     // pit and the other users of the years see no year
     assert!(inputs_from_report(&reg, &report, &[], "2026-11-21").years.is_empty());
+}
+
+#[test]
+fn the_production_table_has_the_shape_ratios_and_band_q_narrows_a_model_built_from_it() {
+    let repo = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let (t, fade) = super::super::auto_cli::load_table(&repo.join(DEFAULT_TABLE)).unwrap();
+    // each growth cell of the file has its two ratios, below 1 (fat tails) and above 0
+    let cells: Vec<_> = t.cell.iter().filter_map(|c| c.growth.as_ref()).collect();
+    assert!(cells.len() >= 20);
+    for g in &cells {
+        let (s, m) = g.shape.expect("a growth cell with no shape ratio");
+        assert!(s > 0.3 && s < 1.0 && m > 0.3 && m < 1.0, "{s} {m}");
+    }
+    // a model from the file: the growth shock of band_q is smaller; the mean of the growth does not change
+    let build_with = |on: bool| build(&inputs(), &t, &fade, &market(), &Rules { band_q: on, ..Rules::default() }, BuildOptions::default()).unwrap();
+    let (on, off) = (build_with(true), build_with(false));
+    let sigma = |m: &AutoModel| -> f64 { m.toml.split("[process.growth]").nth(1).unwrap().lines().find(|l| l.starts_with("sigma = ")).unwrap().trim_start_matches("sigma = ").parse().unwrap() };
+    assert!(sigma(&on) < sigma(&off), "{} {}", sigma(&on), sigma(&off));
+    assert_eq!((on.summary.growth_start, on.summary.growth_company_mean), (off.summary.growth_start, off.summary.growth_company_mean));
 }

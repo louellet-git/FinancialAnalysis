@@ -503,3 +503,14 @@ inside / above P90 at T+1, T+2, T+3:
 - Decision for the Head of Staff (system decisions): (a) propose the two rules as defaults through the model-change
   gate, with this result as its evidence (recommended), or (b) keep them off.
 Count of runs of part C: 1 (three periods).
+
+**Part C: the proposal for the model-change gate (06:12 UTC, 2026-11-30).** Decision of the Head of Staff (system
+decisions): propose `band_q` and `acq_cv` as defaults with the result of candidate 1 as the evidence; the test stays a
+FAIL by its written rule (4 cells of 2020); the gate decides. In the pull request: the two defaults on; the record
+A-038 (new) and A-010 (decided); the model document; the shape ratios added to the table file (from `fa dcf calibrate`
+on store 2d4619d; the other numbers of the file do not change), because a table read from a file had no ratios and
+`band_q` would have had no effect outside `fa dcf pit --cut`; the two rejected switches `tau_robust` and
+`level_last` removed; the golden case `dcf_attribute_panel32` updated (the rates part moves by 0.01 point).
+IBM, `fa dcf auto IBM --as-of 2026-11-20`, store 2d4619d, price US$224.44: P10 / P50 / P90 3.41 / 125.80 / 441.03 and
+69.6% of paths below the price (old defaults); 9.95 / 123.90 / 397.65 and 72.1% (new defaults). The value at the means
+of the 431 S&P 500 stocks with a value on 2026-11-20 is the same with and without the two rules.

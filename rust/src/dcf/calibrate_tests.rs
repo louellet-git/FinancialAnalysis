@@ -74,12 +74,11 @@ fn a_short_panel_with_company_means_gives_the_known_values_with_the_bias_correct
 
 #[test]
 fn the_shape_ratios_are_one_for_a_normal_panel_and_below_one_for_fat_tails() {
-    // normal shocks and normal company means: the two ratios are near 1, and the robust spread is near the spread (0.05)
+    // normal shocks and normal company means: the two ratios are near 1
     let s = synth(500, 9, 0.5, 0.08, 0.05, 0.10, 0.0, 11);
     let f = fit_ar1(&s.a).unwrap();
     assert!((f.shape_sigma - 1.0).abs() < 0.05, "shock {}", f.shape_sigma);
     assert!((f.shape_means - 1.0).abs() < 0.10, "means {}", f.shape_means);
-    assert!((f.mean_sd_robust - 0.05).abs() < 0.02, "robust {}", f.mean_sd_robust);
     // 450 companies with a shock of 5% and 50 with a shock of 50%: the residuals of all companies have fat tails. The
     // ratio of the true mix is 0.36 (P90 - P10 = 0.154; 2.563 x the standard deviation 0.165 = 0.423)
     let mut mix = synth(450, 9, 0.5, 0.08, 0.05, 0.05, 0.0, 11).a;

@@ -644,7 +644,7 @@ pub fn render_rev_diag(obs: &[PitObs]) -> String {
     let _ = writeln!(out, "\nDIAGNOSIS: the revenue band on the scale of one standard deviation of the band");
     let _ = writeln!(out, "  z = ln(real / P50) / (ln(P90 / P10) / 2.563). Cells: n, the percentiles 10, 25, 75, 90 of z (a calibrated normal band: -1.28 -0.67 +0.67 +1.28).");
     let width = |o: &PitObs| (o.rev_q[0][2] / o.rev_q[0][0]).ln() / 2.563_103_131;
-    let classes: Vec<(&str, Box<dyn Fn(&PitObs) -> bool>)> = vec![
+    let classes: Vec<(&str, SizeFilter)> = vec![
         ("all", Box::new(|_| true)),
         ("band T+1 sd < 6%", Box::new(move |o| width(o) < 0.06)),
         ("band T+1 sd 6 to 10%", Box::new(move |o| (0.06..0.10).contains(&width(o)))),
@@ -866,7 +866,6 @@ pub fn parse_rules(text: &str) -> R<Rules> {
             "fade_to_cap" => r.fade_to_cap = x != 0.0,
             "own_sigma_nu" => r.own_sigma_nu = x,
             "level_kappa" => r.level_kappa = x,
-            "level_last" => r.level_last = x != 0.0,
             "band_q" => r.band_q = x != 0.0,
             "erp" => r.erp.0 = x,
             "beta_weight" => r.beta_weight = x,
@@ -884,7 +883,6 @@ pub fn parse_rules(text: &str) -> R<Rules> {
             "long_run" => r.long_run = if x > 0.0 { Some(x) } else { None },
             "fade_years" => r.fade_years = Some(x as usize),
             "growth_w" => r.growth_w = Some(x),
-            "tau_robust" => r.tau_robust = x != 0.0,
             "growth_phi" => r.growth_phi = Some(x),
             "margin_w" => r.margin_w = Some(x),
             "margin_last" => r.margin_last = x != 0.0,
@@ -975,9 +973,9 @@ pub fn pit_setup(cache: &Path, table_file: &Path, cut: Option<i32>, limit: Optio
             let meta = TableMeta { date: String::new(), command: format!("estimated from the years up to {y}"), companies: trunc.len(), company_years: 0, growth_observations: 0, note: String::new() };
             let shapes: Vec<String> = cells
                 .iter()
-                .filter_map(|c| c.growth.as_ref().and_then(|g| g.shape.map(|(s, m)| format!("{} {} {:.2}/{:.2} tau {:.3} robust {:.3}", c.template, c.size, s, m, g.mean_sd_units, g.mean_sd_robust.unwrap_or(f64::NAN)))))
+                .filter_map(|c| c.growth.as_ref().and_then(|g| g.shape.map(|(s, m)| format!("{} {} {:.2}/{:.2} tau {:.3}", c.template, c.size, s, m, g.mean_sd_units))))
                 .collect();
-            (ProcessTable { meta, cell: cells }, fade, format!("OUT OF SAMPLE: parameter table estimated from the years up to {y}; base years {y} and later\nShape ratios of the growth (shock / company means), tau and robust tau by cell: {}", shapes.join("; ")))
+            (ProcessTable { meta, cell: cells }, fade, format!("OUT OF SAMPLE: parameter table estimated from the years up to {y}; base years {y} and later\nShape ratios of the growth (shock / company means) and tau by cell: {}", shapes.join("; ")))
         }
     };
     Ok(PitSetup { companies, table, fade, label, cut, base_to: None })
