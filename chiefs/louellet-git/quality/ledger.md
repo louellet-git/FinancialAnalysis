@@ -328,3 +328,4 @@
 | PR 374 panel v2 | 2026-11-30 | f322819; code-reviewer (Sonnet): parity byte-identical, PIT mutants caught, shuffle within date; notes: ratios on model universe, adjclose dollar volume; PASS-WITH-NOTES | small (1 agent) | code gate |
 | PR 373 head check; PR 374 notes | 2026-11-30 | 06011d2 typed causes, solution FLAG line, A-039 dated move; PASS. PR 374 merged 9c2aa27, notes 268b83d | head only | model-change gate |
 | PR 379 JST country lines | 2026-11-30 | 361b690 head check: one state per country with stop and seam test; R0d recorded; PASS with item 1 label change (0 of 0 not 'in') | head only | code gate |
+| PR 377 + 378 SEC fetch | 2026-11-30 | code-reviewer (Sonnet): pacing, UA, cache, fixtures ok; condition each: hard request cap ~400 with --all; notes: 5xx stop, redirects, path guard, no-request test, crawl sentence, diff scope | small (1 agent) | code gate |
