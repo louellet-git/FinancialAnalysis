@@ -336,3 +336,4 @@
 | M2 design v4 | 2026-11-30 | after run 1 (TOTAL FAIL, H fired): accepted with 5 conditions (run 1 stays record; seen cuts not blind under v4; blind table decisive; H first; nothing else changes; variant +1) | head only | design read |
 | M2 v4 head check | 2026-11-30 | 534ccf6: 5 conditions in; PASS on one text fix (line 85 contradiction) | head only | design read |
 | M2 v4 PASS | 2026-11-30 | aae6e99 sentence fixed; PASS; PR 384 merge = v4 hash | head only | design read |
+| M2 trial confirm; placebo drag block | 2026-11-30 | Staff: run 1 = trial 1 and v3 record; v4 labelled; blind cuts unread; no M2 record and no S3b pass until placebo drag (-2.2 to -3.7%/yr) centred or explained | head only | gate block |
