@@ -249,8 +249,8 @@ fn r6_the_rejection_rule_and_the_size_condition() {
     assert!(meets_rule(&t(0.5, 0.04, 0.01), None));
     assert!(!meets_rule(&t(0.5, 0.05, 0.01), None)); // p < 0.05, strict
     assert!(!meets_rule(&t(0.5, 0.01, 0.0), None)); // OOS R2 > 0, strict
-    let size_ok = Sim { panels: 1000, rejection_rate: 0.08, mean_b_hat: 0.1, p95_b_hat: 0.9 };
-    let size_bad = Sim { panels: 1000, rejection_rate: 0.12, mean_b_hat: 0.1, p95_b_hat: 0.9 };
+    let size_ok = Sim { panels: 1000, rejection_rate: 0.08, mean_b_hat: 0.1, p95_b_hat: 0.9, no_slope: 0 };
+    let size_bad = Sim { panels: 1000, rejection_rate: 0.12, mean_b_hat: 0.1, p95_b_hat: 0.9, no_slope: 0 };
     assert!(meets_rule(&t(0.5, 0.01, 0.1), Some(&size_ok)));
     assert!(!meets_rule(&t(0.5, 0.01, 0.1), Some(&size_bad))); // b_hat must pass the 95th percentile
     assert!(meets_rule(&t(1.0, 0.01, 0.1), Some(&size_bad)));
@@ -602,4 +602,105 @@ fn r3_a_drop_is_named_in_the_text_with_its_count() {
     j.insert("Australia".into(), a);
     let t = run(j, &r1_config(), true).unwrap().text;
     assert!(t.contains("Australia    bad_return 10"), "{t}");
+}
+
+// ---- terms notice, seed per panel, accounting, counted drops (quality and risk gate) -----------------------------
+
+fn entry_with_price(year: i32, price: f64) -> Entry {
+    let inputs = Inputs { price_real: price, d_real: 1.0, g0: 0.02, rr: 0.03, p1: None, positive: true, p1_from: None };
+    Entry { year, inputs: Some(inputs), outcome: Some(0.01), excluded: false, excluded_by_p1: false, bad_return: false }
+}
+
+#[test]
+fn terms_notice_text_is_fixed_and_leads_each_output() {
+    assert!(NOTICE.contains("CC BY-NC-SA 4.0"));
+    assert!(NOTICE.contains("Jordà, Schularick and Taylor (2017), NBER Macroeconomics Annual 2016, vol. 31"));
+    assert!(NOTICE.contains("Jordà, Knoll, Kuvshinov, Schularick and Taylor (2019), QJE 134(3), 1225-1298"));
+    assert!(NOTICE.contains("research use; not an input of a real-money decision (CC BY-NC)"));
+    for r1_only in [true, false] {
+        let rep = run(invented(&["Australia", "Germany"]), &small(), r1_only).unwrap();
+        assert!(rep.text.starts_with(NOTICE), "r1_only {r1_only}");
+        assert_eq!(rep.text.matches("research use; not an input of a real-money decision (CC BY-NC)").count(), 1);
+        // the CSV: the notice as comment lines first, then the header
+        let want = notice_comment();
+        assert!(rep.pairs_csv.starts_with(&want));
+        assert!(want.lines().all(|l| l.starts_with("# ")) && want.lines().count() == NOTICE.lines().count());
+        assert_eq!(rep.pairs_csv[want.len()..].lines().next().unwrap(), "country,year,premium_engine,premium_p1,premium_gordon,outcome,status");
+        // every other line is data: no comment line after the header
+        assert!(rep.pairs_csv[want.len()..].lines().all(|l| !l.starts_with('#')));
+    }
+}
+
+#[test]
+fn r1_text_itself_starts_with_the_notice() {
+    let mut j = Jst::new();
+    j.insert("Australia".into(), growth_country());
+    let cfg = r1_config();
+    let conv = convention_check(&j).unwrap();
+    to_decimals(&mut j, conv.bill_scale);
+    let names = vec!["Australia".to_string()];
+    let c = prepare(&j, &names);
+    let v = variant(&c, 1, true, &cfg).unwrap();
+    let full = variant(&c, 1, false, &cfg).unwrap();
+    let t = r1_text(&conv, &ReadStats::default(), &[], &v, &names, &full, &cfg);
+    assert!(t.starts_with(NOTICE));
+}
+
+#[test]
+fn r0b_15_size_simulation_gives_each_panel_its_own_seed() {
+    // three identical panels: the data are equal, so only the seed makes the bootstrap differ
+    let p = noisy_panel();
+    let all = vec![p.clone(), p.clone(), p.clone()];
+    let res = panel_boots(&all, 199, SEED);
+    for (i, r) in res.iter().enumerate() {
+        assert_eq!(*r, bootstrap(&p, BLOCK, 199, panel_seed(SEED, i + 1)), "panel {}", i + 1);
+    }
+    assert!(res[0] != res[1] || res[1] != res[2], "all panels drew the same blocks: a shared seed");
+    // the seed of the first panel is base + 1, not the base (the data stream uses the base)
+    assert_eq!(res[0], bootstrap(&p, BLOCK, 199, SEED + 1));
+}
+
+#[test]
+fn r3_a_not_finite_pair_is_a_named_drop_and_the_accounting_stops_a_silent_one() {
+    // price 0: the Gordon premium is not finite; it is covered, has no premium, and must be a named drop
+    let es = vec![entry_with_price(1950, 1.0), entry_with_price(1951, 0.0), entry_with_price(1952, 0.0)];
+    assert_eq!(drop_counts(&es, Kind::Gordon), vec![("not_finite", 2)]);
+    let panel = panel_of(std::slice::from_ref(&es), Kind::Gordon);
+    assert_eq!(count_pairs(&panel[0]), 1);
+    let names = vec!["Australia".to_string()];
+    assert!(check_accounting(&names, std::slice::from_ref(&es), &panel, Kind::Gordon).is_ok());
+    // a covered pair with no premium and no named drop stops the run
+    let lost: Panel = vec![vec![None, None, None]];
+    let e = check_accounting(&names, std::slice::from_ref(&es), &lost, Kind::Gordon).unwrap_err();
+    assert!(e.0.contains("Australia: 3 covered pairs, 0 premiums and 2 named drops"), "{}", e.0);
+}
+
+#[test]
+fn r9_a_panel_without_a_slope_is_counted_and_printed() {
+    let ok = Boot { b_hat: 0.5, p: 0.01 };
+    let s = sim_from_boots(vec![Some(ok), None, Some(Boot { b_hat: 0.1, p: 0.5 }), None, None]).unwrap();
+    assert_eq!((s.panels, s.no_slope), (2, 3));
+    near(s.rejection_rate, 0.5, 1e-12);
+    assert_eq!(sim_from_boots(vec![None, None]), None);
+    // a real mask with one pair in each phase has no slope in any panel: no simulation, nothing silently kept
+    let mask = vec![vec![true; 10]];
+    assert_eq!(size_simulation(&mask, 3, 9, SEED), None);
+    // the text prints the count
+    let t = run(invented(&["Australia", "Germany"]), &small(), false).unwrap().text;
+    assert!(t.contains("panels without a slope (dropped, counted): 0"), "{t}");
+}
+
+#[test]
+fn r1_each_country_prints_lost_and_under20_and_the_simulation_label() {
+    let mut j = Jst::new();
+    j.insert("Australia".into(), growth_country());
+    j.insert("Germany".into(), growth_country());
+    j.insert("Japan".into(), growth_country());
+    let t = run(j, &r1_config(), true).unwrap().text;
+    for n in ["Australia", "Germany", "Japan"] {
+        let l = t.lines().find(|l| l.trim_start().starts_with(n) && l.contains("lost ") && l.contains("under20 ")).unwrap_or_else(|| panic!("{n}\n{t}"));
+        assert!(l.contains("lost ") && l.contains("  under20 "), "{l}");
+    }
+    assert!(t.contains("Simulation constants (conventions, not fitted to JST):"), "{t}");
+    assert!(t.contains("AR(1) coefficient 0.9") && t.contains("-0.7") && t.contains("burn-in 100"), "{t}");
 }

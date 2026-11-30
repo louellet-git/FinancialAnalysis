@@ -37,6 +37,18 @@ pub const SIM_CORR_INNOVATIONS: f64 = -0.7;
 pub const SIM_CORR_COUNTRIES: f64 = 0.5;
 pub const SIM_BURN_IN: usize = 100;
 pub const SIM_SIZE_LIMIT: f64 = 0.10;
+/// The terms of the data (design section 2): licence, citation and the use limit. Each output that holds a JST value or a
+/// value derived from JST starts with this text.
+pub const NOTICE: &str = "\
+JST Macrohistory Database, release R6 (2022), https://www.macrohistory.net/database/. Licence CC BY-NC-SA 4.0.
+Cite: Jordà, Schularick and Taylor (2017), NBER Macroeconomics Annual 2016, vol. 31. Also Jordà, Knoll, Kuvshinov, Schularick and Taylor (2019), QJE 134(3), 1225-1298.
+research use; not an input of a real-money decision (CC BY-NC)
+";
+
+/// The notice as comment lines (prefix \"# \") for the first lines of a CSV file.
+pub fn notice_comment() -> String {
+    NOTICE.lines().map(|l| format!("# {l}\n")).collect()
+}
 /// Length of the descriptive blocks (R-8).
 pub const DESCRIPTIVE_BLOCK_YEARS: i32 = 30;
 
@@ -233,6 +245,18 @@ pub fn drop_counts(es: &[Entry], kind: Kind) -> Vec<(Why, usize)> {
     v
 }
 
+/// Code review: every covered pair has a premium or a named drop reason, never a silent drop. `Err` names the country.
+pub fn check_accounting(names: &[String], entries: &[Vec<Entry>], panel: &[Vec<Cell>], kind: Kind) -> R<()> {
+    for (n, (es, row)) in names.iter().zip(entries.iter().zip(panel)) {
+        let covered = es.iter().filter(|e| e.covered()).count();
+        let dropped: usize = drop_counts(es, kind).iter().map(|x| x.1).sum();
+        if covered != count_pairs(row) + dropped {
+            return Err(DcfError(format!("{n}: {covered} covered pairs, {} premiums and {dropped} named drops", count_pairs(row))));
+        }
+    }
+    Ok(())
+}
+
 pub fn count_pairs(row: &[Cell]) -> usize {
     row.iter().filter(|c| c.is_some()).count()
 }
@@ -247,6 +271,8 @@ pub struct Sim {
     pub rejection_rate: f64,
     pub mean_b_hat: f64,
     pub p95_b_hat: f64,
+    /// Panels that gave no slope (no phase with variance in x): dropped from the rate, and counted here.
+    pub no_slope: usize,
 }
 
 /// The simulated series of one panel: premium `x` (AR(1)), its innovations `eps`, and the annual excess return `r`, for
@@ -296,9 +322,14 @@ pub fn panel_seed(base: u64, i: usize) -> u64 {
     base + i as u64
 }
 
+/// The bootstrap of each simulated panel: panel `i` (from 1) uses `panel_seed(base, i)`. `size_simulation` uses this function.
+pub fn panel_boots(all: &[Panel], k: usize, base: u64) -> Vec<Option<Boot>> {
+    all.par_iter().enumerate().map(|(i, p)| bootstrap(p, BLOCK, k, panel_seed(base, i + 1))).collect()
+}
+
 /// The size simulation on the pattern of pairs `mask[i][t]`. The data stream is seeded with `base`; panel `i` (from 1)
 /// bootstraps with `panel_seed(base, i)` and `k` draws. The statistic and bootstrap are those of the primary. The rejection
-/// rate is the share of panels with p < 0.05.
+/// rate is the share of panels with p < 0.05 among the panels with a slope; the others are counted in `no_slope`.
 pub fn size_simulation(mask: &[Vec<bool>], panels: usize, k: usize, base: u64) -> Option<Sim> {
     let c = mask.len();
     let t = mask.first()?.len();
@@ -310,14 +341,19 @@ pub fn size_simulation(mask: &[Vec<bool>], panels: usize, k: usize, base: u64) -
             sim_panel(&s.x, &s.r, mask, SIM_BURN_IN)
         })
         .collect();
-    let res: Vec<Option<Boot>> = all.par_iter().enumerate().map(|(i, p)| bootstrap(p, BLOCK, k, panel_seed(base, i + 1))).collect();
+    sim_from_boots(panel_boots(&all, k, base))
+}
+
+/// The summary of the panel bootstraps: a panel without a slope (`None`) is not in the rate and is counted in `no_slope`.
+pub fn sim_from_boots(res: Vec<Option<Boot>>) -> Option<Sim> {
+    let no_slope = res.iter().filter(|b| b.is_none()).count();
     let boots: Vec<Boot> = res.into_iter().flatten().collect();
     if boots.is_empty() {
         return None;
     }
     let bs: Vec<f64> = boots.iter().map(|b| b.b_hat).collect();
     let rej = boots.iter().filter(|b| b.p < ALPHA).count() as f64 / boots.len() as f64;
-    Some(Sim { panels: boots.len(), rejection_rate: rej, mean_b_hat: mean(&bs), p95_b_hat: percentile(&sorted_copy(&bs), 95.0) })
+    Some(Sim { panels: boots.len(), rejection_rate: rej, mean_b_hat: mean(&bs), p95_b_hat: percentile(&sorted_copy(&bs), 95.0), no_slope })
 }
 
 // ---------------------------------------------------------------------------
@@ -444,6 +480,10 @@ pub fn variant(ctries: &[Ctry], lag: i32, r7: bool, cfg: &Config) -> R<Variant> 
 /// R-0 and R-5, R-7, R-3 and the family size: the facts that need no outcome value and no score. `names` are the countries
 /// of the primary after R-0.
 pub fn r1_text(conv: &Convention, stats: &ReadStats, absent: &[&str], v: &Variant, names: &[String], full: &Variant, cfg: &Config) -> String {
+    format!("{NOTICE}{}", r1_body(conv, stats, absent, v, names, full, cfg))
+}
+
+fn r1_body(conv: &Convention, stats: &ReadStats, absent: &[&str], v: &Variant, names: &[String], full: &Variant, cfg: &Config) -> String {
     let mut t = String::new();
     let w = &mut t;
     let _ = writeln!(w, "R1 ITEMS (design section 9; none reads a score)");
@@ -485,6 +525,7 @@ pub fn r1_text(conv: &Convention, stats: &ReadStats, absent: &[&str], v: &Varian
         let _ = writeln!(w, "   {n:<12} dropped {total}: {}", if s.is_empty() { "none".to_string() } else { s.join(", ") });
     }
     let _ = writeln!(w, "6. Size simulation: {} panels, K = {} bootstrap draws for each panel. Base seed {} (the data stream); panel i bootstraps with seed base + i.", cfg.sim_panels, cfg.sim_k, cfg.seed);
+    let _ = writeln!(w, "   Simulation constants (conventions, not fitted to JST): AR(1) coefficient {SIM_RHO}, correlation of the innovations of premium and return {SIM_CORR_INNOVATIONS}, correlation between two countries {SIM_CORR_COUNTRIES}, burn-in {SIM_BURN_IN} years, size limit {SIM_SIZE_LIMIT}.");
     t
 }
 
@@ -505,20 +546,14 @@ pub fn run_with(mut j: Jst, stats: &ReadStats, cfg: &Config, r1_only: bool) -> R
     let ctries = prepare(&j, &names);
     let prim = variant(&ctries, 1, true, cfg)?;
     let full = variant(&ctries, 1, false, cfg)?;
-    let mut t = String::new();
+    let mut t = String::from(NOTICE);
     let w = &mut t;
     let _ = writeln!(w, "JST SCORE of the engine premium. Design analysis/macro/2026-11-21-jst-design.md (frozen). A measurement; no JST value is in the repo.");
     let _ = writeln!(w, "Bootstrap: circular blocks of {BLOCK} calendar years shared by all countries, K = {}, seed {}, PCG64 (repo nprandom). Phases {PHASES}.", cfg.reps, cfg.seed);
-    t += &r1_text(&conv, stats, &absent, &prim, &names, &full, cfg);
-    // every covered pair either has a premium or a named drop reason (code review: never a silent drop)
-    for (n, (es, row)) in names.iter().zip(prim.entries.iter().zip(&prim.engine)) {
-        let covered = es.iter().filter(|e| e.covered()).count();
-        let dropped: usize = drop_counts(es, ENGINE).iter().map(|x| x.1).sum();
-        if covered != count_pairs(row) + dropped {
-            return Err(DcfError(format!("{n}: {covered} covered pairs, {} premiums and {dropped} named drops", count_pairs(row))));
-        }
-    }
-    let mut pairs_csv = String::from("country,year,premium_engine,premium_p1,premium_gordon,outcome,status\n");
+    t += &r1_body(&conv, stats, &absent, &prim, &names, &full, cfg);
+    check_accounting(&names, &prim.entries, &prim.engine, ENGINE)?;
+    let mut pairs_csv = notice_comment();
+    pairs_csv.push_str("country,year,premium_engine,premium_p1,premium_gordon,outcome,status\n");
     for (n, es) in names.iter().zip(&prim.entries) {
         for en in es {
             let (eng, p1, gor) = match en.inputs {
@@ -548,7 +583,7 @@ pub fn run_with(mut j: Jst, stats: &ReadStats, cfg: &Config, r1_only: bool) -> R
     for (nm, s) in [("engine", &sim_e), ("P1", &sim_p)] {
         match s {
             Some(s) => {
-                let _ = writeln!(w, "  {nm}: {} panels, rejection rate at {ALPHA}: {:.4}, mean b_hat under H0 (bias) {:.4}, 95th percentile of b_hat {:.4}; size condition {}", s.panels, s.rejection_rate, s.mean_b_hat, s.p95_b_hat, if s.rejection_rate > SIM_SIZE_LIMIT { "ON (b_hat must be above the 95th percentile)" } else { "off" });
+                let _ = writeln!(w, "  {nm}: {} panels, rejection rate at {ALPHA}: {:.4}, mean b_hat under H0 (bias) {:.4}, 95th percentile of b_hat {:.4}; size condition {}; panels without a slope (dropped, counted): {}", s.panels, s.rejection_rate, s.mean_b_hat, s.p95_b_hat, if s.rejection_rate > SIM_SIZE_LIMIT { "ON (b_hat must be above the 95th percentile)" } else { "off" }, s.no_slope);
             }
             None => {
                 let _ = writeln!(w, "  {nm}: no simulation");
@@ -664,7 +699,7 @@ fa dcf market --jst FILE [--jst-sheet NAME] (--score FILE | --r1-only) [--pairs-
   --r1-only         print the facts of record R1 (R-0 check, excluded countries, m, first index year, pairs that R-7 removes,
                     dropped pairs, simulation settings) and stop: no statistic, no bootstrap, no score
   --score FILE      the full score (R-6, R-8, R-9, sensitivities) into FILE and on stdout
-  --pairs-out FILE  CSV of the country-years of the primary (premium, outcome, status): derived values, keep it local
+  --pairs-out FILE  CSV of the country-years of the primary (premium, outcome, status): derived values, keep it local; its first lines are the JST notice, as comments with the prefix \"# \"
   No random choice is free: K 10,000, block 10 years, seed 20261121 (PCG64); size simulation 1,000 panels, K 999.";
 
 /// The command line of `fa dcf market --jst`.
