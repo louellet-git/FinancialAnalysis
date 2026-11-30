@@ -16,7 +16,9 @@ paper_only = true
 
 [task]
 max_life_days = 92            # end - owner_word, at most
-latest_until_new_york = "15:30"
+earliest_new_york = "09:35"     # trading window (section 8): the full session by default
+no_new_position_after_new_york = "15:45"
+latest_until_new_york = "15:55" # closing orders only after 15:45; day orders end at 16:00
 order_types = ["limit"]
 time_in_force = ["day"]       # control 6: day orders only
 brokers = ["alpaca-paper"]

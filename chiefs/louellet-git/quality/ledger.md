@@ -275,3 +275,4 @@
 | PR 340 X4 words head check | 2026-11-30 | no VIX number; dates of worst months allowed; PASS | head only | gate X4 |
 | PR 325 V2 gate | 2026-11-30 | 1810c7e; model-validator (Sonnet): row of record unchanged vs main, numbers reproduce; notes: add-back with acq_share 0, 5% as convention; PASS-WITH-NOTES | small (1 agent) | model-change gate |
 | control 7 orders 0002-0004 | 2026-11-30 | 4 orders, limits at bid/ask, restarts read state, day P&L +0.71 = fills; simulator reject to be explained | head only | control 7 |
+| trading window | 2026-11-30 | owner word full session; section 8 window block; envelope 09:35/15:45/15:55 | head only | standard change |
