@@ -327,24 +327,31 @@ pub fn vintages_of(registry: &Registry, ticker: &str, facts: &CompanyFacts, from
     if !facts.has_us_gaap() {
         return None;
     }
-    let ends = |f: &CompanyFacts| period_ends(f, &registry.anchors, Forms::Annual, None);
-    let years = |f: &CompanyFacts| -> Vec<YearData> {
-        ends(f)
-            .iter()
-            .map(|e| {
-                let p = resolve_period_with(registry, f, e, Forms::Annual, None);
-                YearData::from_period(registry, &p, &Basis { splits, ticker, to })
-            })
-            .collect()
-    };
-    let last = ends(facts).last().map(|e| resolve_period_with(registry, facts, e, Forms::Annual, None))?;
-    let template = filer_template(registry, &last).to_string();
+    let template = template_of_facts(registry, facts)?;
     let days: Vec<(i64, String)> = facts.annual_filing_dates().into_iter().filter_map(|d| Some((mapcheck::dates::parse(&d)?, d))).collect();
     let first = days.partition_point(|(f, _)| *f < from).saturating_sub(1);
-    let list = days[first..].iter().map(|(f, d)| (*f, years(&facts.filed_up_to(d)))).collect();
+    let list = days[first..].iter().map(|(f, d)| (*f, years_of_facts(registry, ticker, &facts.filed_up_to(d), splits, to))).collect();
     let accns = facts.annual_accessions();
     let accn_list = days[first..].iter().map(|(_, d)| accns.get(d).cloned().unwrap_or_default()).collect();
     Some((template, Vintages(list, accn_list)))
+}
+
+/// The fiscal years of a set of facts (all annual periods), on the share basis of the closes of the store. The one function under
+/// the vintages (`vintages_of`) and under the walk-forward test (`fa dcf walkforward`).
+pub fn years_of_facts(registry: &Registry, ticker: &str, f: &CompanyFacts, splits: &[Split], to: &str) -> Vec<YearData> {
+    period_ends(f, &registry.anchors, Forms::Annual, None)
+        .iter()
+        .map(|e| {
+            let p = resolve_period_with(registry, f, e, Forms::Annual, None);
+            YearData::from_period(registry, &p, &Basis { splits, ticker, to })
+        })
+        .collect()
+}
+
+/// The template of a set of facts: the one of its latest fiscal year (`None`: no annual period).
+pub fn template_of_facts(registry: &Registry, f: &CompanyFacts) -> Option<String> {
+    let last = period_ends(f, &registry.anchors, Forms::Annual, None).last().map(|e| resolve_period_with(registry, f, e, Forms::Annual, None))?;
+    Some(filer_template(registry, &last).to_string())
 }
 
 /// The vintages of a ticker from the cache (see [`vintages_of`]).
