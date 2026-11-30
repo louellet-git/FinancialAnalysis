@@ -276,3 +276,8 @@
 | PR 325 V2 gate | 2026-11-30 | 1810c7e; model-validator (Sonnet): row of record unchanged vs main, numbers reproduce; notes: add-back with acq_share 0, 5% as convention; PASS-WITH-NOTES | small (1 agent) | model-change gate |
 | control 7 orders 0002-0004 | 2026-11-30 | 4 orders, limits at bid/ask, restarts read state, day P&L +0.71 = fills; simulator reject to be explained | head only | control 7 |
 | trading window | 2026-11-30 | owner word full session; section 8 window block; envelope 09:35/15:45/15:55 | head only | standard change |
+| PR 325 head check | 2026-11-30 | 841d03b: no_charge count line, 5% convention comment, page notes; PASS | head only | model-change gate |
+| PR 344 full-session task | 2026-11-30 | 0361ca8: step A latest_until 15:45 (stricter), 3 non-overlapping firings; cap stop = planned refusal not BREACH; PASS | head only | task change |
+| PR 333 V3 gate | 2026-11-30 | b23fadc; model-validator (Sonnet): numbers reproduce, gross payout right, template sound; condition: record U3 failure in doc and banner; 5 notes; PASS-WITH-NOTES as labelled screen | small (1 agent) | model-change gate |
+| PR 326 view engine R1 | 2026-11-30 | 540470a; code-reviewer (Sonnet): PIT correct, 3 mutants killed, release+1 mutant in levels survives -> condition: poison row on release+1; SPF missing in store; PASS-WITH-NOTES | small (1 agent) | code gate |
+| run-of-record claims rule | 2026-11-30 | owner word 17:35 via Staff; section 6: claims from auto_returns_2026-11-30 limited (year mean t 1.6, in sample, no size claim, no overlap t) | head only | standard change |

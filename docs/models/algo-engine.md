@@ -54,7 +54,7 @@ Owner word of 2026-11-30 (`chiefs/louellet-git/staff/RECORD.md`): `--send` may r
 Section 8 of `docs/QUALITY-STANDARDS.md` does not change. The design is `chiefs/louellet-git/quant/design-cloud-order-task-2026-11-30.md`.
 
 What permits it. The committed file `trading/algo/order-tasks.toml` has one entry, `paper-spy-step-a`: owner word 2026-11-30, end date
-2026-12-31, strategy `demo`, symbol `SPY`, broker `alpaca-paper`, `poll_secs` 5, `latest_until` 11:55 (New York). In a session, `--send` is
+2026-12-31, strategy `demo`, symbol `SPY`, broker `alpaca-paper`, `poll_secs` 5, `latest_until` 15:45 (New York; the full session from 2026-12-01, owner word 2026-11-30; before: 11:55). In a session, `--send` is
 refused unless the command has `--order-task paper-spy-step-a`, today (New York date) is on or before the end date, and `--strategy`,
 `--symbol`, `--broker` and `--poll-secs` equal the entry. `--until` must be given and must be at most `latest_until`. A new review renews the
 task: a new end date in a pull request. This is a guard against a mistake, not against a person (as control 2 says).
@@ -81,7 +81,7 @@ our prefix (`GET /v2/orders?status=all&symbols=SPY&limit=500`, any day). Then th
 sell it. Long only stays. Any other position, or any difference, refuses the start: it cancels nothing, keeps the position, sends no order, and prints
 `position not ours: tell the Head of Staff`. Our orders of today that do not match a flat account also refuse (the day P&L would not be known).
 
-The chunks. The firing runs the command in chunks of at most 9 minutes (`--until` now plus 9 minutes, up to 11:55), one after the other. Each chunk
+The chunks. The firing runs the command in chunks of at most 9 minutes (`--until` now plus 9 minutes, up to the end of the firing; the last firing of the day ends at 15:45), one after the other. A session is three firings that never overlap: 09:35 to 11:40, 11:45 to 13:40 and 13:45 to 15:45 New York. Each chunk
 reads its state from the broker again. At the end of a chunk the normal stop of control 4 runs: it cancels our open orders and keeps the position. The next chunk
 continues the position.
 

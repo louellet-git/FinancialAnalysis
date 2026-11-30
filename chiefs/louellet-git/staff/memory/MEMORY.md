@@ -13,7 +13,7 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
 5. The frame: (a) each large task serves a decision of the person; (b) one question has one answer, and
    the output of one head is the input of the next; (c) a head finishes before it starts; (d) each result
    for him answers "does it make sense?".
-6. Look for scope creep and a lost goal. Check the head rules, teams and skills, within reason.
+6. Look for scope creep and a lost goal. Do not only accept a result (his word 2026-11-30): say how to make it better.
 7. The board has epics, stories and tickets (`PLANNING/board/EPICS.md`). I keep it true.
 8. Heads report to me rarely: a done result (to me first if it goes to him), a decision of his, a conflict.
 9. What goes to him: `owner-report-style.md` (11 points; read it before each review). Short, ASD-STE100.
@@ -46,14 +46,14 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
 - URA and GLD in five layers (his word 2026-11-25; "All three layers this week"). Layers 1 and 2: the data
   and `fa fund attribution` are on main; the URA page is with him; the GLD page and layer 3 are with
   Economics. My decisions of 2026-11-26: World Bank gold series yes; IMF uranium read at each run, no copy.
-- T1: the middle is good with 6 years of data; the cash flow low end fails. The miner model is in work.
+- T1: the middle is good with 6 years of data; the cash flow low end fails. The miner model is on main.
 - Waits for him: the EDINET key (the Proton mailbox or a different address; then I open the secure form and
   Technology tests the key in a header). His review of the three S&P pieces. His four owner tickets. The R floor of the insurer (before I5).
 - His priorities (2026-11-30): paper algo on live data, the full session by default (a cloud task, through the
   gate), the DCF engine, the data warehouse (Technology plan first). `fa-data` is private (his act, 2026-11-30).
 - "Full steam" (his word 2026-11-30): no work waits for the reset or for my caution; the gates and the
   refusals of the permission system stay. The account read 15% on 11-30. Reset task: 12-02 16:10 UTC.
-- Mark-to-market model (his idea 2026-11-28): our value = lower bound, value at the market premium = upper.
-  Started 2026-11-30 (E3.S6): Fundamental writes the fixed design page; I read it and send it to him.
+- Model test (his words 2026-11-30): all listed stocks with the failed ones, no survivor bias, more than 20
+  years, no purchase of data, low token cost. Rows M1 to M4. Two values (E3.S6): they give level, not selection.
 - The chain (his word 2026-11-30: no dates; when one deliverable is met, the next starts; think of the
   whole): `EPICS.md`, last section. I keep it true after each result. Cboe: no store copy, no consent e-mail (his word).
