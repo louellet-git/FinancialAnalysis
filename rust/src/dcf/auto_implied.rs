@@ -326,7 +326,7 @@ pub struct ImpliedTiming {
 }
 
 /// The premium that the whole list implies.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct MarketPremium {
     pub found: Found,
     /// Tickers in the median.
@@ -336,16 +336,35 @@ pub struct MarketPremium {
     /// Tickers of the list with no engine value even at the highest trial premium (so at no premium of the range):
     /// they count above the median at every premium.
     pub no_value_in_range: usize,
+    /// Tickers of the list that are not in the median, by reason (a refusal of the data or of the class, or no price):
+    /// a refusal never enters the median as a number.
+    pub not_in_list: Vec<(String, usize)>,
 }
 
 /// The members of a list search and their price: a company with a value, a company with no positive model equity at our
 /// premium (A-039), and a company whose engine has no value at our premium (the cost of capital too low); each with a
-/// price. Other refusals and a company with no price are not members.
+/// price. Other refusals and a company with no price are not members. An input that is not valid (a share count at or
+/// below 0, a balance value that is not finite) is a refusal of the builder (`Refusal::Missing`), so such a company is
+/// never a member.
 pub(super) fn list_members<'b, 'a>(bases: &'b [Base<'a>], skip: Option<usize>) -> Vec<(&'b Base<'a>, f64)> {
     bases.iter().enumerate().filter(|(k, _)| Some(*k) != skip).filter_map(|(_, b)| match (&b.base, b.market.price) {
         (Ok(_), Some(p)) | (Err(Failure::Refusal(Refusal::NoEquityWeight(_))), Some(p)) | (Err(Failure::Engine(_)), Some(p)) => Some((b, p)),
         _ => None,
     }).collect()
+}
+
+/// The tickers of a list search that are not members, by reason, sorted by reason.
+pub(super) fn not_in_list(bases: &[Base], skip: Option<usize>) -> Vec<(String, usize)> {
+    let mut by: BTreeMap<String, usize> = BTreeMap::new();
+    for (_, b) in bases.iter().enumerate().filter(|(k, _)| Some(*k) != skip) {
+        let reason = match (&b.base, b.market.price) {
+            (Ok(_), Some(_)) | (Err(Failure::Refusal(Refusal::NoEquityWeight(_))), Some(_)) | (Err(Failure::Engine(_)), Some(_)) => continue,
+            (Err(Failure::Refusal(r)), _) => r.key(),
+            (_, None) => "no price".to_string(),
+        };
+        *by.entry(reason).or_default() += 1;
+    }
+    by.into_iter().collect()
 }
 
 /// The ratio value / price of a list member at a trial premium: no engine value is above any price (`NO_VALUE`), never 0.
@@ -557,9 +576,9 @@ pub(super) fn market_premium(bases: &[Base], cfg: &ImpliedConfig) -> R<Option<Ma
 pub(super) fn market_premium_skip(bases: &[Base], skip: Option<usize>, cfg: &ImpliedConfig) -> R<Option<MarketPremium>> {
     // a company with no positive model equity at our premium (A-039) stays in the list: at each trial premium its value
     // is computed again (0 while its equity is not positive), as the old rule kept such a company with its low value;
-    // a company whose engine has no value at our premium (the cost of capital too low, for example in April 2020) stays
-    // too: at each trial premium its value is "above any price" while the engine has no value, and its value after
-    // (T-20261130-ew-fixed-point-low-premium)
+    // a company whose engine has no value at our premium (the cost of capital too low) stays too: at each trial premium
+    // its value is "above any price" while the engine has no value, and its value after; an input that is not valid (a
+    // share count of 0) is a refusal of the builder and is not in the list (T-20261130-ew-fixed-point-low-premium)
     let list = list_members(bases, skip);
     if list.is_empty() {
         return Ok(None);
@@ -575,7 +594,7 @@ pub(super) fn market_premium_skip(bases: &[Base], skip: Option<usize>, cfg: &Imp
     let at_model = median_at(model_erp)?;
     let found = solve(median_at, ERP_RANGE.0, ERP_RANGE.1, 1.0, false, Some((model_erp, at_model)))?;
     let no_value_in_range = list.par_iter().map(|(b, _)| point_at_premium(b.inp, cfg, &b.market, ERP_RANGE.1).map(|p| usize::from(p.is_none()))).collect::<R<Vec<usize>>>()?.iter().sum();
-    Ok(Some(MarketPremium { found, n: list.len(), median_at_model: at_model, no_value_in_range }))
+    Ok(Some(MarketPremium { found, n: list.len(), median_at_model: at_model, no_value_in_range, not_in_list: not_in_list(bases, skip) }))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -839,7 +858,8 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         println!("  search {name}: {} at a bound below the range (<), {} above (>), {} not monotone (nm)", count(f, Bound::Below), count(f, Bound::Above), values.iter().filter(|v| f(v).is_some_and(|f| !f.monotone)).count());
     }
     match &market {
-        Some(mp) => println!(
+        Some(mp) => {
+            println!(
             "\nPREMIUM OF THE WHOLE LIST ({} tickers; {} with no engine value at any premium of the range, counted above the median): the equity risk premium for which the median value / price is 1.0 is {}{:.2}% (the model: {:.2}%, median value / price {})",
             mp.n,
             mp.no_value_in_range,
@@ -848,7 +868,10 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
             cfg.rules.erp.0 * 100.0,
             // a median that is a company with no engine value is above any price, not a number to print
             if mp.median_at_model < NO_VALUE / 1e6 { format!("{:.3}", mp.median_at_model) } else { "above any price".into() }
-        ),
+            );
+            let out: Vec<String> = mp.not_in_list.iter().map(|(k, n)| format!("{k} {n}")).collect();
+            println!("  not in the list (a refusal is never a number of the median): {}", if out.is_empty() { "none".to_string() } else { out.join(" | ") });
+        }
         None => println!("\nPREMIUM OF THE WHOLE LIST: no ticker has a value and a price"),
     }
     if groups.is_empty() {

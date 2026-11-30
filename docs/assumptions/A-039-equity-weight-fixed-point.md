@@ -17,9 +17,11 @@ floor. The search then counted the refusal as the value 0, so the list premium h
 2019 to 2022. The cut to 0.2 to 1.0 stays. If the end point has no positive equity, or the steps do not converge in 60,
 the model has NO VALUE (the refusal "no fixed point of the equity weight"). Such a company stays in the median of a list
 search with its value at each trial premium (0 while its equity is not positive). A company with an engine failure also
-stays in the median, with its value "above any price" at each trial premium where the engine has no value.
-`fa dcf implied` prints the count of the companies that have no engine value at the top of the premium range. The close of the stock does not
-enter. In a search of the premium, the weight follows the trial premium. `--rules ew_fixed_point=0` gives the old rule (the
+stays in the median, with its value "above any price" at each trial premium where the engine has no value. An input
+that is not valid is not an engine failure: a share count at or below 0, or a cash or debt value that is not a finite
+number, is a refusal of the builder ("missing"). Such a company leaves the list and never enters the median.
+`fa dcf implied` prints the count of the companies that have no engine value at the top of the premium range, and the
+companies that are not in the list, by reason. The close of the stock does not enter. In a search of the premium, the weight follows the trial premium. `--rules ew_fixed_point=0` gives the old rule (the
 close x the shares against D).
 
 ## Where used
@@ -64,20 +66,22 @@ against the branch (the same store and list). Refused by reason: the same on bot
 | Date | Screen: value / refused (main = branch) | Implied: with a value / refused (main = branch) | Non-monotone searches, main -> branch | List premium (list size), main -> branch |
 |---|---|---|---|---|
 | 2019-01-11 | 390 / 113 | 354 / 149 (no fixed point 12) | 300 -> 1 | NaN (363) -> 5.65% (363) |
-| 2020-04-17 | 388 / 115 | 370 / 133 (no fixed point 15 -> 13, engine error 0 -> 2) | 340 -> 0 | NaN (381) -> 6.37% (381) |
+| 2020-04-17 | 388 / 115 | 370 / 133 (no fixed point 15 -> 13, missing shares_diluted 0 -> 2) | 340 -> 0 | NaN (381) -> 6.35% (379) |
 | 2023-10-20 | 418 / 85 | 382 / 121 (no fixed point 20) | 35 -> 0 | 3.69% (401) -> 3.69% (401) |
 | 2026-11-20 | 418 / 85 | 418 / 85 (no fixed point 13) | 45 -> 3 | 3.19% (430) -> 3.19% (430) |
 
 The 2023-10-20 row (a high-yield date) has no change of the list premium and no change of a count except the
 non-monotone searches.
 
-The one count that rises: "engine error" 0 -> 2 on 2020-04-17 (CRWD, DDOG). The cause is a data gap, not the premium:
-at each premium of the range the engine stops with "shares must be positive, got 0" (the share count of the facts of
-that date is 0). On main, the fixed point read this failure as "no positive equity", so the refusal was "no fixed
-point" and the search counted the company as 0 in the median. On the branch they stay in the list median as "above any
-price" (the print line gives the count: 2 on 2020-04-17, 0 on 2026-11-20). Their effect on the list premium is small:
-6.37% with them, 6.35% without them (379 tickers). The cause of the share count of 0 is not traced further; it is a
-data question for the vintages of a recent listing (both companies listed in 2019).
+The one count that rises: "missing shares_diluted" 0 -> 2 on 2020-04-17 (CRWD, DDOG). The cause is a data gap, not
+the premium: the share count of the facts of that date is 0, so the engine cannot give a value for each share. On main,
+the fixed point read the engine failure as "no positive equity", so the refusal was "no fixed point" and the search
+counted the company as 0 in the median. A share count at or below 0 is now a refusal of the builder: the two companies
+leave the list (379 tickers), and the list premium is 6.35%. A first version of the branch kept them in the median as
+"above any price" (6.37%, 381 tickers); the gate of Quality and Risk refused that, because a refusal must never become a
+number of the median, in either direction. The screen counts do not change (main = branch on the four dates). The cause
+of the share count of 0 is not traced further; it is a data question for the vintages of a recent listing (both
+companies listed in 2019).
 
 The 3 non-monotone searches that stay on 2026-11-20: DASH, MRNA and PLTR (the premium and the growth searches). Each
 has a small value at the means against the price (value / price 0.026 to 0.055). A probable cause is a negative free

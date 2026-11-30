@@ -1269,11 +1269,16 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
         BalanceData::from_year(last)
     };
     if opts.valuation {
-        if balance.cash.is_none() {
+        if !balance.cash.is_some_and(f64::is_finite) {
             missing.push("cash_and_equivalents".into());
         }
-        if balance.shares.is_none() {
+        // a share count at or below 0, or not a finite number, is a data gap, not a model with no value: a refusal that
+        // leaves a list search (T-20261130-ew-fixed-point-low-premium; for example CRWD and DDOG on 2020-04-17)
+        if !balance.shares.is_some_and(|s| s.is_finite() && s > 0.0) {
             missing.push("shares_diluted".into());
+        }
+        if balance.total_debt.is_some_and(|d| !d.is_finite()) {
+            missing.push("total_debt".into());
         }
     }
     if !missing.is_empty() {

@@ -490,3 +490,36 @@ fn an_engine_failure_stays_in_the_list_and_counts_above_every_finite_ratio() {
     assert!(list_ratio(None, 10.0) > 0.0);
     assert_eq!(list_ratio(Some(Point { value: 5.0, rate: 0.0, cagr: 0.0, margin: 0.0 }), 10.0), 0.5);
 }
+
+#[test]
+fn a_share_count_of_0_is_a_refusal_that_leaves_the_list_and_the_median() {
+    // a data gap (CRWD and DDOG on 2020-04-17: the share count of the facts is 0) is a refusal of the builder, never a
+    // company with no engine value and never "above any price" (T-20261130-ew-fixed-point-low-premium)
+    let cfg = ImpliedConfig { table: &table(), fade: &[], rules: plain_rules(), cache: None };
+    let mut zero = inputs();
+    if let Some(b) = zero.balance.as_mut() {
+        b.shares = Some(0.0);
+    }
+    let base_zero = point(&zero, cfg.table, cfg.fade, &market(), &cfg.rules);
+    assert!(matches!(&base_zero, Err(Failure::Refusal(Refusal::Missing(v))) if v == &vec!["shares_diluted".to_string()]), "a share count of 0 is a refusal");
+    let mut nan = inputs();
+    if let Some(b) = nan.balance.as_mut() {
+        b.shares = Some(f64::NAN);
+    }
+    assert!(matches!(point(&nan, cfg.table, cfg.fade, &market(), &cfg.rules), Err(Failure::Refusal(Refusal::Missing(_)))));
+    let inp = inputs();
+    let ok = point(&inp, cfg.table, cfg.fade, &market(), &cfg.rules).map_err(|_| ()).unwrap();
+    let with = |inp, base, price: f64| Base { inp, market: Market { price: Some(price), ..market() }, base };
+    let without = vec![with(&inp, Ok(ok.clone()), 10.0), with(&inp, Ok(ok.clone()), 20.0), with(&inp, Ok(ok.clone()), 40.0)];
+    let mut all = vec![with(&inp, Ok(ok.clone()), 10.0), with(&inp, Ok(ok.clone()), 20.0), with(&inp, Ok(ok.clone()), 40.0)];
+    all.push(with(&zero, base_zero, 1.0));
+    let members = list_members(&all, None);
+    assert_eq!(members.len(), 3, "the company with a share count of 0 is not a member");
+    assert_eq!(not_in_list(&all, None), vec![("missing shares_diluted".to_string(), 1)]);
+    let at = |list: &[Base]| -> f64 {
+        let ratios: Vec<f64> = list_members(list, None).iter().map(|(b, p)| list_ratio(point_at_premium(b.inp, &cfg, &b.market, 0.0441).unwrap(), *p)).collect();
+        median(ratios)
+    };
+    assert_eq!(at(&all), at(&without), "the median with the refused company is the median without it");
+    assert_eq!(market_premium_skip(&all, None, &cfg).unwrap().unwrap().found.x, market_premium_skip(&without, None, &cfg).unwrap().unwrap().found.x);
+}

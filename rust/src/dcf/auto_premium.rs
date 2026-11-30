@@ -298,7 +298,7 @@ pub fn week_row(ctx: &Ctx, friday: &str, prior: Option<&State>) -> R<(Row, State
         // the same functions as `list_premium` on the same inputs, so the same s1
         let bases = bases_of(&inputs, &market_of, &cfg);
         let mp = market_premium_skip(&bases, None, &cfg)?;
-        let x = mp.filter(|m| m.found.bound == Bound::Exact && m.found.x.is_finite()).map(|m| m.found.x);
+        let x = mp.as_ref().filter(|m| m.found.bound == Bound::Exact && m.found.x.is_finite()).map(|m| m.found.x);
         let mut ratio: Vec<(usize, f64)> = Vec::new();
         for (k, b) in bases.iter().enumerate() {
             if let (Ok((p, _)), Some(close)) = (&b.base, b.market.price) {
@@ -328,8 +328,8 @@ pub fn week_row(ctx: &Ctx, friday: &str, prior: Option<&State>) -> R<(Row, State
         source: Some(source),
         curve_date: curve.date.clone(),
         zero10: Some(curve.zero10),
-        s1: mp.filter(|m| m.found.bound == Bound::Exact && m.found.x.is_finite()).map(|m| m.found.x),
-        n_value: mp.map_or(0, |m| m.n),
+        s1: mp.as_ref().filter(|m| m.found.bound == Bound::Exact && m.found.x.is_finite()).map(|m| m.found.x),
+        n_value: mp.as_ref().map_or(0, |m| m.n),
         n_list: ctx.tickers.len(),
         values,
         less,
