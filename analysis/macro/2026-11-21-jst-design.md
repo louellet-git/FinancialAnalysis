@@ -165,3 +165,18 @@ R1 (to be filled before scoring):
 5. The counts of dropped pairs by country (R-3).
 6. K of the size simulation.
 7. The commit of the reader code and the results of the poison and truncation tests.
+
+R0 (2026-11-30, written before any JST value was read; the reader code f058759 ran only on invented values). Readings of the design text that the code needs. Quality and Risk decides each one before the first run on the JST file.
+1. g0 span (R-1, R-3, R-5.2). R-3 says the engine premium is "the same as record R1 of the US design"; the US code uses the growth over 10 steps (11 yearly values, `market.rs`, `powf(0.1)`). R-5.2 (first year of D + 11) fits only 9 steps. Proposal: 10 steps, as the US engine (R-3 and "no country tuning" decide); R-5.2 then becomes first year of D + 12, which follows from R-5.1 (a predictor needs all its inputs). The code f058759 uses 9 steps and changes if this proposal holds.
+2. P1 growth window (R-3): from the first D year of the segment to D(Y-2), at least 20 values.
+3. "Touch" (R-7): the years from the first input year (Y-11 or Y-12 by item 1) to Y+10, the same for the engine and P1, so the two pair sets are equal.
+4. Intermediate years (R-5.1, R-5.4): only the D and CPI years that the formulas use must exist; a year between them may be missing (no fill).
+5. R-0 denominators: the 5% share uses the years where `eq_tr`, `eq_capgain` and `eq_div_rtn` all exist; the unit medians pool all countries; a `bill_rate` median of 1 or more means percent (divide by 100); an `eq_tr` median of 1 or more stops the run.
+6. OOS slope b(t) (R-6): the pooled within-country slope over all pairs with s + 10 <= t; a country forecasts only after 20 pairs of its own; all countries feed b(t).
+7. Block-20 check (R-9): the same 10 phases; only the block length changes.
+8. Country test (R-8): the phase-mean slope of one country with the shared-year bootstrap; Holm-adjusted p < 0.05; m from pair coverage before the root test.
+9. Size simulation (R-9): 1,000 panels, K = 999 each; the pair pattern of each country is its real pattern; one simulation for the engine mask and one for P1; burn-in 100 years; common factor 0.5 for the premium and for the return, independent; the correlation of premium innovations with return innovations is -0.7 within a country and -0.35 across countries.
+10. D_Y exists only when Y is inside a segment (R-1).
+11. The US check (JST against Shiller, R-8 descriptive) is not in this command; the USA is not in the 15.
+12. The two sensitivities (R-2, R-7) use the plain rule of R-6, without the size condition of R-9.
+Constants that the design leaves open: endpoint distance 1e-9 (a root closer to an end of the search counts as "at an endpoint"); descriptive blocks of 30 years.
