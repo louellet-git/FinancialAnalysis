@@ -728,3 +728,13 @@ What I did in the same turn:
 3. The chain has two new rows: I5 (the envelope permits the book; the manual gate) and S5 (the book on paper
    at the design capital). After the read of S5 comes the question of real money, which is his.
 Result of the same hour: Quality and Risk decided I3: yes with conditions (control 6f, PR 309).
+
+## 2026-11-30, 15:30 UTC: results, no new word of the person
+
+- The store reads private (Technology, about 15:03 UTC). D2 of the chain is met.
+- Quality and Risk decided on the Cboe terms of use: no Cboe file in the shared store, no new value from a
+  Cboe file in the public repo. The values that are already merged stay until Cboe answers. I accepted it.
+- Open for the person, his own act if he wants it: a consent e-mail to Cboe (a private store copy of the
+  offered index files for two persons, and permission to publish derived statistics).
+- X4 of Economics closes with the permitted data. First result: the margin of the Nasdaq 100 moves with
+  the margin of the S&P 500 (correlation 0.89), so a second equity index gives little diversification.
