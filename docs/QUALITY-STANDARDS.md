@@ -130,6 +130,19 @@ the automatic model against the later returns), until the walk-forward test M2 r
   the overlap.
 - A paper sleeve that uses the signal is "a forward test, not blind" (section 8, sleeve dcf-stocks).
 
+**The market gauge (the list premium series).** Proposed by Fundamental Research after the list premium of
+2026-11-20 moved from 2.83% to 3.07% to 3.19% through engine changes in one day:
+- G1. Each list premium carries the engine commit, the store commit, the table, the list file, and the count of
+  companies in the median, with the reasons for the companies that are not in the list.
+- G2. A series has one engine version from its first row to its last. After an engine change it is made again in
+  full; it is never joined from two versions. The page prints the engine commit once, for the whole series.
+- G3. A change of a model class that changes the value of members of the list (a new model for a class, or a class
+  that moves from no value to a value) shows the premium of the last date three ways: the old engine, the new engine,
+  and the new engine without the members of that class. The series page records the three numbers.
+- G4. A member valued by a labelled screen (today: the utilities) is counted, and the page always prints the premium
+  without the members of a screen beside it. When the two differ by 0.25 points or more (a convention), the page
+  says so in its first lines.
+
 ## 7. Numbers and language
 
 - A number has a unit, a date, and a way to get it again. A test count has its command.
