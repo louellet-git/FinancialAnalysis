@@ -16,6 +16,9 @@
 #              ends with ? is optional (a missing value counts as zero, but one term
 #              must have a value). Formulas are tried in sequence. In a sum, two
 #              terms with the same value count one time (one item with two tags).
+#   same_item_tolerance  a share from 0 to 0.1 (default 0). In a sum of this variable, two
+#              terms that differ by this share of the larger value or less count as one
+#              item too (the smaller value counts).
 #   unit       USD (default) | USD/shares | shares
 #   sign_flip  true: the value is stored as a negative number (a cash outflow)
 #   negate     true: the sign of the tag value is changed (for a tag that is positive
@@ -823,11 +826,12 @@ formulas = ["long_term_debt_total - long_term_debt"]
 [[variable]]
 name = "debt_current"
 statement = "balance_sheet"
-note = "All debt in current liabilities."
+note = "All debt in current liabilities. The reported total (DebtCurrent) wins. Without it, the sum of the two parts: some filers (IBM: \"Short-term debt\" 7.013B, current part of long-term debt 7.009B in the 10-Q of 2026-09-30) put the current part of long-term debt inside the short-term line and tag it again as a detail, and a filer with commercial paper shows two separate lines. The values cannot tell the two cases apart, except that a value within 1% of the other (or equal to it) is one item, and the smaller value counts. A separate pair within 1% is possible (ITW 2024: 778M and 777M, but ITW reports DebtCurrent); the check total_debt_estimates shows such a case."
 tags = [
     "us-gaap/DebtCurrent",
 ]
 formulas = ["short_term_borrowings? + long_term_debt_current?"]
+same_item_tolerance = 0.01
 
 [[variable]]
 name = "long_term_debt"

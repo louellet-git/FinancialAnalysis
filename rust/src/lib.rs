@@ -104,9 +104,12 @@ pub struct Inflation {
     /// Market-implied inflation for years 6-10: the anchor for terminal growth.
     pub forward_5y5y: RateObservation,
     pub real_10y: RateObservation,
-    /// Realized 12-month CPI-U change (BLS). Read `note` for data gaps.
-    pub cpi_12m: RateObservation,
-    pub core_cpi_12m: RateObservation,
+    /// Realized 12-month CPI-U change (BLS). Read `note` for data gaps. `None` only from
+    /// `Rates::inflation_snapshot_lenient` when the BLS source refused.
+    #[serde(default)]
+    pub cpi_12m: Option<RateObservation>,
+    #[serde(default)]
+    pub core_cpi_12m: Option<RateObservation>,
     /// Other breakevens (7Y, 20Y, 30Y) by key, for example "breakeven_30y".
     #[serde(flatten)]
     pub other: BTreeMap<String, RateObservation>,
@@ -156,8 +159,11 @@ pub struct RatesContext {
     pub real_10y: f64,
     pub breakeven_10y: f64,
     pub forward_5y5y: f64,
-    pub cpi_12m: RateObservation,
-    pub core_cpi_12m: RateObservation,
+    /// `None` when the BLS source refused: the verdict does not need the realized CPI.
+    #[serde(default)]
+    pub cpi_12m: Option<RateObservation>,
+    #[serde(default)]
+    pub core_cpi_12m: Option<RateObservation>,
     pub terminal_growth_mean: f64,
     pub terminal_growth_real_vs_5y5y: f64,
     pub base: Option<BaseSplit>,
@@ -402,6 +408,9 @@ impl Fa {
                 spec = s;
                 credit_ctx = Some(c);
             }
+            if ctx.cpi_12m.is_none() || ctx.core_cpi_12m.is_none() {
+                eprintln!("fa: the realized CPI (BLS) is not available, so the verdict has no CPI lines; the market rates and the value do not use them.");
+            }
             rates_ctx = Some(ctx);
         }
         dcf::cli::verdict_for_spec(&spec, ticker, price, simulations, seed, rates_ctx, credit_ctx).map_err(|e| FaError::Data(e.0))
@@ -485,7 +494,7 @@ mod tests {
         );
         let i: Inflation = parse_output(&j).unwrap();
         assert_eq!(i.forward_5y5y.value, 0.0215);
-        assert_eq!(i.cpi_12m.note, "gap");
+        assert_eq!(i.cpi_12m.unwrap().note, "gap");
         assert_eq!(i.other.keys().collect::<Vec<_>>(), vec!["breakeven_30y", "breakeven_7y"]);
     }
 

@@ -152,7 +152,8 @@ decision of 2026-11-19: the language of the repo is Rust). `fa import` runs the 
    value. A tag is in a list only if its scope is the same as the variable.
 3. **Formula.** If no tag has a fact, a formula over other variables gives the value
    (for example `total_debt = debt_current + long_term_debt`). In a sum, two terms with
-   the same value count one time.
+   the same value count one time. For `debt_current`, two values within 1% of each other
+   count one time too (the smaller value; trap `2026-11-30-short-term-debt-line-holds-the-current-part`).
 4. **Source.** Each value records its tag or its formula (`PeriodFinancials.sources`, the
    `source` column of the xlsx file, `mapcheck values TICKER`).
 5. **Checks.** `mapcheck [TICKER ...]` does the checks for one ticker or for all tickers

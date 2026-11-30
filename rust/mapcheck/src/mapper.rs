@@ -100,10 +100,19 @@ impl FormulaRun<'_> {
                 };
                 used.push(term.var);
                 // Two terms of a sum with the same value are one item that the filer
-                // gave two tags. Count the value one time.
+                // gave two tags. Count the value one time. A variable can allow a small
+                // difference (`same_item_tolerance`): then the smaller value counts.
                 if term.sign > 0.0 && value != 0.0 && all_plus {
-                    if let Some(&(_, first)) = seen.iter().find(|(v, _)| *v == value) {
-                        same.push(format!("{} = {}", registry.variables[first].name, registry.variables[term.var].name));
+                    let tol = variable.same_item_tolerance;
+                    let near = |v: f64| v == value || (tol > 0.0 && v * value > 0.0 && (v - value).abs() <= tol * v.abs().max(value.abs()));
+                    if let Some(k) = seen.iter().position(|&(v, _)| near(v)) {
+                        let (kept, first) = seen[k];
+                        let sign = if kept == value { "=" } else { "~" };
+                        same.push(format!("{} {} {}", registry.variables[first].name, sign, registry.variables[term.var].name));
+                        if value.abs() < kept.abs() {
+                            total += value - kept;
+                            seen[k].0 = value;
+                        }
                         continue;
                     }
                 }
@@ -124,7 +133,8 @@ impl FormulaRun<'_> {
                     notes.push(format!("no value: {}", missing.join(", ")));
                 }
                 if !same.is_empty() {
-                    notes.push(format!("same value, counted one time: {}", same.join("; ")));
+                    let kind = if same.iter().any(|t| t.contains(" ~ ")) { "same value (a difference of up to the tolerance), the smaller counted one time" } else { "same value, counted one time" };
+                    notes.push(format!("{kind}: {}", same.join("; ")));
                 }
                 let note = if notes.is_empty() { String::new() } else { format!(" ({})", notes.join("; ")) };
                 self.values[i] = Some(total);
@@ -560,6 +570,43 @@ mod tests {
         assert_eq!(p.get(&r, "debt_current"), Some(6.4));
         assert!(p.source(&r, "debt_current").contains("counted one time"));
         assert!((p.get(&r, "total_debt").unwrap() - 61.2).abs() < 1e-9);
+    }
+
+    /// IBM, 10-Q of 2026-09-30 (company facts, filed 2026-10-22): "Short-term debt" 7.013B (ShortTermBorrowings) holds the
+    /// current part of long-term debt 7.009B. Debt is $63.813B (the reported total with current maturities), not $70.83B.
+    #[test]
+    fn current_debt_inside_the_short_term_line_counts_one_time_ibm() {
+        let (r, p) = resolve(vec![
+            ("Revenues", flow(100.0)),
+            ("ShortTermBorrowings", balance(7.013)),
+            ("LongTermDebtAndCapitalLeaseObligationsCurrent", balance(7.009)),
+            ("LongTermDebtNoncurrent", balance(56.804)),
+            ("LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities", balance(63.813)),
+        ]);
+        assert!((p.get(&r, "debt_current").unwrap() - 7.009).abs() < 1e-9);
+        assert!((p.get(&r, "total_debt").unwrap() - 63.813).abs() < 1e-9, "{:?}", p.get(&r, "total_debt"));
+        assert!(p.source(&r, "debt_current").contains("smaller counted one time"), "{}", p.source(&r, "debt_current"));
+    }
+
+    /// Commercial paper and the current part of long-term debt are two lines: the amounts are added.
+    #[test]
+    fn commercial_paper_and_current_long_term_debt_are_added() {
+        let (r, p) = resolve(vec![
+            ("Revenues", flow(100.0)),
+            ("CommercialPaper", balance(3.0)),
+            ("LongTermDebtCurrent", balance(5.0)),
+            ("LongTermDebtNoncurrent", balance(40.0)),
+        ]);
+        assert_eq!(p.get(&r, "debt_current"), Some(8.0));
+        assert_eq!(p.get(&r, "total_debt"), Some(48.0));
+        // a difference above the tolerance (1.5%) is two items
+        let (r, p) = resolve(vec![
+            ("Revenues", flow(100.0)),
+            ("ShortTermBorrowings", balance(5.075)),
+            ("LongTermDebtCurrent", balance(5.0)),
+            ("LongTermDebtNoncurrent", balance(40.0)),
+        ]);
+        assert!((p.get(&r, "debt_current").unwrap() - 10.075).abs() < 1e-9);
     }
 
     #[test]
