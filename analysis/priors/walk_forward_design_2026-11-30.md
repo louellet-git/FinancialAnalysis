@@ -82,8 +82,9 @@ over the SAME window (from the entry close of that company to its end close). Th
 inside each cut on these excess returns. The shuffle of H and of V1 permutes P50 / price inside each cut. The raw total
 return is a report row. Reason: run 1 (PR 382; sp500, cuts 2017 to 2023) shuffled inside each filing date, as version 3
 said; a filing date holds 1 to 3 companies, so the shuffle kept the timing of the filings, and H failed (placebo t 2.59,
-near the real V1). The change is to the null of the test, not to the score or to a threshold, and it makes the test
-harder: H can no longer pass or fail by the timing.
+near the real V1). The change is to the null (the shuffle group) and to the return measure of the score (the excess over
+the equal weight of the same cut and window). Both changed after run 1. No threshold changed. H can no longer pass or fail
+by the timing.
 
 The design gate of Quality and Risk accepted version 4 with 5 conditions (2026-11-30). The change of the return measure
 also changes the score, after a seen result, so:
