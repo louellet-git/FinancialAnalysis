@@ -326,3 +326,4 @@
 | JST R0d | 2026-11-30 | R-0 kept frozen; primary BE/FR/UK m=3; wider set only as labelled secondary through new design gate; R0d in country-lines PR; power note | head only | design read |
 | PR 373 no-fixed-point out of list | 2026-11-30 | 08a8e45; model-validator (Sonnet): 4 dates reproduce, membership no bias, tests fail on main; notes: non-convergence wording + solution count line; 12 vs 11; live MtM change recorded; PASS-WITH-NOTES | small (1 agent) | model-change gate |
 | PR 374 panel v2 | 2026-11-30 | f322819; code-reviewer (Sonnet): parity byte-identical, PIT mutants caught, shuffle within date; notes: ratios on model universe, adjclose dollar volume; PASS-WITH-NOTES | small (1 agent) | code gate |
+| PR 373 head check; PR 374 notes | 2026-11-30 | 06011d2 typed causes, solution FLAG line, A-039 dated move; PASS. PR 374 merged 9c2aa27, notes 268b83d | head only | model-change gate |
