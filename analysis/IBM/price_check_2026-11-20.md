@@ -29,8 +29,8 @@ See: 1.00 is the median S&P 500 company at the market premium; above 1.00 is che
 | Our model at our premium: P10 / P50 / P90 | 7.58 / 135.11 / 453.15 |
 
 **Limits**
-- The date: 2026-11-20 is the last day with the closes of all S&P 500 companies in our data (IBM closed at US$248.03
-  on 2026-11-27; the other closes of that day are not in our data yet).
+- The date: 2026-11-20 is the last day with the closes of all S&P 500 companies in our data store (IBM closed at
+  US$248.03 on 2026-11-27). The prices of the store end on 2026-11-20 until the store is private.
 - IBM's own price enters both values through the weight of its equity in the cost of capital (an engine rule under
   study): at three times its price our value would be 14% lower (US$151.13), at one third 33% higher (US$232.94).
 - This is the automatic model of the engine, not a reviewed valuation; its P10 to P90 is the range of its paths, not
