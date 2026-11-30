@@ -278,3 +278,4 @@
 | trading window | 2026-11-30 | owner word full session; section 8 window block; envelope 09:35/15:45/15:55 | head only | standard change |
 | PR 325 head check | 2026-11-30 | 841d03b: no_charge count line, 5% convention comment, page notes; PASS | head only | model-change gate |
 | PR 344 full-session task | 2026-11-30 | 0361ca8: step A latest_until 15:45 (stricter), 3 non-overlapping firings; cap stop = planned refusal not BREACH; PASS | head only | task change |
+| PR 333 V3 gate | 2026-11-30 | b23fadc; model-validator (Sonnet): numbers reproduce, gross payout right, template sound; condition: record U3 failure in doc and banner; 5 notes; PASS-WITH-NOTES as labelled screen | small (1 agent) | model-change gate |
