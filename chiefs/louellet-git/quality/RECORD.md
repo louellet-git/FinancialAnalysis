@@ -140,3 +140,11 @@ numbers as monthly aggregates only, broker numbers under control 7; 6e sell-to-c
 stop; early exercise driven by interest; XSP needs a 6a gate). Decisions: A = 10% on SL; no diversification credit
 between equity lines; liquidity = SL + the largest assignment (or all legs within 1% of strike); 15% drawdown stop to be
 justified at I5; R floor set by the owner before I5. Control 6e: sell to close a long option before the deadline (G3 Q1).
+
+## Cboe: no consent; merged VIX-derived values leave the repo (2026-11-30)
+
+Owner word (about 16:25 UTC, relayed by the Head of Staff): "Don't do cboe consent email". So no consent will come and
+the Cboe rule is permanent. Decision: the merged VIX-derived values leave the public repo in a new version (history
+kept): X1 catastrophes.csv loses its four VIX columns and the page numbers become words; X3 variance_margin.csv leaves
+the repo (all numbers are VIX transforms), the script writes locally, the page keeps words; I1 replaces its quoted X3
+numbers with words. Model results that use the VIX as one input stay public as aggregates (section 9 point 6).
