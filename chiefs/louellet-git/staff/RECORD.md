@@ -346,3 +346,267 @@ automated from a holistic point of view."
 Done: agreement 10 of the Head of Staff file. Two first items, both with no constriction: my checks of a
 page for him go into the file of the document reviewer agent (Quality); the usage count runs by script at
 the close of a ticket, not from the memory of a head (Technology).
+
+## 2026-11-25 about 20:33 UTC (dialog, three questions)
+Question 1: T1 failed (the middle of the model's range is too high); what must Fundamental Research do next?
+Answer: "Fix the middle and freeze (Recommended)" (correct the middle and test it on several past periods,
+5% to 8% of one week, next week, not blind; and save the forecasts of today, to score them on the fiscal
+2026 reports in early 2027). "No trades until T1 passes" stays.
+Question 2: do you want the miner model (6% to 8% of a week for the first company; 3 to 4 more weeks)?
+Answer: "Build, after the T1 work (Recommended)" (NexGen first).
+Question 3: do you want a reader for Japan now (about 12.5% of URA is Japan and Korea; a free key that only
+he can make)? My recommendation was "not now".
+Answer: "Yes, build it"
+Done: told Fundamental Research and Technology.
+
+## 2026-11-25 about 22:40 UTC (chat)
+Words (on the EDINET sign-up with the project address): "I don't have access to the email"
+Words: "Please proceed w work or figure out a way to gain access to the email to retrieve the confirmation,
+also the heads struggle w knowing how many tokens were their tokens for the week"
+Done: (1) Technology starts the Japan reader on a fixture and does not wait for the key. I cannot open a
+mailbox. I found no record that a person made the mailbox of the project address (it came into
+`sec_contact.toml` with a commit of a session on 2026-11-20); I asked Technology for the facts. (2) The
+share of each head in USD, its cost at the reset and the way to read its own use are in
+`PLANNING/board/EPICS.md` (PR 254); one message to each head with its number; a proposal from Technology
+for a script that gives the use since the reset.
+
+## 2026-11-25 about 22:44 UTC (chat)
+Words: "What else can we elaborate on so that the ETF URA and GLD are not black boxes but fully
+reconcilable/decomposed"
+My answer: five layers (1 identity, 2 attribution by holding, 3 drivers, 4 value, 5 flows). My
+recommendation: layers 1 and 2 first for both funds over 3 years, then layer 3; on his yes I ask Technology
+and Economics for the size and bring the gold and uranium series back above the line.
+Words: "Yes"
+Done: told Technology and Economics; the series are above the line; the sizes come to me before a build.
+
+## 2026-11-25 about 22:47 UTC (dialog)
+Question: the decomposition of URA and GLD costs about 5.7% of the weekly limit in all (layers 1 and 2
+about 4.6%; layer 3 about 1.1%); Financial Analysis used about 22% of its week share on the first day; when
+do you want it? My recommendation was layers 1 and 2 now and layer 3 next week.
+Answer: "All three layers this week"
+Done: the go to Technology (the series, 12 quarters of N-PORT, the price link, `fa fund attribution`) and
+to Economics (two pages for layers 1 and 2, then layer 3 with a frozen design and a short driver list).
+
+## 2026-11-26 about 01:16 UTC (chat)
+Context: two source questions were open with him (the World Bank monthly gold series for all years; the IMF
+monthly uranium series, whose origin is a third party) and my share of the week (2% or 4%).
+Words: "As the holistic head project manager, please make the holistic/correct decision baring in mind the
+goal of this repo."
+My decisions (mine, on his word; he can change each one):
+1. Gold: yes. The World Bank monthly series for all years, stored in the private data store, source named
+   (CC BY 4.0). Reason: the World Bank publishes these monthly averages under its own licence.
+2. Uranium: choice B. Read the IMF series at each run through the IMF API (one small request), keep no
+   copy, publish our results and not the series, name the source, and log the date and a hash of what was
+   read. Reason: the IMF terms clearly permit the download and the use; the doubt is only on a copy that we
+   keep or pass on; without a monthly uranium price, layer 3 cannot test the main driver of URA.
+3. My share: 4% of the week, not 2%. The reserve of the week is now used (the uranium page, the
+   decomposition pages, staff).
+My reading of his word (not his words): for a choice of source or method that the repo rules and the goal
+can settle, I decide and tell him after. Money, orders, scope and his private data stay his decisions.
+
+## 2026-11-27, about 22:30 to 23:00 UTC. The meaning of "price" and a one pager
+
+His words, in sequence:
+- "Can you run the numbers on IBM? Is it a buy, sell, hold?"
+- After my first answer, which used the reviewed IBM model with its July inputs: "When I tell you to price I
+  want you to use the DCF valuation engine that we produced using up to date info."
+- "I want a one pager"
+
+My reading (not his words): "price a ticker" is a standing instruction. I run the DCF engine with the newest
+data (the newest SEC filing, the rate and the price of the day), not the old inputs of a report, and the
+result goes to him as one page in the owner report style.
+
+What I did, by his direct request (I ran the engine myself in my own checkout; I woke no head):
+1. `fa sync IBM SPY` for the SEC facts, the prices, the estimates and the yield curve.
+2. The reviewed IBM model with the inputs of today: rate 4.94%, net debt $61.3B and 953.5M shares from the
+   10-Q of 2026-09-30. Result: P10 $68.22, P50 $130.16, P90 $224.28; 93.7% of the results below $248.03.
+3. `fa dcf auto IBM` on the same data, with one input corrected by hand (the current debt was counted two
+   times; board ticket T-20261127-current-debt-two-times). Result: P10 $3.89, P50 $127.58, P90 $446.60;
+   72.8% below the price.
+4. One page, "IBM Price Check", sent to him. The runs are mine and have no review of the model validator
+   or the auditor; the page says so.
+A correction of my first answer: I said that the reviewed model uses a rate of 4.3%. The correct value is
+4.6% (`analysis/IBM/driver_model.toml`).
+
+## 2026-11-28, about 00:30 UTC. Two models: our own value and a mark-to-market value
+
+His words, in sequence:
+- "So how is it that like the entire stock market is just overpriced?"
+- "Maybe we should have our internal model and we consider that the lower bound, whereas the upper bound is
+  our mark to market model. When can we begin on the mark to market model, what would it require? Leveraging
+  an automated system and our engine"
+
+My answer to the first question, from `analysis/priors/market_implied_2026-11-20.md`: the engine gives the
+median S&P 500 company a middle value of 0.48 times its price; the premium must fall from 4.41% to 2.32% for
+the median company to be worth its price.
+
+My reading of the second (not his words): two values from one engine and one set of company inputs. The
+internal value uses our own premium and stays free of the price (`docs/QUALITY-STANDARDS.md`, section 6). The
+mark-to-market value uses the premium that the prices of the whole list imply. It is a second model with
+its own name, not a change of the first.
+
+A preview for IBM that I ran myself (list premium 2.32% of 2026-11-20, an approximation): value at the means
+$170 at our premium and $275 at the market premium; price $248.03. The middle values (P50) are $128 and $187.
+The measure (middle or value at the means) is a design choice that must be fixed before the run.
+
+My plan, which he can change: no head starts before the reset of 2026-12-02 (the account was at 85% on
+2026-11-28 00:40 UTC). After the reset, Fundamental Research writes a fixed design page with its size, and
+he sees the size before the build.
+
+## 2026-11-30, about 04:50 UTC. The go-ahead for the mark-to-market model
+
+His words, after my answer with the requirements and my recommended sequence (the design page first, then
+the build after the T1 correction, before the miner model): "Proceed with work"
+
+What I saw: the weekly limit of the account read 15% on 2026-11-30 04:51 UTC (85% on 2026-11-28), with the
+same reset time (2026-12-02 16:00 UTC). I do not know the cause. The reason to wait for the reset is gone.
+
+What I did: story E3.S6 in `PLANNING/board/EPICS.md`; the task to the Head of Fundamental Research (the fixed
+design page with its size, and the T1 correction); the debt ticket to the Head of Technology. My choice of
+method on his word of 2026-11-26: the design page fixes the measure and the group of the market premium;
+I read it and send it to him; the build goes on unless he says no.
+
+## 2026-11-30, about 05:10 UTC. System decisions are mine; three priorities
+
+His words: "Please take ownership of decisions regarding the system, we need quant trading on w live paper
+data to begin algo trading plus refining the DCF engine + enhancing the data warehouse"
+
+My reading (not his words): a decision about how the system is built and run is mine now: the design, the
+sequence, the method, the tools, the automation, and a change of a rule of ours through its gate. I decide
+and tell him after. What stays his: money, a live order (section 8: paper only), his private data and his
+accounts, and each act that only he can do (for example the visibility of a repo). His three priorities:
+1. Paper algo trading on live market data begins. 2. The DCF engine gets better. 3. The data warehouse
+gets better.
+
+My decisions of this turn (he can change each one):
+1. Paper orders can come from a scheduled cloud task, not only from his laptop or a host. Reason: step A
+   waited five days for the host guide (45 minutes of his time). The cloud environment reaches the Alpaca
+   paper account now (checked 2026-11-30: account active, 100,000 USD of paper cash, no position), and it
+   holds no key for the live host, so a live order from the cloud is not possible. The change of "`--send`
+   is an act of the person" goes through the gate "Order code (paper only)" of Quality and Risk before the
+   first order. A dry-run day stays before the first `--send`. He stops it by a pause of the scheduled task.
+2. DCF engine, in this sequence: the T1 correction, story E3.S6 (two values), the grade of the IBM model
+   against the Q2 and Q3 results, then the miner model.
+3. Data warehouse: Technology writes a short plan with sizes (what the store has, how old, what the three
+   priorities need) and builds first an automatic daily update of the store. A database comes only if the
+   plan shows what it gives that files do not give.
+
+## 2026-11-30, about 05:20 UTC. My decisions on two results of Fundamental Research (system decisions)
+
+No new words of his. Decisions that I made on his word of 2026-11-30, and that I told him in the same hour:
+1. The design page of story E3.S6 (`analysis/priors/pdf/mark_to_market_design_2026-11-30.pdf`; Quality and
+   Risk: PASS) is accepted. Both values use the value at the means; the market premium is that of the whole
+   S&P 500 list without the stock, on the price date. The build of the command goes on.
+2. T1, the middle: no model change. Run 1 on four periods fails by one cell of nine (2014, revenue of the
+   first year: 61.5% of the real values below the middle; limit 60%). The cause of the first fail was a
+   parameter table of 3 years. The run stays in the record as a fail. The rule "a point-in-time table needs
+   6 years or more" is for the next tests and is written before they run. No candidate for the effect of
+   one year, because that is a fit. Next T1 part: the width. "No trades until T1 passes" stays.
+A correction of my IBM preview of 2026-11-28: with the engine of main the market premium of 2026-11-20 is
+2.83%, not 2.32%. The IBM value at the means at 2.83% is about $242 (not $275); the price was $248.03.
+
+## 2026-11-30, 05:20 to 06:30 UTC. More system decisions of mine (no new words of his)
+
+Each one was told to him in the same hour. He can change each one.
+1. Paper orders from the cloud (design of Quant Research, `chiefs/louellet-git/quant/
+   design-cloud-order-task-2026-11-30.md`): one approved task named in a committed file, end date
+   2026-12-31; all state from the broker at each start. My three answers: the log is the transcript of the
+   run plus the broker records until the store is private; one run each market day, 10:00 to 11:55 New
+   York; the next run continues a position that agrees with our own orders, else it stops. The prompt of
+   the task is fixed text. No `--send` before the gate of Quality and Risk.
+2. Data warehouse (plan of Technology): build 1 the daily update of the store, build 2 the weekly run of the
+   market premium, build 3 the estimates for next500 and the timing of the large screen. No database for
+   now. Build 1 runs as a GitHub schedule with no model for the public sets (done 2026-11-30); the sets
+   that need a key or that have terms wait for a private store. Each automatic run ends with a check that
+   the data is in the store (the option save reported success from 2026-11-23 and wrote nothing).
+3. T1, the width: the rules `band_q` and `acq_cv` go to the model-change gate as a proposal (PR 277). The
+   test stays a fail by its written rule (4 cells of the 2020 period). "No trades until T1 passes" stays his.
+4. The test of the band against later returns does not run: the two ratios rank the list the same (rank
+   correlation 0.997 to 0.9996 on three dates). The market premium was 5.01% (2017), 6.27% (2020), 4.87%
+   (2023) and is about 3.1% now; our premium is 4.41%.
+5. The equity weight of the cost of capital uses the stock's own price in both values (found by the gate of
+   PR 275). An assumption study compares the fixed point, a list or sector median, an all-equity rate and
+   the rule of today. Until then the page names the limit. My statement to him of 2026-11-28 that the
+   internal value is free of the price was not fully correct.
+
+## 2026-11-30, about 08:15 UTC. "make decisions yourself"
+
+His words, after I put the T1 question to him in text (the dialog closed two times) and after I asked him four
+times in one night to set the data store private: "Please take ownership and make decisions yourself"
+
+My reading (not his words): he does not want a question when I have a recommendation. I decide and tell him
+after, also for a rule in his own words and for an act on the system that I asked him to do, when my
+recommendation restores a decision that he recorded. What stays his: money, a live order, his private data.
+
+My decisions of this turn:
+1. T1 and his rule "No trades until T1 passes": the rule stays. The pass is the score of the forecasts frozen
+   on 2026-11-25, against the fiscal 2026 reports (about April 2027). It is the only blind test that is left.
+   Story E1 (stock trades from value) stays on hold until then. The SPY paper algo of Quant Research is not
+   part of this rule.
+2. The data store `louellet-git/fa-data`: it must be private again. This restores his decision of 2026-11-21
+   ("I changed to private"; the private copy of the SPF data). I ask Technology to try the change one time
+   with the GitHub API. If the token has no right for it, the act stays his, and then a price request gets
+   the closes of the list at run time into the local cache of the session, with nothing pushed (an exception
+   to the rule "no bulk download from the sources", until the store is private).
+
+## 2026-11-30, 13:20 UTC. The result of the store decision
+
+No new words of his. Technology tried the visibility change one time: the GitHub proxy refused it (HTTP 403,
+"Repository settings writes are not permitted through this proxy"). The store `louellet-git/fa-data` is
+still public, and the act stays with him. As I told him in advance, I permitted Fundamental Research a local
+download of the closes of `sp500.txt` and SPY for a price request, one time for each price date, with nothing
+pushed. The A part of the daily update (prices, estimates, options, the log of the paper order task) does not
+start while the store is public.
+
+## 2026-11-30, about 13:35 UTC. "Full steam"
+
+His words, after I told him that the IBM page is stopped (three refusals of the permission system on the
+download of closing prices), that the first paper order is tomorrow and that Fundamental Research starts the
+miner model after the reset: "Why are you insisting on waiting for a later time? Full steam"
+
+My reading (not his words): no work waits for the weekly reset or for a date that I set for caution. The
+week shares of the heads are not a stop any more. The gates, the controls of section 8 and the refusals of
+the permission system stay: "full steam" is about waiting, not about the controls.
+
+What I did in the same turn:
+1. Fundamental Research: the miner model (NexGen) starts now, then the free cash flow low side of T1.
+2. Quant Research: the first paper order can be today, if the dry run of 15:00 UTC is clean and the guard has
+   its check, before 16:55 UTC (its own first plan; I had moved it to the next day).
+3. Economics: the fixed design page for "the rest" of layer 3 starts now, and one page on what a market
+   premium near 3% means against its history. I decide on the sizes; he does not have to approve them.
+4. Technology: build 2 (the weekly market premium), the timing of the large screen, and the items of story
+   E5 that need no private store.
+The IBM page stays stopped: I do not push a route that the permission system refused.
+
+## 2026-11-30, about 13:45 UTC. An automatic gate for algo trading
+
+His words: "Quality and risk needs to create an automated model of some kind to expedite its allowance of
+algo trading. It should verify the code being deployed fine but it can't gate every trade where continuity is
+prized"
+
+My reading (not his words): Quality and Risk verifies the order code when it is deployed. After that, paper
+trading inside approved limits continues with no gate of a person or an agent for each trade, each day or
+each small step. Paper only; "No live order" does not change.
+
+What I started in the same turn (the Head of Quality and Risk designs, Quant Research builds):
+1. One committed envelope of limits. A change of the envelope is the only thing with a manual gate.
+2. A deploy check in code (a command and a CI step): the tests of each control of section 8, the order task
+   inside the envelope, the guard of the scheduled firing. A pass admits the task to `--send`.
+3. Run-time stops in code, with tests.
+4. A daily risk report in code, with one line PASS or BREACH. A BREACH pauses the daily task.
+5. The role of Quality and Risk: the envelope, the checker, and a weekly sample of the reports.
+Step B (1 SPY option contract) is to pass by the deploy check, not by a new gate cycle. The owner word is
+the approval for the change of sections 5 and 8 of `docs/QUALITY-STANDARDS.md`.
+
+## 2026-11-30, about 14:00 UTC. The backtest
+
+His words: "We need the backtesting model setup and up and running efficiently too"
+
+My decision in the same turn: the backtest is one system. Technology leads the harness (story E1.S2) and it
+moves to the top of its order. Quant Research and Fundamental Research bring the strategies and the signals
+and build no second harness. What "set up, running and efficient" means: one command from start to report
+with no network; fair by test (point in time, the share basis of the vintage, costs, no look-ahead); a
+measured run time with the signal panel computed once; the same strategy code in the backtest, the dry run
+and on paper; a backtest report that the automatic gate of Quality and Risk can ask for. Technology sends
+one page on the state today. Fundamental Research builds the signal panel of the trade-level backtest after
+the miner model. A backtest is not a trade, so his rule on T1 does not stop it.

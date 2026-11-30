@@ -15,6 +15,7 @@ fn ar1(phi: f64, mean: f64, tau: f64, sigma: f64) -> Ar1Params {
         mean,
         mean_se: 0.01,
         mean_sd_units: tau,
+        shape: None,
         sigma,
         n_obs: 1000,
         n_units: 100,
@@ -59,7 +60,8 @@ pub(crate) fn table() -> ProcessTable {
 /// The rules of the fixed-answer tests: no own spread, no level pull, and the past spend as the charge base
 /// (`acq_persist` off), so that a test of the charge reads the spend that it sets.
 pub(crate) fn plain_rules() -> Rules {
-    Rules { own_sigma_nu: 0.0, level_kappa: 0.0, acq_persist: None, ..Rules::default() }
+    // the old rule of the equity weight (the close x the shares): the tests of the builder check it by hand (A-039 has its own test)
+    Rules { own_sigma_nu: 0.0, level_kappa: 0.0, acq_persist: None, ew_fixed_point: false, ..Rules::default() }
 }
 
 /// Six fiscal years 2020 to 2025: revenue +10% each year from $1B, operating cash flow 20% of revenue, capex 5%, interest 2%,
@@ -513,7 +515,7 @@ fn no_later_value_enters_the_model_of_a_base_year() {
     let c = model_at("ACME", &y, 6, &table(), &[], &rules).unwrap();
     assert_ne!(a.toml, c.toml);
     // the real values of the observation come from the later years only
-    let obs = company_observations("ACME", &y, &table(), &[], &PitParams { rules: &rules, paths: 200, seed: 7, min_year: None });
+    let obs = company_observations("ACME", &y, &table(), &[], &PitParams { rules: &rules, paths: 200, seed: 7, min_year: None, max_year: None });
     assert_eq!(obs.len(), 2, "the base years are the fifth and the sixth year");
     let o = &obs[1];
     assert_eq!(o.base, y[5].revenue.unwrap());
@@ -524,9 +526,52 @@ fn no_later_value_enters_the_model_of_a_base_year() {
     // the band of the first base year is made from the first five years only: a change of the sixth year does not move it
     let mut y2 = y.clone();
     y2[5].revenue = Some(y2[5].revenue.unwrap() * 2.0);
-    let again = company_observations("ACME", &y2, &table(), &[], &PitParams { rules: &rules, paths: 200, seed: 7, min_year: None });
+    // --base-to: the same two base years, a limit at the label of the first one keeps it, unchanged
+    let to_first = company_observations("ACME", &y, &table(), &[], &PitParams { rules: &rules, paths: 200, seed: 7, min_year: None, max_year: Some(obs[0].year) });
+    assert_eq!(to_first.len(), 1);
+    assert_eq!((to_first[0].year, to_first[0].rev_q, to_first[0].fcff_q), (obs[0].year, obs[0].rev_q, obs[0].fcff_q));
+    let before_all = company_observations("ACME", &y, &table(), &[], &PitParams { rules: &rules, paths: 200, seed: 7, min_year: None, max_year: Some(obs[0].year - 1) });
+    assert!(before_all.is_empty());
+    let again = company_observations("ACME", &y2, &table(), &[], &PitParams { rules: &rules, paths: 200, seed: 7, min_year: None, max_year: None });
     assert_eq!(obs[0].rev_q, again[0].rev_q);
     assert_eq!(obs[0].fcff_q, again[0].fcff_q);
+}
+
+#[test]
+fn the_frozen_forecast_is_the_band_of_the_last_year_and_needs_its_history() {
+    let year = |k: i32| {
+        let rev = 1e9 * 1.08f64.powi(k);
+        YearData { end: format!("{}-12-31", 2019 + k), filed: format!("{}-02-15", 2020 + k), revenue: Some(rev), operating_cash_flow: Some(0.2 * rev), capex: Some(0.05 * rev), sbc: Some(0.02 * rev), interest: Some(0.01 * rev), ..Default::default() }
+    };
+    let y: Vec<YearData> = (0..7).map(year).collect();
+    let rules = Rules::default();
+    let pp = PitParams { rules: &rules, paths: 200, seed: 7, min_year: None, max_year: None };
+    let f = freeze_company("ACME", &y, &table(), &[], &pp, "2025-01-01").expect("a forecast");
+    // the base year is the last year (2025), with its filing date and revenue
+    assert_eq!((f.base_end.as_str(), f.base_filed.as_str()), ("2025-12-31", "2026-02-15"));
+    assert_eq!(f.base_revenue, y[6].revenue.unwrap());
+    // the same band as the point-in-time test gives for that base year (the same model, paths and seed)
+    let longer: Vec<YearData> = (0..10).map(year).collect();
+    let obs = company_observations("ACME", &longer, &table(), &[], &PitParams { rules: &rules, paths: 200, seed: 7, min_year: None, max_year: None });
+    let o = obs.iter().find(|o| o.year == 2025).expect("the base year 2025 in the test");
+    assert_eq!((o.rev_q, o.fcff_q), (f.rev_q, f.fcff_q));
+    for h in 0..HORIZON {
+        assert!(f.rev_q[h][0] < f.rev_q[h][1] && f.rev_q[h][1] < f.rev_q[h][2]);
+    }
+    // a last year before the limit, or fewer than five years in sequence: no forecast
+    assert!(freeze_company("ACME", &y, &table(), &[], &pp, "2026-01-01").is_none());
+    assert!(freeze_company("ACME", &y[3..], &table(), &[], &pp, "2025-01-01").is_none());
+    let mut gap = y.clone();
+    gap.remove(5);
+    assert!(freeze_company("ACME", &gap, &table(), &[], &pp, "2025-01-01").is_none());
+    // the file: the header as comments, one column line, one row with 4 + 2 x 3 x 3 fields
+    let text = freeze_text(&[f], "line one\nline two");
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!((lines[0], lines[1]), ("# line one", "# line two"));
+    assert!(lines[2].starts_with("ticker,base_end,base_filed,base_revenue,rev_p10_t1,rev_p50_t1,rev_p90_t1,"));
+    assert!(lines[2].ends_with(",fcff_p10_t3,fcff_p50_t3,fcff_p90_t3"));
+    assert_eq!(lines[3].split(',').count(), 22);
+    assert!(lines[3].starts_with("ACME,2025-12-31,2026-02-15,"));
 }
 
 #[test]
@@ -561,6 +606,7 @@ fn the_coverage_counts_below_inside_and_above() {
         rev_act: [actual; HORIZON],
         fcff_q: [[1.0, 2.0, 3.0]; HORIZON],
         fcff_act: [Some(actual / 50.0); HORIZON],
+        acq_act: [0.0; HORIZON],
     };
     let o = vec![obs(80.0), obs(95.0), obs(100.0), obs(105.0), obs(120.0)];
     let c = coverage(&o, Series::Revenue, 0, &|_| true);
@@ -928,6 +974,45 @@ fn the_margin_has_its_own_weight_for_the_table_shock() {
     assert!((sigma_of(Rules { margin_sigma_nu: Some(1.0), ..base.clone() }) - 0.09 * 0.2f64.sqrt()).abs() < 1e-5);
     assert_eq!(parse_rules("margin_sigma_nu=1").unwrap().margin_sigma_nu, Some(1.0));
     assert_eq!(Rules::default().margin_sigma_nu, None);
+}
+
+#[test]
+fn band_q_scales_the_draws_of_the_growth_and_keeps_the_weight_and_the_means() {
+    // the table gets the shape ratios 0.8 (shock) and 0.5 (company means) in each cell
+    let mut t = table();
+    for c in &mut t.cell {
+        if let Some(g) = c.growth.as_mut() {
+            g.shape = Some((0.8, 0.5));
+        }
+    }
+    let run = |on: bool| build(&inputs(), &t, &[], &market(), &Rules { band_q: on, level_kappa: 0.0, ..Rules::default() }, BuildOptions::default()).unwrap();
+    let (off, on) = (run(false), run(true));
+    let num = |m: &AutoModel, key: &str, field: &str| -> f64 {
+        let sec = m.toml.split("[process.growth]").nth(1).unwrap();
+        let line = sec.lines().find(|l| l.starts_with(key)).unwrap();
+        let text = if field.is_empty() { line.trim_start_matches(key) } else { line.split(field).nth(1).unwrap().split(',').next().unwrap() };
+        text.trim().parse().unwrap()
+    };
+    // the shock: 0.8 times; the draw of the company mean (the target): 0.5 times; its mean does not move
+    let (s0, s1) = (num(&off, "sigma = ", ""), num(&on, "sigma = ", ""));
+    assert!((s1 / s0 - 0.8).abs() < 1e-4, "{s0} {s1}");
+    let (t0, t1) = (num(&off, "target = ", "std = "), num(&on, "target = ", "std = "));
+    assert!((t1 / t0 - 0.5).abs() < 1e-4, "{t0} {t1}");
+    assert_eq!(num(&off, "target = ", "mean = "), num(&on, "target = ", "mean = "));
+    // year 1: sqrt((1 - phi)^2 x the scaled mean variance + the scaled shock^2), with the same mean
+    let phi = t.cell[0].growth.as_ref().unwrap().phi;
+    let (a0, a1) = (num(&off, "start = ", "std = "), num(&on, "start = ", "std = "));
+    assert!((a0 - ((1.0 - phi).powi(2) * t0 * t0 + s0 * s0).sqrt()).abs() < 2e-6, "{a0}");
+    assert!((a1 - ((1.0 - phi).powi(2) * t1 * t1 + s1 * s1).sqrt()).abs() < 2e-6, "{a1}");
+    assert_eq!((off.summary.growth_start, off.summary.growth_company_mean), (on.summary.growth_start, on.summary.growth_company_mean));
+    // a table from a file has no ratios: the switch changes nothing
+    let plain = |on: bool| build(&inputs(), &table(), &[], &market(), &Rules { band_q: on, ..Rules::default() }, BuildOptions::default()).unwrap().toml;
+    assert_eq!(plain(false), plain(true));
+    // band_q is on by default (A-038); acq_cv stays off (A-010, the gate of 2026-11-30); 0 or 1 sets each
+    let d = Rules::default();
+    assert!(d.band_q && !d.acq_cv);
+    let p = parse_rules("band_q=0,acq_cv=0").unwrap();
+    assert!(!p.band_q && !p.acq_cv);
 }
 
 #[test]
@@ -1465,6 +1550,41 @@ fn the_readers_count_a_split_on_or_before_the_last_price_date() {
 }
 
 #[test]
+fn the_acquisition_draw_has_the_standard_deviation_of_the_own_spend_history() {
+    // closed formula: the ratios 0.04, 0, 0.04, 0, 0.04 have mean 0.024 and population variance 0.000384
+    let v = [0.04, 0.0, 0.04, 0.0, 0.04];
+    assert!((acq_sd_of(&v) - 0.000384f64.sqrt()).abs() < 1e-12);
+    assert_eq!(acq_sd_of(&[0.03]), 0.0);
+    assert_eq!(acq_sd_of(&[0.02, 0.02, 0.02]), 0.0);
+    // a model: spend 0 / 4% of revenue in alternate years (the last 5 years: 0.04, 0, 0.04, 0, 0.04)
+    let mut i = inputs();
+    let n = i.years.len();
+    for (k, y) in i.years.iter_mut().enumerate() {
+        y.acquisitions = Some(if (n - 1 - k).is_multiple_of(2) { 0.04 } else { 0.0 } * y.revenue.unwrap());
+    }
+    let run = |r: Rules| build(&i, &table(), &[], &market(), &r, BuildOptions::default()).unwrap();
+    let off = run(Rules { acq_cv: false, ..plain_rules() });
+    let on = run(Rules { acq_cv: true, ..plain_rules() });
+    // the mean of the charge does not change
+    assert_eq!(off.summary.acq_ratio, on.summary.acq_ratio);
+    let c0 = on.summary.acq_ratio;
+    assert!(c0 > 0.0);
+    // off: a fixed charge (no shock). on: a draw with the standard deviation of the whole spend, and the shock of later
+    // years is that size over the charge of year 1, times the charge of the year
+    let (so, sn) = (spec_of(&off), spec_of(&on));
+    assert_eq!(so.process["charge"].sigma_level, 0.0);
+    let start_std = |s: &StartSpec| match s {
+        StartSpec::Value(p) => p.std(),
+        StartSpec::Tied(_) => panic!("tied"),
+    };
+    assert_eq!(start_std(&so.process["charge"].start), 0.0);
+    let ch = &sn.process["charge"];
+    assert!((start_std(&ch.start) - 0.000384f64.sqrt()).abs() < 1e-9, "{}", start_std(&ch.start));
+    assert!((ch.sigma_level - 0.000384f64.sqrt() / c0).abs() < 1e-9);
+    assert!(parse_rules("acq_cv=1").unwrap().acq_cv && !Rules::default().acq_cv && !parse_rules("acq_cv=off").unwrap().acq_cv);
+}
+
+#[test]
 fn a_fitted_nss_curve_in_gsw_units_gives_the_same_zero_yields_in_the_engine() {
     // `curve_of_nss` puts a decimal NSS fit (`fa recon rich-cheap`) in the GSW units (BETA in percent). The engine divides
     // by 100 again (`paths.rs`), so the zero yield of the engine must equal the zero yield of the fit at each maturity.
@@ -1579,4 +1699,88 @@ fn a_cad_filer_gives_no_value() {
     assert_eq!(e.to_string(), "reporting currency CAD, no conversion");
     // pit and the other users of the years see no year
     assert!(inputs_from_report(&reg, &report, &[], "2026-11-21").years.is_empty());
+}
+
+#[test]
+fn the_two_rules_of_the_equity_weight_study_do_not_use_the_price_of_the_stock() {
+    let at = |price: f64, rules: &Rules| build(&inputs(), &table(), &[], &Market { price: Some(price), price_source: "test".into(), ..market() }, rules, BuildOptions::default()).unwrap();
+    // the rule of today: the weight moves with the price
+    let base = plain_rules();
+    assert!(at(10.0, &base).summary.equity_weight < at(100.0, &base).summary.equity_weight);
+    // one weight for all companies: the price does not enter; the value is cut to 0.2 to 1.0
+    let fixed = Rules { ew_value: Some(0.879), ..plain_rules() };
+    assert_eq!(at(10.0, &fixed).summary.equity_weight, 0.879);
+    assert_eq!(at(100.0, &fixed).toml, at(10.0, &fixed).toml);
+    assert_eq!(at(10.0, &Rules { ew_value: Some(5.0), ..plain_rules() }).summary.equity_weight, 1.0);
+    assert!(Rules::default().ew_fixed_point, "the fixed point is the default (A-039)");
+    // the fixed point: the same model at any price, and the weight is E / (E + debt) of its own value at the means
+    let fp = Rules { ew_fixed_point: true, ..plain_rules() };
+    let (a, b) = (at(10.0, &fp), at(1000.0, &fp));
+    assert_eq!(a.toml, b.toml);
+    let w = a.summary.equity_weight;
+    let spec = super::super::process::PathsSpec::from_toml(&a.toml).unwrap();
+    let v = super::super::auto_implied::deterministic_value(&spec).unwrap().0;
+    let e = v * a.summary.shares;
+    assert!((w - (e / (e + a.summary.debt)).clamp(0.2, 1.0)).abs() < 1e-4, "w {w}, E {e}, debt {}", a.summary.debt);
+    assert!(a.warnings.iter().any(|x| x.contains("fixed point")));
+    // the keys of --rules
+    let p = parse_rules("ew_value=0.85,ew_fixed_point=0").unwrap();
+    assert_eq!((p.ew_value, p.ew_fixed_point), (Some(0.85), false));
+    assert_eq!(parse_rules("ew_value=0").unwrap().ew_value, None);
+}
+
+#[test]
+fn the_production_table_has_the_shape_ratios_and_band_q_narrows_a_model_built_from_it() {
+    let repo = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let (t, fade) = super::super::auto_cli::load_table(&repo.join(DEFAULT_TABLE)).unwrap();
+    // each growth cell of the file has its two ratios, below 1 (fat tails) and above 0
+    let cells: Vec<_> = t.cell.iter().filter_map(|c| c.growth.as_ref()).collect();
+    assert!(cells.len() >= 20);
+    for g in &cells {
+        let (s, m) = g.shape.expect("a growth cell with no shape ratio");
+        assert!(s > 0.3 && s < 1.0 && m > 0.3 && m < 1.0, "{s} {m}");
+    }
+    // a model from the file: the growth shock of band_q is smaller; the mean of the growth does not change
+    let build_with = |on: bool| build(&inputs(), &t, &fade, &market(), &Rules { band_q: on, ..Rules::default() }, BuildOptions::default()).unwrap();
+    let (on, off) = (build_with(true), build_with(false));
+    let sigma = |m: &AutoModel| -> f64 { m.toml.split("[process.growth]").nth(1).unwrap().lines().find(|l| l.starts_with("sigma = ")).unwrap().trim_start_matches("sigma = ").parse().unwrap() };
+    assert!(sigma(&on) < sigma(&off), "{} {}", sigma(&on), sigma(&off));
+    assert_eq!((on.summary.growth_start, on.summary.growth_company_mean), (off.summary.growth_start, off.summary.growth_company_mean));
+}
+
+#[test]
+fn the_fixed_point_of_the_equity_weight_has_fixed_answers_and_refuses_the_hard_cases() {
+    // healthy: E(w) = 100 - 40 w, D = 20. w (E + D) = E gives 40 w^2 - 160 w + 100 = 0, w = (4 - sqrt(6)) / 2
+    let (w, steps, clamped) = equity_weight_fixed_point(&|w| Some(100.0 - 40.0 * w), 20.0).unwrap();
+    assert!((w - (4.0 - 6.0f64.sqrt()) / 2.0).abs() < 1e-5, "{w}");
+    assert!(!clamped && steps < 60);
+    // a small positive equity against a large debt: E / (E + D) below 0.2 gives the floor, with the flag
+    let (w, _, clamped) = equity_weight_fixed_point(&|_| Some(10.0), 1000.0).unwrap();
+    assert_eq!((w, clamped), (0.2, true));
+    // the model equity is not positive: no fixed point, an error with the reason (not a value at the floor)
+    let e = equity_weight_fixed_point(&|_| Some(-10.0), 20.0).unwrap_err();
+    assert!(e.contains("not positive"), "{e}");
+    // the engine has no value at the means
+    assert!(equity_weight_fixed_point(&|_| None, 20.0).unwrap_err().contains("no value"));
+    // no fixed point: E jumps at w = 0.5 (10 above, 1000 below, D = 100), so the step swings around 0.5 for 60 steps
+    let e = equity_weight_fixed_point(&|w| Some(if w > 0.5 { 10.0 } else { 1000.0 }), 100.0).unwrap_err();
+    assert!(e.contains("no convergence"), "{e}");
+}
+
+#[test]
+fn a_company_with_a_negative_model_equity_is_refused_by_the_fixed_point_and_valued_by_the_old_rule() {
+    let mut i = inputs();
+    for y in &mut i.years {
+        let r = y.revenue.unwrap();
+        y.operating_cash_flow = Some(-0.3 * r);
+    }
+    let mk = Market { price: Some(20.0), price_source: "test".into(), ..market() };
+    let fixed = build(&i, &table(), &[], &mk, &Rules { ew_fixed_point: true, ..plain_rules() }, BuildOptions::default());
+    match fixed {
+        Err(Refusal::NoEquityWeight(m)) => assert!(m.contains("not positive"), "{m}"),
+        other => panic!("expected the refusal of the fixed point, got {:?}", other.map(|m| m.summary.equity_weight)),
+    }
+    assert_eq!(Refusal::NoEquityWeight("x".into()).key(), "no fixed point of the equity weight");
+    // the old rule gives a value (a negative one) for the same company
+    assert!(build(&i, &table(), &[], &mk, &plain_rules(), BuildOptions::default()).is_ok());
 }

@@ -10,7 +10,7 @@
 use super::auto::*;
 use super::auto_attribute::{attribute_list, finish_weights, full_bridge, stale_note, close_date, View};
 use super::auto_cli::{cache_dir, jobs_of, load_table, map_inputs_pit, table_path, tickers_of, Opts};
-use super::auto_implied::{list_premium, Bound, ImpliedConfig};
+use super::auto_implied::{bases_of, groups_of, list_premium, market_premium_skip, point_at_premium, Bound, ImpliedConfig};
 use super::calibrate::{FadeCell, ProcessTable};
 use super::stats::{percentile, sorted_copy};
 use super::DcfError;
@@ -64,6 +64,12 @@ fa dcf premium-series --tickers-file FILE --start D1 --end D2 --out FILE [OPTION
   --windows-out FILE  write the windows of the weeks for `fa macro view --windows FILE`: header d1,date; one row for each
                   week after the first: the previous anchor (d1) and the anchor (date). Then the economics view and this
                   series use the same weeks
+  --values-out FILE  one row for each week and ticker with a value and a close (story E3.S6): friday, anchor, ticker,
+                  close, value_ours (the value at the means at our premium), value_s1 (at the s1 of the week; empty when
+                  s1 is empty or the engine has no value), sector (the Fama-French 12 name of the SIC code of today)
+  --less-out FILE  one row for each week: friday, anchor, s1, s1_less_above and s1_less_below (s1 of the list without
+                  the name with the highest, and with the lowest, value / price at s1), n_value. The s1 of a stock
+                  without itself is near one of the two
   --table FILE    parameter table
   --rules K=V,..  change a rule of the builder (the list: fa dcf auto --help)
   --jobs N        threads (default: all); the result does not depend on N";
@@ -74,6 +80,10 @@ pub const HEADER: &str = "friday,anchor,curve_source,curve_date,zero10,s1,n_valu
 /// The header of the second CSV (`--per-ticker`): a fixed contract. Decimals. The parts are shares of the market value of the
 /// list at the previous anchor, so the rows of a week add to the s2_* columns of the main CSV.
 pub const PER_TICKER_HEADER: &str = "friday,anchor,ticker,weight,change,facts,time,rates,premium,growth,residual,nomodel";
+/// The header of `--values-out` (story E3.S6): one row for each week and ticker with a value and a close.
+pub const VALUES_HEADER: &str = "friday,anchor,ticker,close,value_ours,value_s1,sector";
+/// The header of `--less-out`: the premium of the list with one name less (the highest and the lowest value / price at s1).
+pub const LESS_HEADER: &str = "friday,anchor,s1,s1_less_above,s1_less_below,n_value";
 
 /// A curve may be this many days older than its anchor.
 pub const CURVE_LAG_DAYS: i64 = 3;
@@ -164,6 +174,32 @@ pub struct Row {
     pub s2: Option<[f64; 8]>,
     /// With the bridge: one line for each ticker with a weight (sorted by ticker). Not a column of the main CSV.
     pub per_ticker: Vec<TickerRow>,
+    /// With `Ctx::values`: one line for each ticker with a value and a close (in the order of the list).
+    pub values: Vec<ValueRow>,
+    /// With `Ctx::values`: the premium of the list without the name with the highest and the lowest value / price at s1.
+    pub less: Option<(Option<f64>, Option<f64>)>,
+}
+
+/// The two values of one ticker for one week: the value at the means at our premium and at s1.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ValueRow {
+    pub ticker: String,
+    pub close: f64,
+    pub value_ours: f64,
+    pub value_s1: Option<f64>,
+    pub sector: String,
+}
+
+impl ValueRow {
+    pub fn csv_line(&self, friday: &str, anchor: &str) -> String {
+        format!("{friday},{anchor},{},{},{},{},{}", self.ticker, f(Some(self.close)), f(Some(self.value_ours)), f(self.value_s1), self.sector)
+    }
+}
+
+/// The line of `--less-out` for one row.
+pub fn less_line(r: &Row) -> String {
+    let (a, b) = r.less.unwrap_or((None, None));
+    format!("{},{},{},{},{},{}", r.friday, r.anchor, f(r.s1), f(a), f(b), r.n_value)
 }
 
 /// The bridge line of one ticker for one week (the full bridge of `fa dcf attribute`, premium view first).
@@ -230,6 +266,8 @@ pub struct Ctx<'a> {
     pub spy: Vec<(String, f64)>,
     pub closes: HashMap<String, Vec<(String, f64)>>,
     pub bridge: bool,
+    /// Also make the two values of each ticker and the premiums with one name less (`--values-out`, `--less-out`).
+    pub values: bool,
     /// The curve of an anchor.
     pub curve_of: CurveOf<'a>,
     /// The mapped inputs of the list with the facts filed on or before an anchor.
@@ -254,7 +292,36 @@ pub fn week_row(ctx: &Ctx, friday: &str, prior: Option<&State>) -> R<(Row, State
         move |t: &str| -> Market { market_at(ctx.cache, t, &a, None, Some(&a), &ctx.rules, Some(&c), Some(ctx.spy.as_slice())) }
     };
     let market_of = market_at_anchor(&anchor, &curve);
-    let mp = list_premium(&inputs, &market_of, &cfg)?;
+    let mut values = Vec::new();
+    let mut less = None;
+    let mp = if ctx.values {
+        // the same functions as `list_premium` on the same inputs, so the same s1
+        let bases = bases_of(&inputs, &market_of, &cfg);
+        let mp = market_premium_skip(&bases, None, &cfg)?;
+        let x = mp.filter(|m| m.found.bound == Bound::Exact && m.found.x.is_finite()).map(|m| m.found.x);
+        let mut ratio: Vec<(usize, f64)> = Vec::new();
+        for (k, b) in bases.iter().enumerate() {
+            if let (Ok((p, _)), Some(close)) = (&b.base, b.market.price) {
+                let value_s1 = match x {
+                    Some(x) => point_at_premium(b.inp, &cfg, &b.market, x)?.map(|q| q.value),
+                    None => None,
+                };
+                if let Some(v) = value_s1 {
+                    ratio.push((k, v / close));
+                }
+                values.push(ValueRow { ticker: b.inp.ticker.clone(), close, value_ours: p.value, value_s1, sector: groups_of(&b.inp.ticker, &HashMap::new(), Some(ctx.cache)).0 });
+            }
+        }
+        if x.is_some() && ratio.len() >= 3 {
+            let hi = ratio.iter().max_by(|a, b| a.1.total_cmp(&b.1)).map(|r| r.0);
+            let lo = ratio.iter().min_by(|a, b| a.1.total_cmp(&b.1)).map(|r| r.0);
+            let at = |skip: Option<usize>| -> R<Option<f64>> { Ok(market_premium_skip(&bases, skip, &cfg)?.filter(|m| m.found.bound == Bound::Exact && m.found.x.is_finite()).map(|m| m.found.x)) };
+            less = Some((at(hi)?, at(lo)?));
+        }
+        mp
+    } else {
+        list_premium(&inputs, &market_of, &cfg)?
+    };
     let mut row = Row {
         friday: friday.to_string(),
         anchor: anchor.clone(),
@@ -264,6 +331,8 @@ pub fn week_row(ctx: &Ctx, friday: &str, prior: Option<&State>) -> R<(Row, State
         s1: mp.filter(|m| m.found.bound == Bound::Exact && m.found.x.is_finite()).map(|m| m.found.x),
         n_value: mp.map_or(0, |m| m.n),
         n_list: ctx.tickers.len(),
+        values,
+        less,
         ..Default::default()
     };
     if let Some(p) = prior {
@@ -289,7 +358,7 @@ pub fn week_row(ctx: &Ctx, friday: &str, prior: Option<&State>) -> R<(Row, State
 }
 
 /// The curve of an anchor from the cache: GSW, or the par fit when GSW is more than `CURVE_LAG_DAYS` days older.
-fn cache_curve(cache: &Path, gsw: Option<&crate::forwards::Dataset>, anchor: &str) -> R<(CurveNumbers, CurveSource)> {
+pub(super) fn cache_curve(cache: &Path, gsw: Option<&crate::forwards::Dataset>, anchor: &str) -> R<(CurveNumbers, CurveSource)> {
     let g = gsw.and_then(|ds| curve_on(ds, anchor).ok());
     if let (CurveSource::Gsw, Some(c)) = (curve_source(g.as_ref().map(|c| c.date.as_str()), anchor), &g) {
         return Ok((c.clone(), CurveSource::Gsw));
@@ -328,7 +397,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         println!("{PREMIUM_SERIES_USAGE}");
         return Ok(());
     }
-    let o = Opts::parse(args, &["--cache", "--out", "--jobs", "--table", "--start", "--end", "--tickers-file", "--rules", "--per-ticker", "--windows-out"], &["--bridge"])?;
+    let o = Opts::parse(args, &["--cache", "--out", "--jobs", "--table", "--start", "--end", "--tickers-file", "--rules", "--per-ticker", "--windows-out", "--values-out", "--less-out"], &["--bridge"])?;
     if o.get("--per-ticker").is_some() && !o.flag("--bridge") {
         return e("--per-ticker needs --bridge");
     }
@@ -363,6 +432,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         tickers: tickers.clone(),
         spy,
         bridge: o.flag("--bridge"),
+        values: o.get("--values-out").is_some() || o.get("--less-out").is_some(),
         curve_of: Box::new(|a| cache_curve(&cache, gsw.as_ref(), a)),
         mapper: Box::new(|a| map_inputs_pit(&cache, &tickers, a, mapcheck::dates::parse(a).unwrap_or(0), None).map(|x| x.0)),
     };
@@ -384,6 +454,18 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         }
         None => None,
     };
+    let open = |key: &str, header: &str| -> R<Option<std::fs::File>> {
+        match o.get(key) {
+            Some(p) => {
+                let mut f = std::fs::File::create(p).map_err(|x| DcfError(format!("{p}: {x}")))?;
+                writeln!(f, "{header}").map_err(|x| DcfError(x.to_string()))?;
+                Ok(Some(f))
+            }
+            None => Ok(None),
+        }
+    };
+    let mut values_file = open("--values-out", VALUES_HEADER)?;
+    let mut less_file = open("--less-out", LESS_HEADER)?;
     let mut prev_anchor: Option<String> = None;
     println!("PREMIUM SERIES {} to {}: {} Fridays, {} tickers, {}. No random part. A market-implied value is a measurement, not an input. The list is a list of today's names (survivorship).", fridays[0], fridays[fridays.len() - 1], fridays.len(), tickers.len(), if ctx.bridge { "with the bridge" } else { "no bridge" });
     let mut run = || -> R<()> {
@@ -399,6 +481,15 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
                     writeln!(pf, "{}", t.csv_line(&row.friday, &row.anchor)).map_err(|x| DcfError(x.to_string()))?;
                 }
                 pf.flush().map_err(|x| DcfError(x.to_string()))?;
+            }
+            if let Some(vf) = values_file.as_mut() {
+                for v in &row.values {
+                    writeln!(vf, "{}", v.csv_line(&row.friday, &row.anchor)).map_err(|x| DcfError(x.to_string()))?;
+                }
+                vf.flush().map_err(|x| DcfError(x.to_string()))?;
+            }
+            if let Some(lf) = less_file.as_mut() {
+                writeln!(lf, "{}", less_line(&row)).and_then(|_| lf.flush()).map_err(|x| DcfError(x.to_string()))?;
             }
             if let (Some(wf), Some(d1)) = (windows_file.as_mut(), prev_anchor.as_deref()) {
                 writeln!(wf, "{}", windows_line(d1, &row.anchor)).and_then(|_| wf.flush()).map_err(|x| DcfError(x.to_string()))?;

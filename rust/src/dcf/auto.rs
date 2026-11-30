@@ -82,6 +82,10 @@ pub struct Rules {
     /// larger spread). Negative: the ratio of the fade table (spread of the growth one year after a start year, over the
     /// start growth). 0: off.
     pub level_kappa: f64,
+    /// The widths of the normal draws of the growth (the shock, the company mean, year 1) come from the 10th and 90th
+    /// percentile of the calibration data: each standard deviation times the shape ratio of the table
+    /// (`Ar1Params::shape`). Default on (A-038, decided 2026-11-30); off: `--rules band_q=0`.
+    pub band_q: bool,
     /// Smallest number of fiscal years in the chain (three: two growth values).
     pub min_years: usize,
     /// The growth history keeps a jump that has no cash for businesses behind it (organic: NVDA 2024); a jump with
@@ -96,6 +100,12 @@ pub struct Rules {
     pub rf_fixed: Option<f64>,
     /// The equity weight is 1 (the cost of equity for the whole company).
     pub equity_weight_one: bool,
+    /// One equity weight for each company (cut to 0.2 to 1.0), not from its price. `None`: the rule of the price. An
+    /// option of the equity-weight study (`--rules ew_value=0.85`).
+    pub ew_value: Option<f64>,
+    /// The equity weight is the fixed point of the model's own equity value at the means: w = E(w) / (E(w) + debt), cut
+    /// to 0.2 to 1.0; a model equity at or below 0 gives 0.2. Default on (A-039); off: the close x the shares (`--rules ew_fixed_point=0`).
+    pub ew_fixed_point: bool,
     /// The mean terminal growth is the 10-year zero yield (the long-run growth of the implied ERP of Damodaran).
     pub terminal_rf: bool,
     /// The level that the company growth fades to. `None`: the 10-year zero yield.
@@ -183,6 +193,21 @@ pub struct Rules {
     pub last_floor: Option<f64>,
     /// The weight (in years) of the table shock in the shock size of the margin. `None`: `own_sigma_nu`.
     pub margin_sigma_nu: Option<f64>,
+    /// The acquisition charge is a draw, not a fixed ratio: its size has the variation of the company's own spend history
+    /// (the coefficient of variation of the ratios of the margin history years, `acq_cv_of`). The mean stays. Off: the
+    /// fixed charge of A-002 (`--rules acq_cv=0`).
+    pub acq_cv: bool,
+}
+
+/// The population standard deviation of the spend ratios of a company (`acquisitions_net_of_cash` / revenue, one value for
+/// each year of the margin history). 0 if there are fewer than 2 values.
+pub fn acq_sd_of(vals: &[f64]) -> f64 {
+    let n = vals.len();
+    if n < 2 {
+        return 0.0;
+    }
+    let m = vals.iter().sum::<f64>() / n as f64;
+    (vals.iter().map(|v| (v - m).powi(2)).sum::<f64>() / n as f64).sqrt()
 }
 
 impl Default for Rules {
@@ -200,11 +225,14 @@ impl Default for Rules {
             default_slow_half_life: 4.0,
             own_sigma_nu: 4.0,
             level_kappa: -1.0,
+            band_q: true,
             min_years: 3,
             history_organic: true,
             margin_pool_se: 0.08,
             rf_fixed: None,
             equity_weight_one: false,
+            ew_value: None,
+            ew_fixed_point: true,
             terminal_rf: false,
             long_cap: None,
             long_run: Some(LONG_RUN_GROWTH),
@@ -230,6 +258,7 @@ impl Default for Rules {
             acq_fade: true,
             last_floor: Some(0.0),
             margin_sigma_nu: None,
+            acq_cv: false,
             growth_shift: 0.0,
             margin_shift: 0.0,
         }
@@ -766,6 +795,8 @@ pub struct Summary {
     /// The acquisition charge (0 when the rule is off).
     pub acq_ratio: f64,
     pub net_debt: f64,
+    /// The gross debt of the equity weight (`total_debt` of the balance sheet).
+    pub debt: f64,
     pub shares: f64,
     pub beta: f64,
     pub equity_weight: f64,
@@ -806,6 +837,8 @@ pub enum Refusal {
     NoPriors(String),
     /// The values are in a currency that is not USD, and no conversion exists.
     Currency(String),
+    /// The equity weight has no fixed point with a positive model equity (A-039).
+    NoEquityWeight(String),
 }
 
 impl Refusal {
@@ -819,6 +852,7 @@ impl Refusal {
             Refusal::ShortHistory(_) => "history too short".to_string(),
             Refusal::NoPriors(_) => "no table cell".to_string(),
             Refusal::Currency(c) => format!("reporting currency {c}"),
+            Refusal::NoEquityWeight(_) => "no fixed point of the equity weight".to_string(),
         }
     }
 }
@@ -833,6 +867,7 @@ impl fmt::Display for Refusal {
             Refusal::ShortHistory(m) => write!(f, "history too short: {m}"),
             Refusal::NoPriors(m) => write!(f, "no table cell: {m}"),
             Refusal::Currency(c) => write!(f, "reporting currency {c}, no conversion"),
+            Refusal::NoEquityWeight(m) => write!(f, "no fixed point of the equity weight with a positive model equity: {m}"),
         }
     }
 }
@@ -1070,6 +1105,56 @@ impl Default for BuildOptions {
 
 /// Make the model of a company. `fade` are the cells of the fade table (empty: the default half-life, with a warning).
 pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], market: &Market, rules: &Rules, opts: BuildOptions) -> Result<AutoModel, Refusal> {
+    if !(rules.ew_fixed_point && opts.valuation) {
+        return build_once(inputs, table, fade, market, rules, opts);
+    }
+    // the fixed point of the equity weight (A-039): the price of the stock does not enter
+    let at = |w: f64| Rules { ew_fixed_point: false, ew_value: Some(w), ..rules.clone() };
+    // the gross debt of the weight does not depend on the weight; any build gives it, and a refusal stops here
+    let debt = build_once(inputs, table, fade, market, &at(1.0), opts)?.summary.debt;
+    let equity_at = |w: f64| -> Option<f64> {
+        let m = build_once(inputs, table, fade, market, &at(w), opts).ok()?;
+        let v = super::process::PathsSpec::from_toml(&m.toml).ok().and_then(|s| super::auto_implied::deterministic_value(&s).ok()).map(|v| v.0)?;
+        Some(v * m.summary.shares).filter(|e| e.is_finite())
+    };
+    match equity_weight_fixed_point(&equity_at, debt) {
+        Ok((w, steps, clamped)) => {
+            let mut m = build_once(inputs, table, fade, market, &at(w), opts)?;
+            m.warnings.push(format!("equity weight: the fixed point of the model equity, {w:.3} after {steps} steps{}", if clamped { " (E / (E + D) is below 0.2: the floor 0.2)" } else { "" }));
+            Ok(m)
+        }
+        Err(why) => Err(Refusal::NoEquityWeight(why)),
+    }
+}
+
+/// The fixed point of the equity weight: w = E(w) / (E(w) + debt), cut to 0.2 to 1.0. `equity_at(w)` is the model
+/// equity at the weight w (`None`: the engine has no value). From w = 1.0 with half steps until the change is below
+/// 1e-6, at most 60 steps. Ok: (the weight, the steps, the weight is the floor 0.2 with a positive equity). Err: no
+/// fixed point with a positive equity (the model equity is not positive, the engine has no value, or no convergence).
+pub fn equity_weight_fixed_point(equity_at: &dyn Fn(f64) -> Option<f64>, debt: f64) -> Result<(f64, usize, bool), String> {
+    let mut w = 1.0;
+    for k in 1..=60 {
+        // a step with no value or no positive equity goes toward the floor 0.2 (a lower cost of capital); only the end
+        // point decides
+        let e = equity_at(w);
+        let raw = match e {
+            Some(e) if e > 0.0 => e / (e + debt.max(0.0)),
+            _ => 0.0,
+        };
+        let next = raw.clamp(0.2, 1.0);
+        if (next - w).abs() < 1e-6 {
+            return match e {
+                Some(e) if e > 0.0 => Ok((next, k, raw < 0.2)),
+                Some(e) => Err(format!("the model equity is not positive ({e:.0}) at the floor 0.2 of the weight")),
+                None => Err("the engine has no value at the means at the floor 0.2 of the weight".to_string()),
+            };
+        }
+        w = 0.5 * (w + next);
+    }
+    Err(format!("no convergence in 60 steps (last weight {w:.3})"))
+}
+
+fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], market: &Market, rules: &Rules, opts: BuildOptions) -> Result<AutoModel, Refusal> {
     let ticker = inputs.ticker.as_str();
     let mut warnings: Vec<String> = Vec::new();
     let mut rows: Vec<ExplainRow> = Vec::new();
@@ -1160,7 +1245,17 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
             *l = floor(*l);
         }
     }
-    let gfit = ar1_fit_w(&fit_hist, last_growth.map(floor), &Ar1Params { sigma: sg_eff, phi: rules.growth_phi.unwrap_or(gp.phi), ..gp.clone() }, rules.growth_w);
+    let mut gfit = ar1_fit_w(&fit_hist, last_growth.map(floor), &Ar1Params { sigma: sg_eff, phi: rules.growth_phi.unwrap_or(gp.phi), ..gp.clone() }, rules.growth_w);
+    // band_q: the widths of the draws come from the 10th and 90th percentile of the calibration data (the shape ratios of
+    // the table). The weight, the company mean and the level term do not change.
+    let (r_s, r_t) = if rules.band_q { gp.shape.unwrap_or((1.0, 1.0)) } else { (1.0, 1.0) };
+    let sg_draw = sg_own * r_s;
+    if rules.band_q {
+        let sg1 = sg_draw.max(kappa * g_level);
+        gfit.var_post *= r_t * r_t;
+        gfit.start_sd = ((1.0 - gfit.phi).powi(2) * gfit.var_post + sg1 * sg1).sqrt();
+        gfit.corr = if gfit.start_sd > 0.0 && gfit.var_post > 0.0 { (1.0 - gfit.phi) * gfit.var_post.sqrt() / gfit.start_sd } else { 0.0 };
+    }
     // the long-run cap and the company mean
     let rf_long = market.curve.as_ref().map_or(DEFAULT_RF, |c| c.zero10);
     if market.curve.is_none() {
@@ -1296,6 +1391,7 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
     };
     let weight = match market.price {
         _ if rules.equity_weight_one => 1.0,
+        _ if rules.ew_value.is_some() => rules.ew_value.unwrap_or(1.0).clamp(0.2, 1.0),
         Some(p) if opts.valuation && p > 0.0 => {
             let e = p * shares;
             (e / (e + debt.max(0.0))).clamp(0.2, 1.0)
@@ -1468,7 +1564,7 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
     let _ = writeln!(tw, "start = {}", draw(g_start, gfit.start_sd, g_lo, g_hi));
     let _ = writeln!(tw, "target = {}", draw(mu_company.clamp(g_lo + 0.01, g_hi - 0.01), gfit.var_post.sqrt(), g_lo, g_hi));
     let _ = writeln!(tw, "half_life = {}", f(g_half));
-    let _ = writeln!(tw, "sigma = {}", f(sg_own));
+    let _ = writeln!(tw, "sigma = {}", f(sg_draw));
     if kappa > 0.0 {
         let _ = writeln!(tw, "sigma_level = {}", f(kappa));
     }
@@ -1491,11 +1587,18 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
     let _ = writeln!(tw, "[process.sbc]\nrole = \"sbc\"\nstart = {}\ntarget = {}\nshape = \"ramp\"\nramp_years = 2", f(sbc_ratio), f(sbc_ratio));
     let _ = writeln!(tw, "rationale = {}\n", q(&format!("SBC ratio: mean of the last {} years, fixed. SBC is a cost of the model (repo convention).", sbc_vals.len())));
     if acq_ratio > 0.0 {
+        // acq_cv: the year-1 charge is a draw with the standard deviation of the own spend ratios (the whole spend: the cash
+        // flow of the test pays the whole spend, the charge is the share w of its mean); the shock of later years is that
+        // size over the charge of year 1, times the charge of the year (`sigma_level`), so it falls with the fade; floor 0
+        let sd0 = if rules.acq_cv { acq_sd_of(&acq_vals) } else { 0.0 };
+        let cv = sd0 / acq_ratio;
+        let start_text = if cv > 0.0 { draw(acq_ratio, sd0, 0.0, 1.0) } else { f(acq_ratio) };
+        let shock_text = if cv > 0.0 { format!("\nsigma = 1e-9\nsigma_level = {}\nlo = 0.0\nhi = 1.0", f(cv)) } else { String::new() };
         if acq_fades {
             let kept = if rules.acq_keep && mu > 0.0 { g_long / mu } else { 0.0 };
-            let _ = writeln!(tw, "[process.charge]\nrole = \"charge\"\nstart = {}\ntarget = {}\nshape = \"ramp\"\nramp_years = {}", f(acq_ratio), f(acq_ratio * kept), ramp_n);
+            let _ = writeln!(tw, "[process.charge]\nrole = \"charge\"\nstart = {}\ntarget = {}\nshape = \"ramp\"\nramp_years = {}{}", start_text, f(acq_ratio * kept), ramp_n, shock_text);
         } else {
-            let _ = writeln!(tw, "[process.charge]\nrole = \"charge\"\nstart = {}\ntarget = {}\nshape = \"ramp\"\nramp_years = 2", f(acq_ratio), f(acq_ratio));
+            let _ = writeln!(tw, "[process.charge]\nrole = \"charge\"\nstart = {}\ntarget = {}\nshape = \"ramp\"\nramp_years = 2{}", start_text, f(acq_ratio), shock_text);
         }
         let fade_text = if acq_fades { if rules.acq_keep { format!(" The charge falls linearly in {ramp_n} years to the share L / mean of its year 1 value (the credited growth that stays), as the credited growth above the long-run level does (the drift of the growth).") } else { format!(" The charge falls linearly to zero in {ramp_n} years, as the credited growth above the long-run level does (the drift of the growth).") } } else { " The charge is constant.".to_string() };
         let _ = writeln!(tw, "rationale = {}\n", q(&format!("Cash paid for businesses: mean of acquisitions_net_of_cash / revenue of the last {} years, times the share f.{} The growth history keeps the bought growth, so the cost is a cost of the model (IBM review F2, F16; record A-002).", acq_vals.len(), fade_text)));
@@ -1549,6 +1652,7 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
         sbc_ratio,
         acq_ratio,
         net_debt,
+        debt,
         shares,
         beta,
         equity_weight: weight,

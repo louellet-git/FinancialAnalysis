@@ -47,3 +47,8 @@ spread is its main sensitivity (spread x2 removes 74% of its mean P&L), so real 
 1. Today: merge PR 131 (main merged into it; one check run). 2. Order adapter step A (one agent, one gate).
 This week: steps 1 and 2 only. Steps B and C only if room stays, and after the review of control 6.
 Then the daily comparison report, and the host when Technology and the person are ready.
+
+## (e) Cloud order task (2026-11-30)
+The Head of Staff decided (2026-11-30) that `--send` may run in a scheduled cloud task, paper account only; the always-on host in (c) is now an
+option. The design, the decisions and the stops: `design-cloud-order-task-2026-11-30.md`. The code and the rules: `docs/models/algo-engine.md`,
+section "The cloud order task"; the permission: `trading/algo/order-tasks.toml`. The gate "Order code (paper only)" passes again before the first `--send`.

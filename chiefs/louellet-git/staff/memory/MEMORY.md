@@ -20,40 +20,40 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
 10. Monitoring by script, never a stop: `fa board check`, `fa usage record && fa usage show` (local only).
     The token calculator waits for data and for his yes. Automate (his word 2026-11-25): for each thing
     that I or a head do by hand more than one time, ask if a script or an agent file can do it.
-11. Questions for him: research first, then one clickable dialog with a recommendation. Record the answer.
+11. No question when I have a recommendation ("make decisions yourself", 2026-11-30): decide, tell him after.
+    System decisions are mine (his word 2026-11-30: design, sequence, method, tools, a rule change through
+    its gate): I decide and tell him after. Money, live orders, his accounts and private data stay his.
 12. Privacy: this repo is public. His own holdings and private reasons go in no file.
+13. "Price X" (2026-11-27): the DCF engine with the newest filing, rate and price; one page. See `RECORD.md`.
 
 ## 2. How I stay on track
 - Memory: this file, `../RECORD.md` (his words, same turn), `../ledger.md`, `owner-report-style.md`.
 - Dream pass before a compaction: when `get_session` shows my context above about 588,000 (threshold
   784,000). Put small changes in one pull request. No force push (the permission system refuses it).
-- I start no build. `get_session` gives the cost of each head session; `list_events` on my session
-  (kinds `rate_limit_event`) gives the weekly limit; `list_sessions` gives what a head asks of him.
+- I start no build (exception: an engine run that he asks me for). `get_session` gives the cost of each
+  head; `list_events` on my session (kinds `rate_limit_event`), the weekly limit; `list_sessions`, their asks.
 
 ## 3. The weekly token limit (all his projects share it; the Scan Support heads run too)
-- Week 1 (to 2026-11-25 16:00 UTC): 71% on Sat 18:49, 83% on Sat 22:50, 99% on Mon 11-23 16:22 UTC. The
-  limit stopped the heads for two days. Lesson: a pace is necessary, not only a split.
+- Week 1 (to 2026-11-25): 99% on Mon 16:22 UTC; the limit stopped the heads for two days. A pace is necessary.
 - Cumulative cost at the reset (USD at list, `get_session`): Technology 674, Fundamental 408, Quality 285,
   Quant 170, Economics 154, Staff 108; total about 1,800. Cost of this week = the new number less these.
 - Week 2: reset 2026-11-25 16:00 UTC, next 2026-12-02 16:00 UTC. His split: Financial Analysis 45%, Scan
   Support 15%, ShredTree 30%. The agreed week is in `EPICS.md` (last section). 45% is about 850 USD of new
   session cost (an estimate). Tell the heads once if FA is above 40% of that on Fri, 65% on Sun, 90% on Tue.
-  My own share is 2%: few turns, short answers, no relay of a head message that is not for him.
+  My own share is 4%: few turns, short answers. Do not wake an idle head for a notice: a wake costs tokens.
 
-## 4. Open now (2026-11-25, evening)
-- Three decisions wait for him (two dialogs were closed by a restart of my session; ask again, one dialog):
-  (1) T1 FAILED on its hold-out (the middle of the range is too high; the test learned growth from 2009 to
-  2011 only). Fundamental recommends: correct the middle, test on several periods (not blind, 5% to 8%), and
-  freeze the forecasts now for a real blind test on the fiscal 2026 reports (early 2027). He must also say
-  which test is "the pass" for trades. (2) The miner model build (6% to 8% for NexGen first; 3 to 4 more
-  weeks for the full test); the plain NexGen page (version 3) is with him. (3) The scout of the 27%: Japan
-  and Korea (12.5% of URA) have official data; Japan needs a free EDINET key that only he can make; the
-  rest (about 12.7%) is PDF only and stays a limit. My view: (1) first, (2) after it, (3) not now.
-- Waits for him also: his review of the three S&P pieces (the S&P 100 part waits); the host guide
-  `docs/guides/algo-host-gcp.md` (45 minutes; his own paper keys); his four owner tickets.
-- E4.S1: Quant step A (1 SPY share on the paper account) is in work. He permitted option orders (1 contract,
-  defined risk) after step A; Quality reviews the new text of control 6 before step B.
-- E3.S5: the Cameco IFRS mapping passed its gate; the rest is small. `fa usage` now gives tokens by ticket
-  (PR 241); a head must run it before it removes a worktree (tell each head in its next message).
-- E1 is on hold: "No trades until T1 passes". No trade on Friday 2026-11-27.
-- Calculator data: 78% of a head's cost is its own context. Pace check: Friday 16:05 UTC (scheduled).
+## 4. Open now (2026-11-30)
+- URA and GLD in five layers (his word 2026-11-25; "All three layers this week"). Layers 1 and 2: the data
+  and `fa fund attribution` are on main; the URA page is with him; the GLD page and layer 3 are with
+  Economics. My decisions of 2026-11-26: World Bank gold series yes; IMF uranium read at each run, no copy.
+- T1 failed. The forecast freeze is on main (first score about April 2027). Next week: the work on the
+  middle (5% to 8%), then the miner model (NexGen first). He says later which test is "the pass".
+- Waits for him: the EDINET key (the Proton mailbox or a different address; then I open the secure form and
+  Technology tests the key in a header). His review of the three S&P pieces. His four owner tickets.
+- His priorities (2026-11-30): paper algo on live data (my decision: a scheduled cloud task, through the
+  gate), the DCF engine, the data warehouse (Technology plan first). `fa-data` is public: he must set it private.
+- "Full steam" (his word 2026-11-30): no work waits for the reset or for my caution; the gates and the
+  refusals of the permission system stay. The account read 15% on 11-30. Reset task: 12-02 16:10 UTC.
+- Mark-to-market model (his idea 2026-11-28): our value = lower bound, value at the market premium = upper.
+  Started 2026-11-30 (E3.S6): Fundamental writes the fixed design page; I read it and send it to him.
+- E1 is on hold: "No trades until T1 passes"; the pass is the frozen forecast score, about April 2027 (mine).

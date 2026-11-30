@@ -435,6 +435,16 @@ impl Rates {
 
     /// Market-implied and realized inflation on or before `on`.
     pub fn inflation_snapshot(&mut self, on: Option<i64>) -> Res<Inflation> {
+        self.inflation_with(on, false)
+    }
+
+    /// As `inflation_snapshot`, but a CPI series that the BLS source does not give (it refused, and the cache
+    /// has no copy) is `None`: the market lines do not need it (the verdict).
+    pub fn inflation_snapshot_lenient(&mut self, on: Option<i64>) -> Res<Inflation> {
+        self.inflation_with(on, true)
+    }
+
+    fn inflation_with(&mut self, on: Option<i64>, lenient: bool) -> Res<Inflation> {
         let (d, nom, real) = self.same_day_curves(on)?;
         let mut be: BTreeMap<&str, f64> = BTreeMap::new();
         for t in BREAKEVEN_TENORS {
@@ -456,8 +466,8 @@ impl Rates {
             breakeven_10y: mk("10Y", be10),
             forward_5y5y: observation("5y5y forward inflation", d, forward_5y5y(be5, be10), FORWARD_SOURCE, ""),
             real_10y: observation("UST real 10Y", d, real10, "U.S. Treasury", ""),
-            cpi_12m: self.cpi_inflation("headline", on)?,
-            core_cpi_12m: self.cpi_inflation("core", on)?,
+            cpi_12m: self.cpi_inflation("headline", on).map(Some).or_else(|e| if lenient { Ok(None) } else { Err(e) })?,
+            core_cpi_12m: self.cpi_inflation("core", on).map(Some).or_else(|e| if lenient { Ok(None) } else { Err(e) })?,
             other,
         })
     }

@@ -93,6 +93,11 @@ impl Client {
         self.count.get()
     }
 
+    /// One request, no paging (a read with a `limit` that must not follow `next_page_token`).
+    pub fn get_one(&self, url: &str) -> Result<Value, FetchError> {
+        self.call(url)
+    }
+
     fn call(&self, url: &str) -> Result<Value, FetchError> {
         self.count.set(self.count.get() + 1);
         let bytes = (self.get)(url).map_err(|e| super::price_source::classify(self.keys.scrub(&e)))?;

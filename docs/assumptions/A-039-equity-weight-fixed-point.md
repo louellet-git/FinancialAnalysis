@@ -1,0 +1,46 @@
+# A-039: The equity weight is the fixed point of the model's own equity value
+
+Updated: 2026-11-30. Commit: the pull request of `T-20261130-equity-weight-study`.
+Status: proposed 2026-11-30 by the Head of Fundamental Research; the model-change gate decides.
+
+## Choice
+Default: `ew_fixed_point` on (`--rules ew_fixed_point=1`).
+The equity weight of the cost of capital is w = E(w) / (E(w) + D): E(w) is the equity value of the model at the means
+(the value for each share x the shares) with that weight, and D is the gross debt of the balance sheet. The builder
+starts at w = 1.0 and takes half steps until the change is below 1e-6; a step with no positive equity goes toward the
+floor. The cut to 0.2 to 1.0 stays. If the end point has no positive equity, or the steps do not converge in 60, the
+model has NO VALUE (the refusal "no fixed point of the equity weight"); such a company stays in the median of a list
+search with its value at each trial premium (0 while its equity is not positive). The close of the stock does not
+enter. In a search of the premium, the weight follows the trial premium. `--rules ew_fixed_point=0` gives the old rule (the
+close x the shares against D).
+
+## Where used
+| Model | File | Parameter name |
+|---|---|---|
+| Automatic path model | `rust/src/dcf/auto.rs` (`build`) | `Rules.ew_fixed_point`, `Rules.ew_value`, `Summary.debt` |
+
+## Alternatives considered
+| Alternative | Why not chosen |
+|---|---|
+| The close x the shares (the old rule) | The close of the stock sets a part of its own value (section 6): IBM 232.94 / 174.98 / 151.13 at one third, one and three times its close |
+| One weight for all, the median of the list (0.879) | It depends on the prices of one date, and it gives the same weight to companies with no debt and with much debt (P10 of the change -19.9%) |
+| Weight 1 | It removes the debt from the cost of capital: values -9.8% (median), more values at or below 0 |
+
+## Why this choice
+The weight comes from the value that the model gives, not from the market price: the usual way out of the circularity
+of a DCF. It keeps the leverage of each company and the level of the list. Study:
+`analysis/priors/equity_weight_study_2026-11-30.md`.
+
+## Effect on the result
+S&P 500, store 48f0b33, 2026-11-20: value at the means against the old rule, median +0.05% (P10 -9.7%, P90 +14.3%) on
+the 401 companies with a value above 0 in both; 28 refusals (no positive model equity; for example NEE, AMZN, COIN);
+premium of the list 3.07% (the same); the largest moves are in leveraged or loss-making companies (weight 0.2 to 0.5:
+value median +39%). IBM value at the means 182.58 (old
+rule 174.98 at the close of 224.44). The point-in-time test does not change (it has no price).
+
+## Who decided and when
+The Head of Fundamental Research proposed it on 2026-11-30, after the gate of `fa dcf price` (PR 275, condition 1)
+and the decision of the Head of Staff to study it (system decisions, delegation of the person of 2026-11-30).
+
+## When to examine it again
+When the floor 0.2 or the cut at 1.0 of the weight is studied (A-020), or when the weight is drawn on the paths.

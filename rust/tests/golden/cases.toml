@@ -115,9 +115,9 @@ sha256 = "be087a66749ec746a5c8dc9bf7f80ed6ce84a6e43bf6ff653aa3bca482e21bc3"
 name = "dcf_attribute_panel32"
 args = ["dcf", "attribute", "--tickers-file", "rust/mapcheck/universe/panel32.txt", "--from", "2026-11-13", "--to", "2026-11-20"]
 store = "2a0d1f22b7741be47d035e46817715e29a86cb46"
-sha256 = "5d0a4b6d910c2bab7d847150c7f6255539e3785a87033a4c73a89ae1f0809150"
-reason = "attribution-reality: the default curve is auto (par at both dates when the GSW row is old); a missing beta is 1.0 with a flag"
-updated = "2026-11-21"
+sha256 = "66fb32bb88716d88536f145f9c3eb0bec9c78278d2a6159c8f62699bb9cd90f7"
+reason = "A-039 (the equity weight is the fixed point of the model equity, 2026-11-30): AMZN and NEE have no positive model equity at the floor of the weight and are refused (old rule: values -32.59 and -151.61), so the bridge has 4 tickers with no model value (12.9% of the market value); the other parts move by up to 0.16 point"
+updated = "2026-11-30"
 
 [[case.mask]]
 prefix = "TIME:"
@@ -125,7 +125,7 @@ timing = true
 
 [[case.inputs]]
 path = "analysis/priors/process_priors_2026-11-19.toml"
-sha256 = "32402e2260075c5535863e814302a719b5edf7251bfac4370acf6526c282c872"
+sha256 = "c255ce904f00af140e173c450864453d6534b0e55dfe8656f7089c61ca2ac814"
 
 [[case.inputs]]
 path = "data/raw/AAPL/company_facts.json.gz"

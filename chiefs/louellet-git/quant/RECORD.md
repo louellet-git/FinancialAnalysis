@@ -88,3 +88,8 @@ Done: First a one-page plan to the Head of Staff (story E4.S1): the path from PR
 ## 2026-11-25 16:24 UTC (dialog of the Head of Staff)
 Words: "Do you permit option orders on the Alpaca paper account (1 contract, defined risk only), after step A passes its gate?" = "Yes, permit (Recommended)".
 Done: Step A (1 SPY share) first, with its gate. Then the new text of control 6 (option orders on the paper account: 1 contract, defined risk only, no margin, no naked short option) goes to Quality and Risk for a review before step B.
+
+## 2026-11-30 05:16 UTC (through the Head of Staff; its record, PR 273)
+Words: "Please take ownership of decisions regarding the system, we need quant trading on w live paper data to begin algo trading plus refining the DCF engine + enhancing the data warehouse"
+Decision of the Head of Staff (system decisions are now its own): paper orders may come from a scheduled cloud task, paper account only; section 8 stays; step A before step B; a dry-run day before the first `--send`.
+Done: design `chiefs/louellet-git/quant/design-cloud-order-task-2026-11-30.md`; the gate "Order code (paper only)" on the change before any `--send`.
