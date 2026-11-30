@@ -101,7 +101,7 @@ pub static TABLE: &[Assumption] = &[
     row!("none", "equity weight is 1 (cost of equity for the whole company)", "equity_weight_one", |r| onoff(r.equity_weight_one), "equity_weight_one", Record::None, CONVENTION, &[]),
     row!("none", "terminal growth mean is the 10-year zero yield", "terminal_rf", |r| onoff(r.terminal_rf), "terminal_rf", Record::None, CONVENTION, &[]),
     row!("none", "terminal growth, mean (used when long_run is off)", "terminal_growth", |r| pct2(r.terminal_growth.0), "terminal_growth", Record::None, CONVENTION, &[]),
-    row!("none", "equity risk premium, mean", "erp", |r| pct2(r.erp.0), "erp", Record::NotWritten, CONVENTION, &[]),
+    row!("A-022", "equity risk premium, mean", "erp", |r| pct2(r.erp.0), "erp", Record::File("A-022-equity-risk-premium.md"), DECIDED_2026_11_30, &[]),
     row!("none", "equity risk premium, standard deviation", "none", |r| pct2(r.erp.1), "erp", Record::None, CONVENTION, &[]),
     row!("none", "risk-free rate (10-year zero yield of the GSW curve)", "rf", |r| r.rf_fixed.map_or("GSW 10-year zero yield".into(), pct2), "rf_fixed", Record::NotWritten, CONVENTION, &[]),
     row!("none", "Hull-White mean reversion a", "none", |r| format!("{}", r.hw_a), "hw_a", Record::None, CONVENTION, &[]),

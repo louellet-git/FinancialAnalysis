@@ -44,6 +44,8 @@ pub mod trading;
 pub mod analyze;
 pub mod company;
 pub mod hostnet;
+pub mod cache_only;
+pub use cache_only::cache_only;
 pub mod market;
 pub mod sync;
 pub mod report;

@@ -610,3 +610,131 @@ measured run time with the signal panel computed once; the same strategy code in
 and on paper; a backtest report that the automatic gate of Quality and Risk can ask for. Technology sends
 one page on the state today. Fundamental Research builds the signal panel of the trade-level backtest after
 the miner model. A backtest is not a trade, so his rule on T1 does not stop it.
+
+## 2026-11-30, about 14:20 UTC. The plan to trade, track and compare with a benchmark
+
+His words: "For our firm to be up and running and for us to begin making our own trades and tracking them +
+ensuring we do better than benchmark, what's our plan?"
+
+My plan (told to him in the same turn; the heads have their parts):
+1. Trade: paper sleeves that trade by themselves inside the envelope of the automatic gate. Sleeve 1 the SPY
+   task (first order 2026-11-30), sleeve 2 one SPY option, sleeve 3 a stock portfolio from the DCF values.
+   Each sleeve has a rule and a benchmark that are fixed before it starts.
+2. Track: one scorecard from the broker records (no store is necessary): orders, fills, value, return,
+   benchmark return on the same capital, the difference, the largest fall, costs. Daily by code; one weekly
+   line for him. Quant Research builds it; Quality and Risk verifies its numbers one time.
+3. Compare: Quality and Risk writes the evaluation rule: after costs, fixed read dates (my proposal: 3 and
+   6 months), and what happens on each result. A sleeve below its benchmark on the decision date stops.
+   Nobody can ensure a result above a benchmark; the plan makes the comparison honest.
+4. Evidence before paper: a strategy enters with a hypothesis file and a backtest report from the one
+   harness of Technology.
+5. Live money: his decision only, with a review of the same weight (section 8). Not in this plan.
+A change of my decision of the morning: a paper sleeve from the DCF values is permitted now as a forward
+test with a fixed rule. Reasons: his word asks for our own trades now; the run of record of 2026-11-30 shows
+a weak positive link of value / price with later returns; a forward paper record is the only blind evidence
+before April 2027. "No trades until T1 passes" stays for any claim that the model is proven.
+
+## 2026-11-30, about 14:40 UTC. An insurer that writes options
+
+His words: "What I want as well is a company/firm that can write insurance in the stock market via options. I
+believe if we treat it like a regular insurance company with all that is required we can try our hand."
+
+My reading (not his words): a book of sold options that is run with the frame of an insurer: a product,
+pricing with a risk load, reserves, capital against a 1-in-200 year and named stress events, reinsurance (a
+long option that caps each loss), limits on accumulation, and the reports of an insurer. Paper only.
+
+What I started in the same turn (story E4.S6 on the board):
+1. Quant Research leads the product and the pricing. Its proposal of 2026-12-04 is the design page, fixed
+   before any backtest. The findings B1 to B4 of the option pricer come first.
+2. Quality and Risk is the risk function: the capital standard, the reserving standard, the risk appetite,
+   and the envelope change for the first policy (one put credit spread on SPY, 1 contract, a defined
+   maximum loss). The envelope change is its manual gate; his word is the request, not the approval of the
+   control text.
+3. Economics gives the catastrophe scenario set (the named crashes with the fall, the speed and the
+   implied volatility), as a data file.
+Story E4.S7 records the plan of 14:20 UTC (the firm on paper).
+
+## 2026-11-30, about 15:00 UTC. A chain of deliverables, not dates
+
+His words: "Don't operate in terms of dates for certain items, operate in terms of when one deliverable met
+proceed to next, think holistically about everything to be done and how it all fits, that's your job."
+
+What I did in the same turn: the week plan in `PLANNING/board/EPICS.md` ("Order across the epics") is
+replaced by one chain: each deliverable with the condition that meets it, its head, what it needs and what
+it opens. A head starts the next deliverable when the one before is met, and asks nobody. A time stays only
+where time is the thing that is measured, as a count. Dates that I gave earlier are withdrawn: the proposal
+of Quant Research "on Friday", the reads "after 3 and 6 months", the table of the plan with weeks.
+
+## 2026-11-30, about 15:20 UTC. "these need to be fixed"
+
+His words, on the three facts that I gave him about the option insurer (the limits do not permit a sold
+option; the margin and the risk of the business; the thin data): "The facts I must know, then these need to
+be fixed"
+
+What I did in the same turn:
+1. The limits: Quality and Risk decides now on the envelope change for one put credit spread on SPY (its
+   manual gate). It does not wait for the design page. I do not decide in its place.
+2. The data: I confirmed with three small requests that the Alpaca data API gives daily bars of real option
+   trades back to February 2024, with the keys that the cloud holds. Quant Research uses this history in
+   the backtest and in the check of its pricer, read at run time, with nothing in the public store. The
+   older crashes use model prices from the catastrophe set, with a label. Quant Research lists the paid
+   sources of older prices and their cost; a purchase is his decision.
+3. The rare large claim: the capital comes from the scenarios, not from the paper record. The design page
+   says so.
+The chain on the board is changed to match (D4, I3, I4, S4).
+
+## 2026-11-30, 14:32 UTC (machine clock). A correction of the times above, and three results
+
+The times of my entries of today from "Full steam" to "these need to be fixed" are too late: I wrote
+estimates (13:35 to 15:20 UTC) and did not read the clock. By the clock, all of those words came between
+about 13:27 and 14:28 UTC. The order of the entries is correct. From now on an entry has the clock time.
+
+Results that reached me, no new words of his:
+1. The evaluation rule is on main (PR 298, PR 303): a safety read at 60 trading days or 15 closed trades; a
+   decision read at 120 trading days and 30 closed trades; "better" needs a t value of 2 or more and a
+   drawdown of at most 1.5 times the benchmark. A DCF sleeve fixes its engine commit.
+2. Quality and Risk asks again, as urgent, for the one act of the owner: set `louellet-git/fa-data` private.
+   Files with no right of a public copy are in the public store (Nasdaq prices and estimates, Yahoo files,
+   Alpaca option chains, Cboe files). Technology removed the SPF and FRED files from the head of the store.
+3. The basis of the paper forward test of the DCF sleeve, for the record: I put the question of the pass of
+   T1 to him with three options at about 07:35 UTC; his answer was "make decisions yourself" (PR 285). The
+   choice between the options is mine by that word. Fundamental Research asked for this basis, correctly.
+The share table is removed from `EPICS.md`: `fa usage show --week` works with no table (Technology).
+
+## 2026-11-30, 14:31 UTC. The data store is private
+
+His words: "I made fa-data private"
+
+What I did in the same turn: I asked Technology to confirm the visibility with the GitHub API (an anonymous
+read from my session still answered at 14:31 UTC, which can be a cache). If it reads private, deliverable D2
+of the chain is met and D3 to D6 open: the daily closes and estimates, the weekly market premium, the daily
+option quotes, and the log of the paper orders. The price page on the last close (V6) follows D3.
+
+## 2026-11-30, 14:36 UTC. The insurer writes a book across lines
+
+His words (the design part): "If we're selling insurance we should probably be selling across a variety of
+sectors, time horizons, strikes, industries, etc. ik this will require a lot of capital."
+
+He also named the scale of the end goal and a private matter about it. By the privacy rule of this file,
+only the design number is here: the design capital of the book is 200,000 USD.
+
+What I did in the same turn:
+1. The design page I1 covers the book, not one policy: lines (the index, sectors, single companies, and other
+   asset classes if they fit), tenors as a ladder, strikes, the limit of each line, the size at the design
+   capital, and two numbers: the result of a normal year and the loss with all equity lines hit together.
+   The second number sizes the book.
+2. The capital standard I2 is written for the book. It says what counts as capital: money that is owed to
+   another person is a liability that the book must be able to repay in the worst scenario.
+3. The chain has two new rows: I5 (the envelope permits the book; the manual gate) and S5 (the book on paper
+   at the design capital). After the read of S5 comes the question of real money, which is his.
+Result of the same hour: Quality and Risk decided I3: yes with conditions (control 6f, PR 309).
+
+## 2026-11-30, 15:30 UTC: results, no new word of the person
+
+- The store reads private (Technology, about 15:03 UTC). D2 of the chain is met.
+- Quality and Risk decided on the Cboe terms of use: no Cboe file in the shared store, no new value from a
+  Cboe file in the public repo. The values that are already merged stay until Cboe answers. I accepted it.
+- Open for the person, his own act if he wants it: a consent e-mail to Cboe (a private store copy of the
+  offered index files for two persons, and permission to publish derived statistics).
+- X4 of Economics closes with the permitted data. First result: the margin of the Nasdaq 100 moves with
+  the margin of the S&P 500 (correlation 0.89), so a second equity index gives little diversification.

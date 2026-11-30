@@ -15,6 +15,57 @@ pub const SEC_USER_AGENT_ENV: &str = "SEC_USER_AGENT";
 /// The name of the contact file in the repo root.
 pub const SEC_CONTACT_FILE: &str = "sec_contact.toml";
 
+
+/// The environment variable of the cache-only switch.
+pub const CACHE_ONLY_ENV: &str = "FA_CACHE_ONLY";
+
+static CACHE_ONLY_FLAG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+thread_local! {
+    static CACHE_ONLY_THREAD: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Is the cache-only switch on? It is on when `FA_CACHE_ONLY` is set to a value other than "", "0", "false" or "no",
+/// or after `set_cache_only(true)` (the flag `--cache-only`). With the switch on, `Client::request` sends nothing.
+pub fn cache_only() -> bool {
+    if let Some(v) = CACHE_ONLY_THREAD.with(|c| c.get()) {
+        return v;
+    }
+    if CACHE_ONLY_FLAG.load(std::sync::atomic::Ordering::SeqCst) {
+        return true;
+    }
+    static ENV: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENV.get_or_init(|| {
+        std::env::var(CACHE_ONLY_ENV).is_ok_and(|v| !matches!(v.trim().to_lowercase().as_str(), "" | "0" | "false" | "no"))
+    })
+}
+
+/// Turn the switch on for the whole process (the flag `--cache-only`).
+pub fn set_cache_only(on: bool) {
+    CACHE_ONLY_FLAG.store(on, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Set the switch for the calling thread only (for a test). `None` removes the setting. A thread setting wins over the flag and the variable.
+pub fn set_cache_only_for_thread(value: Option<bool>) {
+    CACHE_ONLY_THREAD.with(|c| c.set(value));
+}
+
+/// The check before each request: an error when the switch is on.
+fn guard(url: &str) -> Result<(), HttpError> {
+    if cache_only() {
+        return Err(HttpError::Transport(cache_only_refusal(url)));
+    }
+    Ok(())
+}
+
+/// The error text of a request that the switch stopped.
+pub fn cache_only_refusal(url: &str) -> String {
+    format!(
+        "cache-only is on (FA_CACHE_ONLY or --cache-only): no request to {url}. The file is not in the cache. \
+         Ask the Head of Technology to fetch it (`fa sync --only <data set>`), or run without the switch."
+    )
+}
+
 /// The environment variable that names the repo root.
 pub const REPO_ENV: &str = "FA_REPO";
 
@@ -159,6 +210,7 @@ impl Client {
     /// One request with the method `GET`, `DELETE` (no body) or `POST` (a JSON body). It returns the HTTP code and the
     /// body for each code, also 3xx and 4xx: the caller decides. The error text never has a header value.
     pub fn request(&mut self, method: &str, url: &str, headers: &[(&str, &str)], body: Option<&str>) -> Result<(u16, Vec<u8>), HttpError> {
+        guard(url)?;
         self.wait();
         let result = match (method, body) {
             ("GET", None) => {
@@ -237,6 +289,7 @@ impl Client {
 
     /// GET with more request headers (for example `Authorization`). The error text never has a header value.
     pub fn get_with_headers(&mut self, url: &str, headers: &[(&str, &str)]) -> Result<Vec<u8>, HttpError> {
+        guard(url)?;
         self.wait();
         let mut request = self.prepare(self.agent.get(url));
         for (name, value) in headers {
@@ -248,6 +301,7 @@ impl Client {
 
     /// POST a form (`application/x-www-form-urlencoded`). Use it with `Client::session`.
     pub fn post_form(&mut self, url: &str, fields: &[(&str, &str)]) -> Result<Vec<u8>, HttpError> {
+        guard(url)?;
         self.wait();
         let request = self.prepare(self.agent.post(url));
         let result = request.send_form(fields.iter().copied());
@@ -256,6 +310,7 @@ impl Client {
 
     /// POST a JSON text (`application/json`).
     pub fn post_json(&mut self, url: &str, body: &str) -> Result<Vec<u8>, HttpError> {
+        guard(url)?;
         self.wait();
         let request = self.prepare(self.agent.post(url)).header("Content-Type", "application/json");
         let result = request.send(body);
