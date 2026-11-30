@@ -8,7 +8,7 @@
 
 use super::auto::*;
 use super::auto_cli::{cache_dir, jobs_of, load_table, map_inputs_pit, table_path, Opts};
-use super::auto_implied::{bases_of, groups_of, market_premium_skip, median, point_at_premium, Bound, Found, ImpliedConfig};
+use super::auto_implied::{bases_of, groups_of, list_members, list_ratio, market_premium_skip, median, point_at_premium, Bound, Found, ImpliedConfig};
 use super::paths::{Mods, PathEngine};
 use super::process::PathsSpec;
 use super::DcfError;
@@ -90,14 +90,10 @@ pub fn two_values(ticker: &str, inputs: &[AutoInputs], market_of: &(dyn Fn(&str)
     let (sector, _) = groups_of(ticker, groups, cfg.cache);
     let mut ratios = Vec::new();
     if !sector.is_empty() && x.is_finite() {
-        for b in bases.iter().enumerate().filter(|(k, _)| *k != i).map(|(_, b)| b) {
-            let in_list = matches!(&b.base, Ok(_) | Err(super::auto_implied::Failure::Refusal(Refusal::NoEquityWeight(_))));
-            if let (true, Some(p)) = (in_list, b.market.price) {
-                if groups_of(&b.inp.ticker, groups, cfg.cache).0 == sector {
-                    if let Some(v) = named(&b.inp.ticker, point_at_premium(b.inp, cfg, &b.market, x))? {
-                        ratios.push(v.value / p);
-                    }
-                }
+        // the same members as the list search (`list_members`), and the same ratio (`list_ratio`)
+        for (b, p) in list_members(&bases, Some(i)) {
+            if groups_of(&b.inp.ticker, groups, cfg.cache).0 == sector {
+                ratios.push(list_ratio(named(&b.inp.ticker, point_at_premium(b.inp, cfg, &b.market, x))?, p));
             }
         }
     }
