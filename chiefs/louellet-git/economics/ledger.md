@@ -10,3 +10,4 @@
 | 6 | 2026-11-30 | Market premium page for Luc (E3.S6): numbers (`macro-economist`), history (`general-purpose` as market-historian), auditor | 220,000 | QR PASS aa5a3d3 |
 | 7 | 2026-11-30 | Rest of layer 3 (E2.S6): design, WGC hand-read and checks (`general-purpose`, `web-fetch`), tests A-C (`rates-credit-quant`), code review, run of record, page, auditor | 470,000 | QR PASS-WITH-NOTES 5f51231; squash merge (R1) |
 | 8 | 2026-11-30 | Regimes and event days for the backtest harness (`general-purpose` dates, `web-fetch` NBER and FOMC checks, auditor) | 260,000 | QR PASS 9c2321c |
+| 10 | 2026-11-30 | Catastrophe scenario set (X1): computation, `web-fetch` 1987, auditor; QR gate with model-validator and risk-compliance | 120,000 | QR PASS 7730c62 |

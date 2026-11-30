@@ -2,7 +2,7 @@
 id: T-20261130-economics-catastrophe-set
 title: Catastrophe scenario set for the option insurer (named US stock market crashes, falls over 1 to 45 days, VIX, recovery, frequency)
 area: data
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 story: E4
