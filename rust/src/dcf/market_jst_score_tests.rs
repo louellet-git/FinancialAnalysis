@@ -758,6 +758,12 @@ fn r1_item7_every_country_of_the_file_has_one_state_with_its_reason() {
     assert!(d.contains("no covered pair: missing input eq_div_rtn") && d.contains("R-0 checked 0 years, no value in any year of eq_div_rtn"), "{d}");
     assert_eq!(state_line(&t, "Finland"), "Finland      out by R-0: 91 of 91 checked years fail");
     assert!(state_line(&t, "USA").contains("not in the design list (R0 item 11"), "{t}");
+    // item 1 (R-0): a country with 0 years checked is not shown as a pass; a country outside the 15 is "in (R-0 only)"
+    let item1 = |c: &str| t.lines().find(|l| l.trim_start().starts_with(c) && l.contains(" checked ")).unwrap_or_else(|| panic!("no R-0 line for {c}")).to_string();
+    assert!(item1("Canada").ends_with("no year checked (0 of 0)"), "{}", item1("Canada"));
+    assert!(item1("Denmark").ends_with("no year checked (0 of 0)"), "{}", item1("Denmark"));
+    assert!(item1("USA").ends_with("in (R-0 only)"), "{}", item1("USA"));
+    assert!(item1("Australia").ends_with("  in"), "{}", item1("Australia"));
     let c = state_line(&t, "Canada");
     assert!(c.contains("not in the design list (the 15 countries of design section 2); missing input") && !c.contains("USA"), "{c}");
     assert!(c.contains("eq_tr") && c.contains("eq_div_rtn") && c.contains("bill_rate"), "{c}");

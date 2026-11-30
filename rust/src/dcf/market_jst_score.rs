@@ -550,7 +550,17 @@ fn r1_body(conv: &Convention, stats: &ReadStats, absent: &[&str], v: &Variant, n
     let _ = writeln!(w, "1. R-0 convention check: |eq_tr - (eq_capgain + eq_div_rtn)| <= {CONVENTION_TOL}; a country leaves the primary above {:.0}% of its checked years.", CONVENTION_MAX_SHARE * 100.0);
     let _ = writeln!(w, "   Unit check: median |bill_rate| {:.6}, median |eq_tr| {:.6}; bill_rate scale {}.", conv.median_abs_bill, conv.median_abs_tr, conv.bill_scale);
     for r in &conv.rows {
-        let _ = writeln!(w, "   {:<12} checked {:>4}  failed {:>4}  {}", r.country, r.checked, r.failed, if r.out { "OUT of the primary" } else { "in" });
+        // "in" only for a country of the 15 that passes with at least one year checked; item 7 gives the final state
+        let verdict = if r.checked == 0 {
+            "no year checked (0 of 0)"
+        } else if r.out {
+            "OUT of the primary"
+        } else if !COUNTRIES.contains(&r.country.as_str()) {
+            "in (R-0 only)"
+        } else {
+            "in"
+        };
+        let _ = writeln!(w, "   {:<12} checked {:>4}  failed {:>4}  {verdict}", r.country, r.checked, r.failed);
     }
     let out: Vec<&str> = conv.rows.iter().filter(|r| r.out && COUNTRIES.contains(&r.country.as_str())).map(|r| r.country.as_str()).collect();
     let _ = writeln!(w, "2. Excluded countries (R-0): {}. Absent from the file: {}.", if out.is_empty() { "none".to_string() } else { out.join(", ") }, if absent.is_empty() { "none".to_string() } else { absent.join(", ") });
