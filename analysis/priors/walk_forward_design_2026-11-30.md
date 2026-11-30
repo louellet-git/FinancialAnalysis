@@ -93,6 +93,20 @@ get the same table when they arrive.
   over 3 years.
 - **Ranks inside the sector and inside the size group** (V1 neutral to sector and to size), beside the plain ranks.
 - **Companies with no model:** for each base year, the count refused, with the reason.
+- **Factor exposure of the top quintile (added 2026-11-30 through the design gate, before any run):** the monthly return
+  of the top quintile of P50 / price less the equal weight of the scored names, regressed on the French factors
+  (market, size, value, profitability, investment, momentum), with Newey-West errors. The page gives the loadings, the
+  intercept (the part that the plain classes do not explain) with its t, and the share of the variance that the factors
+  explain. Reason: the class "cheap on cash flow against the price" earned +3.0% a year from 1951 to 2026 in large
+  companies but -6.8% a year in 2017 to 2025 (`analysis/macro/2026-11-30-value-history.md`); if the signal is that
+  class with a new name, the sleeve is a bet on its recovery. The French files are used under the decision of Quality
+  and Risk (a private store copy; the page shows only public aggregates, with the citation). Conditions of the gate:
+  (1) the page prints only the loadings, the intercept with its t (Newey-West, 12 lags), the share of variance explained
+  and the month count, never a monthly series of our quintile or of the factors; (2) the intercept is not a pass rule
+  and not a claim of an excess return: the row says what the signal is exposed to (a risk fact for the sleeve), and it
+  is never a reason to change the engine without a model-change gate; (3) the months are aligned: our daily returns are
+  compounded to calendar months, and only the months that both sides have are used (the French files end at their
+  build month). A report, no pass rule.
 - **The part of P50 / price that the rivals do not explain:** its rank correlation, as a report beside V3.
 - **The ladder (a FIXED list of 4 variants, named now, each counted as a variant; never a search):** L1 the free cash
   flow yield of the model's first year (no growth, no fade); L2 L1 plus the growth fade of the model; L3 L2 plus the
