@@ -66,12 +66,6 @@ impl Level {
     }
 }
 
-/// GSW10 (decimals) on the last day on or before `day`. `days` is sorted.
-pub fn gsw_on(days: &[i64], values: &[f64], day: i64) -> Option<f64> {
-    let n = days.partition_point(|&d| d <= day);
-    n.checked_sub(1).map(|i| values[i])
-}
-
 /// The last GSW10 row on or before `day`: (its day, value in decimals).
 pub fn gsw_last(days: &[i64], values: &[f64], day: i64) -> Option<(i64, f64)> {
     let n = days.partition_point(|&d| d <= day);
@@ -149,22 +143,26 @@ pub fn csv(rows: &[ViewRow]) -> String {
     s
 }
 
-/// The windows file: `d1,date` on each line; a first line that is not a date pair is a header.
+/// The windows file: `d1,date` on each line (exactly two fields). The first non-empty line is a header only
+/// when neither of its fields is a date; a line with one bad date is an error, never a skipped header.
 pub fn parse_windows(text: &str) -> Result<Vec<(i64, i64)>, String> {
     let mut out = Vec::new();
+    let mut first = true;
     for (i, line) in text.lines().enumerate() {
         let line = line.trim();
         if line.is_empty() {
             continue;
         }
+        let is_first = first;
+        first = false;
         let p: Vec<&str> = line.split(',').map(str::trim).collect();
-        if p.len() < 2 {
-            return Err(format!("windows line {}: want d1,date", i + 1));
+        if p.len() != 2 {
+            return Err(format!("windows line {}: want d1,date (two fields)", i + 1));
         }
         match (parse_date(p[0]), parse_date(p[1])) {
             (Ok(a), Ok(b)) if a < b => out.push((a, b)),
             (Ok(_), Ok(_)) => return Err(format!("windows line {}: d1 must be before date", i + 1)),
-            _ if out.is_empty() && i == 0 => {}
+            (Err(_), Err(_)) if is_first => {}
             _ => return Err(format!("windows line {}: bad date", i + 1)),
         }
     }
@@ -179,6 +177,16 @@ pub fn build(levels: &[Level], windows: &[(i64, i64)]) -> (Vec<ViewRow>, usize) 
     let rows: Vec<ViewRow> = windows.iter().map(|&(a, b)| view_row(levels, a, b)).collect();
     let covered = rows.iter().filter(|r| r.source == SOURCE_SPF).count();
     (rows, covered)
+}
+
+/// The count line on stderr (design rule 2.5).
+pub fn summary_line(windows: usize, covered: usize, used: usize, left_out: usize) -> String {
+    format!("fa: windows {windows} | covered {covered} | surveys used {used} | surveys left out {left_out}")
+}
+
+/// The gap line of one survey on stderr (R4.2).
+pub fn gap_line(l: &Level) -> String {
+    format!("fa: survey {} GSW10 gap {} days", fmt_date(l.release), l.gsw_gap_days)
 }
 
 fn resolve(repo: &Path, p: &str) -> PathBuf {
@@ -231,7 +239,7 @@ pub fn command(repo: &Path, a: &[String]) -> Result<i32, CmdError> {
     let (gd, gv) = gsw.history("SVENY10").map_err(Data)?;
     let (levels, skipped) = levels(&rows, &gd, &gv);
     for l in &levels {
-        eprintln!("fa: survey {} GSW10 gap {} days", fmt_date(l.release), l.gsw_gap_days);
+        eprintln!("{}", gap_line(l));
     }
     let (view, covered) = build(&levels, &wins);
     let text = csv(&view);
@@ -243,8 +251,7 @@ pub fn command(repo: &Path, a: &[String]) -> Result<i32, CmdError> {
         }
         None => print!("{text}"),
     }
-    let rel_windows = view.iter().filter(|r| r.source == SOURCE_SPF).count();
-    eprintln!("fa: windows {} | covered {} | release windows {} | surveys used {} | surveys left out {}", view.len(), covered, rel_windows, levels.len(), skipped);
+    eprintln!("{}", summary_line(view.len(), covered, levels.len(), skipped));
     Ok(0)
 }
 
@@ -400,9 +407,43 @@ mod tests {
     #[test]
     fn gsw_takes_the_last_row_on_or_before_the_release() {
         let (g, v) = gsw();
-        assert_eq!(gsw_on(&g, &v, d("2020-03-19")), Some(0.045));
-        assert_eq!(gsw_on(&g, &v, d("2020-03-25")), Some(0.045));
-        assert_eq!(gsw_on(&g, &v, d("2019-02-28")), None);
+        assert_eq!(gsw_last(&g, &v, d("2020-03-19")), Some((d("2020-03-19"), 0.045)));
+        assert_eq!(gsw_last(&g, &v, d("2020-03-25")), Some((d("2020-03-20"), 0.045)));
+        assert_eq!(gsw_last(&g, &v, d("2019-02-28")), None);
+    }
+
+    #[test]
+    fn levels_never_take_a_gsw_row_after_the_release() {
+        // Release 2020-03-20. A row after the release (0.099 on 2020-03-23) must never be used.
+        let rows = vec![row(2020, 2.2, 2.0, 6.4, "2020-03-20", false)];
+        let (g, v) = (vec![d("2020-03-19"), d("2020-03-20"), d("2020-03-23")], vec![0.040, 0.045, 0.099]);
+        let (l, _) = levels(&rows, &g, &v);
+        assert!((l[0].gsw10_points - 4.5).abs() < 1e-9);
+        assert_eq!(l[0].gsw_gap_days, 0);
+        // No row on the release day: the row of the day before, never the later one.
+        let (g, v) = (vec![d("2020-03-19"), d("2020-03-23")], vec![0.040, 0.099]);
+        let (l, _) = levels(&rows, &g, &v);
+        assert!((l[0].gsw10_points - 4.0).abs() < 1e-9);
+        assert_eq!(l[0].gsw_gap_days, 1);
+        // A poisoned GSW row after a release and before the next one moves no window.
+        let (g0, v0) = gsw();
+        let wins = [(d("2019-06-07"), d("2020-04-01")), (d("2020-04-01"), d("2020-12-31"))];
+        let (base, _) = build(&levels(&base_rows(), &g0, &v0).0, &wins);
+        let mut g1 = g0.clone();
+        let mut v1 = v0.clone();
+        let at = g1.partition_point(|&x| x < d("2019-03-04"));
+        g1.insert(at, d("2019-03-04"));
+        v1.insert(at, 9.99);
+        let (poisoned, _) = build(&levels(&base_rows(), &g1, &v1).0, &wins);
+        assert_eq!(csv(&base), csv(&poisoned));
+    }
+
+    #[test]
+    fn summary_and_gap_lines() {
+        assert_eq!(summary_line(2, 1, 2, 0), "fa: windows 2 | covered 1 | surveys used 2 | surveys left out 0");
+        let (g, v) = gsw();
+        let (l, _) = levels(&base_rows(), &g, &v);
+        assert_eq!(gap_line(&l[1]), "fa: survey 2020-03-20 GSW10 gap 0 days");
     }
 
     #[test]
@@ -411,6 +452,21 @@ mod tests {
         assert_eq!(w, vec![(d("2019-01-04"), d("2019-01-11"))]);
         assert!(parse_windows("2019-01-11,2019-01-04\n").is_err());
         assert!(parse_windows("d1,date\n").is_err());
+    }
+
+    #[test]
+    fn windows_file_rejects_a_bad_first_line_and_extra_fields() {
+        // A first line with one bad date is an error, not a skipped header.
+        let e = parse_windows("2019-01-04,2019-1-11x\n2019-01-11,2019-01-18\n").unwrap_err();
+        assert!(e.contains("line 1: bad date"), "{e}");
+        // A header after a blank line is still a header.
+        let w = parse_windows("\n\nd1,date\n2019-01-04,2019-01-11\n").unwrap();
+        assert_eq!(w, vec![(d("2019-01-04"), d("2019-01-11"))]);
+        // A header that is not the first non-empty line is an error.
+        assert!(parse_windows("2019-01-04,2019-01-11\nd1,date\n").is_err());
+        // Exactly two fields.
+        let e = parse_windows("2019-01-04,2019-01-11,x\n").unwrap_err();
+        assert!(e.contains("two fields"), "{e}");
     }
 
     #[test]

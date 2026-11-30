@@ -2,7 +2,7 @@
 id: T-20261121-economics-view-engine
 title: Design and build the Economics view engine (market ERP and long-run growth per date, not from the attributed prices)
 area: engine
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 story: E2.S3
