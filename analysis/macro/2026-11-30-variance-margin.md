@@ -37,7 +37,7 @@ In all months, 14 of 403 had a margin of -10 points or worse; the 7 worst were -
 | Starting 10 days before the worst day | 1 of 13 (2022) | -51.0 (2020) to +2.9 (2022) |
 | Starting the day after the low | 12 of 12 | +2.3 (2022) to +17.2 (2018-02) |
 
-**What this means for the insurer.** In these 403 months the margin was positive in most months, and it was largest just after a crash, when volatility stayed high. In 11 of 13 crashes the margin before the peak was not thin: the VIX was still above the volatility that followed. The worst month of the sample lost about 51 points against a median gain of about 4 points; this is the worst observed value, not a limit, and a later crash can lose more. 2022 was different: the margin was positive in all three crash windows, but 4 of its 12 months were negative (the worst -4.5 in 2022-04).
+**What this means for the insurer.** In these 403 months the margin was positive in most months, and it was largest just after a crash, when volatility stayed high. The crash groups use peaks and lows that are known only later, so they describe history and cannot be used live. Before the peak the margin was positive in 11 of 13 crashes (thin in 2018-02, +1.7, and 2015, +3.1): the VIX was still above the volatility that followed. The worst month of the sample lost about 51 points against a median gain of about 4 points; this is the worst observed value, not a limit, and a later crash can lose more. 2022 was different: the margin was positive in all three crash windows, but 4 of its 12 months were negative (the worst -4.5 in 2022-04).
 
 ## Limits
 
