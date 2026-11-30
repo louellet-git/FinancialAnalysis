@@ -809,3 +809,32 @@ What I did with them:
 
 Correction of a time (2026-11-30, 17:25 UTC): the entry above with the heading "17:30 UTC: no purchase of data"
 has an estimated time. The clock read 17:23 UTC after I wrote it, so his word came at about 17:22 UTC.
+
+## 2026-11-30, 17:25 UTC: improve the company test, do not only accept
+
+His words, after I gave him the state of the company test and the data work:
+
+> "You should think of ways to improve the company test, not just accept"
+
+What I did with them:
+- I read the test of record and found four faults of validity: the parameter table was estimated on all
+  years, restated values enter the base year, the 3-year windows overlap (so the t value is too high), and the
+  1-year signal comes from 2020 to 2022.
+- I gave Fundamental Research 11 points for the design of M2 (valid dates and values, honest error bars, an
+  observation at each filing, simple rival signals, a ladder of model parts, the skill of the middle forecast,
+  who moves to whom, ranks inside sector and size, the companies with no model).
+- For my work: I read a result against its purpose and say how to make it better before I pass it.
+
+## 2026-11-30, 17:26 UTC: all stocks, no survivor bias
+
+His words (he stopped my turn to say them):
+
+> "Tbh yeah I don't want a model just for s&p500 I want for all stocks, that did poorly and well. We don't want
+> survivor  bias in our model."
+
+What I did with them:
+- Row M1 changed: the universe of the calibration and of the test is every company with a listed stock and SEC
+  filings on each date, with the ones that failed or were bought. The index members are one group in it.
+- Fundamental Research got three points more for the M2 design: the full universe, a parameter table without
+  the survivor bias, and how the value treats a company that can fail.
+- The hard gap that I named to Technology: free prices of companies that do not exist now.
