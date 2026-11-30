@@ -22,7 +22,7 @@ scratch scripts that read the CSV files are not in the repository.
 | Candidate | `--rules` | The weight | Its reason (no price of the stock) |
 |---|---|---|---|
 | (d) Base, the rule of today | (none) | close x shares against the gross debt, cut to 0.2 to 1.0 | - (it uses the price) |
-| (a) Fixed point | `ew_fixed_point=1` | w = E(w) / (E(w) + D), E(w) = the model's own equity value at the means; from w = 1, half steps until the change is below 1e-6; E at or below 0 gives 0.2 | The capital structure of the model is the value that the model gives; the usual way out of the circularity of a DCF |
+| (a) Fixed point | `ew_fixed_point=1` | w = E(w) / (E(w) + D), E(w) = the model's own equity value at the means; from w = 1, half steps until the change is below 1e-6; a step with no positive E goes toward 0.2. No positive E at the end point, or no convergence in 60 steps: no value (a refusal) | The capital structure of the model is the value that the model gives; the usual way out of the circularity of a DCF |
 | (b) One weight for all | `ew_value=0.879` | 0.879 for each company | The median weight of the S&P 500 on 2026-11-20 (520 companies; P25 0.782, P75 0.971): the prices of the other companies, one number |
 | (c) Weight 1 | `equity_weight_one=1` | 1.0 | The cost of equity for the whole company |
 
@@ -42,15 +42,26 @@ scratch scripts that read the CSV files are not in the repository.
 | Candidate | Value at the means against (d): median (P10 / P90) | Premium for a median value / price of 1 | Screen: median P50 / price | P50 at or below 0 | Value at the means at or below 0 |
 |---|---|---|---|---|---|
 | (d) Base | - | 3.07% | 0.548 | 36 | 28 |
-| (a) Fixed point | +0.0% (-9.7% / +14.3%) | 3.07% | 0.563 | 35 | 28 |
+| (a) Fixed point | +0.05% (-9.7% / +14.3%), 401 companies with a value above 0 in both | 3.07% | 0.563 | - | 0 (28 refusals) |
 | (b) One weight | -0.6% (-19.9% / +9.1%) | 2.88% | 0.552 | 41 | 31 |
 | (c) Weight 1 | -9.8% (-31.1% / +0.0%) | 2.56% | 0.507 | 42 | 32 |
 
 - The point-in-time test of revenue and free cash flow does not change for any candidate (the test has no price, so
   the weight is not in it): revenue coverage 87.8% / 85.2% / 87.9%, free cash flow 77.6% / 77.8% / 78.0% at T+1 to T+3.
-- A company with a negative or very small model value: (a) takes the floor 0.2 (its model equity is not positive), the
-  lowest cost of capital of the rule; the count at or below 0 does not grow (28). (b) and (c) give such a company the
-  same weight as the others, and the counts grow (31, 32).
+- A company with a negative or very small model value (the gate of 2026-11-30): with negative flows, a lower weight
+  makes the value more negative (AMZN -32.6 to -78.5 at the floor; COIN and DDOG went from a small positive value to
+  below 0), so a value at the floor 0.2 with no positive equity has no meaning. Rule (a) now gives NO VALUE there (a
+  refusal "no fixed point of the equity weight"): 28 of 431 companies on 2026-11-20 (for example NEE, AMZN, D, AXON,
+  COIN, DDOG; under the old rule their values were at or below 0, or near 0). They stay in the median of the list
+  (their value at each trial premium is computed, 0 while the equity is not positive), so the list premium stays
+  3.07%. Three companies have a positive equity but E / (E + D) below 0.2 (EIX, ILMN, PPL: a small model equity
+  against a large gross debt); they get the floor 0.2 with a note. (b) and (c) give a value to each such company, and
+  the counts at or below 0 grow (31, 32).
+- Where the change falls (the gate, by the new weight): 0.2 to 0.5 (14 companies) value median +39%, P50 -14.5%; 0.5
+  to 0.7 (40) +11%; above 0.85 about 0. The largest moves are leveraged or loss-making companies (BX, COHR, NCLH -41%,
+  CHTR -36%, WYNN -30%). The median of 0.05% hides them. On all 431 companies with a value under the old rule, the
+  median is +0.08% (P10 -10.3%, P90 +17.2%).
+- In `fa dcf implied`, the premium search contains the fixed point, so the weight follows the trial premium.
 - Run time: (a) builds each model until the weight is fixed; `fa dcf implied` on the list: searches 41 s against 3 s,
   models 0.54 s against 0.27 s. `fa dcf price` stays near one minute. `fa dcf pit` is not changed (it has no price).
 

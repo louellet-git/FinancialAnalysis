@@ -1747,3 +1747,40 @@ fn the_production_table_has_the_shape_ratios_and_band_q_narrows_a_model_built_fr
     assert!(sigma(&on) < sigma(&off), "{} {}", sigma(&on), sigma(&off));
     assert_eq!((on.summary.growth_start, on.summary.growth_company_mean), (off.summary.growth_start, off.summary.growth_company_mean));
 }
+
+#[test]
+fn the_fixed_point_of_the_equity_weight_has_fixed_answers_and_refuses_the_hard_cases() {
+    // healthy: E(w) = 100 - 40 w, D = 20. w (E + D) = E gives 40 w^2 - 160 w + 100 = 0, w = (4 - sqrt(6)) / 2
+    let (w, steps, clamped) = equity_weight_fixed_point(&|w| Some(100.0 - 40.0 * w), 20.0).unwrap();
+    assert!((w - (4.0 - 6.0f64.sqrt()) / 2.0).abs() < 1e-5, "{w}");
+    assert!(!clamped && steps < 60);
+    // a small positive equity against a large debt: E / (E + D) below 0.2 gives the floor, with the flag
+    let (w, _, clamped) = equity_weight_fixed_point(&|_| Some(10.0), 1000.0).unwrap();
+    assert_eq!((w, clamped), (0.2, true));
+    // the model equity is not positive: no fixed point, an error with the reason (not a value at the floor)
+    let e = equity_weight_fixed_point(&|_| Some(-10.0), 20.0).unwrap_err();
+    assert!(e.contains("not positive"), "{e}");
+    // the engine has no value at the means
+    assert!(equity_weight_fixed_point(&|_| None, 20.0).unwrap_err().contains("no value"));
+    // no fixed point: E jumps at w = 0.5 (10 above, 1000 below, D = 100), so the step swings around 0.5 for 60 steps
+    let e = equity_weight_fixed_point(&|w| Some(if w > 0.5 { 10.0 } else { 1000.0 }), 100.0).unwrap_err();
+    assert!(e.contains("no convergence"), "{e}");
+}
+
+#[test]
+fn a_company_with_a_negative_model_equity_is_refused_by_the_fixed_point_and_valued_by_the_old_rule() {
+    let mut i = inputs();
+    for y in &mut i.years {
+        let r = y.revenue.unwrap();
+        y.operating_cash_flow = Some(-0.3 * r);
+    }
+    let mk = Market { price: Some(20.0), price_source: "test".into(), ..market() };
+    let fixed = build(&i, &table(), &[], &mk, &Rules { ew_fixed_point: true, ..plain_rules() }, BuildOptions::default());
+    match fixed {
+        Err(Refusal::NoEquityWeight(m)) => assert!(m.contains("not positive"), "{m}"),
+        other => panic!("expected the refusal of the fixed point, got {:?}", other.map(|m| m.summary.equity_weight)),
+    }
+    assert_eq!(Refusal::NoEquityWeight("x".into()).key(), "no fixed point of the equity weight");
+    // the old rule gives a value (a negative one) for the same company
+    assert!(build(&i, &table(), &[], &mk, &plain_rules(), BuildOptions::default()).is_ok());
+}

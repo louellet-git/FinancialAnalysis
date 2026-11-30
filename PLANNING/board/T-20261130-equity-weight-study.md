@@ -24,3 +24,10 @@ Done (2026-11-30): the study `analysis/priors/equity_weight_study_2026-11-30.md`
 `dcf_attribute_panel32` updated (store 2a0d1f2; the parts move by up to 0.16 point). The test helper `plain_rules`
 keeps the old rule, so the hand-calculated tests of the builder do not change. Tests 1217 + 17 + 1, mapcheck 159;
 clippy clean. The model-change gate decides.
+
+Gate of 2026-11-30 (REVISE light, 2 major points), applied: (1) no positive model equity at the fixed point, or no
+convergence, is now a refusal, not a value at the floor; such a company stays in the median of a list search, so the
+list premium stays 3.07%; 28 refusals on 2026-11-20; 3 positive-equity clamps (EIX, ILMN, PPL) named. (2) The
+iteration is a pure function `equity_weight_fixed_point` with fixed-answer tests (a healthy case, a clamped case, a
+non-positive equity, no value, a case with no fixed point), and a builder test of a negative model equity. The golden
+case is updated again (AMZN and NEE are refusals in the panel). The study names its sets and has the table by weight.

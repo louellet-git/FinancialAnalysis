@@ -204,8 +204,15 @@ pub(super) fn point_at_premium(inp: &AutoInputs, cfg: &ImpliedConfig, market: &M
     match point(inp, cfg.table, cfg.fade, market, &rules) {
         Ok((p, _)) => Ok(Some(p)),
         Err(Failure::Engine(_)) => Ok(None),
+        // no positive model equity at this premium (A-039): the value is at or below 0, below any price
+        Err(Failure::Refusal(Refusal::NoEquityWeight(_))) => Ok(Some(no_equity_point())),
         Err(Failure::Refusal(r)) => e(r.to_string()),
     }
+}
+
+/// The point of a model with no positive equity at a trial number of a search (A-039): the value 0.
+fn no_equity_point() -> Point {
+    Point { value: 0.0, rate: f64::NAN, cagr: f64::NAN, margin: f64::NAN }
 }
 
 pub(super) fn point_with(inp: &AutoInputs, cfg: &ImpliedConfig, market: &Market, growth_shift: f64, margin_shift: f64) -> R<Point> {
@@ -213,6 +220,7 @@ pub(super) fn point_with(inp: &AutoInputs, cfg: &ImpliedConfig, market: &Market,
     match point(inp, cfg.table, cfg.fade, market, &rules) {
         Ok((p, _)) => Ok(p),
         Err(Failure::Engine(m)) => e(m),
+        Err(Failure::Refusal(Refusal::NoEquityWeight(_))) => Ok(no_equity_point()),
         Err(Failure::Refusal(r)) => e(r.to_string()),
     }
 }
@@ -509,8 +517,10 @@ pub(super) fn market_premium(bases: &[Base], cfg: &ImpliedConfig) -> R<Option<Ma
 
 /// `market_premium` of the list without the base number `skip` (the premium of the list without one stock).
 pub(super) fn market_premium_skip(bases: &[Base], skip: Option<usize>, cfg: &ImpliedConfig) -> R<Option<MarketPremium>> {
+    // a company with no positive model equity at our premium (A-039) stays in the list: at each trial premium its value
+    // is computed again (0 while its equity is not positive), as the old rule kept such a company with its low value
     let list: Vec<(&Base, f64)> = bases.iter().enumerate().filter(|(k, _)| Some(*k) != skip).filter_map(|(_, b)| match (&b.base, b.market.price) {
-        (Ok(_), Some(p)) => Some((b, p)),
+        (Ok(_), Some(p)) | (Err(Failure::Refusal(Refusal::NoEquityWeight(_))), Some(p)) => Some((b, p)),
         _ => None,
     }).collect();
     if list.is_empty() {

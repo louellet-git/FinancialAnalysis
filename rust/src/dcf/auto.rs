@@ -837,6 +837,8 @@ pub enum Refusal {
     NoPriors(String),
     /// The values are in a currency that is not USD, and no conversion exists.
     Currency(String),
+    /// The equity weight has no fixed point with a positive model equity (A-039).
+    NoEquityWeight(String),
 }
 
 impl Refusal {
@@ -850,6 +852,7 @@ impl Refusal {
             Refusal::ShortHistory(_) => "history too short".to_string(),
             Refusal::NoPriors(_) => "no table cell".to_string(),
             Refusal::Currency(c) => format!("reporting currency {c}"),
+            Refusal::NoEquityWeight(_) => "no fixed point of the equity weight".to_string(),
         }
     }
 }
@@ -864,6 +867,7 @@ impl fmt::Display for Refusal {
             Refusal::ShortHistory(m) => write!(f, "history too short: {m}"),
             Refusal::NoPriors(m) => write!(f, "no table cell: {m}"),
             Refusal::Currency(c) => write!(f, "reporting currency {c}, no conversion"),
+            Refusal::NoEquityWeight(m) => write!(f, "no fixed point of the equity weight with a positive model equity: {m}"),
         }
     }
 }
@@ -1104,30 +1108,50 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
     if !(rules.ew_fixed_point && opts.valuation) {
         return build_once(inputs, table, fade, market, rules, opts);
     }
-    // the fixed point of the equity weight: start at 1.0, then w = E(w) / (E(w) + debt) with E the equity value of the
-    // model at the means; half steps, so that it does not swing. The price of the stock does not enter.
+    // the fixed point of the equity weight (A-039): the price of the stock does not enter
     let at = |w: f64| Rules { ew_fixed_point: false, ew_value: Some(w), ..rules.clone() };
+    // the gross debt of the weight does not depend on the weight; any build gives it, and a refusal stops here
+    let debt = build_once(inputs, table, fade, market, &at(1.0), opts)?.summary.debt;
+    let equity_at = |w: f64| -> Option<f64> {
+        let m = build_once(inputs, table, fade, market, &at(w), opts).ok()?;
+        let v = super::process::PathsSpec::from_toml(&m.toml).ok().and_then(|s| super::auto_implied::deterministic_value(&s).ok()).map(|v| v.0)?;
+        Some(v * m.summary.shares).filter(|e| e.is_finite())
+    };
+    match equity_weight_fixed_point(&equity_at, debt) {
+        Ok((w, steps, clamped)) => {
+            let mut m = build_once(inputs, table, fade, market, &at(w), opts)?;
+            m.warnings.push(format!("equity weight: the fixed point of the model equity, {w:.3} after {steps} steps{}", if clamped { " (E / (E + D) is below 0.2: the floor 0.2)" } else { "" }));
+            Ok(m)
+        }
+        Err(why) => Err(Refusal::NoEquityWeight(why)),
+    }
+}
+
+/// The fixed point of the equity weight: w = E(w) / (E(w) + debt), cut to 0.2 to 1.0. `equity_at(w)` is the model
+/// equity at the weight w (`None`: the engine has no value). From w = 1.0 with half steps until the change is below
+/// 1e-6, at most 60 steps. Ok: (the weight, the steps, the weight is the floor 0.2 with a positive equity). Err: no
+/// fixed point with a positive equity (the model equity is not positive, the engine has no value, or no convergence).
+pub fn equity_weight_fixed_point(equity_at: &dyn Fn(f64) -> Option<f64>, debt: f64) -> Result<(f64, usize, bool), String> {
     let mut w = 1.0;
     for k in 1..=60 {
-        let m = build_once(inputs, table, fade, market, &at(w), opts)?;
-        let value = super::process::PathsSpec::from_toml(&m.toml).ok().and_then(|s| super::auto_implied::deterministic_value(&s).ok()).map(|v| v.0);
-        let Some(v) = value.filter(|v| v.is_finite()) else {
-            let mut m = m;
-            m.warnings.push(format!("equity weight: no value at the means at weight {w:.3}; the fixed point stops at it (step {k})"));
-            return Ok(m);
+        // a step with no value or no positive equity goes toward the floor 0.2 (a lower cost of capital); only the end
+        // point decides
+        let e = equity_at(w);
+        let raw = match e {
+            Some(e) if e > 0.0 => e / (e + debt.max(0.0)),
+            _ => 0.0,
         };
-        let e = v * m.summary.shares;
-        let next = if e <= 0.0 { 0.2 } else { (e / (e + m.summary.debt.max(0.0))).clamp(0.2, 1.0) };
+        let next = raw.clamp(0.2, 1.0);
         if (next - w).abs() < 1e-6 {
-            let mut m = build_once(inputs, table, fade, market, &at(next), opts)?;
-            m.warnings.push(format!("equity weight: the fixed point of the model equity, {next:.3} after {k} steps{}", if e <= 0.0 { " (the model equity is not positive: the floor 0.2)" } else { "" }));
-            return Ok(m);
+            return match e {
+                Some(e) if e > 0.0 => Ok((next, k, raw < 0.2)),
+                Some(e) => Err(format!("the model equity is not positive ({e:.0}) at the floor 0.2 of the weight")),
+                None => Err("the engine has no value at the means at the floor 0.2 of the weight".to_string()),
+            };
         }
         w = 0.5 * (w + next);
     }
-    let mut m = build_once(inputs, table, fade, market, &at(w), opts)?;
-    m.warnings.push(format!("equity weight: the fixed point did not converge in 60 steps; weight {w:.3}"));
-    Ok(m)
+    Err(format!("no convergence in 60 steps (last weight {w:.3})"))
 }
 
 fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], market: &Market, rules: &Rules, opts: BuildOptions) -> Result<AutoModel, Refusal> {

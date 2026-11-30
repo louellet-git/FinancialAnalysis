@@ -91,7 +91,8 @@ pub fn two_values(ticker: &str, inputs: &[AutoInputs], market_of: &(dyn Fn(&str)
     let mut ratios = Vec::new();
     if !sector.is_empty() && x.is_finite() {
         for b in bases.iter().enumerate().filter(|(k, _)| *k != i).map(|(_, b)| b) {
-            if let (Ok(_), Some(p)) = (&b.base, b.market.price) {
+            let in_list = matches!(&b.base, Ok(_) | Err(super::auto_implied::Failure::Refusal(Refusal::NoEquityWeight(_))));
+            if let (true, Some(p)) = (in_list, b.market.price) {
                 if groups_of(&b.inp.ticker, groups, cfg.cache).0 == sector {
                     if let Some(v) = named(&b.inp.ticker, point_at_premium(b.inp, cfg, &b.market, x))? {
                         ratios.push(v.value / p);
