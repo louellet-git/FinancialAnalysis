@@ -19,3 +19,4 @@
 | 15 | 2026-11-30 | Cboe removal (X1 VIX columns, X3 file and page numbers); X4 local gold and oil run (message only) | 40,000 | pending QR head check |
 | 16 | 2026-11-30 | M4 value history (French library; web-fetch terms, auditor); view engine first real run and QR condition | 90,000 | pending QR |
 | 17 | 2026-11-30 | M5 delisting returns (general-purpose literature search, auditor); JST reader started (valuation-quant) | 300,000 | pending QR |
+| 18 | 2026-11-30 | JST reader (valuation-quant x2, code-reviewer, test-engineer; records R0, R0b) | 450,000 | pending QR code gate |
