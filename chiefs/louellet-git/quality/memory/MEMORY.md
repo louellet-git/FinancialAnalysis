@@ -17,8 +17,8 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. Memory of this head: the patterns of
 - Week 2026-11-25 to 12-02 (Staff): gate order (1) quant paper-order code (gate "Order code (paper only)", section 8)
   (2) T1 projection fix (3) Cameco IFRS (4) other. Share 6%, about 113 USD: get_session cost_usd less 284.85. Large gate close: `fa usage record && fa usage show`
   table to the author (copy to Staff once); also before a ticket worktree goes. One agent a gate where enough; 2 builds max.
-- HANDOVER (2026-11-30 07:30 UTC): cloud order task 54113d7 PASS (check the JOURNAL of the first --send firing);
-  band_q PR 277 PASS-WITH-NOTES. fa-data is PUBLIC (owner act; told him). Luc: one session.
+- HANDOVER (2026-11-30 14:45 UTC): auto gate + paper sleeve rule on main (PR 291, 298); envelope v2 on my branch, to main
+  with Quant build gate; insurer story: my capital/reserve/appetite parts by 12-04; fa-data public: Tech removes SPF+FRED.
 - Precedents: an author who moves the target mid-review: redirect the same agent by SendMessage (its context and cache
   stay; cheaper than a new agent); ask the author to freeze until the verdict. Resume a finished agent for cycle 2.
 

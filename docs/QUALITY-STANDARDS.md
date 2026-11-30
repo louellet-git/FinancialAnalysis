@@ -176,6 +176,33 @@ trade where continuity is prized"; design `chiefs/louellet-git/quality/design-au
    paper does not model the borrow, so the written cost is the only cost.
 
 A paper result is not evidence for a live result (simulated fills, no queue, no market impact).
+
+Paper sleeve evaluation (owner word, 2026-11-30: "ensuring we do better than benchmark"; nobody can ensure a result,
+so this rule makes the comparison honest and stops what does not work):
+1. Before the start, one committed sleeve record fixes: the rule (code commit; for a DCF sleeve the engine commit),
+   the universe, one benchmark (SPY total return, or the equal weight of the universe for a narrow universe), the
+   paper capital and the start date. A change of any of these inside a record is a new sleeve,
+   with a new start; the old record stays.
+2. The measure, from the broker records only: the daily return of the sleeve after its real paper fills (and a
+   written borrow cost for a short), less the daily return of the benchmark. "Better than the benchmark" needs all
+   of: at least 120 trading days and at least 30 closed trades; a mean excess return with a t value of 2 or more
+   (Newey-West, 5 lags); and a largest drawdown not more than 1.5 times that of the benchmark in the same days.
+   Below the minimum counts, no conclusion is permitted. The report states the count of sleeves tested so far:
+   with many sleeves, one false "better" is likely.
+3. The reads come from the size of the record, not from a date (owner word, 2026-11-30, 15:00 UTC). Safety read,
+   when the record has 60 trading days or 15 closed trades: the sleeve stops if its excess return is below -10% or a
+   stop of control 4 was hit; no claim is made. Decision read, when the record has 120 trading days and 30 closed
+   trades (the minimum of point 2): "better" shown: continue, and the paper capital may double inside the envelope;
+   excess return below 0: stop; between: continue once until 250 trading days and 60 closed trades, then stop if
+   "better" is not shown. The run-time stops of control 4 act at all times.
+4. What a paper record supports: the code follows its rule, and a forward test of the signal after paper costs. What
+   it does not support: live fills, queue, market impact and capacity. A live order needs the decision of the owner
+   and a review of the weight of the first order gate, with at least: a 6-month decision read "better" after costs;
+   the backtest of the same rule out of sample with costs (section 4, the Backtest row); a live cost estimate from
+   the paper fills against the quote; the live pilot limits of
+   `chiefs/louellet-git/quality/proposal-sleeve-limits.md`; and controls 0 to 8 for the live host.
+5. The scorecard code (`fa algo report`) gets one code gate for the return and benchmark calculation; after that it
+   runs with no gate.
 No live order. A live order needs a new owner approval and a review of the same weight as this one. A
 message of an agent is not an owner approval.
 No secret in a file, a commit or a chat (skill `secrets-and-privacy`). No
