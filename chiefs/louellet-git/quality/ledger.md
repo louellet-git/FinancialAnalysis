@@ -279,3 +279,4 @@
 | PR 325 head check | 2026-11-30 | 841d03b: no_charge count line, 5% convention comment, page notes; PASS | head only | model-change gate |
 | PR 344 full-session task | 2026-11-30 | 0361ca8: step A latest_until 15:45 (stricter), 3 non-overlapping firings; cap stop = planned refusal not BREACH; PASS | head only | task change |
 | PR 333 V3 gate | 2026-11-30 | b23fadc; model-validator (Sonnet): numbers reproduce, gross payout right, template sound; condition: record U3 failure in doc and banner; 5 notes; PASS-WITH-NOTES as labelled screen | small (1 agent) | model-change gate |
+| PR 326 view engine R1 | 2026-11-30 | 540470a; code-reviewer (Sonnet): PIT correct, 3 mutants killed, release+1 mutant in levels survives -> condition: poison row on release+1; SPF missing in store; PASS-WITH-NOTES | small (1 agent) | code gate |
