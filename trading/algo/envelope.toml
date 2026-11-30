@@ -55,7 +55,7 @@ min_open_interest = 500
 min_days_to_expiry = 7        # d
 max_days_to_expiry = 45
 close_before_new_york = "15:00"   # e: on the last trading day before the expiry, by a person
-alert_from_new_york = "12:00"
+alert_last_trading_days = 2   # e: the ALERT starts at the first loop of these trading days before the expiry
 
 # ---- Sleeves (v2). Each sleeve: its name is the client order id part (fa-<date>-<sleeve>-...), its capital share of
 # the paper account, its benchmarks, and its own limits. The evaluation rule: docs/QUALITY-STANDARDS.md section 8,

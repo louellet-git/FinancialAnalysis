@@ -72,7 +72,7 @@ pub fn trading_base() -> String {
 /// result is an error and no request is made.
 pub fn contracts_url(underlying: &str, status: &str, expiry_from: &str, expiry_to: &str, strike_min: f64, strike_max: f64) -> Result<String, FetchError> {
     let url = format!(
-        "{}/v2/options/contracts?underlying_symbols={underlying}&status={status}&expiration_date_gte={expiry_from}&expiration_date_lte={expiry_to}&strike_price_gte={strike_min:.2}&strike_price_lte={strike_max:.2}&limit=10000",
+        "{}/v2/options/contracts?underlying_symbols={underlying}&status={status}&expiration_date_gte={expiry_from}&expiration_date_lte={expiry_to}&strike_price_gte={strike_min:.2}&strike_price_lte={strike_max:.2}&type=call&limit=10000",
         trading_base()
     );
     if TRADING_BASE != crate::trading::algo::paper::PAPER_HOST || !crate::trading::algo::paper::host_is_paper(&url) {

@@ -964,6 +964,12 @@ mod tests {
         std::fs::write(&tasks, "[[task]]\nname = \"x\"\nowner_word = \"2026-11-30\"\nend = \"2030-01-01\"\nstrategy = \"demo\"\nsymbol = \"SPY\"\nbroker = \"alpaca-paper\"\nlatest_until = \"11:55\"\npoll_secs = 5\n").unwrap();
         assert_eq!(admit_command(&dir, &[file]).unwrap(), 1);
         assert_eq!(admit_command(&dir, &["/no/such/file".to_string()]).unwrap(), 1);
+        // A task of the sleeve dcf-stocks (blocked until its stops use its own value): exit 1; the committed tasks stay admitted.
+        std::fs::write(&tasks, format!("{}\n[[task]]\nname = \"paper-dcf\"\nowner_word = \"2026-11-30\"\nend = \"2026-12-31\"\nstrategy = \"demo\"\nsymbol = \"SPY\"\nbroker = \"alpaca-paper\"\nlatest_until = \"11:55\"\npoll_secs = 5\nsleeve = \"dcf-stocks\"\n", std::fs::read_to_string(root.join(paper::ORDER_TASKS_FILE)).unwrap())).unwrap();
+        assert_eq!(admit_command(&dir, std::slice::from_ref(&file2)).unwrap(), 1);
+        std::fs::copy(root.join(paper::ORDER_TASKS_FILE), &tasks).unwrap();
+        let today = ny_day(now_utc()).0;
+        assert!(admit_command(&dir, std::slice::from_ref(&file2)).unwrap() == 0 || today.as_str() > "2026-12-31" || today.as_str() < "2026-11-30");
         // A file with no task admits nothing: exit 1. A file with an unknown field: exit 1.
         std::fs::write(&tasks, "# no task\n").unwrap();
         assert_eq!(admit_command(&dir, std::slice::from_ref(&file2)).unwrap(), 1);

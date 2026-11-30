@@ -24,13 +24,15 @@ pub const MAX_SPREAD_SHARE: f64 = 0.10;
 pub const MIN_OPEN_INTEREST: f64 = 500.0;
 /// Shares in one SPY contract.
 pub const MULTIPLIER: i64 = 100;
-/// Control 6 e: the rule of section 8 starts the ALERT line at 12:00 New York on the last trading day before the expiry (the envelope has this time and the
-/// code compares it); the code starts it earlier, at the first loop of the last two trading days (`alert_line`), because the task ends at 11:55.
-/// A person closes before 15:00.
-pub const ALERT_FROM_SECS: i64 = 12 * 3600;
+/// Control 6 e: the ALERT line starts at the first loop of the last `ALERT_LAST_TRADING_DAYS` trading days before the expiry (the envelope has this
+/// number and the code compares it). A person closes before 15:00 (one hour before an early close).
+pub const ALERT_LAST_TRADING_DAYS: i64 = 2;
 pub const CLOSE_BEFORE_SECS: i64 = 15 * 3600;
-/// The strike range of the contract list around the SPY quote (USD).
-pub const STRIKE_WINDOW: f64 = 10.0;
+/// The strike range of the contract list of an entry: from `STRIKE_BELOW` USD below the SPY quote to `STRIKE_ABOVE_SHARE` above it (A-158). The list is
+/// one request; the candidates are read in chunks of `QUOTE_CHUNK` snapshots, nearest first, and the search stops at the first chunk with a pass.
+pub const STRIKE_BELOW: f64 = 2.0;
+pub const STRIKE_ABOVE_SHARE: f64 = 0.15;
+pub const QUOTE_CHUNK: usize = 20;
 /// The feed of the option quotes (the free plan).
 pub const OPTION_FEED: &str = "indicative";
 
@@ -253,16 +255,23 @@ pub fn last_weekday_before(expiry: &str) -> Option<String> {
 }
 
 /// Control 6 e: the ALERT line while a position is open. The person closes before `CLOSE_BEFORE_SECS` (or before the close of an early-close day)
-/// on the last trading day before the expiry. The task of the run ends at 11:55, before the 12:00 start of the rule, so the line starts at the
-/// first loop of the last two trading days before the expiry, whatever the time (and goes on after them). `cal` is the market calendar; with
+/// on the last trading day before the expiry. The line starts at the first loop of the last `ALERT_LAST_TRADING_DAYS` trading days before the
+/// expiry, whatever the time (and goes on after them). `cal` is the market calendar; with
 /// `None` (not read) the line starts 6 calendar days before the expiry, which covers a holiday and a weekend (fail closed).
 pub fn alert_line(symbol: &str, expiry: &str, now_secs: i64, cal: Option<&MarketCalendar>) -> Option<String> {
     let (day, tod) = ny_day(now_secs);
     let (last, deadline, due) = match cal {
         Some(c) => {
             let d1 = c.last_before(expiry)?;
-            let d2 = c.last_before(&d1.date);
-            let due = d2.is_none_or(|d2| day.as_str() >= d2.date.as_str());
+            // The first of the last N trading days (none before it in the calendar means that the day is inside them).
+            let mut first = d1;
+            for _ in 1..ALERT_LAST_TRADING_DAYS {
+                match c.last_before(&first.date) {
+                    Some(p) => first = p,
+                    None => break,
+                }
+            }
+            let due = day.as_str() >= first.date.as_str();
             (d1.date.clone(), CLOSE_BEFORE_SECS.min(d1.close_secs), due)
         }
         None => {

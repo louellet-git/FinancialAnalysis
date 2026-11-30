@@ -535,6 +535,10 @@ pub fn sleeve_share_pct(sleeve: &str) -> Option<f64> {
 /// The strategies of the code. A task of another name is not admitted.
 pub const STRATEGIES: [&str; 1] = ["demo"];
 
+/// Do the sleeve stop and the daily loss line use the OWN value of a sleeve (its capital plus the cash flows of its fills plus the mark of its
+/// positions)? Not yet: they use the account equity. Until this is true, a task of a sleeve that holds many positions (`dcf-stocks`) is not admitted.
+pub const SLEEVE_OWN_VALUE_STOPS: bool = false;
+
 pub fn sleeve_for(instrument: Instrument) -> &'static str {
     match instrument {
         Instrument::Stock => SLEEVE_STOCK,
@@ -1269,6 +1273,12 @@ impl PaperHook {
             (read_broker_state(&mut |path: &str| self.call(Method::Get, path, None), &symbol, &strategy, now_secs)?, None)
         };
         let peak = sleeve_peak(peak_file, acct.equity, st.history_peak)?;
+        if self.is_option() {
+            // Control 6 e: the run refuses to start when the market calendar cannot be read (it gives the last trading days and the early closes).
+            let today = crate::market::alpaca::ny_day(now_secs).0;
+            let end = crate::trading::calendar::parse_iso(&today).map(|d| crate::trading::calendar::iso(d + option::MAX_DAYS)).ok_or("the date is not valid")?;
+            self.read_calendar(&today, &end).map_err(|e| format!("{e}: the run does not start without the calendar (control 6 e)"))?;
+        }
         let qty = st.held.qty;
         let held_symbol = extra.as_ref().and_then(|e| e.positions.first()).map(|p| p.symbol.clone());
         check_position_is_ours(qty, st.ours_net_all.unwrap_or(0), held_symbol.as_deref().unwrap_or(&symbol))?;
@@ -1731,7 +1741,7 @@ impl PaperHook {
         let (from, to) = option::expiry_window(&today).map_err(|e| vec![e])?;
         let list = {
             let feed = &mut self.opt.as_mut().ok_or_else(|| vec!["no option feed".to_string()])?.feed;
-            feed.contracts(&under, &from, &to, spot - option::STRIKE_WINDOW, spot + option::STRIKE_WINDOW).map_err(|e| vec![format!("the contract list is not readable: {e}")])?
+            feed.contracts(&under, &from, &to, spot - option::STRIKE_BELOW, spot * (1.0 + option::STRIKE_ABOVE_SHARE)).map_err(|e| vec![format!("the contract list is not readable: {e}")])?
         };
         let ranked = option::rank_contracts(&today, spot, &under, &list).map_err(|e| vec![e])?;
         let expiry = ranked.first().map(|c| c.expiry.clone()).ok_or_else(|| vec!["no strike is listed at the chosen expiry".to_string()])?;
@@ -1746,39 +1756,47 @@ impl PaperHook {
                 None => return Err(vec!["the end date of the order task is not known: the expiry cannot be tested against it, so no entry".into()]),
             }
         }
-        let symbols: Vec<String> = ranked.iter().take(30).map(|c| c.symbol.clone()).collect();
-        let quotes = {
-            let feed = &mut self.opt.as_mut().ok_or_else(|| vec!["no option feed".to_string()])?.feed;
-            feed.quotes(&symbols).map_err(|e| vec![format!("the option quotes are not readable: {e}")])?
-        };
-        let read_secs = (self.clock)();
         let days = crate::trading::calendar::parse_iso(&expiry).zip(crate::trading::calendar::parse_iso(&today)).map_or(0, |(e, t)| e - t);
         let mut why: Vec<String> = vec![];
-        for c in ranked.iter().take(30) {
-            let q = quotes.iter().find(|q| q.symbol == c.symbol);
-            let (oi, oi_source) = match (q.and_then(|q| q.open_interest), c.open_interest) {
-                (Some(x), _) => (Some(x), "the snapshot"),
-                (None, Some(x)) => (Some(x), "the contract list (the count of the day before)"),
-                (None, None) => (None, "none"),
+        let mut tested = 0usize;
+        // The strikes nearest the money first, in chunks of snapshots: the search stops at the first chunk that has a strike that passes.
+        for chunk in ranked.chunks(option::QUOTE_CHUNK) {
+            let symbols: Vec<String> = chunk.iter().map(|c| c.symbol.clone()).collect();
+            let quotes = {
+                let feed = &mut self.opt.as_mut().ok_or_else(|| vec!["no option feed".to_string()])?.feed;
+                feed.quotes(&symbols).map_err(|e| vec![format!("the option quotes are not readable: {e}")])?
             };
-            let eq = match option::check_entry_quote(q, oi, read_secs) {
-                Ok(eq) => eq,
-                Err(r) => {
-                    why.push(format!("contract {} (indicative feed): {}", c.symbol, r.join("; ")));
+            let read_secs = (self.clock)();
+            for c in chunk {
+                tested += 1;
+                let q = quotes.iter().find(|q| q.symbol == c.symbol);
+                let (oi, oi_source) = match (q.and_then(|q| q.open_interest), c.open_interest) {
+                    (Some(x), _) => (Some(x), "the snapshot"),
+                    (None, Some(x)) => (Some(x), "the contract list (the count of the day before)"),
+                    (None, None) => (None, "none"),
+                };
+                let eq = match option::check_entry_quote(q, oi, read_secs) {
+                    Ok(eq) => eq,
+                    Err(r) => {
+                        if why.len() < 8 {
+                            why.push(format!("contract {} (indicative feed): {}", c.symbol, r.join("; ")));
+                        }
+                        continue;
+                    }
+                };
+                let limit = option::cents_down(eq.ask);
+                let debit = limit * option::MULTIPLIER as f64;
+                if let Some(cap) = cap.filter(|cap| debit > *cap + 1e-9) {
+                    if why.len() < 8 {
+                        why.push(format!("contract {}: the debit {debit:.2} USD (limit {limit:.2} x 100) is over {}% of the sleeve capital, {cap:.2} USD", c.symbol, LIMITS.order_pct));
+                    }
                     continue;
                 }
-            };
-            let limit = option::cents_down(eq.ask);
-            let debit = limit * option::MULTIPLIER as f64;
-            if let Some(cap) = cap.filter(|cap| debit > *cap + 1e-9) {
-                why.push(format!("contract {}: the debit {debit:.2} USD (limit {limit:.2} x 100) is over {}% of the sleeve capital, {cap:.2} USD", c.symbol, LIMITS.order_pct));
-                continue;
+                let age = q.and_then(|q| q.quote_t).map_or(-1, |t| read_secs - t);
+                return Ok(Chosen { symbol: c.symbol.clone(), expiry: c.expiry.clone(), strike: c.strike, bid: eq.bid, ask: eq.ask, limit, oi: oi.unwrap_or(0.0), oi_source, days, age_secs: age });
             }
-            let age = q.and_then(|q| q.quote_t).map_or(-1, |t| read_secs - t);
-            return Ok(Chosen { symbol: c.symbol.clone(), expiry: c.expiry.clone(), strike: c.strike, bid: eq.bid, ask: eq.ask, limit, oi: oi.unwrap_or(0.0), oi_source, days, age_secs: age });
         }
-        why.truncate(8);
-        Err(vec![format!("no strike of the expiry {expiry} passes the debit cap of 6 b and the quote tests of 6 c (the strikes nearest to {spot:.2} first)"), why.join(" | ")])
+        Err(vec![format!("no strike of the expiry {expiry} passes the debit cap of 6 b and the quote tests of 6 c ({tested} strikes tested, the nearest to {spot:.2} first)"), why.join(" | ")])
     }
 
     /// The close: the held contract, a bid, and a fresh quote (the age is measured from the read of the snapshot). The limit is the bid, never below it.
@@ -2481,7 +2499,7 @@ pub struct EnvOptions {
     pub min_days_to_expiry: i32,
     pub max_days_to_expiry: i32,
     pub close_before_new_york: String,
-    pub alert_from_new_york: String,
+    pub alert_last_trading_days: i64,
 }
 
 pub fn parse_envelope(text: &str) -> Result<Envelope, String> {
@@ -2533,7 +2551,7 @@ pub fn check_envelope_constants(e: &Envelope) -> Result<(), String> {
     same("options.max_days_to_expiry", o.max_days_to_expiry == option::MAX_DAYS, o.max_days_to_expiry.to_string(), option::MAX_DAYS.to_string());
     let hm = |s: &str| super::cli::until_secs(s).ok();
     same("options.close_before_new_york", hm(&o.close_before_new_york) == Some(option::CLOSE_BEFORE_SECS), o.close_before_new_york.clone(), format!("{} s", option::CLOSE_BEFORE_SECS));
-    same("options.alert_from_new_york", hm(&o.alert_from_new_york) == Some(option::ALERT_FROM_SECS), o.alert_from_new_york.clone(), format!("{} s", option::ALERT_FROM_SECS));
+    same("options.alert_last_trading_days", o.alert_last_trading_days == option::ALERT_LAST_TRADING_DAYS, o.alert_last_trading_days.to_string(), option::ALERT_LAST_TRADING_DAYS.to_string());
     // The sleeves: the two that the code runs must be in the envelope with the values of the code. The sleeves together are at most the account.
     match e.sleeve.iter().find(|x| x.name == SLEEVE_STOCK) {
         Some(x) => {
@@ -2569,6 +2587,9 @@ pub fn admit(t: &OrderTask, e: &Envelope, today: &str) -> Result<(), String> {
     let mut no: Vec<String> = vec![];
     if !e.task.brokers.contains(&t.broker) {
         no.push(format!("broker {} is not in {:?}", t.broker, e.task.brokers));
+    }
+    if t.sleeve == "dcf-stocks" && !SLEEVE_OWN_VALUE_STOPS {
+        no.push("sleeve dcf-stocks is blocked: its sleeve stop and daily loss line would use the account equity, not the own value of the sleeve (capital + the cash flows of its fills + the mark of its positions); SLEEVE_OWN_VALUE_STOPS is false".into());
     }
     if !STRATEGIES.contains(&t.strategy.as_str()) {
         no.push(format!("strategy '{}' is not a strategy of the code {:?}", t.strategy, STRATEGIES));
@@ -4742,21 +4763,27 @@ sleeve = "spy-a"
         crate::market::alpaca::ChainItem { symbol: sym.into(), bid, ask, quote_t: Some(T0 / 1000 - age), ..Default::default() }
     }
 
+    #[derive(Default)]
     struct FixtureFeed {
         contracts: Vec<crate::market::alpaca::ContractInfo>,
         quotes: Rc<RefCell<Vec<crate::market::alpaca::ChainItem>>>,
         reads: Rc<RefCell<usize>>,
         /// A test sets it: each read of quotes fails.
         fail_quotes: Rc<std::cell::Cell<bool>>,
+        /// The strike range of each request of the contract list, and the number of symbols of each request of snapshots.
+        ranges: Rc<RefCell<Vec<(f64, f64)>>>,
+        quote_reqs: Rc<RefCell<Vec<usize>>>,
     }
 
     impl OptionFeed for FixtureFeed {
-        fn contracts(&mut self, _u: &str, _from: &str, _to: &str, _a: f64, _b: f64) -> Result<Vec<crate::market::alpaca::ContractInfo>, String> {
+        fn contracts(&mut self, _u: &str, _from: &str, _to: &str, a: f64, b: f64) -> Result<Vec<crate::market::alpaca::ContractInfo>, String> {
             *self.reads.borrow_mut() += 1;
+            self.ranges.borrow_mut().push((a, b));
             Ok(self.contracts.clone())
         }
         fn quotes(&mut self, symbols: &[String]) -> Result<Vec<crate::market::alpaca::ChainItem>, String> {
             *self.reads.borrow_mut() += 1;
+            self.quote_reqs.borrow_mut().push(symbols.len());
             if self.fail_quotes.get() {
                 return Err("the feed is down".into());
             }
@@ -4883,6 +4910,8 @@ sleeve = "spy-a"
         /// The clock of the option reads (UTC seconds): the time at which a snapshot read returns.
         clock: Rc<std::cell::Cell<i64>>,
         fail_quotes: Rc<std::cell::Cell<bool>>,
+        ranges: Rc<RefCell<Vec<(f64, f64)>>>,
+        quote_reqs: Rc<RefCell<Vec<usize>>>,
     }
 
     fn oworld() -> Rc<RefCell<OWorld>> {
@@ -4895,14 +4924,15 @@ sleeve = "spy-a"
         let reads = Rc::new(RefCell::new(0));
         let (clock, fail_quotes) = (Rc::new(std::cell::Cell::new(T0 / 1000)), Rc::new(std::cell::Cell::new(false)));
         let c = clock.clone();
+        let (ranges, quote_reqs) = (Rc::new(RefCell::new(vec![])), Rc::new(RefCell::new(vec![])));
         let mode = Mode::Send(Box::new(OMock { log: log.clone(), w: w.clone() }), vec![KEY.into(), SECRET.into()]);
         let mut h = PaperHook::new(mode, "SPY", "demo", dir.join("STOP"), Box::new(buf.clone()), "", 600)
             .with_sleeve(SLEEVE_OPTION)
-            .with_options(Box::new(FixtureFeed { contracts, quotes: quotes.clone(), reads: reads.clone(), fail_quotes: fail_quotes.clone() }))
+            .with_options(Box::new(FixtureFeed { contracts, quotes: quotes.clone(), reads: reads.clone(), fail_quotes: fail_quotes.clone(), ranges: ranges.clone(), quote_reqs: quote_reqs.clone() }))
             .with_task_end(Some("2026-12-31".into()))
             .with_clock(Box::new(move || c.get()));
         let started = if start { h.start(T0, Ok(2.0e9), &dir.join("peak.json")) } else { Ok(vec![]) };
-        (ORig { h, buf, log, w, quotes, dir, clock, fail_quotes }, started)
+        (ORig { h, buf, log, w, quotes, dir, clock, fail_quotes, ranges, quote_reqs }, started)
     }
 
     fn orig(name: &str) -> ORig {
@@ -5253,7 +5283,7 @@ sleeve = "spy-a"
     fn a_dry_run_of_step_b_names_the_contract_makes_no_order_request_and_previews_the_checks() {
         let log = Rc::new(RefCell::new(0));
         let quotes = Rc::new(RefCell::new(vec![quote(OSYM, Some(10.0), Some(10.4), 2)]));
-        let feed = FixtureFeed { contracts: base_contracts(), quotes, reads: log.clone(), fail_quotes: Rc::default() };
+        let feed = FixtureFeed { contracts: base_contracts(), quotes, reads: log.clone(), ..Default::default() };
         let buf = Buf::default();
         let dir = tmp("b-dry");
         let mut h = PaperHook::new(Mode::DryRun, "SPY", "demo", dir.join("STOP"), Box::new(buf.clone()), "", 60).with_options(Box::new(feed)).with_clock(Box::new(|| T0 / 1000));
@@ -5361,7 +5391,7 @@ sleeve = "spy-a"
             ("min_days_to_expiry = 7 ", "min_days_to_expiry = 1 ", "options.min_days_to_expiry"),
             ("max_days_to_expiry = 45", "max_days_to_expiry = 90", "options.max_days_to_expiry"),
             ("close_before_new_york = \"15:00\"", "close_before_new_york = \"15:30\"", "options.close_before_new_york"),
-            ("alert_from_new_york = \"12:00\"", "alert_from_new_york = \"11:00\"", "options.alert_from_new_york"),
+            ("alert_last_trading_days = 2 ", "alert_last_trading_days = 1 ", "options.alert_last_trading_days"),
         ];
         for (from, to, name) in changes {
             assert!(text.contains(from), "the fixture text '{from}' is not in the envelope");
@@ -5732,8 +5762,14 @@ sleeve = "spy-a"
         // The calendar cannot be read: fail closed, no order.
         let w = oworld();
         w.borrow_mut().calendar = None;
-        let (mut r, s) = orig_with("g3-cal-down", base_contracts(), vec![quote(OSYM, Some(10.0), Some(10.4), 2)], w, true);
+        let (r, s) = orig_with("g3-cal-down", base_contracts(), vec![quote(OSYM, Some(10.0), Some(10.4), 2)], w.clone(), true);
+        assert!(s.unwrap_err().contains("market calendar is not readable") , "the run does not start without the calendar");
+        assert!(oposts(&r).is_empty());
+        // The calendar fails after the start: the entry fails closed too (the held calendar has no expiry that is a trading day).
+        let (mut r, s) = orig_with("g3-cal-down-later", base_contracts(), vec![quote(OSYM, Some(10.0), Some(10.4), 2)], oworld(), true);
         s.unwrap();
+        r.h.opt.as_mut().unwrap().calendar = None;
+        r.w.borrow_mut().calendar = None;
         decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
         assert!(oposts(&r).is_empty() && refusal_text(&r).contains("market calendar is not readable") && refusal_text(&r).contains("fail closed"), "{}", refusal_text(&r));
         // The expiry is a holiday of the calendar (an invented one): refused.
@@ -5761,8 +5797,9 @@ sleeve = "spy-a"
         let mut r = r;
         decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
         let cal: Vec<Req> = r.log.borrow().iter().filter(|q| q.url.contains("/v2/calendar")).cloned().collect();
+        // One read at the start, for the 45 days of the longest expiry; the entry uses it.
         assert_eq!(cal.len(), 1);
-        assert!(cal[0].method == Method::Get && cal[0].url == "https://paper-api.alpaca.markets/v2/calendar?start=2026-09-21&end=2026-10-12", "{:?}", cal[0]);
+        assert!(cal[0].method == Method::Get && cal[0].url == "https://paper-api.alpaca.markets/v2/calendar?start=2026-09-21&end=2026-11-05", "{:?}", cal[0]);
     }
 
     // ---- the contract choice: the nearest strike inside the debit cap that passes control 6 c
@@ -5847,7 +5884,7 @@ sleeve = "spy-a"
         .map(Value::to_string)
         .collect::<Vec<_>>()
         .join("\n");
-        let feed = || FixtureFeed { contracts: vec![], quotes: Rc::default(), reads: Rc::default(), fail_quotes: Rc::default() };
+        let feed = || FixtureFeed::default();
         // The option sleeve: -1,040 + 1,100 = +60 USD (each contract is 100 shares); the stock fill of spy-a does not enter.
         let h = PaperHook::new(Mode::DryRun, "SPY", "demo", PathBuf::from("/no/stop"), Box::new(Buf::default()), &prior, 60).with_sleeve(SLEEVE_OPTION).with_options(Box::new(feed()));
         assert!((h.cash_flow - 60.0).abs() < 1e-9, "{}", h.cash_flow);
@@ -6053,5 +6090,103 @@ sleeve = "spy-a"
         assert!(e.contains("strategy 'momentum' is not a strategy of the code"), "{e}");
         let (lines, all) = admit_report(&envelope_text(), "", "2026-11-30").unwrap();
         assert!(!all && lines.iter().any(|l| l.contains("the file has no task")), "{lines:?}");
+    }
+
+    // ---- gate G3, cycle 3
+
+    #[test]
+    fn the_strike_search_goes_from_the_money_up_to_15_percent_above_and_stops_at_the_first_strike_that_passes() {
+        // Invented values. The account is 100,000 USD: the debit cap is 250 USD (5% of the sleeve of 5,000 USD). Spot 700.05.
+        // 700, 701, 702 are over the cap; 704 is inside the cap (200 USD) but has an open interest of 400; 706 passes everything (150 USD); 708 would pass too.
+        let rows: [(i64, f64, f64, f64); 6] = [(700_000, 10.0, 10.4, 900.0), (701_000, 9.0, 9.4, 900.0), (702_000, 8.0, 8.4, 900.0), (704_000, 1.9, 2.0, 400.0), (706_000, 1.4, 1.5, 900.0), (708_000, 1.0, 1.1, 900.0)];
+        let contracts: Vec<_> = rows.iter().map(|(k, _, _, oi)| contract(&format!("SPY261012C{k:08}"), Some(*oi))).collect();
+        let quotes: Vec<_> = rows.iter().map(|(k, b, a, _)| quote(&format!("SPY261012C{k:08}"), Some(*b), Some(*a), 2)).collect();
+        let w = oworld();
+        w.borrow_mut().equity = 100_000.0;
+        let (mut r, s) = orig_with("g3c3-search", contracts.clone(), quotes.clone(), w.clone(), true);
+        s.unwrap();
+        decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
+        let p = oposts(&r);
+        assert_eq!(p.len(), 1, "{}", refusal_text(&r));
+        let b: Value = serde_json::from_str(p[0].body.as_deref().unwrap()).unwrap();
+        assert_eq!((b["symbol"].as_str().unwrap(), b["limit_price"].as_str().unwrap()), ("SPY261012C00706000", "1.50"));
+        // The request: one contract list from about the money (2 USD below) to 15% above the quote; one request of snapshots for the candidates.
+        let ranges = r.ranges.borrow();
+        assert_eq!(ranges.len(), 1);
+        assert!((ranges[0].0 - 698.05).abs() < 1e-9 && (ranges[0].1 - 700.05 * 1.15).abs() < 1e-9, "{ranges:?}");
+        assert_eq!(*r.quote_reqs.borrow(), vec![6], "one snapshot request for the candidates");
+        drop(ranges);
+        // None passes: all strikes are over the cap or have a low open interest: no order.
+        let none: Vec<_> = contracts.iter().filter(|c| !c.symbol.contains("C00706") && !c.symbol.contains("C00708")).cloned().collect();
+        let w = oworld();
+        w.borrow_mut().equity = 100_000.0;
+        let (mut r, s) = orig_with("g3c3-none", none, quotes, w, true);
+        s.unwrap();
+        decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
+        assert!(oposts(&r).is_empty());
+        let t = refusal_text(&r);
+        assert!(t.contains("no strike of the expiry 2026-10-12 passes") && t.contains("over 5% of the sleeve capital") && t.contains("below 500"), "{t}");
+    }
+
+    #[test]
+    fn many_strikes_are_read_in_chunks_and_the_search_stops_at_the_first_chunk_with_a_pass() {
+        // 45 strikes over the cap: the third chunk of 20 has the first strike that passes. Three snapshot requests, not 45.
+        let mut rows = vec![];
+        for k in 0..45i64 {
+            let strike = 700_000 + k * 500;
+            let ask = if k == 41 { 1.5 } else { 30.0 };
+            rows.push((strike, ask - 0.1, ask));
+        }
+        let contracts: Vec<_> = rows.iter().map(|(k, _, _)| contract(&format!("SPY261012C{k:08}"), Some(900.0))).collect();
+        let quotes: Vec<_> = rows.iter().map(|(k, b, a)| quote(&format!("SPY261012C{k:08}"), Some(*b), Some(*a), 2)).collect();
+        let w = oworld();
+        w.borrow_mut().equity = 100_000.0;
+        let (mut r, s) = orig_with("g3c3-chunks", contracts, quotes, w, true);
+        s.unwrap();
+        decide(&mut r.h, 0, Side::Buy, 1, &inp(T0, 699.9, 700.0));
+        assert_eq!(oposts(&r).len(), 1, "{}", refusal_text(&r));
+        assert_eq!(*r.quote_reqs.borrow(), vec![20, 20, 5]);
+        // An early pass stops at the first chunk.
+        let mut rows2 = rows.clone();
+        rows2[1].2 = 1.5;
+        rows2[1].1 = 1.4;
+        let contracts: Vec<_> = rows2.iter().map(|(k, _, _)| contract(&format!("SPY261012C{k:08}"), Some(900.0))).collect();
+        let quotes: Vec<_> = rows2.iter().map(|(k, b, a)| quote(&format!("SPY261012C{k:08}"), Some(*b), Some(*a), 2)).collect();
+        let w = oworld();
+        w.borrow_mut().equity = 100_000.0;
+        let (mut r, s) = orig_with("g3c3-chunks-early", contracts, quotes, w, true);
+        s.unwrap();
+        decide(&mut r.h, 0, Side::Buy, 1, &inp(T0, 699.9, 700.0));
+        assert_eq!(*r.quote_reqs.borrow(), vec![20]);
+    }
+
+    #[test]
+    fn a_sell_to_close_is_never_sent_after_a_stop_or_a_kill() {
+        // After a stop (control 4) the run sends no order at all, the close included.
+        let mut r = orig("g3c3-stop-sell");
+        decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
+        r.h.stop(Stop::Until, &spy(T0 + 1000), None);
+        decide(&mut r.h, 1, Side::Sell, 1, &spy(T0 + 2000));
+        assert_eq!(oposts(&r).len(), 1, "only the entry");
+        assert!(refusal_text(&r).contains("the run is stopped"), "{}", refusal_text(&r));
+        // With the kill file present the close is refused too.
+        let mut r = orig("g3c3-kill-sell");
+        decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
+        std::fs::write(r.dir.join("STOP"), "stop").unwrap();
+        decide(&mut r.h, 1, Side::Sell, 1, &spy(T0 + 2000));
+        assert_eq!(oposts(&r).len(), 1);
+        assert!(refusal_text(&r).contains("kill file"), "{}", refusal_text(&r));
+    }
+
+    #[test]
+    fn a_dcf_stocks_task_is_blocked_until_the_stops_use_the_own_value_of_the_sleeve() {
+        let env = parse_envelope(&envelope_text()).unwrap();
+        let t = OrderTask { name: "paper-dcf".into(), sleeve: "dcf-stocks".into(), ..parse_order_tasks(&tasks_text()).unwrap().remove(0) };
+        let e = admit(&t, &env, "2026-11-30").unwrap_err();
+        assert!(e.contains("NOT admitted") && e.contains("sleeve dcf-stocks is blocked") && e.contains("SLEEVE_OWN_VALUE_STOPS"), "{e}");
+        // The two committed tasks are still admitted.
+        for t in parse_order_tasks(&tasks_text()).unwrap() {
+            admit(&t, &env, "2026-11-30").unwrap();
+        }
     }
 }
