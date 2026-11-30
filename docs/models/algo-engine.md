@@ -39,6 +39,7 @@ The simulator flattens its own position at a stop, for its own P&L. It never tou
   The program cancels only the orders that it sent: the client id has the prefix `fa-<date>-demo-SPY-` and is in the journal.
   It cancels nothing when the start did not complete (for example when the account has open orders).
 - `--send` is an act of the person. The order-host check stops a mistake, not a person who wants to go around it.
+- In a session, the order task also needs `CLAUDE_CODE_ENTRYPOINT=remote_trigger`. Like the other session checks, an agent can set the variable itself, so it stops a mistake, not a person or an agent who wants to go around it.
 - `--send` runs on the laptop, on the order host, or in the approved order task (next section). In a Claude Code or cloud session
   (a variable `CLAUDECODE` or `CCR_*`) it is refused, unless the command is the approved order task.
   On the laptop and the order host it needs the order host file outside the repo: `$HOME/.config/fa/order-host`, on Windows `%APPDATA%\fa\order-host`.
