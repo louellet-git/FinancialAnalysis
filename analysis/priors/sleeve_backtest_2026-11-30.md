@@ -1,0 +1,86 @@
+# Backtest Report of the DCF Sleeve Rule (S3b)
+
+*The page of the run: `analysis/priors/sleeve_backtest_2026-11-30_page.txt`. The rule `dcf-sleeve-paper-v1` (trading/hypotheses/dcf-sleeve-paper-v1.toml) on the signal panel, 2018 to 2026, with
+no change to the rule. Chain row S3b, ticket `T-20261130-sleeve-backtest-report`. Author: the Head of Fundamental
+Research, 2026-11-30.*
+
+**Read this first.** This is a description of the rule, not a test. The rule and its 30 billion US$ revenue cut were
+chosen with runs on 2017 to 2026, and the parameter table of the rule is fitted on all years. The universe is the list
+of today (survivor bias). The returns are price returns (no dividends). The test of the rule is the paper record after
+the first order, read with the evaluation rule of Quality and Risk. Do not use the numbers below as an expected return.
+
+## 1. The run
+
+| Item | Value |
+|---|---|
+| Command | `fa portfolio backtest --strategy dcf-sleeve --panel PANEL --start 2018-01-01 --cache STORE --checks-out F --names-out F --page F --out F` |
+| Panel | `fa portfolio panel --tickers-file trading/hypotheses/data/dcf_sleeve_universe.txt --start 2018-01-01 --table analysis/priors/process_priors_2026-11-19.toml --paths 1000 --seed 7`; 339,467 rows, 804 tickers with a standard-template model, 585 days; sha256 a06ed9922ae5...; build 823 s on 4 threads |
+| Code | branch `claude/sleeve-backtest-report`, commit 703ef75 (main 82d749c merged) |
+| Store | 48f0b333 |
+| Run time | 22 s (the panel is read; no model is run) |
+| Sleeve dates | 36 (the first trading day on or after the 20th of March, May, August and November; first 2018-03-20, last 2026-11-20) |
+
+## 2. Result (price returns, after a cost of 10 basis points on each traded value)
+
+| Line | Annual return | Total | Volatility | Maximum drawdown |
+|---|---:|---:|---:|---:|
+| Sleeve (20 names) | +23.04% | +503.6% | 27.3% | -52.0% (2020-01-16 to 2020-03-23) |
+| Benchmark (all eligible names, equal weight) | +14.77% | +230.3% | 21.7% | -39.4% |
+| SPY (price only, no dividends) | +11.38% | +154.6% | 19.1% | -34.1% |
+
+The excess of the sleeve over the benchmark (the measure of the stock choice) is +8.27% a year. The excess of SPY over
+the benchmark is -3.39% a year (the size and the equal-weight tilt of the list of today).
+
+**By year** (calendar years; 2018 starts on 2018-03-20 and 2026 ends on 2026-11-20):
+
+| Year | Sleeve | Benchmark | Sleeve - benchmark |
+|---|---:|---:|---:|
+| 2018 | -10.47% | -9.29% | -1.17 |
+| 2019 | +37.72% | +35.18% | +2.55 |
+| 2020 | +22.10% | +24.29% | -2.19 |
+| 2021 | +46.30% | +29.92% | +16.37 |
+| 2022 | +3.13% | -11.77% | +14.89 |
+| 2023 | +25.63% | +25.31% | +0.32 |
+| 2024 | +29.16% | +18.16% | +11.00 |
+| 2025 | +18.93% | +14.51% | +4.41 |
+| 2026 | +37.71% | +11.49% | +26.21 |
+
+The sleeve is above the benchmark in 7 of 9 years. Three years (2021, 2022, 2026) give most of the total excess.
+
+**Monthly excess** (from the daily file of `--out`, calendar months, a one-time calculation that the page does not
+print): 105 months, mean +0.74% a month, above 0 in 62 months; Newey-West t 2.35 with 12 lags (1.85 with no lag).
+
+## 3. Risk and cost
+
+- 20 names at 5% each; the sleeve has more risk than the benchmark: volatility 27.3% against 21.7%, worst day -12.0%
+  (2020-03-09), worst 5 days -26.9%, CVaR 95 -3.78% a day. In 2020-03 the sleeve lost 26.2% (the benchmark 18.0%).
+- Turnover 1.35 a year (one way), 904 trades, cost 5.6% of the start value over the run.
+
+## 4. The data check (rule 7)
+
+No date was refused. There were 53 skips (47 for the price basis, 8 for the share count since the last 10-K). The price
+basis was not checked for 4.1 picks a date on average (at most 6, below the limit of 10): companies with more than one
+class of shares have no plain cover count. The check reads the closes with the splits taken out (as traded) and the
+SEC covers as filed. The live command `fa dcf sleeve` gives the same list and the same log on 2026-11-23 with this code
+as with main (the data check functions are now shared).
+
+## 5. What this does not show
+
+1. **In sample.** The signal (P50 / price), the 30 billion US$ cut and the table were chosen or fitted with these
+   years. A result of this size is what a rule chosen on its own sample can show.
+2. **Survivor bias, in the direction of the sleeve.** The universe is the list of today. A company that failed or was
+   removed is not in it. Cheap companies against the model fail more often than others, so the missing failures are more
+   likely to be sleeve names than benchmark names. The excess of +8.27% is too high by an amount that this run cannot
+   measure. M1 (the universe of each date with the companies that left) is needed to measure it.
+3. **Price returns.** No dividends on any line. The sleeve and the benchmark hold similar kinds of companies, so the
+   effect on the excess is probably small; it is not measured.
+4. **The liquidity floor** uses the dividend-adjusted close, so the 10 million US$ floor is stricter on old dates than it
+   reads. The 20-day volume of the panel needs 10 days with a volume (the live command needs 20).
+5. **Concentration.** Three years give most of the excess; the 2026 row is a partial year.
+
+## 6. What it does
+
+It shows that the rule can be run as written on each past date: 20 names on each of the 36 dates, the data check works
+on old filings, and no date was refused. It gives the size of the risk of 20 names (a drawdown of -52% in 2020). It does
+not admit the sleeve and it does not replace the T1 test ("No trades until T1 passes" stays for any claim that the
+model is proven). The sleeve goes to paper only through the order task and the evaluation rule of Quality and Risk.
