@@ -265,3 +265,4 @@
 | I2 capital standard | 2026-11-30 | section 9 written; risk-compliance-officer (Sonnet) ACCEPT-WITH-CHANGES 8 MAJ + 5 MIN, all applied; 6e changed | small (1 agent, about 46k tokens) | gate I2 |
 | control 7 first send | 2026-11-30 | JOURNAL of trig_01GxqdwGN1vqqVGCVzCNnmoV chunk 3: intent before POST, reply after, cap 1 of 50, no key; PASS; export allow-list must exclude broker account values | head only | control 7 |
 | Cboe final | 2026-11-30 | owner: no consent e-mail; X1 VIX columns and X3 file leave the repo (new version); I1 quotes to words; told Economics, Quant, Staff | head only | terms of sources |
+| PR 331 Cboe removal head check | 2026-11-30 | c2663f0: X1 VIX columns empty, X3 csv removed, pages in words; PASS; Technology asked to fix DATA-SOURCES line 113 | head only | terms of sources |
