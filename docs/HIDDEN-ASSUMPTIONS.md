@@ -1903,9 +1903,13 @@ the data up to T, the balance sheet of T, the curve, the beta and the price of t
 are not adjusted for dividends); the lines "with dividends" add the yield of the fiscal year for each year of the horizon. The years
 are the clusters of the standard error; the 3-year windows of near years overlap, so the real error is about 1.7 times the printed one.
 The companies are those of the cache now: a company that grew into the S&P 500 is in the test with its years before it entered.
-On 2026-11-20: rank correlation of P50 / price with the 3-year return +0.12 (mean of 7 yearly values); no relation for companies with
-revenue above $30B; the lowest quintile (values near or below zero) also had high returns.
-*Evidence:* `analysis/priors/auto_returns_2026-11-20.txt`.
+Run of record 2026-11-30 (store 48f0b33, on the split basis; 6,060 observations of 735 companies, default rules): rank correlation of
+P50 / price with the 3-year return +0.112 (mean of 7 yearly values, standard error 0.048, t 2.4; pooled +0.136); quintile 5 less
+quintile 1: +37.7% (t 1.8); the relation is weak above $30B of revenue (+0.081, t 1.1) and absent above $100B (+0.046, t 0.5); the lowest
+quintile is now below the yearly mean (-9.2%). The old rules (`long_run=off,acq_w=0`) give nearly the same (+0.111, t 2.3). The files of
+2026-11-20 (`analysis/priors/auto_returns_*2026-11-20.txt`) are INVALID: they were made before the split-basis fix (ticket
+`T-20261121-split-basis-fix`); their statement "the lowest quintile also had high returns" does not hold on the corrected prices.
+*Evidence:* `analysis/priors/auto_returns_2026-11-30.txt`, `analysis/priors/auto_returns_old-rules_2026-11-30.txt`.
 
 **271. The automatic model has two new defaults: one long-run growth and an acquisition charge (2026-11-20).** (1) `long_run = 0.040`:
 L = the lower of the 10-year zero yield and 4.0% is the fade level and the mean terminal growth. The 4.0% is 2.0% (longer-run real GDP

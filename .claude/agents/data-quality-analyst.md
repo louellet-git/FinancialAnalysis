@@ -37,3 +37,5 @@ the orchestrator allows it. Never edit a file of the repo, commit, or push. Writ
 
 **Stop and ask** when two sources disagree and no rule says which is right, or a host
 blocks the program (HTTP 429 or 403).
+
+**Cache only.** Run `fa` with `FA_CACHE_ONLY=1` (or `--cache-only`). Then no command sends a request or writes a cache file. A missing file is an error: ask the Head of Technology to fetch it (`fa sync`).

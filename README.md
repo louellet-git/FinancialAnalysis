@@ -376,6 +376,15 @@ cargo run --example dcf_rates -- IBM 231.09 A-    # library example
 
 Set `FA_REPO` to select the repository.
 
+### The cache-only switch
+
+`FA_CACHE_ONLY=1` (environment), or the flag `--cache-only` on any `fa` command, makes `fa` send no request and write no file.
+A cache file that exists is used, also when it is old. A file that does not exist is an error that names the file and the
+command that fetches it (for example `fa sync --only rates`). `fa rates nyfed` has no cache file, so it refuses.
+`fa sync` and the commands that fetch on purpose (`estimates get`, `trade fetch`, `mapcheck fetch`) refuse too.
+Agents of the heads run with the switch on; only the Head of Technology fetches (`CLAUDE.md`, "Data").
+`fa rates nyfed --date D` also writes a warning (stderr and the `note` field) when the value is not of the day D.
+
 ## Local viewer
 
 `fa serve` starts a local web server and opens a page in the default browser. The page

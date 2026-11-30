@@ -42,3 +42,5 @@ market price. Never drop quotes with no count.
 
 **Stop and ask** when the question needs a past bid and ask that no source gives, or a
 paid source (Massive) would answer it. The owner decides.
+
+**Cache only.** Run `fa` with `FA_CACHE_ONLY=1` (or `--cache-only`). Then no command sends a request or writes a cache file. A missing file is an error: ask the Head of Technology to fetch it (`fa sync`).
