@@ -1047,6 +1047,19 @@ test checks that the code has no order endpoint. All fills are model fills.
   and no result is used for a decision until limits in percent of a stated paper capital exist.
 - The link to the research harness (hypothesis file, run log) is `cli::report_to_harness`: it is empty now.
 
+## The utility value model (`excess_return.rs`, `auto_utility.rs`, `auto_utility_cli.rs`, 2026-11-30)
+
+Ticket `T-20261120-evaluator-utility`. Model document: `docs/models/utility-excess-return.md`. Records: A-043, A-044.
+A company with the template `utility` (`mapcheck::checks::is_regulated_utility`) has no path model. `build` gives it the excess-return
+model: `AutoModel::utility` is set and `toml` is empty. The one form is `Excess` (`excess_return.rs`); it has no part that is specific to
+a utility. The class numbers (`UtilityClass`) are computed from the utility company-years of the two universe lists that were filed on or
+before the date, and `map_inputs` gives them to each utility input (`attach_class`; `fa dcf auto` does the same). The screen
+(`screen_models`), `fa dcf implied` (`point`) and `fa dcf auto` read `AutoModel::utility`; k - g below 1 point is a refusal in `fa dcf auto` and
+a value above any price in a search of the premium. The 34 utilities of the lists are not in the template `standard` any more, so
+`fa dcf pit` (standard), `fa dcf calibrate` and `fa dcf returns` do not count them. The recorded files `analysis/priors/auto_pit_*.txt` and
+the table `process_priors_2026-11-19.toml` are not changed. `fa dcf pit --template utility --cut YEAR` tests the bands of the ROE and
+of the growth of the common equity at T+1 to T+3 with the class numbers of the years up to the cut.
+
 ## Tests
 
 `cargo test --manifest-path rust/Cargo.toml --locked`: the tests of the `fa` crate (the command prints the counts; no document names them, so that each change does not edit the same line).
