@@ -55,5 +55,5 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
   refusals of the permission system stay. The account read 15% on 11-30. Reset task: 12-02 16:10 UTC.
 - Mark-to-market model (his idea 2026-11-28): our value = lower bound, value at the market premium = upper.
   Started 2026-11-30 (E3.S6): Fundamental writes the fixed design page; I read it and send it to him.
-- The firm plan (2026-11-30): paper sleeves in the envelope, a scorecard against a benchmark from the broker
-  records, read dates at 3 and 6 months. A paper DCF sleeve is a forward test; T1 pass = April 2027.
+- The chain (his word 2026-11-30: no dates; when one deliverable is met, the next starts; think of the
+  whole): `EPICS.md`, last section. I keep it true after each result. The one outside block: D2 (the store).

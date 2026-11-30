@@ -67,6 +67,8 @@ State: alpha-1 stopped at gate 1; no strategy goes to paper now.
 | E4.S3 Volatility models | quant | `T-20261120-vol-2-sabr-localvol` (the SVI part; the bot leg prices need it) | next |
 | E4.S4 The studies are engine code, and their defects are closed | quant | `T-20261121-quant-engine-integration` with its builds (`T-20261121-trade-grids`, `T-20261121-recon-lasting`, `T-20261121-selftest-golden`, on their branches), `T-20261121-quant-doc-findings` (B1 to B4 before a new bot result) | now, next |
 | E4.S5 Paper desk | owner | `T-20261120-paper-desk` (decision 1 is decided: the Alpaca paper account), `T-20261119-options-paper-test`, `T-20261121-paper-alpaca-chain` (the chain source after the Cboe stop) | hold (no strategy passed) |
+| E4.S6 The option insurer: write option premium as an insurance company does, with pricing, reserves, capital, reinsurance and insurer reports (owner word 2026-11-30) | quant (quality: the capital and reserving standard and the envelope; economics: the catastrophe scenarios) | the findings B1 to B4 of the option pricer → the design page, fixed before any backtest (2026-12-04) → the envelope change for one put credit spread on SPY (manual gate) → the backtest on the harness with the crash periods → a paper sleeve with insurer reports | now (the design page) |
+| E4.S7 The firm on paper: sleeves in the envelope, the automatic gate, one scorecard against a benchmark, read dates at 3 and 6 months (owner words 2026-11-30) | quant (quality: the automatic gate and the evaluation rule; technology: the backtest harness, story E1.S2; fundamental: the rule of the DCF sleeve) | the first paper order (2026-11-30) → the admission by code and the daily report with the scorecard → the evaluation rule → sleeve 2 (one SPY option) → sleeve 3 (stocks from the DCF values, a forward test) | now |
 
 Wait list (no check and no strategy needs them now; each ticket says so): `vol-3-bergomi-2f`,
 `vol-4-rough-bergomi`, `vol-5-quintic-pdv`, `vol-6-joint-spx-vix`. They start when a strategy or a check
@@ -101,41 +103,63 @@ To close (the Head of Quality and Risk reported them done or replaced on 2026-11
 open on `main`): `T-20261121-nvda-assumption-records`, `T-20261120-agent-teams-first-run`,
 `T-20261025-p1-validators-redteam`.
 
-## Order across the epics
+## Order across the epics: the chain
 
-**Week of 2026-11-25 to 2026-12-02 (the token limit resets at 16:00 UTC on each date). Agreed with the
-person on 2026-11-25 ("Agreed to the week"); it is an order and a pace, not a stop.**
+Owner word 2026-11-30: "Don't operate in terms of dates for certain items, operate in terms of when one
+deliverable met proceed to next". So the order is a chain of deliverables, not a calendar. Rules:
+- A deliverable is met when its condition in the table is true: on main, its gate passed, and the real
+  command ran (the smoke test). Then its head starts the next one at once and asks nobody.
+- A head that is blocked takes its next item that is not blocked, and says what blocks the first.
+- A time appears only where time is the thing that is measured (a paper record needs trading days). It is
+  written as a count, not as a date.
+- The token limit is a fact of the platform, not a plan: a head that the limit stops says where it stopped.
 
-Facts of the week before: the limit reached 99% on Monday 2026-11-23, and the heads stopped for two days.
-All projects of the person share the limit. The shares below are estimates from the cost of that week.
+**Table: the chain.** See the column "Opens": it says what can start when the row is met.
 
-| Order | Story | Result of the week | Head | Share of the week (estimate) |
-|---|---|---|---|---|
-| 1 | E4.S1 | Owner word 2026-11-25: the quant team begins algo trading on the Alpaca paper account (live data; the broker makes the fills, the spreads and the fees). First a one-page plan, then the gate "Order code (paper only)", then the first paper orders; the always-on host | quant, technology | 8% |
-| 2 | E3.S5 | The IFRS mapping for Cameco and the size of the rest; the scout of the sources outside the SEC; the design of a miner model (one page, for the person) | technology, fundamental | 10% |
-| 3 | E1.S1 | The T1 correction of the projection test, with its gate | fundamental | 6% |
-| 4 | E2.S1 | The S&P 100 part, after the review of the three S&P pieces by the person | fundamental | 5% |
-| 5 | E5.S1, E6.S5 | The data audit closed; the usage table of each head at the close of each ticket | technology, each head | 3% |
-| - | Gates | The reviews of the work above | quality | 6% |
-| - | Staff | The board map, the reads before the person | staff | 2% |
-| - | Reserve | The questions of the person and new requests | - | 5% |
-| | | **Financial Analysis in all (owner word 2026-11-25: 45%; Scan Support 15%, ShredTree 30%)** | | **45%** |
+| Id | Deliverable | Met when | Head | Needs | Opens |
+|---|---|---|---|---|---|
+| D1 | The store updates itself each market day (public sets) | done 2026-11-30 | technology | - | D3 |
+| D2 | The store is private | the visibility reads private | **owner** (no agent can) | - | D3, D4, D5, D6, V6 |
+| D3 | Daily closes and estimates in the store | a run adds the closes of the day for both lists | technology | D2 | V6, the weekly premium |
+| D4 | Option quotes saved each day | the store has quotes for 20 market days | technology | D2 | real quotes in the insurer backtest |
+| D5 | A permanent log of the paper orders | the daily report writes to the store | technology, quant | D2 | counts of clean days as a rule |
+| D6 | The market premium as a weekly series | the run writes one row for a new Friday | technology | D3 | the market gauge |
+| B1 | Backtest fairness with the data we have, and the risk outputs | on main; the reruns of record replace the invalid files | technology | - | B2 |
+| B2 | The signal panel, computed once and cached | a variant runs in seconds; the time before and after is written | technology | B1 | S3b, the trade rules |
+| B3 | One report and one run log for all strategies | a strategy of each kind gives the same report form; the admission can read it | technology | B2 | S1b, I4 |
+| X1 | Regimes, event days and the catastrophe set as data | the files are on main with their sources | economics | - | B3 reports by regime, I2 |
+| G1 | The order code is verified for the cloud task | done 2026-11-30 | quality | - | G2 |
+| G2 | The first paper order | the broker shows the fill; the daily task exists | quant | G1 | G3 |
+| G3 | Admission by code, the envelope as data, the daily report with the scorecard | one code gate passed; the report prints PASS or BREACH and the benchmark line | quant, quality | G2 | S2, S3, S4 |
+| G4 | The evaluation rule | on main: what "better than the benchmark" means, the size of the record for each read, what each result does | quality | - | S2, S3, S4 |
+| Q1 | The option pricer has no known fault | the findings B1 to B4 are closed with tests | quant | - | S1b, S2, I1 |
+| S2 | Sleeve 2: one SPY option | admitted by code; first fill | quant | G3, G4, Q1 | - |
+| S3a | The fixed rule of the DCF stock sleeve | the hypothesis file is on main before any order | fundamental | - | S3b |
+| S3b | The backtest report of that rule | the report exists on the panel; no tuning | fundamental, technology | S3a, B2 | S3 |
+| S3 | Sleeve 3: stocks from the DCF values (a forward test) | admitted by code; first fills | quant | S3b, G3, G4 | - |
+| I1 | The design page of the option insurer | fixed and on main before any backtest | quant | Q1 | I2, I3 |
+| I2 | The capital and reserving standards, the risk appetite | on main | quality | I1, X1 | I3 |
+| I3 | The envelope permits one put credit spread | the manual gate of Quality and Risk passed | quality | I1, I2 | I4 |
+| I4 | The backtest of the insurer with the crash periods | the report exists; model prices are labelled | quant | I3, B3 | S4 |
+| S4 | Sleeve 4: the insurer on paper, with insurer reports | admitted by code; the first policy is written | quant | I4, G3, G4 | - |
+| S1b | A real strategy in sleeve 1 | a hypothesis file, a backtest report, admitted by code | quant | Q1, B3 | - |
+| V1 | The miner model (NexGen first) | on main with its gate | fundamental | - | the look-through of URA (E3.S5) |
+| V2 | The low end of the free cash flow range | the model-change gate passed | fundamental | V1 | T1, the width |
+| V3 | A value for the utilities | the evaluator is on main; 16 companies get a value | fundamental | V2 | E3.S1 next class |
+| V4 | The premium of our own model | the study is on main; the gate decided on the change | economics, fundamental | - | the level of each internal value |
+| V5 | The trade rules of the trade-level backtest | on the panel | fundamental | B2, V3 | E1.S1 |
+| V6 | A price page on the last close | the IBM page goes to the owner | fundamental | D3 | each later price request |
+| R | The read of a sleeve | the record has the size that G4 names | quality | the sleeve | stop, continue, or the question of real money to the owner |
+| T1 | The blind score of the frozen forecasts | the fiscal 2026 reports are in the store | fundamental | time | "No trades until T1 passes" for any claim that the model is proven |
 
-Below the line if the 45% is used: the uranium and gold series, the last step of the FRED replacement,
-the first real run of the economics view. They move to the next week; no result is lost.
+How it fits: D and B are the ground; G is the permission; S and I are what trades; V makes the values better;
+R and T1 are the evidence. Real money is not in the chain: it is a decision of the owner after a read, with
+a review of the same weight (`docs/QUALITY-STANDARDS.md`, section 8).
 
-Owner word 2026-11-25 (E2.S6, E3.S5): URA and GLD are decomposed in five layers, so that a fund is not a
-black box: 1 identity (the price against what the fund holds), 2 attribution (which holdings made the move),
-3 drivers, 4 value, 5 flows. Layers 1 and 2 are first, for both funds, over 3 years; then layer 3. The gold
-and uranium series are above the line again for this. The sizes come to the Head of Staff before a build.
+How a head reads its own token use: `fa usage show --week` in its own session, or `get_session` with no
+session id (`usage.cost_usd`). The weekly limit resets each Wednesday at 16:00 UTC. A share is not a stop.
 
-Not in this week: the models for banks, utilities, insurers and REITs; the volatility models; the token
-calculator; the live data view; the trade-level backtest.
-
-Pace: Financial Analysis uses about 6% to 7% of the week for each day. The Head of Staff measures it as the
-cost of the six sessions since the reset (`get_session`; about 850 USD at list price is 45%, an estimate
-from the week before) and tells the heads once if it is above 40% of that on Friday, 65% on Sunday or 90%
-on Tuesday (each at 16:00 UTC).
+The table below stays because `fa usage show --week` reads it. It is a measurement, not a plan.
 
 **Table: the share of each head for the week to 2026-12-02** (session cost in USD at list price; 1% of the
 weekly limit is about 19 USD, an estimate). See: a head reads its own use with one call and one subtraction.
@@ -149,10 +173,3 @@ weekly limit is about 19 USD, an estimate). See: a head reads its own use with o
 | Economics | 2% | about 38 | 153.84 | 16 (42%) |
 | Staff | 4% (2% from the reserve, 2026-11-26) | about 76 | 108.23 | about 33 |
 | Reserve | 5%: used (the uranium page 1.5%, the URA and GLD pages and layer 3 1.7%, staff 2%) | about 95 | - | - |
-
-How a head reads its own use: run `fa usage show --week` in its own session (after `git pull` and a build
-of `fa`). It gives the tokens and the USD at list price for each ticket since the reset, the share from this
-table and the rest. A second way with no build: call `get_session` with no session id and read
-`usage.cost_usd`; the use of this week is that number less the cost at the reset in the table. The reset is each Wednesday at 16:00 UTC.
-The Head of Staff writes the new reset costs in this table after each reset. A share is a guide for the
-order and the pace of the work. It is not a stop.
