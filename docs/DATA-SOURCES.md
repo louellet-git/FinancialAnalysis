@@ -110,9 +110,10 @@ license agreement). The VIX historical data page offers daily CSV files for VIX,
 - **Each person may download an offered file to the own machine and use it at run time** (one personal copy each).
 - **Fetch only a file that the page offers. Never build a URL to get a file that the page does not offer** (on 2026-11-30 an
   agent fetched VXN, RVX and VXTLT by the CDN address form; the copies were deleted). A 403 is a refusal, not a retry.
-- **Public repo:** no NEW Cboe-derived value beyond what is merged (X1 catastrophes.csv, X3 variance_margin.csv) until Cboe
-  answers. The clean path is written consent (an email to permissions@cboe.com: a private two-person store copy, and
-  derived statistics in a public research repo); that outward ask is the owner's act.
+- **Public repo:** no Cboe-derived value is in the public repo. Owner decision 2026-11-30: no consent request. The values
+  merged before that date (the X1 VIX columns of catastrophes.csv, X3 variance_margin.csv) are removed in PR 331 (git
+  history keeps them).
+- **Rule: permanent** (no consent will be requested).
 
 ## Alpaca paper trading (control 0 of QUALITY-STANDARDS section 8)
 

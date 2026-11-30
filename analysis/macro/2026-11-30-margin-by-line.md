@@ -10,7 +10,7 @@ The answer: only one line had data that the terms permit, the Nasdaq 100. Its ma
 
 | Line | Implied index | Fund | Status |
 |---|---|---|---|
-| S&P 500 | VIX | SPY | The reference: `analysis/macro/calendar/variance_margin.csv` (X3) |
+| S&P 500 | VIX | SPY | The reference: X3, `2026-11-30-variance-margin.md` (words only; numbers in a local run) |
 | Nasdaq 100 | VXN | QQQ | Result in words only (below); numbers in a local run |
 | Small companies | RVX | IWM | Out: Cboe does not offer the history file |
 | Long Treasury bonds | VXTLT | TLT | Out: Cboe does not offer the history file |

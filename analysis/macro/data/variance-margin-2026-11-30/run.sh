@@ -1,6 +1,6 @@
 #!/bin/sh
 # X3: the margin of an option seller (VIX against the realised volatility of SPY). Usage: run.sh STORE REPO OUTDIR
-# Reads the private data store; writes OUTDIR/monthly.csv (NOT to be committed: it holds VIX values) and OUTDIR/variance_margin.csv (aggregates).
+# Reads the local cache (the store bars and a personal copy of the Cboe VIX history at vix/VIX_History.csv); writes OUTDIR/monthly.csv and OUTDIR/variance_margin.csv to a local folder only. Neither file is committed: both are VIX-derived (Cboe terms, owner decision 2026-11-30, no consent).
 set -e
 S=$1; R=$2; O=$3; mkdir -p "$O"
 awk -F, 'NR>1{print substr($1,1,10)","$5}' "$S/trading/SPY_1d.csv" > "$O/spy.csv"

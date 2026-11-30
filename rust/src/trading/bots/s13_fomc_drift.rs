@@ -90,7 +90,7 @@ impl Strategy for PreFomcDrift {
             return Ok(());
         }
         // The decision is at the close of D-2, and the fill is at the open of D-1. D = this day + 2 sessions.
-        let d = ctx.expiry(2);
+        let d = ctx.session_ahead(2);
         if fomc_dates().binary_search(&d).is_err() || civil_from_days(d).0 < MIN_YEAR {
             return Ok(());
         }

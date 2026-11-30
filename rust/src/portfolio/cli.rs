@@ -328,6 +328,8 @@ struct Body {
     trades_csv: String,
     series_csv: String,
     holdings_csv: String,
+    /// The last line of stdout for the gate (`gate_line`).
+    gate: String,
 }
 
 fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
@@ -420,6 +422,10 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
     let table_file = table_file_of(repo, args);
     let vr = if is_vr { Some(load_vr_parts(repo, args, &cache, &tickers)?) } else { None };
     let index = if vr.is_some() { index_from_cache(&cache) } else { None };
+    let index_note = if vr.is_some() { index_warning(raw["SPY"].len(), index.is_some()) } else { None };
+    if let Some(w) = &index_note {
+        eprint!("{w}");
+    }
 
     // The record of the run is written BEFORE the first result exists: a run that stops leaves its trace (a counted variant).
     let (code, dirty) = harness::code_state(repo);
@@ -444,6 +450,7 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
         });
         start_record = serde_json::json!({
             "schema": 2,
+            "scope_label": harness::SCOPE_LABEL,
             "status": "started",
             "id": hy.id,
             "strategy": hy.strategy,
@@ -526,21 +533,67 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
         beta_reset();
         let (report, n_scored, universe) = run_with(&raw, &prices, index.as_deref(), None, &cfg)?;
         // one line for the run (the poison runs below are not counted)
-        let beta_note = if is_vr { beta_warning(index.is_none()).unwrap_or_default() } else { String::new() };
-        let ew = super::run(&prices, &tickers, &EqualWeight, &cfg)?;
+        let beta_note = if is_vr { format!("{}{}", index_note.as_deref().unwrap_or_default(), beta_warning(index.is_none()).unwrap_or_default()) } else { String::new() };
+        // the equal-weight lines run in the same mode as the strategy (with --hold: no rebalance of the held names)
+        let ew = super::run_mode(&prices, &tickers, &EqualWeight, &cfg, hold)?;
+        // the equal-weight line on the scored names (the same list as the strategy chooses from); for momentum it is the whole list
+        let ew_scored = if universe.len() == tickers.len() { None } else { Some(super::run_mode(&prices, &universe, &EqualWeight, &cfg, hold)?) };
         let info = Info { n_tickers: tickers.len(), n_scored, late, seconds: t0.elapsed().as_secs_f64() };
-        let mut out = format!("{}{beta_note}{}", vr.as_ref().map_or("", |p| p.split_note.as_str()), render(&report, &ew, &cfg, args_in, &info));
+        let ew_head = ew_scored.as_ref().unwrap_or(&ew);
+        let mut out = headed(&format!("{}{beta_note}{}", vr.as_ref().map_or("", |p| p.split_note.as_str()), render(&report, ew_head, &cfg, args_in, &info)));
 
         let (zero, two) = harness::cost_levels(&prices, &universe, &report, &cfg, hold)?;
         let mut h = String::new();
         let _ = writeln!(h, "\nRUN HARNESS");
         let _ = writeln!(h, "{}; {}", harness::UNIVERSE_LABEL, harness::PRICE_LABEL);
+        let (store_commit, store_dirty) = harness::store_state(&cache);
+        let tickers_file = opt(args, "--tickers-file").map(|f| harness::rel_path(repo, f));
+        let tickers_read = universe_text.as_ref().map(|t| read_tickers(t).len());
+        let na = || "n/a".to_string();
+        let _ = writeln!(
+            h,
+            "inputs: tickers file {} ({} tickers read, {} with a price file, {} scored); store commit {}{}; start asked {}",
+            tickers_file.clone().unwrap_or("none (the tickers of the cache)".to_string()),
+            tickers_read.map_or_else(na, |n| n.to_string()),
+            tickers.len(),
+            n_scored.map_or_else(na, |n| n.to_string()),
+            store_commit.as_deref().map_or("unknown", |c| c.get(..8).unwrap_or(c)),
+            if store_dirty == Some(true) { " (dirty)" } else { "" },
+            mapcheck::dates::format(start)
+        );
         let _ = writeln!(h, "costs (the same strategy, the same target weights and dates; cost {cost_bp} bp is 1x):");
         for (name, r) in [("cost 0x", &zero), ("cost 1x", &report), ("cost 2x", &two)] {
             let _ = writeln!(h, "{}", perf_line(name, &r.fund));
         }
-        let _ = writeln!(h, "{}", harness::cost_note(&zero, &report, ew.fund.annual));
-        let _ = writeln!(h, "note: the equal-weight line is of the whole list ({} tickers), not of the scored names{}; the line on the scored names is part 2.", tickers.len(), n_scored.map_or(String::new(), |n| format!(" ({n})")));
+        let _ = writeln!(h, "{}", harness::cost_note(&zero, &report, ew_head.fund.annual));
+        match &ew_scored {
+            Some(e) => {
+                let _ = writeln!(h, "{}  (equal weight on the whole list of {} tickers; the headline equal-weight line is on the {} scored names)", perf_line("ew-whole-list", &ew.fund), tickers.len(), universe.len());
+                let _ = writeln!(h, "excess annual return against the equal-weight line of the scored names: {:+.2}%", 100.0 * (report.fund.annual - e.fund.annual));
+            }
+            None => {
+                let _ = writeln!(h, "the equal-weight line is of the whole list, which is also the scored list ({} tickers)", tickers.len());
+            }
+        }
+        let risk_of = |r: &Report| super::risk::risk(r);
+        let risk = risk_of(&report);
+        let bench_risk = {
+            let b = Report { nav: report.bench.clone(), invested: report.bench.clone(), ..report.clone() };
+            risk_of(&b)
+        };
+        if let Some(k) = &risk {
+            h.push_str(&super::risk::render(k, bench_risk.as_ref()));
+        }
+        let (n_trials, trials_from) = match &state {
+            Some((_, counts, ..)) => (counts.variants_family(), format!("variants of the family {} from the run log and the prior variants; the Sharpe ratios of {} earlier logged runs give the variance", start_record["family"].as_str().unwrap_or("?"), counts.family_sharpes.len())),
+            None => (1, "exploratory run: not counted in a log, so one trial; the value is the probabilistic Sharpe ratio, not a control for the search".to_string()),
+        };
+        let trial_srs = state.as_ref().map(|s| s.1.family_sharpes.clone()).unwrap_or_default();
+        let dsr = super::risk::dsr(&super::risk::daily_returns(&report.nav), n_trials, &trial_srs);
+        match &dsr {
+            Some(d) => h.push_str(&super::risk::render_dsr(d, &trials_from, state.is_some())),
+            None => h.push_str("deflated Sharpe ratio: not defined (fewer than 3 daily returns or no variance)\n"),
+        }
         match (&hyp, &state) {
             (Some((hy, _)), Some((_, counts, read, clean, why, window))) => {
                 let _ = writeln!(h, "hypothesis {} (registered {}), prior variants {}; out-of-sample window from {}", hy.id, hy.date, hy.prior_variants.unwrap_or(0), mapcheck::dates::format(*window));
@@ -616,11 +669,30 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
             let _ = writeln!(h, "{}", harness::POISON_NOT_COVERED);
         }
         out.push_str(&h);
+        let mut breaches: Vec<&str> = Vec::new();
+        if poison_error.is_some() {
+            breaches.push("poison_failed");
+        }
+        if state.as_ref().is_some_and(|s| s.2) {
+            breaches.push("oos_read");
+        }
+        if !explore_reads.is_empty() {
+            breaches.push("registered_window_read");
+        }
+        if dirty {
+            breaches.push("code_dirty");
+        }
+        let gate = gate_line(&breaches, 100.0 * (report.fund.annual - ew_head.fund.annual), risk.as_ref().map(|k| 100.0 * k.drawdown.depth), risk.as_ref().map(|k| 100.0 * k.cvar95), n_trials, dsr.as_ref().map(|d| d.prob), state.is_some());
         let level = |r: &Report| harness::perf_json(&r.fund);
         let results = serde_json::json!({
+            "scope_label": harness::SCOPE_LABEL,
+            "inputs": { "tickers_file": tickers_file, "tickers_read": tickers_read, "tickers_with_prices": tickers.len(), "scored": n_scored, "store_commit": store_commit, "store_dirty": store_dirty, "start": mapcheck::dates::format(start) },
             "cost_0x": level(&zero), "cost_1x": level(&report), "cost_2x": level(&two),
             "spy": harness::perf_json(&report.bench_perf), "equal_weight_whole_list": harness::perf_json(&ew.fund),
             "turnover_total": report.turnover_total, "cost_total": report.cost_total,
+            "equal_weight_scored": ew_scored.as_ref().map(|e| harness::perf_json(&e.fund)),
+            "risk": risk.as_ref().map(super::risk::json), "risk_spy": bench_risk.as_ref().map(super::risk::json),
+            "deflated_sharpe": dsr.as_ref().map(|d| super::risk::dsr_json(d, state.is_some())),
             "n_scored": n_scored, "first_position": report.dates.first().map(|d| mapcheck::dates::format(*d)),
             "rebalances": report.rebalances, "trades": report.trades.len(),
         });
@@ -638,7 +710,7 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
                 let _ = writeln!(holdings_csv, "{},{t},{x:.6}", mapcheck::dates::format(*d));
             }
         }
-        Ok(Body { out, results, poison_lines, poison_error, trades_csv: harness::trades_csv(&report.trades, None), series_csv, holdings_csv })
+        Ok(Body { out, results, poison_lines, poison_error, trades_csv: harness::trades_csv(&report.trades, None), series_csv, holdings_csv, gate })
     };
     let outcome = work();
 
@@ -682,6 +754,7 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
                 return Err(e);
             }
             let status = if b.poison_error.is_some() { "failed" } else { "done" };
+            text.push_str(&b.gate);
             publish(
                 || {
                     finish(serde_json::json!({
@@ -698,6 +771,38 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
             }
         }
     }
+}
+
+/// The machine line at the end of stdout. BREACH when a check of the harness fails (a poison check, a read of the out-of-sample
+/// window, code with changes that are not committed); otherwise OK. OK is not a pass of the result: it says that no check of the
+/// harness failed. Units are in the keys.
+fn gate_line(breaches: &[&str], excess_pct_yr: f64, maxdd_pct: Option<f64>, cvar95_pct_day: Option<f64>, trials: usize, psr_or_dsr: Option<f64>, deflated: bool) -> String {
+    let f = |x: Option<f64>, d: usize| x.map_or("nan".to_string(), |v| format!("{v:.d$}"));
+    format!(
+        "GATE: {} breaches={} excess_pct_yr={:.2} maxdd_pct={} cvar95_pct_day={} trials={} psr_or_dsr={} psr_or_dsr_kind={} scope=today_members_price_returns\n",
+        if breaches.is_empty() { "OK" } else { "BREACH" },
+        if breaches.is_empty() { "none".to_string() } else { breaches.join(",") },
+        excess_pct_yr,
+        f(maxdd_pct, 2),
+        f(cvar95_pct_day, 2),
+        trials,
+        f(psr_or_dsr, 3),
+        if deflated { "dsr" } else { "psr" }
+    )
+}
+
+/// The warning for a short SPY price file: `index_from_cache` drops a file with fewer than 520 rows, and a run whose beta is
+/// then default (or taken from the trading file) can look like a look-ahead in a truncation test. None if the file is long enough.
+fn index_warning(spy_rows: usize, index_used: bool) -> Option<String> {
+    (spy_rows < 520).then(|| {
+        let what = if index_used { "the market index comes from the trading file SPY_1d.csv instead (a different source)" } else { "no market index is used: the beta is the default in every model of this run" };
+        format!("WARNING: the SPY price file has {spy_rows} rows (fewer than 520): the price cache of SPY is not used as the market index; {what}. A test on a truncated store changes the beta for this reason, not by a look-ahead.\n")
+    })
+}
+
+/// The text of a result with the scope label as its first line.
+fn headed(rest: &str) -> String {
+    format!("{}\n{rest}", harness::SCOPE_LABEL)
 }
 
 /// Counts for the header of the output.
@@ -745,7 +850,7 @@ pub fn render(r: &Report, ew: &Report, cfg: &Config, args: &[String], info: &Inf
     );
     let _ = writeln!(t, "{}", perf_line(&r.strategy, &r.fund));
     let _ = writeln!(t, "{}", perf_line("SPY", &r.bench_perf));
-    let _ = writeln!(t, "{}  (same costs, same dates rule; first position {})", perf_line("equal-weight", &ew.fund), day(ew.dates.first()));
+    let _ = writeln!(t, "{}  (same costs, same dates rule; first position {})", perf_line("ew-scored", &ew.fund), day(ew.dates.first()));
     let _ = writeln!(
         t,
         "turnover (one way, sum of the rebalances) {:.2}, {:.2} a year; total cost {:.2}% of the start value ({:.2}% a year)",
@@ -760,7 +865,7 @@ pub fn render(r: &Report, ew: &Report, cfg: &Config, args: &[String], info: &Inf
     }
     let _ = writeln!(
         t,
-        "excess annual return against SPY: {:+.2}%; against the equal-weight line of the list: {:+.2}% (first position: {} for the strategy, {} for the equal-weight run; the two runs cover different spans if these dates differ)",
+        "excess annual return against SPY: {:+.2}%; against the equal-weight line of the scored names (the whole list for momentum): {:+.2}% (first position: {} for the strategy, {} for the equal-weight run; the two runs cover different spans if these dates differ)",
         100.0 * (r.fund.annual - r.bench_perf.annual),
         100.0 * (r.fund.annual - ew.fund.annual),
         day(r.dates.first()),
@@ -850,6 +955,28 @@ mod tests {
     fn a_missing_market_index_gives_one_warning_line() {
         let w = crate::dcf::auto_returns::beta_warning(true).unwrap();
         assert!(w.starts_with("WARNING") && w.matches('\n').count() == 1);
+    }
+
+    #[test]
+    fn the_first_line_of_a_result_names_the_survivorship_and_the_missing_dividends() {
+        let t = super::headed("PORTFOLIO BACKTEST\n");
+        assert_eq!(t.lines().next(), Some("today's members (survivorship), price returns (no dividends)"));
+    }
+
+    #[test]
+    fn the_gate_line_has_a_fixed_form() {
+        let ok = super::gate_line(&[], -0.7, Some(-41.5), Some(-2.95), 1, Some(0.985), false);
+        assert_eq!(ok, "GATE: OK breaches=none excess_pct_yr=-0.70 maxdd_pct=-41.50 cvar95_pct_day=-2.95 trials=1 psr_or_dsr=0.985 psr_or_dsr_kind=psr scope=today_members_price_returns\n");
+        let bad = super::gate_line(&["poison_failed", "code_dirty"], 1.0, None, None, 4, None, true);
+        assert_eq!(bad, "GATE: BREACH breaches=poison_failed,code_dirty excess_pct_yr=1.00 maxdd_pct=nan cvar95_pct_day=nan trials=4 psr_or_dsr=nan psr_or_dsr_kind=dsr scope=today_members_price_returns\n");
+        assert!(ok.ends_with('\n') && ok.matches('\n').count() == 1);
+    }
+
+    #[test]
+    fn a_short_spy_file_gives_a_warning_and_a_long_one_none() {
+        assert!(super::index_warning(519, false).unwrap().contains("519 rows") && super::index_warning(519, false).unwrap().contains("default"));
+        assert!(super::index_warning(100, true).unwrap().contains("SPY_1d.csv"));
+        assert_eq!(super::index_warning(520, true), None);
     }
 
     #[test]
