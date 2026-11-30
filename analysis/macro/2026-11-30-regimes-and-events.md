@@ -42,3 +42,4 @@ The October 2025 CPI and Employment Situation were cancelled by BLS, so they hav
 | (b) The VIX windows start in 2016 (rule A-152) | Earlier stress shows only as a recession | Economics | with a longer VIX series |
 | (c) The future dates can move (shutdowns, emergency meetings) | A backtest of a future period must read the file again | Economics | each new schedule |
 | (d) The 2015 FOMC statements give no time | 14:00 is used, the later practice | Economics | stated |
+| (e) The 2027 FOMC calendar is tentative (last update 2026-11-18): its last meeting is 2027-11-17, and the October meeting is a strategy meeting | Read twice by two agents with the same dates; each date is confirmed only at the meeting before it | Economics | each Fed update |
