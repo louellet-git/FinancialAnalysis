@@ -321,3 +321,4 @@
 | control 7 day close | 2026-11-30 | orders 0006-0009 checked; P&L +1.07 afternoon, +1.78 day = fills; no order after stop; PASS | head only | control 7 |
 | PR 364 JST cycle 2 | 2026-11-30 | 9c21934: survivors killed, notice on all outputs; condition: test that run_with calls check_accounting (mutant survived); PASS-WITH-NOTES | small (resumed) | code gate |
 | PR 364 head check | 2026-11-30 | d199473: cfg(test) seam test of accounting wiring; mutant fails; PASS; R1 output before any score | head only | code gate |
+| G5 risk part; control 4 and 6e text | 2026-11-30 | risk-compliance (Opus): FAIL 2 MAJ (sleeve peak resets per firing; account stop base); decisions: account stop on sum of sleeve capitals; 6e program close any time; control 4 fa algo close + adjustments | medium (1 agent, about 158k tokens) | gate G5 |
