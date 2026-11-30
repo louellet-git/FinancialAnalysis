@@ -32,7 +32,10 @@ The word "deal" for the slipped deals of Q2 is not in the Q2 or the Q3 release. 
 - Item 4: trailing revenue to 2026-09-30 = 67,535 + 50,182 - 47,849 = 69,868; 69,000 / 69,868 = 98.8%. To
   2025-09-30 = 62,753 + 47,849 - 45,199 = 65,403; 64,000 / 65,403 = 97.9%. Change of RPO: 69,000 / 64,000 - 1 = 7.8%.
   FY2025 coverage of the report: 71,000 / 67,535 = 105.1%.
-- Item 5, nine months 2026 against nine months 2025 (the 2025 quarters from the growth of each release):
+- Item 5 (audit of 2026-11-30): from the unrounded millions of the releases, Software +8.05%, Consulting +1.45%,
+  Infrastructure +2.66%; nine-month Infrastructure 10,868; FY2025 Infrastructure 15,718; the pin of 14.6 needs Q4
+  2026 = 3,732, 27% below Q4 2025. The rounded calculation below differs by under 0.2 points.
+- Item 5, nine months 2026 against nine months 2025 (rounded billions) (the 2025 quarters from the growth of each release):
   Software 7.1 + 7.8 + 7.8 = 22.7 against 7.1/1.11 + 7.8/1.05 + 7.8/1.08 = 21.05: +7.9%. Consulting 15.9 against
   5.3/1.04 + 5.3 + 5.3 = 15.70: +1.3%. Infrastructure 10.8 against 3.3/1.15 + 3.8/0.93 + 3.7/1.04 = 10.51: +2.7%.
   FY2025 Infrastructure about 10.51 + 5.1 = 15.6. The pin of US$14.6B needs Q4 2026 = 14.6 - 10.8 = 3.8, which is
@@ -42,3 +45,5 @@ The word "deal" for the slipped deals of Q2 is not in the Q2 or the Q3 release. 
 - Consensus: `IBM/estimates/2026-11-19.json` of the store (Nasdaq site): FY2026 average 70,567 (23 analysts, low
   70,025, high 70,930).
 - Price: US$224.44, the close of 2026-11-20 in the store.
+- The July numbers of the ticket (FY2026 revenue P50 US$70.3B, consensus US$71.1B) are not in the repo or the frozen
+  report; the audit found no source. They are not on the page.
