@@ -26,13 +26,22 @@ it once a month. For each cut year Y:
 2. **Calibrate on that universe only (section 6: no fit to the price).** The parameter table from the facts filed on or
    before the end of Y, of all companies of the universe of that date, failed ones included (HIDDEN-ASSUMPTIONS #181:
    a table of survivors puts the growth too high). No price, return or value / price enters the table.
-3. **True point in time.** The date of an observation is the filing date (`filed`) of the 10-K of the base year; the
-   values are those of that day (the vintages of B2: a later restatement does not enter). The price is the close of the
-   first trading day after that filing. A poison run (each value filed after the date multiplied by a factor) must give
-   the same rows.
+3. **True point in time; facts as first reported.** The date of an observation is the filing date (`filed`) of the
+   10-K of the base year; the values are those of that day (the vintages of B2: the first-reported value; a later
+   restatement does not enter). The cut of the table is by filing date: a fiscal year enters the table of cut Y only if
+   its 10-K was filed on or before the last day of Y; a fiscal year filed after that day is not read (its facts are not
+   in the vintage of the date). The price is the close of the first trading day after the filing. A poison run (each
+   value filed after the date multiplied by a factor) must give the same rows.
 4. **Score the bands** (the `fa dcf pit` rows, row of record and the V2 diagnostic; the utilities in their own rows).
 5. **Score the value.** The rank of P50 / price against the total return at 1 and 3 years; quintiles; the top quintile
    against the equal weight of all scored names of the same date.
+6. **The rivals (defined now).** On the same names, dates and closes: free cash flow to price, earnings to price, book
+   value to price. Free cash flow = operating cash flow less capital spending of the last fiscal year; earnings = net
+   income to common of the last fiscal year; book value = common equity at its end; all from the first-reported facts
+   of the vintage. At the 10-K filing date the last fiscal year is the trailing 12 months. Each is divided by the market
+   value (the close times the shares of the vintage).
+7. **Exits.** A company that leaves: its return is the total return to its last price (M1). A sensitivity row uses -100%
+   for each exit by bankruptcy or delisting for failure with no final price. The page shows both rows.
 
 ## 3. The page
 
@@ -42,7 +51,11 @@ that the model can value, by class** (standard, bank, insurer, utility, real est
 of companies that it cannot value; the run time and the token cost; the count of variants of the family. Then the pass
 table (section 4), then the parts of section 5.
 
-## 4. Pass and fail (written before the first run)
+## 4. Pass and fail (written before the first run; the commit of this file is the pre-registration)
+
+The page prints the commit of this design file. A change of a pass rule after it is a new design gate. Inside a run no
+rule is tuned for a cut, a size or a sector: only the table of step 2 is estimated. A monthly run with no change of code,
+data or option is not a new variant; a run with a changed option is.
 
 The years 2017 to 2026 were seen when the defaults were chosen: each cut whose scored years are before the date of this
 design is labelled "not blind". A PASS is "consistent with" an edge; it is not a proof.
@@ -51,35 +64,46 @@ design is labelled "not blind". A PASS is "consistent with" an edge; it is not a
 |---|---|---|
 | S. Survivorship | Every cut uses the M1 universe with the companies that left | Any cut on the names of today: the page prints SURVIVOR BIAS and no part can pass |
 | P. Point in time | The poison run gives the same rows | Any row moves |
+| H. Placebo (the check of the harness) | One fixed placebo row on every page: the same tests with P50 / price shuffled inside each date (seed 7) give a mean rank correlation with t below 2.0 in size | t of 2.0 or more: the harness is wrong and the total is FAIL whatever V1 says |
 | B. Bands | The T1 band rule (inside 75% to 85%, each tail 5% to 15%) in at least 80% of the cells (cut x series x horizon, row of record) | Below 80%; each failing cell is listed |
-| V1. Rank, with honest error bars | The mean rank correlation of P50 / price with the 3-year total return is above 0, with a t of 2.0 or more by Newey-West (the overlap of the windows) AND with two-way clusters (year and company), AND it is above the 95th percentile of the placebo (the signal shuffled inside each date, 1,000 times) | Any of the three fails |
-| V2. Not one period | V1 holds in sign (mean above 0) with the years 2020 to 2022 left out | The sign changes without them |
-| V3. Earns its place | The part of P50 / price that the best simple rival (free cash flow, earnings or book value to price, from the same vintage and close) does not explain has a rank correlation above 0 with t of 2.0 or more (Newey-West) | Below: the page says "the engine does not beat a simple ratio" |
-| V4. Spread | The top quintile beats the equal weight in at least 60% of the cuts at 1 year | Below 60% |
+| V1. Rank, honest error bars | The mean rank correlation of P50 / price with the 3-year total return is above 0, with a t of 2.0 or more by Newey-West (the overlap of the windows) AND with two-way clusters (year and company), AND above the 95th percentile of 1,000 shuffles inside each date | Any of the three fails |
+| V2. Spread | The top quintile beats the equal weight in at least 60% of the cuts at 1 year, AND the mean excess of the top quintile over the equal weight over the cuts is above 0 with t of 2.0 or more | Either fails |
+| V3. Rivals | On the same names and dates, the rank correlation of P50 / price beats EACH rival (step 6) in the mean over the cuts, with t of 2.0 or more on the paired differences (cut by cut) | Any rival not beaten: the page says "the engine does not beat a simple ratio" |
 
-The total is PASS only if S, P, B, V1, V2, V3 and V4 pass. The groups (index members, other, leavers; size; sector)
-are reported and never change the total.
+The total is PASS only if S, P, H, B, V1, V2 and V3 pass. Reported on the page with no pass rule: V1, V2 and V3 with and
+without the years 2020 to 2022 (a reader must see whether one regime carries the result); the exit sensitivity (step
+7); the groups (index members, other, leavers; size; sector).
+
+**The blind table.** The defaults were chosen on 2017 to 2026, so the cuts before 2014 that M3 brings were never seen.
+The first run with M3 data reads those cuts ONE time, as a separate blind table with the same pass words, and no rule
+changes before that read. The years after the date of this design are blind too, and get the same table when they
+arrive.
 
 ## 5. Reports with no pass rule (phase 2, after phase 1 shows the work is worth it)
 
-- **The calibration change (12):** the table on the full universe against the table on survivors, for each cut: the
-  growth level and the fade.
-- **Failure (13):** for each class, the share of companies that failed or were bought below their price in the years
-  after T, and whether the P10 to P90 range of the value held their outcome (the last price; 0 for a failure with no
+- **The calibration change:** the table on the full universe against the table on survivors, for each cut: the growth
+  level and the fade.
+- **Failure:** for each class, the share of companies that failed or were bought below their price in the years after
+  T, and whether the P10 to P90 range of the value held their outcome (the last price; 0 for a failure with no
   recovery).
-- **The ladder (8):** yield only; plus the growth fade; plus the discount rate of the company; the full model. Which
-  step adds signal (V3 for each step).
-- **The middle (9):** the P50 of revenue and of free cash flow against "the last growth continues" and "no growth" at
-  T+1 to T+3 (median absolute error); where the real values fell in the whole range, in tenths.
-- **Who moves to whom (10):** for P50 / price far from 1, the change of the price and of the next P50 over the next year.
-- **Ranks inside the sector and inside the size group (11)**, beside the plain ranks.
-- **One observation at each filing (5):** needs the trailing four quarters as an input of the model (a model change and
-  its gate, `T-` ticket to open after phase 1); until then, one observation a year at the 10-K.
+- **The middle:** the median error of the P50 of revenue and of free cash flow against a naive forecast (the last
+  value) at T+1 to T+3; where the real values fell in the whole range, in tenths.
+- **Who moves to whom:** for P50 / price far from 1, does the price move toward the value, or the value toward the price,
+  over 3 years.
+- **Ranks inside the sector and inside the size group** (V1 neutral to sector and to size), beside the plain ranks.
+- **Companies with no model:** for each base year, the count refused, with the reason.
+- **The part of P50 / price that the rivals do not explain:** its rank correlation, as a report beside V3.
+- **The ladder (a FIXED list of 4 variants, named now, each counted as a variant; never a search):** L1 the free cash
+  flow yield of the model's first year (no growth, no fade); L2 L1 plus the growth fade of the model; L3 L2 plus the
+  company discount rate (beta and the fixed-point weight); L4 the full model (P50 of the paths). The page gives V1 and
+  V3 for each.
+- **One observation at each filing:** needs the trailing four quarters as an input of the model (a model change and its
+  gate; a ticket to open after phase 1); until then, one observation a year at the 10-K.
 
 ## 6. Order of the work
 
-Phase 1 (decides if the rest is worth the work): S, P, the walk-forward table on the full universe, V1 with its error
-bars and placebo, V2, V3 with the rivals. Phase 2: section 5. Technology gives M1 (universe and leavers; the last
+Phase 1 (decides if the rest is worth the work): S, P, H, the walk-forward table on the full universe, V1 with its error
+bars, V2, V3 with the rivals, the exit rows. Phase 2: section 5. Technology gives M1 (universe and leavers; the last
 price needs a source of delisted prices), the rival ratios and the shuffle as panel columns after B2.
 
 ## 7. Cost
@@ -96,5 +120,6 @@ run; one page.
 - The classes with no model (banks, insurers, real estate, funds, others): the first lines give their share; the chain
   rows V1, V3 and the bank form close it.
 
-Status: a design only; no code and no run. Author: the Head of Fundamental Research, 2026-11-30 (version 2, with the 13
-points of the Head of Staff).
+Status: a design only; no code and no run. Author: the Head of Fundamental Research, 2026-11-30. Version 3: the 13
+points of the Head of Staff and the 8 changes of the read of Quality and Risk (PASS WITH 8 CHANGES, on version 1). After
+it: a code gate, and a read of the first page with M1 data before anyone quotes it.
