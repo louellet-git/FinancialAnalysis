@@ -306,3 +306,4 @@
 | JST R0c | 2026-11-30 | P1 window never crosses an excluded span (segment ends at span); pairs dropped only if engine or shortened P1 inputs touch; fixture test | head only | design read |
 | PR 339 cycle 2 | 2026-11-30 | db3fce2; same reviewer: MAJ fixed (stale panel refused), truncation catches D+1, walk test hole on nested braces (MIN), Cargo.toml count; PASS-WITH-NOTES | small (resumed) | code gate |
 | PR 361 head check 1 | 2026-11-30 | 27f8673: NOT YET; CRWD/DDOG fail on shares=0 (data gap) yet counted above median; condition: split engine failures by cause; data refusal leaves the list, with test | head only | model-change gate |
+| PR 365 view MIN tests | 2026-11-30 | tests only inside mod tests; PASS | head only | code gate |
