@@ -664,3 +664,21 @@ replaced by one chain: each deliverable with the condition that meets it, its he
 it opens. A head starts the next deliverable when the one before is met, and asks nobody. A time stays only
 where time is the thing that is measured, as a count. Dates that I gave earlier are withdrawn: the proposal
 of Quant Research "on Friday", the reads "after 3 and 6 months", the table of the plan with weeks.
+
+## 2026-11-30, about 15:20 UTC. "these need to be fixed"
+
+His words, on the three facts that I gave him about the option insurer (the limits do not permit a sold
+option; the margin and the risk of the business; the thin data): "The facts I must know, then these need to
+be fixed"
+
+What I did in the same turn:
+1. The limits: Quality and Risk decides now on the envelope change for one put credit spread on SPY (its
+   manual gate). It does not wait for the design page. I do not decide in its place.
+2. The data: I confirmed with three small requests that the Alpaca data API gives daily bars of real option
+   trades back to February 2024, with the keys that the cloud holds. Quant Research uses this history in
+   the backtest and in the check of its pricer, read at run time, with nothing in the public store. The
+   older crashes use model prices from the catastrophe set, with a label. Quant Research lists the paid
+   sources of older prices and their cost; a purchase is his decision.
+3. The rare large claim: the capital comes from the scenarios, not from the paper record. The design page
+   says so.
+The chain on the board is changed to match (D4, I3, I4, S4).
