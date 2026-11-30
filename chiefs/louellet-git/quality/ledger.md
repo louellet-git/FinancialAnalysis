@@ -337,3 +337,4 @@
 | M2 v4 head check | 2026-11-30 | 534ccf6: 5 conditions in; PASS on one text fix (line 85 contradiction) | head only | design read |
 | M2 v4 PASS | 2026-11-30 | aae6e99 sentence fixed; PASS; PR 384 merge = v4 hash | head only | design read |
 | M2 trial confirm; placebo drag block | 2026-11-30 | Staff: run 1 = trial 1 and v3 record; v4 labelled; blind cuts unread; no M2 record and no S3b pass until placebo drag (-2.2 to -3.7%/yr) centred or explained | head only | gate block |
+| G5 PASS | 2026-11-30 | 9ddfce2: start chain test, PATCH read-back; PASS; adjustments by_whom = login only | head only | gate G5 |

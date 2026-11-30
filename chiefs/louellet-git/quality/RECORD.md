@@ -196,3 +196,12 @@ on the expiry day), cycle 3 PASS-WITH-NOTES. 35 mutants killed over the cycles. 
 basis, spy-a 15%, spy-opt-b 5% with the debit inside 5% of the sleeve, dcf-stocks one benchmark and blocked until the
 stops use its own value, the trading window, the ALERT on the last 2 trading days) goes into force with the merge.
 Control 6f stays not in force. Open: the LATER ticket (sleeve history, sleeve daily loss and peak) before dcf-stocks.
+
+## G5: sleeves at the same time, PASS (2026-11-30)
+
+claude/quant-g5-sleeves at 9ddfce2 (PR 385). Risk review (Opus): 2 MAJ (sleeve peak reset per firing; account stop
+base) fixed. Code review (Opus, resumed): 13 of 14 mutants killed, the survivor (chain not followed at start) and the
+PATCH read-back fixed with tests. Decisions: account stop on the sum of the running sleeve capitals; fa algo close by
+a person (closecap order and its cancel may pass the cap, a note); adjustments.toml (only I merge; by_whom a GitHub
+login only); a notice does not block fa algo close; each reprice counts in the cap. Open: the person's dry run of fa
+algo close; the JOURNAL of the first day with two sleeves; no lock between the two processes (matters before a larger sleeve).
