@@ -597,3 +597,16 @@ What I started in the same turn (the Head of Quality and Risk designs, Quant Res
 5. The role of Quality and Risk: the envelope, the checker, and a weekly sample of the reports.
 Step B (1 SPY option contract) is to pass by the deploy check, not by a new gate cycle. The owner word is
 the approval for the change of sections 5 and 8 of `docs/QUALITY-STANDARDS.md`.
+
+## 2026-11-30, about 14:00 UTC. The backtest
+
+His words: "We need the backtesting model setup and up and running efficiently too"
+
+My decision in the same turn: the backtest is one system. Technology leads the harness (story E1.S2) and it
+moves to the top of its order. Quant Research and Fundamental Research bring the strategies and the signals
+and build no second harness. What "set up, running and efficient" means: one command from start to report
+with no network; fair by test (point in time, the share basis of the vintage, costs, no look-ahead); a
+measured run time with the signal panel computed once; the same strategy code in the backtest, the dry run
+and on paper; a backtest report that the automatic gate of Quality and Risk can ask for. Technology sends
+one page on the state today. Fundamental Research builds the signal panel of the trade-level backtest after
+the miner model. A backtest is not a trade, so his rule on T1 does not stop it.
