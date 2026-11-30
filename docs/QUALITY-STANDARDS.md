@@ -201,8 +201,8 @@ the algo strat explicitly states otherwise. Full steam."):
    code reads it before each order and in each loop. At a stop or a kill, the code cancels all open orders,
    keeps the positions, writes the log line and sends no new order. A person closes a position, by hand or with
    `fa algo close` (run by a person, never by a scheduled firing; refused while the kill file exists unless the person
-   passes --after-kill, which the log records; at the cap of 10 it may still send one closing order, shown in the
-   report as a note). A close by hand outside the program is recorded in `trading/algo/adjustments.toml`, which
+   passes --after-kill, which the log records; at the cap of 10 it may still send one closing order, and that order
+   and its cancel may pass the cap: the report shows them as a note, not a BREACH; a second such order is a BREACH). A close by hand outside the program is recorded in `trading/algo/adjustments.toml`, which
    only the Head of Quality and Risk merges. The one
    exception is the put credit spread of 6f: at a daily loss stop or a sleeve stop, the code sends its one
    closing order of 6f. At a kill, it sends no order.
