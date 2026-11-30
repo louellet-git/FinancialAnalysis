@@ -653,3 +653,14 @@ What I started in the same turn (story E4.S6 on the board):
 3. Economics gives the catastrophe scenario set (the named crashes with the fall, the speed and the
    implied volatility), as a data file.
 Story E4.S7 records the plan of 14:20 UTC (the firm on paper).
+
+## 2026-11-30, about 15:00 UTC. A chain of deliverables, not dates
+
+His words: "Don't operate in terms of dates for certain items, operate in terms of when one deliverable met
+proceed to next, think holistically about everything to be done and how it all fits, that's your job."
+
+What I did in the same turn: the week plan in `PLANNING/board/EPICS.md` ("Order across the epics") is
+replaced by one chain: each deliverable with the condition that meets it, its head, what it needs and what
+it opens. A head starts the next deliverable when the one before is met, and asks nobody. A time stays only
+where time is the thing that is measured, as a count. Dates that I gave earlier are withdrawn: the proposal
+of Quant Research "on Friday", the reads "after 3 and 6 months", the table of the plan with weeks.
