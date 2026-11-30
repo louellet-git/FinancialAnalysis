@@ -255,7 +255,11 @@ impl Rates {
         }
         let path = cached_series_path(&self.cache, series_id);
         let read = |p: &std::path::Path| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
-        let parsed = if path.exists() && !refresh && is_fresh_file(&path, 6.0) {
+        let only = crate::cache_only();
+        if only && !path.exists() {
+            return Err(crate::cache_only::missing(&path, "fa sync --only bonds"));
+        }
+        let parsed = if path.exists() && (only || (!refresh && is_fresh_file(&path, 6.0))) {
             parse_fred_csv(&read(&path)?, true)?
         } else {
             let fetched = self.fred_text(series_id, "1900-01-01").and_then(|t| {
