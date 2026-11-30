@@ -17,3 +17,10 @@ third of its close, 174.98 at the close, 151.13 at three times the close. Sectio
 from the price. Decision of the Head of Staff (system decisions), 2026-11-30: study it; size 30 to 45 USD accepted.
 Candidates: (a) the fixed point (the weight from the model's own equity value at the means); (b) one weight from the
 other companies (the median weight of the list); (c) `equity_weight_one=1`; (d) the rule of today, the base.
+
+Done (2026-11-30): the study `analysis/priors/equity_weight_study_2026-11-30.md`; the record
+`docs/assumptions/A-039-equity-weight-fixed-point.md`; the two rules `ew_fixed_point` (proposed default) and `ew_value`
+(an option) with a test; the register row; the two model documents; the limit line of `fa dcf price`; the golden case
+`dcf_attribute_panel32` updated (store 2a0d1f2; the parts move by up to 0.16 point). The test helper `plain_rules`
+keeps the old rule, so the hand-calculated tests of the builder do not change. Tests 1217 + 17 + 1, mapcheck 159;
+clippy clean. The model-change gate decides.

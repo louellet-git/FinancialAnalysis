@@ -59,7 +59,8 @@ pub(crate) fn table() -> ProcessTable {
 /// The rules of the fixed-answer tests: no own spread, no level pull, and the past spend as the charge base
 /// (`acq_persist` off), so that a test of the charge reads the spend that it sets.
 pub(crate) fn plain_rules() -> Rules {
-    Rules { own_sigma_nu: 0.0, level_kappa: 0.0, acq_persist: None, ..Rules::default() }
+    // the old rule of the equity weight (the close x the shares): the tests of the builder check it by hand (A-039 has its own test)
+    Rules { own_sigma_nu: 0.0, level_kappa: 0.0, acq_persist: None, ew_fixed_point: false, ..Rules::default() }
 }
 
 /// Six fiscal years 2020 to 2025: revenue +10% each year from $1B, operating cash flow 20% of revenue, capex 5%, interest 2%,
@@ -1616,4 +1617,32 @@ fn a_cad_filer_gives_no_value() {
     assert_eq!(e.to_string(), "reporting currency CAD, no conversion");
     // pit and the other users of the years see no year
     assert!(inputs_from_report(&reg, &report, &[], "2026-11-21").years.is_empty());
+}
+
+#[test]
+fn the_two_rules_of_the_equity_weight_study_do_not_use_the_price_of_the_stock() {
+    let at = |price: f64, rules: &Rules| build(&inputs(), &table(), &[], &Market { price: Some(price), price_source: "test".into(), ..market() }, rules, BuildOptions::default()).unwrap();
+    // the rule of today: the weight moves with the price
+    let base = plain_rules();
+    assert!(at(10.0, &base).summary.equity_weight < at(100.0, &base).summary.equity_weight);
+    // one weight for all companies: the price does not enter; the value is cut to 0.2 to 1.0
+    let fixed = Rules { ew_value: Some(0.879), ..plain_rules() };
+    assert_eq!(at(10.0, &fixed).summary.equity_weight, 0.879);
+    assert_eq!(at(100.0, &fixed).toml, at(10.0, &fixed).toml);
+    assert_eq!(at(10.0, &Rules { ew_value: Some(5.0), ..plain_rules() }).summary.equity_weight, 1.0);
+    assert!(Rules::default().ew_fixed_point, "the fixed point is the default (A-039)");
+    // the fixed point: the same model at any price, and the weight is E / (E + debt) of its own value at the means
+    let fp = Rules { ew_fixed_point: true, ..plain_rules() };
+    let (a, b) = (at(10.0, &fp), at(1000.0, &fp));
+    assert_eq!(a.toml, b.toml);
+    let w = a.summary.equity_weight;
+    let spec = super::super::process::PathsSpec::from_toml(&a.toml).unwrap();
+    let v = super::super::auto_implied::deterministic_value(&spec).unwrap().0;
+    let e = v * a.summary.shares;
+    assert!((w - (e / (e + a.summary.debt)).clamp(0.2, 1.0)).abs() < 1e-4, "w {w}, E {e}, debt {}", a.summary.debt);
+    assert!(a.warnings.iter().any(|x| x.contains("fixed point")));
+    // the keys of --rules
+    let p = parse_rules("ew_value=0.85,ew_fixed_point=0").unwrap();
+    assert_eq!((p.ew_value, p.ew_fixed_point), (Some(0.85), false));
+    assert_eq!(parse_rules("ew_value=0").unwrap().ew_value, None);
 }

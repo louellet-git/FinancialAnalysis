@@ -53,11 +53,10 @@ and the range of our model), the limits, one status line (the facts, the balance
 ## Limits
 - The value at the means is not the expected value. The P50 of the path model is lower (IBM, 2026-11-20: 132.26
   against 174.63).
-- The close of the stock enters the builder through the equity weight (price x shares against the debt), so BOTH
-  values of a stock move with its own close. The market premium does not (the test of the code). Size, IBM on
-  2026-11-20 (`fa dcf implied --prices`, value at the means at our premium): 220.45 at one third of the close, 162.57
-  at the close, 138.02 at three times the close. This is the rule of the engine (`auto.rs`, the equity weight), not a
-  new path; with `--rules equity_weight_one=1` the close does not enter (the test). A decision for the next engine step.
+- The equity weight is the fixed point of the model's own equity value (A-039), so the close of the stock does not
+  enter its two values. With the old rule (`--rules ew_fixed_point=0`, the close x the shares) BOTH values moved with
+  the close: IBM on 2026-11-20, 232.94 / 174.98 / 151.13 at one third, one and three times the close (study
+  `analysis/priors/equity_weight_study_2026-11-30.md`). The market premium does not move with the close in either rule.
 - The list needs at least 30 other stocks with a value and a price (`MIN_LIST`); a smaller list gives no premium.
 - The automatic model is a screen, not a reviewed valuation. A fault of the data (for example the current debt of a
   10-Q counted two times, `T-20261127-current-debt-two-times`) goes into both values.

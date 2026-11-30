@@ -96,6 +96,12 @@ pub struct Rules {
     pub rf_fixed: Option<f64>,
     /// The equity weight is 1 (the cost of equity for the whole company).
     pub equity_weight_one: bool,
+    /// One equity weight for each company (cut to 0.2 to 1.0), not from its price. `None`: the rule of the price. An
+    /// option of the equity-weight study (`--rules ew_value=0.85`).
+    pub ew_value: Option<f64>,
+    /// The equity weight is the fixed point of the model's own equity value at the means: w = E(w) / (E(w) + debt), cut
+    /// to 0.2 to 1.0; a model equity at or below 0 gives 0.2. Default on (A-039); off: the close x the shares (`--rules ew_fixed_point=0`).
+    pub ew_fixed_point: bool,
     /// The mean terminal growth is the 10-year zero yield (the long-run growth of the implied ERP of Damodaran).
     pub terminal_rf: bool,
     /// The level that the company growth fades to. `None`: the 10-year zero yield.
@@ -205,6 +211,8 @@ impl Default for Rules {
             margin_pool_se: 0.08,
             rf_fixed: None,
             equity_weight_one: false,
+            ew_value: None,
+            ew_fixed_point: true,
             terminal_rf: false,
             long_cap: None,
             long_run: Some(LONG_RUN_GROWTH),
@@ -766,6 +774,8 @@ pub struct Summary {
     /// The acquisition charge (0 when the rule is off).
     pub acq_ratio: f64,
     pub net_debt: f64,
+    /// The gross debt of the equity weight (`total_debt` of the balance sheet).
+    pub debt: f64,
     pub shares: f64,
     pub beta: f64,
     pub equity_weight: f64,
@@ -1070,6 +1080,36 @@ impl Default for BuildOptions {
 
 /// Make the model of a company. `fade` are the cells of the fade table (empty: the default half-life, with a warning).
 pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], market: &Market, rules: &Rules, opts: BuildOptions) -> Result<AutoModel, Refusal> {
+    if !(rules.ew_fixed_point && opts.valuation) {
+        return build_once(inputs, table, fade, market, rules, opts);
+    }
+    // the fixed point of the equity weight: start at 1.0, then w = E(w) / (E(w) + debt) with E the equity value of the
+    // model at the means; half steps, so that it does not swing. The price of the stock does not enter.
+    let at = |w: f64| Rules { ew_fixed_point: false, ew_value: Some(w), ..rules.clone() };
+    let mut w = 1.0;
+    for k in 1..=60 {
+        let m = build_once(inputs, table, fade, market, &at(w), opts)?;
+        let value = super::process::PathsSpec::from_toml(&m.toml).ok().and_then(|s| super::auto_implied::deterministic_value(&s).ok()).map(|v| v.0);
+        let Some(v) = value.filter(|v| v.is_finite()) else {
+            let mut m = m;
+            m.warnings.push(format!("equity weight: no value at the means at weight {w:.3}; the fixed point stops at it (step {k})"));
+            return Ok(m);
+        };
+        let e = v * m.summary.shares;
+        let next = if e <= 0.0 { 0.2 } else { (e / (e + m.summary.debt.max(0.0))).clamp(0.2, 1.0) };
+        if (next - w).abs() < 1e-6 {
+            let mut m = build_once(inputs, table, fade, market, &at(next), opts)?;
+            m.warnings.push(format!("equity weight: the fixed point of the model equity, {next:.3} after {k} steps{}", if e <= 0.0 { " (the model equity is not positive: the floor 0.2)" } else { "" }));
+            return Ok(m);
+        }
+        w = 0.5 * (w + next);
+    }
+    let mut m = build_once(inputs, table, fade, market, &at(w), opts)?;
+    m.warnings.push(format!("equity weight: the fixed point did not converge in 60 steps; weight {w:.3}"));
+    Ok(m)
+}
+
+fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], market: &Market, rules: &Rules, opts: BuildOptions) -> Result<AutoModel, Refusal> {
     let ticker = inputs.ticker.as_str();
     let mut warnings: Vec<String> = Vec::new();
     let mut rows: Vec<ExplainRow> = Vec::new();
@@ -1296,6 +1336,7 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
     };
     let weight = match market.price {
         _ if rules.equity_weight_one => 1.0,
+        _ if rules.ew_value.is_some() => rules.ew_value.unwrap_or(1.0).clamp(0.2, 1.0),
         Some(p) if opts.valuation && p > 0.0 => {
             let e = p * shares;
             (e / (e + debt.max(0.0))).clamp(0.2, 1.0)
@@ -1549,6 +1590,7 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
         sbc_ratio,
         acq_ratio,
         net_debt,
+        debt,
         shares,
         beta,
         equity_weight: weight,

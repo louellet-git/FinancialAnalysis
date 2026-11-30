@@ -56,6 +56,7 @@ value, 3 no value, 2 an error. `fa dcf screen` gives one CSV row for each ticker
 | A-025 | Beta | 2/3 regression beta + 1/3 | 260 weeks, at least 104, SPY with 520 rows or more: no source |
 | A-026 | SBC | A cost of the model | IBM review F5 |
 | A-011 | Cost of debt spread | 1.50% | Judgment; no source. Equity weight limited to 0.2 to 1.0 |
+| A-039 | Equity weight | the fixed point of the model's own equity value at the means (`--rules ew_fixed_point=0`: the close x the shares) | The close of the stock does not set its own value; a model equity at or below 0 gives 0.2. Study `analysis/priors/equity_weight_study_2026-11-30.md` |
 | A-012 | Age of a price | 10 days (curve flag: 3 days) | Conventions |
 | A-013 | Design of the process table | 60% jump, buckets, 150 obs | `docs/models/process-calibration.md` |
 | A-020 | Smaller builder conventions | `min_years` 3, `own_sigma_nu` 4, others | One record for many rows |

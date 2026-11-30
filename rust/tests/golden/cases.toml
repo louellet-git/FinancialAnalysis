@@ -115,9 +115,9 @@ sha256 = "be087a66749ec746a5c8dc9bf7f80ed6ce84a6e43bf6ff653aa3bca482e21bc3"
 name = "dcf_attribute_panel32"
 args = ["dcf", "attribute", "--tickers-file", "rust/mapcheck/universe/panel32.txt", "--from", "2026-11-13", "--to", "2026-11-20"]
 store = "2a0d1f22b7741be47d035e46817715e29a86cb46"
-sha256 = "5d0a4b6d910c2bab7d847150c7f6255539e3785a87033a4c73a89ae1f0809150"
-reason = "attribution-reality: the default curve is auto (par at both dates when the GSW row is old); a missing beta is 1.0 with a flag"
-updated = "2026-11-21"
+sha256 = "712a307a205fc9b5844dd4109c0d2446fdf31cff62c7c58787d52eb0286f4d93"
+reason = "the default equity weight is the fixed point of the model (A-039, 2026-11-30): the parts of the bridge move by up to 0.16 point (rates +1.83% to +1.67% in one view of the list); the change of each group stays"
+updated = "2026-11-30"
 
 [[case.mask]]
 prefix = "TIME:"

@@ -34,6 +34,8 @@ pub const DECIDED_2026_11_20: &str = "decided 2026-11-20";
 pub const DECIDED_2026_11_21: &str = "decided 2026-11-21";
 pub const OPEN_2026_11_21: &str = "measured 2026-11-21; off, the pairing at L is open";
 pub const CONVENTION: &str = "convention, not studied";
+/// A record that the model-change gate of 2026-11-30 decided.
+pub const DECIDED_2026_11_30: &str = "decided 2026-11-30";
 
 /// One assumption.
 pub struct Assumption {
@@ -91,6 +93,7 @@ pub static TABLE: &[Assumption] = &[
     row!("none", "least number of fiscal years in the chain", "none", |r| format!("{} years", r.min_years), "min_years", Record::None, CONVENTION, &[]),
     row!("none", "slow-fade half-life when the table has no fade cells", "none", |r| format!("{} years", r.default_slow_half_life), "default_slow_half_life", Record::None, CONVENTION, &[]),
     row!("none", "the company growth fades to the long-run level", "fade_to_cap", |r| onoff(r.fade_to_cap), "fade_to_cap", Record::None, CONVENTION, &[]),
+    row!("A-039", "equity weight is the fixed point of the model's own equity value (not the close)", "ew_fixed_point", |r| flag_text("ew_fixed_point", r.ew_fixed_point), "ew_fixed_point", Record::File("A-039-equity-weight-fixed-point.md"), DECIDED_2026_11_30, &["equity weight"]),
     row!("none", "equity weight is 1 (cost of equity for the whole company)", "equity_weight_one", |r| onoff(r.equity_weight_one), "equity_weight_one", Record::None, CONVENTION, &[]),
     row!("none", "terminal growth mean is the 10-year zero yield", "terminal_rf", |r| onoff(r.terminal_rf), "terminal_rf", Record::None, CONVENTION, &[]),
     row!("none", "terminal growth, mean (used when long_run is off)", "terminal_growth", |r| pct2(r.terminal_growth.0), "terminal_growth", Record::None, CONVENTION, &[]),
@@ -459,14 +462,14 @@ mod tests {
             assert!(block.contains(&format!("{}:", a.field)), "the field '{}' is not set in the block `impl Default for Rules` of {}", a.field, a.file);
             assert_eq!(a.id == "none", !matches!(a.record, Record::File(_)));
             if a.id != "none" {
-                assert!([DECIDED_2026_11_20, DECIDED_2026_11_21, OPEN_2026_11_21].contains(&a.state), "{}", a.state);
+                assert!([DECIDED_2026_11_20, DECIDED_2026_11_21, DECIDED_2026_11_30, OPEN_2026_11_21].contains(&a.state), "{}", a.state);
             }
         }
     }
 
     /// The fields of `Rules` that are options of a measurement, off by default: each one is an alternative of a row of
     /// the table or a way to test it. They are not assumptions of their own.
-    const NOT_ASSUMPTIONS: [&str; 11] = ["long_cap", "fade_years", "growth_w", "growth_phi", "margin_w", "margin_last", "acq_charge", "acq_f", "acq_mult", "growth_shift", "margin_shift"];
+    const NOT_ASSUMPTIONS: [&str; 12] = ["ew_value", "long_cap", "fade_years", "growth_w", "growth_phi", "margin_w", "margin_last", "acq_charge", "acq_f", "acq_mult", "growth_shift", "margin_shift"];
 
     fn default_block(text: &str) -> String {
         let start = text.find("impl Default for Rules").expect("impl Default for Rules");
