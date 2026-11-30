@@ -22,11 +22,13 @@ Second item, small: `fa verdict IBM --rf-date today` stops with an error when th
 request (daily limit). The inflation lines are not necessary for the verdict. Make the verdict continue
 without them and say so in the output.
 
-Result (2026-11-30, after the gate REVISE): rule in mapcheck (`current_debt_inside_short_line`): DebtCurrent wins when
-reported (unchanged); equal values merge (unchanged); else the short-term line S contains the current long-term tag C
-only when all hold: same accession, S >= C, the tie-out long_term_debt_total - long_term_debt = C (rounding 1M), and the
-filer shows the two tags with the same value in some filing (IBM: 6.424B in the 10-K of 2025); then the containing line
-S counts. Else they are added. A 1% value window was rejected: it merged separate utility lines (AEE, ATO, D, ETR).
-Changes against main: 30 total_debt periods of 6 filers (IBM 21, DOV 3, DOW 1, ELV 2, GEHC 1, HWM 5). S&P 500 latest
-period: 2 tickers move (IBM +4.2% of P50; GEHC 0.0%). IBM 2026-09-30 debt 63.82B (7.013 + 56.804). Panel unchanged
-(82/419/0). Item 2: `fa verdict --rf-date` continues without the CPI lines when BLS refuses.
+Result (2026-11-30, after two gate REVISE cycles): rule in mapcheck (`current_debt_inside_short_line`): DebtCurrent wins
+(unchanged); equal values merge (unchanged); else the short-term line S contains the current long-term tag C only when
+all hold: S > C; the tie-out long_term_debt_total - long_term_debt = C (1M rounding); the four values in one filing;
+S - C at most 1% of S; the filer shows the two tags with one value in a filing within 400 days; no neighbour period
+(130 days) with S < C. Then S counts; else they are added. A 1% value window and an unlimited filer proof were
+rejected by the gate (they merged separate lines of AEE, ATO, D, ETR, DOW, ELV, HWM).
+Changes against main: 9 total_debt periods of 2 filers (DOV 10-Q 2025-03/06/09; IBM 10-K 2024-12 and 10-Q 2025-03 to
+2026-09 except 2026-03). S&P 500 latest period: 1 ticker moves (IBM +4.2% of P50). IBM 2026-09-30 debt 63.82B
+(7.013 + 56.804). Not caught: IBM 2019 to 2023 and 2026-03. Panel unchanged (82/419/0).
+Item 2: `fa verdict --rf-date` continues without the CPI lines when BLS refuses.
