@@ -302,3 +302,4 @@
 | G3 cycle 2 | 2026-11-30 | 5c68d97; code-reviewer (Opus, resumed): all earlier fixes verified, 29/29 mutants killed; FAIL on 2 small MAJ (10th order + its cancel makes 11 -> BREACH; no ALERT on expiry day); short cycle 3 | large (about 300k tokens) | gate G3 |
 | JST R0b | 2026-11-30 | 13, 14 accepted; 15 changed: seed per panel from a fixed base | head only | design read |
 | ruling simulator defect | 2026-11-30 | (a) continue: controls read broker position before each order; hand run inside task with conditions | head only | control ruling |
+| PR 361 A-039 correction | 2026-11-30 | dd66ccd; model-validator (Sonnet): reproduced 3 dates vs main, no live value changes, separation clean, tests fail on revert; condition: test for list-median change; 5 notes; PASS-WITH-NOTES | small (1 agent) | model-change gate |
