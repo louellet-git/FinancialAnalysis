@@ -77,9 +77,18 @@ them as refusals ("no fixed point of the equity weight").
 | HOOD -5.45 | INTC -3.40 | LITE -17.47 | LNT -110.40 | NEE -151.61 | NI -53.01 | OKTA -13.04 |
 | PCG -45.83 | PNW -189.84 | RDDT -21.60 | SRE -44.79 | TTWO -21.50 | TWLO -30.49 | XEL -24.14 |
 
-Many are utilities and companies with large planned spending: the automatic model gives their free cash flow a low
-or negative path, so no weight gives them a positive equity. That is a limit of the model for those companies (a
-regulated utility needs its own model), not of the weight rule.
+Their classes (Fama-French 12 sector and SIC industry of the cache, today's code):
+- Utilities, 15: electric (CEG, CNP, D, NEE, PNW), electric and other (AEE, CMS, EVRG, EXC, LNT, NI, PCG, XEL), gas
+  (ATO, SRE), water (AWK). A regulated utility earns on its rate base and funds a large planned spending with debt, so
+  its free cash flow is negative for years; the cash-flow model does not fit this class.
+- Software and internet, 6: DDOG, OKTA, TTWO, TWLO (prepackaged software), RDDT (data processing), and LITE
+  (communications equipment); INTC (semiconductors) is the seventh technology name. Low or negative free cash flow
+  now, with the value in later years.
+- Finance, 2: COIN (finance services), HOOD (brokers): a broker or an exchange is not a cash-flow firm.
+- Other, 4: AMZN (retail by mail order: a large spending program), AXON (ordnance), APD (industrial chemicals: a large
+  spending program).
+Story E3.S1 (models for the classes that the cash-flow model does not fit) is where they get a value. That is a limit
+of the model for those companies, not of the weight rule.
 
 ## 3. Decision of this head (the reason does not use the price)
 

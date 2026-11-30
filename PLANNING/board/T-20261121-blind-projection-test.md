@@ -530,3 +530,10 @@ of the 431 S&P 500 stocks with a value on 2026-11-20 is the same with and withou
   with the rule; without it, inside 85.5% and 87.0% at T+1 and T+3 (fail).
 - The golden case: the files of main are kept; only the hash of the table file changes in `cases.toml` (the gate
   showed that the rules do not change the output of the attribute command).
+
+**The pass of T1 (13:20 UTC, 2026-11-30).** Decision of the Head of Staff under the delegation of the person ("Please
+take ownership and make decisions yourself", 2026-11-30, `chiefs/louellet-git/staff/RECORD.md`, PR 285): the rule "No
+trades until T1 passes" stays; the pass of T1 is the score of the forecasts frozen on 2026-11-25 against the fiscal
+2026 reports (about April 2027, the rule in `analysis/priors/forecast_freeze_2026-11-25/RULE.md`). Story E1 stays on
+hold until then. The free cash flow low side (a corrected acquisition draw) is normal engine work, not a condition of
+the pass; it comes after the miner model unless it is small. A-009 has the same note.
