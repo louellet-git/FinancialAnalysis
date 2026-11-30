@@ -52,6 +52,7 @@ a recorded reason for no model, and each report that the person uses passed the 
 | E3.S3 Ticker reports | fundamental | `T-20261025-ibm-q2-grading`, `T-20261119-duol-depth` (a decision of the person), `T-20261025-orcl-frontier-run` | next |
 | E3.S4 Old tickets | fundamental | `T-20261119-engine-fixed-answer-tests` (names Pytest; the repo has no Python), `T-20261025-v3-reproducibility-drift` (names a Python module) | old |
 | E3.S5 Value what a fund holds: remove the limits of the URA page (owner word 2026-11-23) | technology (data), fundamental (models) | dated fund holdings from the SEC form N-PORT → a scout of which holdings our SEC data can read (foreign filers) → the uranium prices and the physical trust in the store → a design of a value model for a miner → `T-20261119-evaluator-etf-fund` (the look-through) | now (the small parts), next (after the token reset) |
+| E3.S6 Two values for each stock: the internal value (lower bound) and a mark-to-market value (upper bound), with one page for a price request (owner word 2026-11-27 and 2026-11-28) | fundamental (technology: the debt fault and the weekly run; quality: the rule of section 6) | `T-20261127-current-debt-two-times` → a fixed design page with its size → the correction from T1 → the command for both values → the weekly automatic run of the market premium → a test of the band against later returns | now (the design page and the debt fault) |
 
 ## E4. Trade options and arbitrage from the quant models
 
