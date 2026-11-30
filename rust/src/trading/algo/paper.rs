@@ -1515,6 +1515,8 @@ pub struct OrderEnv {
     pub host_file: Option<PathBuf>,
     pub hostname: String,
     pub windows: bool,
+    /// The value of `CLAUDE_CODE_ENTRYPOINT` (`remote_trigger` in a scheduled firing).
+    pub entrypoint: Option<String>,
 }
 
 impl OrderEnv {
@@ -1525,7 +1527,7 @@ impl OrderEnv {
         } else {
             std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config").join("fa").join("order-host"))
         };
-        OrderEnv { vars: std::env::vars_os().map(|(k, _)| k.to_string_lossy().to_string()).collect(), host_file, hostname: host_name(), windows }
+        OrderEnv { vars: std::env::vars_os().map(|(k, _)| k.to_string_lossy().to_string()).collect(), host_file, hostname: host_name(), windows, entrypoint: std::env::var("CLAUDE_CODE_ENTRYPOINT").ok() }
     }
 }
 
@@ -1588,6 +1590,8 @@ pub const ORDER_TASKS_FILE: &str = "trading/algo/order-tasks.toml";
 /// The committed kill file of the repo checkout: a firing that finds it stops at its start. A person makes it from the GitHub app.
 pub const KILL_FILE: &str = "trading/algo/KILL";
 /// The first words of the refusal of a session. A test compares them.
+/// The value of `CLAUDE_CODE_ENTRYPOINT` in a scheduled firing.
+const SCHEDULED_ENTRYPOINT: &str = "remote_trigger";
 const SESSION_REFUSAL: &str = "orders are sent only from the laptop or the order host, not from a Claude Code or cloud session";
 
 /// One entry of `trading/algo/order-tasks.toml`: the exact command that a person approved, and until when.
@@ -1668,6 +1672,9 @@ pub fn in_session(env: &OrderEnv) -> bool {
 /// argument and no host file is needed (the session has none). On the laptop and the order host the order host file rule stays.
 /// `tasks` reads the committed file. `today` is the New York date.
 pub fn check_send_permission(env: &OrderEnv, repo: &Path, task: Option<&TaskRequest>, tasks: impl FnOnce(&Path) -> Result<String, String>, today: &str) -> Result<(), String> {
+    if task.is_some() && in_session(env) && env.entrypoint.as_deref() != Some(SCHEDULED_ENTRYPOINT) {
+        return Err(format!("the order task sends only from a scheduled firing (CLAUDE_CODE_ENTRYPOINT={SCHEDULED_ENTRYPOINT}); this session is not one"));
+    }
     match task {
         Some(req) => {
             let text = tasks(&repo.join(ORDER_TASKS_FILE))?;
@@ -2701,7 +2708,7 @@ mod tests {
         let repo = dir.join("repo");
         std::fs::create_dir_all(repo.join("sub")).unwrap();
         std::fs::create_dir_all(dir.join("other")).unwrap();
-        let mk = |file: PathBuf| OrderEnv { vars: vec![], host_file: Some(file), hostname: "laptop-7".into(), windows: false };
+        let mk = |file: PathBuf| OrderEnv { vars: vec![], host_file: Some(file), hostname: "laptop-7".into(), windows: false, entrypoint: None };
         // The file exists inside the repo; the repo is named with "..".
         let inside = repo.join("sub").join("order-host");
         std::fs::write(&inside, "laptop-7\n").unwrap();
@@ -2745,7 +2752,7 @@ mod tests {
             std::fs::create_dir_all(file.parent().unwrap()).unwrap();
             std::fs::write(&file, t).unwrap();
         }
-        (OrderEnv { vars: vars.iter().map(|s| s.to_string()).collect(), host_file: Some(file), hostname: "laptop-7".into(), windows: false }, dir.join("repo"))
+        (OrderEnv { vars: vars.iter().map(|s| s.to_string()).collect(), host_file: Some(file), hostname: "laptop-7".into(), windows: false, entrypoint: None }, dir.join("repo"))
     }
 
     #[test]
@@ -2827,12 +2834,14 @@ poll_secs = 5
 
     #[test]
     fn a_session_send_is_refused_without_the_task_name_or_with_other_arguments_or_after_the_end_date() {
-        let (env, repo) = host_env("task-session", None, &["PATH", "CLAUDECODE"]);
+        let (mut env, repo) = host_env("task-session", None, &["PATH", "CLAUDECODE"]);
+        env.entrypoint = Some("remote_trigger".into());
         let check = |r: &TaskRequest, today: &str| check_send_permission(&env, &repo, Some(r), read_tasks, today);
         // Refused without the task name (also with CCR_* alone).
         let e = check_send_permission(&env, &repo, None, read_tasks, "2026-11-30").unwrap_err();
         assert!(e.starts_with(SESSION_REFUSAL) && e.contains("--order-task"), "{e}");
-        let (ccr, repo2) = host_env("task-ccr", None, &["PATH", "CCR_SESSION_PROFILE"]);
+        let (mut ccr, repo2) = host_env("task-ccr", None, &["PATH", "CCR_SESSION_PROFILE"]);
+        ccr.entrypoint = Some("remote_trigger".into());
         assert!(check_send_permission(&ccr, &repo2, None, read_tasks, "2026-11-30").is_err());
         // Refused with another name, symbol, strategy, broker, poll time or end time.
         let other = |f: &dyn Fn(&mut TaskRequest)| {
@@ -2880,7 +2889,8 @@ poll_secs = 5
     fn the_approved_task_in_a_session_reaches_the_account_check_and_other_commands_make_no_request() {
         use crate::trading::algo::cli::{parse_opts, plan_mode};
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let (env, _) = host_env("task-plan", None, &["PATH", "CLAUDECODE", "CCR_SESSION_PROFILE"]);
+        let (mut env, _) = host_env("task-plan", None, &["PATH", "CLAUDECODE", "CCR_SESSION_PROFILE"]);
+        env.entrypoint = Some("remote_trigger".into());
         let opts = |s: &str| parse_opts(&s.split_whitespace().map(String::from).collect::<Vec<_>>()).unwrap();
         let exact = "--strategy demo --symbol SPY --broker alpaca-paper --poll-secs 5 --until 11:55 --send --order-task paper-spy-step-a";
         let (w, log, dir) = (world(), Rc::new(RefCell::new(vec![])), tmp("task-plan"));
@@ -2906,6 +2916,35 @@ poll_secs = 5
         }
         // Without --send the task name changes nothing: a dry run has no transport.
         let m = plan_mode(&opts(&exact.replace(" --send", "")), &repo, &env, "2027-01-01", no_keys, boom).unwrap();
+        assert!(matches!(m, Some(Mode::DryRun)));
+    }
+
+    #[test]
+    fn the_order_task_sends_only_from_a_scheduled_firing() {
+        use crate::trading::algo::cli::{parse_opts, plan_mode};
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let opts = |s: &str| parse_opts(&s.split_whitespace().map(String::from).collect::<Vec<_>>()).unwrap();
+        let exact = "--strategy demo --symbol SPY --broker alpaca-paper --poll-secs 5 --until 11:55 --send --order-task paper-spy-step-a";
+        let no_keys = || -> Option<PaperKeys> { panic!("the keys were read before the permission check") };
+        let boom = |_k: PaperKeys| -> Box<dyn Transport> { panic!("a transport was made") };
+        for entry in [None, Some(""), Some("remote"), Some("cli")] {
+            let (mut env, _) = host_env("task-entry", None, &["PATH", "CLAUDECODE"]);
+            env.entrypoint = entry.map(String::from);
+            let e = plan_mode(&opts(exact), &repo, &env, "2026-11-30", no_keys, boom).err().unwrap_or_else(|| panic!("not refused: {entry:?}"));
+            assert_eq!(e, "the order task sends only from a scheduled firing (CLAUDE_CODE_ENTRYPOINT=remote_trigger); this session is not one", "{entry:?}");
+        }
+        // remote_trigger: accepted, the account check follows (mock).
+        let (mut env, _) = host_env("task-entry-ok", None, &["PATH", "CCR_SESSION_PROFILE"]);
+        env.entrypoint = Some("remote_trigger".into());
+        let (w, log, dir) = (world(), Rc::new(RefCell::new(vec![])), tmp("task-entry-ok"));
+        let (log2, w2) = (log.clone(), w.clone());
+        let mode = plan_mode(&opts(exact), &repo, &env, "2026-11-30", || Some(PaperKeys::new(KEY, SECRET)), move |_k| Box::new(Mock { log: log2, w: w2 })).unwrap().unwrap();
+        let mut h = PaperHook::new(mode, "SPY", "demo", dir.join("STOP"), Box::new(Buf::default()), "", 60);
+        h.start(T0, Ok(2.0e9), &dir.join("peak.json")).unwrap();
+        assert_eq!(log.borrow()[0].url.as_str(), "https://paper-api.alpaca.markets/v2/account");
+        // A dry run with the task name and no entry point stays a dry run.
+        let (env, _) = host_env("task-entry-dry", None, &["PATH", "CLAUDECODE"]);
+        let m = plan_mode(&opts(&exact.replace(" --send", "")), &repo, &env, "2026-11-30", no_keys, boom).unwrap();
         assert!(matches!(m, Some(Mode::DryRun)));
     }
 

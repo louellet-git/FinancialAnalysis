@@ -504,7 +504,7 @@ mod tests {
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(&file, t).unwrap();
         }
-        paper::OrderEnv { vars: vars.iter().map(|s| s.to_string()).collect(), host_file: Some(file), hostname: "box-1".into(), windows: false }
+        paper::OrderEnv { vars: vars.iter().map(|s| s.to_string()).collect(), host_file: Some(file), hostname: "box-1".into(), windows: false, entrypoint: None }
     }
 
     fn make(count: &std::rc::Rc<std::cell::Cell<usize>>) -> impl FnOnce(paper::PaperKeys) -> Box<dyn paper::Transport> {
