@@ -27,7 +27,7 @@ price, two times, and the place of the price between the two values, on one page
 5. The position: (price - the lower value) / (the higher value - the lower value). The order of the two values depends
    on the market premium against 4.41%; the page names the lower and the higher one. When the two values differ by
    less than 2% of the price, the page says "band too narrow" and gives no position.
-6. Context: mark-to-market value / price (1.00 = the median stock of the list), the median of the same ratio in the
+6. Context: mark-to-market value / price (1.00 = the median stock of the list; "S&P 500" only for the default list), the median of the same ratio in the
    sector (SIC code of the cache, Fama-French 12), and the P10, P50 and P90 of the path model at our premium.
 
 ## Rule of section 6 of the standards
@@ -53,11 +53,16 @@ and the range of our model), the limits, one status line (the facts, the balance
 ## Limits
 - The value at the means is not the expected value. The P50 of the path model is lower (IBM, 2026-11-20: 132.26
   against 174.63).
-- The price enters the builder through the equity weight, so the internal value of a stock moves a little with its
-  own price. The market premium does not (the test of the code).
+- The close of the stock enters the builder through the equity weight (price x shares against the debt), so BOTH
+  values of a stock move with its own close. The market premium does not (the test of the code). Size, IBM on
+  2026-11-20 (`fa dcf implied --prices`, value at the means at our premium): 220.45 at one third of the close, 162.57
+  at the close, 138.02 at three times the close. This is the rule of the engine (`auto.rs`, the equity weight), not a
+  new path; with `--rules equity_weight_one=1` the close does not enter (the test). A decision for the next engine step.
+- The list needs at least 30 other stocks with a value and a price (`MIN_LIST`); a smaller list gives no premium.
 - The automatic model is a screen, not a reviewed valuation. A fault of the data (for example the current debt of a
   10-Q counted two times, `T-20261127-current-debt-two-times`) goes into both values.
-- The sector is the SIC code of the filer today.
+- The sector is the SIC code of the filer today: not point in time.
+- The P10 to P90 of the page is the range of the paths of the engine, not a value (IBM, 2026-11-20: a P10 near 1 USD).
 
 ## Code and command
 | What | Path or command |

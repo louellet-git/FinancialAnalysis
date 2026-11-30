@@ -23,3 +23,15 @@ command uses the curve rule of the series (GSW at most 3 days old, else the par 
 (IBM, 2026-11-20: internal value 174.63 in both; the premium without IBM 3.11% = s1_less_above of the series). Tests:
 1213 + 17 + 1 and mapcheck 154 pass; clippy has no finding in the changed files. The IBM page is not for the person
 yet: the current debt of the 10-Q is counted two times (`T-20261127-current-debt-two-times`, Technology).
+
+Gate of 2026-11-30 (PASS-WITH-NOTES, 2 conditions, 5 notes), applied:
+- C1: the close of the stock enters BOTH values through the equity weight (an existing rule of the engine). Size, IBM
+  2026-11-20: 220.45 / 162.57 / 138.02 at 1/3, 1 and 3 times the close. In the model document and on the page; a test
+  shows that with `equity_weight_one` both values stay, and prints the change without it. A decision for the next
+  engine step (to the Head of Staff).
+- C2: the IBM numbers. Store 2d4619d (GSW only to 2026-11-13, so the par fit of 2026-11-20): internal 174.63. Store
+  48f0b33 (GSW of 2026-11-20): internal 171.31, mark-to-market 230.66 at 3.06%, position 0.90, the numbers of the
+  reviewer. The same rule; the curve input differs. The page now prints the close that it took (its date).
+- Notes: a test of the sector median; a list floor of 30 other stocks; the ticker named in an error of the engine;
+  the sector marked "not point in time"; the list named on the page ("S&P 500" only for the default list); one line
+  that the P10 to P90 is the range of the paths, not a value.

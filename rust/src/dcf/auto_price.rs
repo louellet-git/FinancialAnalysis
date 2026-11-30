@@ -24,6 +24,9 @@ fn e<T>(m: impl Into<String>) -> R<T> {
 /// Below this width (the higher value less the lower value, as a share of the price) the page gives no position.
 pub const NARROW: f64 = 0.02;
 
+/// The smallest number of other stocks with a value and a price for a market premium.
+pub const MIN_LIST: usize = 30;
+
 /// The two values of one stock and the numbers of its page.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TwoValues {
@@ -78,15 +81,19 @@ pub fn two_values(ticker: &str, inputs: &[AutoInputs], market_of: &(dyn Fn(&str)
     };
     let Some(price) = target.market.price else { return e(format!("{ticker}: no close on the price date")) };
     let Some(mp) = market_premium_skip(&bases, Some(i), cfg)? else { return e("no other stock of the list has a value and a price") };
+    if mp.n < MIN_LIST {
+        return e(format!("the list has {} other stocks with a value and a price; a market premium needs at least {MIN_LIST}", mp.n));
+    }
     let x = mp.found.x;
-    let mtm = if x.is_finite() && mp.found.bound == Bound::Exact { point_at_premium(target.inp, cfg, &target.market, x)?.map(|p| p.value) } else { None };
+    let named = |t: &str, r: R<Option<super::auto_implied::Point>>| r.map_err(|x| DcfError(format!("{t}: {}", x.0)));
+    let mtm = if x.is_finite() && mp.found.bound == Bound::Exact { named(ticker, point_at_premium(target.inp, cfg, &target.market, x))?.map(|p| p.value) } else { None };
     let (sector, _) = groups_of(ticker, groups, cfg.cache);
     let mut ratios = Vec::new();
     if !sector.is_empty() && x.is_finite() {
         for b in bases.iter().enumerate().filter(|(k, _)| *k != i).map(|(_, b)| b) {
             if let (Ok(_), Some(p)) = (&b.base, b.market.price) {
                 if groups_of(&b.inp.ticker, groups, cfg.cache).0 == sector {
-                    if let Some(v) = point_at_premium(b.inp, cfg, &b.market, x)? {
+                    if let Some(v) = named(&b.inp.ticker, point_at_premium(b.inp, cfg, &b.market, x))? {
                         ratios.push(v.value / p);
                     }
                 }
@@ -108,6 +115,10 @@ pub fn two_values(ticker: &str, inputs: &[AutoInputs], market_of: &(dyn Fn(&str)
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PageMeta {
     pub price_date: String,
+    /// The close that the market input took ("close of D (last on or before E)").
+    pub close: String,
+    /// The name of the list of the market premium ("S&P 500", or the file).
+    pub list: String,
     /// The curve: its source (GSW, or the par fit), its date and the 10-year zero yield.
     pub curve: String,
     pub fiscal_end: String,
@@ -141,23 +152,24 @@ pub fn page_text(v: &TwoValues, m: &PageMeta) -> String {
     let mtm = v.mtm.map_or("no value".to_string(), usd);
     let mut s = String::new();
     s.push_str(&format!("# Price Check: {t}\n\n"));
-    s.push_str(&format!("*Our internal value and the mark-to-market value of {t} against its close of {}, from the newest filing, rate and price.*\n\n", m.price_date));
+    s.push_str(&format!("*Our internal value and the mark-to-market value of {t} against its {}, from the newest filing, rate and price.*\n\n", m.close));
     s.push_str(&format!(
-        "You asked for the price of {t}. The engine made one model from the newest data and gave its value two times: at our own equity risk premium, and at the premium at which the median S&P 500 stock (without {t}) is worth its price.\n\n"
+        "You asked for the price of {t}. The engine made one model from the newest data and gave its value two times: at our own equity risk premium, and at the premium at which the median {} stock (without {t}) is worth its price.\n\n",
+        m.list
     ));
     s.push_str(&format!("{answer}\n\n"));
     s.push_str(&format!("**Table 1: The two values and the price (a share).**\nSee: {see}.\n\n| | Premium | Value |\n|---|---:|---:|\n"));
     s.push_str(&format!("| Internal value | {:.2}% (ours) | {} |\n", v.premium_model * 100.0, usd(v.internal)));
     s.push_str(&format!("| Mark-to-market value | {}{:.2}% (the list, {} stocks) | {mtm} |\n", v.premium_list.sign(), v.premium_list.x * 100.0, v.n_list));
-    s.push_str(&format!("| Price, close of {} | | {} |\n\n", m.price_date, usd(v.price)));
-    s.push_str("**Table 2: The stock against the list, and the range of our model.**\nSee: 1.00 is the median S&P 500 stock at the market premium.\n\n| Measure | Number |\n|---|---:|\n");
+    s.push_str(&format!("| Price, {} | | {} |\n\n", m.close, usd(v.price)));
+    s.push_str(&format!("**Table 2: The stock against the median of the list, and the range of our model.**\nSee: 1.00 is the median {} stock at the market premium.\n\n| Measure | Number |\n|---|---:|\n", m.list));
     s.push_str(&format!("| Mark-to-market value / price | {} |\n", v.mtm.map_or("-".to_string(), |x| format!("{:.2}", x / v.price))));
-    s.push_str(&format!("| The same, median of its sector ({}, {} stocks) | {} |\n", if v.sector.is_empty() { "no sector" } else { &v.sector }, v.n_sector, v.sector_median.map_or("-".to_string(), |x| format!("{x:.2}"))));
+    s.push_str(&format!("| The same, median of its sector ({}, {} stocks; the SIC code of today, not point in time) | {} |\n", if v.sector.is_empty() { "no sector" } else { &v.sector }, v.n_sector, v.sector_median.map_or("-".to_string(), |x| format!("{x:.2}"))));
     match v.band {
         Some(q) => s.push_str(&format!("| Our model, P10 / P50 / P90 (our premium) | {} / {} / {} |\n\n", usd(q[0]), usd(q[2]), usd(q[4]))),
         None => s.push_str("| Our model, P10 / P50 / P90 | no paths |\n\n"),
     }
-    s.push_str("**Limits.** The two values are the value at the means (each parameter at its mean); it is not the expected value. The mark-to-market value is a measurement: its premium comes from the prices of the list, and it never becomes an input of our value. This is the automatic model of the engine, not a reviewed valuation, and not a trade view.\n\n");
+    s.push_str("**Limits.** The two values are the value at the means (each parameter at its mean); it is not the expected value. The P10 to P90 is the range of the paths of the engine, not a value. The close of the stock enters both values through the weight of the equity in the cost of capital. The mark-to-market value is a measurement: its premium comes from the prices of the list, and it never becomes an input of our value. This is the automatic model of the engine, not a reviewed valuation, and not a trade view.\n\n");
     s.push_str(&format!(
         "Status: facts of the fiscal year to {} (filed {}), balance sheet {}; curve {}; engine {}, data store {}; no review of the model validator or the auditor.\n",
         m.fiscal_end, m.filed, m.balance, m.curve, m.engine, m.store
@@ -236,6 +248,8 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     let last = inp.and_then(|i| i.years.last());
     let meta = PageMeta {
         price_date: market_of(&ticker).as_of,
+        close: market_of(&ticker).price_source,
+        list: if o.get("--tickers-file").is_none() { "S&P 500".into() } else { format!("list ({list_file})") },
         curve: format!("{} {} (10-year zero {:.2}%)", source.name(), curve.date, curve.zero10 * 100.0),
         fiscal_end: last.map_or("-".into(), |y| y.end.clone()),
         filed: last.map_or("-".into(), |y| y.filed.clone()),
