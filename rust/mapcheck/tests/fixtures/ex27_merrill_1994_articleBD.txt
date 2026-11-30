@@ -1,0 +1,63 @@
+<TYPE>EX-27
+<SEQUENCE>15
+<DESCRIPTION>FINANCIAL DATA SCHEDULE
+<TEXT>
+
+<TABLE> <S> <C>
+
+<PAGE>
+ 
+<ARTICLE> BD
+<LEGEND>
+THIS SCHEDULE CONTAINS SUMMARY FINANCIAL INFORMATION EXTRACTED FROM MERRILL
+LYNCH & CO., INC.'S ANNUAL REPORT ON FORM 10-K FOR THE YEAR ENDED DECEMBER 30,
+1994.
+</LEGEND>
+<MULTIPLIER> 1,000
+       
+<S>                             <C>
+<PERIOD-TYPE>                   YEAR
+<FISCAL-YEAR-END>                          DEC-30-1994
+<PERIOD-START>                             JAN-01-1994
+<PERIOD-END>                               DEC-30-1994
+<CASH>                                       2,311,743
+<RECEIVABLES>                               24,878,038
+<SECURITIES-RESALE>                         44,459,036
+<SECURITIES-BORROWED>                       20,993,302
+<INSTRUMENTS-OWNED>                         63,099,943<F1>
+<PP&E>                                       1,587,639
+<TOTAL-ASSETS>                             163,749,327
+<SHORT-TERM>                                24,259,459
+<PAYABLES>                                  16,246,848
+<REPOS-SOLD>                                51,864,594
+<SECURITIES-LOANED>                          2,180,186
+<INSTRUMENTS-SOLD>                          35,101,875
+<LONG-TERM>                                 14,863,383
+<COMMON>                                       315,105
+<PREFERRED-MANDATORY>                                0
+<PREFERRED>                                    618,800
+<OTHER-SE>                                   4,883,640
+<TOTAL-LIABILITY-AND-EQUITY>               163,749,327
+<TRADING-REVENUE>                            2,334,924
+<INTEREST-DIVIDENDS>                         9,577,561
+<COMMISSIONS>                                2,870,541
+<INVESTMENT-BANKING-REVENUES>                1,239,465
+<FEE-REVENUE>                                1,739,452
+<INTEREST-EXPENSE>                           8,608,570
+<COMPENSATION>                               4,951,839
+<INCOME-PRETAX>                              1,729,604
+<INCOME-PRE-EXTRAORDINARY>                   1,016,761
+<EXTRAORDINARY>                                      0
+<CHANGES>                                            0
+<NET-INCOME>                                 1,016,761
+<EPS-PRIMARY>                                     4.75
+<EPS-DILUTED>                                     4.74
+<FN>
+<F1>Financial instruments owned includes commodity contracts but excludes 
+physical commodities and real estate owned totaling $157,964.
+</FN>
+        
+
+</TABLE>
+</TEXT>
+</DOCUMENT>

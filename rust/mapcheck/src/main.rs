@@ -25,6 +25,7 @@ USAGE
     mapcheck values  [OPTIONS] TICKER ...     each variable with its value and source
     mapcheck filing  [OPTIONS] TICKER ...     the statements of the latest 10-K
     mapcheck crosscheck [OPTIONS] TICKER ...  standard variables against the filing
+    mapcheck pre2009 ...                      research on SEC data before 2009 (see src/pre2009.rs; docs/research/sec-pre2009-sample.md)
 
 COMMON OPTIONS
     --cache DIR          cache directory (default: data/raw)
@@ -524,6 +525,7 @@ fn run() -> Result<bool, String> {
         Some("values") => cmd_values(&raw[1..]),
         Some("filing") => cmd_filing(&raw[1..]),
         Some("crosscheck") => cmd_crosscheck(&raw[1..]),
+        Some("pre2009") => mapcheck::pre2009::run(&raw[1..]),
         _ => cmd_check(&raw),
     }
 }
