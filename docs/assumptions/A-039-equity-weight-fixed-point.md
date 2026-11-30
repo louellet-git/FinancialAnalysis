@@ -101,7 +101,18 @@ its count by reason ("not in the list"). The membership is fixed at our premium:
 keeps its model value at each trial premium, which is 0 where its equity is not positive at that trial premium (a
 continuous model result, not a refusal). The sector median of `fa dcf price` uses the same members and the same ratio.
 
-The regime dates: the table follows in the next commit of this branch (the runs of main and of the branch).
+The regime dates (`fa dcf screen --as-of D` and `fa dcf implied --price-date D`, default table, S&P 500 list, store
+d2a5a7e, main 976666f against the branch). The screen is the same on both sides on the four dates (the refusal counts do
+not change; only the membership of the list search changes).
+
+| Date | Refusals "no fixed point" that left the median | List premium (list size), main -> branch |
+|---|---|---|
+| 2019-01-11 | 11 (1 more has no price) | 5.65% (363) -> 5.78% (352) |
+| 2020-04-17 | 13 | 6.35% (379) -> 6.47% (366) |
+| 2023-10-20 | 20 | 3.69% (401) -> 3.92% (381) |
+| 2026-11-20 | 13 | 3.19% (430) -> 3.44% (417) |
+
+The premium rises on each date (0.12 to 0.25 points): a value of 0 is below the median, so it pulled the median down.
 
 ## When to examine it again
 When the floor 0.2 or the cut at 1.0 of the weight is studied (A-020), or when the weight is drawn on the paths.
