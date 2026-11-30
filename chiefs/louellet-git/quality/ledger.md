@@ -252,3 +252,4 @@
 | control 7 decision | 2026-11-30 | fa-data private (search 15:05 UTC); option (b), PR 318 | head only | standard change |
 | X3 variance margin gate | 2026-11-30 | econ/variance-margin b04da29; model-validator (Sonnet): rebuild same, headlines reproduce; conditions: whole-sample VIX fifths (look-ahead), not a P&L (variance tail); 3 notes; PASS-WITH-NOTES on conditions | small (1 agent, about 32k tokens) | gate X3 |
 | V3 utility design read | 2026-11-30 | claude/evaluator-utility 2dcf687; head read: PASS with 4 changes (PIT constants for U3; U4 is coverage, add U6 report V/B, TV share, k-g; equity and share basis; mixed holding companies) | head only | design read |
+| X3 head check | 2026-11-30 | 8be7cfd: rebuild equal; conditions and notes closed (event rows no diff_var); PASS, merge allowed | head only | gate X3 |
