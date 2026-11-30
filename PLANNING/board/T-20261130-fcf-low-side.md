@@ -42,3 +42,28 @@ periods were seen in part C).
    to T+3, and the row "above 5%".
 If 1 or 2 fails, the rule stays off and the result goes to the Head of Staff. One candidate only; a second needs its
 reason written here before its run.
+
+**Result of the candidate `acq_boot` (15:40 UTC, 2026-11-30): items 1 and 2 PASS, item 3 shows almost no gain. Not
+adopted; the code is removed (no bloat).** Code: main of 2026-11-30 plus the rule (not merged); store 48f0b33.
+1. Value at the means: `fa dcf implied`, S&P 500, price date 2026-11-20: the 403 values and all other columns are the
+   same with the rule (largest change 0.0). PASS.
+2. P50 (`fa dcf screen`, S&P 500, as-of 2026-11-20, 4000 paths): median change by the charge of the model (the screen
+   has the charge, not the spend; a change of the groups of the written test, stated here): charge 2% or more (69)
+   -0.045%; 0% to 2% (204) 0.000%; no charge (130) 0.000%; no P50 goes from above 0 to 0 or below. PASS.
+3. Width, free cash flow "all", below P10 / inside / above P90 at T+1, T+2, T+3, off -> on:
+   - half 0, cut 2015: 19.1/72.4/8.4, 17.6/72.9/9.5, 16.6/72.3/11.2 -> 18.8/73.4/7.8, 17.3/73.5/9.2, 16.3/72.9/10.8;
+     the years with a spend above 5% of revenue: 63.3% -> 61.7% below P10 at T+1.
+   - 2014: 17.9 -> 17.7 below P10 at T+1; 2017: 16.6 -> 16.3; 2020: 19.5 -> 19.3.
+Reading of this head: a draw at the scale `w` of the charge cannot reach the deal years. The real free cash flow of
+the test pays the WHOLE spend of the year; the model (and its value) charges `w` times the spend, because the growth
+it credits is `w` of the bought growth (A-002). So the fat low tail is mainly a difference of definition between the
+test and the model, not a missing draw.
+
+**Decision for the Head of Staff (a rule of a test, through the gate of Quality and Risk):**
+(a) Score the free cash flow band against the like-for-like real value: the real free cash flow less `w` times the
+    real spend (the part that the model charges), in place of less the whole spend. Reason: the band is the range of
+    what the model forecasts; the other part of the spend buys growth that the model does not credit. The test keeps
+    the old row as a second row. Recommended. It changes no value and no model.
+(b) Model the whole spend as a lumpy draw with the growth that it buys. A large model change; it moves the value.
+(c) Keep the test as it is and state the low tail as a known limit for companies with large deals.
+Count of candidate runs: 1 (one rule; 2 S&P 500 runs and 7 point-in-time runs).
