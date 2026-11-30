@@ -31,6 +31,8 @@ pub mod cli;
 pub mod driver;
 pub mod excess_return;
 pub mod market;
+pub mod market_jst;
+pub mod market_jst_score;
 pub mod market_score;
 pub mod miner;
 pub mod model;

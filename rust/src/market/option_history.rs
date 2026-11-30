@@ -758,15 +758,15 @@ mod tests {
 
     #[test]
     fn adjusted_roots_are_not_in_the_surface() {
-        let a = ContractInfo { symbol: "SPY240419C00500000".into(), expiry: "2024-04-19".into(), call: true, strike: 500.0 };
-        let b = ContractInfo { symbol: "SPY1240419C00500000".into(), expiry: "2024-04-19".into(), call: true, strike: 500.0 };
+        let a = ContractInfo { symbol: "SPY240419C00500000".into(), expiry: "2024-04-19".into(), call: true, strike: 500.0, open_interest: None };
+        let b = ContractInfo { symbol: "SPY1240419C00500000".into(), expiry: "2024-04-19".into(), call: true, strike: 500.0, open_interest: None };
         assert!(contract_from_info("spy", &a).is_some());
         assert!(contract_from_info("SPY", &b).is_none());
     }
 
     #[test]
     fn index_roots_and_contracts() {
-        let info = |sym: &str| ContractInfo { symbol: sym.into(), expiry: "2026-11-20".into(), call: true, strike: 6500.0 };
+        let info = |sym: &str| ContractInfo { symbol: sym.into(), expiry: "2026-11-20".into(), call: true, strike: 6500.0, open_interest: None };
         // Real symbols of the Alpaca list (2026-11-20): the monthly root, the weekly root, and a root that is not in the surface.
         assert!(contract_from_info("SPX", &info("SPX261120C06500000")).is_some());
         assert!(contract_from_info("SPX", &info("SPXW261123C03000000")).is_some());
