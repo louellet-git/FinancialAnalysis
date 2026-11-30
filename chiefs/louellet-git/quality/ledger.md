@@ -268,3 +268,4 @@
 | PR 331 Cboe removal head check | 2026-11-30 | c2663f0: X1 VIX columns empty, X3 csv removed, pages in words; PASS; Technology asked to fix DATA-SOURCES line 113 | head only | terms of sources |
 | PR 316 10-K/A vintage gate | 2026-11-30 | d2e6e9d; model-validator (Sonnet): filter-first correct, IBM vintage by hand, mutant fails 14/17; notes: IBM fixture synthetic not labelled; JNJ horizon shifted; header; PASS-WITH-NOTES | small (1 agent) | model-change gate |
 | Q1 pricer gate | 2026-11-30 | 3a26179; model-validator (Sonnet, 2 runs after disk full): formulas, holidays, A-records correct, golden equal; condition: extrapolation label on backtest output; 5 notes; PASS-WITH-NOTES | small (1 agent, about 77k tokens + resume) | gate Q1 |
+| PR 316 head check | 2026-11-30 | f835847: notes 1-3 (synthetic label, JNJ shift, header), comments only; PASS | head only | model-change gate |
