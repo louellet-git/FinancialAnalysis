@@ -806,3 +806,6 @@ What I did with them:
   20 companies first.
 - New row M4: Economics tests the signal class on the free sorted portfolios of the Kenneth French library
   (from about 1951), after the terms check.
+
+Correction of a time (2026-11-30, 17:25 UTC): the entry above with the heading "17:30 UTC: no purchase of data"
+has an estimated time. The clock read 17:23 UTC after I wrote it, so his word came at about 17:22 UTC.
