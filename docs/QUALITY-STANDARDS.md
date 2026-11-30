@@ -103,6 +103,20 @@ reason that does not use the price (ticket `dcf-investigation`,
 measurement and not an input. A test set does not select the rule that it scores. A
 backtest with model prices is not a result with market prices.
 
+**What a document may claim from the run of record of 2026-11-30** (`analysis/priors/auto_returns_2026-11-30.txt`,
+the automatic model against the later returns), until the walk-forward test M2 replaces it:
+- The run is in sample. The rules of the model were chosen with runs on the same years (2017 to 2026; 22 earlier
+  variants), the companies are today's members (survivorship), and the returns are price only.
+- A claim quotes the mean over the years with its standard error and the words "in sample, not blind", not the
+  pooled number alone. For the 1-year return: the mean rank correlation over 9 years is +0.066 (standard error 0.042,
+  t 1.6), negative in 2 of 9 years. That is not a significant result. The top-less-bottom quintile (t 1.3) is not
+  significant either.
+- No claim of a proven signal, of an excess return, or of out-of-sample skill. No claim of a size effect: the size
+  groups were read after the run, and a group with t near 2 among several groups is what chance gives.
+- Windows longer than 1 year overlap. A document gives no t value or standard error for them unless it corrects for
+  the overlap.
+- A paper sleeve that uses the signal is "a forward test, not blind" (section 8, sleeve dcf-stocks).
+
 ## 7. Numbers and language
 
 - A number has a unit, a date, and a way to get it again. A test count has its command.
