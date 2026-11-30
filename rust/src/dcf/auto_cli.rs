@@ -31,7 +31,8 @@ fa dcf auto TICKER [OPTIONS]
   Make a path model for a ticker from the company facts of the cache, the parameter table and the yield curve,
   and run it. No network, no hand input. Output: the numbers of the model with source and rule (--explain), then
   the output of `fa dcf drivers TICKER --model FILE`, then, with a price, what the price implies.
-  A template other than `standard` (bank, insurer, reit, fund) and a mapping status FAIL give no value.
+  A template other than `standard` (bank, insurer, reit, fund) and a mapping status FAIL give no value. A regulated utility
+  (template `utility`) has the excess-return value on common equity (`fa dcf utility`; no model file, no path engine).
   --cache DIR     company facts (default <repo>/data/raw): <TICKER>/company_facts.json[.gz], rates/gsw_feds200628.csv,
                   <TICKER>/prices.json and SPY/prices.json (else trading/SPY_1d.csv) for the beta
   --price P       market price (else the last close of the price cache, else none)
@@ -213,7 +214,9 @@ fn auto_inner(repo: &Path, args: &[String]) -> R<u8> {
     let splits = super::share_basis::load_or_warn(&cache);
     // `to`: the last date of the price file (with no price file: today, with a warning)
     let to = super::share_basis::basis_to(&cache, &ticker, true);
-    let inputs = inputs_from_report(&registry, &report, &splits, &to);
+    let mut inputs = inputs_from_report(&registry, &report, &splits, &to);
+    // a utility needs the class numbers of the utilities on the date (computed from the facts filed on or before it)
+    super::auto_utility::attach_class(std::slice::from_mut(&mut inputs), &cache, as_of_day, None);
     let map_ms = t0.elapsed().as_secs_f64() * 1000.0;
     say(&format!("{ticker} automatic model - {BANNER}"));
     say(&format!("  company: {}; mapping status {}; template {}; {} fiscal years", if inputs.name.is_empty() { "(unknown)" } else { &inputs.name }, inputs.status, inputs.template, inputs.years.len()));
@@ -242,6 +245,16 @@ fn auto_inner(repo: &Path, args: &[String]) -> R<u8> {
             return Ok(3);
         }
     };
+    if model.utility.is_some() {
+        // the excess-return model of a utility: no model file, no path engine
+        let (sims, seed): (usize, u64) = (o.num("--sims", 10_000)?, o.num("--seed", 7)?);
+        if o.get("--write").is_some() {
+            say("  --write: a utility has no model file (the excess-return model has no path model TOML)");
+        }
+        say(&format!("  model time: mapping {:.0} ms", t0.elapsed().as_secs_f64() * 1000.0));
+        super::auto_utility_cli::print_auto(&ticker, &model, market.price, sims, seed, json, o.flag("--explain"))?;
+        return Ok(0);
+    }
     if let Some(path) = o.get("--write") {
         std::fs::write(path, &model.toml).map_err(|x| DcfError(format!("{path}: {x}")))?;
         say(&format!("  model written to {path}"));
@@ -441,18 +454,22 @@ pub struct ScreenConfig<'a> {
     pub implied_rate: bool,
 }
 
+/// The model of one ticker, its path model file (`None` for a utility) and its market inputs, or the refusal.
+type Built = Result<(AutoModel, Option<PathsSpec>, Market), Refusal>;
+
 /// The rows for a list of company inputs. `market_of` gives the market inputs of a ticker. Stage 1 builds the
 /// models, stage 2 simulates them; each ticker runs on one thread, so the result does not depend on the number of
 /// threads. `jobs`: number of threads (`None`: the global pool).
 pub fn screen_models(inputs: &[AutoInputs], market_of: &(dyn Fn(&str) -> Market + Sync), cfg: &ScreenConfig, jobs: Option<usize>) -> R<(Vec<ScreenRow>, ScreenTiming)> {
     let run = || -> R<(Vec<ScreenRow>, ScreenTiming)> {
         let t0 = Instant::now();
-        let built: Vec<Result<(AutoModel, PathsSpec, Market), Refusal>> = inputs
+        let built: Vec<Built> = inputs
             .par_iter()
             .map(|inp| {
                 let market = market_of(&inp.ticker);
                 let m = build(inp, cfg.table, cfg.fade, &market, &cfg.rules, BuildOptions::default())?;
-                let spec = PathsSpec::from_toml(&m.toml).map_err(|x| Refusal::NoPriors(format!("the model file does not parse: {x}")))?;
+                // a utility has no path model file (`AutoModel::utility`)
+                let spec = if m.utility.is_some() { None } else { Some(PathsSpec::from_toml(&m.toml).map_err(|x| Refusal::NoPriors(format!("the model file does not parse: {x}")))?) };
                 Ok((m, spec, market))
             })
             .collect();
@@ -464,7 +481,8 @@ pub fn screen_models(inputs: &[AutoInputs], market_of: &(dyn Fn(&str) -> Market 
             .map(|(inp, b)| {
                 let outcome = match b {
                     Err(r) => Err((r.key(), r.to_string())),
-                    Ok((m, spec, market)) => simulate_row(m, spec, market, cfg).map_err(|x| ("engine error".to_string(), x.to_string())),
+                    Ok((m, Some(spec), market)) => simulate_row(m, spec, market, cfg).map_err(|x| ("engine error".to_string(), x.to_string())),
+                    Ok((m, None, market)) => utility_row(m, market, cfg).map_err(|x| ("engine error".to_string(), x.to_string())),
                 };
                 ScreenRow { ticker: inp.ticker.clone(), name: inp.name.clone(), status: inp.status.clone(), template: inp.template.clone(), outcome }
             })
@@ -478,6 +496,42 @@ pub fn screen_models(inputs: &[AutoInputs], market_of: &(dyn Fn(&str) -> Market 
         }
         None => run(),
     }
+}
+
+/// The row of a utility: the value of the excess-return model (`auto_utility.rs`). The fields of the path model that a utility
+/// has no number for are `NaN`; `tv_share` is the share of the mean value from the terminal value and `model_rate` is `k`.
+fn utility_row(m: &AutoModel, market: &Market, cfg: &ScreenConfig) -> R<ScreenValue> {
+    let u = m.utility.as_ref().ok_or_else(|| DcfError("no utility model".into()))?;
+    let v = u.evaluate(cfg.sims, cfg.seed).map_err(|x| DcfError(x.to_string()))?;
+    let sm = &m.summary;
+    Ok(ScreenValue {
+        size: sm.size.clone(),
+        base_revenue: sm.base_revenue,
+        g_start: f64::NAN,
+        g_long: f64::NAN,
+        m_start: f64::NAN,
+        m_target: f64::NAN,
+        p10: v.p10,
+        p50: v.p50,
+        p90: v.p90,
+        mean: v.mean,
+        price: market.price,
+        share_below: market.price.map(|p| share_below(&v.values, p)),
+        implied_g: None,
+        ev_revenue: f64::NAN,
+        model_rate: model_rate_of(sm),
+        implied_rate: None,
+        implied_rate_below: false,
+        sbc_ratio: 0.0,
+        net_debt: 0.0,
+        shares: sm.shares,
+        beta: sm.beta,
+        equity_weight: sm.equity_weight,
+        tv_share: v.terminal_share_paths,
+        acq_ratio: 0.0,
+        warnings: m.warnings.len(),
+        n_hist: sm.growth_obs,
+    })
 }
 
 fn simulate_row(m: &AutoModel, spec: &PathsSpec, market: &Market, cfg: &ScreenConfig) -> R<ScreenValue> {
@@ -687,6 +741,14 @@ pub fn map_inputs_pit_periods(cache: &Path, tickers: &[String], as_of: &str, as_
 }
 
 fn map_inputs_with(cache: &Path, tickers: &[String], as_of_day: i64, filed_cut: Option<&str>, periods: usize, jobs: Option<usize>) -> R<(Vec<AutoInputs>, f64)> {
+    let (mut inputs, secs) = map_inputs_raw(cache, tickers, as_of_day, filed_cut, periods, jobs)?;
+    // a utility needs the class numbers of the utilities on the date (computed from the facts filed on or before it)
+    super::auto_utility::attach_class(&mut inputs, cache, as_of_day, jobs);
+    Ok((inputs, secs))
+}
+
+/// The mapping of the tickers with no class numbers attached (`map_inputs_with` attaches them).
+pub(super) fn map_inputs_raw(cache: &Path, tickers: &[String], as_of_day: i64, filed_cut: Option<&str>, periods: usize, jobs: Option<usize>) -> R<(Vec<AutoInputs>, f64)> {
     let registry = Registry::embedded().map_err(DcfError)?;
     let t0 = Instant::now();
     let splits = super::share_basis::load_or_warn(cache);
@@ -785,12 +847,14 @@ fn screen_inner(repo: &Path, args: &[String]) -> R<()> {
         println!("  refused {n:>4}  {k}");
     }
     println!("\nTIME by stage ({} threads): mapping {map_s:.2} s | models {:.3} s | simulation {:.2} s | total {:.2} s", jobs.unwrap_or_else(rayon::current_num_threads), timing.model_s, timing.sim_s, map_s + timing.model_s + timing.sim_s);
-    println!("\nSANITY (tickers with a value)");
-    println!("  EV at the P50 over base revenue: {}", quantile_text(values.iter().map(|v| v.ev_revenue).collect(), 2));
+    // a utility (excess-return model) has no growth, margin or enterprise value: it is in the lines of the value for each share only
+    println!("\nSANITY (tickers with a value; the growth, margin and EV lines have the path-model tickers only; {} utilities with the excess-return model)", values.iter().filter(|v| v.size == "utility").count());
+    let values_paths: Vec<&ScreenValue> = values.iter().copied().filter(|v| v.size != "utility").collect();
+    println!("  EV at the P50 over base revenue: {}", quantile_text(values_paths.iter().map(|v| v.ev_revenue).collect(), 2));
     println!("  P50 value per share: {}", quantile_text(values.iter().map(|v| v.p50).collect(), 2));
     println!("  P90 / P10 of the value: {}", quantile_text(values.iter().filter(|v| v.p10 > 0.0).map(|v| v.p90 / v.p10).collect(), 2));
-    println!("  growth start: {}", quantile_text(values.iter().map(|v| v.g_start * 100.0).collect(), 1));
-    println!("  margin target (%): {}", quantile_text(values.iter().map(|v| v.m_target * 100.0).collect(), 1));
+    println!("  growth start: {}", quantile_text(values_paths.iter().map(|v| v.g_start * 100.0).collect(), 1));
+    println!("  margin target (%): {}", quantile_text(values_paths.iter().map(|v| v.m_target * 100.0).collect(), 1));
     println!("  tickers with P50 value <= 0: {}", values.iter().filter(|v| v.p50 <= 0.0).count());
     let with_price: Vec<&&ScreenValue> = values.iter().filter(|v| v.price.is_some()).collect();
     if !with_price.is_empty() {

@@ -4,7 +4,7 @@
 //! session of a month through the close of the 3rd session of the next month. Stop at -60% of
 //! the debit. The expiry is 9 sessions after the fill.
 
-use crate::trading::calendar::{busday_count, civil_from_days, days_from_civil};
+use crate::trading::calendar::{session_count, civil_from_days, days_from_civil};
 use crate::trading::data::Interval;
 use crate::trading::engine::Ctx;
 use crate::trading::strategy::{ExitRules, Strategy};
@@ -60,7 +60,7 @@ impl Strategy for TurnOfMonth {
         }
         // The business days from today to the first business day of next month.
         let (ny, nm) = if month == 12 { (year + 1, 1) } else { (year, month + 1) };
-        let k = busday_count(today, days_from_civil(ny, nm, 1));
+        let k = session_count(today, days_from_civil(ny, nm, 1));
         if k > PRE + 1 || self.traded == Some((year, month)) {
             return Ok(());
         }

@@ -87,6 +87,7 @@ USAGE:
   fa trade fetch [--symbol S]... [--interval I]...  download the bars of the option bots (Yahoo) into the CSV cache
   fa trade backtest [--bot ID]... [--max-risk N] [--out FILE] [-v]   backtest the option bots (fa trade backtest --help)
   fa trade paper [BOT]... [--no-refresh] [--no-live]   forward paper trading (needs --no-live: the live chain is refused) (fa trade paper --help)
+  fa trade pricecheck --from D --to D [--fetch]   gap between the model price and the Alpaca historical bar close (fa trade pricecheck --help)
   fa trade premium [--horizon N] [--lag N]   implied against realised variance of SPY (VIX 21 days, VIX1D 1 day)
   fa algo run|replay --strategy demo [--date D] [--poll-secs N] [--max-pos N] [--max-loss USD] ...   algo engine, own paper simulator, no order (fa algo --help)
   fa sync [TICKER...] [--tickers-file F] [--only A,B] [--skip A,B] [--force] [--dry-run] [--max-minutes N]
@@ -393,11 +394,15 @@ fn dispatch(fa: &Fa, args: &[String]) -> financial_analysis::Result<ExitCode> {
                 Ok(code) => Ok(ExitCode::from(code as u8)),
                 Err(e) => Ok(usage_error(&e)),
             },
+            Some("pricecheck") => match financial_analysis::trading::pricecheck::command(&fa.repo, &args[2..]) {
+                Ok(code) => Ok(ExitCode::from(code as u8)),
+                Err(e) => Ok(usage_error(&e)),
+            },
             Some("paper") => match financial_analysis::trading::paper::command(&fa.repo, &args[2..]) {
                 Ok(code) => Ok(ExitCode::from(code as u8)),
                 Err(e) => Ok(usage_error(&e)),
             },
-            _ => Ok(usage_error("trade needs a command: backtest, fetch, paper or premium")),
+            _ => Ok(usage_error("trade needs a command: backtest, fetch, paper, premium or pricecheck")),
         },
         Some("usage") => match financial_analysis::usage::command(&fa.repo, &args[1..]) {
             Ok(code) => Ok(ExitCode::from(code as u8)),

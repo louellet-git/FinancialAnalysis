@@ -263,3 +263,37 @@
 | G3 + step B gate | 2026-11-30 | claude/quant-paper-option-b 5229590; risk-compliance-officer + code-reviewer (Opus): FAIL, 7 MAJ (refused Buy replaces contract; cancel not counted; ALERT never fires; holidays; breach clears after 7 days; admit lets unknown fields/future owner_word/typo pass; contract list host not pinned); decisions: sleeve capital basis, spy-a 15%, spy-opt-b debit fits 5%, dcf-stocks one benchmark; 6e sell-to-close yes | large (2 agents, about 384k tokens) | gate G3 |
 | PR 314 head check | 2026-11-30 | baa9a30: MAX_UNCHECKED 10 with test; PR false flag confirmed by hand, stale 10-K rule (456 days) with test; PASS | head only | sleeve rule gate |
 | I2 capital standard | 2026-11-30 | section 9 written; risk-compliance-officer (Sonnet) ACCEPT-WITH-CHANGES 8 MAJ + 5 MIN, all applied; 6e changed | small (1 agent, about 46k tokens) | gate I2 |
+| control 7 first send | 2026-11-30 | JOURNAL of trig_01GxqdwGN1vqqVGCVzCNnmoV chunk 3: intent before POST, reply after, cap 1 of 50, no key; PASS; export allow-list must exclude broker account values | head only | control 7 |
+| Cboe final | 2026-11-30 | owner: no consent e-mail; X1 VIX columns and X3 file leave the repo (new version); I1 quotes to words; told Economics, Quant, Staff | head only | terms of sources |
+| PR 331 Cboe removal head check | 2026-11-30 | c2663f0: X1 VIX columns empty, X3 csv removed, pages in words; PASS; Technology asked to fix DATA-SOURCES line 113 | head only | terms of sources |
+| PR 316 10-K/A vintage gate | 2026-11-30 | d2e6e9d; model-validator (Sonnet): filter-first correct, IBM vintage by hand, mutant fails 14/17; notes: IBM fixture synthetic not labelled; JNJ horizon shifted; header; PASS-WITH-NOTES | small (1 agent) | model-change gate |
+| Q1 pricer gate | 2026-11-30 | 3a26179; model-validator (Sonnet, 2 runs after disk full): formulas, holidays, A-records correct, golden equal; condition: extrapolation label on backtest output; 5 notes; PASS-WITH-NOTES | small (1 agent, about 77k tokens + resume) | gate Q1 |
+| PR 316 head check | 2026-11-30 | f835847: notes 1-3 (synthetic label, JNJ shift, header), comments only; PASS | head only | model-change gate |
+| Q1 head check (PR 334) | 2026-11-30 | f0772d3: PRICE_LABEL in output and run log with test; A-140 censoring, A-146 date reason, pricing.rs words; PASS | head only | gate Q1 |
+| I2 amendment: line margin proof | 2026-11-30 | Staff found conflict (Cboe rule vs 'on main'); section 9 point 1: (a) local run reproduced by the gate, words on main, or (b) own option IV; gate also reads crash moves | head only | gate I2 |
+| 9.1(a) reproduction gold/oil/EM | 2026-11-30 | own Cboe copies + store; all rows exact; reading sent to Economics | head only | gate I2 |
+| PR 340 X4 words head check | 2026-11-30 | no VIX number; dates of worst months allowed; PASS | head only | gate X4 |
+| PR 325 V2 gate | 2026-11-30 | 1810c7e; model-validator (Sonnet): row of record unchanged vs main, numbers reproduce; notes: add-back with acq_share 0, 5% as convention; PASS-WITH-NOTES | small (1 agent) | model-change gate |
+| control 7 orders 0002-0004 | 2026-11-30 | 4 orders, limits at bid/ask, restarts read state, day P&L +0.71 = fills; simulator reject to be explained | head only | control 7 |
+| trading window | 2026-11-30 | owner word full session; section 8 window block; envelope 09:35/15:45/15:55 | head only | standard change |
+| PR 325 head check | 2026-11-30 | 841d03b: no_charge count line, 5% convention comment, page notes; PASS | head only | model-change gate |
+| PR 344 full-session task | 2026-11-30 | 0361ca8: step A latest_until 15:45 (stricter), 3 non-overlapping firings; cap stop = planned refusal not BREACH; PASS | head only | task change |
+| PR 333 V3 gate | 2026-11-30 | b23fadc; model-validator (Sonnet): numbers reproduce, gross payout right, template sound; condition: record U3 failure in doc and banner; 5 notes; PASS-WITH-NOTES as labelled screen | small (1 agent) | model-change gate |
+| PR 326 view engine R1 | 2026-11-30 | 540470a; code-reviewer (Sonnet): PIT correct, 3 mutants killed, release+1 mutant in levels survives -> condition: poison row on release+1; SPF missing in store; PASS-WITH-NOTES | small (1 agent) | code gate |
+| run-of-record claims rule | 2026-11-30 | owner word 17:35 via Staff; section 6: claims from auto_returns_2026-11-30 limited (year mean t 1.6, in sample, no size claim, no overlap t) | head only | standard change |
+| PR 333 head check | 2026-11-30 | e9eb8bd: U3 failure in doc + banner both outputs; k band; notes closed; PASS as labelled screen | head only | model-change gate |
+| M2 design read | 2026-11-30 | d1659a7 head read: PASS with 8 changes (first-reported facts by filing date; V3 rivals; placebo; with/without 2020-22; blind pre-2014 cuts read once; V2 mean excess t>=2; exit rule -100% sensitivity; report rows + fixed ladder <=4) | head only | design read |
+| PR 326 head check; SPF/FRED decision | 2026-11-30 | ce9da16 poison release+1 test, PASS; SPF back in private store; FRED by source | head only | code gate; terms |
+| M2 v2 read; French library terms | 2026-11-30 | 7db17ad: PASS with 4 changes left (blind pre-2014 read once; V4 mean excess t>=2; exit -100% sensitivity for returns; ladder steps only variants); French library: private store yes, public aggregates with citation, no series | head only | design read; terms |
+| M2 v3 pre-registration | 2026-11-30 | 280fe53: all 8 changes in; PASS; note: never change the placebo seed | head only | design read |
+| PR 351 FRED/SPF list | 2026-11-30 | head check PASS; SAHMREALTIME may go to store (public domain, citation) | head only | terms |
+| M2 pre-registration final | 2026-11-30 | 84230a2 = v3 + 4 words of v2 read; PASS holds | head only | design read |
+| PR 354 M4 value history | 2026-11-30 | 9d981b2; model-validator (Sonnet) with own French copy: all numbers reproduce; 4 MIN (ex-post labels, integer counts, arithmetic/t wording, survivorship pre-1951); PASS-WITH-NOTES | small (1 agent) | gate M4 |
+| PR 354 head check | 2026-11-30 | aaa35d2: 4 notes closed; PASS | head only | gate M4 |
+| premium-macro VIX regressor | 2026-11-30 | form (a) allowed: aggregates (R2, signs, coefficients, placebo count); no weekly series or by-date values | head only | terms |
+| M2 factor report row | 2026-11-30 | claude/m2-factor-row: PASS with 3 conditions (aggregates only, intercept not a claim, month alignment); pre-registration hash updates | head only | design read |
+| PR 356 M2 factor row head check | 2026-11-30 | 8922be3: conditions in text; PASS; new pre-registration hash | head only | design read |
+| PR 339 signal panel | 2026-11-30 | 3950172; code-reviewer (Sonnet): FAIL, key misses ratemodels/portfolio mod/curve/fit/richcheap (mutant: stale panel accepted, 54 lines differ); truncation test blind to 1-day; CLI refusal tests | small (1 agent) | code gate |
+| JST terms | 2026-11-30 | NC: research ok, no real-money input without owner; reader local; aggregates with citation and BY-NC-SA notice; no store copy | head only | terms |
+| PR 359 M5 delisting returns | 2026-11-30 | head read PASS; advised M2: -30% primary for performance exits needs a design commit before first run | head only | gate M5 |
+| regime dates rule | 2026-11-30 | Staff lesson PR 361; section 5: 4 regime dates branch vs main; refusal never a number | head only | standard change |

@@ -95,6 +95,19 @@ orchestrator examines it. `test-engineer` is not in any gate. `risk-compliance-o
 the gate of a trade recommendation. For other work, the orchestrator adds `test-engineer` or
 `risk-compliance-officer` when the work needs it (`docs/TEAMS.md`, "Main flows").
 
+**Regime dates in the model-change gate** (lesson of PR 361: a change that was correct at the rates of today broke the
+premium search at the low rates of 2019 to 2021). Before the merge of a change to the engine, the automatic model or
+its calibration (`rust/src/dcf/`), the author runs the screen and the implied-premium search on these dates, on the
+branch and on main, from the same store commit:
+- 2019-01-11 (low rates; the cut-2016 table), 2020-04-17 (short rates near zero, after a crash), 2023-10-20 (high
+  rates), and the last date of the store. The dates come from the regimes of `analysis/macro/calendar/regimes.csv`.
+- For each date: the count of companies with a value, the count with no value (by reason), the count of failed or
+  non-monotone searches, and the list premium. A rise in a no-value count or a failed count needs a reason in the
+  record of the change.
+
+A refusal is never a number. A refused or missing value never enters a median, a mean, a sum or a search as 0. Each
+engine change keeps a test that shows this for the code it changes.
+
 ## 6. No fit to the price
 
 The price measures and ranks. No input is set from the price. Each correction has a
@@ -102,6 +115,20 @@ reason that does not use the price (ticket `dcf-investigation`,
 `analysis/priors/dcf_investigation_2026-11-20.md`). A market-implied value is a
 measurement and not an input. A test set does not select the rule that it scores. A
 backtest with model prices is not a result with market prices.
+
+**What a document may claim from the run of record of 2026-11-30** (`analysis/priors/auto_returns_2026-11-30.txt`,
+the automatic model against the later returns), until the walk-forward test M2 replaces it:
+- The run is in sample. The rules of the model were chosen with runs on the same years (2017 to 2026; 22 earlier
+  variants), the companies are today's members (survivorship), and the returns are price only.
+- A claim quotes the mean over the years with its standard error and the words "in sample, not blind", not the
+  pooled number alone. For the 1-year return: the mean rank correlation over 9 years is +0.066 (standard error 0.042,
+  t 1.6), negative in 2 of 9 years. That is not a significant result. The top-less-bottom quintile (t 1.3) is not
+  significant either.
+- No claim of a proven signal, of an excess return, or of out-of-sample skill. No claim of a size effect: the size
+  groups were read after the run, and a group with t near 2 among several groups is what chance gives.
+- Windows longer than 1 year overlap. A document gives no t value or standard error for them unless it corrects for
+  the overlap.
+- A paper sleeve that uses the signal is "a forward test, not blind" (section 8, sleeve dcf-stocks).
 
 ## 7. Numbers and language
 
@@ -129,6 +156,21 @@ trade where continuity is prized"; design `chiefs/louellet-git/quality/design-au
   later start until the file `trading/algo/CLEARED-<date>` is on main. Only the Head of Quality and Risk writes that
   file, after reading the breach; the head that runs the strategy does not.
 - The Head of Quality and Risk samples three reports, the envelope and the admission tests each week.
+
+Trading window (owner word, 2026-11-30, about 17:10 UTC: "It's not a daily task run it'll be an all day affair unless
+the algo strat explicitly states otherwise. Full steam."):
+- By default a paper strategy trades the full session of each trading day. A shorter window applies only when the
+  hypothesis file of the strategy states it, with its reason.
+- No order before 09:35 New York (the opening quotes are not settled). No order that opens or adds to a position
+  after 15:45. A closing order may go until 15:55. All orders are day orders, so the broker cancels what is open at
+  16:00. On an early-close day each time moves with the close (the broker's calendar).
+- The position may stay open overnight, unless the hypothesis file says to be flat at the close; then the program
+  closes it between 15:45 and 15:55. The daily stop marks the position at the last quote of the day.
+- The limits do not change with the window: 10 orders a day for each sleeve (a cancel counts), the size, the stops,
+  KILL and the end date of the task.
+- One session can be many firings. Firings never overlap. Each firing reads the open orders and the positions
+  before its first order (control 5) and refuses to start while an order of the sleeve from an earlier firing is
+  still open. The order counter continues from the broker state, not from the firing.
 0. Terms: the Alpaca terms of the Trading API and of the paper account (automated orders, rate limits) are
    read and noted with the date and the address in `docs/DATA-SOURCES.md` before the first order.
 1. Endpoint: the order host is the constant `https://paper-api.alpaca.markets`. The order code does not read
@@ -291,8 +333,13 @@ The book is not permitted until gate I5 changes the envelope.
   X1, a spread at K/S 0.95 took its full loss, and all equity lines fell together (X2). So the capital for one cycle
   is SL. A year can lose more than SL: the book writes again after a loss (2008 in the design: 1.5 x SL).
 - No diversification credit between equity lines (index, sectors, single companies). No credit for TLT, GLD or
-  other lines until a variance margin of the line is on main and a gate accepts it (GLD fell more than SPY in
-  2026-11).
+  other lines until the variance margin of the line is measured and a gate of the Head of Quality and Risk accepts
+  it (GLD fell more than SPY in 2026-11). A line can prove its margin in two ways, and both can count: (a) a local
+  run that the gate reproduces itself, with the method and the result on main in words (the way for an index under
+  the Cboe terms, for example GVZ for gold; the longer history); (b) the implied volatility of the line's own
+  options, from our own calculation on broker prices (no Cboe terms; history from 2024-02 only; aggregates only,
+  point 6). A margin alone does not give credit: the gate also reads how the line moved in the crashes (X2), and it
+  sets the credit.
 - Liquidity: cash (not buying power) is at least SL plus the assignment cash (strike x 100 x contracts) of the
   largest short leg, or of all short legs with the price within 1% of their strike if that is more. The test holds
   each day and at the Friday close. A failed liquidity test is a BREACH: no new spread, an ALERT, and a person

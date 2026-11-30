@@ -140,3 +140,43 @@ numbers as monthly aggregates only, broker numbers under control 7; 6e sell-to-c
 stop; early exercise driven by interest; XSP needs a 6a gate). Decisions: A = 10% on SL; no diversification credit
 between equity lines; liquidity = SL + the largest assignment (or all legs within 1% of strike); 15% drawdown stop to be
 justified at I5; R floor set by the owner before I5. Control 6e: sell to close a long option before the deadline (G3 Q1).
+
+## Cboe: no consent; merged VIX-derived values leave the repo (2026-11-30)
+
+Owner word (about 16:25 UTC, relayed by the Head of Staff): "Don't do cboe consent email". So no consent will come and
+the Cboe rule is permanent. Decision: the merged VIX-derived values leave the public repo in a new version (history
+kept): X1 catastrophes.csv loses its four VIX columns and the page numbers become words; X3 variance_margin.csv leaves
+the repo (all numbers are VIX transforms), the script writes locally, the page keeps words; I1 replaces its quoted X3
+numbers with words. Model results that use the VIX as one input stay public as aggregates (section 9 point 6).
+
+## Section 9.1(a): gold, oil and emerging-market margin reproduced (2026-11-30)
+
+Economics local run (run.sh and line.awk of #322 on main). My reproduction: personal copies of GVZ, OVX, VXEEM from the
+offered Cboe address (last row 2026-11-27), VIX from store 48f0b33, prices from store d2a5a7e; all five rows equal
+in every column. Numbers stay local (Cboe rule). Reading: gold a candidate for partial credit at I5 (weak tie to the
+S&P 500 margin, near zero in its worst months) but GLD fell with stocks in 4 of 6 crashes (X2); oil no credit (same
+worst month, far deeper); emerging markets no credit (an equity line).
+
+## Trading window: the full session by default (2026-11-30)
+
+Owner word (about 17:10 UTC, via the Head of Staff): "all day affair unless the algo strat explicitly states
+otherwise. Full steam." Section 8 "Trading window": full session by default; no order before 09:35; no opening order
+after 15:45; closing orders until 15:55; day orders; overnight allowed unless the hypothesis file says flat; limits
+unchanged; firings never overlap, each reads the broker state, refuses while an earlier firing's order is open.
+Envelope v1 on main: earliest 09:35, no new position after 15:45, latest 15:55. The G3 code enforces 09:35 and 15:45;
+until G3 merges, the step A demo (1 share) may run to 15:55 on the main code (risk bounded by size).
+
+## SPF and FRED back in the private store (2026-11-30)
+
+Technology asked (for the first run of `fa macro view`). SPF: yes, back in the private store (owner rule 2026-11-21:
+private copy, results may go into the repo; no text against an internal copy; the removal was because the store was
+public); no series in the public repo; leaves the head first if the store ever goes public. FRED: by source; U.S.
+government series back in the store; third-party series (ICE BofA, S&P/Case-Shiller, Moody's, Wilshire, Dow Jones...)
+local only; Technology lists each series id with source and class in DATA-SOURCES for a head check.
+
+## JST Macrohistory database, CC BY-NC-SA 4.0 (2026-11-30)
+
+Economics asked (JST reader, design #138). Decision: today's paper research is non-commercial and may go on; a
+JST-based result is not an input of a real-money decision until the owner accepts the NC risk in his own words (pages
+marked so). The reader reads a local copy by a flag; fixtures are hand-made. Aggregates only on a public page, with the
+citation and a CC BY-NC-SA 4.0 notice for that page. No store copy (owner word 2026-11-21: local copy only).

@@ -124,9 +124,14 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | D4 | Option bid and ask quotes saved each day | the store has quotes for 20 market days | technology | D2 | spreads in the backtest (the real trade prices from February 2024 come from the Alpaca data API at run time, with no need of the store) |
 | D5 | A permanent log of the paper orders | the daily report writes to the store | technology, quant | D2 | counts of clean days as a rule |
 | D6 | The market premium as a weekly series | the run writes one row for a new Friday | technology | D3 | the market gauge |
-| B1 | Backtest fairness with the data we have, and the risk outputs | on main; the reruns of record replace the invalid files | technology | - | B2 |
+| B1 | Backtest fairness with the data we have, and the risk outputs | done 2026-11-30 (PR 315, PR 316) | technology | - | B2 |
 | B2 | The signal panel, computed once and cached | a variant runs in seconds; the time before and after is written | technology | B1 | S3b, the trade rules |
 | B3 | One report and one run log for all strategies | a strategy of each kind gives the same report form; the admission can read it | technology | B2 | S1b, I4 |
+| M1 | The universe of the calibration and of the test is every listed company with SEC filings on each date, with the ones that failed or were bought (owner word 2026-11-30: all stocks, no survivor bias); total returns to the last price; the index members of each date are one group | the count by year is written (done 2026-11-30: about 5,800 to 7,900 filers a year; 5,339 of the 6,799 filers of 2004 are gone; the store has no gone filer and no price before 2016-11); met when the panel holds the gone filers with their facts, the prices that a free source with permitted terms gives, and the exit reason, and each report names the hole that stays | technology | B2 | M2 |
+| M2 | One walk-forward command for the automatic model: calibrate to year Y, score the years after Y, one report page; a scheduled run with no agent | the design passed its gate on 2026-11-30 (PR 352, `analysis/priors/walk_forward_design_2026-11-30.md`); the run of record is on main with its run time and token cost | fundamental, technology | M1, B2 | S3, the evidence beside T1 |
+| M3 | Company data before 2009 from the free SEC archive, read by a program (no purchase: owner word 2026-11-30) | a sample of about 20 companies shows the years reached and the error on the overlap years; then the paced run for the members of each date | technology | - | M2 on the longer history |
+| M4 | A long-history check of the signal class on free sorted portfolios (cash flow to price, earnings to price; from about 1951) | done 2026-11-30 (PR 354, `analysis/macro/2026-11-30-value-history.md`): a positive long-run spread, and 2017 to 2025 among its weakest windows | economics | X1 | the reading of M2 and of T1 |
+| M5 | Evidence on the exit of a company: the return from the last price to the exit and the base rate, by exit reason, from published studies | done 2026-11-30 (PR 359, `analysis/macro/2026-11-30-delisting-returns.md`): bought about +2%, exit for cause about -30% (-42% severe); M2 takes it through its gate | economics | - | M2 |
 | X1 | Regimes, event days and the catastrophe set as data | done 2026-11-30 (PR 301, PR 312) | economics | - | B3 reports by regime, I2 |
 | X2 | The crash lines: what each asset class did in the equity crashes | done 2026-11-30 (PR 317) | economics | X1 | I1 |
 | X3 | The variance margin of the S&P 500: implied against realised volatility | done 2026-11-30 (PR 319) | economics | - | I1, I4 |
@@ -135,12 +140,12 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | G2 | The first paper order | done 2026-11-30: the broker shows the fills (buy and sell of 1 SPY share); the daily task exists | quant | G1 | G3 |
 | G3 | Admission by code, the envelope as data, the daily report with the scorecard | one code gate passed; the report prints PASS or BREACH and the benchmark line | quant, quality | G2 | S2, S3, S4 |
 | G4 | The evaluation rule | done 2026-11-30 (PR 298, PR 303): what "better than the benchmark" means, the size of the record for each read, what each result does | quality | - | S2, S3, S4 |
-| Q1 | The option pricer has no known fault | the findings B1 to B4 are closed with tests | quant | - | S1b, S2, I1 |
+| Q1 | The option pricer has no known fault | done 2026-11-30 (PR 334): the findings B1 to B4 are closed with tests; the leaderboard is old until its rerun (B9) | quant | - | S1b, S2, I1 |
 | S2 | Sleeve 2: one SPY option | admitted by code; first fill | quant | G3, G4, Q1 | - |
-| S3a | The fixed rule of the DCF stock sleeve | the hypothesis file is on main before any order | fundamental | - | S3b |
+| S3a | The fixed rule of the DCF stock sleeve | done 2026-11-30 (PR 314) | fundamental | - | S3b |
 | S3b | The backtest report of that rule | the report exists on the panel; no tuning | fundamental, technology | S3a, B2 | S3 |
 | S3 | Sleeve 3: stocks from the DCF values (a forward test) | admitted by code; first fills | quant | S3b, G3, G4 | - |
-| I1 | The design page of the option insurer: the book (index, sectors, single companies, tenors as a ladder, strikes), its size at the design capital, and the loss with all equity lines hit together | fixed and on main before any backtest | quant | Q1 | I2, I4 |
+| I1 | The design page of the option insurer: the book (index, sectors, single companies, tenors as a ladder, strikes), its size at the design capital, and the loss with all equity lines hit together | done 2026-11-30 (PR 336, `docs/models/option-insurer-design.md`); its gate is open | quant | Q1 | I2, I4 |
 | I2 | The capital and reserving standards, the risk appetite | done 2026-11-30 (PR 327, `docs/QUALITY-STANDARDS.md` section 9); the owner sets the R floor before I5 | quality | I1, X1 | I3 |
 | I3 | The envelope permits one put credit spread (1 contract, both legs in one order, a fixed largest loss) | decided 2026-11-30: yes with conditions (control 6f, PR 309); in force when the spread code passed its gate, the envelope is in force and the Alpaca terms are noted | quality | - | the first policy, I4 |
 | I4 | The backtest of the insurer: real option prices from 2024, model prices for the older crashes (labelled) | the report exists, with the gap between model and real prices | quant | I1, I3, B3, X1 | S4 |
@@ -149,8 +154,8 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | S5 | The insurer's book on paper at the design capital | admitted by code; policies on more than one line | quant | I5 | R, then the question of real money to the owner |
 | S1b | A real strategy in sleeve 1 | a hypothesis file, a backtest report, admitted by code | quant | Q1, B3 | - |
 | V1 | The miner model (NexGen first) | done 2026-11-30 (PR 313) | fundamental | - | the look-through of URA (E3.S5) |
-| V2 | The low end of the free cash flow range | the model-change gate passed | fundamental | V1 | T1, the width |
-| V3 | A value for the utilities | the evaluator is on main; 15 companies get a value (CEG is a producer and gets none) | fundamental | V2 | E3.S1 next class |
+| V2 | The low end of the free cash flow range | done 2026-11-30 (PR 325): the test of record is unchanged; a labelled diagnostic row and the "large acquirer" warning | fundamental | V1 | T1, the width |
+| V3 | A value for the utilities | done 2026-11-30 (PR 333) as a labelled screen: 15 companies get a value; check U3 failed (the projected book equity is not validated), so no value is for a decision | fundamental | V2 | E3.S1 next class |
 | V4 | The premium of our own model | done 2026-11-30 (PR 305): the premium stays at 4.41% | economics, fundamental | - | the level of each internal value |
 | V5 | The trade rules of the trade-level backtest | on the panel | fundamental | B2, V3 | E1.S1 |
 | V6 | A price page on the last close | the IBM page goes to the owner | fundamental | D3 | each later price request |

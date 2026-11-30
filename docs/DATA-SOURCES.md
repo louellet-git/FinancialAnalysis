@@ -110,9 +110,35 @@ license agreement). The VIX historical data page offers daily CSV files for VIX,
 - **Each person may download an offered file to the own machine and use it at run time** (one personal copy each).
 - **Fetch only a file that the page offers. Never build a URL to get a file that the page does not offer** (on 2026-11-30 an
   agent fetched VXN, RVX and VXTLT by the CDN address form; the copies were deleted). A 403 is a refusal, not a retry.
-- **Public repo:** no NEW Cboe-derived value beyond what is merged (X1 catastrophes.csv, X3 variance_margin.csv) until Cboe
-  answers. The clean path is written consent (an email to permissions@cboe.com: a private two-person store copy, and
-  derived statistics in a public research repo); that outward ask is the owner's act.
+- **Public repo:** no Cboe-derived value is in the public repo. Owner decision 2026-11-30: no consent request. The values
+  merged before that date (the X1 VIX columns of catastrophes.csv, X3 variance_margin.csv) are removed in PR 331 (git
+  history keeps them).
+- **Rule: permanent** (no consent will be requested).
+
+## FRED series and the SPF in the private store (decision of Quality and Risk, 2026-11-30)
+
+- **SPF:** back in the private store (`macro/spf/`, store 1b3039c), with the retrieval date. No SPF series goes into the
+  public repo (summary numbers with the citation only, rule A-022). If the store becomes public again, the SPF leaves the
+  store head first.
+- **FRED: by source, not as one set.** A series whose original source is a U.S. government agency may be in the private
+  store. A series of a third party on FRED stays a local copy only (FRED says that such series can have their own rights).
+  The class of each series that the repo used (terms class as the FRED series page showed it on 2026-11-21):
+
+| Series | Original source | FRED terms class | Class |
+|---|---|---|---|
+| TB3MS, GS10, DFII10 | Board of Governors of the Federal Reserve System (H.15) | Public Domain: Citation Requested | store |
+| CPIAUCNS, UNRATE, PAYEMS, CES0500000003 | U.S. Bureau of Labor Statistics | Public Domain: Citation Requested | store |
+| GDPC1, GDPA, PCEPI, PCEPILFE, PCEC96, C275RC1A027NBEA | U.S. Bureau of Economic Analysis | Public Domain: Citation Requested | store |
+| RSAFS | U.S. Census Bureau | Public Domain: Citation Requested | store |
+| ICSA | U.S. Employment and Training Administration | Public Domain: Citation Requested | store |
+| HQMCB series (`bonds/`) | U.S. Department of the Treasury | Public Domain: Citation Requested | store (already there) |
+| SAHMREALTIME | Claudia Sahm (a person, not an agency) | Public Domain: Citation Requested | local (third party; open question to Quality and Risk: FRED marks it public domain) |
+| STLFSI4, T10Y3M, T10YIE | Federal Reserve Bank of St. Louis (not a government agency) | Copyrighted: Citation Required | local. T10Y3M and T10YIE can be computed from H.15 series in the store |
+| M13002US35620M156NNBR, A0292AUSA380NNBR, A02082USA374NNBR | National Bureau of Economic Research | Copyrighted: Citation Required | local |
+| NFCI, AAA, BAA, BAMLC0A0CM, BAMLH0A0HYM2 | Chicago Fed, Moody's, ICE BofA | Copyrighted, or limited by the owner | not kept (removed 2026-11-21) |
+
+A new FRED series gets a row here before it goes into the store. The store copies of the class "store" come back after the
+head check of Quality and Risk on this list.
 
 ## Alpaca paper trading (control 0 of QUALITY-STANDARDS section 8)
 
