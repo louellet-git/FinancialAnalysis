@@ -468,3 +468,18 @@ FAIL; run 1 stays a FAIL).
 
 **Next part of T1: the width** (the revenue band and the free cash flow low tail). It does not change the value at the
 means, so the command of the two values (`T-20261130-two-values-command`) does not wait for it.
+
+**Part C of T1: the width. The test, written before its first run (05:46 UTC, 2026-11-30).** Label: "not blind". A pass
+does not lift "No trades until T1 passes". Branch `claude/t1-middle`, store 2d4619d.
+- Periods: the three valid periods of part B (6 years or more): `--cut Y --base-to Y+2` for Y = 2014, 2017, 2020.
+- Pass: the band rule of T1, unchanged, in each of the three periods: rows "all", revenue and free cash flow, T+1 to
+  T+3: 75% to 85% inside, each tail 5% to 15%.
+- Run 0 is run 1 of part B (the model of main): it fails (revenue inside 86.6% and 85.5% at T+1 in 2014 and 2017;
+  free cash flow below P10 at T+1: 17.9%, 16.6%, 19.4%).
+- Candidate 1, the only one before its result: `--rules band_q=1,acq_cv=1`. Both rules were chosen before on half 0
+  of the cut 2015, each with its reason: `band_q` (the growth data have fat tails, so the draw width comes from P10
+  and P90 of the calibration data; part A) and `acq_cv` (A-010: the acquisition charge of year 1 is a draw with the
+  spend variation of the company, which widens the low side of the free cash flow). No new number.
+- If candidate 1 fails, the result goes to the Head of Staff with the cells; a second candidate needs its reason
+  written here before its run.
+Count of runs of part C: 0.
