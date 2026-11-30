@@ -35,6 +35,25 @@ and paths):
   judgment with no measure). The page shows the value at `k` - 1 and `k` + 1 point.
 - The price of the stock is never an input. The equity is the book value of the last 10-K or 10-Q filed before the date.
 
+## 2a. Which of the 28 companies with no value get one
+
+The 28 companies with no value on 2026-11-20 (A-039, `analysis/priors/equity_weight_study_2026-11-30.md`, Table 3):
+- **A value from this model (15 regulated utilities of the 34):** AEE, ATO, AWK, CMS, CNP, D, EVRG, EXC, LNT, NEE, NI,
+  PCG, PNW, SRE, XEL.
+- **No value from this model (13):** CEG (an independent producer: no rate base; it stays in the free-cash-flow
+  model, section 1). COIN and HOOD (finance: a later class of E3.S1, the bank and broker form). AMZN, APD, AXON, DDOG,
+  INTC, LITE, OKTA, RDDT, TTWO, TWLO (a limit of the free-cash-flow model for large planned spending or losses; not a
+  class of this model).
+The chain row V3 says 16; the count is 15 because CEG is a producer. If the producers get a class later, CEG is the
+16th.
+
+## 2b. One form for the utilities and the banks
+
+The engine form is general: "excess return on book equity" with the inputs `B(0)`, the ROE process (`mu`, `phi`,
+`sigma`), the net payout `pi`, the cost of equity `k` and the terminal rule. The utility evaluator only fills these
+from its class numbers. The bank model (`T-20261119-evaluator-bank`) fills the same form with its own class numbers
+(the study, Part A); no part of the form is specific to a utility.
+
 ## 3. Inputs
 
 All in the registry today (study, coverage 31 to 34 of 34): net income to common, common equity, dividends, buybacks,
@@ -48,7 +67,7 @@ the allowed return of each state (the step 2 of the ticket) are not in version 1
 | U1 Fixed answers | With the shocks off, a hand calculation of `V` for one made-up company within 1e-9 |
 | U2 Template | The rule finds the 34 regulated utilities of the study and none of the producers CEG and NRG as `utility` |
 | U3 Point in time | `fa dcf pit` with the utility rows, cut 2017 and cut 2020: the ROE and the growth of equity at T+1 to T+3 inside P10 to P90 in 75% to 85% of the company-years, each tail 5% to 15% |
-| U4 Acceptance | `fa dcf screen --as-of 2026-11-20`: a value above 0 for each of the 34 utilities, the 16 with no value under A-039 included |
+| U4 Acceptance | `fa dcf screen --as-of 2026-11-20`: a value above 0 for each of the 34 utilities, the 15 with no value under A-039 included (section 2a) |
 | U5 No price | Three times the closes of a utility give the same value (the beta reads returns) |
 
 U3 is not blind (the study used all years). If U4 fails for a company, the page says why; no number is changed to make
