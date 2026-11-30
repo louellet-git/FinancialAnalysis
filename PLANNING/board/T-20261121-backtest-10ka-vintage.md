@@ -2,12 +2,12 @@
 id: T-20261121-backtest-10ka-vintage
 title: Keep the 10-K in a backtest vintage that is earlier than its 10-K/A
 area: engine
-status: backlog
+status: in-progress
 owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 5
-branch:
+branch: claude/backtest-10ka-vintage
 created: 2026-11-21
 acceptance: A vintage earlier than the filing date of a 10-K/A uses the 10-K of that year, a fixed-answer test shows it, and the changed reference results (IBM vintage 2013-03-31, IBM bias, JNJ report figure 13) are recorded again after a pass of the Head of Quality and Risk.
 ---
