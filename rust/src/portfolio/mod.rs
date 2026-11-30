@@ -16,6 +16,8 @@ pub mod harness;
 pub mod panel;
 pub mod risk;
 pub mod strategies;
+pub mod trades;
+pub mod walkforward;
 
 use std::collections::BTreeMap;
 
