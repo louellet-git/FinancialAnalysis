@@ -47,3 +47,20 @@ in the Alpaca dashboard. Any one of the three stops new orders.
    the end date). 2. State from the broker (positions, the day's orders and fills, the equity peak), with mock tests;
    the journal stays for the laptop and the host. 3. The committed `trading/algo/KILL` check. 4. The warm-up from
    bars. 5. Docs: `docs/models/algo-engine.md`, the plan, `docs/guides/algo-host-gcp.md` (the host becomes an option).
+
+## Decisions of the Head of Staff (2026-11-30) and facts of Technology
+- Log: the firing transcript plus the broker records for now (every journal line is also printed; no key, no
+  account number); Quality and Risk says if this meets control 7 for the interim. When `fa-data` is private, the log
+  goes there.
+- One firing a day at 10:00 New York, until 11:55. Technology could not confirm that a firing keeps a 2-hour
+  command alive while the turn is idle, and a fresh firing had no push access to the store. So the firing runs the
+  command in chunks of at most 9 minutes (`--until` now + 9 minutes, up to 11:55), one after the other in one turn;
+  each chunk reads its state from the broker again. No push is needed: the state is at the broker, KILL is read
+  from the checkout of main.
+- A position at the start that is not equal to the net fills of our own orders: the run stops (control 4) and the
+  head tells the Head of Staff.
+- The prompt of the task is fixed text: it runs the command of the order-task file in chunks and reports; it takes
+  no other order action and no decision. The task id goes to the Head of Staff. Fast stop: pause the task (the Head
+  of Staff, Technology or this head). Slow stop: `trading/algo/KILL` on main (through a pull request).
+- Before the first dry-run firing: one test firing with no order (`env | cut -d= -f1 | sort`, the repo state, one
+  9-minute chunk timing) to see the firing environment.
