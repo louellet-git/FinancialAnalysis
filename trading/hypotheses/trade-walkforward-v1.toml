@@ -26,8 +26,12 @@ THE GRID (fixed here; 144 rules; no rule is added or removed after the first run
   the Friday; the exits are the first of the target, the stop (the adverse one if a day touches both) and the time limit
   (the close). One trade at a time for each ticker and rule.
 
-THE WALK-FORWARD CHOICE: at each Friday t, the rule in use is the rule with the best mean trade return over its trades
-that CLOSED before t, among the rules with at least 30 such trades; before a rule qualifies, no trade. The result is the
+THE WALK-FORWARD CHOICE: at each Friday t, the rule in use is the rule with the best mean trade return over ALL its
+trades with a signal before t: a trade that closed before t counts with its return after cost; a trade that is still
+open counts with its return marked to the close of the trading day before t (after the entry cost and the borrow fee to
+that day). Reason (change 2 of the read of Quality and Risk): a mean of the closed trades only favours the rules that
+close winners fast and leave losers open. A rule qualifies with at least 30 such trades (a convention, not measured);
+before a rule qualifies, no trade. The result is the
 trades of the chosen rule at each t. The in-sample best rule of the whole period is printed only with the label "chosen
 with later data, not a result".
 
@@ -35,16 +39,24 @@ THE MEASURE: the excess of a trade = its return after cost less the return of th
 the same Friday over the same days (entry open to exit), with the sign of the side (a short is measured against a short of
 the equal weight).
 
-PASS (all of P1 to P4; written before the first run):
+PASS (all of P1 to P5; written before the first run):
   P1. The mean excess of the walk-forward trades is above 0 with a t of 2.0 or more: the mean of the calendar-month means
       of the excess (by signal month), with Newey-West errors, 12 lags (the holds overlap up to 52 weeks).
-  P2. The placebo (the check of the harness): the same grid and the same walk-forward on the panel with the score
-      shuffled inside each Friday (`--shuffle 7`, one fixed seed) gives a t of P1 below 2.0 in size. A t of 2.0 or more
-      in size: the harness is wrong and the total is FAIL, whatever P1 says.
+  P2. The placebo (the check of the harness and of the selection): the WHOLE procedure on the panel with the score
+      shuffled inside each Friday (`--shuffle 7`, one fixed seed): the same 144 rules, the same weekly choice among them,
+      the same measure. Its t of P1 is below 2.0 in size. A t of 2.0 or more in size: the harness or the selection is
+      wrong and the total is FAIL, whatever P1 says.
   P3. The mean excess is above 0 in each half: signals of 2018-2021 and signals of 2022-2026.
   P4. At least 200 walk-forward trades.
+  P5. SURVIVOR BIAS (change 1 of the read): until M1 gives the universe of each date with the companies that left, the
+      page prints SURVIVOR BIAS and the total cannot be PASS, whatever P1 to P4 say. Today's list flatters the longs and
+      hurts the shorts, because the failed companies are missing. The page then prints P1 to P4 and the total "NOT A
+      PASS: SURVIVOR BIAS".
 REPORTED, NO PASS RULE: the long and the short trades apart; the exits by reason; the table by year; the chosen rule at
-each quarter; the run time; the return for a year of capital; the worst 5% of the trades.
+each quarter; the run time; the return for a year of capital; the worst 5% of the trades; the short trades again with a
+borrow fee of 300 basis points a year (change 4); the trial count, 144 rules + 22 prior variants = 166, and the deflated
+Sharpe ratio of the walk-forward path with that count (change 5). The short results are a backtest only: a paper short
+needs control 8 of docs/QUALITY-STANDARDS.md (a borrow cost and a maximum loss) and its own review.
 
 LIMITS, printed on the page: the universe is today's list (SURVIVOR BIAS until M1 gives the companies that left: a PASS
 here is "consistent with" an edge on survivors, never a proof); price returns (no dividend; a short pays none); daily bars
@@ -62,4 +74,4 @@ prior_variants = 22
 oos_prior_exposure = true
 start = "2018-01-01"
 end = "2026-11-20"
-success = "P1 to P4 of the hypothesis text, all four. A FAIL of P2 makes the total FAIL. Each part is printed with its value."
+success = "P1 to P5 of the hypothesis text, all five (P5: no SURVIVOR BIAS). A FAIL of P2 makes the total FAIL. Each part is printed with its value. Design read of Quality and Risk on 1c64773: PASS WITH 5 CHANGES, all in this commit."
