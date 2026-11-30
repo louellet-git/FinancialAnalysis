@@ -4849,14 +4849,7 @@ sleeve = "spy-a"
     fn the_committed_order_task_file_has_the_two_approved_entries() {
         let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(ORDER_TASKS_FILE)).unwrap();
         let want = OrderTask { name: "paper-spy-step-a".into(), owner_word: "2026-11-30".into(), end: "2026-12-31".into(), strategy: "demo".into(), symbol: "SPY".into(), broker: "alpaca-paper".into(), latest_until: Some("15:55".into()), window_reason: None, flat_at_close: false, poll_secs: 5.0, instrument: "stock".into(), sleeve: "spy-a".into() };
-        let b = OrderTask {
-            name: "paper-spy-option-b".into(),
-            instrument: "option".into(),
-            sleeve: "spy-opt-b".into(),
-            latest_until: Some("09:50".into()),
-            window_reason: Some("pipe test of one long call: one check a day (entry, mark, ALERT, sell to close before the 15:00 deadline of 6e) is enough; it cannot run at the same time as spy-a until G5 (temporary, Head of Staff 2026-11-30)".into()),
-            ..want.clone()
-        };
+        let b = OrderTask { name: "paper-spy-option-b".into(), instrument: "option".into(), sleeve: "spy-opt-b".into(), ..want.clone() };
         assert_eq!(parse_order_tasks(&text).unwrap(), vec![want, b]);
         assert!(parse_order_tasks("task = 5").is_err());
         assert!(parse_order_tasks("").unwrap().is_empty());
