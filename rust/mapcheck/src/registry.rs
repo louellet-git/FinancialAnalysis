@@ -50,8 +50,6 @@ struct RawVariable {
     #[serde(default)]
     scoped_min_assets_share: f64,
     #[serde(default)]
-    same_item_tolerance: f64,
-    #[serde(default)]
     companyfacts_of: Option<String>,
 }
 
@@ -123,9 +121,6 @@ pub struct Variable {
     /// The scoped tags give a value only if it is at least this share of total assets (0: no test).
     /// An equity REIT has a small interest income on a classified-looking balance sheet.
     pub scoped_min_assets_share: f64,
-    /// In a sum of this variable, two terms whose values differ by this share (of the larger) or less are one
-    /// item that has two tags: the smaller value counts one time (0: only equal values).
-    pub same_item_tolerance: f64,
     /// A copy of the company-facts value of the named variable, made before the 10-K lines
     /// replace it (the variable has no tag and no formula).
     pub companyfacts_of: Option<String>,
@@ -237,9 +232,6 @@ impl Registry {
             if !(0.0..=1.0).contains(&v.scoped_min_assets_share) {
                 return Err(format!("{}: scoped_min_assets_share must be from 0 to 1", v.name));
             }
-            if !(0.0..=0.1).contains(&v.same_item_tolerance) {
-                return Err(format!("{}: same_item_tolerance must be from 0 to 0.1", v.name));
-            }
             let mut formulas = Vec::new();
             for text in &v.formulas {
                 let formula = parse_formula(text, &index, &v.name)?;
@@ -268,7 +260,6 @@ impl Registry {
                 memo: v.memo,
                 unclassified_only: v.unclassified_only.clone(),
                 scoped_min_assets_share: v.scoped_min_assets_share,
-                same_item_tolerance: v.same_item_tolerance,
                 companyfacts_of: v.companyfacts_of.clone(),
             });
         }
@@ -451,13 +442,6 @@ tags = ["us-gaap/C"]
         assert_ne!(text, MINI);
         let error = Registry::load(&text).unwrap_err();
         assert!(error.contains("us-gaap/Z") && error.contains("unclassified_only"), "{error}");
-    }
-
-    #[test]
-    fn same_item_tolerance_must_be_small() {
-        let text = MINI.replace("tags = [\"us-gaap/C\"]", "tags = [\"us-gaap/C\"]\nsame_item_tolerance = 0.5");
-        let error = Registry::load(&text).unwrap_err();
-        assert!(error.contains("same_item_tolerance"), "{error}");
     }
 
     #[test]

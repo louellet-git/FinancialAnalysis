@@ -22,9 +22,11 @@ Second item, small: `fa verdict IBM --rf-date today` stops with an error when th
 request (daily limit). The inflation lines are not necessary for the verdict. Make the verdict continue
 without them and say so in the output.
 
-Result (2026-11-30): rule in mapcheck: DebtCurrent wins when reported (unchanged); else two values of the current
-debt within 1% of each other are one item (the smaller value counts); else they are added. 110 sp500 tickers have
-both tags at the latest period: 84 added, 18 DebtCurrent, 5 equal (as before), 3 within 1% (new: IBM, GWW, YUM).
-IBM debt 70.83B -> 63.81B. S&P 500 tickers moved at the latest balance sheet: 3 of 503 (IBM +4.21%, YUM +1.62%,
-GWW +0.65% of the P50 value). 14 tickers change in some older period. Panel PASS/WARN/FAIL unchanged (82/419/0).
-Not caught: IBM 2026-03-31 (14.6% apart). Item 2: `fa verdict --rf-date` continues without the CPI lines when BLS refuses.
+Result (2026-11-30, after the gate REVISE): rule in mapcheck (`current_debt_inside_short_line`): DebtCurrent wins when
+reported (unchanged); equal values merge (unchanged); else the short-term line S contains the current long-term tag C
+only when all hold: same accession, S >= C, the tie-out long_term_debt_total - long_term_debt = C (rounding 1M), and the
+filer shows the two tags with the same value in some filing (IBM: 6.424B in the 10-K of 2025); then the containing line
+S counts. Else they are added. A 1% value window was rejected: it merged separate utility lines (AEE, ATO, D, ETR).
+Changes against main: 30 total_debt periods of 6 filers (IBM 21, DOV 3, DOW 1, ELV 2, GEHC 1, HWM 5). S&P 500 latest
+period: 2 tickers move (IBM +4.2% of P50; GEHC 0.0%). IBM 2026-09-30 debt 63.82B (7.013 + 56.804). Panel unchanged
+(82/419/0). Item 2: `fa verdict --rf-date` continues without the CPI lines when BLS refuses.

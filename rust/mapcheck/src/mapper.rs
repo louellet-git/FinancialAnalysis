@@ -100,19 +100,10 @@ impl FormulaRun<'_> {
                 };
                 used.push(term.var);
                 // Two terms of a sum with the same value are one item that the filer
-                // gave two tags. Count the value one time. A variable can allow a small
-                // difference (`same_item_tolerance`): then the smaller value counts.
+                // gave two tags. Count the value one time.
                 if term.sign > 0.0 && value != 0.0 && all_plus {
-                    let tol = variable.same_item_tolerance;
-                    let near = |v: f64| v == value || (tol > 0.0 && v * value > 0.0 && (v - value).abs() <= tol * v.abs().max(value.abs()));
-                    if let Some(k) = seen.iter().position(|&(v, _)| near(v)) {
-                        let (kept, first) = seen[k];
-                        let sign = if kept == value { "=" } else { "~" };
-                        same.push(format!("{} {} {}", registry.variables[first].name, sign, registry.variables[term.var].name));
-                        if value.abs() < kept.abs() {
-                            total += value - kept;
-                            seen[k].0 = value;
-                        }
+                    if let Some(&(_, first)) = seen.iter().find(|(v, _)| *v == value) {
+                        same.push(format!("{} = {}", registry.variables[first].name, registry.variables[term.var].name));
                         continue;
                     }
                 }
@@ -133,8 +124,7 @@ impl FormulaRun<'_> {
                     notes.push(format!("no value: {}", missing.join(", ")));
                 }
                 if !same.is_empty() {
-                    let kind = if same.iter().any(|t| t.contains(" ~ ")) { "same value (a difference of up to the tolerance), the smaller counted one time" } else { "same value, counted one time" };
-                    notes.push(format!("{kind}: {}", same.join("; ")));
+                    notes.push(format!("same value, counted one time: {}", same.join("; ")));
                 }
                 let note = if notes.is_empty() { String::new() } else { format!(" ({})", notes.join("; ")) };
                 self.values[i] = Some(total);
@@ -298,6 +288,61 @@ fn foreign_form(registry: &Registry, facts: &CompanyFacts, end: &str) -> Option<
     ["40-F", "20-F", crate::edinet::FORM_ANNUAL].into_iter().find(|f| form.starts_with(f)).map(|f| f.to_string())
 }
 
+/// The two tags of the current debt are one item when the short-term line holds the current part of long-term debt
+/// (IBM: "Short-term debt" 7.013B holds 7.009B). Then `debt_current` is the short-term line alone. The rule needs
+/// all of these, because the values alone cannot show it (two separate lines can be 0.01% apart):
+/// 1. The filer has no `DebtCurrent` value, and the period has `short_term_borrowings` (S) and `long_term_debt_current`
+///    (C) from tags, with S >= C.
+/// 2. Tie-out in one filing: `long_term_debt_total` (T) - `long_term_debt` (N) = C, with a rounding of 1M. This shows
+///    that C is a current maturity of the filer.
+/// 3. The filer shows once that S holds C: in one filing and one period the two tags have the same value to the dollar.
+/// Equal values in one period are already one item (the formula rule). Else the two amounts are added.
+pub const TIE_ROUNDING: f64 = 1_000_000.0;
+
+fn current_debt_inside_short_line(
+    registry: &Registry,
+    facts: &CompanyFacts,
+    accn_of: &[String],
+    values: &mut [Option<f64>],
+    sources: &mut [Option<String>],
+) {
+    let idx = |name: &str| registry.try_var(name);
+    let (Some(d), Some(s), Some(c), Some(t), Some(n)) =
+        (idx("debt_current"), idx("short_term_borrowings"), idx("long_term_debt_current"), idx("long_term_debt_total"), idx("long_term_debt"))
+    else {
+        return;
+    };
+    if values[d].is_some() {
+        return;
+    }
+    let from_tag = |i: usize| matches!(&sources[i], Some(x) if !x.starts_with('='));
+    let (Some(sv), Some(cv), Some(tv), Some(nv)) = (values[s], values[c], values[t], values[n]) else { return };
+    if ![s, c, t, n].iter().all(|&i| from_tag(i)) || sv < cv || cv == 0.0 || (tv - nv - cv).abs() > TIE_ROUNDING || sv == cv {
+        return;
+    }
+    let accn = &accn_of[s];
+    if accn.is_empty() || [c, t, n].iter().any(|&i| &accn_of[i] != accn) {
+        return;
+    }
+    // the filer shows once that the short-term line holds the current part
+    let entries = |i: usize| -> Vec<&crate::facts::Fact> {
+        registry.variables[i].tags.iter().flat_map(|tag| facts.entries(tag, "USD").iter()).collect()
+    };
+    let (se, ce) = (entries(s), entries(c));
+    let shown = se.iter().any(|a| {
+        a.val.is_some_and(|v| v != 0.0)
+            && a.accn.is_some()
+            && ce.iter().any(|b| b.accn == a.accn && b.end == a.end && b.val == a.val)
+    });
+    if !shown {
+        return;
+    }
+    values[d] = Some(sv);
+    sources[d] = sources[s].as_ref().map(|x| {
+        format!("{x} (holds long_term_debt_current {cv}: long_term_debt_total {tv} - long_term_debt {nv} = {cv}, and the filer shows the same value in both tags in one period)")
+    });
+}
+
 /// The standard variables for one period.
 pub fn resolve_period(registry: &Registry, facts: &CompanyFacts, end: &str, forms: Forms) -> PeriodData {
     resolve_period_with(registry, facts, end, forms, None)
@@ -416,6 +461,9 @@ pub fn resolve_period_with(registry: &Registry, facts: &CompanyFacts, end: &str,
             _ => false,
         }
     };
+    let mut tag_values = tag_values;
+    let mut tag_sources = tag_sources;
+    current_debt_inside_short_line(registry, facts, &accn_of, &mut tag_values, &mut tag_sources);
     let (values, sources) = finish(registry, tag_values.clone(), tag_sources.clone(), mixed_vintage);
 
     // The revenue fact (most companies have it as contract revenue).
@@ -572,41 +620,67 @@ mod tests {
         assert!((p.get(&r, "total_debt").unwrap() - 61.2).abs() < 1e-9);
     }
 
-    /// IBM, 10-Q of 2026-09-30 (company facts, filed 2026-10-22): "Short-term debt" 7.013B (ShortTermBorrowings) holds the
-    /// current part of long-term debt 7.009B. Debt is $63.813B (the reported total with current maturities), not $70.83B.
-    #[test]
-    fn current_debt_inside_the_short_term_line_counts_one_time_ibm() {
-        let (r, p) = resolve(vec![
-            ("Revenues", flow(100.0)),
-            ("ShortTermBorrowings", balance(7.013)),
-            ("LongTermDebtAndCapitalLeaseObligationsCurrent", balance(7.009)),
-            ("LongTermDebtNoncurrent", balance(56.804)),
-            ("LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities", balance(63.813)),
-        ]);
-        assert!((p.get(&r, "debt_current").unwrap() - 7.009).abs() < 1e-9);
-        assert!((p.get(&r, "total_debt").unwrap() - 63.813).abs() < 1e-9, "{:?}", p.get(&r, "total_debt"));
-        assert!(p.source(&r, "debt_current").contains("smaller counted one time"), "{}", p.source(&r, "debt_current"));
+    /// A balance fact of the period end `end` in the filing `accn`.
+    fn bal(end: &str, val: f64, accn: &str) -> Vec<crate::facts::Fact> {
+        let mut f = fact(None, end, val, "10-K", "2025-02-01");
+        f.accn = Some(accn.to_string());
+        vec![f]
     }
 
-    /// Commercial paper and the current part of long-term debt are two lines: the amounts are added.
+    fn two(a: Vec<crate::facts::Fact>, b: Vec<crate::facts::Fact>) -> Vec<crate::facts::Fact> {
+        a.into_iter().chain(b).collect()
+    }
+
+    /// IBM (company facts, 10-Q of 2026-09-30): "Short-term debt" 7.013B holds the current part of long-term debt 7.009B.
+    /// The tie-out 63.813 - 56.804 = 7.009 is in one filing, and the filer shows once (10-K 2025: 6.424B in both tags) that
+    /// the short-term line holds the current part. Then the debt is the short-term line + the non-current debt.
+    #[test]
+    fn tie_out_and_the_filer_showing_it_once_make_one_item_ibm() {
+        let (r, p) = resolve(vec![
+            ("Revenues", flow(100.0)),
+            ("ShortTermBorrowings", two(bal("2023-12-31", 6.424e9, "A1"), bal("2024-12-31", 7.013e9, "A2"))),
+            ("LongTermDebtAndCapitalLeaseObligationsCurrent", two(bal("2023-12-31", 6.424e9, "A1"), bal("2024-12-31", 7.009e9, "A2"))),
+            ("LongTermDebtNoncurrent", bal("2024-12-31", 56.804e9, "A2")),
+            ("LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities", bal("2024-12-31", 63.813e9, "A2")),
+        ]);
+        assert_eq!(p.get(&r, "debt_current"), Some(7.013e9));
+        assert_eq!(p.get(&r, "total_debt"), Some(63.817e9));
+        assert!(p.source(&r, "debt_current").contains("holds long_term_debt_current"), "{}", p.source(&r, "debt_current"));
+    }
+
+    /// Two separate lines 0.01% apart (ETR-like), the tie-out holds (it is an identity for any filer), the short-term line is
+    /// the larger: with no showing by the filer, the two amounts are added.
+    #[test]
+    fn near_equal_separate_lines_are_added_without_the_filer_showing_it() {
+        let (r, p) = resolve(vec![
+            ("Revenues", flow(100.0)),
+            ("ShortTermBorrowings", bal("2024-12-31", 1330.112e6, "A2")),
+            ("LongTermDebtCurrent", bal("2024-12-31", 1329.985e6, "A2")),
+            ("LongTermDebtNoncurrent", bal("2024-12-31", 9000e6, "A2")),
+            ("LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities", bal("2024-12-31", 10329.985e6, "A2")),
+        ]);
+        assert!((p.get(&r, "debt_current").unwrap() - 2660.097e6).abs() < 1.0);
+        // and a filer that showed it once, but a period with no tie-out (no total tag): added
+        let (r, p) = resolve(vec![
+            ("Revenues", flow(100.0)),
+            ("ShortTermBorrowings", two(bal("2023-12-31", 6.0e9, "A1"), bal("2024-12-31", 7.013e9, "A2"))),
+            ("LongTermDebtCurrent", two(bal("2023-12-31", 6.0e9, "A1"), bal("2024-12-31", 7.009e9, "A2"))),
+            ("LongTermDebtNoncurrent", bal("2024-12-31", 56.804e9, "A2")),
+        ]);
+        assert_eq!(p.get(&r, "debt_current"), Some(14.022e9));
+    }
+
+    /// Commercial paper and the current part of long-term debt are two lines: added (the tie-out holds, the filer never showed it).
     #[test]
     fn commercial_paper_and_current_long_term_debt_are_added() {
         let (r, p) = resolve(vec![
             ("Revenues", flow(100.0)),
-            ("CommercialPaper", balance(3.0)),
-            ("LongTermDebtCurrent", balance(5.0)),
-            ("LongTermDebtNoncurrent", balance(40.0)),
+            ("CommercialPaper", balance(5.893e9)),
+            ("LongTermDebtCurrent", balance(1.546e9)),
+            ("LongTermDebtNoncurrent", balance(25.595e9)),
+            ("LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities", balance(27.141e9)),
         ]);
-        assert_eq!(p.get(&r, "debt_current"), Some(8.0));
-        assert_eq!(p.get(&r, "total_debt"), Some(48.0));
-        // a difference above the tolerance (1.5%) is two items
-        let (r, p) = resolve(vec![
-            ("Revenues", flow(100.0)),
-            ("ShortTermBorrowings", balance(5.075)),
-            ("LongTermDebtCurrent", balance(5.0)),
-            ("LongTermDebtNoncurrent", balance(40.0)),
-        ]);
-        assert!((p.get(&r, "debt_current").unwrap() - 10.075).abs() < 1e-9);
+        assert_eq!(p.get(&r, "debt_current"), Some(7.439e9));
     }
 
     #[test]
