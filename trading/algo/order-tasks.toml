@@ -11,7 +11,7 @@ end = "2026-12-31"
 strategy = "demo"
 symbol = "SPY"
 broker = "alpaca-paper"
-latest_until = "11:55"
+latest_until = "15:55"
 poll_secs = 5
 sleeve = "spy-a"
 
@@ -23,7 +23,7 @@ end = "2026-12-31"
 strategy = "demo"
 symbol = "SPY"
 broker = "alpaca-paper"
-latest_until = "11:55"
+latest_until = "15:55"
 poll_secs = 5
 instrument = "option"
 sleeve = "spy-opt-b"

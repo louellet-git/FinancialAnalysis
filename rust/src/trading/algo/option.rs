@@ -237,6 +237,11 @@ impl MarketCalendar {
         self.days.iter().any(|d| d.date == date)
     }
 
+    /// The close of a trading day in seconds after New York midnight (13:00 on an early close), or `None` when the day is not in the calendar.
+    pub fn close_of(&self, date: &str) -> Option<i64> {
+        self.days.iter().find(|d| d.date == date).map(|d| d.close_secs)
+    }
+
     /// The last trading day strictly before `date`.
     pub fn last_before(&self, date: &str) -> Option<&TradingDay> {
         self.days.iter().rev().find(|d| d.date.as_str() < date)

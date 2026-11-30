@@ -278,7 +278,7 @@ pub fn check_order(req: &OrderReq, f: &Facts, strict: bool) -> (Vec<String>, Vec
         no.push(format!("limit price {} is not valid", req.limit));
     }
         if f.orders_today >= LIMITS.orders_per_day {
-            no.push(format!("{} orders today: the cap is {}", f.orders_today, LIMITS.orders_per_day));
+            no.push(format!("{} orders today: the cap is {} ({CAP_REACHED_TEXT})", f.orders_today, LIMITS.orders_per_day));
         }
         if f.orders_last_min >= LIMITS.orders_per_min {
             no.push(format!("{} orders in the last minute: the cap is {}", f.orders_last_min, LIMITS.orders_per_min));
@@ -977,6 +977,12 @@ pub struct PaperHook {
     task_end: Option<String>,
     /// The clock of the option reads, UTC seconds. A test gives its own.
     clock: Box<dyn Fn() -> i64>,
+    /// The close of today from the market calendar (seconds after New York midnight): 16:00, or earlier on an early-close day. `None` before the start
+    /// and in a dry run (the full session is assumed).
+    day_close: Option<i64>,
+    /// The task asks the program to close our position between the no-new time and the latest time.
+    flat_at_close: bool,
+    last_flat_try_ms: i64,
 }
 
 /// The state of a step B run.
@@ -1077,7 +1083,21 @@ impl PaperHook {
             prior_cash,
             task_end: None,
             clock: Box::new(crate::market::alpaca::now_utc),
+            day_close: None,
+            flat_at_close: false,
+            last_flat_try_ms: 0,
         }
+    }
+
+    /// The task closes our position at the end of the session (`flat_at_close`).
+    pub fn with_flat_at_close(mut self, on: bool) -> Self {
+        self.flat_at_close = on;
+        self
+    }
+
+    /// The window of today: the times move with the close of an early-close day.
+    fn window(&self) -> Window {
+        window_for(self.day_close.unwrap_or(16 * 3600))
     }
 
     /// The last day of the order task: step B refuses an entry whose expiry is after it.
@@ -1273,12 +1293,17 @@ impl PaperHook {
             (read_broker_state(&mut |path: &str| self.call(Method::Get, path, None), &symbol, &strategy, now_secs)?, None)
         };
         let peak = sleeve_peak(peak_file, acct.equity, st.history_peak)?;
-        if self.is_option() {
-            // Control 6 e: the run refuses to start when the market calendar cannot be read (it gives the last trading days and the early closes).
-            let today = crate::market::alpaca::ny_day(now_secs).0;
+        // The trading window moves with the close of an early-close day, so each run reads the calendar and refuses to start when it cannot.
+        // Step B (control 6 e) reads the next 45 days (the last trading days before an expiry); step A reads today.
+        let today = crate::market::alpaca::ny_day(now_secs).0;
+        let cal = if self.is_option() {
             let end = crate::trading::calendar::parse_iso(&today).map(|d| crate::trading::calendar::iso(d + option::MAX_DAYS)).ok_or("the date is not valid")?;
-            self.read_calendar(&today, &end).map_err(|e| format!("{e}: the run does not start without the calendar (control 6 e)"))?;
+            self.read_calendar(&today, &end)
+        } else {
+            self.call(Method::Get, &format!("/v2/calendar?start={today}&end={today}"), None).map_err(|e| format!("the market calendar is not readable: {e}")).and_then(|v| option::MarketCalendar::parse(&v))
         }
+        .map_err(|e| format!("{e}: the run does not start without the calendar (trading window, control 6 e)"))?;
+        self.day_close = Some(cal.close_of(&today).ok_or_else(|| format!("today {today} is not a trading day in the market calendar: the run does not start"))?);
         let qty = st.held.qty;
         let held_symbol = extra.as_ref().and_then(|e| e.positions.first()).map(|p| p.symbol.clone());
         check_position_is_ours(qty, st.ours_net_all.unwrap_or(0), held_symbol.as_deref().unwrap_or(&symbol))?;
@@ -1402,6 +1427,13 @@ impl PaperHook {
             self.finish_refused(t);
             return;
         }
+        // The trading window (section 8): by the clock of the decision, with the close of today from the calendar.
+        let tod = crate::market::alpaca::ny_day(self.now_ms.div_euclid(1000)).1;
+        if let Some(why) = window_refusal(&self.window(), tod, t.side) {
+            t.refused.push(why);
+            self.finish_refused(t);
+            return;
+        }
         let id = match self.next_id(&date) {
             Ok(id) => id,
             Err(e) => {
@@ -1432,6 +1464,10 @@ impl PaperHook {
         self.facts.open_buy_qty = self.open_qty(Side::Buy);
         self.facts.open_sell_qty = self.open_qty(Side::Sell);
         let (mut refusals, skipped) = check_order(&req, &self.facts, strict);
+        // The cap of orders a day is a planned stop: the refusal ends the run (no BREACH; the report shows "cap reached").
+        if refusals.iter().any(|r| r.contains(CAP_REACHED_TEXT)) {
+            self.failed.get_or_insert("cap reached: the cap of orders a day is used, the run stops (a planned stop, not a breach)".into());
+        }
         t.refused.append(&mut refusals);
         if !t.refused.is_empty() {
             self.finish_refused(t);
@@ -1821,6 +1857,12 @@ impl PaperHook {
             self.finish_refused(t);
             return;
         }
+        // The trading window first: outside it no contract is chosen and no request is made.
+        if let Some(why) = window_refusal(&self.window(), crate::market::alpaca::ny_day(self.now_ms.div_euclid(1000)).1, ctx.side) {
+            t.refused.push(why);
+            self.finish_refused(t);
+            return;
+        }
         // Control 6 a: no second entry while a position is held or a buy order is open. This is tested BEFORE the contract is chosen, so that a
         // refused entry never replaces the contract that the exit and the daily mark use.
         if ctx.side == Side::Buy && (self.broker_pos != 0 || self.open_qty(Side::Buy) > 0) {
@@ -1993,6 +2035,45 @@ impl PaperHook {
         }
     }
 
+    /// `flat_at_close`: between the no-new time and the latest time the program sells our long position (a limit at the bid, a day order). It tries
+    /// again every 30 s while no sell is open. It never runs after a stop or a kill (`submit` refuses then), and the cap of 10 orders holds.
+    fn flat_at_close_step(&mut self, input: &Input) {
+        if !self.flat_at_close || self.stopped || self.failed.is_some() || self.broker_pos <= 0 || !(self.tr.is_none() || self.started) {
+            return;
+        }
+        let w = self.window();
+        let tod = crate::market::alpaca::ny_day(self.now_ms.div_euclid(1000)).1;
+        if tod < w.no_new || tod >= w.latest || self.open_qty(Side::Sell) > 0 || self.now_ms - self.last_flat_try_ms < 30_000 {
+            return;
+        }
+        self.last_flat_try_ms = self.now_ms;
+        let qty = self.broker_pos.min(LIMITS.max_qty);
+        let mut t = Tracked { decision_id: None, side: Side::Sell, qty, decision_ms: input.read_ms, written: false, ..Tracked::blank() };
+        if self.is_option() {
+            t.mult = option::MULTIPLIER;
+            match self.option_exit() {
+                Ok(c) => {
+                    t.symbol = c.symbol;
+                    t.limit = c.limit;
+                    t.bid = c.bid;
+                    t.ask = c.ask;
+                }
+                Err(r) => {
+                    t.refused = r;
+                    self.finish_refused(t);
+                    return;
+                }
+            }
+        } else {
+            t.symbol = self.symbol.clone();
+            t.limit = cents(input.bid);
+            t.bid = input.bid;
+            t.ask = input.ask;
+        }
+        self.log_soft(json!({"kind": "paper_note", "note": "flat at the close: the task asks the program to close our position", "qty": qty, "symbol": t.symbol}));
+        self.submit(t);
+    }
+
     /// An order is ours when its client id has our prefix of the day AND is in the journal (this run or an earlier run of the day).
     fn is_ours(&self, client_order_id: &str) -> bool {
         let date = crate::market::alpaca::ny_day(self.now_ms.div_euclid(1000)).0;
@@ -2026,6 +2107,7 @@ impl OrderHook for PaperHook {
         if self.is_option() {
             self.option_poll(input);
         }
+        self.flat_at_close_step(input);
         if self.tr.is_some() && self.failed.is_none() && self.day_pnl() <= -self.day_loss_limit {
             self.failed = Some(format!("paper daily loss stop: broker P&L {:.2} USD is at or below -{:.2} USD ({}% of the capital)", self.day_pnl(), self.day_loss_limit, LIMITS.day_loss_pct));
         }
@@ -2159,7 +2241,12 @@ pub fn journal_paths(algo_dir: &Path, date: &str, strategy: &str) -> Vec<PathBuf
 
 /// The end date of the order task of a run: the task of the given name, else the first task of the sleeve.
 pub fn task_end_for(tasks: &[OrderTask], name: Option<&str>, sleeve: &str) -> Option<String> {
-    tasks.iter().find(|t| name.map_or(t.sleeve == sleeve, |n| t.name == n)).map(|t| t.end.clone())
+    task_for(tasks, name, sleeve).map(|t| t.end.clone())
+}
+
+/// The task of a run: the one of the given name, else the first task of the sleeve.
+pub fn task_for<'a>(tasks: &'a [OrderTask], name: Option<&str>, sleeve: &str) -> Option<&'a OrderTask> {
+    tasks.iter().find(|t| name.map_or(t.sleeve == sleeve, |n| t.name == n))
 }
 
 pub fn peak_path(algo_dir: &Path) -> PathBuf {
@@ -2305,14 +2392,28 @@ pub struct OrderTask {
     pub strategy: String,
     pub symbol: String,
     pub broker: String,
-    /// The latest `--until` (`HH:MM`, New York).
-    pub latest_until: String,
+    /// The latest `--until` (`HH:MM`, New York). Without it the task gets the envelope time (the full session, 15:55).
+    #[serde(default)]
+    pub latest_until: Option<String>,
+    /// The reason of a window that is shorter than the full session (a latest_until before 15:55). `admit` refuses a shorter window without it.
+    #[serde(default)]
+    pub window_reason: Option<String>,
+    /// The program closes our position between 15:45 and 15:55 (limit at the bid, day order). Default false: the position may stay overnight.
+    #[serde(default)]
+    pub flat_at_close: bool,
     pub poll_secs: f64,
     /// `stock` (step A, the default) or `option` (step B).
     #[serde(default = "default_instrument")]
     pub instrument: String,
     /// The sleeve of the envelope (`spy-a`, `spy-opt-b`, ...). It is part of each client order id.
     pub sleeve: String,
+}
+
+impl OrderTask {
+    /// The latest `--until` of the task: its own, else the envelope time.
+    pub fn latest(&self) -> &str {
+        self.latest_until.as_deref().unwrap_or(LATEST_UNTIL_NEW_YORK)
+    }
 }
 
 fn default_instrument() -> String {
@@ -2366,8 +2467,8 @@ pub fn check_order_task(req: &TaskRequest, tasks: &[OrderTask], today: &str) -> 
     same("--instrument", req.instrument == Instrument::parse(&t.instrument).unwrap_or(Instrument::Stock) && matches!(t.instrument.as_str(), "stock" | "option"), format!("{:?}", req.instrument).to_lowercase(), t.instrument.clone());
     same("sleeve", req.sleeve == t.sleeve, req.sleeve.to_string(), t.sleeve.clone());
     same("--poll-secs", (req.poll_secs - t.poll_secs).abs() < 1e-9, req.poll_secs.to_string(), t.poll_secs.to_string());
-    match (super::cli::until_secs(req.until), super::cli::until_secs(&t.latest_until)) {
-        (Ok(u), Ok(l)) => same("--until", u <= l, req.until.to_string(), format!("at most {}", t.latest_until)),
+    match (super::cli::until_secs(req.until), super::cli::until_secs(t.latest())) {
+        (Ok(u), Ok(l)) => same("--until", u <= l, req.until.to_string(), format!("at most {}", t.latest())),
         (Err(e), _) | (_, Err(e)) => wrong.push(e),
     }
     if wrong.is_empty() {
@@ -2389,7 +2490,44 @@ pub const LONG_ONLY: bool = true;
 pub const MARGIN: bool = false;
 pub const MAX_OPEN_OPTION_POSITIONS: usize = 1;
 pub const MAX_TASK_LIFE_DAYS: i64 = 92;
-pub const LATEST_UNTIL_NEW_YORK: &str = "15:30";
+/// The trading window (docs/QUALITY-STANDARDS.md section 8, "Trading window"): the full session by default.
+pub const EARLIEST_NEW_YORK: &str = "09:35";
+pub const NO_NEW_POSITION_AFTER_NEW_YORK: &str = "15:45";
+pub const LATEST_UNTIL_NEW_YORK: &str = "15:55";
+
+/// The words in the refusal at the cap of orders a day. The report reads them in the journal.
+pub const CAP_REACHED_TEXT: &str = "cap reached";
+
+/// The three times of the window in seconds after New York midnight.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Window {
+    pub earliest: i64,
+    /// An order that opens or adds to a position is refused from this time.
+    pub no_new: i64,
+    /// No order at all from this time.
+    pub latest: i64,
+}
+
+/// The window of a day. On an early-close day (`close_secs` before 16:00) the last two times move with the close: 15 and 5 minutes before it.
+pub fn window_for(close_secs: i64) -> Window {
+    let hm = |t: &str| super::cli::until_secs(t).unwrap_or(0);
+    Window { earliest: hm(EARLIEST_NEW_YORK), no_new: hm(NO_NEW_POSITION_AFTER_NEW_YORK).min(close_secs - 15 * 60), latest: hm(LATEST_UNTIL_NEW_YORK).min(close_secs - 5 * 60) }
+}
+
+/// The time check of one order: `None` when the order may go, else the reason. A buy opens or adds to a long position; a sell closes or reduces it.
+pub fn window_refusal(w: &Window, tod: i64, side: Side) -> Option<String> {
+    let at = |t: i64| format!("{:02}:{:02}", t / 3600, t % 3600 / 60);
+    if tod < w.earliest {
+        return Some(format!("it is {} New York: no order before {} (the opening quotes are not settled)", at(tod), at(w.earliest)));
+    }
+    if tod >= w.latest {
+        return Some(format!("it is {} New York: no order from {}", at(tod), at(w.latest)));
+    }
+    if side == Side::Buy && tod >= w.no_new {
+        return Some(format!("it is {} New York: no order that opens or adds to a position from {} (a closing order may go until {})", at(tod), at(w.no_new), at(w.latest)));
+    }
+    None
+}
 
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2449,6 +2587,8 @@ pub struct EnvAccount {
 #[serde(deny_unknown_fields)]
 pub struct EnvTask {
     pub max_life_days: i64,
+    pub earliest_new_york: String,
+    pub no_new_position_after_new_york: String,
     pub latest_until_new_york: String,
     pub order_types: Vec<String>,
     pub time_in_force: Vec<String>,
@@ -2522,6 +2662,8 @@ pub fn check_envelope_constants(e: &Envelope) -> Result<(), String> {
     same("account.host", e.account.host == PAPER_HOST, e.account.host.clone(), PAPER_HOST.into());
     same("account.paper_only", e.account.paper_only, e.account.paper_only.to_string(), "true".into());
     same("task.max_life_days", e.task.max_life_days == MAX_TASK_LIFE_DAYS, e.task.max_life_days.to_string(), MAX_TASK_LIFE_DAYS.to_string());
+    same("task.earliest_new_york", e.task.earliest_new_york == EARLIEST_NEW_YORK, e.task.earliest_new_york.clone(), EARLIEST_NEW_YORK.into());
+    same("task.no_new_position_after_new_york", e.task.no_new_position_after_new_york == NO_NEW_POSITION_AFTER_NEW_YORK, e.task.no_new_position_after_new_york.clone(), NO_NEW_POSITION_AFTER_NEW_YORK.into());
     same("task.latest_until_new_york", e.task.latest_until_new_york == LATEST_UNTIL_NEW_YORK, e.task.latest_until_new_york.clone(), LATEST_UNTIL_NEW_YORK.into());
     same("task.order_types", eq(&e.task.order_types, &ORDER_TYPES), list(&e.task.order_types), code_list(&ORDER_TYPES));
     same("task.time_in_force", eq(&e.task.time_in_force, &TIME_IN_FORCE), list(&e.task.time_in_force), code_list(&TIME_IN_FORCE));
@@ -2630,9 +2772,14 @@ pub fn admit(t: &OrderTask, e: &Envelope, today: &str) -> Result<(), String> {
             }
         }
     }
-    match (super::cli::until_secs(&t.latest_until), super::cli::until_secs(&e.task.latest_until_new_york)) {
-        (Ok(u), Ok(l)) if u > l => no.push(format!("latest_until {} is after the envelope time {}", t.latest_until, e.task.latest_until_new_york)),
-        (Ok(_), Ok(_)) => {}
+    match (super::cli::until_secs(t.latest()), super::cli::until_secs(&e.task.latest_until_new_york)) {
+        (Ok(u), Ok(l)) if u > l => no.push(format!("latest_until {} is after the envelope time {}", t.latest(), e.task.latest_until_new_york)),
+        (Ok(u), Ok(l)) => {
+            // The full session is the default. A shorter window needs its reason (the hypothesis file states it).
+            if u < l && t.window_reason.as_deref().is_none_or(|r| r.trim().is_empty()) {
+                no.push(format!("latest_until {} is before the end of the session {}: a shorter window needs a window_reason", t.latest(), e.task.latest_until_new_york));
+            }
+        }
         _ => no.push("latest_until or the envelope time is not HH:MM".into()),
     }
     if !(t.poll_secs.is_finite() && t.poll_secs > 0.0) {
@@ -2849,6 +2996,10 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
         // A cancel counts as an order (control 6): an order with the status `canceled` was cancelled by a cancel request.
         let cancels = orders.iter().filter(|o| o.status == "canceled").count();
         lines.push(format!("  sleeve {name}: {} order(s) and {cancels} cancel(s)", orders.len()));
+        if orders.len() + cancels >= e.caps.max_orders_per_day {
+            // Reaching the cap is a planned stop, not a breach (only more than the cap is one).
+            lines.push(format!("  sleeve {name}: {CAP_REACHED_TEXT} ({} of {} orders a day): a planned stop, not a breach", orders.len() + cancels, e.caps.max_orders_per_day));
+        }
         let Some(sl) = e.sleeve.iter().find(|x| &x.name == name) else { continue };
         if orders.len() + cancels > e.caps.max_orders_per_day {
             breaches.push(format!("sleeve {name}: {} orders and {cancels} cancels ({} in all, a cancel counts as an order) on {date}, the cap is {}", orders.len(), orders.len() + cancels, e.caps.max_orders_per_day));
@@ -3207,8 +3358,8 @@ mod tests {
     static ENV_LOCK: Mutex<()> = Mutex::new(());
     const T0: i64 = 1_790_000_000_000; // 2026-09-21 10:13:20 New York, a Monday
     const ACCOUNT_NUMBER: &str = "PASECRETNUMBER999";
-    /// The requests of a start on a flat account: the account, the portfolio history, the positions, the orders of today, the open orders.
-    const START_REQUESTS: usize = 5;
+    /// The requests of a start on a flat account: the account, the calendar, the portfolio history, the positions, the orders of today, the open orders.
+    const START_REQUESTS: usize = 6;
     const KEY: &str = "KEYIDVALUE123";
     const SECRET: &str = "SECRETVALUE456";
 
@@ -3249,10 +3400,12 @@ mod tests {
         all_override: Option<String>,
         /// Orders that appear at the broker when the next POST arrives (another process sent them).
         on_post: Vec<Ord1>,
+        /// The close of the day in the reply of `GET /v2/calendar` (`None`: the call fails).
+        calendar_close: Option<String>,
     }
 
     fn world() -> Rc<RefCell<World>> {
-        Rc::new(RefCell::new(World { pos: 0, cash: 100_000.0, equity: 100_000.0, status: "ACTIVE", orders: vec![], fill: true, fill_on_get: false, post_override: None, get_override: None, fail_all: false, clock_open: true, on_post: vec![], history: (200, json!({"timestamp": [1, 2, 3, 4], "equity": [99_000.0, 100_000.0, null, 100_000.0], "timeframe": "1D"}).to_string()), all_override: None }))
+        Rc::new(RefCell::new(World { pos: 0, cash: 100_000.0, equity: 100_000.0, status: "ACTIVE", orders: vec![], fill: true, fill_on_get: false, post_override: None, get_override: None, fail_all: false, clock_open: true, on_post: vec![], calendar_close: Some("16:00".into()), history: (200, json!({"timestamp": [1, 2, 3, 4], "equity": [99_000.0, 100_000.0, null, 100_000.0], "timeframe": "1D"}).to_string()), all_override: None }))
     }
 
     struct Mock {
@@ -3284,6 +3437,13 @@ mod tests {
                     ok(Value::Array(list).to_string())
                 }
                 (Method::Get, p) if p.starts_with("/v2/account/portfolio/history") => Ok(Reply { status: w.history.0, body: w.history.1.clone() }),
+                (Method::Get, p) if p.starts_with("/v2/calendar") => match &w.calendar_close {
+                    Some(close) => {
+                        let date = p.split("start=").nth(1).and_then(|r| r.split('&').next()).unwrap_or("");
+                        ok(json!([{"date": date, "open": "09:30", "close": close}]).to_string())
+                    }
+                    None => Ok(Reply { status: 500, body: "{}".into() }),
+                },
                 (Method::Get, p) if p.starts_with("/v2/orders?status=all") => ok(w.all_override.clone().unwrap_or_else(|| Value::Array(w.orders.iter().map(|o| serde_json::from_str(&order_json(o)).unwrap()).collect()).to_string())),
                 (Method::Get, p) if p.starts_with("/v2/orders?status=open") => ok(Value::Array(w.orders.iter().filter(|o| o.status == "accepted").map(|o| serde_json::from_str(&order_json(o)).unwrap()).collect()).to_string()),
                 (Method::Post, "/v2/orders") => {
@@ -4223,7 +4383,7 @@ sleeve = "spy-a"
     #[test]
     fn the_committed_order_task_file_has_the_two_approved_entries() {
         let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(ORDER_TASKS_FILE)).unwrap();
-        let want = OrderTask { name: "paper-spy-step-a".into(), owner_word: "2026-11-30".into(), end: "2026-12-31".into(), strategy: "demo".into(), symbol: "SPY".into(), broker: "alpaca-paper".into(), latest_until: "11:55".into(), poll_secs: 5.0, instrument: "stock".into(), sleeve: "spy-a".into() };
+        let want = OrderTask { name: "paper-spy-step-a".into(), owner_word: "2026-11-30".into(), end: "2026-12-31".into(), strategy: "demo".into(), symbol: "SPY".into(), broker: "alpaca-paper".into(), latest_until: Some("15:55".into()), window_reason: None, flat_at_close: false, poll_secs: 5.0, instrument: "stock".into(), sleeve: "spy-a".into() };
         let b = OrderTask { name: "paper-spy-option-b".into(), instrument: "option".into(), sleeve: "spy-opt-b".into(), ..want.clone() };
         assert_eq!(parse_order_tasks(&text).unwrap(), vec![want, b]);
         assert!(parse_order_tasks("task = 5").is_err());
@@ -4305,8 +4465,7 @@ sleeve = "spy-a"
         for (cmd, day, word) in [
             ("--strategy demo --symbol SPY --broker alpaca-paper --poll-secs 5 --until 11:55 --send", "2026-11-30", "--order-task"),
             ("--strategy demo --symbol SPY --broker alpaca-paper --poll-secs 2 --until 11:55 --send --order-task paper-spy-step-a", "2026-11-30", "--poll-secs"),
-            ("--strategy demo --symbol SPY --broker alpaca-paper --poll-secs 5 --send --order-task paper-spy-step-a", "2026-11-30", "--until"),
-            ("--strategy demo --symbol SPY --broker alpaca-paper --poll-secs 5 --until 11:56 --send --order-task paper-spy-step-a", "2026-11-30", "--until"),
+            ("--strategy demo --symbol SPY --broker alpaca-paper --poll-secs 5 --until 15:56 --send --order-task paper-spy-step-a", "2026-11-30", "--until"),
             (exact, "2027-01-01", "ended on"),
         ] {
             let e = plan_mode(&opts(cmd), &repo, &env, day, no_keys, boom).err().unwrap_or_else(|| panic!("not refused: {cmd}"));
@@ -5343,8 +5502,8 @@ sleeve = "spy-a"
         bad(OrderTask { sleeve: "spy-a".into(), ..base.clone() }, "2026-11-30", "instrument option is not in the instruments");
         bad(OrderTask { sleeve: "spy-opt-b".into(), ..step_a.clone() }, "2026-11-30", "instrument stock is not in the instruments");
         bad(OrderTask { instrument: "future".into(), ..base.clone() }, "2026-11-30", "instrument");
-        bad(OrderTask { latest_until: "15:31".into(), ..base.clone() }, "2026-11-30", "latest_until");
-        assert!(admit(&OrderTask { latest_until: "15:30".into(), ..base.clone() }, &env, "2026-11-30").is_ok());
+        bad(OrderTask { latest_until: Some("15:56".into()), ..base.clone() }, "2026-11-30", "latest_until");
+        assert!(admit(&OrderTask { latest_until: Some("15:55".into()), ..base.clone() }, &env, "2026-11-30").is_ok());
         bad(base.clone(), "2027-01-01", "in the past");
         assert!(admit(&base, &env, "2026-12-31").is_ok(), "the end day itself is inside");
         assert!(admit(&OrderTask { end: "2027-03-01".into(), ..base.clone() }, &env, "2026-11-30").is_ok());
@@ -5361,11 +5520,13 @@ sleeve = "spy-a"
     fn the_code_refuses_to_start_when_a_limit_of_the_envelope_and_of_the_code_differ() {
         let text = envelope_text();
         assert!(check_envelope_constants(&parse_envelope(&text).unwrap()).is_ok(), "the committed envelope equals the constants");
-        let changes: [(&str, &str, &str); 30] = [
+        let changes: [(&str, &str, &str); 32] = [
             ("host = \"https://paper-api.alpaca.markets\"", "host = \"https://example.com\"", "account.host"),
             ("paper_only = true", "paper_only = false", "account.paper_only"),
             ("max_life_days = 92", "max_life_days = 93", "task.max_life_days"),
-            ("latest_until_new_york = \"15:30\"", "latest_until_new_york = \"15:45\"", "task.latest_until_new_york"),
+            ("latest_until_new_york = \"15:55\"", "latest_until_new_york = \"15:45\"", "task.latest_until_new_york"),
+            ("earliest_new_york = \"09:35\"", "earliest_new_york = \"09:30\"", "task.earliest_new_york"),
+            ("no_new_position_after_new_york = \"15:45\"", "no_new_position_after_new_york = \"15:50\"", "task.no_new_position_after_new_york"),
             ("order_types = [\"limit\"]", "order_types = [\"limit\", \"market\"]", "task.order_types"),
             ("time_in_force = [\"day\"]", "time_in_force = [\"day\", \"gtc\"]", "task.time_in_force"),
             ("brokers = [\"alpaca-paper\"]", "brokers = [\"alpaca-paper\", \"x\"]", "task.brokers"),
@@ -6188,5 +6349,198 @@ sleeve = "spy-a"
         for t in parse_order_tasks(&tasks_text()).unwrap() {
             admit(&t, &env, "2026-11-30").unwrap();
         }
+    }
+
+    // ---- the trading window (section 8, "Trading window")
+
+    #[test]
+    fn the_window_has_fixed_times_and_moves_with_an_early_close() {
+        let hm = |h: i64, m: i64| h * 3600 + m * 60;
+        let normal = window_for(hm(16, 0));
+        assert_eq!(normal, Window { earliest: hm(9, 35), no_new: hm(15, 45), latest: hm(15, 55) });
+        // 2026-12-24 closes at 13:00: the last two times are 15 and 5 minutes before it.
+        let early = window_for(hm(13, 0));
+        assert_eq!(early, Window { earliest: hm(9, 35), no_new: hm(12, 45), latest: hm(12, 55) });
+        let buy = |w: &Window, t: i64| window_refusal(w, t, Side::Buy);
+        let sell = |w: &Window, t: i64| window_refusal(w, t, Side::Sell);
+        assert!(buy(&normal, hm(9, 34) + 59).unwrap().contains("no order before 09:35") && sell(&normal, hm(9, 34)).is_some());
+        assert!(buy(&normal, hm(9, 35)).is_none() && sell(&normal, hm(9, 35)).is_none());
+        assert!(buy(&normal, hm(15, 44) + 59).is_none());
+        assert!(buy(&normal, hm(15, 45)).unwrap().contains("opens or adds"), "a buy is refused from 15:45");
+        assert!(sell(&normal, hm(15, 45)).is_none() && sell(&normal, hm(15, 54) + 59).is_none(), "a closing sell may go until 15:55");
+        assert!(sell(&normal, hm(15, 55)).unwrap().contains("no order from 15:55") && buy(&normal, hm(15, 55)).is_some());
+        assert!(buy(&early, hm(12, 44)).is_none() && buy(&early, hm(12, 45)).is_some() && sell(&early, hm(12, 54)).is_none() && sell(&early, hm(12, 55)).is_some());
+    }
+
+    #[test]
+    fn a_stock_run_sends_no_order_outside_the_window_and_a_closing_sell_goes_until_15_55() {
+        let mut r = rig("win-stock");
+        let at = |hh: i64, mm: i64, ss: i64| ny_ms("2026-09-21", hh, mm) + ss * 1000;
+        decide(&mut r.h, 0, Side::Buy, 1, &inp(at(9, 34, 59), 100.0, 100.1));
+        assert!(posts(&r).is_empty() && r.buf.text().contains("no order before 09:35"), "{}", r.buf.text());
+        decide(&mut r.h, 1, Side::Buy, 1, &inp(at(9, 35, 0), 100.0, 100.1));
+        assert_eq!(posts(&r).len(), 1, "09:35 is inside the window");
+        // The position is held. A sell that closes it goes at 15:45 and until 15:55; a buy would not.
+        decide(&mut r.h, 2, Side::Sell, 1, &inp(at(15, 54, 59), 100.0, 100.1));
+        assert_eq!(posts(&r).len(), 2, "{}", r.buf.text());
+        decide(&mut r.h, 3, Side::Buy, 1, &inp(at(15, 45, 0), 100.0, 100.1));
+        assert_eq!(posts(&r).len(), 2);
+        assert!(r.buf.text().contains("opens or adds to a position from 15:45"), "{}", r.buf.text());
+        decide(&mut r.h, 4, Side::Buy, 1, &inp(at(15, 55, 0), 100.0, 100.1));
+        decide(&mut r.h, 5, Side::Sell, 1, &inp(at(15, 55, 1), 100.0, 100.1));
+        assert_eq!(posts(&r).len(), 2, "nothing from 15:55");
+    }
+
+    #[test]
+    fn on_an_early_close_day_the_window_moves_with_the_close_and_the_run_needs_the_calendar() {
+        // The calendar says that today closes at 13:00 (the fixture of 2026-12-24 has the same close): 12:45 and 12:55 are the two last times.
+        let mut r = rig_with("win-early", "", 60, false);
+        r.w.borrow_mut().calendar_close = Some("13:00".into());
+        started(&mut r).unwrap();
+        assert_eq!(r.h.day_close, Some(13 * 3600));
+        let at = |hh: i64, mm: i64| ny_ms("2026-09-21", hh, mm);
+        decide(&mut r.h, 0, Side::Buy, 1, &inp(at(12, 44), 100.0, 100.1));
+        assert_eq!(posts(&r).len(), 1);
+        decide(&mut r.h, 1, Side::Sell, 1, &inp(at(12, 55), 100.0, 100.1));
+        assert_eq!(posts(&r).len(), 1, "no order from 12:55");
+        decide(&mut r.h, 2, Side::Sell, 1, &inp(at(12, 54), 100.0, 100.1));
+        assert_eq!(posts(&r).len(), 2, "a closing sell at 12:54");
+        // A normal day: 12:45 is nothing special.
+        let mut r = rig("win-normal");
+        decide(&mut r.h, 0, Side::Buy, 1, &inp(at(12, 45), 100.0, 100.1));
+        assert_eq!(posts(&r).len(), 1);
+        // The calendar cannot be read: the stock run does not start (fail closed), and sends and reads nothing more.
+        let mut r = rig_with("win-nocal", "", 60, false);
+        r.w.borrow_mut().calendar_close = None;
+        let e = started(&mut r).unwrap_err();
+        assert!(e.contains("market calendar is not readable") && e.contains("does not start"), "{e}");
+        assert!(posts(&r).is_empty());
+    }
+
+    #[test]
+    fn the_option_run_uses_the_window_and_the_calendar_of_the_day_too() {
+        // 2026-09-21 is an early-close day in this fixture (13:00).
+        let w = oworld();
+        w.borrow_mut().calendar.as_mut().unwrap().iter_mut().for_each(|(d, c)| {
+            if d == "2026-09-21" {
+                *c = "13:00".into();
+            }
+        });
+        let (mut r, s) = orig_with("win-opt", base_contracts(), vec![quote(OSYM, Some(10.0), Some(10.4), 2)], w, true);
+        s.unwrap();
+        let at = |hh: i64, mm: i64| ny_ms("2026-09-21", hh, mm);
+        r.clock.set(at(12, 45) / 1000);
+        decide(&mut r.h, 0, Side::Buy, 1, &inp(at(12, 45), 700.0, 700.1));
+        assert!(oposts(&r).is_empty() && refusal_text(&r).contains("from 12:45"), "{}", refusal_text(&r));
+        r.clock.set(at(12, 44) / 1000);
+        r.quotes.borrow_mut()[0].quote_t = Some(at(12, 44) / 1000 - 2);
+        decide(&mut r.h, 1, Side::Buy, 1, &inp(at(12, 44), 700.0, 700.1));
+        assert_eq!(oposts(&r).len(), 1, "{}", refusal_text(&r));
+        // The calendar has no entry for today: the run does not start.
+        let w = oworld();
+        w.borrow_mut().calendar.as_mut().unwrap().retain(|(d, _)| d != "2026-09-21");
+        let (_, s) = orig_with("win-opt-noday", base_contracts(), vec![], w, true);
+        assert!(s.unwrap_err().contains("not a trading day"), "today must be in the calendar");
+    }
+
+    #[test]
+    fn flat_at_close_sells_our_position_between_15_45_and_15_55_and_the_default_leaves_it() {
+        let at = |hh: i64, mm: i64, ss: i64| ny_ms("2026-09-21", hh, mm) + ss * 1000;
+        let mut r = rig("flat-on");
+        r.h.flat_at_close = true;
+        decide(&mut r.h, 0, Side::Buy, 1, &inp(at(10, 0, 0), 100.0, 100.1));
+        r.h.poll(&inp(at(15, 44, 59), 100.2, 100.3));
+        assert_eq!(posts(&r).len(), 1, "before 15:45 nothing");
+        r.h.poll(&inp(at(15, 46, 0), 100.2, 100.3));
+        let p = posts(&r);
+        assert_eq!(p.len(), 2, "{}", r.buf.text());
+        let b: Value = serde_json::from_str(p[1].body.as_ref().unwrap()).unwrap();
+        assert_eq!((b["side"].as_str().unwrap(), b["limit_price"].as_str().unwrap(), b["time_in_force"].as_str().unwrap(), b["qty"].as_str().unwrap()), ("sell", "100.20", "day", "1"), "a limit at the bid");
+        // Flat now: no second sell.
+        r.h.poll(&inp(at(15, 47, 0), 100.2, 100.3));
+        assert_eq!(posts(&r).len(), 2);
+        // The default: the position stays.
+        let mut r = rig("flat-off");
+        decide(&mut r.h, 0, Side::Buy, 1, &inp(at(10, 0, 0), 100.0, 100.1));
+        r.h.poll(&inp(at(15, 46, 0), 100.2, 100.3));
+        assert_eq!(posts(&r).len(), 1);
+        // After 15:55 nothing, and never after a stop.
+        let mut r = rig("flat-late");
+        r.h.flat_at_close = true;
+        decide(&mut r.h, 0, Side::Buy, 1, &inp(at(10, 0, 0), 100.0, 100.1));
+        r.h.poll(&inp(at(15, 55, 0), 100.2, 100.3));
+        assert_eq!(posts(&r).len(), 1);
+        let mut r = rig("flat-stopped");
+        r.h.flat_at_close = true;
+        decide(&mut r.h, 0, Side::Buy, 1, &inp(at(10, 0, 0), 100.0, 100.1));
+        r.h.stop(Stop::Until, &inp(at(15, 45, 0), 100.0, 100.1), None);
+        r.h.poll(&inp(at(15, 46, 0), 100.2, 100.3));
+        assert_eq!(posts(&r).len(), 1, "no order after a stop");
+    }
+
+    #[test]
+    fn flat_at_close_sells_the_option_at_the_bid_in_the_closing_window() {
+        let at = |hh: i64, mm: i64| ny_ms("2026-09-21", hh, mm);
+        let mut r = orig("flat-opt");
+        r.h.flat_at_close = true;
+        decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
+        r.clock.set(at(15, 46) / 1000);
+        r.quotes.borrow_mut()[0].quote_t = Some(at(15, 46) / 1000 - 2);
+        r.h.poll(&inp(at(15, 46), 700.0, 700.1));
+        let p = oposts(&r);
+        assert_eq!(p.len(), 2, "{}", refusal_text(&r));
+        let b: Value = serde_json::from_str(p[1].body.as_deref().unwrap()).unwrap();
+        assert_eq!((b["symbol"].as_str().unwrap(), b["side"].as_str().unwrap(), b["limit_price"].as_str().unwrap()), (OSYM, "sell", "10.00"));
+    }
+
+    #[test]
+    fn a_task_has_the_full_session_by_default_and_a_shorter_window_needs_its_reason() {
+        let env = parse_envelope(&envelope_text()).unwrap();
+        let text = tasks_text().replace("latest_until = \"15:55\"\n", "");
+        let tasks = parse_order_tasks(&text).unwrap();
+        assert!(tasks.iter().all(|t| t.latest_until.is_none() && t.latest() == "15:55" && !t.flat_at_close), "no latest_until: the envelope time, no flat at close");
+        for t in &tasks {
+            admit(t, &env, "2026-11-30").unwrap();
+        }
+        // The run argument is checked against the default too.
+        let req = TaskRequest { name: "paper-spy-step-a", strategy: "demo", symbol: "SPY", broker: Some("alpaca-paper"), poll_secs: 5.0, until: "15:55", instrument: Instrument::Stock, sleeve: "spy-a" };
+        assert!(check_order_task(&req, &tasks, "2026-11-30").is_ok());
+        assert!(check_order_task(&TaskRequest { until: "15:56", ..req }, &tasks, "2026-11-30").is_err());
+        // An earlier end needs a window_reason.
+        let base = tasks[0].clone();
+        let short = OrderTask { latest_until: Some("11:55".into()), ..base.clone() };
+        assert!(admit(&short, &env, "2026-11-30").unwrap_err().contains("needs a window_reason"));
+        assert!(admit(&OrderTask { window_reason: Some("  ".into()), ..short.clone() }, &env, "2026-11-30").unwrap_err().contains("needs a window_reason"));
+        assert!(admit(&OrderTask { window_reason: Some("the hypothesis trades the morning only".into()), ..short }, &env, "2026-11-30").is_ok());
+        // The unknown keys stay refused; the new keys parse.
+        assert!(parse_order_tasks(&tasks_text().replacen("poll_secs = 5", "poll_secs = 5\nflat_at_close = true\nwindow_reason = \"x\"", 1)).is_ok());
+        assert!(parse_order_tasks(&tasks_text().replacen("poll_secs = 5", "poll_secs = 5\nnope = 1", 1)).is_err());
+    }
+
+    #[test]
+    fn a_day_that_reached_the_cap_and_refused_the_next_order_is_risk_pass_with_a_cap_reached_line() {
+        let e = report_env();
+        // 5 orders and 5 cancels are 10 of 10. The next order was refused at the cap (the journal has it). No breach.
+        let mut d = rep_data();
+        d.orders = (1..=5).map(|n| rep_order(n, OSYM, Side::Buy, 1, 0, 0.0, 10.4, n as i64 * 100)).collect();
+        let journal = json!({"kind": "paper_refused", "reasons": ["10 orders today: the cap is 10 (cap reached)"]}).to_string();
+        let r = evaluate_report(&d, "2026-09-21", &e, Some(&journal));
+        assert_eq!(r.verdict(), "RISK PASS", "{:?}", r.breaches);
+        assert!(r.lines.iter().any(|l| l.contains("cap reached (10 of 10 orders a day)") && l.contains("not a breach")), "{:?}", r.lines);
+        // It does not block the start of the next day.
+        assert!(breach_gate(&d, &e, &scan_dates(&d), &mut |_| panic!("asked for a file")).is_ok());
+        // One cancel more is 11: a breach.
+        d.orders.push(rep_order(6, OSYM, Side::Buy, 1, 0, 0.0, 10.4, 700));
+        assert!(evaluate_report(&d, "2026-09-21", &e, None).verdict().starts_with("RISK BREACH"));
+    }
+
+    #[test]
+    fn the_refusal_at_the_cap_stops_the_run_as_a_planned_stop() {
+        let mut r = rig("cap-stop");
+        r.w.borrow_mut().fill = false;
+        r.h.orders_today = LIMITS.orders_per_day;
+        decide(&mut r.h, 0, Side::Buy, 1, &inp(T0, 100.0, 100.1));
+        assert!(posts(&r).is_empty());
+        assert!(r.h.stop_request().unwrap().contains("cap reached"), "{:?}", r.h.stop_request());
     }
 }
