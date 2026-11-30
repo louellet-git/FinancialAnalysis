@@ -2,7 +2,7 @@
 id: T-20261130-economics-variance-margin
 title: X3 - the margin of an option seller in history (VIX against realised volatility, by regime, quintile and crash event)
 area: data
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 story: E4
