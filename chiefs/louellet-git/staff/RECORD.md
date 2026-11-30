@@ -790,3 +790,19 @@ What I did with them:
 - Three new chain rows: M1 (the universe as it was on each date, with the removed companies and total returns),
   M2 (one walk-forward command, one report page, a scheduled run with no agent), M3 (the list of sources of
   company data before 2009). A purchase of data is his decision.
+
+## 2026-11-30, 17:30 UTC: no purchase of data
+
+His words, after I said that a purchase of company data before 2009 is his decision:
+
+> "Purchase is not my decision get a way around."
+
+My reading: no paid data; get the long history from free sources. "A way around" is a free source with terms
+that permit our use. It is not a way around the terms of a source or a refusal of the permission system.
+
+What I did with them:
+- Row M3 changed: Technology builds the company history before 2009 from the free SEC archive with a program
+  (XBRL comparatives, the EX-27 schedules of 1993 to 2001, a parser for the years between), a sample of about
+  20 companies first.
+- New row M4: Economics tests the signal class on the free sorted portfolios of the Kenneth French library
+  (from about 1951), after the terms check.
