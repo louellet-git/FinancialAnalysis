@@ -52,8 +52,8 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
   Technology tests the key in a header). His review of the three S&P pieces. His four owner tickets.
 - His priorities (2026-11-30): paper algo on live data (my decision: a scheduled cloud task, through the
   gate), the DCF engine, the data warehouse (Technology plan first). `fa-data` is public: he must set it private.
-- Pace Fri 11-27 16:05 UTC: the account at 76% (mostly ShredTree); FA about 390 USD (Tech 73, Fund 62,
-  Quality 42, Quant 31, Econ 51, Staff 130, above my share). Reset task: 2026-12-02 16:10 UTC (scheduled).
+- "Full steam" (his word 2026-11-30): no work waits for the reset or for my caution; the gates and the
+  refusals of the permission system stay. The account read 15% on 11-30. Reset task: 12-02 16:10 UTC.
 - Mark-to-market model (his idea 2026-11-28): our value = lower bound, value at the market premium = upper.
   Started 2026-11-30 (E3.S6): Fundamental writes the fixed design page; I read it and send it to him.
 - E1 is on hold: "No trades until T1 passes"; the pass is the frozen forecast score, about April 2027 (mine).

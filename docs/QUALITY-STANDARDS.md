@@ -87,6 +87,7 @@ The orchestrator does not merge before the listed QA agents pass the work.
 | Valuation report | `equity-analyst` | `model-validator`, `document-reviewer`, `auditor` | The four steps, in order |
 | Trade recommendation | the head of the sleeve | `model-validator`, `auditor`, `risk-compliance-officer` | The value supports the side and the size. The auditor calculates each number again. The price is not an input. The recommendation sends no order; a paper order follows section 8. |
 | Order code (paper only) | `rust-engineer`, `strategy-researcher` | `code-reviewer`, `risk-compliance-officer` | The controls 0 to 8 of section 8, each with a test |
+| Paper order envelope (`trading/algo/envelope.toml`) | Head of Quality and Risk | `code-reviewer`, `risk-compliance-officer` | Each limit is inside section 8; the admission and the run-time checks read it; a test for each limit |
 | Document or model record | the author, `model-documenter` | `document-reviewer` | Purpose, evidence, STE |
 
 A small change (a typing error, a count, a ticket, a ledger row) has no gate: the
@@ -115,6 +116,19 @@ backtest with model prices is not a result with market prices.
 Orders are allowed on paper only (owner word, 2026-11-21: "programs can and will place orders"; the
 owner chose "paper orders first"). A program may send orders to the Alpaca paper account only. Each control
 below has a test. The gate "Order code (paper only)" of section 5 passes before the first order.
+Automatic admission (owner word, 2026-11-30: "It should verify the code being deployed fine but it can't gate every
+trade where continuity is prized"; design `chiefs/louellet-git/quality/design-auto-gate-2026-11-30.md`):
+- The gate "Order code (paper only)" verifies the order code: one time for new order code, and again for each
+  change of it. It does not gate a task, a day or a trade.
+- An order task in `trading/algo/order-tasks.toml` that is inside the envelope `trading/algo/envelope.toml` is
+  admitted by code, with no gate request: the order code refuses a task outside the envelope before any key is
+  read, and `cargo test` refuses it in the pull request. A task lives at most 92 days.
+- The envelope holds the limits of controls 3 to 8 as data. Only the Head of Quality and Risk changes it, through
+  the gate "Paper order envelope" of section 5. The run-time checks read their limits from it.
+- After each run, `fa algo report` gives PASS or BREACH against the envelope and the stops. A BREACH blocks each
+  later start until the file `trading/algo/CLEARED-<date>` is on main. Only the Head of Quality and Risk writes that
+  file, after reading the breach; the head that runs the strategy does not.
+- The Head of Quality and Risk samples three reports, the envelope and the admission tests each week.
 0. Terms: the Alpaca terms of the Trading API and of the paper account (automated orders, rate limits) are
    read and noted with the date and the address in `docs/DATA-SOURCES.md` before the first order.
 1. Endpoint: the order host is the constant `https://paper-api.alpaca.markets`. The order code does not read

@@ -15,10 +15,10 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. Memory of this head: the patterns of
 - Owner 2026-11-21: paper orders only (controls 0-8, PR 149); NVDA merge not a value approval; Alpaca shared store
   accepted; "docs for me are in pdf format" (a document for Luc also goes as a PDF).
 - Week 2026-11-25 to 12-02 (Staff): gate order (1) quant paper-order code (gate "Order code (paper only)", section 8)
-  (2) T1 projection fix (3) Cameco IFRS (4) other. Share about 6% (FA 45% of the week). Large gate close: `fa usage record && fa usage show`
+  (2) T1 projection fix (3) Cameco IFRS (4) other. Share 6%, about 113 USD: get_session cost_usd less 284.85. Large gate close: `fa usage record && fa usage show`
   table to the author (copy to Staff once); also before a ticket worktree goes. One agent a gate where enough; 2 builds max.
-- HANDOVER (2026-11-25 19:20 UTC): every gate has a verdict (ledger). Paper orders step A 4dac1c0 PASS; next: step B
-  (control 6 text for options, PR 149 weight). Luc: "we'll stick to one" session for this role.
+- HANDOVER (2026-11-30 07:30 UTC): cloud order task 54113d7 PASS (check the JOURNAL of the first --send firing);
+  band_q PR 277 PASS-WITH-NOTES. fa-data is PUBLIC (owner act; told him). Luc: one session.
 - Precedents: an author who moves the target mid-review: redirect the same agent by SendMessage (its context and cache
   stay; cheaper than a new agent); ask the author to freeze until the verdict. Resume a finished agent for cycle 2.
 
@@ -26,7 +26,7 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. Memory of this head: the patterns of
 - One detached worktree for each review (`git worktree add --detach ../wt-qa-<name> <commit>`); build
   the release binary before the agents start; each agent has its own `CARGO_TARGET_DIR` in scratch.
 - A refactor or a merge: build the base too and ask for a byte comparison (`cmp`). Cheap and strong.
-- Data: the store is private from 2026-11-21: attach it first (add_repo louellet-git/fa-data, read). It moves during the day. Clone it one time (`GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1
+- Data: the store is PUBLIC (2026-11-30 check; owner said private on 11-21, not done): attach it first (add_repo louellet-git/fa-data, read). It moves during the day. Clone it one time (`GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1
   https://github.com/louellet-git/fa-data /home/user/qa-fa-data`); for a second fixed commit use
   `git -C /home/user/qa-fa-data worktree add --detach <path> <commit>`. Name the store commit in each
   brief and verdict. A fetch that only adds files does not disturb a running review.
