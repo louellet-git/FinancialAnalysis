@@ -14,3 +14,4 @@
 | 10 | 2026-11-30 | Catastrophe scenario set (X1): computation, `web-fetch` 1987, auditor; QR gate with model-validator and risk-compliance | 120,000 | QR PASS 7730c62 |
 | 11 | 2026-11-30 | X2 crash lines (`rates-credit-quant` x2, auditor; QR gate with model-validator) | 135,000 | QR PASS 736f53e |
 | 12 | 2026-11-30 | X3 variance margin (computation, auditor x2; QR gate with model-validator) | 110,000 | QR PASS 8be7cfd |
+| 13 | 2026-11-30 | X4 margin by line (script, Nasdaq 100 run; Cboe terms: result in words only, QR decision) | 45,000 | QR: no public row; words only |
