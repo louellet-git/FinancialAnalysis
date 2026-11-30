@@ -2,12 +2,12 @@
 id: T-20261121-cache-only-switch
 title: Give fa a cache-only switch, and warn when a date is not in the data
 area: importer
-status: backlog
+status: in-progress
 owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 2
-branch:
+branch: claude/cache-only-switch
 created: 2026-11-21
 acceptance: With `FA_CACHE_ONLY=1` (or `--cache-only`), `fa rates inflation --date 2025-11-20`, `fa futures positions ES --weeks 6` and `fa rates nyfed --date <old date>` send no request and write no file; a missing file is an error that names the file and the store; `fa rates nyfed --date D` warns when the value is not of date D; a test for each.
 ---
