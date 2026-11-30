@@ -34,6 +34,14 @@ and paths):
   of 1, weekly returns of 5 years). No floor (decision of this head; reason: one rule for all companies; a floor is a
   judgment with no measure). The page shows the value at `k` - 1 and `k` + 1 point.
 - The price of the stock is never an input. The equity is the book value of the last 10-K or 10-Q filed before the date.
+- The basis (change 3 of the read): `B` is common equity, without preferred stock and without noncontrolling interests;
+  the ROE is net income to common (after preferred dividends) over the common equity at the start of the year; the
+  value a share uses the diluted shares, as in the other models.
+- The class numbers (change 1 of the read): the class median of the ROE, the P10 and P90 of the net payout, `phi`,
+  `sigma` and the weight of the own mean are computed by the code from the company-years of the utility set that were
+  filed before the date of the model (the as-of date, or the cut of `fa dcf pit`); the template membership also uses
+  only the data filed before that date. The study numbers above are the values of these numbers on all years; the code
+  does not copy them.
 
 ## 2a. Which of the 28 companies with no value get one
 
@@ -54,6 +62,13 @@ The engine form is general: "excess return on book equity" with the inputs `B(0)
 from its class numbers. The bank model (`T-20261119-evaluator-bank`) fills the same form with its own class numbers
 (the study, Part A); no part of the form is specific to a utility.
 
+## 2c. Mixed holding companies (a note for the reader of U4 and U6)
+
+The 7% rule can take a company with large parts that are not regulated. The regulated share is not clear for: UGI
+(propane and utilities; regulatory share 1.9%), NEE (FPL and a large renewable producer), NFG (gas utility and gas
+production), SRE (utilities and an LNG and infrastructure business), PEG (utility and nuclear generation) and DTE
+(utilities and a non-utility business). Their value from this model treats the whole equity as regulated.
+
 ## 3. Inputs
 
 All in the registry today (study, coverage 31 to 34 of 34): net income to common, common equity, dividends, buybacks,
@@ -67,10 +82,11 @@ the allowed return of each state (the step 2 of the ticket) are not in version 1
 | U1 Fixed answers | With the shocks off, a hand calculation of `V` for one made-up company within 1e-9 |
 | U2 Template | The rule finds the 34 regulated utilities of the study and none of the producers CEG and NRG as `utility` |
 | U3 Point in time | `fa dcf pit` with the utility rows, cut 2017 and cut 2020: the ROE and the growth of equity at T+1 to T+3 inside P10 to P90 in 75% to 85% of the company-years, each tail 5% to 15% |
-| U4 Acceptance | `fa dcf screen --as-of 2026-11-20`: a value above 0 for each of the 34 utilities, the 15 with no value under A-039 included (section 2a) |
+| U4 Coverage (not a validity test: `B(0)` plus the spreads is above 0 almost always) | `fa dcf screen --as-of 2026-11-20`: a value above 0 for each of the 34 utilities, the 15 with no value under A-039 included (section 2a) |
+| U6 Report (no pass rule, no tuning) | For the 34: the distribution of `V / B(0)`, the share of `V` from the terminal value, and the value at `k` - 1 and `k` + 1 point. A flag for each company with a terminal share above 60% of `V`, or with `k - g` below 2 points (near the refusal line `(mu - k) / (k - g)` moves fast; with no beta floor a low-beta utility has `k` near 7% and `g` near 4%) |
 | U5 No price | Three times the closes of a utility give the same value (the beta reads returns) |
 
-U3 is not blind (the study used all years). If U4 fails for a company, the page says why; no number is changed to make
+U3 is not blind (the study used all years), but its class numbers come only from the data before each cut (change 1). If U4 fails for a company, the page says why; no number is changed to make
 it pass.
 
 ## 4. Decisions and size
@@ -82,4 +98,4 @@ allowed return of each state is not an input in version 1. The decisions go to t
 Size: about 80 to 120 USD of the weekly limit (the engine form, the template, five tests, one gate). The bank model
 (`T-20261119-evaluator-bank`) can use the same engine form later.
 
-Status: a design only; no code and no run.
+Status: the read of Quality and Risk of 2026-11-30: PASS with 4 changes (in this file). The code follows.
