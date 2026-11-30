@@ -129,6 +129,24 @@ pub fn beta_warning(index_missing: bool) -> Option<String> {
 }
 
 pub fn model_p50(ticker: &str, years: &[YearData], as_of: &str, price: f64, prices: &[(String, f64)], p: &RetParams) -> Option<(f64, f64)> {
+    model_dist(ticker, years, as_of, price, prices, p).map(|d| (d.p50, d.base_revenue))
+}
+
+/// The distribution of the per-share value of one model run: the quantiles 10, 25, 50, 75, 90, the mean over the finite paths
+/// (NaN if none) and the revenue of the base year (US$).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ModelDist {
+    pub p10: f64,
+    pub p25: f64,
+    pub p50: f64,
+    pub p75: f64,
+    pub p90: f64,
+    pub mean: f64,
+    pub base_revenue: f64,
+}
+
+/// One model run (one simulation) and its distribution. `model_p50` is its P50 and base revenue.
+pub fn model_dist(ticker: &str, years: &[YearData], as_of: &str, price: f64, prices: &[(String, f64)], p: &RetParams) -> Option<ModelDist> {
     let last = years.last()?;
     let inputs = AutoInputs {
         ticker: ticker.to_string(),
@@ -148,7 +166,8 @@ pub fn model_p50(ticker: &str, years: &[YearData], as_of: &str, price: f64, pric
     let spec = PathsSpec::from_toml(&model.toml).ok()?;
     let eng = PathEngine::new(&spec).ok()?;
     let sim = eng.simulate_serial(p.paths, p.seed, &Mods::default()).ok()?;
-    Some((sim.p50(), model.summary.base_revenue))
+    let [p10, p25, p50, p75, p90] = sim.quantiles();
+    Some(ModelDist { p10, p25, p50, p75, p90, mean: sim.mean(), base_revenue: model.summary.base_revenue })
 }
 
 /// The observations of one company: one for each fiscal year with a model and a price on the date of the model.
