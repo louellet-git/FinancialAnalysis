@@ -490,3 +490,17 @@ My decisions of this turn (he can change each one):
 3. Data warehouse: Technology writes a short plan with sizes (what the store has, how old, what the three
    priorities need) and builds first an automatic daily update of the store. A database comes only if the
    plan shows what it gives that files do not give.
+
+## 2026-11-30, about 05:20 UTC. My decisions on two results of Fundamental Research (system decisions)
+
+No new words of his. Decisions that I made on his word of 2026-11-30, and that I told him in the same hour:
+1. The design page of story E3.S6 (`analysis/priors/pdf/mark_to_market_design_2026-11-30.pdf`; Quality and
+   Risk: PASS) is accepted. Both values use the value at the means; the market premium is that of the whole
+   S&P 500 list without the stock, on the price date. The build of the command goes on.
+2. T1, the middle: no model change. Run 1 on four periods fails by one cell of nine (2014, revenue of the
+   first year: 61.5% of the real values below the middle; limit 60%). The cause of the first fail was a
+   parameter table of 3 years. The run stays in the record as a fail. The rule "a point-in-time table needs
+   6 years or more" is for the next tests and is written before they run. No candidate for the effect of
+   one year, because that is a fit. Next T1 part: the width. "No trades until T1 passes" stays.
+A correction of my IBM preview of 2026-11-28: with the engine of main the market premium of 2026-11-20 is
+2.83%, not 2.32%. The IBM value at the means at 2.83% is about $242 (not $275); the price was $248.03.
