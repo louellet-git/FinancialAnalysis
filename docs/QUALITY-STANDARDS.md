@@ -95,6 +95,19 @@ orchestrator examines it. `test-engineer` is not in any gate. `risk-compliance-o
 the gate of a trade recommendation. For other work, the orchestrator adds `test-engineer` or
 `risk-compliance-officer` when the work needs it (`docs/TEAMS.md`, "Main flows").
 
+**Regime dates in the model-change gate** (lesson of PR 361: a change that was correct at the rates of today broke the
+premium search at the low rates of 2019 to 2021). Before the merge of a change to the engine, the automatic model or
+its calibration (`rust/src/dcf/`), the author runs the screen and the implied-premium search on these dates, on the
+branch and on main, from the same store commit:
+- 2019-01-11 (low rates; the cut-2016 table), 2020-04-17 (short rates near zero, after a crash), 2023-10-20 (high
+  rates), and the last date of the store. The dates come from the regimes of `analysis/macro/calendar/regimes.csv`.
+- For each date: the count of companies with a value, the count with no value (by reason), the count of failed or
+  non-monotone searches, and the list premium. A rise in a no-value count or a failed count needs a reason in the
+  record of the change.
+
+A refusal is never a number. A refused or missing value never enters a median, a mean, a sum or a search as 0. Each
+engine change keeps a test that shows this for the code it changes.
+
 ## 6. No fit to the price
 
 The price measures and ranks. No input is set from the price. Each correction has a

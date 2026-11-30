@@ -46,7 +46,7 @@ pub const CRITICAL_REIT: [&str; 5] = ["revenue", "net_income", "operating_cash_f
 
 pub fn critical_for(template: &str) -> &'static [&'static str] {
     match template {
-        "bank" | "insurer" | "fund" => &CRITICAL_FINANCIAL,
+        "bank" | "insurer" | "fund" | "utility" => &CRITICAL_FINANCIAL,
         "reit" => &CRITICAL_REIT,
         _ => &CRITICAL,
     }
@@ -109,7 +109,7 @@ pub struct PeriodChecks {
     pub unmapped: Vec<(String, f64)>,
 }
 
-/// "standard", or "bank" / "insurer" / "fund" / "reit": a business with a different statement
+/// "standard", or "bank" / "insurer" / "fund" / "reit" / "utility": a business with a different statement
 /// structure. The decision uses the values of the fiscal year:
 /// - bank: deposits are 20% or more of total assets;
 /// - insurer: premiums are 20% or more of revenue, or the policyholder liabilities
@@ -117,7 +117,8 @@ pub struct PeriodChecks {
 ///   total (a health insurer has one, and is "standard");
 /// - fund: revenue is the total investment income of an investment company, and the
 ///   balance sheet has no current-assets total;
-/// - reit: investment property is 30% or more of total assets.
+/// - reit: investment property is 30% or more of total assets;
+/// - utility (added 2026-11-30): `is_regulated_utility`. The last test: a bank, an insurer, a fund or a reit stays that.
 ///
 /// Added 2026-11-20 (ticket `T-20261120-dcf-investigation`; banks and REITs that passed as standard):
 /// - bank: the deposits can also be `DepositsDomestic` or the interest-bearing plus the non-interest-bearing
@@ -177,7 +178,44 @@ pub fn filer_template(registry: &Registry, p: &PeriodData) -> &'static str {
     if share(property, assets) >= REIT_PROPERTY_SHARE {
         return "reit";
     }
+    // A regulated utility (ticket `T-20261120-evaluator-utility`, design section 1): see `is_regulated_utility`.
+    if is_regulated_utility(registry, p) {
+        return "utility";
+    }
     "standard"
+}
+
+/// The tags of a rate base and of utility costs (a tag name that starts with one of these names).
+const UTILITY_TAGS: [&str; 4] = ["PublicUtilitiesPropertyPlantAndEquipmentNet", "PublicUtilitiesPropertyPlantAndEquipmentPlantInService", "PublicUtilitiesAllowanceForFundsUsedDuringConstruction", "UtilitiesOperatingExpenseMaintenanceAndOperations"];
+/// (regulatory assets + regulatory liabilities) / total assets of this value or more is a utility with no tag.
+pub const UTILITY_REGULATORY_SHARE: f64 = 0.07;
+
+/// The rule of the template `utility` (design `analysis/priors/utility_value_model_design_2026-11-30.md`, section 1). The
+/// period is one fiscal year; with facts cut at a filing date, only facts filed on or before that date are in it.
+/// - A utility tag in the period (`UTILITY_TAGS`) and a regulatory item: a tag whose name contains `Regulatory` with a value
+///   other than 0 (regulatory assets, regulatory liabilities, net regulatory assets, the deferred tax on them). The company has a
+///   rate base and regulatory assets or liabilities. An independent producer has plant tags but no regulatory item (CEG, NRG): it
+///   is not a utility, because it has no allowed return. (A filer can report the assets and liabilities of its 10-K with a
+///   dimension, which the company facts do not carry: SO has the net item, UGI the deferred tax on them.)
+/// - Or (regulatory assets + regulatory liabilities) / total assets of `UTILITY_REGULATORY_SHARE` or more.
+///
+/// Regulatory assets: `RegulatoryAssets`, else `RegulatoryAssetsNoncurrent` + `RegulatoryAssetsCurrent`. Regulatory
+/// liabilities: `RegulatoryLiabilities`, else `RegulatoryLiabilityNoncurrent` + `RegulatoryLiabilityCurrent`.
+pub fn is_regulated_utility(registry: &Registry, p: &PeriodData) -> bool {
+    let tagged = p.raw_extras.keys().any(|t| t.strip_prefix("us-gaap/").is_some_and(|n| UTILITY_TAGS.iter().any(|u| n.starts_with(u))));
+    if tagged && p.raw_extras.iter().any(|(t, v)| t.contains("Regulatory") && *v != 0.0) {
+        return true;
+    }
+    let raw = |name: &str| p.raw_extras.get(&format!("us-gaap/{name}")).copied();
+    let total_or_parts = |total: &str, non_current: &str, current: &str| {
+        raw(total).or_else(|| match (raw(non_current), raw(current)) {
+            (None, None) => None,
+            (a, b) => Some(a.unwrap_or(0.0) + b.unwrap_or(0.0)),
+        })
+    };
+    let regulatory = total_or_parts("RegulatoryAssets", "RegulatoryAssetsNoncurrent", "RegulatoryAssetsCurrent").unwrap_or(0.0).max(0.0)
+        + total_or_parts("RegulatoryLiabilities", "RegulatoryLiabilityNoncurrent", "RegulatoryLiabilityCurrent").unwrap_or(0.0).max(0.0);
+    p.get(registry, "total_assets").is_some_and(|t| t > 0.0 && regulatory / t >= UTILITY_REGULATORY_SHARE)
 }
 
 fn billions(value: f64) -> String {
@@ -972,6 +1010,54 @@ mod tests {
         assert_eq!(template(with(vec![("NetInvestmentInLeaseExcludingAccruedInterestAfterAllowanceForCreditLoss", balance(800.0))])), "reit");
         // small lines stay standard
         assert_eq!(template(with(vec![("DepositsDomestic", balance(30.0)), ("NetInvestmentInLease", balance(100.0))])), "standard");
+    }
+
+    /// The template `utility` (design section 1): a rate base tag with a regulatory item, or a regulatory share
+    /// of 7% or more. A producer with plant tags and no regulatory line stays standard. Total assets of the fixture: 1500.
+    #[test]
+    fn a_regulated_utility_has_a_rate_base_tag_and_a_regulatory_line_or_a_large_regulatory_share() {
+        let registry = Registry::embedded().unwrap();
+        let template = |concepts: Vec<(&'static str, Vec<crate::facts::Fact>)>| {
+            let facts = with_shares(company(concepts));
+            filer_template(&registry, &resolve_period(&registry, &facts, END, Forms::Annual))
+        };
+        // a rate base tag and regulatory assets of 0.5% of total assets (SO): a utility
+        assert_eq!(template(with(vec![("PublicUtilitiesPropertyPlantAndEquipmentNet", balance(900.0)), ("RegulatoryAssets", balance(7.5))])), "utility");
+        // a rate base tag and a net regulatory item (SO), or the deferred tax on regulatory items (UGI): a utility
+        assert_eq!(template(with(vec![("PublicUtilitiesPropertyPlantAndEquipmentNet", balance(900.0)), ("NetRegulatoryAssets", balance(4.0))])), "utility");
+        assert_eq!(template(with(vec![("PublicUtilitiesPropertyPlantAndEquipmentPlantInService", balance(900.0)), ("DeferredTaxLiabilitiesRegulatoryAssetsAndLiabilities", balance(4.0))])), "utility");
+        // a rate base tag and no regulatory line (CEG, NRG): standard; a line about a regulated entity is not a regulatory item
+        assert_eq!(template(with(vec![("PublicUtilitiesPropertyPlantAndEquipmentNet", balance(900.0)), ("RegulatedEntityOtherAssetsNoncurrent", balance(4.0))])), "standard");
+        assert_eq!(template(with(vec![("PublicUtilitiesPropertyPlantAndEquipmentNet", balance(900.0))])), "standard");
+        assert_eq!(template(with(vec![("PublicUtilitiesPropertyPlantAndEquipmentPlantInService", balance(900.0)), ("RegulatoryAssets", balance(0.0))])), "standard");
+        // the allowance for funds used during construction: a tag that starts with the name of the list
+        assert_eq!(template(with(vec![("PublicUtilitiesAllowanceForFundsUsedDuringConstructionCapitalizedCostOfEquity", flow(5.0)), ("RegulatoryLiabilityNoncurrent", balance(30.0))])), "utility");
+        // no tag, regulatory assets (noncurrent + current) and liabilities of 7% of total assets or more: a utility
+        assert_eq!(template(with(vec![("RegulatoryAssetsNoncurrent", balance(60.0)), ("RegulatoryAssetsCurrent", balance(20.0)), ("RegulatoryLiabilities", balance(30.0))])), "utility");
+        // the same lines below 7% (a pipeline): standard
+        assert_eq!(template(with(vec![("RegulatoryAssetsNoncurrent", balance(60.0)), ("RegulatoryLiabilities", balance(30.0))])), "standard");
+        // a bank stays a bank
+        assert_eq!(template(with(vec![("Deposits", balance(900.0)), ("PublicUtilitiesPropertyPlantAndEquipmentNet", balance(900.0)), ("RegulatoryAssets", balance(7.5))])), "bank");
+        // a facts file that has no regulatory item and no tag: standard
+        assert_eq!(template(with(vec![])), "standard");
+    }
+
+    /// Preferred stock and its dividends (the utility model needs the common equity and the income to common): of-which numbers that
+    /// are inside `equity` and `dividends_paid`, with the first tag found for each period.
+    #[test]
+    fn preferred_stock_and_its_dividends_have_variables_that_are_inside_equity() {
+        let registry = Registry::embedded().unwrap();
+        let get = |extra: Vec<(&'static str, Vec<crate::facts::Fact>)>, name: &str| {
+            let facts = with_shares(company(with(extra)));
+            resolve_period(&registry, &facts, END, Forms::Annual).get(&registry, name)
+        };
+        assert_eq!(get(vec![("PreferredStockValue", balance(60.0))], "preferred_equity"), Some(60.0));
+        assert_eq!(get(vec![("PreferredStockIncludingAdditionalPaidInCapitalNetOfDiscount", balance(45.0))], "preferred_equity"), Some(45.0));
+        assert_eq!(get(vec![("DividendsPreferredStockCash", flow(3.0))], "preferred_dividends"), Some(3.0));
+        assert_eq!(get(vec![("PreferredStockDividendsIncomeStatementImpact", flow(2.0))], "preferred_dividends"), Some(2.0));
+        // no tag: no value (the model counts it as 0), and the equity is the equity of the parent
+        assert_eq!(get(vec![], "preferred_equity"), None);
+        assert_eq!(get(vec![("PreferredStockValue", balance(60.0))], "equity"), Some(900.0));
     }
 
     #[test]
