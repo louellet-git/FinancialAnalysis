@@ -313,3 +313,4 @@
 | V5 trade rules design | 2026-11-30 | 1c64773 head read: PASS with 5 changes (survivor bias blocks pass; select on MTM of open trades; placebo runs full selection; 300bp borrow row, shorts backtest only; trial count + DSR) | head only | design read |
 | V5 pre-registration | 2026-11-30 | afebe65: 5 changes in; PASS | head only | design read |
 | market gauge rule G1-G4 | 2026-11-30 | Fundamental proposal accepted into section 6; G4 both numbers always, flag at 0.25 pt (convention) | head only | standard change |
+| PR 367 CI fix | 2026-11-30 | 3e63583: exact_host moved to alpaca.rs, TRADING_BASE==PAPER_HOST test, lookalike refused; PASS | head only | gate G3 |
