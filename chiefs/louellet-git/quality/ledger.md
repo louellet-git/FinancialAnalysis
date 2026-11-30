@@ -270,3 +270,4 @@
 | Q1 pricer gate | 2026-11-30 | 3a26179; model-validator (Sonnet, 2 runs after disk full): formulas, holidays, A-records correct, golden equal; condition: extrapolation label on backtest output; 5 notes; PASS-WITH-NOTES | small (1 agent, about 77k tokens + resume) | gate Q1 |
 | PR 316 head check | 2026-11-30 | f835847: notes 1-3 (synthetic label, JNJ shift, header), comments only; PASS | head only | model-change gate |
 | Q1 head check (PR 334) | 2026-11-30 | f0772d3: PRICE_LABEL in output and run log with test; A-140 censoring, A-146 date reason, pricing.rs words; PASS | head only | gate Q1 |
+| I2 amendment: line margin proof | 2026-11-30 | Staff found conflict (Cboe rule vs 'on main'); section 9 point 1: (a) local run reproduced by the gate, words on main, or (b) own option IV; gate also reads crash moves | head only | gate I2 |

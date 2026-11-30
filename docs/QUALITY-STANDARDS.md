@@ -291,8 +291,13 @@ The book is not permitted until gate I5 changes the envelope.
   X1, a spread at K/S 0.95 took its full loss, and all equity lines fell together (X2). So the capital for one cycle
   is SL. A year can lose more than SL: the book writes again after a loss (2008 in the design: 1.5 x SL).
 - No diversification credit between equity lines (index, sectors, single companies). No credit for TLT, GLD or
-  other lines until a variance margin of the line is on main and a gate accepts it (GLD fell more than SPY in
-  2026-11).
+  other lines until the variance margin of the line is measured and a gate of the Head of Quality and Risk accepts
+  it (GLD fell more than SPY in 2026-11). A line can prove its margin in two ways, and both can count: (a) a local
+  run that the gate reproduces itself, with the method and the result on main in words (the way for an index under
+  the Cboe terms, for example GVZ for gold; the longer history); (b) the implied volatility of the line's own
+  options, from our own calculation on broker prices (no Cboe terms; history from 2024-02 only; aggregates only,
+  point 6). A margin alone does not give credit: the gate also reads how the line moved in the crashes (X2), and it
+  sets the credit.
 - Liquidity: cash (not buying power) is at least SL plus the assignment cash (strike x 100 x contracts) of the
   largest short leg, or of all short legs with the price within 1% of their strike if that is more. The test holds
   each day and at the Friday close. A failed liquidity test is a BREACH: no new spread, an ALERT, and a person
