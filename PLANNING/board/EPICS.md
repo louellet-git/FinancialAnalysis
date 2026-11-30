@@ -121,7 +121,7 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | D1 | The store updates itself each market day (public sets) | done 2026-11-30 | technology | - | D3 |
 | D2 | The store is private | the visibility reads private | **owner** (no agent can) | - | D3, D4, D5, D6, V6 |
 | D3 | Daily closes and estimates in the store | a run adds the closes of the day for both lists | technology | D2 | V6, the weekly premium |
-| D4 | Option quotes saved each day | the store has quotes for 20 market days | technology | D2 | real quotes in the insurer backtest |
+| D4 | Option bid and ask quotes saved each day | the store has quotes for 20 market days | technology | D2 | spreads in the backtest (the real trade prices from February 2024 come from the Alpaca data API at run time, with no need of the store) |
 | D5 | A permanent log of the paper orders | the daily report writes to the store | technology, quant | D2 | counts of clean days as a rule |
 | D6 | The market premium as a weekly series | the run writes one row for a new Friday | technology | D3 | the market gauge |
 | B1 | Backtest fairness with the data we have, and the risk outputs | on main; the reruns of record replace the invalid files | technology | - | B2 |
@@ -137,11 +137,13 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | S3a | The fixed rule of the DCF stock sleeve | the hypothesis file is on main before any order | fundamental | - | S3b |
 | S3b | The backtest report of that rule | the report exists on the panel; no tuning | fundamental, technology | S3a, B2 | S3 |
 | S3 | Sleeve 3: stocks from the DCF values (a forward test) | admitted by code; first fills | quant | S3b, G3, G4 | - |
-| I1 | The design page of the option insurer | fixed and on main before any backtest | quant | Q1 | I2, I3 |
+| I1 | The design page of the option insurer: the book (index, sectors, single companies, tenors as a ladder, strikes), its size at the design capital, and the loss with all equity lines hit together | fixed and on main before any backtest | quant | Q1 | I2, I4 |
 | I2 | The capital and reserving standards, the risk appetite | on main | quality | I1, X1 | I3 |
-| I3 | The envelope permits one put credit spread | the manual gate of Quality and Risk passed | quality | I1, I2 | I4 |
-| I4 | The backtest of the insurer with the crash periods | the report exists; model prices are labelled | quant | I3, B3 | S4 |
-| S4 | Sleeve 4: the insurer on paper, with insurer reports | admitted by code; the first policy is written | quant | I4, G3, G4 | - |
+| I3 | The envelope permits one put credit spread (1 contract, both legs in one order, a fixed largest loss) | decided 2026-11-30: yes with conditions (control 6f, PR 309); in force when the spread code passed its gate, the envelope is in force and the Alpaca terms are noted | quality | - | the first policy, I4 |
+| I4 | The backtest of the insurer: real option prices from 2024, model prices for the older crashes (labelled) | the report exists, with the gap between model and real prices | quant | I1, I3, B3, X1 | S4 |
+| S4 | Sleeve 4: the insurer on paper, with insurer reports | admitted by code; the first policy is written | quant | I2, I4, G3, G4 | - |
+| I5 | The envelope permits the book: more underlyings and more contracts, inside the capital standard | the manual gate of Quality and Risk decided | quality | I2, I4, the first policy ran | S5 |
+| S5 | The insurer's book on paper at the design capital | admitted by code; policies on more than one line | quant | I5 | R, then the question of real money to the owner |
 | S1b | A real strategy in sleeve 1 | a hypothesis file, a backtest report, admitted by code | quant | Q1, B3 | - |
 | V1 | The miner model (NexGen first) | on main with its gate | fundamental | - | the look-through of URA (E3.S5) |
 | V2 | The low end of the free cash flow range | the model-change gate passed | fundamental | V1 | T1, the width |
@@ -158,18 +160,3 @@ a review of the same weight (`docs/QUALITY-STANDARDS.md`, section 8).
 
 How a head reads its own token use: `fa usage show --week` in its own session, or `get_session` with no
 session id (`usage.cost_usd`). The weekly limit resets each Wednesday at 16:00 UTC. A share is not a stop.
-
-The table below stays because `fa usage show --week` reads it. It is a measurement, not a plan.
-
-**Table: the share of each head for the week to 2026-12-02** (session cost in USD at list price; 1% of the
-weekly limit is about 19 USD, an estimate). See: a head reads its own use with one call and one subtraction.
-
-| Head | Share of the limit | Share in USD | Cost of the session at the reset (USD) | Used on 2026-11-25, 21:50 UTC |
-|---|---|---|---|---|
-| Technology | 12% | about 227 | 674.19 | 30 (13% of its share) |
-| Fundamental Research | 13% | about 246 | 407.65 | 59 (24%) |
-| Quality and Risk | 6% | about 113 | 284.85 | 20 (18%) |
-| Quant Research | 5% | about 95 | 169.53 | 26 (27%) |
-| Economics | 2% | about 38 | 153.84 | 16 (42%) |
-| Staff | 4% (2% from the reserve, 2026-11-26) | about 76 | 108.23 | about 33 |
-| Reserve | 5%: used (the uranium page 1.5%, the URA and GLD pages and layer 3 1.7%, staff 2%) | about 95 | - | - |

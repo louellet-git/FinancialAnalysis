@@ -148,6 +148,23 @@ Not read: a separate agreement for market data (IEX quotes) beyond these terms; 
     not open a position on its expiration day after 3:30 PM ET, and must close or decide on exercise before 3:00 PM ET.
   - *Not read:* the OPRA agreement itself (we do not sign it), and a separate term for the indicative feed beyond the
     Alpaca Terms and Conditions; until read, indicative option quotes stay out of git (the store rule above applies).
+- **Historical option data and the contract list (control 0 for the pricer check Q1 and the backtest; read 2026-11-30, Head of
+  Technology).**
+  - *Endpoints:* `GET data.alpaca.markets/v1beta1/options/bars` (daily bars of each contract, from February 2024: "we only offer
+    historical option data since February 2024") and `GET paper-api.alpaca.markets/v2/options/contracts` (the contract list).
+  - *Which trades:* the docs name two sources and do not say which one the bars of our plan use. Free (Basic) plan: "Indicative
+    Pricing Feed is a free derivative of the original OPRA feed: the quotes are not actual OPRA quotes ... The trades are also
+    derivatives and they're delayed by 15 minutes"; "OPRA feed is only available to subscribed users" (Algo Trader Plus, $99 a
+    month). So, on our plan, do NOT call the bars "real option trades" until a check proves it: label them "Alpaca historical bars
+    (feed of our plan: probably indicative)". Source: docs.alpaca.markets "Historical Option Data" and "About Market Data API".
+  - *Limits of the free plan:* 200 historical API calls a minute; historical data of the latest 15 minutes is not available.
+  - *Terms:* no separate market-data agreement is named on the Alpaca data pages (Market Data FAQ, Historical Option Data, About
+    Market Data API, read 2026-11-30); the Alpaca Terms and Conditions govern, and the bars are "Content" (see "Our own account
+    data" above: no copy to another server or medium for publication or distribution).
+  - *Our use (permitted by that reading):* read at run time into the local session cache for the pricer check and the backtest;
+    no copy in the repo or the store; pages show results only (statistics, not the bars).
+  - *Not read:* the contract list endpoint answered 401 to an unauthenticated page read (it needs the keys); its limits are not
+    documented on the data pages.
 - **Alpaca data in the shared store.** The owner decided on 2026-11-21: "Shared store, I accept". The daily
   save of the Alpaca SPX, SPY and VIX chains goes into the private store, which a second person
   (merlan1996) reads. The owner accepts this terms risk. Only results go into the public repo.
