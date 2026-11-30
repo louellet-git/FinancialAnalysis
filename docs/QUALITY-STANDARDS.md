@@ -216,8 +216,17 @@ trade where continuity is prized"; design `chiefs/louellet-git/quality/design-au
    fill, a stale quote at the extrinsic trigger, an assignment notice). Control 0 adds the Alpaca terms for
    options (the options feed and the exercise cut-off time).
 7. Log: the code writes the intent before each call and the answer or the error after it, append only, with
-   the time. The log is in a folder that git ignores. It holds no key and no account number. The client name
-   is honest.
+   the time. It holds no key and no account number. The client name is honest. The log is in a folder that git
+   ignores, or in the private data store (`louellet-git/fa-data`, folder `trading-log/<login>/`; decision of the Head
+   of Quality and Risk, 2026-11-30, after the store became private). The store copy holds only our own journal
+   fields: the time, the task, the sleeve, our `client_order_id`, the intent (symbol, side, quantity, order type,
+   limit), the result of each check as pass or fail with our derived ratio (no bid, ask or other quote value), the
+   reason of a refusal or a stop, our simulator fill, and the daily RISK PASS or BREACH line. No broker record goes
+   to the store: not the Alpaca order id, the fill price or time, the positions, the balances or the activities.
+   The report reads them from the broker at run time. Reason: the Alpaca terms count account data as Content that
+   may not be copied to another server for publication or distribution (`docs/DATA-SOURCES.md`, Alpaca). Before
+   each push, the code that writes the store copy checks that the store is private. It does not push when the
+   store is public or when the check fails.
 8. Shorts: the code refuses a short sale when its write-up has no borrow cost or no maximum loss. Alpaca
    paper does not model the borrow, so the written cost is the only cost.
 
