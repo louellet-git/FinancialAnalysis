@@ -42,11 +42,11 @@ The monthly averages of the long series smooth the worst days: they are a lower 
 | 2025 | -19.0% | 34 | -5.9% | -12.4% | 15.3 / 52.3 / 22.5 | 89 |
 | 2026-11 (open) | -11.5% to 2026-11-20 | 33 | -4.4% | -9.7% | 15.0 / 28.4 / - | not yet |
 
-The VIX stays high after the low: 21 days after the low it was still 1.4 to 2.9 times its level on the peak day in every episode with data. A 1-month policy written after a crash is priced in that high volatility.
+The VIX stays high after the low: 21 days after the low it was still 1.3 to 2.9 times its level on the peak day in every episode with data. A 1-month policy written after a crash is priced in that high volatility.
 
 **Table 3: How often a fall of each size came** (SPY 1993-01-29 to 2026-11-20, 8,512 days, about 34 years). See the small number of separate episodes.
 
-| Fall | Days | Separate episodes (gap of more than 21 days) |
+| Fall | Days | Separate episodes (gap of more than 21 trading days) |
 |---|---|---|
 | 1 day, 5% or more | 22 | 10 |
 | 1 day, 7% or more | 9 | 5 |
@@ -70,4 +70,4 @@ In the monthly series from 1871, 30 months fell 10% or more (from one month aver
 | (e) The 2026 fall is open | Its low and VIX values can change | Economics | each update |
 | (f) A scenario is known only after its low (`known_from`) | Never an input of a strategy before that date | Quant Research | the rule of the file |
 
-Sources: SPY daily bars and the Cboe VIX history of the data store (only derived values here, no series); Robert J. Shiller, U.S. stock market data (shillerdata.com); Federal Reserve History, "Stock Market Crash of 1987" (read 2026-11-30). The calculation: `analysis/macro/data/catastrophes-2026-11-30/cat2.awk`.
+Sources: SPY daily bars and the Cboe VIX history of the data store (only derived values here, no series); Robert J. Shiller, U.S. stock market data (shillerdata.com); Federal Reserve History, "Stock Market Crash of 1987" (read 2026-11-30). The calculation: `analysis/macro/data/catastrophes-2026-11-30/cat2.awk`; the counts of Table 3: `freq.awk` in the same folder.

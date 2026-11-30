@@ -5,7 +5,7 @@
 # worst_Nd_pct (N = 5, 10, 21, 45): the worst N-trading-day close-to-close fall that ENDS between the day after the peak and 21 trading days after the trough (it can start before the peak).
 # worst_1d_low: the worst day low against the prior close (the stress for stops and margin calls inside the day; same Yahoo source limits).
 # VIX: Cboe VIX index history (close), from 1990-01-02; only these derived values are given (no series). vix_before = close on the peak day; vix_max = highest close peak to trough; vix_21d_after_trough = close 21 trading days after the trough.
-# recovery_date: first close at or above the peak close (price only); days_to_recover = trading days from the peak.
+# recovery_date: first close at or above the peak close after the trough (price only); days_to_recover = trading days from the peak.
 # known_from = trough date. Rule (as regimes.csv): a scenario is a description and a stress for the capital standard, never an input of a strategy before its known_from date.
 # Before 1993 the store has no daily index and before 1990 no VIX: the 1987 row gives only the published Dow figures.
 id,name,peak_date,trough_date,fall_peak_trough_pct,days_peak_to_trough,worst_1d_date,worst_1d_pct,worst_1d_low_date,worst_1d_low_pct,worst_5d_pct,worst_10d_pct,worst_21d_pct,worst_45d_pct,vix_before,vix_max,vix_jump,vix_21d_after_trough,recovery_date,days_to_recover,return_basis,index_used,source,known_from,note
