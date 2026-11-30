@@ -633,3 +633,23 @@ A change of my decision of the morning: a paper sleeve from the DCF values is pe
 test with a fixed rule. Reasons: his word asks for our own trades now; the run of record of 2026-11-30 shows
 a weak positive link of value / price with later returns; a forward paper record is the only blind evidence
 before April 2027. "No trades until T1 passes" stays for any claim that the model is proven.
+
+## 2026-11-30, about 14:40 UTC. An insurer that writes options
+
+His words: "What I want as well is a company/firm that can write insurance in the stock market via options. I
+believe if we treat it like a regular insurance company with all that is required we can try our hand."
+
+My reading (not his words): a book of sold options that is run with the frame of an insurer: a product,
+pricing with a risk load, reserves, capital against a 1-in-200 year and named stress events, reinsurance (a
+long option that caps each loss), limits on accumulation, and the reports of an insurer. Paper only.
+
+What I started in the same turn (story E4.S6 on the board):
+1. Quant Research leads the product and the pricing. Its proposal of 2026-12-04 is the design page, fixed
+   before any backtest. The findings B1 to B4 of the option pricer come first.
+2. Quality and Risk is the risk function: the capital standard, the reserving standard, the risk appetite,
+   and the envelope change for the first policy (one put credit spread on SPY, 1 contract, a defined
+   maximum loss). The envelope change is its manual gate; his word is the request, not the approval of the
+   control text.
+3. Economics gives the catastrophe scenario set (the named crashes with the fall, the speed and the
+   implied volatility), as a data file.
+Story E4.S7 records the plan of 14:20 UTC (the firm on paper).
