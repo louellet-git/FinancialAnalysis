@@ -21,8 +21,8 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
     The token calculator waits for data and for his yes. Automate (his word 2026-11-25): for each thing
     that I or a head do by hand more than one time, ask if a script or an agent file can do it.
 11. Questions for him: research first, then one clickable dialog with a recommendation. Record the answer.
-    A choice of source or method that the rules and the goal settle: I decide and tell him after (his word
-    2026-11-26, my reading). Money, orders, scope and his private data stay his.
+    System decisions are mine (his word 2026-11-30: design, sequence, method, tools, a rule change through
+    its gate): I decide and tell him after. Money, live orders, his accounts and private data stay his.
 12. Privacy: this repo is public. His own holdings and private reasons go in no file.
 13. "Price X" (2026-11-27): the DCF engine with the newest filing, rate and price; one page. See `RECORD.md`.
 
@@ -42,18 +42,18 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
   session cost (an estimate). Tell the heads once if FA is above 40% of that on Fri, 65% on Sun, 90% on Tue.
   My own share is 4%: few turns, short answers. Do not wake an idle head for a notice: a wake costs tokens.
 
-## 4. Open now (2026-11-27)
+## 4. Open now (2026-11-30)
 - URA and GLD in five layers (his word 2026-11-25; "All three layers this week"). Layers 1 and 2: the data
   and `fa fund attribution` are on main; the URA page is with him; the GLD page and layer 3 are with
   Economics. My decisions of 2026-11-26: World Bank gold series yes; IMF uranium read at each run, no copy.
 - T1 failed. The forecast freeze is on main (first score about April 2027). Next week: the work on the
   middle (5% to 8%), then the miner model (NexGen first). He says later which test is "the pass".
-- Waits for him: the host guide (45 minutes, his own paper keys), a dry-run day, then `--send` (step A).
-  The EDINET key (he must open the Proton mailbox or use a different address; then I open the secure form
-  and Technology tests the key in a header). His review of the three S&P pieces. His four owner tickets.
-- On hold: step B (until step A ran with `--send`); the items below the line of Technology.
+- Waits for him: the EDINET key (the Proton mailbox or a different address; then I open the secure form and
+  Technology tests the key in a header). His review of the three S&P pieces. His four owner tickets.
+- His priorities (2026-11-30): paper algo on live data (my decision: a scheduled cloud task, through the
+  gate), the DCF engine, the data warehouse (Technology plan first). `fa-data` is public: he must set it private.
 - Pace Fri 11-27 16:05 UTC: the account at 76% (mostly ShredTree); FA about 390 USD (Tech 73, Fund 62,
   Quality 42, Quant 31, Econ 51, Staff 130, above my share). Reset task: 2026-12-02 16:10 UTC (scheduled).
 - Mark-to-market model (his idea 2026-11-28): our value = lower bound, value at the market premium = upper.
-  After the reset: Fundamental writes the fixed design page with its size; he sees it before the build.
+  Started 2026-11-30 (E3.S6): Fundamental writes the fixed design page; I read it and send it to him.
 - E1 is on hold: "No trades until T1 passes". Put each question in the text also (dialogs get closed).

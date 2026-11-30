@@ -465,3 +465,28 @@ What I did: story E3.S6 in `PLANNING/board/EPICS.md`; the task to the Head of Fu
 design page with its size, and the T1 correction); the debt ticket to the Head of Technology. My choice of
 method on his word of 2026-11-26: the design page fixes the measure and the group of the market premium;
 I read it and send it to him; the build goes on unless he says no.
+
+## 2026-11-30, about 05:10 UTC. System decisions are mine; three priorities
+
+His words: "Please take ownership of decisions regarding the system, we need quant trading on w live paper
+data to begin algo trading plus refining the DCF engine + enhancing the data warehouse"
+
+My reading (not his words): a decision about how the system is built and run is mine now: the design, the
+sequence, the method, the tools, the automation, and a change of a rule of ours through its gate. I decide
+and tell him after. What stays his: money, a live order (section 8: paper only), his private data and his
+accounts, and each act that only he can do (for example the visibility of a repo). His three priorities:
+1. Paper algo trading on live market data begins. 2. The DCF engine gets better. 3. The data warehouse
+gets better.
+
+My decisions of this turn (he can change each one):
+1. Paper orders can come from a scheduled cloud task, not only from his laptop or a host. Reason: step A
+   waited five days for the host guide (45 minutes of his time). The cloud environment reaches the Alpaca
+   paper account now (checked 2026-11-30: account active, 100,000 USD of paper cash, no position), and it
+   holds no key for the live host, so a live order from the cloud is not possible. The change of "`--send`
+   is an act of the person" goes through the gate "Order code (paper only)" of Quality and Risk before the
+   first order. A dry-run day stays before the first `--send`. He stops it by a pause of the scheduled task.
+2. DCF engine, in this sequence: the T1 correction, story E3.S6 (two values), the grade of the IBM model
+   against the Q2 and Q3 results, then the miner model.
+3. Data warehouse: Technology writes a short plan with sizes (what the store has, how old, what the three
+   priorities need) and builds first an automatic daily update of the store. A database comes only if the
+   plan shows what it gives that files do not give.
