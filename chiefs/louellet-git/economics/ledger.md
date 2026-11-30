@@ -12,3 +12,4 @@
 | 9 | 2026-11-30 | ERP assumption study A-022 (`macro-economist`, `web-fetch` x2) | 120,000 | FR decision: keep 4.41%, adopt range and rule |
 | 8 | 2026-11-30 | Regimes and event days for the backtest harness (`general-purpose` dates, `web-fetch` NBER and FOMC checks, auditor) | 260,000 | QR PASS 9c2321c |
 | 10 | 2026-11-30 | Catastrophe scenario set (X1): computation, `web-fetch` 1987, auditor; QR gate with model-validator and risk-compliance | 120,000 | QR PASS 7730c62 |
+| 11 | 2026-11-30 | X2 crash lines (`rates-credit-quant` x2, auditor; QR gate with model-validator) | 135,000 | QR PASS 736f53e |
