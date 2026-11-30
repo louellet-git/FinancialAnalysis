@@ -709,3 +709,22 @@ What I did in the same turn: I asked Technology to confirm the visibility with t
 read from my session still answered at 14:31 UTC, which can be a cache). If it reads private, deliverable D2
 of the chain is met and D3 to D6 open: the daily closes and estimates, the weekly market premium, the daily
 option quotes, and the log of the paper orders. The price page on the last close (V6) follows D3.
+
+## 2026-11-30, 14:36 UTC. The insurer writes a book across lines
+
+His words (the design part): "If we're selling insurance we should probably be selling across a variety of
+sectors, time horizons, strikes, industries, etc. ik this will require a lot of capital."
+
+He also named the scale of the end goal and a private matter about it. By the privacy rule of this file,
+only the design number is here: the design capital of the book is 200,000 USD.
+
+What I did in the same turn:
+1. The design page I1 covers the book, not one policy: lines (the index, sectors, single companies, and other
+   asset classes if they fit), tenors as a ladder, strikes, the limit of each line, the size at the design
+   capital, and two numbers: the result of a normal year and the loss with all equity lines hit together.
+   The second number sizes the book.
+2. The capital standard I2 is written for the book. It says what counts as capital: money that is owed to
+   another person is a liability that the book must be able to repay in the worst scenario.
+3. The chain has two new rows: I5 (the envelope permits the book; the manual gate) and S5 (the book on paper
+   at the design capital). After the read of S5 comes the question of real money, which is his.
+Result of the same hour: Quality and Risk decided I3: yes with conditions (control 6f, PR 309).
