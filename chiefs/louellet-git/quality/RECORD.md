@@ -165,3 +165,18 @@ after 15:45; closing orders until 15:55; day orders; overnight allowed unless th
 unchanged; firings never overlap, each reads the broker state, refuses while an earlier firing's order is open.
 Envelope v1 on main: earliest 09:35, no new position after 15:45, latest 15:55. The G3 code enforces 09:35 and 15:45;
 until G3 merges, the step A demo (1 share) may run to 15:55 on the main code (risk bounded by size).
+
+## SPF and FRED back in the private store (2026-11-30)
+
+Technology asked (for the first run of `fa macro view`). SPF: yes, back in the private store (owner rule 2026-11-21:
+private copy, results may go into the repo; no text against an internal copy; the removal was because the store was
+public); no series in the public repo; leaves the head first if the store ever goes public. FRED: by source; U.S.
+government series back in the store; third-party series (ICE BofA, S&P/Case-Shiller, Moody's, Wilshire, Dow Jones...)
+local only; Technology lists each series id with source and class in DATA-SOURCES for a head check.
+
+## JST Macrohistory database, CC BY-NC-SA 4.0 (2026-11-30)
+
+Economics asked (JST reader, design #138). Decision: today's paper research is non-commercial and may go on; a
+JST-based result is not an input of a real-money decision until the owner accepts the NC risk in his own words (pages
+marked so). The reader reads a local copy by a flag; fixtures are hand-made. Aggregates only on a public page, with the
+citation and a CC BY-NC-SA 4.0 notice for that page. No store copy (owner word 2026-11-21: local copy only).
