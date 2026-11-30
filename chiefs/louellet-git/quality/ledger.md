@@ -288,3 +288,4 @@
 | M2 v3 pre-registration | 2026-11-30 | 280fe53: all 8 changes in; PASS; note: never change the placebo seed | head only | design read |
 | PR 351 FRED/SPF list | 2026-11-30 | head check PASS; SAHMREALTIME may go to store (public domain, citation) | head only | terms |
 | M2 pre-registration final | 2026-11-30 | 84230a2 = v3 + 4 words of v2 read; PASS holds | head only | design read |
+| PR 354 M4 value history | 2026-11-30 | 9d981b2; model-validator (Sonnet) with own French copy: all numbers reproduce; 4 MIN (ex-post labels, integer counts, arithmetic/t wording, survivorship pre-1951); PASS-WITH-NOTES | small (1 agent) | gate M4 |
