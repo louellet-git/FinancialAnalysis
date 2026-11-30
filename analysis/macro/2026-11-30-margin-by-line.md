@@ -2,7 +2,7 @@
 
 *Can the option insurer get diversification when it sells protection on lines other than the S&P 500? The X3 measure, applied to each line that has a permitted implied-volatility index.*
 
-The answer: only one line had data that the terms permit, the Nasdaq 100. Its margin moved closely with the S&P 500 margin, and its worst months were mostly the same months. Thus a second equity index gives the book little diversification. The other lines have no result, because their index is not offered or its terms do not permit a stored copy. This page gives no number of the Nasdaq 100 line: the index is a Cboe index, and the Cboe and Yahoo terms do not permit a public copy (decision of Quality and Risk, 2026-11-30). The numbers stay in a local run and in the messages to Quant Research and the Head of Staff.
+The answer: only one line had data that the terms permit, the Nasdaq 100. Its margin moved closely with the S&P 500 margin, and its worst months were mostly the same months. Thus a second equity index gives the book little diversification. Five lines have no result, because Cboe does not offer their index file. Gold, oil and emerging markets have an offered file, but no stored copy and no public number are permitted; a local run from a personal copy is possible, with the numbers in messages only. This page gives no number of the Nasdaq 100 line: the index is a Cboe index, and the Cboe and Yahoo terms do not permit a public copy (decision of Quality and Risk, 2026-11-30). The numbers stay in a local run and in the messages to Quant Research and the Head of Staff.
 
 ## The lines
 
@@ -17,13 +17,13 @@ The answer: only one line had data that the terms permit, the Nasdaq 100. Its ma
 | Energy sector | VXXLE | XLE | Out: Cboe does not offer the history file |
 | Silver | VXSLV | SLV | Out: Cboe does not offer the history file |
 | Gold miners | VXGDX | GDX | Out: Cboe does not offer the history file |
-| Gold | GVZ | GLD | Out: the file is offered, but the terms do not permit a stored copy until Cboe gives consent |
-| Oil | OVX | USO | Out: the same as gold |
-| Emerging markets | VXEEM | EEM | Out: the same as gold |
+| Gold | GVZ | GLD | Store copy and public number not permitted; a local run from a personal copy of the offered file is possible (numbers in messages only) |
+| Oil | OVX | USO | The same as gold |
+| Emerging markets | VXEEM | EEM | The same as gold |
 
 **The Nasdaq 100 line, in words.** The share of months in which the implied volatility was above the realised volatility, the median margin and the worst month were all near the S&P 500 values of X3. The monthly margins of the two lines moved closely together. Most of the worst months of the S&P 500 were also among the worst months of the Nasdaq 100, and in those months the Nasdaq 100 margin was also negative in most cases.
 
-**What this means for the book.** A line is worth more when its bad months are different months. The Nasdaq 100 does not do this: its bad months are the bad months of the index. For the lines that could diversify (bonds, gold, oil, sectors), this repo has no permitted implied-volatility data now.
+**What this means for the book.** A line is worth more when its bad months are different months. The Nasdaq 100 does not do this: its bad months are the bad months of the index. Bonds and the sectors have no offered index file. Gold and oil, the lines that could diversify the book, can be run locally from a personal copy (next step, for the design page I2).
 
 ## Method
 
