@@ -199,6 +199,10 @@ pub struct Rules {
     pub acq_cv: bool,
 }
 
+/// A year with acquisitions above this share of revenue is a large deal (the warning "large acquirer"; V2). The existing
+/// bin of A-002 and A-010: a convention, not a fitted number.
+pub const LARGE_DEAL: f64 = 0.05;
+
 /// The population standard deviation of the spend ratios of a company (`acquisitions_net_of_cash` / revenue, one value for
 /// each year of the margin history). 0 if there are fewer than 2 values.
 pub fn acq_sd_of(vals: &[f64]) -> f64 {
@@ -812,6 +816,8 @@ pub struct Summary {
     pub sbc_ratio: f64,
     /// The acquisition charge (0 when the rule is off).
     pub acq_ratio: f64,
+    /// The share `f` of the mean spend that the charge takes (`w` with `acq_w`; 1 with `acq_charge`; 0: no charge).
+    pub acq_share: f64,
     pub net_debt: f64,
     /// The gross debt of the equity weight (`total_debt` of the balance sheet).
     pub debt: f64,
@@ -1403,6 +1409,12 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
         _ => acq_past,
     };
     let acq_ratio = if acq_share > 0.0 && !acq_vals.is_empty() { acq_share * acq_base } else { 0.0 };
+    // V2 (T-20261130-fcf-low-side): the warning "large acquirer". 5% is the existing bin of A-002 and A-010 (a convention,
+    // not fitted). The warning uses the history only; the result of the test (a year with a spend above 5% is often below
+    // the P10) describes the target years and is not a forecast of this warning
+    if acq_vals.iter().any(|v| *v > LARGE_DEAL) {
+        warnings.push(format!("large acquirer: a year of the last {} with acquisitions above {:.0}% of revenue; the low end of the free cash flow range is too high in a year with a large deal (the model charges w times the mean spend; the real flow pays the whole deal)", acq_vals.len(), LARGE_DEAL * 100.0));
+    }
 
     // ---- bridge and shares
     let debt = balance.total_debt.unwrap_or_else(|| {
@@ -1693,6 +1705,7 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
         margin_target: m_target,
         sbc_ratio,
         acq_ratio,
+        acq_share: if acq_ratio > 0.0 { acq_share } else { 0.0 },
         net_debt,
         debt,
         shares,

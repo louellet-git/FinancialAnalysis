@@ -1,173 +1,176 @@
-s01_orb_0dte: 2026-08-26→2026-10-09  final $2,042
-  ALL  ret +2.1%  CAGR +18.8%  maxDD -4.4%  Sharpe 1.52  trades 19  win 37%  PF 1.21
-  OOS (from 2026-09-28)  ret -3.1%  maxDD -3.6%  Sharpe -3.12  trades 5  win 20%  PF 0.53
-  rejected entries 0  PDT-blocked exits 0
+s01_orb_0dte: 2026-08-26→2026-10-09  final $2,082
+  ALL  ret +4.1%  CAGR +39.6%  maxDD -4.5%  Sharpe(net of rf) 2.32 (gross 2.57)  trades 19  win 47%  PF 1.46
+  OOS (from 2026-09-28)  ret -3.2%  maxDD -3.7%  Sharpe(net of rf) -3.54 (gross -3.29)  trades 5  win 20%  PF 0.52
+  rejected entries 0  PDT-blocked exits 14
 <masked>
 
-s02_vwap_revert_0dte: 2023-12-21→2026-10-09  final $1,782
-  ALL  ret -10.9%  CAGR -4.0%  maxDD -19.9%  Sharpe -0.53  trades 63  win 52%  PF 0.77
-  OOS (from 2025-12-05)  ret +6.0%  maxDD -0.7%  Sharpe 1.81  trades 5  win 80%  PF 11.57
+s02_vwap_revert_0dte: 2023-12-21→2026-10-09  final $1,775
+  ALL  ret -11.2%  CAGR -4.2%  maxDD -20.0%  Sharpe(net of rf) -1.14 (gross -0.55)  trades 63  win 52%  PF 0.76
+  OOS (from 2025-12-05)  ret +5.9%  maxDD -0.7%  Sharpe(net of rf) 0.84 (gross 1.80)  trades 5  win 80%  PF 11.30
   rejected entries 240  PDT-blocked exits 0
 <masked>
   rejections: {'too_risky_for_account': 240}
 
-s03_gap_fade: 2023-12-21→2026-10-09  final $1,465
-  ALL  ret -26.8%  CAGR -10.5%  maxDD -29.0%  Sharpe -1.13  trades 76  win 32%  PF 0.61
-  OOS (from 2025-12-05)  ret -7.9%  maxDD -11.5%  Sharpe -1.20  trades 16  win 38%  PF 0.55
-  rejected entries 66  PDT-blocked exits 0
+s03_gap_fade: 2023-12-21→2026-10-09  final $1,558
+  ALL  ret -22.1%  CAGR -8.5%  maxDD -24.5%  Sharpe(net of rf) -1.26 (gross -0.84)  trades 96  win 36%  PF 0.72
+  OOS (from 2025-12-05)  ret -9.9%  maxDD -13.8%  Sharpe(net of rf) -1.67 (gross -1.28)  trades 27  win 41%  PF 0.60
+  rejected entries 46  PDT-blocked exits 1
 <masked>
-  rejections: {'too_risky_for_account': 66}
+  rejections: {'too_risky_for_account': 46}
 
-s04_gap_and_go: 2023-12-21→2026-10-09  final $1,817
-  ALL  ret -9.1%  CAGR -3.4%  maxDD -13.6%  Sharpe -0.43  trades 57  win 37%  PF 0.81
-  OOS (from 2025-12-05)  ret -9.1%  maxDD -9.3%  Sharpe -1.68  trades 13  win 23%  PF 0.37
+s04_gap_and_go: 2023-12-21→2026-10-09  final $1,788
+  ALL  ret -10.6%  CAGR -3.9%  maxDD -14.5%  Sharpe(net of rf) -1.06 (gross -0.50)  trades 57  win 37%  PF 0.78
+  OOS (from 2025-12-05)  ret -9.9%  maxDD -10.1%  Sharpe(net of rf) -2.35 (gross -1.81)  trades 13  win 23%  PF 0.35
   rejected entries 0  PDT-blocked exits 0
 <masked>
 
-s05_ic_0dte: 2023-12-21→2026-10-09  final $3,680
-  ALL  ret +84.0%  CAGR +24.3%  maxDD -10.7%  Sharpe 1.21  trades 99  win 43%  PF 1.58
-  OOS (from 2025-12-05)  ret +26.7%  maxDD -10.7%  Sharpe 1.30  trades 51  win 43%  PF 1.46
+s05_ic_0dte: 2023-12-21→2026-10-09  final $2,924
+  ALL  ret +46.2%  CAGR +14.5%  maxDD -11.8%  Sharpe(net of rf) 0.63 (gross 0.88)  trades 90  win 41%  PF 1.37
+  OOS (from 2025-12-05)  ret +5.3%  maxDD -11.8%  Sharpe(net of rf) 0.22 (gross 0.43)  trades 48  win 40%  PF 1.10
   rejected entries 9  PDT-blocked exits 0
 <masked>
   rejections: {'too_risky_for_account': 9}
 
-s06_last_hour_momentum: 2023-12-21→2026-10-09  final $646
-  ALL  ret -67.7%  CAGR -33.2%  maxDD -68.8%  Sharpe -1.78  trades 136  win 23%  PF 0.54
-  OOS (from 2025-12-05)  ret -13.0%  maxDD -13.0%  Sharpe -2.68  trades 7  win 0%  PF 0.00
-  rejected entries 214  PDT-blocked exits 0
+s06_last_hour_momentum: 2023-12-21→2026-10-09  final $606
+  ALL  ret -69.7%  CAGR -34.7%  maxDD -71.1%  Sharpe(net of rf) -2.02 (gross -1.83)  trades 141  win 22%  PF 0.55
+  OOS (from 2025-12-05)  ret -17.2%  maxDD -17.2%  Sharpe(net of rf) -3.60 (gross -3.09)  trades 9  win 0%  PF 0.00
+  rejected entries 209  PDT-blocked exits 0
 <masked>
-  rejections: {'too_risky_for_account': 214}
+  rejections: {'too_risky_for_account': 209}
 
-s07_overnight_drift: 2023-12-21→2026-10-09  final $1,562
-  ALL  ret -21.9%  CAGR -8.4%  maxDD -22.4%  Sharpe -1.15  trades 57  win 46%  PF 0.56
-  OOS (from 2025-12-05)  ret +0.0%  maxDD 0.0%  Sharpe 0.00  trades 0  win 0%  PF 0.00
-  rejected entries 379  PDT-blocked exits 0
+s07_overnight_drift: 2023-12-21→2026-10-09  final $1,530
+  ALL  ret -23.5%  CAGR -9.1%  maxDD -24.0%  Sharpe(net of rf) -1.76 (gross -1.21)  trades 68  win 44%  PF 0.58
+  OOS (from 2025-12-05)  ret +0.0%  maxDD 0.0%  Sharpe(net of rf) 0.00 (gross 0.00)  trades 0  win 0%  PF 0.00
+  rejected entries 368  PDT-blocked exits 0
 <masked>
-  rejections: {'too_risky_for_account': 379}
+  rejections: {'too_risky_for_account': 368}
 
-s08_trend_regime: 2005-01-03→2026-10-09  final $1,630
-  ALL  ret -18.5%  CAGR -0.9%  maxDD -22.1%  Sharpe -0.26  trades 102  win 48%  PF 0.73
-  OOS (from 2020-03-26)  ret +1.9%  maxDD -2.3%  Sharpe 0.25  trades 3  win 67%  PF 2.12
-  rejected entries 1920  PDT-blocked exits 0
+s08_trend_regime: 2005-01-03→2026-10-09  final $1,784
+  ALL  ret -10.8%  CAGR -0.5%  maxDD -14.4%  Sharpe(net of rf) -0.54 (gross -0.11)  trades 141  win 54%  PF 0.88
+  OOS (from 2020-03-26)  ret -4.8%  maxDD -8.7%  Sharpe(net of rf) -1.12 (gross -0.22)  trades 23  win 52%  PF 0.71
+  rejected entries 823  PDT-blocked exits 0
 <masked>
-  rejections: {'too_risky_for_account': 1920}
+  rejections: {'too_risky_for_account': 823}
 
-s09_rsi2_pullback: 2004-01-02→2026-10-09  final $1,791
-  ALL  ret -10.5%  CAGR -0.5%  maxDD -15.0%  Sharpe -0.20  trades 81  win 57%  PF 0.68
-  OOS (from 2019-12-06)  ret +0.9%  maxDD -3.5%  Sharpe 0.09  trades 10  win 70%  PF 1.34
-  rejected entries 181  PDT-blocked exits 0
+s09_rsi2_pullback: 2004-01-02→2026-10-09  final $1,802
+  ALL  ret -9.9%  CAGR -0.5%  maxDD -14.5%  Sharpe(net of rf) -0.97 (gross -0.19)  trades 87  win 54%  PF 0.68
+  OOS (from 2019-12-06)  ret +2.0%  maxDD -2.2%  Sharpe(net of rf) -1.96 (gross 0.23)  trades 9  win 67%  PF 2.47
+  rejected entries 172  PDT-blocked exits 0
 <masked>
-  rejections: {'too_risky_for_account': 181}
+  rejections: {'too_risky_for_account': 172}
 
-s10_vix_regime: 2005-01-03→2026-10-09  final $1,567
-  ALL  ret -21.7%  CAGR -1.1%  maxDD -25.9%  Sharpe -0.36  trades 52  win 48%  PF 0.58
-  OOS (from 2020-03-26)  ret +0.0%  maxDD 0.0%  Sharpe 0.00  trades 0  win 0%  PF 0.00
+s10_vix_regime: 2005-01-03→2026-10-09  final $1,658
+  ALL  ret -17.1%  CAGR -0.9%  maxDD -22.1%  Sharpe(net of rf) -0.67 (gross -0.21)  trades 95  win 54%  PF 0.78
+  OOS (from 2020-03-26)  ret +0.0%  maxDD 0.0%  Sharpe(net of rf) 0.00 (gross 0.00)  trades 0  win 0%  PF 0.00
   rejected entries 10  PDT-blocked exits 0
 <masked>
   rejections: {'too_risky_for_account': 10}
 
-s11_vrp_condor: 2005-01-03→2026-10-09  final $1,575
-  ALL  ret -21.2%  CAGR -1.1%  maxDD -21.6%  Sharpe -1.01  trades 35  win 17%  PF 0.04
-  OOS (from 2020-03-26)  ret +0.0%  maxDD 0.0%  Sharpe 0.00  trades 0  win 0%  PF 0.00
-  rejected entries 3  PDT-blocked exits 0
+s11_vrp_condor: 2005-01-03→2026-10-09  final $1,585
+  ALL  ret -20.7%  CAGR -1.1%  maxDD -21.0%  Sharpe(net of rf) -2.19 (gross -0.83)  trades 40  win 18%  PF 0.06
+  OOS (from 2020-03-26)  ret +0.0%  maxDD 0.0%  Sharpe(net of rf) 0.00 (gross 0.00)  trades 0  win 0%  PF 0.00
+  rejected entries 4  PDT-blocked exits 0
 <masked>
-  rejections: {'too_risky_for_account': 3}
+  rejections: {'too_risky_for_account': 4}
 
-s12_turn_of_month: 2005-01-03→2026-10-09  final $1,840
-  ALL  ret -8.0%  CAGR -0.4%  maxDD -21.5%  Sharpe -0.10  trades 108  win 56%  PF 0.88
-  OOS (from 2020-03-26)  ret +6.1%  maxDD -3.4%  Sharpe 0.42  trades 14  win 79%  PF 2.39
-  rejected entries 153  PDT-blocked exits 0
+s12_turn_of_month: 2005-01-03→2026-10-09  final $1,808
+  ALL  ret -9.6%  CAGR -0.5%  maxDD -19.6%  Sharpe(net of rf) -0.65 (gross -0.12)  trades 112  win 54%  PF 0.85
+  OOS (from 2020-03-26)  ret -0.6%  maxDD -6.2%  Sharpe(net of rf) -1.10 (gross -0.02)  trades 17  win 59%  PF 0.95
+  rejected entries 149  PDT-blocked exits 0
 <masked>
-  rejections: {'too_risky_for_account': 153}
+  rejections: {'too_risky_for_account': 149}
 
-s13_fomc_drift: 2005-01-03→2026-10-09  final $1,585
-  ALL  ret -20.7%  CAGR -1.1%  maxDD -26.6%  Sharpe -0.28  trades 106  win 43%  PF 0.74
-  OOS (from 2020-03-26)  ret -12.0%  maxDD -12.0%  Sharpe -0.69  trades 17  win 35%  PF 0.35
-  rejected entries 67  PDT-blocked exits 0
+s13_fomc_drift: 2005-01-03→2026-10-09  final $1,761
+  ALL  ret -12.0%  CAGR -0.6%  maxDD -18.5%  Sharpe(net of rf) -0.75 (gross -0.18)  trades 120  win 46%  PF 0.83
+  OOS (from 2020-03-26)  ret -10.0%  maxDD -10.0%  Sharpe(net of rf) -1.60 (gross -0.56)  trades 24  win 42%  PF 0.52
+  rejected entries 53  PDT-blocked exits 0
 <masked>
-  rejections: {'too_risky_for_account': 67}
+  rejections: {'too_risky_for_account': 53}
 
-s14_spy_qqq_rotation: 2005-01-03→2026-10-09  final $9,978
-  ALL  ret +398.9%  CAGR +7.7%  maxDD -28.9%  Sharpe 0.60  trades 540  win 63%  PF 1.38
-  OOS (from 2020-03-26)  ret +63.3%  maxDD -28.9%  Sharpe 0.60  trades 162  win 70%  PF 1.33
-  rejected entries 1  PDT-blocked exits 0
+s14_spy_qqq_rotation: 2005-01-03→2026-10-09  final $9,003
+  ALL  ret +350.2%  CAGR +7.2%  maxDD -40.8%  Sharpe(net of rf) 0.40 (gross 0.51)  trades 538  win 60%  PF 1.36
+  OOS (from 2020-03-26)  ret +61.9%  maxDD -28.0%  Sharpe(net of rf) 0.39 (gross 0.60)  trades 162  win 69%  PF 1.33
+  rejected entries 5  PDT-blocked exits 0
 <masked>
-  rejections: {'too_risky_for_account': 1}
+  rejections: {'too_risky_for_account': 5}
 
-s14b_spy_trend_calls: 2005-01-03→2026-10-09  final $9,163
-  ALL  ret +358.2%  CAGR +7.2%  maxDD -27.8%  Sharpe 0.63  trades 516  win 65%  PF 1.38
-  OOS (from 2020-03-26)  ret +64.5%  maxDD -27.8%  Sharpe 0.66  trades 160  win 69%  PF 1.39
-  rejected entries 0  PDT-blocked exits 0
-<masked>
-
-s15_squeeze_breakout: 2023-12-21→2026-10-09  final $1,508
-  ALL  ret -24.6%  CAGR -9.6%  maxDD -28.4%  Sharpe -1.45  trades 38  win 29%  PF 0.38
-  OOS (from 2025-12-05)  ret +3.4%  maxDD -2.7%  Sharpe 1.03  trades 4  win 75%  PF 2.52
+s14b_spy_trend_calls: 2005-01-03→2026-10-09  final $7,521
+  ALL  ret +276.1%  CAGR +6.3%  maxDD -28.7%  Sharpe(net of rf) 0.39 (gross 0.52)  trades 511  win 64%  PF 1.36
+  OOS (from 2020-03-26)  ret +80.1%  maxDD -27.1%  Sharpe(net of rf) 0.55 (gross 0.78)  trades 160  win 71%  PF 1.53
   rejected entries 8  PDT-blocked exits 0
 <masked>
   rejections: {'too_risky_for_account': 8}
 
-s16_donchian_breakout: 2005-01-03→2026-10-09  final $871
-  ALL  ret -56.5%  CAGR -3.7%  maxDD -57.0%  Sharpe -0.69  trades 107  win 24%  PF 0.39
-  OOS (from 2020-03-26)  ret +0.0%  maxDD 0.0%  Sharpe 0.00  trades 0  win 0%  PF 0.00
-  rejected entries 6  PDT-blocked exits 0
+s15_squeeze_breakout: 2023-12-21→2026-10-09  final $1,527
+  ALL  ret -23.6%  CAGR -9.2%  maxDD -26.7%  Sharpe(net of rf) -1.98 (gross -1.36)  trades 42  win 31%  PF 0.44
+  OOS (from 2025-12-05)  ret +2.1%  maxDD -6.3%  Sharpe(net of rf) -0.22 (gross 0.54)  trades 6  win 67%  PF 1.41
+  rejected entries 4  PDT-blocked exits 0
 <masked>
-  rejections: {'too_risky_for_account': 6}
+  rejections: {'too_risky_for_account': 4}
 
-s17_capitulation_bounce: 2005-01-03→2026-10-09  final $2,195
-  ALL  ret +9.8%  CAGR +0.4%  maxDD -11.3%  Sharpe 0.12  trades 81  win 47%  PF 1.10
-  OOS (from 2020-03-26)  ret -4.8%  maxDD -10.3%  Sharpe -0.16  trades 27  win 44%  PF 0.84
+s16_donchian_breakout: 2005-01-03→2026-10-09  final $904
+  ALL  ret -54.8%  CAGR -3.6%  maxDD -58.8%  Sharpe(net of rf) -0.78 (gross -0.51)  trades 147  win 27%  PF 0.53
+  OOS (from 2020-03-26)  ret +0.0%  maxDD 0.0%  Sharpe(net of rf) 0.00 (gross 0.00)  trades 0  win 0%  PF 0.00
+  rejected entries 20  PDT-blocked exits 0
+<masked>
+  rejections: {'too_risky_for_account': 20}
+
+s17_capitulation_bounce: 2005-01-03→2026-10-09  final $2,300
+  ALL  ret +15.0%  CAGR +0.6%  maxDD -11.7%  Sharpe(net of rf) -0.24 (gross 0.17)  trades 79  win 51%  PF 1.16
+  OOS (from 2020-03-26)  ret -3.1%  maxDD -9.4%  Sharpe(net of rf) -0.73 (gross -0.08)  trades 27  win 44%  PF 0.90
   rejected entries 0  PDT-blocked exits 0
 <masked>
 
-s18_pin_butterfly: 2023-12-21→2026-10-09  final $3,146
-  ALL  ret +57.3%  CAGR +17.6%  maxDD -25.0%  Sharpe 0.71  trades 249  win 42%  PF 1.14
-  OOS (from 2025-12-05)  ret -10.6%  maxDD -25.0%  Sharpe -0.30  trades 91  win 38%  PF 0.91
+s18_pin_butterfly: 2023-12-21→2026-10-09  final $2,399
+  ALL  ret +19.9%  CAGR +6.7%  maxDD -25.3%  Sharpe(net of rf) 0.21 (gross 0.38)  trades 244  win 41%  PF 1.06
+  OOS (from 2025-12-05)  ret -15.6%  maxDD -25.3%  Sharpe(net of rf) -0.71 (gross -0.58)  trades 91  win 38%  PF 0.86
   rejected entries 0  PDT-blocked exits 0
 <masked>
 
-s19_opex_cycle: 2005-01-03→2026-10-09  final $1,273
-  ALL  ret -36.4%  CAGR -2.1%  maxDD -39.2%  Sharpe -0.39  trades 196  win 40%  PF 0.76
-  OOS (from 2020-03-26)  ret -15.6%  maxDD -15.8%  Sharpe -0.78  trades 24  win 21%  PF 0.46
-  rejected entries 146  PDT-blocked exits 0
+s19_opex_cycle: 2005-01-03→2026-10-09  final $1,222
+  ALL  ret -38.9%  CAGR -2.2%  maxDD -41.0%  Sharpe(net of rf) -0.73 (gross -0.40)  trades 198  win 39%  PF 0.75
+  OOS (from 2020-03-26)  ret -17.3%  maxDD -17.6%  Sharpe(net of rf) -1.79 (gross -0.89)  trades 23  win 17%  PF 0.36
+  rejected entries 150  PDT-blocked exits 0
 <masked>
-  rejections: {'too_risky_for_account': 146}
+  rejections: {'too_risky_for_account': 150}
 
-s20_walkforward_model: 2005-01-03→2026-10-09  final $1,817
-  ALL  ret -9.2%  CAGR -0.4%  maxDD -26.6%  Sharpe -0.06  trades 90  win 49%  PF 0.92
-  OOS (from 2020-03-26)  ret -0.8%  maxDD -8.5%  Sharpe -0.01  trades 15  win 47%  PF 0.96
-  rejected entries 91  PDT-blocked exits 0
+s20_walkforward_model: 2005-01-03→2026-10-09  final $2,824
+  ALL  ret +41.2%  CAGR +1.6%  maxDD -14.1%  Sharpe(net of rf) -0.01 (gross 0.34)  trades 132  win 62%  PF 1.34
+  OOS (from 2020-03-26)  ret +11.9%  maxDD -10.5%  Sharpe(net of rf) -0.20 (gross 0.36)  trades 49  win 65%  PF 1.37
+  rejected entries 15  PDT-blocked exits 0
 <masked>
-  rejections: {'too_risky_for_account': 91}
+  rejections: {'too_risky_for_account': 15}
 
 s21_bollinger_fade: 2005-01-03→2026-10-09  final $2,000
-  ALL  ret +0.0%  CAGR +0.0%  maxDD 0.0%  Sharpe 0.00  trades 0  win 0%  PF 0.00
-  OOS (from 2020-03-26)  ret +0.0%  maxDD 0.0%  Sharpe 0.00  trades 0  win 0%  PF 0.00
+  ALL  ret +0.0%  CAGR +0.0%  maxDD 0.0%  Sharpe(net of rf) 0.00 (gross 0.00)  trades 0  win 0%  PF 0.00
+  OOS (from 2020-03-26)  ret +0.0%  maxDD 0.0%  Sharpe(net of rf) 0.00 (gross 0.00)  trades 0  win 0%  PF 0.00
   rejected entries 0  PDT-blocked exits 0
 <masked>
 
 LEADERBOARD (sorted by out-of-sample Sharpe; option prices are model-priced)
+prices: model prices; ATM scale fitted on 2024-2026 bar closes, extrapolated before 2024
 strategy                 interval       start         end  final_equity  all_return_pct  all_max_dd_pct  all_sharpe  all_trades  all_win_rate_pct  all_profit_factor  oos_return_pct  oos_max_dd_pct  oos_sharpe  oos_trades  oos_win_rate_pct  oos_profit_factor  rejected  pdt_blocks
-s02_vwap_revert_0dte     1h        2023-12-21  2026-10-09       1782.11          -10.89          -19.87       -0.53          63             52.38               0.77            6.00           -0.71        1.81           5             80.00              11.57       240           0
-s05_ic_0dte              1h        2023-12-21  2026-10-09       3680.11           84.01          -10.72        1.21          99             43.43               1.58           26.74          -10.72        1.30          51             43.14               1.46         9           0
-s15_squeeze_breakout     1h        2023-12-21  2026-10-09       1507.52          -24.62          -28.43       -1.45          38             28.95               0.38            3.37           -2.74        1.03           4             75.00               2.52         8           0
-s14b_spy_trend_calls     1d        2005-01-03  2026-10-09       9163.04          358.15          -27.79        0.63         516             64.73               1.38           64.54          -27.79        0.66         160             68.75               1.39         0           0
-s14_spy_qqq_rotation     1d        2005-01-03  2026-10-09       9978.30          398.92          -28.88        0.60         540             62.59               1.38           63.33          -28.88        0.60         162             69.75               1.33         1           0
-s12_turn_of_month        1d        2005-01-03  2026-10-09       1839.63           -8.02          -21.46       -0.10         108             56.48               0.88            6.11           -3.44        0.42          14             78.57               2.39       153           0
-s08_trend_regime         1d        2005-01-03  2026-10-09       1630.14          -18.49          -22.05       -0.26         102             48.04               0.73            1.92           -2.32        0.25           3             66.67               2.12      1920           0
-s09_rsi2_pullback        1d        2004-01-02  2026-10-09       1790.64          -10.47          -15.04       -0.20          81             56.79               0.68            0.88           -3.46        0.09          10             70.00               1.34       181           0
-s07_overnight_drift      1h        2023-12-21  2026-10-09       1562.10          -21.89          -22.37       -1.15          57             45.61               0.56            0.00            0.00        0.00           0              0.00               0.00       379           0
-s10_vix_regime           1d        2005-01-03  2026-10-09       1566.88          -21.66          -25.88       -0.36          52             48.08               0.58            0.00            0.00        0.00           0              0.00               0.00        10           0
-s11_vrp_condor           1d        2005-01-03  2026-10-09       1575.48          -21.23          -21.61       -1.01          35             17.14               0.04            0.00            0.00        0.00           0              0.00               0.00         3           0
-s16_donchian_breakout    1d        2005-01-03  2026-10-09        870.63          -56.47          -57.03       -0.69         107             24.30               0.39            0.00            0.00        0.00           0              0.00               0.00         6           0
+s02_vwap_revert_0dte     1h        2023-12-21  2026-10-09       1775.22          -11.24          -19.97       -1.14          63             52.38               0.76            5.86           -0.70        0.84           5             80.00              11.30       240           0
+s14b_spy_trend_calls     1d        2005-01-03  2026-10-09       7521.09          276.05          -28.67        0.39         511             64.19               1.36           80.10          -27.14        0.55         160             70.62               1.53         8           0
+s14_spy_qqq_rotation     1d        2005-01-03  2026-10-09       9003.18          350.16          -40.84        0.40         538             59.85               1.36           61.92          -28.04        0.39         162             69.14               1.33         5           0
+s05_ic_0dte              1h        2023-12-21  2026-10-09       2923.72           46.19          -11.77        0.63          90             41.11               1.37            5.26          -11.77        0.22          48             39.58               1.10         9           0
+s07_overnight_drift      1h        2023-12-21  2026-10-09       1529.61          -23.52          -24.04       -1.76          68             44.12               0.58            0.00            0.00        0.00           0              0.00               0.00       368           0
+s10_vix_regime           1d        2005-01-03  2026-10-09       1657.63          -17.12          -22.14       -0.67          95             53.68               0.78            0.00            0.00        0.00           0              0.00               0.00        10           0
+s11_vrp_condor           1d        2005-01-03  2026-10-09       1585.27          -20.74          -21.01       -2.19          40             17.50               0.06            0.00            0.00        0.00           0              0.00               0.00         4           0
+s16_donchian_breakout    1d        2005-01-03  2026-10-09        903.92          -54.80          -58.83       -0.78         147             27.21               0.53            0.00            0.00        0.00           0              0.00               0.00        20           0
 s21_bollinger_fade       1d        2005-01-03  2026-10-09       2000.00            0.00            0.00        0.00           0              0.00               0.00            0.00            0.00        0.00           0              0.00               0.00         0           0
-s20_walkforward_model    1d        2005-01-03  2026-10-09       1816.57           -9.17          -26.61       -0.06          90             48.89               0.92           -0.80           -8.49       -0.01          15             46.67               0.96        91           0
-s17_capitulation_bounce  1d        2005-01-03  2026-10-09       2195.09            9.75          -11.26        0.12          81             46.91               1.10           -4.79          -10.30       -0.16          27             44.44               0.84         0           0
-s18_pin_butterfly        1h        2023-12-21  2026-10-09       3145.69           57.28          -24.97        0.71         249             42.17               1.14          -10.57          -24.97       -0.30          91             38.46               0.91         0           0
-s13_fomc_drift           1d        2005-01-03  2026-10-09       1585.36          -20.73          -26.65       -0.28         106             43.40               0.74          -12.01          -12.01       -0.69          17             35.29               0.35        67           0
-s19_opex_cycle           1d        2005-01-03  2026-10-09       1272.95          -36.35          -39.23       -0.39         196             40.31               0.76          -15.63          -15.82       -0.78          24             20.83               0.46       146           0
-s03_gap_fade             1h        2023-12-21  2026-10-09       1464.61          -26.77          -29.00       -1.13          76             31.58               0.61           -7.93          -11.53       -1.20          16             37.50               0.55        66           0
-s04_gap_and_go           1h        2023-12-21  2026-10-09       1817.43           -9.13          -13.57       -0.43          57             36.84               0.81           -9.14           -9.30       -1.68          13             23.08               0.37         0           0
-s06_last_hour_momentum   1h        2023-12-21  2026-10-09        646.04          -67.70          -68.78       -1.78         136             22.79               0.54          -12.97          -12.97       -2.68           7              0.00               0.00       214           0
-s01_orb_0dte             5m        2026-08-26  2026-10-09       2041.90            2.10           -4.45        1.52          19             36.84               1.21           -3.10           -3.65       -3.12           5             20.00               0.53         0           0
+s20_walkforward_model    1d        2005-01-03  2026-10-09       2824.16           41.21          -14.14       -0.01         132             62.12               1.34           11.86          -10.46       -0.20          49             65.31               1.37        15           0
+s15_squeeze_breakout     1h        2023-12-21  2026-10-09       1527.12          -23.64          -26.68       -1.98          42             30.95               0.44            2.09           -6.31       -0.22           6             66.67               1.41         4           0
+s18_pin_butterfly        1h        2023-12-21  2026-10-09       2398.61           19.93          -25.26        0.21         244             40.98               1.06          -15.58          -25.26       -0.71          91             38.46               0.86         0           0
+s17_capitulation_bounce  1d        2005-01-03  2026-10-09       2299.83           14.99          -11.69       -0.24          79             50.63               1.16           -3.07           -9.44       -0.73          27             44.44               0.90         0           0
+s12_turn_of_month        1d        2005-01-03  2026-10-09       1808.47           -9.58          -19.58       -0.65         112             53.57               0.85           -0.59           -6.24       -1.10          17             58.82               0.95       149           0
+s08_trend_regime         1d        2005-01-03  2026-10-09       1784.45          -10.78          -14.39       -0.54         141             53.90               0.88           -4.84           -8.72       -1.12          23             52.17               0.71       823           0
+s13_fomc_drift           1d        2005-01-03  2026-10-09       1760.60          -11.97          -18.50       -0.75         120             45.83               0.83          -10.03          -10.03       -1.60          24             41.67               0.52        53           0
+s03_gap_fade             1h        2023-12-21  2026-10-09       1557.64          -22.12          -24.53       -1.26          96             36.46               0.72           -9.87          -13.80       -1.67          27             40.74               0.60        46           1
+s19_opex_cycle           1d        2005-01-03  2026-10-09       1221.59          -38.92          -41.04       -0.73         198             39.39               0.75          -17.25          -17.57       -1.79          23             17.39               0.36       150           0
+s09_rsi2_pullback        1d        2004-01-02  2026-10-09       1801.60           -9.92          -14.53       -0.97          87             54.02               0.68            2.00           -2.20       -1.96           9             66.67               2.47       172           0
+s04_gap_and_go           1h        2023-12-21  2026-10-09       1788.23          -10.59          -14.52       -1.06          57             36.84               0.78           -9.89          -10.07       -2.35          13             23.08               0.35         0           0
+s01_orb_0dte             5m        2026-08-26  2026-10-09       2082.01            4.10           -4.50        2.32          19             47.37               1.46           -3.19           -3.67       -3.54           5             20.00               0.52         0          14
+s06_last_hour_momentum   1h        2023-12-21  2026-10-09        606.05          -69.70          -71.12       -2.02         141             21.99               0.55          -17.24          -17.24       -3.60           9              0.00               0.00       209           0
+<masked>
 <masked>

@@ -2,7 +2,7 @@
 id: T-20261130-insurer-design
 title: The design page of the option insurer (I1)
 area: trading
-status: in-progress
+status: review
 owner: louellet-git
 head: quant
 story: E4.S6

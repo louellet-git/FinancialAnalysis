@@ -59,12 +59,19 @@ pub fn add_days(date: &str, days: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
-/// Annual (10-K) periods that the backtest can use, sorted by period end. Both revenue and
-/// operating cash flow must exist (this removes stray rows with one or two fields). A 10-K
-/// and a 10-K/A of the same fiscal year give one row: the one filed last.
-pub fn clean_annuals(company: &Company) -> Vec<&Period> {
-    let mut rows: Vec<&Period> =
-        company.periods.iter().filter(|p| p.is_annual() && p.revenue.is_some() && p.operating_cash_flow.is_some()).collect();
+/// Annual (10-K) periods with `filed_date <= as_of` (all of them when `as_of` is `None`),
+/// sorted by period end. Both revenue and operating cash flow must exist (this removes stray
+/// rows with one or two fields). A 10-K and a 10-K/A of the same fiscal year give one row:
+/// the one filed last among the rows that pass the date filter. The date filter comes
+/// BEFORE the choice of the row, so a vintage earlier than a 10-K/A uses the 10-K of that
+/// year and does not lose the year (ticket `T-20261121-backtest-10ka-vintage`).
+fn annuals_filed_by<'a>(company: &'a Company, as_of: Option<&str>) -> Vec<&'a Period> {
+    let mut rows: Vec<&Period> = company
+        .periods
+        .iter()
+        .filter(|p| p.is_annual() && p.revenue.is_some() && p.operating_cash_flow.is_some())
+        .filter(|p| as_of.is_none_or(|d| p.filed_date.as_str() <= d))
+        .collect();
     rows.sort_by(|a, b| (&a.period_end, &a.filed_date).cmp(&(&b.period_end, &b.filed_date)));
     let mut by_fy: BTreeMap<i32, &Period> = BTreeMap::new();
     for p in rows {
@@ -73,9 +80,16 @@ pub fn clean_annuals(company: &Company) -> Vec<&Period> {
     by_fy.into_values().collect()
 }
 
-/// Clean annual periods with `filed_date <= as_of`.
+/// Annual periods as currently reported (the row filed last for each fiscal year). The
+/// actuals of the backtest and the list of vintage anchors use this. A vintage uses
+/// `vintage_periods`.
+pub fn clean_annuals(company: &Company) -> Vec<&Period> {
+    annuals_filed_by(company, None)
+}
+
+/// Clean annual periods that were public on `as_of` (`filed_date <= as_of`).
 pub fn vintage_periods<'a>(company: &'a Company, as_of: &str) -> Vec<&'a Period> {
-    clean_annuals(company).into_iter().filter(|p| p.filed_date.as_str() <= as_of).collect()
+    annuals_filed_by(company, Some(as_of))
 }
 
 /// Projection inputs from the periods of one vintage.
