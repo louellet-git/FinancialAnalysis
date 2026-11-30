@@ -16,7 +16,7 @@ The backtest harness of Technology reads two files with no network: `regimes.csv
 
 The rows can overlap: for example, March 2020 is in a recession, a VIX window and a drawdown. A report shows each id and each kind. A day in no row is "normal".
 
-**Known from.** Each row has a column `known_from`: the first date on which the whole row was public. For a recession it is the NBER announcement of the trough (for 2020: 2021-07-19); for a VIX window or a drawdown it is its end date; the open window has none. Rule: a regime is a description and a stress window, never an input of a strategy before its `known_from` date.
+**Known from.** Each row has a column `known_from`: the first date on which the whole row was public. For a recession it is the NBER announcement of the trough (for 2020: 2021-07-19); for a VIX window it is its end date; for a drawdown the end date is a lower bound (the low is known only after the price rises again); the open window has none. Rule: a regime is a description and a stress window, never an input of a strategy before its `known_from` date.
 
 ## The event days (`events.csv`)
 

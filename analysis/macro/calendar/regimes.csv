@@ -4,7 +4,7 @@
 #   Source: https://www.nber.org/research/data/us-business-cycle-expansions-and-contractions (read 2026-11-30; "Permission to copy is granted, provided attribution of source is given"; no turning point announced after the trough of April 2020, announcements page read 2026-11-30).
 # kind stress_vix: the 13 windows of analysis/macro/stress-windows.csv (rule of record A-152 on the VIX close; same names and dates).
 # kind drawdown: SPY closing declines of 20% or more, from the closing high to the closing low (Nasdaq closes of the data store, split-adjusted, no dividends; the data starts 2016-11-18, so no earlier row of this kind).
-# known_from: the first date on which the whole row (start and end) was public: the NBER announcement of the trough (announcements page, read 2026-11-30), or the end date of a VIX window or a drawdown; empty for the open window.
+# known_from: the first date on which the whole row (start and end) was public: the NBER announcement of the trough (announcements page, read 2026-11-30), or the end date of a VIX window or a drawdown (for a drawdown the end date is a lower bound: the low is known to be the low only when the price has risen again); empty for the open window.
 # Rule: a regime is a description and a stress window, never an input of a strategy before its known_from date.
 # Rows can overlap; a harness reports by id and by kind.
 id,kind,start,end,source,rule,known_from

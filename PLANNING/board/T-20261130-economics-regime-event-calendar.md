@@ -2,7 +2,7 @@
 id: T-20261130-economics-regime-event-calendar
 title: Regimes and scheduled event days as one committed data file for the backtest harness (2015 to 2027)
 area: data
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 story: E4
