@@ -125,7 +125,7 @@ timing = true
 
 [[case.inputs]]
 path = "analysis/priors/process_priors_2026-11-19.toml"
-sha256 = "32402e2260075c5535863e814302a719b5edf7251bfac4370acf6526c282c872"
+sha256 = "c255ce904f00af140e173c450864453d6534b0e55dfe8656f7089c61ca2ac814"
 
 [[case.inputs]]
 path = "data/raw/AAPL/company_facts.json.gz"
