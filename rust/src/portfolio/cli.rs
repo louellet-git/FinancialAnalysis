@@ -4,7 +4,7 @@ use super::harness::{self, Hypothesis};
 use super::strategies::{load_vintages_with, EqualWeight, Momentum, Pick, ValueRank, Vintages, WeeklyValueRank};
 use super::{perf_line, Config, Prices, Rebalance, Report};
 use crate::dcf::auto::{index_from_cache, DEFAULT_TABLE};
-use crate::dcf::auto_returns::{beta_reset, beta_warning};
+use crate::dcf::auto_returns::{beta_add, beta_reset, beta_warning};
 use crate::dcf::auto_cli::load_table;
 use crate::dcf::auto_pit::parse_rules;
 use crate::dcf::auto_returns::RetParams;
@@ -53,6 +53,9 @@ fa portfolio backtest --strategy NAME --start D [--end D] [OPTIONS]
   --hypothesis FILE  a registered hypothesis (trading/hypotheses/<id>.toml, committed): the file gives strategy, params and tickers
                      file (a value of the command that differs from the file is an error); the run writes the add-only log
                      trading/runs/<id>/<UTC time>.json and prints the variant counts. No file: an exploratory run, no log.
+  --panel FILE       value-rank: read the scores from a panel file (`fa portfolio panel`) and run no model. The command refuses a panel whose
+                     store commit, score code, split table, tickers file, parameter table, paths, seed or dates differ from the run.
+                     Not with --poison-check. The result is the same as without the panel.
   --trades FILE      write the trades as CSV: date, ticker, action, weight before and after, price, signal, filing accession
   --poison-check D[,D2]  run again with each close and each fact from D on multiplied by a factor that differs by ticker (D: a
                      rebalance day; use one in Feb-Mar and one in the second half of the year); fail if a target weight of a rebalance up to
@@ -92,11 +95,11 @@ LIMITS
     not read). The template of the filer and the list of tickers with facts come from today's facts. The parameter table
     was estimated on all years of the cache: an in-sample parameter table, not out of sample.";
 
-fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
+pub(super) fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str)
 }
 
-fn day_of(args: &[String], name: &str) -> Result<Option<i64>, String> {
+pub(super) fn day_of(args: &[String], name: &str) -> Result<Option<i64>, String> {
     match opt(args, name) {
         None => Ok(None),
         Some(t) => mapcheck::dates::parse(t).map(Some).ok_or_else(|| format!("{name} '{t}' is not YYYY-MM-DD")),
@@ -113,11 +116,15 @@ pub fn read_tickers(text: &str) -> Vec<String> {
 
 pub fn run(repo: &Path, args: &[String]) -> u8 {
     let sub = args.first().map(String::as_str);
-    if !matches!(sub, Some("backtest" | "calibrate")) || args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("{USAGE}\n\n{CALIBRATE_USAGE}");
-        return u8::from(!matches!(sub, Some("backtest" | "calibrate")) && !args.is_empty());
+    if !matches!(sub, Some("backtest" | "calibrate" | "panel")) || args.iter().any(|a| a == "-h" || a == "--help") {
+        println!("{USAGE}\n\n{CALIBRATE_USAGE}\n\n{}", super::panel::USAGE);
+        return u8::from(!matches!(sub, Some("backtest" | "calibrate" | "panel")) && !args.is_empty());
     }
-    let result = if sub == Some("calibrate") { calibrate(repo, &args[1..]) } else { backtest(repo, &args[1..]) };
+    let result = match sub {
+        Some("calibrate") => calibrate(repo, &args[1..]),
+        Some("panel") => super::panel::command(repo, &args[1..]),
+        _ => backtest(repo, &args[1..]),
+    };
     match result {
         Ok(()) => 0,
         Err(e) => {
@@ -128,16 +135,16 @@ pub fn run(repo: &Path, args: &[String]) -> u8 {
 }
 
 /// Each option that `backtest` knows. Each takes one value.
-const KNOWN: [&str; 18] = [
+const KNOWN: [&str; 19] = [
     "--strategy", "--cache", "--start", "--end", "--rebalance", "--cost-bp", "--tickers-file", "--paths", "--seed", "--table", "--out", "--hypothesis", "--trades", "--poison-check", "--neutral", "--pick",
-    "--holdings", "--hold",
+    "--holdings", "--hold", "--panel",
 ];
 
 /// Each option that `calibrate` knows. Each takes one value.
 const CALIBRATE_KNOWN: [&str; 13] = ["--cache", "--start", "--end", "--tickers-file", "--paths", "--seed", "--table", "--ranks-out", "--entries-out", "--block-weeks", "--boot-seed", "--reps", "--stress-file"];
 
 /// An option that the command does not know (a typo, or `--option=value`), or an option with no value, is an error. It runs before any work.
-fn check_options(args: &[String], known: &[&str]) -> Result<(), String> {
+pub(super) fn check_options(args: &[String], known: &[&str]) -> Result<(), String> {
     let mut i = 0;
     while i < args.len() {
         if !known.contains(&args[i].as_str()) {
@@ -179,22 +186,22 @@ fn publish(finish: impl FnOnce() -> Result<(), String>, text: &str, write: &mut 
 }
 
 /// Write a new file. A file that exists is never replaced.
-fn write_new(path: &str, text: &str) -> Result<(), String> {
+pub(super) fn write_new(path: &str, text: &str) -> Result<(), String> {
     use std::io::Write;
     std::fs::OpenOptions::new().write(true).create_new(true).open(path).and_then(|mut f| f.write_all(text.as_bytes())).map_err(|e| format!("{path}: {e} (the command does not replace a file)"))
 }
 
 /// The tickers and the closes that a command reads (`--tickers-file`, the cache).
-struct Inputs {
+pub(super) struct Inputs {
     /// The tickers with a price file (SPY is not in the list).
-    tickers: Vec<String>,
-    raw: BTreeMap<String, Vec<(String, f64)>>,
-    prices: Prices,
+    pub(super) tickers: Vec<String>,
+    pub(super) raw: BTreeMap<String, Vec<(String, f64)>>,
+    pub(super) prices: Prices,
     /// The text of `--tickers-file` (the run log holds its hash).
-    universe_text: Option<String>,
+    pub(super) universe_text: Option<String>,
 }
 
-fn load_inputs(args: &[String], cache: &Path) -> Result<Inputs, String> {
+pub(super) fn load_inputs(args: &[String], cache: &Path) -> Result<Inputs, String> {
     let universe_text = match opt(args, "--tickers-file") {
         Some(f) => Some(std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))?),
         None => None,
@@ -222,24 +229,24 @@ fn load_inputs(args: &[String], cache: &Path) -> Result<Inputs, String> {
 }
 
 /// What a value-rank scorer needs besides the prices. One loader for `backtest`, the poison runs and `calibrate`.
-struct VrParts {
-    table: crate::dcf::calibrate::ProcessTable,
-    fade: Vec<crate::dcf::calibrate::FadeCell>,
-    registry: Registry,
-    rules: crate::dcf::auto::Rules,
-    curves: Option<crate::forwards::Dataset>,
+pub(super) struct VrParts {
+    pub(super) table: crate::dcf::calibrate::ProcessTable,
+    pub(super) fade: Vec<crate::dcf::calibrate::FadeCell>,
+    pub(super) registry: Registry,
+    pub(super) rules: crate::dcf::auto::Rules,
+    pub(super) curves: Option<crate::forwards::Dataset>,
     /// The split table: the closes are split-adjusted to the last date of each price file, and the share counts of each
     /// vintage go to the same basis. A missing file is an error.
-    splits: Vec<Split>,
+    pub(super) splits: Vec<Split>,
     /// The check report of the split table for the tickers of the run (print it before the result).
-    split_note: String,
+    pub(super) split_note: String,
 }
 
-fn table_file_of(repo: &Path, args: &[String]) -> PathBuf {
+pub(super) fn table_file_of(repo: &Path, args: &[String]) -> PathBuf {
     opt(args, "--table").map(PathBuf::from).unwrap_or_else(|| repo.join(DEFAULT_TABLE))
 }
 
-fn load_vr_parts(repo: &Path, args: &[String], cache: &Path, tickers: &[String]) -> Result<VrParts, String> {
+pub(super) fn load_vr_parts(repo: &Path, args: &[String], cache: &Path, tickers: &[String]) -> Result<VrParts, String> {
     let (table, fade) = load_table(&table_file_of(repo, args)).map_err(|e| e.0)?;
     let registry = Registry::embedded()?;
     let rules = parse_rules("").map_err(|e| e.0)?;
@@ -251,7 +258,7 @@ fn load_vr_parts(repo: &Path, args: &[String], cache: &Path, tickers: &[String])
 
 /// The vintages of the tickers with SEC facts of the standard template (split-corrected), and the scored universe.
 /// `poison`: the day from which each fact is multiplied by a factor of its ticker (the poison check).
-fn value_rank_years(p: &VrParts, cache: &Path, tickers: &[String], start: i64, poison: Option<&str>) -> (BTreeMap<String, Vintages>, Vec<String>) {
+pub(super) fn value_rank_years(p: &VrParts, cache: &Path, tickers: &[String], start: i64, poison: Option<&str>) -> (BTreeMap<String, Vintages>, Vec<String>) {
     let years: BTreeMap<String, Vintages> = tickers
         .par_iter()
         .filter_map(|t| {
@@ -267,7 +274,7 @@ fn value_rank_years(p: &VrParts, cache: &Path, tickers: &[String], start: i64, p
 }
 
 /// The Fama-French 12 sector of each ticker (today's SIC code of the cache); `None` mode: no sectors.
-fn sector_map(cache: &Path, universe: &[String], mode: Option<&str>) -> Result<Option<BTreeMap<String, String>>, String> {
+pub(super) fn sector_map(cache: &Path, universe: &[String], mode: Option<&str>) -> Result<Option<BTreeMap<String, String>>, String> {
     match mode {
         None => Ok(None),
         Some("sector") => Ok(Some(
@@ -306,7 +313,7 @@ fn calibrate(repo: &Path, args: &[String]) -> Result<(), String> {
     let index = index_from_cache(&cache);
     beta_reset();
     let vparams = RetParams { table: &parts.table, fade: &parts.fade, rules: &parts.rules, curves: parts.curves.as_ref(), index: None, lag: 100, paths, seed };
-    let s = ValueRank { years, series: &raw, index: index.as_deref(), params: vparams, scored: Default::default(), signals: Default::default(), sectors: Some(sectors.clone()), pick: Pick::Top };
+    let s = ValueRank { years, series: &raw, index: index.as_deref(), params: vparams, scored: Default::default(), signals: Default::default(), sectors: Some(sectors.clone()), pick: Pick::Top, panel: None };
     let (rows, entries) = super::calibrate::collect(&prices, &universe, &|v, u| s.score(v, u), &sectors, &rdays, end.min(spy_last));
     if let Some(f) = opt(args, "--ranks-out") {
         write_new(f, &super::calibrate::ranks_csv(&rows))?;
@@ -408,6 +415,10 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
     let seed: u64 = opt(args, "--seed").map_or(Ok(7), |v| v.parse().map_err(|_| format!("--seed '{v}': a whole number")))?;
     let start = day_of(args, "--start")?.ok_or("--start is needed")?;
     let poisons = poison_days(args)?;
+    let panel_path = opt(args, "--panel").map(PathBuf::from);
+    if panel_path.is_some() && (!is_vr || !poisons.is_empty()) {
+        return Err("--panel is for the value-rank strategies, and not with --poison-check (a poison run must compute the models)".into());
+    }
 
     let t0 = std::time::Instant::now();
     let Inputs { tickers, raw, prices, universe_text } = load_inputs(args, &cache)?;
@@ -426,6 +437,31 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
     if let Some(w) = &index_note {
         eprint!("{w}");
     }
+
+    // The panel: the key is checked before any work and before the log record.
+    let spy_days: Vec<i64> = prices.0["SPY"].iter().map(|x| x.0).collect();
+    let rebalance_set: Vec<i64> = super::rebalance_days(&spy_days.iter().copied().filter(|d| *d >= start && *d <= end).collect::<Vec<_>>(), start, end, rebalance);
+    let panel: Option<super::panel::Loaded> = match &panel_path {
+        None => None,
+        Some(f) => {
+            let tickers_sha = harness::sha256_hex(universe_text.as_deref().ok_or("--panel needs --tickers-file (the panel is tied to its hash)")?.as_bytes());
+            let now = super::panel::Provenance::current(&cache);
+            let want = super::panel::Want {
+                tickers_sha256: tickers_sha,
+                table_sha256: std::fs::read(&table_file).map(|b| harness::sha256_hex(&b)).unwrap_or_else(|_| "none".into()),
+                paths,
+                seed,
+                start,
+                end,
+            };
+            let loaded = super::panel::load_for_backtest(f, &now, &want, &spy_days, &rebalance_set)?;
+            if let Some(t) = loaded.universe.iter().find(|t| !tickers.contains(t)) {
+                return Err(format!("the panel has the ticker {t}, which has no price file in this run: the panel does not match the store"));
+            }
+            eprintln!("panel: {} ({} days, {} tickers); no model is run", f.display(), loaded.scores.len(), loaded.universe.len());
+            Some(loaded)
+        }
+    };
 
     // The record of the run is written BEFORE the first result exists: a run that stops leaves its trace (a counted variant).
     let (code, dirty) = harness::code_state(repo);
@@ -479,7 +515,7 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
             "config": {
                 "command": harness::log_args(repo, args_in), "effective_arguments": harness::log_args(repo, args), "store": "<store>",
                 "start": mapcheck::dates::format(start), "end": mapcheck::dates::format(end), "rebalance": format!("{rebalance:?}"),
-                "cost_bp": cost_bp, "hold": hold, "paths": paths, "seed": seed, "n_tickers": tickers.len(),
+                "cost_bp": cost_bp, "hold": hold, "paths": paths, "seed": seed, "n_tickers": tickers.len(), "panel_sha256": panel.as_ref().map(|p| p.sha256.clone()),
                 "poison_check_days": poisons.iter().map(|p| p.0.clone()).collect::<Vec<_>>(),
             },
         });
@@ -516,13 +552,16 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
             match (strategy, &vr) {
                 ("momentum", _) => Ok((super::run_mode(prices, &tickers, &Momentum, cfg, hold)?, None, tickers.clone())),
                 ("value-rank" | "value-rank-weekly", Some(p)) => {
-                    let (years, universe) = value_rank_years(p, &cache, &tickers, start, poison);
+                    let (years, universe) = match &panel {
+                        Some(pl) => (BTreeMap::new(), pl.universe.clone()),
+                        None => value_rank_years(p, &cache, &tickers, start, poison),
+                    };
                     if poison.is_none() {
                         eprintln!("value-rank: {} of {} tickers have SEC facts with the standard template", universe.len(), tickers.len());
                     }
                     let params = RetParams { table: &p.table, fade: &p.fade, rules: &p.rules, curves: p.curves.as_ref(), index: None, lag: 100, paths, seed };
                     let sectors = sector_map(&cache, &universe, sector_mode)?;
-                    let s = ValueRank { years, series: raw, index, params, scored: Default::default(), signals: Default::default(), sectors, pick };
+                    let s = ValueRank { years, series: raw, index, params, scored: Default::default(), signals: Default::default(), sectors, pick, panel: panel.as_ref().map(|pl| pl.scores.clone()) };
                     let n = universe.len();
                     let report = if weekly { super::run_mode(prices, &universe, &WeeklyValueRank { base: s, open: Default::default() }, cfg, hold)? } else { super::run_mode(prices, &universe, &s, cfg, hold)? };
                     Ok((report, Some(n), universe))
@@ -531,6 +570,10 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
             }
         };
         beta_reset();
+        if let Some(pl) = &panel {
+            // the dropped betas of the days of this run, counted at the build of the panel (the same count as a run with the models)
+            beta_add(rebalance_set.iter().map(|d| pl.beta_by_day.get(d).copied().unwrap_or(0)).sum());
+        }
         let (report, n_scored, universe) = run_with(&raw, &prices, index.as_deref(), None, &cfg)?;
         // one line for the run (the poison runs below are not counted)
         let beta_note = if is_vr { format!("{}{}", index_note.as_deref().unwrap_or_default(), beta_warning(index.is_none()).unwrap_or_default()) } else { String::new() };

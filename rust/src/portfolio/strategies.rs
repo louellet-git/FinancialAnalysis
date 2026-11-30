@@ -192,6 +192,22 @@ pub struct ValueRank<'a> {
     pub pick: Pick,
     /// The signal (model P50 over the price) and the accession number of the filing of the vintage, by rebalance day and ticker.
     pub signals: std::sync::Mutex<BTreeMap<(i64, String), (f64, String)>>,
+    /// The scores of a panel file (`fa portfolio panel`): with it, `score` reads them and runs no model. `years` is then not read.
+    pub panel: Option<super::panel::Scores>,
+}
+
+/// What the model gives for one ticker on one date: the inputs that the score and the panel keep.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModelRow {
+    /// The last close before the date, and its day.
+    pub close_day: i64,
+    pub close: f64,
+    /// The P50 of the model, per share.
+    pub p50: f64,
+    /// `p50 / close`: the score.
+    pub ratio: f64,
+    /// The accession number of the annual filing of the vintage.
+    pub accession: String,
 }
 
 /// The fiscal years of one company as the SEC facts showed them after each annual filing: `(filing day, years)` in
@@ -290,28 +306,13 @@ impl ValueRank<'_> {
     /// The score (P50 / price) of each ticker with a model value on the date of the view, in the order of the universe. The
     /// count of scored tickers is kept for the report. Both the quarterly and the weekly strategy use this one function.
     pub fn score(&self, view: &View, universe: &[String]) -> Vec<(String, f64)> {
-        let date = mapcheck::dates::format(view.date());
-        let index = self.index.map(|m| before(m, &date));
-        let params = RetParams { index, ..self.params_copy() };
-        let scored: Vec<(String, f64, String)> = universe
-            .par_iter()
-            .filter_map(|t| {
-                let vintages = self.years.get(t)?;
-                let years = vintages.known(view.date());
-                let end = mapcheck::dates::parse(years.last()?.end.get(..10)?)?;
-                if view.date() - end > 550 {
-                    return None; // the last known year is too old
-                }
-                let (day, p0) = view.last_close(t)?;
-                if view.date() - 1 - day > FRESH {
-                    return None;
-                }
-                let series = before(self.series.get(t)?, &date);
-                let (p50, _) = model_p50(t, years, &mapcheck::dates::format(day), p0, series, &params)?;
-                let ratio = p50 / p0;
-                (ratio.is_finite() && p50 > 0.0).then(|| (t.clone(), ratio, vintages.known_accession(view.date()).unwrap_or_default().to_string()))
-            })
-            .collect();
+        let scored: Vec<(String, f64, String)> = match &self.panel {
+            Some(panel) => {
+                let day = panel.get(&view.date());
+                universe.iter().filter_map(|t| day?.get(t).map(|(x, a)| (t.clone(), *x, a.clone()))).collect()
+            }
+            None => universe.par_iter().filter_map(|t| self.model_row(view, t).map(|r| (t.clone(), r.ratio, r.accession))).collect(),
+        };
         if let Ok(mut n) = self.scored.lock() {
             n.push(scored.len());
         }
@@ -321,6 +322,28 @@ impl ValueRank<'_> {
             }
         }
         scored.into_iter().map(|(t, x, _)| (t, x)).collect()
+    }
+
+    /// The model of one ticker on the date of the view, with the vintage filed before the date, the curve and the beta of the day
+    /// before, and the freshness rules. `None`: no score. The one function under the score of `score` and of the panel.
+    pub fn model_row(&self, view: &View, t: &str) -> Option<ModelRow> {
+        let date = mapcheck::dates::format(view.date());
+        let index = self.index.map(|m| before(m, &date));
+        let params = RetParams { index, ..self.params_copy() };
+        let vintages = self.years.get(t)?;
+        let years = vintages.known(view.date());
+        let end = mapcheck::dates::parse(years.last()?.end.get(..10)?)?;
+        if view.date() - end > 550 {
+            return None; // the last known year is too old
+        }
+        let (day, p0) = view.last_close(t)?;
+        if view.date() - 1 - day > FRESH {
+            return None;
+        }
+        let series = before(self.series.get(t)?, &date);
+        let (p50, _) = model_p50(t, years, &mapcheck::dates::format(day), p0, series, &params)?;
+        let ratio = p50 / p0;
+        (ratio.is_finite() && p50 > 0.0).then(|| ModelRow { close_day: day, close: p0, p50, ratio, accession: vintages.known_accession(view.date()).unwrap_or_default().to_string() })
     }
 
     fn params_copy(&self) -> RetParams<'_> {
@@ -573,7 +596,7 @@ mod tests {
         let rules = crate::dcf::auto_pit::parse_rules("").map_err(|e| e.0).unwrap();
         let params = RetParams { table: &table, fade: &fade, rules: &rules, curves: None, index: None, lag: 100, paths: 100, seed: 7 };
         let prices = crate::portfolio::Prices::from_raw(series);
-        let s = ValueRank { years: years.clone(), series, index: Some(index), params, scored: Default::default(), sectors, pick, signals: Default::default() };
+        let s = ValueRank { years: years.clone(), series, index: Some(index), params, scored: Default::default(), sectors, pick, signals: Default::default(), panel: None };
         let universe: Vec<String> = series.keys().cloned().collect();
         f(s, &View::new(d(at), &prices), &universe)
     }
@@ -843,6 +866,96 @@ mod tests {
         // ... and at the 13th week (91 days) the position is dropped; the same names rank first again and enter again that day
         assert!(weeks[13].1.values().all(|e| *e == start + 91), "{:?}", weeks[13].1);
         assert_eq!(weeks[13].1.keys().collect::<Vec<_>>(), first);
+    }
+
+    // ---- the signal panel (T-20261130-signal-panel) ----
+
+    /// The fixture and SPY (the market index) as the price series of a run.
+    fn run_series(cut: Option<i64>) -> BTreeMap<String, Vec<(String, f64)>> {
+        let keep = |s: Vec<(String, f64)>| -> Vec<(String, f64)> { s.into_iter().filter(|(day, _)| cut.is_none_or(|c| d(day) < c)).collect() };
+        let mut m: BTreeMap<String, Vec<(String, f64)>> = (0..N).map(|k| (format!("T{k:02}"), keep(closes(k, "2030-01-01")))).collect();
+        m.insert("SPY".into(), keep(market()));
+        m
+    }
+
+    fn tickers() -> Vec<String> {
+        (0..N).map(|k| format!("T{k:02}")).collect()
+    }
+
+    /// Runs `f` on a `ValueRank` of the fixture, with the given years, panel, sector rule and pick.
+    #[allow(clippy::too_many_arguments)]
+    fn with_panel_scorer<T>(
+        years: BTreeMap<String, Vintages>,
+        series: &BTreeMap<String, Vec<(String, f64)>>,
+        panel: Option<super::super::panel::Scores>,
+        sectors: Option<BTreeMap<String, String>>,
+        pick: Pick,
+        f: impl FnOnce(ValueRank, &crate::portfolio::Prices) -> T,
+    ) -> T {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let (table, fade) = crate::dcf::auto_cli::load_table(&repo.join(crate::dcf::auto::DEFAULT_TABLE)).map_err(|e| e.0).unwrap();
+        let rules = crate::dcf::auto_pit::parse_rules("").map_err(|e| e.0).unwrap();
+        let params = RetParams { table: &table, fade: &fade, rules: &rules, curves: None, index: None, lag: 100, paths: 100, seed: 7 };
+        let prices = crate::portfolio::Prices::from_raw(series);
+        let index = market();
+        let s = ValueRank { years, series, index: Some(&index), params, scored: Default::default(), sectors, pick, signals: Default::default(), panel };
+        f(s, &prices)
+    }
+
+    fn calendar(series: &BTreeMap<String, Vec<(String, f64)>>) -> Vec<i64> {
+        series["SPY"].iter().map(|x| d(&x.0)).collect()
+    }
+
+    #[test]
+    fn a_run_with_the_panel_gives_the_same_report_as_the_run_without_it() {
+        use crate::portfolio::panel::{build_rows, panel_days, scores_of};
+        use crate::portfolio::{run_mode, Config, Rebalance};
+        let series = run_series(None);
+        let (start, end) = (d("2020-03-02"), d("2021-06-30"));
+        let days = panel_days(&calendar(&series), start, end);
+        let rows = with_panel_scorer(all_vintages(), &series, None, None, Pick::Top, |s, prices| build_rows(&s, prices, &tickers(), &days).0);
+        assert!(rows.len() > 200, "{}", rows.len());
+        let scores = scores_of(&rows);
+        for rebalance in [Rebalance::Monthly, Rebalance::Quarterly, Rebalance::Weekly] {
+            for (sectors, pick) in [(None, Pick::Top), (Some(two_sectors()), Pick::Top), (Some(two_sectors()), Pick::Bottom)] {
+                let cfg = Config { start, end, rebalance, cost_bp: 10.0 };
+                let run = |years, panel| {
+                    with_panel_scorer(years, &series, panel, sectors.clone(), pick, |s, prices| {
+                        let r = run_mode(prices, &tickers(), &s, &cfg, false).unwrap();
+                        (r, s.scored_counts())
+                    })
+                };
+                let direct = run(all_vintages(), None);
+                // the run with the panel has no years: no model can run
+                let panelled = run(BTreeMap::new(), Some(scores.clone()));
+                assert!(direct.0.rebalances > 3 && !direct.0.targets.is_empty());
+                assert_eq!(format!("{:?}", direct.0), format!("{:?}", panelled.0), "{rebalance:?} {pick:?}");
+                assert_eq!(direct.1, panelled.1);
+                // the strategy text and the risk output come from the report: the same
+                let risk = |r: &crate::portfolio::Report| format!("{:?}", crate::portfolio::risk::risk(r));
+                assert_eq!(risk(&direct.0), risk(&panelled.0));
+            }
+        }
+    }
+
+    #[test]
+    fn a_panel_built_on_data_cut_at_day_d_has_the_same_rows_before_d() {
+        use crate::portfolio::panel::{build_rows, panel_days};
+        let cut = d("2020-09-01");
+        let (full, short) = (run_series(None), run_series(Some(cut)));
+        let days = panel_days(&calendar(&full), d("2020-03-02"), d("2021-06-30"));
+        let before: Vec<i64> = days.iter().copied().filter(|x| *x < cut).collect();
+        assert!(before.len() > 20 && before.len() < days.len());
+        let rows = |years, series| with_panel_scorer(years, series, None, None, Pick::Top, |s, prices| build_rows(&s, prices, &tickers(), &before).0);
+        // the vintage filed on 2021-02-19 is also cut: the facts of the short data end before D
+        let short_years: BTreeMap<String, Vintages> = all_vintages().into_iter().map(|(t, v)| (t, Vintages(v.0.into_iter().filter(|x| x.0 < cut).collect(), v.1))).collect();
+        let (a, b) = (rows(all_vintages(), &full), rows(short_years, &short));
+        assert!(a.len() > 200);
+        assert_eq!(a, b);
+        // control: the days from D on do differ when the data are cut (the cut is not dead code)
+        let after: Vec<i64> = days.iter().copied().filter(|x| *x >= d("2021-03-01")).collect();
+        let late = |series| with_panel_scorer(all_vintages(), series, None, None, Pick::Top, |s, prices| build_rows(&s, prices, &tickers(), &after).0);
+        assert_ne!(late(&full), late(&short));
     }
 
     // ---- the short side test and the weekly rule (A-009) ----

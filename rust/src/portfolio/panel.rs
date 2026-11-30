@@ -1,0 +1,506 @@
+//! `fa portfolio panel`: the signal panel of the value-rank strategy (ticket `T-20261130-signal-panel`).
+//!
+//! The score of `ValueRank` (model P50 over the close) does not depend on the weights, the cost, the sector rule, the hold or
+//! the calendar of a variant. The panel computes it once, for each ticker and each rebalance day of the three calendars
+//! (weekly, monthly, quarterly), through the one function `ValueRank::model_row`. `fa portfolio backtest --panel FILE` reads
+//! the scores and runs no model. The model of day D reads nothing from D or later (the tests of `strategies.rs` hold the
+//! poison tests; the truncation test of this file holds the panel).
+//!
+//! File: one header line `# fa-panel v1 key=value ...`, then a CSV. The header holds the keys of the inputs; a reader
+//! (`check_use`) refuses a file whose key differs from the run. The code key is a hash of the source files of the score
+//! (`build.rs`, `score_code_key`), not the commit of the repository.
+
+use super::cli::{check_options, day_of, load_inputs, load_vr_parts, opt, table_file_of, value_rank_years, write_new, Inputs};
+use super::harness::{git, sha256_hex, store_state};
+use super::strategies::{Pick, ValueRank};
+use super::{rebalance_days, Prices, Rebalance, View};
+use crate::dcf::auto::index_from_cache;
+use crate::dcf::auto_returns::{beta_dropped, beta_reset, RetParams};
+use rayon::prelude::*;
+use std::collections::BTreeMap;
+use std::fmt::Write;
+use std::path::{Path, PathBuf};
+
+pub const USAGE: &str = "\
+fa portfolio panel --tickers-file F --start D [OPTIONS]
+  The signal panel of value-rank: for each ticker and each rebalance day (the weekly, the monthly and the quarterly days of the
+  backtest calendar, from --start), the score (model P50 over the close of the day before), with the same point-in-time inputs
+  as `fa portfolio backtest --strategy value-rank`. It is computed once, in parallel. Then
+  `fa portfolio backtest --strategy value-rank --panel FILE ...` reads the scores and runs no model. No network.
+  --tickers-file F   the universe (the text is hashed into the header)
+  --start D          first day, YYYY-MM-DD       --end D  last day (default: the last SPY day)
+  --cache DIR        the data store (default <repo>/data/raw). The command only reads it.
+  --table FILE       parameter table (default analysis/priors/process_priors_2026-11-19.toml)
+  --paths N (300)    paths of each model (100 or more)        --seed S (7)
+  --out FILE         the panel (default <repo>/data/processed/panel_<start>_<end>_<8 characters of the tickers hash>.csv;
+                     a file is never replaced)
+  The first line of the file holds the keys: the commit of the store, the key of the score code, the split table (hash and
+  commit), the hash of the tickers file, the hash of the parameter table, start, end, paths and seed. The backtest refuses a
+  panel whose key differs from the run.";
+
+/// The scores of a panel: day, then ticker, then (score, accession number).
+pub type Scores = BTreeMap<i64, BTreeMap<String, (f64, String)>>;
+
+/// The key of the source of the score, from `build.rs`.
+pub const CODE_KEY: &str = match option_env!("FA_SCORE_CODE_KEY") {
+    Some(k) => k,
+    None => "",
+};
+
+/// One row of the panel: one ticker on one day that has a score.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PanelRow {
+    pub date: i64,
+    pub ticker: String,
+    /// The last close before `date` and its day.
+    pub close_day: i64,
+    pub close: f64,
+    pub p50: f64,
+    /// `p50 / close`: the score that the strategy ranks.
+    pub score: f64,
+    pub accession: String,
+}
+
+const COLUMNS: &str = "date,ticker,close_day,close,p50,score,accession";
+
+/// The header line: `key=value` words (no space in a value).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Header(pub BTreeMap<String, String>);
+
+impl Header {
+    pub fn line(&self) -> String {
+        let words: Vec<String> = self.0.iter().map(|(k, v)| format!("{k}={v}")).collect();
+        format!("# fa-panel v1 {}", words.join(" "))
+    }
+
+    pub fn parse(line: &str) -> Result<Header, String> {
+        let rest = line.strip_prefix("# fa-panel v1 ").ok_or("the first line is not a 'fa-panel v1' header")?;
+        let mut m = BTreeMap::new();
+        for w in rest.split_whitespace() {
+            let (k, v) = w.split_once('=').ok_or_else(|| format!("header word '{w}' is not key=value"))?;
+            m.insert(k.to_string(), v.to_string());
+        }
+        Ok(Header(m))
+    }
+
+    pub fn get(&self, k: &str) -> &str {
+        self.0.get(k).map_or("", String::as_str)
+    }
+}
+
+/// What the store, the split table and the score code are now.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Provenance {
+    pub code_key: String,
+    pub store: String,
+    pub store_dirty: String,
+    pub splits_sha256: String,
+    pub splits_commit: String,
+}
+
+fn text_or_none(x: Option<String>) -> String {
+    x.filter(|s| !s.is_empty()).unwrap_or_else(|| "none".to_string())
+}
+
+impl Provenance {
+    /// The state of the cache (the store) and of `<cache>/_corporate/splits.csv`; the code key is the one of the build.
+    pub fn current(cache: &Path) -> Provenance {
+        let (commit, dirty) = store_state(cache);
+        let splits = cache.join("_corporate").join("splits.csv");
+        Provenance {
+            code_key: CODE_KEY.to_string(),
+            store: text_or_none(commit),
+            store_dirty: dirty.map_or("unknown".to_string(), |d| d.to_string()),
+            splits_sha256: std::fs::read(&splits).map(|b| sha256_hex(&b)).unwrap_or_else(|_| "none".into()),
+            splits_commit: text_or_none(git(cache, &["log", "-1", "--format=%H", "--", "_corporate/splits.csv"])),
+        }
+    }
+
+    fn put(&self, h: &mut Header) {
+        for (k, v) in [("code_key", &self.code_key), ("store", &self.store), ("store_dirty", &self.store_dirty), ("splits_sha256", &self.splits_sha256), ("splits_commit", &self.splits_commit)] {
+            h.0.insert(k.to_string(), v.clone());
+        }
+    }
+}
+
+/// The parameters of the run that must be the ones of the panel.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Want {
+    pub tickers_sha256: String,
+    pub table_sha256: String,
+    pub paths: usize,
+    pub seed: u64,
+    /// The first and the last day of the run.
+    pub start: i64,
+    pub end: i64,
+}
+
+/// The days of the panel: the weekly, the monthly and the quarterly rebalance days of the calendar `cal`, from `start` to `end`.
+pub fn panel_days(cal: &[i64], start: i64, end: i64) -> Vec<i64> {
+    let mut v: Vec<i64> = [Rebalance::Weekly, Rebalance::Monthly, Rebalance::Quarterly].iter().flat_map(|r| rebalance_days(cal, start, end, *r)).collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+/// The first day of `needed` that is not in `have` (both sorted).
+pub fn missing_day(have: &[i64], needed: &[i64]) -> Option<i64> {
+    needed.iter().copied().find(|d| have.binary_search(d).is_err())
+}
+
+/// A reader refuses a panel whose key differs from the run. Each message names the field. `now` is the store, the split table
+/// and the code of the run; `want` the parameters.
+pub fn check_use(h: &Header, now: &Provenance, want: &Want) -> Result<(), String> {
+    let mut bad = Vec::new();
+    let mut cmp = |k: &str, now: &str| {
+        if h.get(k) != now {
+            bad.push(format!("{k}: panel {}, run {now}", h.get(k)));
+        }
+    };
+    cmp("code_key", &now.code_key);
+    cmp("store", &now.store);
+    cmp("splits_sha256", &now.splits_sha256);
+    cmp("splits_commit", &now.splits_commit);
+    cmp("tickers_sha256", &want.tickers_sha256);
+    cmp("table_sha256", &want.table_sha256);
+    cmp("paths", &want.paths.to_string());
+    cmp("seed", &want.seed.to_string());
+    if now.code_key.is_empty() {
+        bad.push("code_key: this binary has no key of the score code".to_string());
+    }
+    if now.store == "none" {
+        bad.push("store: the cache is not the top folder of a git repository, so the panel cannot be tied to a store".to_string());
+    }
+    if h.get("store_dirty") != "false" || now.store_dirty != "false" {
+        bad.push(format!("store_dirty: panel {}, run {} (a panel is used only with a store that has no uncommitted change)", h.get("store_dirty"), now.store_dirty));
+    }
+    let day = |k: &str| mapcheck::dates::parse(h.get(k));
+    match (day("start"), day("end")) {
+        (Some(s), Some(e)) => {
+            if want.start < s {
+                bad.push(format!("start: panel {}, run {} (the run starts before the panel)", h.get("start"), mapcheck::dates::format(want.start)));
+            }
+            if want.end > e {
+                bad.push(format!("end: panel {}, run {} (the run ends after the panel)", h.get("end"), mapcheck::dates::format(want.end)));
+            }
+        }
+        _ => bad.push("start or end: not a date in the header".to_string()),
+    }
+    if bad.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("the panel does not match this run ({}): build it again with fa portfolio panel", bad.join("; ")))
+    }
+}
+
+/// The rows of the panel for the days and the tickers, sorted by day and ticker, and the number of models that dropped the beta
+/// on each day (only the days with a count above 0). Parallel over the tickers of one day. The model is
+/// `ValueRank::model_row`, the one function under the score of the strategy.
+pub fn build_rows(vr: &ValueRank, prices: &Prices, universe: &[String], days: &[i64]) -> (Vec<PanelRow>, Vec<(i64, usize)>) {
+    let mut rows = Vec::new();
+    let mut beta = Vec::new();
+    for d in days {
+        beta_reset();
+        let view = View::new(*d, prices);
+        let day: Vec<PanelRow> = universe
+            .par_iter()
+            .filter_map(|t| {
+                let r = vr.model_row(&view, t)?;
+                Some(PanelRow { date: *d, ticker: t.clone(), close_day: r.close_day, close: r.close, p50: r.p50, score: r.ratio, accession: r.accession })
+            })
+            .collect();
+        rows.extend(day);
+        if beta_dropped() > 0 {
+            beta.push((*d, beta_dropped()));
+        }
+    }
+    (rows, beta)
+}
+
+/// The CSV text of the rows (after the header line). A number is written in the shortest form that reads back exactly.
+pub fn rows_csv(rows: &[PanelRow]) -> String {
+    let mut s = String::with_capacity(rows.len() * 80);
+    let _ = writeln!(s, "{COLUMNS}");
+    for r in rows {
+        let _ = writeln!(s, "{},{},{},{},{},{},{}", mapcheck::dates::format(r.date), r.ticker, mapcheck::dates::format(r.close_day), r.close, r.p50, r.score, r.accession);
+    }
+    s
+}
+
+/// Read a panel text: the header, and the rows. The header says the number of rows: a cut file is an error.
+pub fn read_panel(text: &str) -> Result<(Header, Vec<PanelRow>), String> {
+    let mut lines = text.lines();
+    let header = Header::parse(lines.next().unwrap_or(""))?;
+    if lines.next() != Some(COLUMNS) {
+        return Err("the panel columns are not the expected ones".into());
+    }
+    let num = |w: &str, what: &str| w.parse::<f64>().map_err(|_| format!("panel: bad {what} '{w}'"));
+    let day = |w: &str| mapcheck::dates::parse(w).ok_or_else(|| format!("panel: bad date '{w}'"));
+    let mut rows = Vec::new();
+    for l in lines {
+        let w: Vec<&str> = l.split(',').collect();
+        if w.len() != 7 {
+            return Err(format!("panel: a row has {} fields, not 7: '{l}'", w.len()));
+        }
+        rows.push(PanelRow { date: day(w[0])?, ticker: w[1].to_string(), close_day: day(w[2])?, close: num(w[3], "close")?, p50: num(w[4], "p50")?, score: num(w[5], "score")?, accession: w[6].to_string() });
+    }
+    if header.get("n_rows") != rows.len().to_string() {
+        return Err(format!("the panel header says {} rows, the file has {}: the file is cut", header.get("n_rows"), rows.len()));
+    }
+    Ok((header, rows))
+}
+
+/// The scores of a panel for `ValueRank::panel`.
+pub fn scores_of(rows: &[PanelRow]) -> Scores {
+    let mut m = Scores::new();
+    for r in rows {
+        m.entry(r.date).or_default().insert(r.ticker.clone(), (r.score, r.accession.clone()));
+    }
+    m
+}
+
+/// A panel that a backtest uses.
+pub struct Loaded {
+    pub scores: Scores,
+    /// The scored universe of the build (the tickers with SEC facts of the standard template), in the order of the tickers file.
+    pub universe: Vec<String>,
+    /// The number of models that dropped the beta at the build, for each day (only days above 0).
+    pub beta_by_day: BTreeMap<i64, usize>,
+    pub sha256: String,
+}
+
+/// Read the panel file for a backtest. Refuses it (a message that names the field) when the key differs from the run, or
+/// when a rebalance day of the run (`needed`) is not a day of the panel. `cal` is the calendar of SPY (all days).
+pub fn load_for_backtest(path: &Path, now: &Provenance, want: &Want, cal: &[i64], needed: &[i64]) -> Result<Loaded, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("--panel {}: {e}", path.display()))?;
+    let (h, rows) = read_panel(&text).map_err(|e| format!("--panel {}: {e}", path.display()))?;
+    check_use(&h, now, want)?;
+    let (Some(s), Some(e)) = (mapcheck::dates::parse(h.get("start")), mapcheck::dates::parse(h.get("end"))) else { return Err("the panel header has no start or end".into()) };
+    let in_window: Vec<i64> = cal.iter().copied().filter(|d| *d >= s && *d <= e).collect();
+    if let Some(d) = missing_day(&panel_days(&in_window, s, e), needed) {
+        return Err(format!(
+            "the panel has no scores for the rebalance day {}: a weekly, monthly or quarterly day of the run that is not a day of the panel (start {}, end {}); use a start that is a rebalance day, or build the panel again",
+            mapcheck::dates::format(d),
+            h.get("start"),
+            h.get("end")
+        ));
+    }
+    let universe: Vec<String> = h.get("universe").split(',').filter(|t| !t.is_empty()).map(str::to_string).collect();
+    Ok(Loaded { scores: scores_of(&rows), universe, beta_by_day: parse_beta(h.get("beta_by_day"))?, sha256: sha256_hex(text.as_bytes()) })
+}
+
+/// `beta_by_day`: `YYYY-MM-DD:n,...`.
+fn parse_beta(text: &str) -> Result<BTreeMap<i64, usize>, String> {
+    text.split(',')
+        .filter(|w| !w.is_empty())
+        .map(|w| {
+            let (d, n) = w.split_once(':').ok_or_else(|| format!("panel header: bad beta_by_day word '{w}'"))?;
+            Ok((mapcheck::dates::parse(d).ok_or_else(|| format!("panel header: bad date '{d}'"))?, n.parse().map_err(|_| format!("panel header: bad count '{n}'"))?))
+        })
+        .collect()
+}
+
+const KNOWN: [&str; 8] = ["--tickers-file", "--cache", "--start", "--end", "--table", "--paths", "--seed", "--out"];
+
+/// `fa portfolio panel`.
+pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
+    check_options(args, &KNOWN)?;
+    let cache: PathBuf = opt(args, "--cache").map(PathBuf::from).unwrap_or_else(|| repo.join("data").join("raw"));
+    let num = |name: &str, default: u64| -> Result<u64, String> { opt(args, name).map_or(Ok(default), |v| v.parse().map_err(|_| format!("{name} '{v}': a whole number"))) };
+    let paths = num("--paths", 300)? as usize;
+    if paths < 100 {
+        return Err(format!("--paths {paths}: 100 or more"));
+    }
+    let seed = num("--seed", 7)?;
+    let start = day_of(args, "--start")?.ok_or("--start is needed")?;
+    if opt(args, "--tickers-file").is_none() {
+        return Err("--tickers-file is needed (the panel of a whole cache is not a default)".into());
+    }
+    let t0 = std::time::Instant::now();
+    let Inputs { tickers, raw, prices, universe_text } = load_inputs(args, &cache)?;
+    let tickers_sha = sha256_hex(universe_text.unwrap_or_default().as_bytes());
+    let spy_last = prices.0["SPY"].last().map(|x| x.0).ok_or("SPY has no prices")?;
+    let end = day_of(args, "--end")?.unwrap_or(spy_last);
+    let out_path = match opt(args, "--out") {
+        Some(p) => PathBuf::from(p),
+        None => repo.join("data").join("processed").join(format!("panel_{}_{}_{}.csv", mapcheck::dates::format(start), mapcheck::dates::format(end), &tickers_sha[..8])),
+    };
+    if out_path.exists() {
+        return Err(format!("{}: the file exists; the command does not replace a file", out_path.display()));
+    }
+    let cal: Vec<i64> = prices.0["SPY"].iter().map(|x| x.0).filter(|d| *d >= start && *d <= end).collect();
+    let days = panel_days(&cal, start, end);
+
+    let parts = load_vr_parts(repo, args, &cache, &tickers)?;
+    let (years, universe) = value_rank_years(&parts, &cache, &tickers, start, None);
+    eprintln!("panel: {} of {} tickers have SEC facts with the standard template; {} days", universe.len(), tickers.len(), days.len());
+    let index = index_from_cache(&cache);
+    let params = RetParams { table: &parts.table, fade: &parts.fade, rules: &parts.rules, curves: parts.curves.as_ref(), index: None, lag: 100, paths, seed };
+    let vr = ValueRank { years, series: &raw, index: index.as_deref(), params, scored: Default::default(), signals: Default::default(), sectors: None, pick: Pick::Top, panel: None };
+    let t_model = std::time::Instant::now();
+    let (rows, beta) = build_rows(&vr, &prices, &universe, &days);
+    let secs = t_model.elapsed().as_secs_f64();
+
+    let prov = Provenance::current(&cache);
+    let mut h = Header::default();
+    prov.put(&mut h);
+    let table_file = table_file_of(repo, args);
+    for (k, v) in [
+        ("table_sha256", std::fs::read(&table_file).map(|b| sha256_hex(&b)).unwrap_or_else(|_| "none".into())),
+        ("paths", paths.to_string()),
+        ("seed", seed.to_string()),
+        ("start", mapcheck::dates::format(start)),
+        ("end", mapcheck::dates::format(end)),
+        ("tickers_sha256", tickers_sha),
+        ("n_days", days.len().to_string()),
+        ("n_rows", rows.len().to_string()),
+        ("beta_by_day", beta.iter().map(|(d, n)| format!("{}:{n}", mapcheck::dates::format(*d))).collect::<Vec<_>>().join(",")),
+        ("universe", universe.join(",")),
+    ] {
+        h.0.insert(k.to_string(), v);
+    }
+    if let Some(dir) = out_path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    write_new(&out_path.to_string_lossy(), &format!("{}\n{}", h.line(), rows_csv(&rows)))?;
+    print!("{}", parts.split_note);
+    println!(
+        "panel written: {} ({} rows, {} tickers, {} days). Models {:.1} s on {} threads; with the loading {:.1} s.",
+        out_path.display(),
+        rows.len(),
+        universe.len(),
+        days.len(),
+        secs,
+        rayon::current_num_threads(),
+        t0.elapsed().as_secs_f64()
+    );
+    if prov.store == "none" || prov.store_dirty != "false" {
+        println!("WARNING: the store is not a clean git repository (store={}, store_dirty={}): a backtest refuses this panel.", prov.store, prov.store_dirty);
+    }
+    println!("{}", super::harness::UNIVERSE_LABEL);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(s: &str) -> i64 {
+        mapcheck::dates::parse(s).unwrap()
+    }
+
+    fn rows() -> Vec<PanelRow> {
+        vec![
+            PanelRow { date: d("2020-09-04"), ticker: "A".into(), close_day: d("2020-09-03"), close: 12.3456789012345, p50: 20.0 / 3.0, score: 10.0 / 3.0, accession: "0000000001-20-000001".into() },
+            PanelRow { date: d("2020-09-04"), ticker: "B".into(), close_day: d("2020-09-03"), close: 7.0, p50: 0.3, score: 0.1, accession: String::new() },
+        ]
+    }
+
+    fn text_of(r: &[PanelRow]) -> String {
+        let mut h = Header::default();
+        h.0.insert("code_key".into(), "abc".into());
+        h.0.insert("n_rows".into(), r.len().to_string());
+        format!("{}\n{}", h.line(), rows_csv(r))
+    }
+
+    #[test]
+    fn the_panel_text_reads_back_exactly() {
+        let (h, back) = read_panel(&text_of(&rows())).unwrap();
+        assert_eq!(h.get("code_key"), "abc");
+        assert_eq!(back, rows());
+    }
+
+    #[test]
+    fn a_cut_panel_or_a_file_with_no_header_is_refused() {
+        let text = text_of(&rows());
+        let cut: String = text.lines().take(3).collect::<Vec<_>>().join("\n");
+        assert!(read_panel(&cut).unwrap_err().contains("cut"));
+        assert!(read_panel("date,ticker\n").is_err());
+    }
+
+    fn now() -> Provenance {
+        Provenance { code_key: "k1".into(), store: "s1".into(), store_dirty: "false".into(), splits_sha256: "h1".into(), splits_commit: "c1".into() }
+    }
+
+    fn want() -> Want {
+        Want { tickers_sha256: "t1".into(), table_sha256: "p1".into(), paths: 300, seed: 7, start: d("2019-01-02"), end: d("2020-12-31") }
+    }
+
+    /// The header that matches `now()` and `want()`.
+    fn header() -> Header {
+        let mut h = Header::default();
+        now().put(&mut h);
+        for (k, v) in [("tickers_sha256", "t1"), ("table_sha256", "p1"), ("paths", "300"), ("seed", "7"), ("start", "2018-01-01"), ("end", "2021-06-30")] {
+            h.0.insert(k.into(), v.into());
+        }
+        h
+    }
+
+    #[test]
+    fn a_panel_with_the_same_key_is_used() {
+        assert_eq!(check_use(&header(), &now(), &want()), Ok(()));
+    }
+
+    #[test]
+    fn each_other_key_is_refused_with_the_name_of_the_field() {
+        // (field in the file, other value)
+        for (key, value) in [
+            ("store", "s0"),
+            ("code_key", "k0"),
+            ("splits_sha256", "h0"),
+            ("splits_commit", "c0"),
+            ("tickers_sha256", "t0"),
+            ("table_sha256", "p0"),
+            ("paths", "100"),
+            ("seed", "8"),
+        ] {
+            let mut bad = header();
+            bad.0.insert(key.into(), value.into());
+            let e = check_use(&bad, &now(), &want()).unwrap_err();
+            assert!(e.contains(&format!("{key}: panel {value}")) && e.contains("build it again"), "{key}: {e}");
+        }
+    }
+
+    #[test]
+    fn a_dirty_or_unknown_store_the_window_and_an_empty_code_key_are_refused() {
+        let mut dirty = header();
+        dirty.0.insert("store_dirty".into(), "true".into());
+        assert!(check_use(&dirty, &now(), &want()).unwrap_err().contains("store_dirty"));
+        let mut run_dirty = now();
+        run_dirty.store_dirty = "true".into();
+        assert!(check_use(&header(), &run_dirty, &want()).unwrap_err().contains("store_dirty"));
+        let none = Provenance { store: "none".into(), ..now() };
+        let mut h = header();
+        h.0.insert("store".into(), "none".into());
+        assert!(check_use(&h, &none, &want()).unwrap_err().contains("store:"));
+        let no_key = Provenance { code_key: String::new(), ..now() };
+        let mut h = header();
+        h.0.insert("code_key".into(), String::new());
+        assert!(check_use(&h, &no_key, &want()).unwrap_err().contains("code_key"));
+        // the run starts before the panel, or ends after it
+        let early = Want { start: d("2017-12-01"), ..want() };
+        assert!(check_use(&header(), &now(), &early).unwrap_err().contains("start:"));
+        let late = Want { end: d("2021-07-01"), ..want() };
+        assert!(check_use(&header(), &now(), &late).unwrap_err().contains("end:"));
+    }
+
+    #[test]
+    fn a_rebalance_day_that_the_panel_does_not_have_is_found() {
+        let cal: Vec<i64> = (d("2020-01-01")..=d("2020-12-31")).filter(|x| (x + 3).rem_euclid(7) < 5).collect();
+        let days = panel_days(&cal, d("2020-01-01"), d("2020-12-31"));
+        assert!(days.windows(2).all(|w| w[0] < w[1]));
+        // the monthly and the quarterly days are in the panel
+        let monthly = rebalance_days(&cal, d("2020-01-01"), d("2020-12-31"), Rebalance::Monthly);
+        assert_eq!(missing_day(&days, &monthly), None);
+        // a monthly calendar from the 15th of March has a first day that the panel does not have
+        let later = rebalance_days(&cal, d("2020-03-15"), d("2020-12-31"), Rebalance::Monthly);
+        assert_eq!(missing_day(&days, &later), Some(d("2020-03-16")));
+    }
+
+    #[test]
+    fn the_header_line_reads_back() {
+        let h = header();
+        assert_eq!(Header::parse(&h.line()).unwrap(), h);
+        assert!(Header::parse("# fa-trades v1 a=1").is_err());
+    }
+}
