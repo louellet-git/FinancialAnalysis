@@ -700,3 +700,12 @@ Results that reached me, no new words of his:
    T1 to him with three options at about 07:35 UTC; his answer was "make decisions yourself" (PR 285). The
    choice between the options is mine by that word. Fundamental Research asked for this basis, correctly.
 The share table is removed from `EPICS.md`: `fa usage show --week` works with no table (Technology).
+
+## 2026-11-30, 14:31 UTC. The data store is private
+
+His words: "I made fa-data private"
+
+What I did in the same turn: I asked Technology to confirm the visibility with the GitHub API (an anonymous
+read from my session still answered at 14:31 UTC, which can be a cache). If it reads private, deliverable D2
+of the chain is met and D3 to D6 open: the daily closes and estimates, the weekly market premium, the daily
+option quotes, and the log of the paper orders. The price page on the last close (V6) follows D3.
