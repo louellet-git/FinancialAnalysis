@@ -28,7 +28,12 @@ fa dcf market --shiller FILE --cpi FILE --out FILE [--long-real G] [--fade-years
   --fade-years N   years of the linear fade from g0 to G (default 10, at least 2)
   --score FILE     also score the premium against the later real excess return (design 2026-11-21-long-history-design.md,
                    sections 3, 4, 6, 9); needs --tb3ms, --nber, --gs10 FILE (macro/fred); --months-out FILE: CSV by month
-  Then a summary by decade on stdout (a description, not a score). Model document: docs/models/market-level-dcf.md";
+  Then a summary by decade on stdout (a description, not a score). Model document: docs/models/market-level-dcf.md
+fa dcf market --jst FILE (--score FILE | --r1-only) [--jst-sheet NAME] [--pairs-out FILE]
+  The JST test of the engine premium, 15 countries (design analysis/macro/2026-11-21-jst-design.md). Same engine, other input path.
+  --jst FILE       JSTdatasetR6.xlsx or a CSV (country, year, eq_tr, eq_capgain, eq_div_rtn, bill_rate, ltrate, cpi)
+  --r1-only        only the facts of record R1 (no statistic, no score); --score FILE: the full score; --pairs-out FILE: the pairs
+  More: fa dcf market --jst X --help is the same text as here.";
 
 pub const ERP_LO: f64 = -0.10;
 pub const ERP_HI: f64 = 0.30;
@@ -376,6 +381,9 @@ fn command_inner(args: &[String]) -> R<()> {
     if args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{MARKET_USAGE}");
         return Ok(());
+    }
+    if args.iter().any(|a| a == "--jst") {
+        return super::market_jst_score::command(args);
     }
     let o = Opts::parse(args, &["--shiller", "--cpi", "--out", "--long-real", "--fade-years", "--tb3ms", "--nber", "--gs10", "--score", "--months-out"], &[])?;
     let scoring = o.get("--score").is_some();

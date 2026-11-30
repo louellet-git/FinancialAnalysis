@@ -130,6 +130,19 @@ the automatic model against the later returns), until the walk-forward test M2 r
   the overlap.
 - A paper sleeve that uses the signal is "a forward test, not blind" (section 8, sleeve dcf-stocks).
 
+**The market gauge (the list premium series).** Proposed by Fundamental Research after the list premium of
+2026-11-20 moved from 2.83% to 3.07% to 3.19% through engine changes in one day:
+- G1. Each list premium carries the engine commit, the store commit, the table, the list file, and the count of
+  companies in the median, with the reasons for the companies that are not in the list.
+- G2. A series has one engine version from its first row to its last. After an engine change it is made again in
+  full; it is never joined from two versions. The page prints the engine commit once, for the whole series.
+- G3. A change of a model class that changes the value of members of the list (a new model for a class, or a class
+  that moves from no value to a value) shows the premium of the last date three ways: the old engine, the new engine,
+  and the new engine without the members of that class. The series page records the three numbers.
+- G4. A member valued by a labelled screen (today: the utilities) is counted, and the page always prints the premium
+  without the members of a screen beside it. When the two differ by 0.25 points or more (a convention), the page
+  says so in its first lines.
+
 ## 7. Numbers and language
 
 - A number has a unit, a date, and a way to get it again. A test count has its command.
@@ -186,7 +199,11 @@ the algo strat explicitly states otherwise. Full steam."):
 4. Stops: the daily loss stop is 2% of the sleeve capital (one New York trading day, marked to the last
    quote). The sleeve stop is a fall of 10% from its peak. The kill file has a path fixed in the code; the
    code reads it before each order and in each loop. At a stop or a kill, the code cancels all open orders,
-   keeps the positions, writes the log line and sends no new order. A person closes a position. The one
+   keeps the positions, writes the log line and sends no new order. A person closes a position, by hand or with
+   `fa algo close` (run by a person, never by a scheduled firing; refused while the kill file exists unless the person
+   passes --after-kill, which the log records; at the cap of 10 it may still send one closing order, shown in the
+   report as a note). A close by hand outside the program is recorded in `trading/algo/adjustments.toml`, which
+   only the Head of Quality and Risk merges. The one
    exception is the put credit spread of 6f: at a daily loss stop or a sleeve stop, the code sends its one
    closing order of 6f. At a kill, it sends no order.
 5. Duplicates and errors: each order has a `client_order_id` made from the sleeve, the signal date and the
@@ -209,8 +226,10 @@ the algo strat explicitly states otherwise. Full steam."):
       from a model price.
    d. The expiry is 7 to 45 calendar days after the order date (a convention, not fitted).
    e. A person closes each option position before 15:00 New York on the last trading day before the expiry (or
-      one hour before an early close). The program may close the single long option of a before that, with a limit
-      sell of the held quantity at least at the bid, on a fresh, uncrossed quote that has a bid. This sell never
+      one hour before an early close). The program may close the single long option of a at any time of the
+      session, also after that deadline and on the expiry day, with a limit sell of the held quantity at least at the
+      bid, on a fresh, uncrossed quote that has a bid; for the close before the deadline it keeps one working day
+      order (repriced at most every 5 minutes) rather than many short orders. This sell never
       opens a short (control 8), it counts in the cap of 10 orders, and it is never sent after a stop or a kill
       (control 4). It never applies to a leg of the spread of f. On the last two trading days before the expiry (the
       broker's calendar, with early closes; the code refuses to start when it cannot read it), the code writes an

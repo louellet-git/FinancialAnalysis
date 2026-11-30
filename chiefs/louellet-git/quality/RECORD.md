@@ -180,3 +180,19 @@ Economics asked (JST reader, design #138). Decision: today's paper research is n
 JST-based result is not an input of a real-money decision until the owner accepts the NC risk in his own words (pages
 marked so). The reader reads a local copy by a flag; fixtures are hand-made. Aggregates only on a public page, with the
 citation and a CC BY-NC-SA 4.0 notice for that page. No store copy (owner word 2026-11-21: local copy only).
+
+## Ruling: the paper task runs on 2026-12-01 despite the simulator defect (2026-11-30)
+
+Head of Staff asked (a cancelled order counted as filled by the simulator). Read main paper.rs: before each --send
+order refresh() reads GET /v2/positions (:1002-1023); the size limit (:286-290) and long-only guard (:278-282) use the
+broker position plus our open orders; same_view_as_broker (:1153-1170) stops on an unknown order. So a fill that the
+simulator misses cannot give 2 shares. Decision (a): continue. A run fired by hand is inside the task if it is the
+same --order-task command, does not overlap a firing, and its JOURNAL comes to me. Fix and a broker-filled test in G3.
+
+## G3 + step B: PASS-WITH-NOTES after three cycles (2026-11-30)
+
+claude/quant-paper-option-b at 8ad213d. Cycle 1 FAIL (7 MAJ), cycle 2 FAIL (2 MAJ: the cap and its cancel; no ALERT
+on the expiry day), cycle 3 PASS-WITH-NOTES. 35 mutants killed over the cycles. Envelope v2 (my text: sleeve capital
+basis, spy-a 15%, spy-opt-b 5% with the debit inside 5% of the sleeve, dcf-stocks one benchmark and blocked until the
+stops use its own value, the trading window, the ALERT on the last 2 trading days) goes into force with the merge.
+Control 6f stays not in force. Open: the LATER ticket (sleeve history, sleeve daily loss and peak) before dcf-stocks.

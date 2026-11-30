@@ -38,3 +38,4 @@
 | backtest part 2 (risk outputs, deflated Sharpe) | 2026-11-30 | 1 Sonnet rust-engineer agent (~126k); value-rank -1.46%/yr vs scored equal weight (all lists, store d2a5a7e3), max DD -45.8% | about 0.8% of the week | PR 315 |
 | cache-only switch | 2026-11-30 | 1 Sonnet rust-engineer agent; gate in the shared HTTP client; 5 loaders name the missing file | about 0.8% of the week | tests/cache_only.rs; PR 296 |
 | signal panel (B2) | 2026-11-30 | 1 Sonnet rust-engineer agent (~159k); monthly backtest 63.7 s -> 1.95 s with the panel; same output | about 0.9% of the week | rust/src/portfolio/panel.rs; PR (this) |
+| panel v2 (ratios, quantiles, sleeve calendar, signal, shuffle) | 2026-11-30 | 1 Sonnet rust-engineer agent (~173k); sp500 panel 238 s; p50 excess -0.81%/yr, shuffles -2.2 to -3.7% | about 1.2% of the week | fa-panel v2; PR (this) |

@@ -1,7 +1,7 @@
 //! The command `fa portfolio backtest`.
 
 use super::harness::{self, Hypothesis};
-use super::strategies::{load_vintages_with, EqualWeight, Momentum, Pick, ValueRank, Vintages, WeeklyValueRank};
+use super::strategies::{load_vintages_with, EqualWeight, Momentum, Pick, Signal, ValueRank, Vintages, WeeklyValueRank};
 use super::{perf_line, Config, Prices, Rebalance, Report};
 use crate::dcf::auto::{index_from_cache, DEFAULT_TABLE};
 use crate::dcf::auto_returns::{beta_add, beta_reset, beta_warning};
@@ -56,6 +56,11 @@ fa portfolio backtest --strategy NAME --start D [--end D] [OPTIONS]
   --panel FILE       value-rank: read the scores from a panel file (`fa portfolio panel`) and run no model. The command refuses a panel whose
                      store commit, score code, split table, tickers file, parameter table, paths, seed or dates differ from the run.
                      Not with --poison-check. The result is the same as without the panel.
+  --signal NAME      value-rank: the column that the rank uses (higher = more attractive): p50_ratio (default, the score: model P50 over
+                     the close), fcf_yield, earnings_yield or book_to_price (the rival ratios of the panel). Another name needs --panel.
+                     A ticker with an empty cell in the column is not scored. It is an exploration of the rival signals, not a test.
+  --shuffle SEED     value-rank: on each rebalance day, permute the score values across the scored tickers (seeded; a PLACEBO run: the
+                     rank has no information, so the excess return is noise). The GATE line has shuffle=SEED.
   --trades FILE      write the trades as CSV: date, ticker, action, weight before and after, price, signal, filing accession
   --poison-check D[,D2]  run again with each close and each fact from D on multiplied by a factor that differs by ticker (D: a
                      rebalance day; use one in Feb-Mar and one in the second half of the year); fail if a target weight of a rebalance up to
@@ -135,9 +140,9 @@ pub fn run(repo: &Path, args: &[String]) -> u8 {
 }
 
 /// Each option that `backtest` knows. Each takes one value.
-const KNOWN: [&str; 19] = [
+const KNOWN: [&str; 21] = [
     "--strategy", "--cache", "--start", "--end", "--rebalance", "--cost-bp", "--tickers-file", "--paths", "--seed", "--table", "--out", "--hypothesis", "--trades", "--poison-check", "--neutral", "--pick",
-    "--holdings", "--hold", "--panel",
+    "--holdings", "--hold", "--panel", "--signal", "--shuffle",
 ];
 
 /// Each option that `calibrate` knows. Each takes one value.
@@ -199,6 +204,8 @@ pub(super) struct Inputs {
     pub(super) prices: Prices,
     /// The text of `--tickers-file` (the run log holds its hash).
     pub(super) universe_text: Option<String>,
+    /// The daily rows (day, close, volume) of each ticker of `raw`.
+    pub(super) bars: BTreeMap<String, Vec<super::panel::Bar>>,
 }
 
 pub(super) fn load_inputs(args: &[String], cache: &Path) -> Result<Inputs, String> {
@@ -213,19 +220,27 @@ pub(super) fn load_inputs(args: &[String], cache: &Path) -> Result<Inputs, Strin
     tickers.retain(|t| t != "SPY");
     let mut names = tickers.clone();
     names.push("SPY".into());
-    let raw: BTreeMap<String, Vec<(String, f64)>> = names
+    type Loaded = (String, Vec<(String, f64)>, Vec<super::panel::Bar>);
+    let both: Vec<Loaded> = names
         .par_iter()
         .filter_map(|t| {
             let p = crate::market::prices::read_cache(&crate::market::prices::cache_path(cache, t)).ok()?;
-            Some((t.clone(), p.into_iter().map(|x| (x.date, x.close)).collect()))
+            let bars = p.iter().filter_map(|x| Some((mapcheck::dates::parse(x.date.get(..10)?)?, x.close, x.volume))).collect();
+            Some((t.clone(), p.into_iter().map(|x| (x.date, x.close)).collect(), bars))
         })
         .collect();
+    let mut raw: BTreeMap<String, Vec<(String, f64)>> = BTreeMap::new();
+    let mut bars: BTreeMap<String, Vec<super::panel::Bar>> = BTreeMap::new();
+    for (t, r, b) in both {
+        bars.insert(t.clone(), b);
+        raw.insert(t, r);
+    }
     if !raw.contains_key("SPY") {
         return Err(format!("no price file of SPY in {}", cache.display()));
     }
     tickers.retain(|t| raw.contains_key(t));
     let prices = Prices::from_raw(&raw);
-    Ok(Inputs { tickers, raw, prices, universe_text })
+    Ok(Inputs { tickers, raw, prices, universe_text, bars })
 }
 
 /// What a value-rank scorer needs besides the prices. One loader for `backtest`, the poison runs and `calibrate`.
@@ -313,7 +328,7 @@ fn calibrate(repo: &Path, args: &[String]) -> Result<(), String> {
     let index = index_from_cache(&cache);
     beta_reset();
     let vparams = RetParams { table: &parts.table, fade: &parts.fade, rules: &parts.rules, curves: parts.curves.as_ref(), index: None, lag: 100, paths, seed };
-    let s = ValueRank { years, series: &raw, index: index.as_deref(), params: vparams, scored: Default::default(), signals: Default::default(), sectors: Some(sectors.clone()), pick: Pick::Top, panel: None };
+    let s = ValueRank { years, series: &raw, index: index.as_deref(), params: vparams, scored: Default::default(), signals: Default::default(), sectors: Some(sectors.clone()), pick: Pick::Top, panel: None, signal: Signal::P50Ratio, shuffle: None };
     let (rows, entries) = super::calibrate::collect(&prices, &universe, &|v, u| s.score(v, u), &sectors, &rdays, end.min(spy_last));
     if let Some(f) = opt(args, "--ranks-out") {
         write_new(f, &super::calibrate::ranks_csv(&rows))?;
@@ -356,7 +371,7 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
         None => None,
     };
     if hyp.is_some() {
-        if let Some(x) = ["--neutral", "--pick"].iter().find(|x| opt(args_in, x).is_some()) {
+        if let Some(x) = ["--neutral", "--pick", "--signal", "--shuffle"].iter().find(|x| opt(args_in, x).is_some()) {
             return Err(format!("{x} is not a parameter of a hypothesis file: the run would differ from the registered one"));
         }
         if opt(args_in, "--hold").is_some() {
@@ -384,7 +399,8 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
         "monthly" => Rebalance::Monthly,
         "quarterly" => Rebalance::Quarterly,
         "weekly" => Rebalance::Weekly,
-        x => return Err(format!("--rebalance '{x}': monthly, quarterly or weekly")),
+        "sleeve" => Rebalance::Sleeve,
+        x => return Err(format!("--rebalance '{x}': monthly, quarterly, weekly or sleeve")),
     };
     let pick = match opt(args, "--pick") {
         None | Some("top") => Pick::Top,
@@ -415,13 +431,21 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
     let seed: u64 = opt(args, "--seed").map_or(Ok(7), |v| v.parse().map_err(|_| format!("--seed '{v}': a whole number")))?;
     let start = day_of(args, "--start")?.ok_or("--start is needed")?;
     let poisons = poison_days(args)?;
+    let signal = Signal::parse(opt(args, "--signal").unwrap_or("p50_ratio"))?;
+    let shuffle: Option<u64> = opt(args, "--shuffle").map(|v| v.parse().map_err(|_| format!("--shuffle '{v}': a whole number"))).transpose()?;
+    if !is_vr && (opt(args, "--signal").is_some() || shuffle.is_some()) {
+        return Err("--signal and --shuffle are for the value-rank strategies".into());
+    }
+    if signal != Signal::P50Ratio && opt(args, "--panel").is_none() {
+        return Err(format!("--signal {} needs --panel (the ratios are columns of the panel)", signal.name()));
+    }
     let panel_path = opt(args, "--panel").map(PathBuf::from);
     if panel_path.is_some() && (!is_vr || !poisons.is_empty()) {
         return Err("--panel is for the value-rank strategies, and not with --poison-check (a poison run must compute the models)".into());
     }
 
     let t0 = std::time::Instant::now();
-    let Inputs { tickers, raw, prices, universe_text } = load_inputs(args, &cache)?;
+    let Inputs { tickers, raw, prices, universe_text, .. } = load_inputs(args, &cache)?;
     let end = match day_of(args, "--end")? {
         Some(d) => d,
         None => prices.0["SPY"].last().map(|x| x.0).ok_or("SPY has no prices")?,
@@ -518,7 +542,7 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
             "config": {
                 "command": harness::log_args(repo, args_in), "effective_arguments": harness::log_args(repo, args), "store": "<store>",
                 "start": mapcheck::dates::format(start), "end": mapcheck::dates::format(end), "rebalance": format!("{rebalance:?}"),
-                "cost_bp": cost_bp, "hold": hold, "paths": paths, "seed": seed, "n_tickers": tickers.len(), "panel_sha256": panel.as_ref().map(|p| p.sha256.clone()),
+                "cost_bp": cost_bp, "hold": hold, "paths": paths, "seed": seed, "n_tickers": tickers.len(), "panel_sha256": panel.as_ref().map(|p| p.sha256.clone()), "signal": signal.name(), "shuffle": shuffle,
                 "poison_check_days": poisons.iter().map(|p| p.0.clone()).collect::<Vec<_>>(),
             },
         });
@@ -564,7 +588,7 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
                     }
                     let params = RetParams { table: &p.table, fade: &p.fade, rules: &p.rules, curves: p.curves.as_ref(), index: None, lag: 100, paths, seed };
                     let sectors = sector_map(&cache, &universe, sector_mode)?;
-                    let s = ValueRank { years, series: raw, index, params, scored: Default::default(), signals: Default::default(), sectors, pick, panel: panel.as_ref().map(|pl| pl.scores.clone()) };
+                    let s = ValueRank { years, series: raw, index, params, scored: Default::default(), signals: Default::default(), sectors, pick, panel: panel.as_ref().map(|pl| pl.scores.clone()), signal, shuffle };
                     let n = universe.len();
                     let report = if weekly { super::run_mode(prices, &universe, &WeeklyValueRank { base: s, open: Default::default() }, cfg, hold)? } else { super::run_mode(prices, &universe, &s, cfg, hold)? };
                     Ok((report, Some(n), universe))
@@ -586,7 +610,8 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
         let ew_scored = if universe.len() == tickers.len() { None } else { Some(super::run_mode(&prices, &universe, &EqualWeight, &cfg, hold)?) };
         let info = Info { n_tickers: tickers.len(), n_scored, late, seconds: t0.elapsed().as_secs_f64() };
         let ew_head = ew_scored.as_ref().unwrap_or(&ew);
-        let mut out = headed(&format!("{}{beta_note}{}", vr.as_ref().map_or("", |p| p.split_note.as_str()), render(&report, ew_head, &cfg, args_in, &info)));
+        let placebo = shuffle.map_or(String::new(), |sd| format!("PLACEBO (shuffle {sd}): the score values are permuted across the scored tickers on each rebalance day; the rank has no information, so this result is noise, not a strategy.\n"));
+        let mut out = headed(&format!("{placebo}{}{beta_note}{}", vr.as_ref().map_or("", |p| p.split_note.as_str()), render(&report, ew_head, &cfg, args_in, &info)));
 
         let (zero, two) = harness::cost_levels(&prices, &universe, &report, &cfg, hold)?;
         let mut h = String::new();
@@ -598,14 +623,16 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
         let na = || "n/a".to_string();
         let _ = writeln!(
             h,
-            "inputs: tickers file {} ({} tickers read, {} with a price file, {} scored); store commit {}{}; start asked {}",
+            "inputs: tickers file {} ({} tickers read, {} with a price file, {} scored); store commit {}{}; start asked {}; signal {}; shuffle {}",
             tickers_file.clone().unwrap_or("none (the tickers of the cache)".to_string()),
             tickers_read.map_or_else(na, |n| n.to_string()),
             tickers.len(),
             n_scored.map_or_else(na, |n| n.to_string()),
             store_commit.as_deref().map_or("unknown", |c| c.get(..8).unwrap_or(c)),
             if store_dirty == Some(true) { " (dirty)" } else { "" },
-            mapcheck::dates::format(start)
+            mapcheck::dates::format(start),
+            signal.name(),
+            shuffle.map_or("none".to_string(), |s| s.to_string())
         );
         let _ = writeln!(h, "costs (the same strategy, the same target weights and dates; cost {cost_bp} bp is 1x):");
         for (name, r) in [("cost 0x", &zero), ("cost 1x", &report), ("cost 2x", &two)] {
@@ -728,11 +755,11 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
         if dirty {
             breaches.push("code_dirty");
         }
-        let gate = gate_line(&breaches, 100.0 * (report.fund.annual - ew_head.fund.annual), risk.as_ref().map(|k| 100.0 * k.drawdown.depth), risk.as_ref().map(|k| 100.0 * k.cvar95), n_trials, dsr.as_ref().map(|d| d.prob), state.is_some());
+        let gate = gate_line(&breaches, 100.0 * (report.fund.annual - ew_head.fund.annual), risk.as_ref().map(|k| 100.0 * k.drawdown.depth), risk.as_ref().map(|k| 100.0 * k.cvar95), n_trials, (dsr.as_ref().map(|d| d.prob), state.is_some()), &format!(" signal={} shuffle={}", signal.name(), shuffle.map_or("none".to_string(), |s| s.to_string())));
         let level = |r: &Report| harness::perf_json(&r.fund);
         let results = serde_json::json!({
             "scope_label": harness::SCOPE_LABEL,
-            "inputs": { "tickers_file": tickers_file, "tickers_read": tickers_read, "tickers_with_prices": tickers.len(), "scored": n_scored, "store_commit": store_commit, "store_dirty": store_dirty, "start": mapcheck::dates::format(start) },
+            "inputs": { "tickers_file": tickers_file, "tickers_read": tickers_read, "tickers_with_prices": tickers.len(), "scored": n_scored, "store_commit": store_commit, "store_dirty": store_dirty, "start": mapcheck::dates::format(start), "signal": signal.name(), "shuffle": shuffle },
             "cost_0x": level(&zero), "cost_1x": level(&report), "cost_2x": level(&two),
             "spy": harness::perf_json(&report.bench_perf), "equal_weight_whole_list": harness::perf_json(&ew.fund),
             "turnover_total": report.turnover_total, "cost_total": report.cost_total,
@@ -822,10 +849,11 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
 /// The machine line at the end of stdout. BREACH when a check of the harness fails (a poison check, a read of the out-of-sample
 /// window, code with changes that are not committed); otherwise OK. OK is not a pass of the result: it says that no check of the
 /// harness failed. Units are in the keys.
-fn gate_line(breaches: &[&str], excess_pct_yr: f64, maxdd_pct: Option<f64>, cvar95_pct_day: Option<f64>, trials: usize, psr_or_dsr: Option<f64>, deflated: bool) -> String {
+fn gate_line(breaches: &[&str], excess_pct_yr: f64, maxdd_pct: Option<f64>, cvar95_pct_day: Option<f64>, trials: usize, psr_or_dsr: (Option<f64>, bool), extra: &str) -> String {
+    let (psr_or_dsr, deflated) = psr_or_dsr;
     let f = |x: Option<f64>, d: usize| x.map_or("nan".to_string(), |v| format!("{v:.d$}"));
     format!(
-        "GATE: {} breaches={} excess_pct_yr={:.2} maxdd_pct={} cvar95_pct_day={} trials={} psr_or_dsr={} psr_or_dsr_kind={} scope=today_members_price_returns\n",
+        "GATE: {} breaches={} excess_pct_yr={:.2} maxdd_pct={} cvar95_pct_day={} trials={} psr_or_dsr={} psr_or_dsr_kind={} scope=today_members_price_returns{}\n",
         if breaches.is_empty() { "OK" } else { "BREACH" },
         if breaches.is_empty() { "none".to_string() } else { breaches.join(",") },
         excess_pct_yr,
@@ -833,7 +861,8 @@ fn gate_line(breaches: &[&str], excess_pct_yr: f64, maxdd_pct: Option<f64>, cvar
         f(cvar95_pct_day, 2),
         trials,
         f(psr_or_dsr, 3),
-        if deflated { "dsr" } else { "psr" }
+        if deflated { "dsr" } else { "psr" },
+        extra
     )
 }
 
@@ -1024,11 +1053,13 @@ mod tests {
 
     #[test]
     fn the_gate_line_has_a_fixed_form() {
-        let ok = super::gate_line(&[], -0.7, Some(-41.5), Some(-2.95), 1, Some(0.985), false);
+        let ok = super::gate_line(&[], -0.7, Some(-41.5), Some(-2.95), 1, (Some(0.985), false), "");
         assert_eq!(ok, "GATE: OK breaches=none excess_pct_yr=-0.70 maxdd_pct=-41.50 cvar95_pct_day=-2.95 trials=1 psr_or_dsr=0.985 psr_or_dsr_kind=psr scope=today_members_price_returns\n");
-        let bad = super::gate_line(&["poison_failed", "code_dirty"], 1.0, None, None, 4, None, true);
+        let bad = super::gate_line(&["poison_failed", "code_dirty"], 1.0, None, None, 4, (None, true), "");
         assert_eq!(bad, "GATE: BREACH breaches=poison_failed,code_dirty excess_pct_yr=1.00 maxdd_pct=nan cvar95_pct_day=nan trials=4 psr_or_dsr=nan psr_or_dsr_kind=dsr scope=today_members_price_returns\n");
         assert!(ok.ends_with('\n') && ok.matches('\n').count() == 1);
+        let named = super::gate_line(&[], -0.7, Some(-41.5), Some(-2.95), 1, (Some(0.985), false), " signal=fcf_yield shuffle=7");
+        assert!(named.ends_with("scope=today_members_price_returns signal=fcf_yield shuffle=7\n") && named.matches('\n').count() == 1);
     }
 
     #[test]
