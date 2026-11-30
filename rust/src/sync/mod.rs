@@ -464,6 +464,7 @@ pub fn command(repo: &Path, rest: &[String]) -> Result<i32, String> {
     let env = EnvInfo::read(repo);
     let requests = !args.status && !args.dry_run;
     if requests {
+        crate::cache_only::refuse_fetch("fa sync")?;
         interrupt::install();
         crate::hostnet::clear_stop();
         crate::hostnet::reset();

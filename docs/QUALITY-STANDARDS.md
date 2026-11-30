@@ -144,7 +144,9 @@ trade where continuity is prized"; design `chiefs/louellet-git/quality/design-au
 4. Stops: the daily loss stop is 2% of the sleeve capital (one New York trading day, marked to the last
    quote). The sleeve stop is a fall of 10% from its peak. The kill file has a path fixed in the code; the
    code reads it before each order and in each loop. At a stop or a kill, the code cancels all open orders,
-   keeps the positions, writes the log line and sends no new order. A person closes a position.
+   keeps the positions, writes the log line and sends no new order. A person closes a position. The one
+   exception is the put credit spread of 6f: at a daily loss stop or a sleeve stop, the code sends its one
+   closing order of 6f. At a kill, it sends no order.
 5. Duplicates and errors: each order has a `client_order_id` made from the sleeve, the signal date and the
    symbol. After a restart or a timeout, the code reads the open orders and the positions before it sends
    an order, and it does not send an order whose id exists. It does not retry an order with a new id.
@@ -152,9 +154,10 @@ trade where continuity is prized"; design `chiefs/louellet-git/quality/design-au
 6. Caps: at most 10 orders a day for each sleeve, and one order at most 5% of the sleeve capital. These are
    constants in the code, checked with control 3. Day orders only; no margin. A cancel or a replacement counts
    as an order. Options: the owner permits options on the Alpaca paper account, 1 contract, defined risk only,
-   after the gate of step A (2026-11-25). Until a review adds spreads, only these:
+   after the gate of step A (2026-11-25). Only these:
    a. A long SPY call or put, 1 contract, bought to open with a limit order. At most one open option position
-      for each sleeve. No short option leg, no multi-leg order, no index option, no exercise by the program.
+      for each sleeve. No short option leg and no multi-leg order except the spread of f; no index option; no
+      exercise by the program.
    b. The maximum loss is the debit times 100. It is the order value for the 5% cap, and it counts in the 10%
       position limit and the gross exposure of the paper table. It is at most the cash of the account, not the
       buying power. The code refuses the order if the debit, the cash or the quote is not known.
@@ -167,8 +170,51 @@ trade where continuity is prized"; design `chiefs/louellet-git/quality/design-au
       From 12:00 that day the code writes an ALERT line in each loop while a position is open. An exercise or
       assignment notice, or a position that no order of the program made, is a stop of control 4. For the
       daily stop, a long option is marked at its bid, and at zero when it has no bid.
-   Each of a to e has a test with a fixture. Control 0 adds the Alpaca terms for options (the options feed and
-   the exercise cut-off time).
+   f. One put credit spread on SPY (owner request 2026-11-30, the first policy of the option insurer; gate I3 of
+      the Head of Quality and Risk, 2026-11-30, with a risk-compliance review). It is in force only when all of
+      these are on main: the code of f with its tests, after a code gate of this head; the envelope with the
+      spread keys (gate "Paper order envelope"); the control 0 records below. Until then, a is the only option
+      order. The values 3%, 1%, 0.10 USD and 5 USD are conventions, not fitted.
+      Entry:
+      - One short put and one long put, the same expiry, the long strike below the short strike, 1 contract
+        each, sent as ONE multi-leg order. The code never sends a leg alone. A leg that fails a check of c
+        refuses the whole order (a far long leg often fails the open interest check; that is the correct result).
+      - The short strike is at least 3% below the SPY price at entry. The width (short strike less long strike)
+        is at most 5 USD.
+      - The net credit is a positive number, at least the natural price (short bid less long ask) and at most the
+        mid. The code refuses a zero or negative credit.
+      - The maximum loss is (the width less the credit) times 100. It is the order value for the 5% cap. The code
+        refuses the order if the cash of the account (not the buying power) is less than the short strike times
+        100 (the cash for an assignment).
+      - Before the first order, the code reads the option level of the account and refuses if the level does not
+        permit the spread.
+      - The expiry is 7 to 45 calendar days out (d). The code opens no spread on a Friday or on the trading day
+        before a market holiday. At most one open spread and one new spread in a calendar week for each sleeve.
+        The spread counts as the one open option position of a. No other short option.
+      Mark and close:
+      - For the stops of control 4, the spread is marked at the cost to close (the short put ask less the long
+        put bid), and at the width when a quote is missing.
+      - The code closes the spread with ONE multi-leg order (buy the short put, sell the long put, limit at most
+        the natural price) at the first of: 12:00 New York on the last trading day before the expiry; the SPY
+        price at or below the short strike plus 1% of the SPY price; the extrinsic value of the short put below
+        0.10 USD while it is in the money; a daily loss stop or a sleeve stop of control 4. The extrinsic value
+        is the put mid less (the strike less the SPY price). When a quote of the SPY price or of the put is stale
+        or missing, this trigger counts as met.
+      - The code never closes the long leg while the short leg is open. A closing order that has not filled at
+        15:00 New York on the last trading day before the expiry is cancelled. The code then writes an ALERT line
+        in each loop and a person closes the spread. No market order, and no limit above the natural price.
+      Stops with no order:
+      - A reply or a position that shows one leg only (a part fill or a short leg without its long leg), an
+        exercise or assignment notice, or a kill: a stop of control 4. The code sends no order, also no closing
+        order, until a person has read the account. After an assignment, the long put stays (it is the hedge of
+        the stock) until a person decides.
+      Control 0 adds, before the first spread: the Alpaca rule for multi-leg orders (all legs or none, part
+      fills), the option level of the paper account for spreads, the broker requirement for a spread and for an
+      assignment, the exercise cut-off time and the automatic exercise rule at expiry. The close time of f is at
+      least 24 hours before the cut-off.
+   Each of a to f has a test with a fixture (for f also: a reply with one leg filled, a closing order that does not
+   fill, a stale quote at the extrinsic trigger, an assignment notice). Control 0 adds the Alpaca terms for
+   options (the options feed and the exercise cut-off time).
 7. Log: the code writes the intent before each call and the answer or the error after it, append only, with
    the time. The log is in a folder that git ignores. It holds no key and no account number. The client name
    is honest.
