@@ -704,3 +704,14 @@ fn r1_each_country_prints_lost_and_under20_and_the_simulation_label() {
     assert!(t.contains("Simulation constants (conventions, not fitted to JST):"), "{t}");
     assert!(t.contains("AR(1) coefficient 0.9") && t.contains("-0.7") && t.contains("burn-in 100"), "{t}");
 }
+
+#[test]
+fn r3_run_stops_on_a_silent_drop_of_an_engine_premium() {
+    let names = ["Australia", "Germany", "Japan", "UK"];
+    assert!(run(invented(&names), &small(), true).is_ok());
+    test_seam::SILENT_DROP.with(|f| f.set(true));
+    let r = run(invented(&names), &small(), true);
+    test_seam::SILENT_DROP.with(|f| f.set(false));
+    let e = r.err().expect("the accounting check must stop the run");
+    assert!(e.0.contains("premiums") && e.0.contains("named drops"), "{}", e.0);
+}

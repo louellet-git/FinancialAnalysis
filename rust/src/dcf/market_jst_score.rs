@@ -545,6 +545,8 @@ pub fn run_with(mut j: Jst, stats: &ReadStats, cfg: &Config, r1_only: bool) -> R
     }
     let ctries = prepare(&j, &names);
     let prim = variant(&ctries, 1, true, cfg)?;
+    #[cfg(test)]
+    let prim = test_seam::silent_drop(prim);
     let full = variant(&ctries, 1, false, cfg)?;
     let mut t = String::from(NOTICE);
     let w = &mut t;
@@ -725,3 +727,20 @@ pub fn command(args: &[String]) -> R<()> {
 #[cfg(test)]
 #[path = "market_jst_score_tests.rs"]
 mod tests;
+
+/// Test seam (test builds only): drops one engine premium without a named reason, so a test can show that `run_with`
+/// stops on the accounting check. Real data cannot make this case; the seam guards the wiring of the check.
+#[cfg(test)]
+pub mod test_seam {
+    use super::Variant;
+    use std::cell::Cell as StdCell;
+    thread_local! { pub static SILENT_DROP: StdCell<bool> = const { StdCell::new(false) }; }
+    pub fn silent_drop(mut v: Variant) -> Variant {
+        if SILENT_DROP.with(StdCell::get) {
+            if let Some(c) = v.engine.iter_mut().flat_map(|r| r.iter_mut()).find(|c| c.is_some()) {
+                *c = None;
+            }
+        }
+        v
+    }
+}
