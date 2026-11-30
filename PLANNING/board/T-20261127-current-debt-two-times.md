@@ -2,13 +2,13 @@
 id: T-20261127-current-debt-two-times
 title: The quarter balance sheet counts the current debt two times when the two tags differ by a small amount
 area: importer
-status: backlog
+status: in-progress
 owner: louellet-git
 requested_by: louellet-git
 head: technology
 story: E3.S6
 order: 4
-branch:
+branch: claude/current-debt-two-times
 created: 2026-11-27
 acceptance: For IBM on the balance sheet of 2026-09-30, `fa dcf auto IBM --cache data/raw --explain` shows total debt of $63.81B (not $70.83B), a test with a fixed answer covers the case, and the count of S&P 500 tickers that the change moves is in the pull request.
 ---
