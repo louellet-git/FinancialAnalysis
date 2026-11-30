@@ -268,7 +268,7 @@ fn price_signals(result: &BacktestResult, md: &MarketData, chain_of: &mut dyn Fn
     for (s, tag) in &result.pending {
         let si = md.sym_index(s.symbol);
         let spot = md.bars[si].close[last];
-        let vol = VolSnapshot { atm: md.vol[si].atm_close[last], short: md.vol[si].short_close[last], rate: md.rate[last] };
+        let vol = VolSnapshot::for_symbol(s.symbol, md.vol[si].atm_close[last], md.vol[si].short_close[last], md.rate[last]);
         let chain = if live { chain_of(s.symbol) } else { None };
         let (mut entry, mut live_legs) = (0.0, 0);
         for leg in &s.legs {

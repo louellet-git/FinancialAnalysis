@@ -48,7 +48,7 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
   Economics. My decisions of 2026-11-26: World Bank gold series yes; IMF uranium read at each run, no copy.
 - T1: the middle is good with 6 years of data; the cash flow low end fails. The miner model is in work.
 - Waits for him: the EDINET key (the Proton mailbox or a different address; then I open the secure form and
-  Technology tests the key in a header). His review of the three S&P pieces. His four owner tickets.
+  Technology tests the key in a header). His review of the three S&P pieces. His four owner tickets. The R floor of the insurer (before I5).
 - His priorities (2026-11-30): paper algo on live data (my decision: a scheduled cloud task, through the
   gate), the DCF engine, the data warehouse (Technology plan first). `fa-data` is private (his act, 2026-11-30).
 - "Full steam" (his word 2026-11-30): no work waits for the reset or for my caution; the gates and the
@@ -56,4 +56,4 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
 - Mark-to-market model (his idea 2026-11-28): our value = lower bound, value at the market premium = upper.
   Started 2026-11-30 (E3.S6): Fundamental writes the fixed design page; I read it and send it to him.
 - The chain (his word 2026-11-30: no dates; when one deliverable is met, the next starts; think of the
-  whole): `EPICS.md`, last section. I keep it true after each result. Cboe files: in no shared store (Quality, 2026-11-30).
+  whole): `EPICS.md`, last section. I keep it true after each result. Cboe: no store copy, no consent e-mail (his word).

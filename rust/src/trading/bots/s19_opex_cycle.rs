@@ -6,7 +6,7 @@
 //! debit spread, 0 skip. Entry at the last session of the prior week (fill on Monday). The expiry
 //! is the Friday of the target week.
 
-use crate::trading::calendar::{civil_from_days, iso_week, weekday, Date};
+use crate::trading::calendar::{civil_from_days, iso_week, weekday, Date, is_holiday};
 use crate::trading::data::Interval;
 use crate::trading::engine::Ctx;
 use crate::trading::strategy::{ExitRules, Strategy};
@@ -45,7 +45,7 @@ impl Strategy for OpexCycle {
             return Ok(());
         }
         let today = ctx.today();
-        let nxt = ctx.expiry(1);
+        let nxt = ctx.session_ahead(1);
         if iso_week(nxt) == iso_week(today) && civil_from_days(nxt).0 == civil_from_days(today).0 {
             return Ok(()); // decide only on the last session of a week
         }
@@ -66,7 +66,7 @@ impl Strategy for OpexCycle {
         if side == 0 {
             return Ok(());
         }
-        let exp = fri; // Friday (the Python code rolls a weekend back; a Friday never rolls)
+        let exp = if is_holiday(fri) { fri - 1 } else { fri }; // Friday; the Thursday when Friday is a holiday (Good Friday)
         let call = side > 0;
         let k = ctx.strike_for_delta(SPY, call, DELTA, exp, 1.0);
         let other = if call { k + WIDTH } else { k - WIDTH };

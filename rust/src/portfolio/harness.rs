@@ -12,6 +12,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// The label of the ticker list, in each output of a stock run until point-in-time index members exist (part 3).
+/// The first line of each result and a field of each run log, until point-in-time members and dividends have a source with terms.
+pub const SCOPE_LABEL: &str = "today's members (survivorship), price returns (no dividends)";
+
 pub const UNIVERSE_LABEL: &str = "universe: names of today (survivor bias)";
 /// The label of the price type of a stock run.
 pub const PRICE_LABEL: &str = "prices: market prices (closes), not a model price";
@@ -465,7 +468,7 @@ pub fn poison_facts(facts: &mut CompanyFacts, day: &str, factor: f64) {
 }
 
 /// Compare the run and the poison run. The poison day `through` is a rebalance day; the poison run changed each close and each
-/// fact from that day on. The target weights of each rebalance up to `through` (included) must be equal: the strategy decides
+/// fact from that day on. The target weights and the signals of each rebalance up to `through` (included) must be equal: the strategy decides
 /// on `through` with the closes before it. The trade list is compared for the days before `through` (the trade of that day is at
 /// its own close, which the poison changed). Gives the number of rebalances, or the first difference.
 pub fn poison_compare(clean: &Report, poisoned: &Report, through: i64) -> Result<usize, String> {
@@ -483,6 +486,17 @@ pub fn poison_compare(clean: &Report, poisoned: &Report, through: i64) -> Result
                 return Err(format!("rebalance {}: target weight of {t} is {:?} in the run and {:?} in the poison run", mapcheck::dates::format(*d), mx.get(&t), my.get(&t)));
             }
             _ => return Err(format!("the number of rebalances up to the poison day differs: {} and {}", a.len(), b.len())),
+        }
+    }
+    let sig = |r: &Report| r.signals.iter().filter(|(d, _)| *d <= through).cloned().collect::<Vec<_>>();
+    let (sa, sb) = (sig(clean), sig(poisoned));
+    if sa.len() != sb.len() {
+        return Err(format!("the number of rebalances with signals up to the poison day differs: {} and {}", sa.len(), sb.len()));
+    }
+    for ((d, x), (_, y)) in sa.iter().zip(&sb) {
+        let (mx, my): (BTreeMap<_, _>, BTreeMap<_, _>) = (x.iter().map(|s| (s.0.clone(), (s.1, s.2.clone()))).collect(), y.iter().map(|s| (s.0.clone(), (s.1, s.2.clone()))).collect());
+        if let Some(t) = mx.keys().chain(my.keys()).find(|k| mx.get(*k) != my.get(*k)) {
+            return Err(format!("rebalance {}: the signal of {t} is {:?} in the run and {:?} in the poison run", mapcheck::dates::format(*d), mx.get(t), my.get(t)));
         }
     }
     let (ta, tb) = (trades_csv(&clean.trades, Some(through)), trades_csv(&poisoned.trades, Some(through)));
@@ -578,6 +592,8 @@ pub struct Counts {
     pub earlier_reads: Vec<String>,
     /// The dates (YYYY-MM-DD) of the exploratory reads of the window (window-read files).
     pub exploratory_dates: Vec<String>,
+    /// The daily Sharpe ratios of the logged results of the earlier runs of the family (for the variance of the trials).
+    pub family_sharpes: Vec<f64>,
 }
 
 impl Counts {
@@ -601,7 +617,7 @@ pub fn count_runs(repo: &Path, h: &Hypothesis, r: &Resolved) -> Counts {
         }
     }
     family_of.insert(h.id.clone(), (r.family.clone(), h.prior_variants.unwrap_or(0)));
-    let (mut n_id, mut n_family, mut reads) = (0, 0, Vec::new());
+    let (mut n_id, mut n_family, mut reads, mut family_sharpes) = (0, 0, Vec::new(), Vec::new());
     for rec in list_runs(repo) {
         n_id += usize::from(rec.id == h.id);
         let fam = family_of.get(&rec.id).map(|f| f.0.clone()).or_else(|| rec.value.as_ref().and_then(|v| v.get("family").or_else(|| v.get("strategy"))).and_then(Value::as_str).map(str::to_string));
@@ -609,6 +625,7 @@ pub fn count_runs(repo: &Path, h: &Hypothesis, r: &Resolved) -> Counts {
             continue;
         }
         n_family += 1;
+        family_sharpes.extend(rec.value.as_ref().filter(|v| v["status"] == "done").and_then(super::risk::logged_sharpe));
         let end = rec.value.as_ref().and_then(|v| v["config"]["end"].as_str()).and_then(mapcheck::dates::parse);
         let read = match (end, &rec.value) {
             (Some(e), _) => oos_read(e, r.window_start),
@@ -630,7 +647,7 @@ pub fn count_runs(repo: &Path, h: &Hypothesis, r: &Resolved) -> Counts {
         .collect();
     exploratory_dates.sort();
     exploratory_dates.dedup();
-    Counts { n_id: n_id + 1, n_family: n_family + 1, prior_id: h.prior_variants.unwrap_or(0), prior_family, earlier_reads: reads, exploratory_dates }
+    Counts { n_id: n_id + 1, n_family: n_family + 1, prior_id: h.prior_variants.unwrap_or(0), prior_family, earlier_reads: reads, exploratory_dates, family_sharpes }
 }
 
 /// Make the file `trading/runs/<id>/<stamp>.json` with the record "started". The record is there before any result. An
@@ -1129,6 +1146,43 @@ cost_bp = 10
         fn weights(&self, v: &View, universe: &[String]) -> Result<Vec<(String, f64)>, String> {
             let rev = |t: &String| self.0[t].known(v.date() + self.1).last().and_then(|y| y.revenue).unwrap_or(0.0);
             Ok(vec![(universe.iter().max_by(|a, b| rev(a).total_cmp(&rev(b))).unwrap().clone(), 1.0)])
+        }
+    }
+
+    /// Holds A always; the signal of a ticker is its close `offset` days from the rebalance day (the score moves with no rank change).
+    struct Scored<'a>(&'a BTreeMap<String, Vec<(String, f64)>>, i64);
+    impl Strategy for Scored<'_> {
+        fn name(&self) -> &str {
+            "scored"
+        }
+        fn weights(&self, _: &View, _: &[String]) -> Result<Vec<(String, f64)>, String> {
+            Ok(vec![("A".to_string(), 1.0)])
+        }
+        fn signal(&self, v: &View, t: &str) -> Option<(f64, String)> {
+            let day = mapcheck::dates::format(v.date() + self.1);
+            self.0[t].iter().find(|(d, _)| *d == day).map(|x| (x.1, String::new()))
+        }
+    }
+
+    #[test]
+    fn the_poison_check_sees_a_look_ahead_in_a_signal_that_changes_no_weight_and_no_trade() {
+        let raw: BTreeMap<String, Vec<(String, f64)>> = [("SPY", 50.0, 0.0), ("A", 100.0, 1.0), ("B", 100.0, 0.7)]
+            .iter()
+            .map(|(t, base, slope)| (t.to_string(), series(200, |i| base + slope * i as f64).iter().map(|(d, c)| (mapcheck::dates::format(*d), *c)).collect()))
+            .collect();
+        let day = "2020-04-01";
+        let through = d(day);
+        let poisoned: BTreeMap<String, Vec<(String, f64)>> = raw.iter().map(|(t, s)| (t.clone(), poison_series(s, day, t))).collect();
+        let u: Vec<String> = ["A", "B"].iter().map(|s| s.to_string()).collect();
+        let cfg = Config { start: d("2020-01-27"), end: through, rebalance: Rebalance::Monthly, cost_bp: 10.0 };
+        for (offset, ok) in [(-1, true), (0, false), (3, false)] {
+            let a = run(&Prices::from_raw(&raw), &u, &Scored(&raw, offset), &cfg).unwrap();
+            let b = run(&Prices::from_raw(&poisoned), &u, &Scored(&poisoned, offset), &cfg).unwrap();
+            let r = poison_compare(&a, &b, through);
+            assert_eq!(r.is_ok(), ok, "offset {offset}: {r:?}");
+            if !ok {
+                assert!(r.unwrap_err().contains("the signal of"), "offset {offset}");
+            }
         }
     }
 

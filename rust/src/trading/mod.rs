@@ -27,6 +27,7 @@ pub mod grids;
 pub mod metrics;
 pub mod paper;
 pub mod premium;
+pub mod pricecheck;
 pub mod pricing;
 pub mod stats;
 pub mod strategy;
