@@ -67,3 +67,28 @@ test and the model, not a missing draw.
 (b) Model the whole spend as a lumpy draw with the growth that it buys. A large model change; it moves the value.
 (c) Keep the test as it is and state the low tail as a known limit for companies with large deals.
 Count of candidate runs: 1 (one rule; 2 S&P 500 runs and 7 point-in-time runs).
+
+**Decision of the Head of Staff (15:15 UTC, 2026-11-30):** (c) as the test of record, with the like-for-like row of
+(a) as a second, labelled row (a diagnostic); a known limit in the model document and A-002; a warning for large
+acquirers in the output. Not (b).
+
+**What this change does (no value and no band changes; the row of record is the same).**
+- `fa dcf pit`: two rows after the free cash flow table by size: "like for like (real free cash flow less w times the
+  real spend), a diagnostic" and the row of record for the companies with the warning "large acquirer".
+- `fa dcf auto` (and each command that prints the warnings of the model, `fa dcf price` included): the warning "large
+  acquirer" when a year of the margin history has acquisitions above 5% of revenue (`LARGE_DEAL`).
+- `docs/models/auto-path-model.md` (Limits) and `docs/assumptions/A-002-acquisition-charge.md` (Known limit).
+- Tests (written before their run): the warning above 5% and not at 5% or below; the like-for-like value adds back
+  (1 - f) times the spend.
+
+**Result (store 48f0b33; free cash flow below P10 / inside / above P90 at T+1, T+2, T+3).**
+| Run | Row of record "all" | Like for like (diagnostic) | "Large acquirer" (row of record) |
+|---|---|---|---|
+| cut 2015, half 0 | 19.1/72.4/8.4, 17.6/72.9/9.5, 16.6/72.3/11.2 | 13.4/77.2/9.3, 12.4/77.0/10.6, 11.9/75.7/12.4 | n 2053: 21.7/69.8/8.6, 20.1/70.9/9.0, 17.9/70.8/11.3 |
+| 2014 | 17.9/75.2/6.9, 17.4/75.0/7.6, 16.3/75.7/8.1 | 10.1/82.6/7.4, 10.2/81.3/8.5, 9.7/81.2/9.1 | n 1306: 24.0/68.6/7.4, 22.1/70.7/7.1, 20.2/72.2/7.5 |
+| 2017 | 16.6/75.4/8.0, 17.2/72.7/10.1, 18.1/70.8/11.1 | 11.1/79.9/9.0, 11.6/77.2/11.2, 13.1/74.3/12.6 | n 1523: 19.9/71.9/8.2, 20.1/71.4/8.5, 20.9/69.7/9.4 |
+| 2020 | 19.5/72.6/7.9, 16.0/76.2/7.8, 12.4/78.4/9.2 | 13.2/78.2/8.6, 10.9/80.5/8.6, 8.3/81.4/10.3 | n 1698: 23.4/70.1/6.4, 18.5/75.0/6.4, 14.4/77.9/7.8 |
+Reading: the like-for-like low tail is near the target (8% to 13%), so the miss of the row of record is the deal years,
+not the engine. The warning marks about 45% of the company-years and separates them only a little (half 0: 21.7%
+below P10 against 16.7% for the others): a deal year is hard to see from the history. So the warning says what is
+true (too high in a year with a large deal); it does not say that the other companies are at 10%.

@@ -537,3 +537,9 @@ trades until T1 passes" stays; the pass of T1 is the score of the forecasts froz
 2026 reports (about April 2027, the rule in `analysis/priors/forecast_freeze_2026-11-25/RULE.md`). Story E1 stays on
 hold until then. The free cash flow low side (a corrected acquisition draw) is normal engine work, not a condition of
 the pass; it comes after the miner model unless it is small. A-009 has the same note.
+
+**The width of the free cash flow (V2, 2026-11-30).** It fails for the years with a large deal: with a target-year
+spend above 5% of revenue, 63% of the real values are below the P10. The cause is known: the real free cash flow pays
+the whole deal, the model charges w times the mean spend (A-002). Against the like-for-like real value the low tail is
+8% to 13% (a diagnostic row, not the row of record). The pass of T1 stays the score of the forecasts frozen on
+2026-11-25. Ticket `T-20261130-fcf-low-side`.
