@@ -135,12 +135,12 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | G2 | The first paper order | done 2026-11-30: the broker shows the fills (buy and sell of 1 SPY share); the daily task exists | quant | G1 | G3 |
 | G3 | Admission by code, the envelope as data, the daily report with the scorecard | one code gate passed; the report prints PASS or BREACH and the benchmark line | quant, quality | G2 | S2, S3, S4 |
 | G4 | The evaluation rule | done 2026-11-30 (PR 298, PR 303): what "better than the benchmark" means, the size of the record for each read, what each result does | quality | - | S2, S3, S4 |
-| Q1 | The option pricer has no known fault | the findings B1 to B4 are closed with tests | quant | - | S1b, S2, I1 |
+| Q1 | The option pricer has no known fault | done 2026-11-30 (PR 334): the findings B1 to B4 are closed with tests; the leaderboard is old until its rerun (B9) | quant | - | S1b, S2, I1 |
 | S2 | Sleeve 2: one SPY option | admitted by code; first fill | quant | G3, G4, Q1 | - |
 | S3a | The fixed rule of the DCF stock sleeve | done 2026-11-30 (PR 314) | fundamental | - | S3b |
 | S3b | The backtest report of that rule | the report exists on the panel; no tuning | fundamental, technology | S3a, B2 | S3 |
 | S3 | Sleeve 3: stocks from the DCF values (a forward test) | admitted by code; first fills | quant | S3b, G3, G4 | - |
-| I1 | The design page of the option insurer: the book (index, sectors, single companies, tenors as a ladder, strikes), its size at the design capital, and the loss with all equity lines hit together | fixed and on main before any backtest | quant | Q1 | I2, I4 |
+| I1 | The design page of the option insurer: the book (index, sectors, single companies, tenors as a ladder, strikes), its size at the design capital, and the loss with all equity lines hit together | done 2026-11-30 (PR 336, `docs/models/option-insurer-design.md`); its gate is open | quant | Q1 | I2, I4 |
 | I2 | The capital and reserving standards, the risk appetite | done 2026-11-30 (PR 327, `docs/QUALITY-STANDARDS.md` section 9); the owner sets the R floor before I5 | quality | I1, X1 | I3 |
 | I3 | The envelope permits one put credit spread (1 contract, both legs in one order, a fixed largest loss) | decided 2026-11-30: yes with conditions (control 6f, PR 309); in force when the spread code passed its gate, the envelope is in force and the Alpaca terms are noted | quality | - | the first policy, I4 |
 | I4 | The backtest of the insurer: real option prices from 2024, model prices for the older crashes (labelled) | the report exists, with the gap between model and real prices | quant | I1, I3, B3, X1 | S4 |

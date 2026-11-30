@@ -1,10 +1,12 @@
 //! Performance statistics with an in-sample / out-of-sample split.
 //!
-//! The split is chronological (the first 70% of the bars are in-sample by default). A bot is
-//! TUNED on in-sample data only; the out-of-sample columns are the honest result.
+//! The split is chronological: by a fraction of the bars (default 0.7), or by a date (`--oos-from`, the same
+//! date for each bot). A bot is TUNED on in-sample data only. The authors saw all bars, so the out-of-sample
+//! columns are not a clean test (A-147). The Sharpe is net of the risk-free rate (the model rate of the bar).
 
 use super::calendar::iso;
 use super::engine::{BacktestResult, Trade};
+use super::pricing::TRADING_DAYS;
 use super::stats;
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -12,7 +14,10 @@ pub struct Stats {
     pub return_pct: f64,
     pub cagr_pct: f64,
     pub max_dd_pct: f64,
+    /// Annualized Sharpe of the daily returns minus the daily risk-free rate (rate / 252).
     pub sharpe: f64,
+    /// The same with no risk-free rate subtracted (the old column).
+    pub sharpe_gross: f64,
     pub trades: usize,
     pub win_rate_pct: f64,
     pub profit_factor: f64,
@@ -34,19 +39,31 @@ pub struct Summary {
     pub pdt_blocks: u32,
 }
 
-/// `equity` with the UTC second of each bar.
-fn equity_stats(equity: &[f64], utc: &[i64], date: &[i32]) -> (f64, f64, f64, f64) {
+/// `equity` with the UTC second and the annual rate of each bar.
+/// Returns (return %, CAGR %, max drawdown %, Sharpe net of the risk-free rate, Sharpe gross).
+fn equity_stats(equity: &[f64], utc: &[i64], date: &[i32], rate: &[f64]) -> (f64, f64, f64, f64, f64) {
     if equity.len() < 2 {
-        return (0.0, 0.0, 0.0, 0.0);
+        return (0.0, 0.0, 0.0, 0.0, 0.0);
     }
-    // Last equity of each day, then the daily returns (pandas `pct_change().dropna()`).
+    // Last equity of each day, then the daily returns (pandas `pct_change().dropna()`). The rate of a day is the
+    // rate of its last bar.
     let mut daily: Vec<f64> = Vec::new();
+    let mut daily_rate: Vec<f64> = Vec::new();
     for k in 0..equity.len() {
         if k + 1 == equity.len() || date[k] != date[k + 1] {
             daily.push(equity[k]);
+            daily_rate.push(rate.get(k).copied().unwrap_or(0.0));
         }
     }
-    let rets: Vec<f64> = daily.windows(2).map(|w| w[1] / w[0] - 1.0).filter(|r| !r.is_nan()).collect();
+    let mut rets: Vec<f64> = Vec::new();
+    let mut excess: Vec<f64> = Vec::new();
+    for (k, w) in daily.windows(2).enumerate() {
+        let r = w[1] / w[0] - 1.0;
+        if !r.is_nan() {
+            rets.push(r);
+            excess.push(r - daily_rate[k + 1] / TRADING_DAYS);
+        }
+    }
     let first = equity[0];
     let last = equity[equity.len() - 1];
     let total = last / first - 1.0;
@@ -59,9 +76,14 @@ fn equity_stats(equity: &[f64], utc: &[i64], date: &[i32]) -> (f64, f64, f64, f6
         peak = peak.max(e);
         dd = dd.min(e / peak - 1.0);
     }
-    let sd = if rets.len() > 1 { stats::std(&rets, 1) } else { f64::NAN };
-    let sharpe = if rets.len() > 1 && sd > 0.0 { stats::mean(&rets) / sd * 252f64.sqrt() } else { 0.0 };
-    (100.0 * total, 100.0 * cagr, 100.0 * dd, sharpe)
+    // A flat equity curve (no trade) has no volatility: its Sharpe is 0, net or gross (the net one would be the
+    // constant -rf over a rounding error).
+    let flat = rets.len() < 2 || stats::std(&rets, 1) <= 1e-12;
+    let sharpe_of = |x: &[f64]| {
+        let sd = if x.len() > 1 { stats::std(x, 1) } else { f64::NAN };
+        if !flat && sd > 0.0 { stats::mean(x) / sd * 252f64.sqrt() } else { 0.0 }
+    };
+    (100.0 * total, 100.0 * cagr, 100.0 * dd, sharpe_of(&excess), sharpe_of(&rets))
 }
 
 fn trade_stats(trades: &[&Trade]) -> (usize, f64, f64, f64) {
@@ -83,9 +105,10 @@ fn trade_stats(trades: &[&Trade]) -> (usize, f64, f64, f64) {
 }
 
 fn part(r: &BacktestResult, from: usize, to: usize, trades: &[&Trade]) -> Stats {
-    let (return_pct, cagr_pct, max_dd_pct, sharpe) = equity_stats(&r.equity[from..to], &r.utc[from..to], &r.date[from..to]);
+    let rate = if r.rate.len() >= to { &r.rate[from..to] } else { &[][..] };
+    let (return_pct, cagr_pct, max_dd_pct, sharpe, sharpe_gross) = equity_stats(&r.equity[from..to], &r.utc[from..to], &r.date[from..to], rate);
     let (n, win_rate_pct, profit_factor, avg_pnl) = trade_stats(trades);
-    Stats { return_pct, cagr_pct, max_dd_pct, sharpe, trades: n, win_rate_pct, profit_factor, avg_pnl }
+    Stats { return_pct, cagr_pct, max_dd_pct, sharpe, sharpe_gross, trades: n, win_rate_pct, profit_factor, avg_pnl }
 }
 
 /// Index of the first out-of-sample bar. At most the last bar, so a fraction of 1 cannot index past the end.
@@ -93,9 +116,34 @@ pub fn cut_index(n: usize, is_fraction: f64) -> usize {
     ((n as f64 * is_fraction) as usize).min(n.saturating_sub(1))
 }
 
-pub fn summarize(r: &BacktestResult, interval: &'static str, is_fraction: f64) -> Summary {
+/// Where the out-of-sample part starts: a fraction of the bars, or the first bar on or after a date.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Split {
+    Fraction(f64),
+    Date(i32),
+}
+
+impl From<f64> for Split {
+    fn from(f: f64) -> Split {
+        Split::Fraction(f)
+    }
+}
+
+impl Split {
+    /// Index of the first out-of-sample bar. A date after the last bar gives the last bar.
+    pub fn index(&self, r: &BacktestResult) -> usize {
+        let n = r.equity.len();
+        match *self {
+            Split::Fraction(f) => cut_index(n, f),
+            Split::Date(d) => r.date.partition_point(|&x| x < d).min(n.saturating_sub(1)),
+        }
+    }
+}
+
+pub fn summarize(r: &BacktestResult, interval: &'static str, split: impl Into<Split>) -> Summary {
+    let split = split.into();
     let n = r.equity.len();
-    let cut_pos = if n == 0 { None } else { Some(cut_index(n, is_fraction)) };
+    let cut_pos = if n == 0 { None } else { Some(split.index(r)) };
     let cut_key = cut_pos.map(|p| r.date[p] as i64 * 1440 + r.minute[p] as i64);
     let all_trades: Vec<&Trade> = r.trades.iter().collect();
     let is_trades: Vec<&Trade> = r.trades.iter().filter(|t| cut_key.is_none_or(|c| t.entry_time.key() < c)).collect();
@@ -137,19 +185,19 @@ fn thousands(x: f64) -> String {
 
 pub fn format_summary(r: &Summary) -> String {
     format!(
-        "{}: {}→{}  final ${}\n  ALL  ret {:+.1}%  CAGR {:+.1}%  maxDD {:.1}%  Sharpe {:.2}  trades {}  win {:.0}%  PF {:.2}\n  OOS (from {})  ret {:+.1}%  maxDD {:.1}%  Sharpe {:.2}  trades {}  win {:.0}%  PF {:.2}\n  rejected entries {}  PDT-blocked exits {}",
+        "{}: {}→{}  final ${}\n  ALL  ret {:+.1}%  CAGR {:+.1}%  maxDD {:.1}%  Sharpe(net of rf) {:.2} (gross {:.2})  trades {}  win {:.0}%  PF {:.2}\n  OOS (from {})  ret {:+.1}%  maxDD {:.1}%  Sharpe(net of rf) {:.2} (gross {:.2})  trades {}  win {:.0}%  PF {:.2}\n  rejected entries {}  PDT-blocked exits {}",
         r.strategy, r.start, r.end, thousands(r.final_equity),
-        r.all.return_pct, r.all.cagr_pct, r.all.max_dd_pct, r.all.sharpe, r.all.trades, r.all.win_rate_pct, r.all.profit_factor,
-        r.oos_start, r.oos.return_pct, r.oos.max_dd_pct, r.oos.sharpe, r.oos.trades, r.oos.win_rate_pct, r.oos.profit_factor,
+        r.all.return_pct, r.all.cagr_pct, r.all.max_dd_pct, r.all.sharpe, r.all.sharpe_gross, r.all.trades, r.all.win_rate_pct, r.all.profit_factor,
+        r.oos_start, r.oos.return_pct, r.oos.max_dd_pct, r.oos.sharpe, r.oos.sharpe_gross, r.oos.trades, r.oos.win_rate_pct, r.oos.profit_factor,
         r.rejected, r.pdt_blocks
     )
 }
 
 /// The daily returns of the equity curve for the bars from the in-sample cut to the end (the
 /// out-of-sample part of `summarize`), or of all bars when `oos` is false.
-pub fn daily_returns(r: &BacktestResult, is_fraction: f64, oos: bool) -> Vec<f64> {
+pub fn daily_returns(r: &BacktestResult, split: impl Into<Split>, oos: bool) -> Vec<f64> {
     let n = r.equity.len();
-    let from = if oos && n > 0 { cut_index(n, is_fraction) } else { 0 };
+    let from = if oos && n > 0 { split.into().index(r) } else { 0 };
     let mut daily: Vec<f64> = Vec::new();
     for k in from..n {
         if k + 1 == n || r.date[k] != r.date[k + 1] {
@@ -193,6 +241,7 @@ mod tests {
             date: (0..n as i32).map(|d| 20_000 + d).collect(),
             minute: vec![0; n],
             utc: (0..n as i64).map(|d| (20_000 + d) * 86_400).collect(),
+            rate: vec![0.0; n],
             trades,
             open_positions: vec![],
             pending: vec![],
@@ -232,12 +281,42 @@ mod tests {
     }
 
     #[test]
+    fn sharpe_is_net_of_the_risk_free_rate_and_the_split_can_be_a_date() {
+        let eq = [100.0, 101.0, 100.5, 102.0, 103.0, 102.5, 104.0, 105.0, 104.0, 106.0];
+        let mut r = result(&eq, &[(1.0, 20_002 * 1440), (2.0, 20_008 * 1440)]);
+        // A rate of 25.2% a year is 0.001 for each day: the net daily returns are the gross ones minus 0.001.
+        r.rate = vec![0.252; eq.len()];
+        let s = summarize(&r, "1d", 0.5);
+        let gross: Vec<f64> = eq.windows(2).map(|w| w[1] / w[0] - 1.0).collect();
+        let net: Vec<f64> = gross.iter().map(|x| x - 0.001).collect();
+        let sh = |x: &[f64]| {
+            let m = x.iter().sum::<f64>() / x.len() as f64;
+            let sd = (x.iter().map(|v| (v - m) * (v - m)).sum::<f64>() / (x.len() - 1) as f64).sqrt();
+            m / sd * 252f64.sqrt()
+        };
+        assert!((s.all.sharpe - sh(&net)).abs() < 1e-9, "{} vs {}", s.all.sharpe, sh(&net));
+        assert!((s.all.sharpe_gross - sh(&gross)).abs() < 1e-9);
+        assert!(s.all.sharpe < s.all.sharpe_gross);
+        // The split by a date: the first bar on or after the date; a date after the end gives the last bar.
+        let by_date = summarize(&r, "1d", Split::Date(20_004));
+        assert_eq!(by_date.oos_start, iso(20_004));
+        assert_eq!(by_date.is.trades + by_date.oos.trades, 2);
+        assert_eq!(by_date.oos.trades, 1);
+        assert_eq!(summarize(&r, "1d", Split::Date(30_000)).oos_start, iso(20_009));
+        assert_eq!(summarize(&r, "1d", Split::Date(1)).oos_start, iso(20_000));
+        assert_eq!(daily_returns(&r, Split::Date(20_008), true).len(), 1);
+    }
+
+    #[test]
     fn empty_and_flat_inputs() {
         let s = summarize(&result(&[], &[]), "1d", 0.7);
         assert_eq!(s.final_equity, 2000.0);
         assert_eq!(s.all.trades, 0);
         let flat = summarize(&result(&[100.0; 5], &[]), "1d", 0.7);
         assert_eq!(flat.all.sharpe, 0.0);
+        let mut f2 = result(&[100.0; 5], &[]);
+        f2.rate = vec![0.04; 5];
+        assert_eq!(summarize(&f2, "1d", 0.7).all.sharpe, 0.0, "a flat curve has Sharpe 0 even with a risk-free rate");
         assert_eq!(flat.all.return_pct, 0.0);
     }
 

@@ -12,7 +12,7 @@
 //! or when the spread has captured 85% of its width. Close all when the trend ends.
 
 use super::tail;
-use crate::trading::calendar::busday_count;
+use crate::trading::calendar::session_count;
 use crate::trading::data::Interval;
 use crate::trading::engine::{Ctx, Position};
 use crate::trading::strategy::{ExitRules, Strategy};
@@ -137,7 +137,7 @@ impl DonchianBreakoutSpreads {
                 ctx.close(p, "trend_end");
                 continue;
             }
-            let dte = busday_count(ctx.today(), p.structure.expiry);
+            let dte = session_count(ctx.today(), p.structure.expiry);
             let liq = ctx.price(&p.structure).liquidation;
             if dte <= ROLL_DTE {
                 ctx.close(p, "roll_dte");

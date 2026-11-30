@@ -760,3 +760,17 @@ What I did with them:
 - Cboe: no consent e-mail. The rule of Quality and Risk is permanent: no Cboe file in the shared store, no Cboe
   value in a public file. Quality and Risk decides on the values that are already merged.
 - The capital floor of the insurer (R floor) is not set. Gate I5 waits for it. Nothing before I5 waits.
+
+## 2026-11-30, 17:10 UTC: paper trading runs the full session
+
+His words, after I told him that the daily task runs from 09:53 to 11:55 New York:
+
+> "It's not a daily task run it'll be an all day affair unless the algo strat explicitly states otherwise. Full
+> steam."
+
+What I did with them:
+- The default window of a paper strategy is the full market session (09:30 to 16:00 New York). A shorter window
+  exists only when the hypothesis file of the strategy says so with its reason.
+- Quant Research changes the window of `paper-spy-step-a` and of the daily task through the gate of Quality and
+  Risk. The limits of section 8 stay; a control that must change value for a full session goes through its gate.
+- "Full steam" a second time: no work waits for my caution. The gates and the refusals stay.

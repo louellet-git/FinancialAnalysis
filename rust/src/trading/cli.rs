@@ -5,7 +5,7 @@ use super::calendar::{iso, parse_iso};
 use super::grids;
 use super::data::{load_market, MarketData, Store};
 use super::engine::{run, BacktestResult, RiskConfig};
-use super::metrics::{cut_index, format_summary, summarize, Summary};
+use super::metrics::{cut_index, format_summary, summarize, Split, Summary};
 use super::stats;
 use rayon::prelude::*;
 use std::collections::BTreeMap;
@@ -18,8 +18,8 @@ fa trade backtest - backtest the SPY/QQQ option bots on the cached market data
 
 USAGE:
   fa trade backtest [--bot ID]... [--max-risk DOLLARS] [--risk FRACTION] [--equity DOLLARS]
-                    [--commission DOLLARS] [--start D] [--end D] [--is-fraction F]
-                    [--spread-mult X] [--skew-mult X] [--mid-fill] [--trials N] [--sr-var V]
+                    [--commission DOLLARS] [--start D] [--end D] [--is-fraction F | --oos-from D]
+                    [--spread-mult X] [--skew-mult X] [--atm-mult X] [--mid-fill] [--trials N] [--sr-var V]
                     [--include-templates] [--out FILE] [--trades-dir DIR] [-v]
   fa trade backtest --bot ID --cut-scan [--step DAYS] [--span DAYS]
   fa trade backtest --bot ID --price-grid
@@ -31,8 +31,12 @@ USAGE:
   --commission N    dollars for each contract (default 0.65)
   --start, --end    first and last date of the data, YYYY-MM-DD
   --is-fraction F   the first part of the bars that is in-sample (default 0.7)
+  --oos-from D      the out-of-sample part starts at the first bar on or after D, the same date for each bot (replaces
+                    --is-fraction; not for --cut-scan and --price-grid). The authors of the bots saw all bars: a date
+                    chosen after the results is not a clean test either (A-147)
   --spread-mult X  multiply the model half-spread by X (default 1)
   --skew-mult X    multiply the model skew slope and curve by X (default 1)
+  --atm-mult X     a further multiplier of the ATM volatility, on top of the scale of the symbol (SPY 0.95, QQQ 1.03; default 1; A-140)
   --mid-fill       fill at the mid price (no spread): a better price, a reference only
   --trials N       print the out-of-sample t of the trade P&L and the deflated Sharpe ratio for N trials
   --sr-var V       variance of the daily Sharpe ratios of the trials (default 1/T, a proxy: the
@@ -61,8 +65,10 @@ struct Args {
     start: Option<String>,
     end: Option<String>,
     is_fraction: Option<f64>,
+    oos_from: Option<String>,
     spread_mult: Option<f64>,
     skew_mult: Option<f64>,
+    atm_mult: Option<f64>,
     mid_fill: bool,
     trials: Option<usize>,
     sr_var: Option<f64>,
@@ -91,8 +97,10 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--equity" => a.equity = Some(num(arg, it.next())?),
             "--commission" => a.commission = Some(num(arg, it.next())?),
             "--is-fraction" => a.is_fraction = Some(num(arg, it.next())?),
+            "--oos-from" => a.oos_from = Some(it.next().ok_or("--oos-from needs a date")?.clone()),
             "--spread-mult" => a.spread_mult = Some(num(arg, it.next())?),
             "--skew-mult" => a.skew_mult = Some(num(arg, it.next())?),
+            "--atm-mult" => a.atm_mult = Some(num(arg, it.next())?),
             "--mid-fill" => a.mid_fill = true,
             "--trials" => a.trials = Some(num(arg, it.next())? as usize),
             "--sr-var" => a.sr_var = Some(num(arg, it.next())?),
@@ -129,13 +137,70 @@ fn market_key(symbols: &[&str], interval: &str, start: Option<&str>) -> String {
     format!("{}|{}|{}", symbols.join(","), interval, start.unwrap_or(""))
 }
 
-/// Run the command on the cache of the repository. Returns the exit code.
+/// The append-only log of the runs of `fa trade backtest` (the variant count), under the processed data of the repository.
+pub const RUN_LOG: &str = "data/processed/trade_backtest_runs.jsonl";
+
+/// The fixed label of every backtest result and run-log line (Q1 gate, condition 1): the ATM scale of A-140 is a fit
+/// on 2024 to 2026 bar closes and prices every older trade.
+pub const PRICE_LABEL: &str = "model prices; ATM scale fitted on 2024-2026 bar closes, extrapolated before 2024";
+
+/// Run the command on the cache of the repository. Returns the exit code. Each run is appended to `RUN_LOG`.
 pub fn backtest(repo: &Path, args: &[String]) -> Result<i32, String> {
-    run_command(&Store::from_env(repo), args)
+    run_logged(&Store::from_env(repo), args, Some(&repo.join(RUN_LOG)))
 }
 
-/// Run the command on a data cache. Returns the exit code.
+/// Run the command on a data cache, with no run log (the tests). Returns the exit code.
 pub fn run_command(store: &Store, args: &[String]) -> Result<i32, String> {
+    run_logged(store, args, None)
+}
+
+/// The text of one configuration of one bot. Two runs with the same text are the same variant. The time and the
+/// output options are not in it.
+fn variant_key(bot: &str, a: &Args, risk: &RiskConfig) -> String {
+    let f = |x: Option<f64>| x.map_or("-".to_string(), |v| v.to_string());
+    format!(
+        "{bot}|start={}|end={}|is={}|oos_from={}|equity={}|risk={}|commission={}|max_risk={}|spread={}|skew={}|atm={}|mid={}",
+        a.start.as_deref().unwrap_or("-"),
+        a.end.as_deref().unwrap_or("-"),
+        f(a.is_fraction),
+        a.oos_from.as_deref().unwrap_or("-"),
+        risk.starting_equity,
+        risk.risk_per_trade,
+        risk.commission_per_contract,
+        f(a.max_risk),
+        f(a.spread_mult),
+        f(a.skew_mult),
+        super::pricing::atm_mult(),
+        a.mid_fill
+    )
+}
+
+/// Append one line to the run log and return (variants in this run, new variants, distinct variants in the log).
+fn log_run(path: &Path, kind: &str, keys: &[String], args: &[String]) -> Result<(usize, usize, usize), String> {
+    use std::io::Write;
+    let old: std::collections::BTreeSet<String> = std::fs::read_to_string(path)
+        .map(|t| {
+            t.lines()
+                .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+                .flat_map(|v| v["variants"].as_array().cloned().unwrap_or_default())
+                .filter_map(|k| k.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
+    let now = crate::market::alpaca::now_utc();
+    let line = serde_json::json!({ "utc": super::calendar::iso(now.div_euclid(86_400) as i32), "unix": now, "kind": kind, "args": args, "variants": keys, "prices": PRICE_LABEL });
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    writeln!(f, "{line}").map_err(|e| format!("{}: {e}", path.display()))?;
+    let distinct_run: std::collections::BTreeSet<&String> = keys.iter().collect();
+    let new = distinct_run.iter().filter(|k| !old.contains(**k)).count();
+    Ok((keys.len(), new, old.len() + new))
+}
+
+/// Run the command on a data cache; with a log path, append the run to the variant log. Returns the exit code.
+pub fn run_logged(store: &Store, args: &[String], log: Option<&Path>) -> Result<i32, String> {
     if args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{USAGE}");
         return Ok(0);
@@ -162,7 +227,22 @@ pub fn run_command(store: &Store, args: &[String]) -> Result<i32, String> {
     parse_date("--start", &a.start)?;
     let cli_end = parse_date("--end", &a.end)?;
     let is_fraction = a.is_fraction.unwrap_or(0.7);
+    let split = match &a.oos_from {
+        Some(d) => {
+            if a.is_fraction.is_some() {
+                return Err("--oos-from and --is-fraction cannot be used together".into());
+            }
+            if a.cut_scan || a.price_grid {
+                return Err("--oos-from does not work with --cut-scan and --price-grid (they move the cut by days from a fraction)".into());
+            }
+            Split::Date(parse_date("--oos-from", &a.oos_from)?.ok_or_else(|| format!("bad --oos-from date '{d}'"))?)
+        }
+        None => Split::Fraction(is_fraction),
+    };
     super::pricing::set_price_knobs(a.spread_mult.unwrap_or(1.0), a.skew_mult.unwrap_or(1.0), a.mid_fill);
+    if let Some(m) = a.atm_mult {
+        super::pricing::set_atm_mult(m);
+    }
     let t_all = Instant::now();
 
     // One market for each (symbols, interval, start): load it once and share it between bots.
@@ -192,7 +272,17 @@ pub fn run_command(store: &Store, args: &[String]) -> Result<i32, String> {
             return Err(format!("--step needs a whole number of days from 1 to --span, and --span a whole number from 0 to {} (got step {step}, span {span})", grids::MAX_SPAN));
         }
         let knobs = (a.spread_mult.unwrap_or(1.0), a.skew_mult.unwrap_or(1.0), a.mid_fill);
-        return grids_command(&names[0], &markets, &risk, a.start.as_deref(), is_fraction, (step as i32, span as i32), (a.cut_scan, a.price_grid), knobs);
+        let code = grids_command(&names[0], &markets, &risk, a.start.as_deref(), is_fraction, (step as i32, span as i32), (a.cut_scan, a.price_grid), knobs)?;
+        println!("prices: {PRICE_LABEL}");
+        if let Some(path) = log {
+            // A grid is several variants of one bot: the price grid has 5 rows; a cut scan has one run for each cut.
+            let kind = if a.cut_scan { "cut-scan" } else { "price-grid" };
+            let n = if a.cut_scan { 2 * (span as usize / step as usize) + 1 } else { 5 };
+            let keys: Vec<String> = (0..n).map(|k| format!("{}|{kind}#{k}|step={step}|span={span}", variant_key(&names[0], &a, &risk))).collect();
+            let (nv, new, total) = log_run(path, kind, &keys, args)?;
+            println!("variant log: {nv} variants in this run ({new} new); {total} distinct variants in {}", path.display());
+        }
+        return Ok(code);
     }
 
     let outcomes: Vec<Result<Done, String>> = names
@@ -203,7 +293,7 @@ pub fn run_command(store: &Store, args: &[String]) -> Result<i32, String> {
             let start_text = a.start.as_deref().or(bot.start());
             let md = markets.get(&market_key(bot.symbols(), bot.interval().label(), start_text)).expect("market was loaded").clone()?;
             let result = run(bot.as_mut(), &md, risk.clone())?;
-            let summary = summarize(&result, bot.interval().label(), is_fraction);
+            let summary = summarize(&result, bot.interval().label(), split);
             Ok(Done { summary, result, secs: t0.elapsed().as_secs_f64() })
         })
         .collect();
@@ -236,7 +326,7 @@ pub fn run_command(store: &Store, args: &[String]) -> Result<i32, String> {
                     print_trades(&d.result);
                 }
                 if let Some(nt) = a.trials {
-                    print_robust(&d.result, is_fraction, nt, a.sr_var);
+                    print_robust(&d.result, split, nt, a.sr_var);
                 }
                 println!();
                 rows.push(d.summary);
@@ -249,7 +339,13 @@ pub fn run_command(store: &Store, args: &[String]) -> Result<i32, String> {
             std::fs::write(out, leaderboard_csv(&rows)).map_err(|e| format!("{}: {e}", out.display()))?;
         }
         println!("LEADERBOARD (sorted by out-of-sample Sharpe; option prices are model-priced)");
+        println!("prices: {PRICE_LABEL}");
         print!("{}", leaderboard_table(&rows));
+    }
+    if let Some(path) = log {
+        let keys: Vec<String> = names.iter().map(|n| variant_key(n, &a, &risk)).collect();
+        let (nv, new, total) = log_run(path, "backtest", &keys, args)?;
+        println!("variant log: {nv} bot variants in this run ({new} new); {total} distinct variants in {} (every distinct bot and setting that was run counts: the out-of-sample columns are not a clean test, A-147)", path.display());
     }
     println!("total time {:.1}s", t_all.elapsed().as_secs_f64());
     Ok(if failed > 0 { 1 } else { 0 })
@@ -294,14 +390,14 @@ fn grids_command(
 }
 
 /// Out-of-sample t of the mean trade P&L (dollars, and as a share of the max loss) and the deflated Sharpe ratio.
-fn print_robust(r: &BacktestResult, is_fraction: f64, n_trials: usize, sr_var: Option<f64>) {
+fn print_robust(r: &BacktestResult, split: Split, n_trials: usize, sr_var: Option<f64>) {
     let n = r.equity.len();
-    let cut = if n == 0 { 0 } else { r.date[cut_index(n, is_fraction)] as i64 * 1440 + r.minute[cut_index(n, is_fraction)] as i64 };
+    let cut = if n == 0 { 0 } else { r.date[split.index(r)] as i64 * 1440 + r.minute[split.index(r)] as i64 };
     let oos: Vec<&super::engine::Trade> = r.trades.iter().filter(|t| t.entry_time.key() >= cut).collect();
     let pnl: Vec<f64> = oos.iter().map(|t| t.pnl).collect();
     let all_pnl: Vec<f64> = r.trades.iter().map(|t| t.pnl).collect();
     let rel: Vec<f64> = oos.iter().filter(|t| t.max_loss > 0.0).map(|t| t.pnl / t.max_loss).collect();
-    let rets = super::metrics::daily_returns(r, is_fraction, true);
+    let rets = super::metrics::daily_returns(r, split, true);
     if rets.len() < 3 {
         println!("  ROBUST: too few days");
         return;
@@ -311,7 +407,7 @@ fn print_robust(r: &BacktestResult, is_fraction: f64, n_trials: usize, sr_var: O
     let var = sr_var.unwrap_or(1.0 / rets.len() as f64);
     let (sr0, p) = stats::deflated_sharpe(sr, rets.len(), sk, ku, n_trials, var);
     println!(
-        "  ROBUST (OOS, model prices): trades {}  mean P&L ${:.2}  t(P&L) {:.2}  t(P&L/maxloss) {:.2}  daily SR {:.4} (annual {:.2})  days {}  skew {:.1} kurt {:.1}  trials {}  SR0 {:.4}  DSR {:.3}  | all-trades t(P&L) {:.2} (n {})",
+        "  ROBUST (OOS, model prices): trades {}  mean P&L ${:.2}  t(P&L) {:.2}  t(P&L/maxloss) {:.2}  daily SR (gross) {:.4} (annual {:.2})  days {}  skew {:.1} kurt {:.1}  trials {}  SR0 {:.4}  DSR {:.3}  | all-trades t(P&L) {:.2} (n {})",
         pnl.len(), if pnl.is_empty() { 0.0 } else { stats::mean(&pnl) }, stats::t_mean(&pnl), stats::t_mean(&rel), sr, sr * 252f64.sqrt(), rets.len(), sk, ku, n_trials, sr0, p, stats::t_mean(&all_pnl), all_pnl.len()
     );
 }
@@ -442,31 +538,36 @@ pub(crate) mod tests {
         assert_eq!(md.len(), 150);
         let mut bot = bots::make("baseline_weekly_call_spread").unwrap();
         let r = run(bot.as_mut(), &md, RiskConfig::default()).unwrap();
-        // Python backtester, same files: 29 trades, total P&L -111.59088888062628, final equity 1888.4091111193734.
-        assert_eq!(r.trades.len(), 29);
+        // Re-pinned on 2026-11-30 (Q1: dividend yield B1, holiday calendar and listed expiries B3, ATM scale B2, Sharpe net of
+        // the risk-free rate B4). Before that the Rust values matched the Python backtester on these files (29 trades, total
+        // P&L -111.59, final equity 1888.41); the new pricer has no Python twin. These are regression values of the code
+        // as it is, not independent answers: the fixed answers of the parts are in the tests of `pricing.rs` and `calendar.rs`.
+        assert_eq!(r.trades.len(), 24);
         let total: f64 = r.trades.iter().map(|t| t.pnl).sum();
-        assert!((total + 111.590_888_880_626_28).abs() < 1e-8, "{total}");
-        assert!((r.equity[149] - 1_888.409_111_119_373_4).abs() < 1e-8);
+        assert!((total + 83.756_826_942_259_55).abs() < 1e-8, "{total}");
+        assert!((r.equity[149] - 1_916.243_173_057_741).abs() < 1e-8);
         let t = &r.trades[0];
         assert_eq!((iso(t.entry_time.date), t.entry_time.minute, iso(t.exit_time.date), t.exit_reason.as_str()), ("2024-03-18".to_string(), 570, "2024-03-22".to_string(), "dte_exit"));
-        assert!((t.entry_net - 0.433_227_393_607_641_6).abs() < 1e-12 && (t.exit_net - 0.685_188_919_466_677_4).abs() < 1e-12);
-        assert!((t.pnl - 22.596_152_585_903_596).abs() < 1e-9);
+        assert!((t.entry_net - 0.460_282_076_625_833_1).abs() < 1e-12 && (t.exit_net - 0.756_528_771_737_254).abs() < 1e-12);
+        assert!((t.pnl - 27.024_669_511_142_086).abs() < 1e-9);
         assert_eq!(r.trades[2].exit_reason, "stop_loss");
         assert!(r.rejections.is_empty() && r.pdt_blocks == 0);
         let s = summarize(&r, "1d", 0.7);
-        assert!((s.all.return_pct + 5.579_544_444_031_326).abs() < 1e-9);
-        assert!((s.all.max_dd_pct + 14.124_627_509_798_05).abs() < 1e-9);
-        assert!((s.all.sharpe + 1.634_275_407_771_309_3).abs() < 1e-9);
-        assert!((s.all.win_rate_pct - 44.827_586_206_896_55).abs() < 1e-9);
-        assert!((s.all.profit_factor - 0.747_525_545_200_433_9).abs() < 1e-9);
-        assert!((s.all.cagr_pct + 9.634_158_102_336_343).abs() < 1e-7);
+        assert!((s.all.return_pct + 4.187_841_347_112_952).abs() < 1e-9);
+        assert!((s.all.max_dd_pct + 12.855_748_111_756_126).abs() < 1e-9);
+        // The fixture rate is 4.3% a year: the net Sharpe is below the gross one.
+        assert!((s.all.sharpe_gross + 1.307_433_536_878_090_7).abs() < 1e-9);
+        assert!((s.all.sharpe + 2.100_576_067_998_389).abs() < 1e-9);
+        assert!((s.all.win_rate_pct - 41.666_666_666_666_67).abs() < 1e-9);
+        assert!((s.all.profit_factor - 0.779_171_201_409_361_4).abs() < 1e-9);
+        assert!((s.all.cagr_pct + 7.270_732_882_975_772).abs() < 1e-7);
 
         // The command: one bot, trade files, and the printed leaderboard path.
         let out = dir.join("out");
         let args: Vec<String> = ["--bot", "baseline_weekly_call_spread", "--include-templates", "--trades-dir", out.to_str().unwrap()].iter().map(|s| s.to_string()).collect();
         assert_eq!(run_command(&store, &args).unwrap(), 0);
         let trades = std::fs::read_to_string(out.join("baseline_weekly_call_spread_trades.csv")).unwrap();
-        assert_eq!(trades.lines().count(), 30);
+        assert_eq!(trades.lines().count(), 25);
         assert!(trades.lines().nth(1).unwrap().contains("SPY 2024-03-"), "{trades}");
         let equity = std::fs::read_to_string(out.join("baseline_weekly_call_spread_equity.csv")).unwrap();
         assert_eq!(equity.lines().count(), 151);
@@ -520,6 +621,41 @@ pub(crate) mod tests {
         let args: Vec<String> = ["--bot", "baseline_weekly_call_spread", "--include-templates", "--cut-scan", "--step", "14", "--span", "28"].iter().map(|s| s.to_string()).collect();
         assert_eq!(run_command(&store, &args).unwrap(), 0);
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn the_run_log_counts_distinct_variants_and_only_appends() {
+        let dir = std::env::temp_dir().join(format!("fa_runlog_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let log = dir.join("runs.jsonl");
+        let a = parse_args(&["--bot".into(), "s05_ic_0dte".into()]).unwrap();
+        let risk = RiskConfig::default();
+        let k1 = variant_key("s05_ic_0dte", &a, &risk);
+        let b = parse_args(&["--bot".into(), "s05_ic_0dte".into(), "--skew-mult".into(), "0.5".into()]).unwrap();
+        let k2 = variant_key("s05_ic_0dte", &b, &risk);
+        assert_ne!(k1, k2);
+        assert_eq!(log_run(&log, "backtest", std::slice::from_ref(&k1), &[]).unwrap(), (1, 1, 1));
+        // The same variant again: the run is logged, the distinct count stays.
+        assert_eq!(log_run(&log, "backtest", std::slice::from_ref(&k1), &[]).unwrap(), (1, 0, 1));
+        assert_eq!(log_run(&log, "backtest", &[k1, k2], &[]).unwrap(), (2, 1, 2));
+        assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 3);
+        // Each line carries the fixed price label (Q1 gate, condition 1).
+        for l in std::fs::read_to_string(&log).unwrap().lines() {
+            let v: serde_json::Value = serde_json::from_str(l).unwrap();
+            assert_eq!(v["prices"], "model prices; ATM scale fitted on 2024-2026 bar closes, extrapolated before 2024");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn oos_from_needs_a_date_and_not_a_fraction() {
+        let store = Store::new(std::env::temp_dir().join("fa_none"));
+        let e = run_command(&store, &["--oos-from".into(), "2020-13-01".into()]).unwrap_err();
+        assert!(e.contains("--oos-from"), "{e}");
+        let e = run_command(&store, &["--oos-from".into(), "2020-01-01".into(), "--is-fraction".into(), "0.5".into()]).unwrap_err();
+        assert!(e.contains("cannot be used together"), "{e}");
+        let e = run_command(&store, &["--oos-from".into(), "2020-01-01".into(), "--bot".into(), "s05_ic_0dte".into(), "--cut-scan".into()]).unwrap_err();
+        assert!(e.contains("--cut-scan"), "{e}");
     }
 
     #[test]

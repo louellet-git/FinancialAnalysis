@@ -50,6 +50,13 @@ P50 default (intercept): KR 67.39 (3.99); AZO 2630 (2539); COST 413 (335); MCK 2
 
 ## Who decided and when
 The Head of Fundamental Research, on the word of the owner of 2026-11-20 (record: `chiefs/louellet-git/fundamental/RECORD.md`). 2026-11-21, after the measurement: `acq_second` and `acq_persist` on; `acq_keep` off. Cycle 2 of review, 2026-11-21: the rule through the origin is the default (pairing). Open question (owner: the same head): is the growth at L paid by organic reinvestment (then the charge goes to 0 for each mean) or in part by acquisitions (then `acq_keep`)? Review (source rule 3): not done.
+## Known limit (V2, 2026-11-30)
+The charge is w times the mean spend in each year. In a year with a large deal the real free cash flow pays the whole
+spend, so the low end of the free cash flow range is too high: with a target-year spend above 5% of revenue, 63% of the
+real values are below the P10 (`fa dcf pit --cut 2015 --half 0 --diag fcf`, store 48f0b33). A lumpy draw at the scale w
+(`acq_boot`) moved this by 0.3 points only and is not adopted. The model output says "large acquirer" when a year of the
+history is above 5%. Ticket `T-20261130-fcf-low-side`.
+
 ## When to examine it again
 When sector data exists.
 

@@ -12,7 +12,7 @@
 //! $25,000: at most 3 same-day round trips in 5 sessions; a blocked exit is tried again on each
 //! bar, and otherwise the position stays to expiry, because expiration is not a day trade).
 
-use super::calendar::{busday_count, busday_offset, Date};
+use super::calendar::{next_listed_expiry, session_count, session_offset, Date};
 use super::data::{DailyBars, MarketData};
 use super::pricing::{Quote, SyntheticPricer, VolSnapshot, CLOSE_MINUTE};
 use super::strategy::{ExitRules, Strategy};
@@ -328,17 +328,23 @@ impl<'a> Ctx<'a> {
     fn vol_at(&self, s: usize, i: usize, open: bool) -> VolSnapshot {
         let v = &self.md.vol[s];
         if open {
-            VolSnapshot { atm: v.atm_open[i], short: v.short_open[i], rate: self.md.rate[i] }
+            VolSnapshot::for_symbol(self.md.symbols[s], v.atm_open[i], v.short_open[i], self.md.rate[i])
         } else {
-            VolSnapshot { atm: v.atm_close[i], short: v.short_close[i], rate: self.md.rate[i] }
+            VolSnapshot::for_symbol(self.md.symbols[s], v.atm_close[i], v.short_close[i], self.md.rate[i])
         }
     }
 
     // --- options helpers -----------------------------------------------------------
-    /// The expiry date `sessions_ahead` trading days from today (0 is 0DTE). Daily expirations
-    /// are assumed, and no holiday exists in the calendar.
+    /// The date `sessions_ahead` NYSE sessions from today (a date rule, not an expiry).
+    pub fn session_ahead(&self, sessions_ahead: i32) -> Date {
+        session_offset(self.today(), sessions_ahead, true)
+    }
+
+    /// The expiry `sessions_ahead` NYSE sessions from today (0 is 0DTE), rolled forward to the next
+    /// listed SPY or QQQ expiry (`is_listed_expiry`: Friday only, then Monday, Wednesday and Friday,
+    /// then every session; A-146).
     pub fn expiry(&self, sessions_ahead: i32) -> Date {
-        busday_offset(self.today(), sessions_ahead, true)
+        next_listed_expiry(session_offset(self.today(), sessions_ahead, true))
     }
 
     pub fn quote(&self, symbol: &str, call: bool, strike: f64, expiry: Date) -> Quote {
@@ -468,7 +474,7 @@ impl<'a> Ctx<'a> {
         if self.equity_now() >= self.risk.pdt_equity_threshold {
             return true;
         }
-        let window_start = busday_offset(today, -4, false);
+        let window_start = session_offset(today, -4, false);
         while self.day_trades.front().is_some_and(|&d| d < window_start) {
             self.day_trades.pop_front();
         }
@@ -613,7 +619,7 @@ impl<'a> Ctx<'a> {
                 Some("stop_loss")
             } else if ex.max_hold_bars.is_some_and(|m| pos.bars_held >= m) {
                 Some("max_hold")
-            } else if ex.exit_dte.is_some_and(|d| busday_count(today, expiry) <= d) {
+            } else if ex.exit_dte.is_some_and(|d| session_count(today, expiry) <= d) {
                 Some("dte_exit")
             } else if ex.minutes_before_close.is_some_and(|m| expiry == today && ((CLOSE_MINUTE - now) as f64) <= m as f64) {
                 Some("time_exit")
@@ -669,6 +675,8 @@ pub struct BacktestResult {
     pub date: Vec<Date>,
     pub minute: Vec<i32>,
     pub utc: Vec<i64>,
+    /// The annual short rate of each bar (the model rate of `MarketData.rate`), for the Sharpe net of the risk-free rate.
+    pub rate: Vec<f64>,
     pub trades: Vec<Trade>,
     pub open_positions: Vec<Position>,
     /// The entries that the bot queued on the last bar (they would fill at the next bar open).
@@ -709,6 +717,7 @@ pub fn run_from(strategy: &mut dyn Strategy, md: &MarketData, risk: RiskConfig, 
         date: md.date.clone(),
         minute: md.minute.clone(),
         utc: md.utc.clone(),
+        rate: md.rate.clone(),
         trades: ctx.trades,
         open_positions: ctx.positions,
         pending: ctx.pending.into_iter().map(|p| (p.structure, p.tag)).collect(),
