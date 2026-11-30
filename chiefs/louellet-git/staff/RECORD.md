@@ -728,3 +728,35 @@ What I did in the same turn:
 3. The chain has two new rows: I5 (the envelope permits the book; the manual gate) and S5 (the book on paper
    at the design capital). After the read of S5 comes the question of real money, which is his.
 Result of the same hour: Quality and Risk decided I3: yes with conditions (control 6f, PR 309).
+
+## 2026-11-30, 15:30 UTC: results, no new word of the person
+
+- The store reads private (Technology, about 15:03 UTC). D2 of the chain is met.
+- Quality and Risk decided on the Cboe terms of use: no Cboe file in the shared store, no new value from a
+  Cboe file in the public repo. The values that are already merged stay until Cboe answers. I accepted it.
+- Open for the person, his own act if he wants it: a consent e-mail to Cboe (a private store copy of the
+  offered index files for two persons, and permission to publish derived statistics).
+- X4 of Economics closes with the permitted data. First result: the margin of the Nasdaq 100 moves with
+  the margin of the S&P 500 (correlation 0.89), so a second equity index gives little diversification.
+
+## 2026-11-30, 16:15 UTC: results, no new word of the person
+
+- I2 is on main (PR 327, `docs/QUALITY-STANDARDS.md` section 9). Open for the person, before I5: the R floor
+  (own equity divided by the largest loss of the open book) below which the book stops.
+- Consequence that I gave to him: the risk appetite uses own equity only. Money that is owed adds cash, but it
+  adds no capacity to write.
+- V1 is on main (PR 313). X4 has a local result for gold, oil and emerging markets (messages only).
+
+## 2026-11-30, 16:25 UTC: store access approved, no Cboe e-mail, the capital floor is open
+
+His words, after my status list of three items that waited for him:
+
+> "Tell all the heads I approve, I already said the attach fa-data component. Don't do cboe consent email, and
+> I haven't checked capital floor"
+
+What I did with them:
+- Store: he approves the attach of `fa-data` (read) for the heads. I gave his words to each head. A head calls
+  the attach one time; a refusal comes back to me and is not tried again.
+- Cboe: no consent e-mail. The rule of Quality and Risk is permanent: no Cboe file in the shared store, no Cboe
+  value in a public file. Quality and Risk decides on the values that are already merged.
+- The capital floor of the insurer (R floor) is not set. Gate I5 waits for it. Nothing before I5 waits.

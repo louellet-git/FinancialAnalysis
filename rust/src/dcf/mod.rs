@@ -29,6 +29,7 @@ pub mod cli;
 pub mod driver;
 pub mod market;
 pub mod market_score;
+pub mod miner;
 pub mod model;
 pub mod nprandom;
 pub mod pathrate;
@@ -38,12 +39,17 @@ pub mod process;
 pub mod panel;
 pub mod scenarios;
 pub mod share_basis;
+pub mod sleeve;
 pub mod stats;
 pub mod verdict;
 mod ziggurat_tables;
 
 #[cfg(test)]
 mod paths_tests;
+#[cfg(test)]
+mod sleeve_tests;
+#[cfg(test)]
+mod miner_tests;
 mod calibrate_tests;
 #[cfg(test)]
 mod runner_tests;

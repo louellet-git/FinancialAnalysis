@@ -110,3 +110,33 @@ close; a one-leg state or an assignment stops all orders until a person reads th
 cancelled at 15:00 and a person closes; the option level is read; no open on a Friday or before a holiday; one new
 spread a week. Point f is not in force until the spread code passes a code gate of this head, the envelope with the
 spread keys is in force, and control 0 records the Alpaca multi-leg, option level, requirement and exercise terms.
+
+## Control 7: the order log in the private store (2026-11-30)
+
+Question of the Head of Technology (before D5): may the log of the paper order task go to fa-data, now private
+(checked: GitHub search, 15:05 UTC, visibility "private")? Options: (a) the full log; (b) our own journal fields
+only; (c) no log in the store. Decision: (b). Our own journal fields are our data. Broker records are Alpaca
+Content, and the store is hosted on GitHub and read by two persons, so a copy there is a risk under "copied ... to
+any other ... server ... for publication or distribution". The evaluation does not need them in the store: the
+report reads the broker at run time. The writer checks that the store is private before each push.
+
+## Cboe index files: store and publication (2026-11-30)
+
+Question of the Head of Technology (X4). Cboe terms (cboe.com/terms §2, read by Technology 2026-11-30): one copy for
+personal non-commercial use; no storage in an electronic retrieval system, no derivative work, no publication without
+written consent. Decision: (a) and (b) no Cboe file in the shared store (it is shared by two persons and hosted on
+GitHub); VIX_History.csv and cboe_settle leave the store head, sync to local cache only, no history rewrite (store
+private). (c) No new Cboe-derived value in the public repo until Cboe answers; the merged X1 and X3 values stay
+(few facts and statistics, low risk, not permitted by the text); if Cboe refuses, they go in a new version.
+(d) Fetch only files that the page offers; never build a URL for a file it does not offer. The consent request to
+permissions@cboe.com is an outward act of Luc (sent to the Head of Staff).
+
+## I2: capital, reserves and risk appetite of the option insurer (2026-11-30)
+
+QUALITY-STANDARDS section 9. Input: I1 (Quant, claude/quant-insurer-i1 029cb8d), X1 to X4, the owner words (many
+lines; design capital 200,000 USD). A risk-compliance-officer attacked the draft: ACCEPT-WITH-CHANGES, 8 MAJ and 5
+MIN; all applied (control 4 stops stay until I5; E = cash - cost to close - money owed; SPY-only numbers named; public
+numbers as monthly aggregates only, broker numbers under control 7; 6e sell-to-close never a leg of 6f and never after a
+stop; early exercise driven by interest; XSP needs a 6a gate). Decisions: A = 10% on SL; no diversification credit
+between equity lines; liquidity = SL + the largest assignment (or all legs within 1% of strike); 15% drawdown stop to be
+justified at I5; R floor set by the owner before I5. Control 6e: sell to close a long option before the deadline (G3 Q1).

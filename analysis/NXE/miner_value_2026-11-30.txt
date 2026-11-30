@@ -1,0 +1,34 @@
+NexGen Energy Ltd. (NXE): miner value model on 2026-11-30 (a screen of the plan, not a reviewed valuation)
+Note (added by hand, not program output): store fa-data 48f0b33; engine: the commit of this file; command: fa dcf miner --plan analysis/NXE/miner_plan.toml --as-of 2026-11-30 --spot 2026-10-30=91.55 --fx 2026-11-27=1.4247 --cache <store>. A screen of the plan, not a reviewed valuation; not for a trade before T3 runs.
+Plan: Rook I Feasibility Study (NI 43-101), effective 2021-02-22, report 2021-03-10; costs of Interim Trend Update of the costs (news release 2024-08-01; MD&A Q3 2026), Q4 2023 C$
+Spot US$91.55/lb (2026-10-30); US$1 = C$1.4247 (2026-11-27); real 10Y 2.79% (2026-11-27); beta 1.29 (raw 1.44, 260 weeks 2021-11-29 to 2026-11-16, shrunk 0.67 raw + 0.33 one); rate 8.49% real
+
+Blocks at the spot, flat (C$ million, the part of each in the total):
+  Mine with a plan (after tax)                        +6897.4
+  Resources outside the plan                             +0.0
+  Uranium held, at the spot                            +352.2
+  Other assets                                         +181.0
+  Net cash (cash less debt)                            +465.4
+  Corporate costs (after tax from production)          -517.1
+  Closure without a plan, minorities                     -0.0
+  = Total                                              7378.9
+  Value for each share: C$10.72 = US$7.53 (688034761 shares)
+
+Paths (10000, seed 7, volatility 0.30 a year, no drift from the spot): US$ a share P10 0.90 / P50 5.30 / P90 16.15; mean 7.48
+
+The stock price needs a flat uranium price of US$84.8/lb (close US$6.83 of 2026-11-24; spot US$91.55). A measurement, not an input.
+Second reading, on the company's own after-tax values of the update (8%, its own date and exchange rate): US$93.9/lb.
+Value at a flat price (US$ a share): 40: 2.21, 60: 4.28, 80: 6.34, 100: 8.39, 120: 10.45
+
+Replication (test T1):
+  Study, after tax: 3454.0 against 3465.0 (-0.32%); pre-tax: 5576.4 against 5577.0 (-0.01%)
+  Study, after tax without the pools of spending before the study: 3391.6 (-2.12%). T1 passes with the two pools fitted to the printed year-1 rows of the study (not to the price)
+  Update at US$30: 0.61 against 0.23 C$ billion (+163.7%)
+  Update at US$40: 1.61 against 1.19 C$ billion (+35.2%)
+  Update at US$50: 2.60 against 2.10 C$ billion (+23.8%)
+  Update at US$60: 3.58 against 3.04 C$ billion (+17.9%)
+  Update at US$70: 4.56 against 3.96 C$ billion (+15.3%)
+  Update at US$80: 5.55 against 4.89 C$ billion (+13.5%)
+  Update at US$90: 6.53 against 5.84 C$ billion (+11.8%)
+  Update at US$100: 7.51 against 6.79 C$ billion (+10.5%)
+  Update at US$150: 12.39 against 11.52 C$ billion (+7.6%)
