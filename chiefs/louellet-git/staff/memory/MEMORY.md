@@ -46,8 +46,7 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
 - URA and GLD in five layers (his word 2026-11-25; "All three layers this week"). Layers 1 and 2: the data
   and `fa fund attribution` are on main; the URA page is with him; the GLD page and layer 3 are with
   Economics. My decisions of 2026-11-26: World Bank gold series yes; IMF uranium read at each run, no copy.
-- T1 failed. The forecast freeze is on main (first score about April 2027). Next week: the work on the
-  middle (5% to 8%), then the miner model (NexGen first). He says later which test is "the pass".
+- T1: the middle is good with 6 years of data; the cash flow low end fails. The miner model is in work.
 - Waits for him: the EDINET key (the Proton mailbox or a different address; then I open the secure form and
   Technology tests the key in a header). His review of the three S&P pieces. His four owner tickets.
 - His priorities (2026-11-30): paper algo on live data (my decision: a scheduled cloud task, through the
@@ -56,4 +55,5 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
   refusals of the permission system stay. The account read 15% on 11-30. Reset task: 12-02 16:10 UTC.
 - Mark-to-market model (his idea 2026-11-28): our value = lower bound, value at the market premium = upper.
   Started 2026-11-30 (E3.S6): Fundamental writes the fixed design page; I read it and send it to him.
-- E1 is on hold: "No trades until T1 passes"; the pass is the frozen forecast score, about April 2027 (mine).
+- The firm plan (2026-11-30): paper sleeves in the envelope, a scorecard against a benchmark from the broker
+  records, read dates at 3 and 6 months. A paper DCF sleeve is a forward test; T1 pass = April 2027.
