@@ -1,6 +1,6 @@
 # The rest of layer 3 for URA and GLD: pre-registration
 
-Head of Economics, 2026-11-30. Status: draft for the gate of Quality and Risk. No data for these tests was read. This design adds to the frozen design `2026-11-25-fund-drivers-design.md` (records R1 to R5) and does not change it.
+Head of Economics, 2026-11-30. Status: frozen (section 7, record R1). No data for these tests was read. This design adds to the frozen design `2026-11-25-fund-drivers-design.md` (records R1 to R5) and does not change it.
 
 ## 1. Question
 
@@ -21,7 +21,7 @@ The answer is a measurement, not a forecast and not a trade view.
 
 1. GLD fund flow F: the change of the ounces held by the trust in each quarter, as a percentage of the ounces at the start (from the 10-Q and 10-K that `fa fund attribution GLD` already reads; our own calculation from SEC filings). 12 quarters, 2023-12-31 to 2026-09-30.
 2. Central-bank buying CB: the quarterly net purchases of central banks in tonnes (World Gold Council, Gold Demand Trends; source Metals Focus). The WGC terms permit "review and commentary" with limited extracts and a citation, and forbid redistribution. CB enters only if Quality and Risk (risk-compliance) agree that 12 quarterly numbers in a private local file, with a citation and not in the public data store, meet these terms. Without that agreement, test A uses F only, and the page says so.
-3. AI-power proxy P: the monthly log return of an equal-weight basket of the two listed US power producers that the market ties most to data-center deals, Constellation Energy (CEG) and Vistra (VST). Nasdaq closes, by the same rules as layer 3. Neither is a holding of URA. Technology adds the closes to a private local cache (the data store is public).
+3. AI-power proxy P: the monthly log return of an equal-weight basket of the two listed US power producers that the market ties most to data-center deals, Constellation Energy (CEG) and Vistra (VST). Nasdaq closes, by the same rules as layer 3. Neither is a holding of URA. The closes are in the data store (CEG and VST are in sp500.txt) to 2026-11-20, so the tests end on that date.
 4. Outcomes: the GLD quarterly NAV return (layer 2), and URA-R (layer 3, record R3, the same 36 months).
 5. Daily data for C: the daily closes of the 7 URA-R names, SPY and GLD (in the store or the private cache).
 
@@ -51,10 +51,13 @@ The answer is a measurement, not a forecast and not a trade view.
 - F and the GLD price are in the same quarter: flows can follow the price.
 - P is a proxy: two power producers stand for "AI power demand"; they also move with power prices and their own news.
 - The news days come from press and official sources found on 2026-11-30, after the moves happened. The rule 4.4 excludes days chosen by their move, but the list can still lean to events that the press reported because the stocks moved.
+- Test B: the placebo shifts P alone, so a shifted P loses its link with S and C, and it can add more R² than the true P, which moves with the market and chips. The test is conservative (harder to pass).
+- Test C: the comparison pool excludes the news windows; the permutation draws from all 2-day windows of the period. Two days (2026-07-06, 2026-08-06) are close to known moves, but they are scheduled events: each stays only if a primary source shows that the date was announced in advance.
+- Test A: a fit of F says only that flows and the price moved together; the direction is not shown.
 - A fit is not a cause: "consistent with".
 
 ## 7. Size and dated records
 
 Size: about 20 to 25 USD. A Rust agent extends `fa macro fund-drivers` with the three tests and fixed-answer tests (about 10 USD); Technology adds the CEG and VST closes to the private cache and, if permitted, the WGC numbers; one run of record; one page; an auditor; the gate (about 10 to 15 USD).
 
-(No record yet.)
+**Record R1 (2026-11-30, before any data of these tests is read; Head of Quality and Risk, PASS-WITH-NOTES; Head of Staff, size accepted).** (1) WGC central-bank tonnes: twelve quarterly numbers read by hand from Gold Demand Trends (no automatic download), with the citation (World Gold Council, Gold Demand Trends, source Metals Focus, the date read), in a local file outside the repo and outside the public data store; never in a commit, a fixture or a page; the page shows results only, with the source named. (2) CEG and VST: the Nasdaq closes of the data store (to 2026-11-20); no new download. (3) The notes of section 6 on tests A, B and C are part of the design. The design is frozen with this record.
