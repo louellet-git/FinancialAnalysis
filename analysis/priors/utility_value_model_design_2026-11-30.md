@@ -27,6 +27,7 @@ and paths):
   `tau` 0.7 points).
 - Book equity: `B(t) = B(t-1) (1 + r(t) (1 - pi))`, with `pi` = the own median net payout ((dividends + buybacks - share
   issues) / net income) of the last 5 years, cut to the class P10 and P90 of the study (0.48 and 1.04).
+  Correction of the head, 2026-11-30, after the first build: gross payout (dividends + buybacks), because the value is a value a share; U3 equity on book value per share.
 - Value: `V = B(0) + sum_t (r(t) - k) B(t-1) / (1 + k)^t + TV / (1 + k)^10`, with
   `TV = B(10) (mu - k) / (k - g)` and `g = min(the long-run growth of A-001, mu (1 - pi))`. If `k - g` is below 1
   point, the model gives no value (a refusal).
@@ -85,6 +86,8 @@ the allowed return of each state (the step 2 of the ticket) are not in version 1
 | U4 Coverage (not a validity test: `B(0)` plus the spreads is above 0 almost always) | `fa dcf screen --as-of 2026-11-20`: a value above 0 for each of the 34 utilities, the 15 with no value under A-039 included (section 2a) |
 | U6 Report (no pass rule, no tuning) | For the 34: the distribution of `V / B(0)`, the share of `V` from the terminal value, and the value at `k` - 1 and `k` + 1 point. A flag for each company with a terminal share above 60% of `V`, or with `k - g` below 2 points (near the refusal line `(mu - k) / (k - g)` moves fast; with no beta floor a low-beta utility has `k` near 7% and `g` near 4%) |
 | U5 No price | Three times the closes of a utility give the same value (the beta reads returns) |
+
+Correction of the head, 2026-11-30, after the first build: gross payout (dividends + buybacks), because the value is a value a share; U3 equity on book value per share.
 
 U3 is not blind (the study used all years), but its class numbers come only from the data before each cut (change 1). If U4 fails for a company, the page says why; no number is changed to make
 it pass.

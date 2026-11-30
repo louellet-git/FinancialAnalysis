@@ -59,7 +59,10 @@ fa dcf pit [OPTIONS]
                    table shock in the shock size of the margin, tested on the panel with the margin of the next year)
   --freeze FILE    score nothing: write the forecast of the LAST fiscal year of each company (P10, P50, P90 of the revenue
                    and the free cash flow of the 3 years after it) to FILE, for a score when the real values are filed
-  --min-end DATE   with --freeze: only companies whose last fiscal year ends on or after DATE (default 2025-01-01)";
+  --min-end DATE   with --freeze: only companies whose last fiscal year ends on or after DATE (default 2025-01-01)
+  --template utility  test the utilities (template `utility`) instead of the standard template: the bands of the ROE and of
+                   the growth of the book value for each share at T+1 to T+3 of the excess-return model, with the class numbers of the
+                   utilities from the fiscal years up to --cut (needed); the other options of this test do not apply";
 
 /// One base year of one company, with the model band and the real values.
 #[derive(Debug, Clone, PartialEq)]
@@ -1067,7 +1070,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         println!("{USAGE}");
         return Ok(());
     }
-    let known = ["--cache", "--table", "--cut", "--paths", "--seed", "--rules", "--out", "--limit", "--half", "--diag", "--base-to", "--freeze", "--min-end"];
+    let known = ["--cache", "--table", "--cut", "--paths", "--seed", "--rules", "--out", "--limit", "--half", "--diag", "--base-to", "--freeze", "--min-end", "--template"];
     let mut i = 0;
     while i < args.len() {
         if known.contains(&args[i].as_str()) {
@@ -1090,6 +1093,19 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         return Err(DcfError("--diag: the names are decline, nu, acq, fcf and rev".into()));
     }
 
+    match opt(args, "--template") {
+        None | Some("standard") => {}
+        Some("utility") => {
+            let cut = cut.ok_or_else(|| DcfError("--template utility needs --cut YEAR".into()))?;
+            let text = super::auto_utility_cli::pit_report(&cache, cut, paths, seed, &rules)?;
+            print!("{text}");
+            if let Some(path) = opt(args, "--out") {
+                std::fs::write(path, &text).map_err(|x| DcfError(format!("{path}: {x}")))?;
+            }
+            return Ok(());
+        }
+        Some(t) => return Err(DcfError(format!("--template: '{t}' is not standard or utility"))),
+    }
     let t0 = Instant::now();
     let base_to: Option<i32> = opt(args, "--base-to").map(|v| v.parse().map_err(|_| DcfError(format!("bad --base-to '{v}'")))).transpose()?;
     let mut setup = pit_setup(&cache, &table_file, cut, limit, None, half)?;
