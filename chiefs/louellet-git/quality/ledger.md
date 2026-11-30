@@ -297,3 +297,4 @@
 | JST terms | 2026-11-30 | NC: research ok, no real-money input without owner; reader local; aggregates with citation and BY-NC-SA notice; no store copy | head only | terms |
 | PR 359 M5 delisting returns | 2026-11-30 | head read PASS; advised M2: -30% primary for performance exits needs a design commit before first run | head only | gate M5 |
 | regime dates rule | 2026-11-30 | Staff lesson PR 361; section 5: 4 regime dates branch vs main; refusal never a number | head only | standard change |
+| M2 exit rule | 2026-11-30 | 26290cc: -30% primary for performance exits before first run; PASS; count of exits by reason on page | head only | design read |
