@@ -10,7 +10,7 @@ use mapcheck::facts::{period_ends, CompanyFacts, Forms};
 use mapcheck::mapper::resolve_period_with;
 use mapcheck::registry::Registry;
 use std::path::Path;
-use crate::dcf::auto_returns::{model_p50, RetParams};
+use crate::dcf::auto_returns::{model_dist, RetParams};
 use rayon::prelude::*;
 use std::collections::BTreeMap;
 
@@ -194,11 +194,97 @@ pub struct ValueRank<'a> {
     pub signals: std::sync::Mutex<BTreeMap<(i64, String), (f64, String)>>,
     /// The scores of a panel file (`fa portfolio panel`): with it, `score` reads them and runs no model. `years` is then not read.
     pub panel: Option<super::panel::Scores>,
+    /// The column that the rank uses (`--signal`). A ticker with no value in it is not scored.
+    pub signal: Signal,
+    /// `--shuffle SEED`: on each date, the score values are permuted across the scored tickers (a placebo).
+    pub shuffle: Option<u64>,
+}
+
+/// The column of the panel that the value-rank strategy ranks (higher = more attractive).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Signal {
+    /// Model P50 over the close (today's score).
+    P50Ratio,
+    FcfYield,
+    EarningsYield,
+    BookToPrice,
+}
+
+impl Signal {
+    pub const NAMES: &'static str = "p50_ratio, fcf_yield, earnings_yield or book_to_price";
+
+    pub fn parse(name: &str) -> Result<Signal, String> {
+        match name {
+            "p50_ratio" => Ok(Signal::P50Ratio),
+            "fcf_yield" => Ok(Signal::FcfYield),
+            "earnings_yield" => Ok(Signal::EarningsYield),
+            "book_to_price" => Ok(Signal::BookToPrice),
+            x => Err(format!("--signal '{x}': {}", Signal::NAMES)),
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Signal::P50Ratio => "p50_ratio",
+            Signal::FcfYield => "fcf_yield",
+            Signal::EarningsYield => "earnings_yield",
+            Signal::BookToPrice => "book_to_price",
+        }
+    }
+}
+
+/// The three ratios of one ticker on one date, from the last fiscal year of the vintage and the close. `None`: a value is missing.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Ratios {
+    /// (operating cash flow - capex) / market cap.
+    pub fcf_yield: Option<f64>,
+    /// Net income to common / market cap.
+    pub earnings_yield: Option<f64>,
+    /// Common equity / market cap. It is below 0 when the equity is negative (the value is kept).
+    pub book_to_price: Option<f64>,
+}
+
+/// The ratios of a fiscal year over the market cap = share count of the model (`share_count` with `rules.shares_latest`, the one
+/// call of the model) times the close. No share count (or one that is not above 0): no ratio.
+/// A missing input gives `None` for its ratio only; nothing is guessed.
+pub fn ratios(last: &YearData, close: f64, shares_latest: bool) -> Ratios {
+    let cap = last
+        .shares
+        .filter(|s| *s > 0.0)
+        .map(|_| crate::dcf::auto::share_count(&crate::dcf::auto::BalanceData::from_year(last), shares_latest, &mut Vec::new()) * close)
+        .filter(|c| c.is_finite() && *c > 0.0);
+    let over = |x: Option<f64>| Some(x? / cap?).filter(|v| v.is_finite());
+    Ratios {
+        fcf_yield: over(last.operating_cash_flow.zip(last.capex).map(|(o, c)| o - c)),
+        earnings_yield: over(last.net_income_common),
+        book_to_price: over(last.equity_common),
+    }
+}
+
+/// Permute the score values across the tickers with a seeded generator (Fisher-Yates). The tickers and their order stay; each
+/// gets the value of another (or the same) ticker. The stream depends on the seed and the day only.
+pub fn shuffle_scores(scored: &mut [(String, f64, String)], seed: u64, day: i64) {
+    let mut rng = crate::ratemodels::rng::Rng::for_path(seed, day as u64);
+    for i in (1..scored.len()).rev() {
+        let j = (rng.next_u64() % (i as u64 + 1)) as usize;
+        let (a, b) = (scored[i].1, scored[j].1);
+        scored[i].1 = b;
+        scored[j].1 = a;
+    }
 }
 
 /// What the model gives for one ticker on one date: the inputs that the score and the panel keep.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModelRow {
+    pub ratios: Ratios,
+    /// The other quantiles (10, 25, 75, 90) and the mean of the per-share value of the same model run (NaN: no finite path).
+    pub p10: f64,
+    pub p25: f64,
+    pub p75: f64,
+    pub p90: f64,
+    pub mean: f64,
+    /// The revenue of the base year of the model (US$).
+    pub base_revenue: f64,
     /// The last close before the date, and its day.
     pub close_day: i64,
     pub close: f64,
@@ -306,13 +392,29 @@ impl ValueRank<'_> {
     /// The score (P50 / price) of each ticker with a model value on the date of the view, in the order of the universe. The
     /// count of scored tickers is kept for the report. Both the quarterly and the weekly strategy use this one function.
     pub fn score(&self, view: &View, universe: &[String]) -> Vec<(String, f64)> {
-        let scored: Vec<(String, f64, String)> = match &self.panel {
+        let pick = |c: &super::panel::Cell| match self.signal {
+            Signal::P50Ratio => Some(c.score),
+            Signal::FcfYield => c.fcf_yield,
+            Signal::EarningsYield => c.earnings_yield,
+            Signal::BookToPrice => c.book_to_price,
+        };
+        let mut scored: Vec<(String, f64, String)> = match &self.panel {
             Some(panel) => {
                 let day = panel.get(&view.date());
-                universe.iter().filter_map(|t| day?.get(t).map(|(x, a)| (t.clone(), *x, a.clone()))).collect()
+                universe.iter().filter_map(|t| day?.get(t).and_then(|c| Some((t.clone(), pick(c)?, c.accession.clone())))).collect()
             }
-            None => universe.par_iter().filter_map(|t| self.model_row(view, t).map(|r| (t.clone(), r.ratio, r.accession))).collect(),
+            None => universe
+                .par_iter()
+                .filter_map(|t| {
+                    let r = self.model_row(view, t)?;
+                    let c = super::panel::Cell { score: r.ratio, accession: r.accession.clone(), fcf_yield: r.ratios.fcf_yield, earnings_yield: r.ratios.earnings_yield, book_to_price: r.ratios.book_to_price };
+                    Some((t.clone(), pick(&c)?, r.accession))
+                })
+                .collect(),
         };
+        if let Some(seed) = self.shuffle {
+            shuffle_scores(&mut scored, seed, view.date());
+        }
         if let Ok(mut n) = self.scored.lock() {
             n.push(scored.len());
         }
@@ -341,9 +443,11 @@ impl ValueRank<'_> {
             return None;
         }
         let series = before(self.series.get(t)?, &date);
-        let (p50, _) = model_p50(t, years, &mapcheck::dates::format(day), p0, series, &params)?;
+        let d = model_dist(t, years, &mapcheck::dates::format(day), p0, series, &params)?;
+        let p50 = d.p50;
         let ratio = p50 / p0;
-        (ratio.is_finite() && p50 > 0.0).then(|| ModelRow { close_day: day, close: p0, p50, ratio, accession: vintages.known_accession(view.date()).unwrap_or_default().to_string() })
+        let ratios = ratios(years.last()?, p0, self.params.rules.shares_latest);
+        (ratio.is_finite() && p50 > 0.0).then(|| ModelRow { ratios, p10: d.p10, p25: d.p25, p75: d.p75, p90: d.p90, mean: d.mean, base_revenue: d.base_revenue, close_day: day, close: p0, p50, ratio, accession: vintages.known_accession(view.date()).unwrap_or_default().to_string() })
     }
 
     fn params_copy(&self) -> RetParams<'_> {
@@ -596,7 +700,7 @@ mod tests {
         let rules = crate::dcf::auto_pit::parse_rules("").map_err(|e| e.0).unwrap();
         let params = RetParams { table: &table, fade: &fade, rules: &rules, curves: None, index: None, lag: 100, paths: 100, seed: 7 };
         let prices = crate::portfolio::Prices::from_raw(series);
-        let s = ValueRank { years: years.clone(), series, index: Some(index), params, scored: Default::default(), sectors, pick, signals: Default::default(), panel: None };
+        let s = ValueRank { years: years.clone(), series, index: Some(index), params, scored: Default::default(), sectors, pick, signals: Default::default(), panel: None, signal: Signal::P50Ratio, shuffle: None };
         let universe: Vec<String> = series.keys().cloned().collect();
         f(s, &View::new(d(at), &prices), &universe)
     }
@@ -898,7 +1002,7 @@ mod tests {
         let params = RetParams { table: &table, fade: &fade, rules: &rules, curves: None, index: None, lag: 100, paths: 100, seed: 7 };
         let prices = crate::portfolio::Prices::from_raw(series);
         let index = market();
-        let s = ValueRank { years, series, index: Some(&index), params, scored: Default::default(), sectors, pick, signals: Default::default(), panel };
+        let s = ValueRank { years, series, index: Some(&index), params, scored: Default::default(), sectors, pick, signals: Default::default(), panel, signal: Signal::P50Ratio, shuffle: None };
         f(s, &prices)
     }
 
@@ -913,7 +1017,7 @@ mod tests {
         let series = run_series(None);
         let (start, end) = (d("2020-03-02"), d("2021-06-30"));
         let days = panel_days(&calendar(&series), start, end);
-        let rows = with_panel_scorer(all_vintages(), &series, None, None, Pick::Top, |s, prices| build_rows(&s, prices, &tickers(), &days).0);
+        let rows = with_panel_scorer(all_vintages(), &series, None, None, Pick::Top, |s, prices| build_rows(&s, prices, &Default::default(), &tickers(), &days).0);
         assert!(rows.len() > 200, "{}", rows.len());
         let scores = scores_of(&rows);
         for rebalance in [Rebalance::Monthly, Rebalance::Quarterly, Rebalance::Weekly] {
@@ -949,7 +1053,7 @@ mod tests {
         let before: Vec<i64> = days.iter().copied().filter(|x| *x <= cut).collect();
         assert_eq!(before.last(), Some(&cut), "D is a day of the panel");
         assert!(before.len() > 20 && before.len() < days.len());
-        let rows = |years, series| with_panel_scorer(years, series, None, None, Pick::Top, |s, prices| build_rows(&s, prices, &tickers(), &before).0);
+        let rows = |years, series| with_panel_scorer(years, series, None, None, Pick::Top, |s, prices| build_rows(&s, prices, &Default::default(), &tickers(), &before).0);
         // the vintage filed on 2021-02-19 is also cut: the facts of the short data end before D
         let short_years: BTreeMap<String, Vintages> = all_vintages().into_iter().map(|(t, v)| (t, Vintages(v.0.into_iter().filter(|x| x.0 < cut).collect(), v.1))).collect();
         let (a, b) = (rows(all_vintages(), &full), rows(short_years, &short));
@@ -957,7 +1061,7 @@ mod tests {
         assert_eq!(a, b);
         // control: the days from D on do differ when the data are cut (the cut is not dead code)
         let after: Vec<i64> = days.iter().copied().filter(|x| *x >= d("2021-03-01")).collect();
-        let late = |series| with_panel_scorer(all_vintages(), series, None, None, Pick::Top, |s, prices| build_rows(&s, prices, &tickers(), &after).0);
+        let late = |series| with_panel_scorer(all_vintages(), series, None, None, Pick::Top, |s, prices| build_rows(&s, prices, &Default::default(), &tickers(), &after).0);
         assert_ne!(late(&full), late(&short));
     }
 
@@ -1088,5 +1192,120 @@ mod tests {
             n += weekly_step(&mut open, d0 + 7 * k, &sc, &sec).len();
         }
         assert_eq!((n, open.len()), (39, 39));
+    }
+
+    // ---- the ratio columns, the signal choice and the shuffle (T-20261130-panel-ratios-shuffle) ----
+
+    fn year(ocf: Option<f64>, capex: Option<f64>, ni: Option<f64>, equity: Option<f64>, shares: Option<f64>) -> YearData {
+        YearData { operating_cash_flow: ocf, capex, net_income_common: ni, equity_common: equity, shares, ..Default::default() }
+    }
+
+    #[test]
+    fn the_three_ratios_are_over_the_market_cap_with_the_share_count_of_the_model() {
+        // market cap = 100 shares x 20 = 2000: FCF (500 - 100) / 2000, earnings 200 / 2000, book -300 / 2000 (a negative equity is kept)
+        let r = ratios(&year(Some(500.0), Some(100.0), Some(200.0), Some(-300.0), Some(100.0)), 20.0, false);
+        assert_eq!(r, Ratios { fcf_yield: Some(0.2), earnings_yield: Some(0.1), book_to_price: Some(-0.15) });
+        // a missing input gives an empty ratio for that ratio only: no capex, no FCF
+        let r = ratios(&year(Some(500.0), None, Some(200.0), None, Some(100.0)), 20.0, false);
+        assert_eq!(r, Ratios { fcf_yield: None, earnings_yield: Some(0.1), book_to_price: None });
+        // no share count (or 0): no ratio, and the share count is not guessed
+        assert_eq!(ratios(&year(Some(500.0), Some(100.0), Some(200.0), Some(300.0), None), 20.0, false), Ratios::default());
+        assert_eq!(ratios(&year(Some(500.0), Some(100.0), Some(200.0), Some(300.0), Some(0.0)), 20.0, true), Ratios::default());
+        // the model's rule `shares_latest`: the count at the end of the period (102) plus the dilution (100 - 98) = 104
+        let mut y = year(Some(500.0), Some(100.0), Some(200.0), Some(300.0), Some(100.0));
+        y.shares_outstanding = Some(102.0);
+        y.shares_basic = Some(98.0);
+        assert_eq!(ratios(&y, 20.0, true).earnings_yield, Some(200.0 / 2080.0));
+        assert_eq!(ratios(&y, 20.0, false).earnings_yield, Some(200.0 / 2000.0));
+    }
+
+    /// 12 tickers on one day with a cell each: score k; fcf_yield 11 - k; earnings_yield k % 3 (T05 has none); book_to_price k - 5.
+    fn cells() -> super::super::panel::Scores {
+        use super::super::panel::Cell;
+        let day: BTreeMap<String, Cell> = (0..N)
+            .map(|k| {
+                let c = Cell { score: k as f64, accession: format!("A{k}"), fcf_yield: Some(11.0 - k as f64), earnings_yield: (k != 5).then_some((k % 3) as f64), book_to_price: Some(k as f64 - 5.0) };
+                (format!("T{k:02}"), c)
+            })
+            .collect();
+        BTreeMap::from([(d("2020-09-04"), day)])
+    }
+
+    /// The scores (ticker, value) of the fixture panel on its day, for a signal and a shuffle.
+    type Scored = Vec<(String, f64)>;
+    fn panel_run(signal: Signal, shuffle: Option<u64>) -> (Scored, Scored) {
+        with_panel_scorer(BTreeMap::new(), &run_series(None), Some(cells()), None, Pick::Top, |mut s, prices| {
+            s.signal = signal;
+            s.shuffle = shuffle;
+            let v = View::new(d("2020-09-04"), prices);
+            (s.score(&v, &tickers()), s.weights(&v, &tickers()).unwrap())
+        })
+    }
+
+    fn names(w: &[(String, f64)]) -> Vec<&str> {
+        w.iter().map(|x| x.0.as_str()).collect()
+    }
+
+    #[test]
+    fn the_signal_choice_changes_the_ranking() {
+        // 12 names: the top quintile is 2 names, equal weight 1/2
+        let (sc, w) = panel_run(Signal::P50Ratio, None);
+        assert_eq!((sc.len(), names(&w)), (12, vec!["T10", "T11"]));
+        assert!(w.iter().all(|x| x.1 == 0.5));
+        assert_eq!(names(&panel_run(Signal::FcfYield, None).1), ["T00", "T01"]);
+        assert_eq!(names(&panel_run(Signal::BookToPrice, None).1), ["T10", "T11"]);
+        // earnings_yield: T05 has an empty cell, so 11 names are scored; the top value is 2 (T02, T05 left out, T08, T11): the tie goes to the ticker order
+        let (sc, w) = panel_run(Signal::EarningsYield, None);
+        assert_eq!(sc.len(), 11);
+        assert!(!sc.iter().any(|x| x.0 == "T05"));
+        assert_eq!(names(&w), ["T02", "T08"]);
+        assert_eq!(Signal::parse("fcf_yield"), Ok(Signal::FcfYield));
+        assert!(Signal::parse("pe").unwrap_err().contains("p50_ratio, fcf_yield, earnings_yield or book_to_price"));
+    }
+
+    #[test]
+    fn a_shuffle_with_a_fixed_seed_gives_a_fixed_permutation_that_keeps_the_values() {
+        let base: Vec<(String, f64, String)> = (0..8).map(|k| (format!("T{k}"), k as f64, String::new())).collect();
+        let run = |seed: u64, day: i64| {
+            let mut v = base.clone();
+            shuffle_scores(&mut v, seed, day);
+            v
+        };
+        let values = |v: &[(String, f64, String)]| v.iter().map(|x| x.1).collect::<Vec<f64>>();
+        // the same seed and day twice: the same result; the tickers keep their order
+        assert_eq!(run(7, 18_500), run(7, 18_500));
+        assert_eq!(run(7, 18_500).iter().map(|x| x.0.clone()).collect::<Vec<_>>(), base.iter().map(|x| x.0.clone()).collect::<Vec<_>>());
+        // the set of values is the same (sorted)
+        let mut sorted = values(&run(7, 18_500));
+        sorted.sort_by(|a, b| a.total_cmp(b));
+        assert_eq!(sorted, values(&base));
+        // a different seed or day differs, and the permutation is not the identity
+        assert_ne!(values(&run(7, 18_500)), values(&run(1, 18_500)));
+        assert_ne!(values(&run(7, 18_500)), values(&run(7, 18_501)));
+        assert_ne!(values(&run(7, 18_500)), values(&base));
+        // the fixed answer
+        assert_eq!(values(&run(7, 18_500)), FIXED_SHUFFLE.to_vec());
+    }
+
+    const FIXED_SHUFFLE: [f64; 8] = [2.0, 4.0, 3.0, 1.0, 0.0, 5.0, 7.0, 6.0];
+
+    #[test]
+    fn a_shuffled_run_is_reproducible_differs_with_the_seed_and_keeps_the_score_values_of_the_date() {
+        let (plain, _) = panel_run(Signal::P50Ratio, None);
+        let (a, wa) = panel_run(Signal::P50Ratio, Some(7));
+        let (b, wb) = panel_run(Signal::P50Ratio, Some(7));
+        let (c, _) = panel_run(Signal::P50Ratio, Some(8));
+        assert_eq!((&a, &wa), (&b, &wb));
+        assert_ne!(a, c);
+        assert_ne!(a, plain);
+        let vals = |x: &[(String, f64)]| {
+            let mut v: Vec<f64> = x.iter().map(|y| y.1).collect();
+            v.sort_by(|p, q| p.total_cmp(q));
+            v
+        };
+        assert_eq!(vals(&a), vals(&plain));
+        assert_eq!(vals(&c), vals(&plain));
+        // the same tickers are scored
+        assert_eq!(a.iter().map(|x| &x.0).collect::<Vec<_>>(), plain.iter().map(|x| &x.0).collect::<Vec<_>>());
     }
 }

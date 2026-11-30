@@ -1,0 +1,57 @@
+<TYPE>EX-27
+<SEQUENCE>9
+<DESCRIPTION>EX-27
+<TEXT>
+
+<TABLE> <S> <C>
+
+<PAGE>
+<ARTICLE> 5
+<LEGEND>
+THIS SCHEDULE CONTAINS SUMMARY FINANCIAL INFORMATION EXTRACTED FROM IBM
+CORPORATION'S FINANCIAL STATEMENTS FOR THE TWELVE MONTHS ENDED DECEMBER 31, 1997
+AND IS QUALIFIED IN ITS ENTIRETY BY REFERENCE TO SUCH FINANCIAL STATEMENTS.
+</LEGEND>
+<MULTIPLIER> 1,000,000
+       
+<S>                             <C>
+<PERIOD-TYPE>                   YEAR
+<FISCAL-YEAR-END>                          DEC-31-1997
+<PERIOD-END>                               DEC-31-1997
+<CASH>                                           7,106
+<SECURITIES>                                       447
+<RECEIVABLES>                                   16,850
+<ALLOWANCES>                                         0
+<INVENTORY>                                      5,139
+<CURRENT-ASSETS>                                40,418
+<PP&E>                                          42,133
+<DEPRECIATION>                                  23,786
+<TOTAL-ASSETS>                                  81,490
+<CURRENT-LIABILITIES>                           33,507
+<BONDS>                                              0
+<PREFERRED-MANDATORY>                            8,601
+<PREFERRED>                                          0
+<COMMON>                                           252
+<OTHER-SE>                                      10,963
+<TOTAL-LIABILITY-AND-EQUITY>                    81,499
+<SALES>                                         36,229
+<TOTAL-REVENUES>                                78,508
+<CGS>                                           23,538
+<TOTAL-COSTS>                                   47,899
+<OTHER-EXPENSES>                                21,511
+<LOSS-PROVISION>                                     0
+<INTEREST-EXPENSE>                                 728
+<INCOME-PRETAX>                                  9,027
+<INCOME-TAX>                                     2,934
+<INCOME-CONTINUING>                              6,093
+<DISCONTINUED>                                       0
+<EXTRAORDINARY>                                      0
+<CHANGES>                                            0
+<NET-INCOME>                                     6,093
+<EPS-PRIMARY>                                     6.18
+<EPS-DILUTED>                                     6.01
+        
+
+</TABLE>
+</TEXT>
+</DOCUMENT>
