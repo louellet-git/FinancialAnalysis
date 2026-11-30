@@ -1,11 +1,11 @@
 # A-022: equity risk premium of the automatic model
 
-DRAFT, 2026-11-30. Base commit of the cache: 48f0b33. The choice below is "proposed": Fundamental Research and the
-model-change gate decide; the code default stays 4.41% until then. Model: `docs/models/auto-path-model.md`.
+Updated: 2026-11-30 (study of Economics; decision of the Head of Fundamental Research). Cache commit: 48f0b33.
+Model: `docs/models/auto-path-model.md`.
 
 ## Choice
-Present value: mean 4.41%, std 0.75%, lower bound 2%, a yearly rate; set by no known person. Cost of equity = risk-free
-rate (A-023) + beta (A-025) x premium, so the premium is over the 10-year Treasury yield. **Proposed: mean 4.5%, range 3.5% to 5.5%, std 0.75% (no change).** The std has no `--rules` key
+Mean 4.41% (kept), std 0.75%, lower bound 2%, a yearly rate. Cost of equity = risk-free
+rate (A-023) + beta (A-025) x premium, so the premium is over the 10-year Treasury yield. **Supported range 3.5% to 5.5%; 4.41% is inside it, so it stays.** The std has no `--rules` key
 (register row "standard deviation": `none`); it was not tested. IBM reviewed model: 4.5%, std 0.75% (closed, no change).
 
 ## Where used
@@ -49,12 +49,12 @@ Command: `fa dcf assumptions --effect erp=V --tickers-file rust/mapcheck/univers
 |---|---|---|
 | 0.035 | 0.7355 | 19.20 / 165.45 / 517.13 |
 | 0.0441 (default) | 0.6330 | 15.47 / 144.12 / 434.10 |
-| 0.045 (proposed) | 0.6262 | 14.98 / 142.10 / 428.08 |
+| 0.045 (proposed by Economics) | 0.6262 | 14.98 / 142.10 / 428.08 |
 | 0.055 | 0.5544 | 11.78 / 124.54 / 366.56 |
 The point-in-time test does not change (the premium does not enter it). `fa dcf drivers IBM` stays $83.84 / $151.84 / $258.03.
 
-## Rule for change (proposed)
+## Rule for change (decided)
 Fixed. Examine each January against named non-price sources: the realised premium over the 10-year bond (Shiller file,
 geometric, 1926 to last year), the SPF long-run gap (private copy, result only), and, when a page can be read, the Fernandez survey and the Yearbook of Dimson, Marsh and Staunton. Change the value only if the mean of these moves outside 3.5% to 5.5%. Never set it from the price or from `fa dcf implied`.
 
-## Who decided and when: not decided. Original value: not known (first in the repo 2026-11-19). Proposal: Economics, 2026-11-30.
+## Who decided and when: Head of Fundamental Research, 2026-11-30: keep 4.41% ("inside the range of the rule; a move inside the range is noise"; 4.5% moves the median value / price by -0.007, far below the standard errors); adopt the evidence, the range and the rule. Original value: first in the repo 2026-11-19, source not known.

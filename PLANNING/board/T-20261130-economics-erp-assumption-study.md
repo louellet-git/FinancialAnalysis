@@ -2,7 +2,7 @@
 id: T-20261130-economics-erp-assumption-study
 title: Assumption study of the equity risk premium of the automatic model (A-022, 4.41% / 0.75%) - evidence and proposal
 area: docs
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 story: E3.S6

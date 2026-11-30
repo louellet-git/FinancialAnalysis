@@ -9,3 +9,4 @@
 | 5 | 2026-11-26 | URA and GLD decomposition (E2.S6): layer-3 design, URA, GLD and drivers pages, `fa macro fund-drivers` (auditor 4 runs, document reviewer 1, code reviewer 1, rates-credit-quant 2) | 440,000 | Gates: QR PASS on the three pages and the run of record |
 | 6 | 2026-11-30 | Market premium page for Luc (E3.S6): numbers (`macro-economist`), history (`general-purpose` as market-historian), auditor | 220,000 | QR PASS aa5a3d3 |
 | 7 | 2026-11-30 | Rest of layer 3 (E2.S6): design, WGC hand-read and checks (`general-purpose`, `web-fetch`), tests A-C (`rates-credit-quant`), code review, run of record, page, auditor | 470,000 | QR PASS-WITH-NOTES 5f51231; squash merge (R1) |
+| 9 | 2026-11-30 | ERP assumption study A-022 (`macro-economist`, `web-fetch` x2) | 120,000 | FR decision: keep 4.41%, adopt range and rule |
