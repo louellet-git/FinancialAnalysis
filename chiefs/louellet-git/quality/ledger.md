@@ -318,3 +318,4 @@
 | PR 364 JST reader | 2026-11-30 | 56b768f; code-reviewer (Sonnet): FAIL 2 MAJ (no notice/citation on outputs; seed per panel untested, mutant survived), 3 MIN | small (1 agent) | code gate |
 | PR 371 option window | 2026-11-30 | option task 09:35-09:50 with window_reason; spy-a 09:55-15:55; PASS; 6e person deadline named + ALERT push; --send 12-02 after clean dry-run JOURNAL | head only | task change |
 | G5 sleeve ledger form | 2026-11-30 | accepted with 6 points (long only by sleeve; wash-trade opposite orders; same_view with known prefixes; per-sleeve and account loss stops; KILL/BREACH all; tests) | head only | design read |
+| control 7 day close | 2026-11-30 | orders 0006-0009 checked; P&L +1.07 afternoon, +1.78 day = fills; no order after stop; PASS | head only | control 7 |
