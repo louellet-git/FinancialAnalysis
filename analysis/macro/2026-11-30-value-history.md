@@ -6,7 +6,7 @@ The answer: over the long run the class of signal had a positive mean spread, bu
 
 ## The spread over time
 
-These are the returns of the French portfolios (all NYSE, AMEX and NASDAQ stocks, NYSE breakpoints, a June rebalance), not of our own universe. Spread = the monthly return of the high 30% less the low 30%; a mean a year = 12 x the monthly mean; a drawdown compounds the monthly spread (a long-short rebalanced each month).
+These are the returns of the French portfolios (all NYSE, AMEX and NASDAQ stocks, NYSE breakpoints, a June rebalance), not of our own universe. Spread = the monthly return of the high 30% less the low 30%; a mean a year = 12 x the arithmetic monthly mean (the compounded return is lower after deep drawdowns); t = the mean over its standard error, with months taken as independent (no autocorrelation adjustment); a drawdown compounds the monthly spread (a long-short rebalanced each month).
 
 **Table 1: High minus low 30%, value weight, percent a year, by decade.** See that the spread was positive in each decade to the 1980s and in the 2000s, negative in the 1990s and the 2010s for all three signals, and negative from 2020 for cash flow and earnings.
 
@@ -30,7 +30,7 @@ These are the returns of the French portfolios (all NYSE, AMEX and NASDAQ stocks
 | Earnings / price | -5.0 | 1 of 796 | +0.2 | 109 of 796 |
 | Book / market | -3.6 | 37 of 1,096 | +2.4 | 134 of 1,096 |
 
-**Regimes.** In the months of the NBER recessions from 1980 (`analysis/macro/calendar/regimes.csv`), the value-weight spread was negative for all three signals (-5.4 to -5.8% a year). In the expansions from 1980 it was positive but small (+1.4 to +2.4). From the peak to the low of the crashes of the catastrophe set (1997 to 2025) it was positive (+2.6 to +7.4). None of the recession or crash means is significant (each |t| is at most 1.6): they are signs, not findings. With equal weight the mean was positive in each regime group.
+**Regimes** (labelled after the fact: a recession is known only at its NBER announcement, a crash window runs from a peak to a low known only later). In the months of the NBER recessions from 1980 (`analysis/macro/calendar/regimes.csv`), the value-weight spread was negative for all three signals (-5.4 to -5.8% a year). In the expansions from 1980 it was positive but small (+1.4 to +2.4). From the peak to the low of the crashes of the catastrophe set (1997 to 2025) it was positive (+2.6 to +7.4). None of the recession or crash means is significant (each |t| is at most 1.6): they are signs, not findings. With equal weight the mean was positive in each regime group.
 
 **Drawdowns.** For value weight, the deepest fall of the cumulative spread was -60% for cash flow to price (2008-06 to 2025-10), -50% for earnings to price (2006-07 to 2025-10) and -64% for book to market (2006-12 to 2020-09); none had recovered by 2026-09. The value-weight 10% against 10% fell further (-71% to -83%). For equal weight, the 30% against 30% falls were -33% to -40%; they recovered about 2 to 6 years after the low, which is about 5 to 11 years after the peak.
 
@@ -41,10 +41,11 @@ These are the returns of the French portfolios (all NYSE, AMEX and NASDAQ stocks
 | Limit | What it does | Who | When |
 |---|---|---|---|
 | (a) The French portfolios hold all NYSE, AMEX and NASDAQ stocks with NYSE breakpoints (library detail pages), not the S&P 500 | Value weight is close to large companies, but not the same set | Economics | stated |
+| (a2) Book to market before about 1951 uses Compustat firms plus firms hand-collected from the Moody's manuals (file header) | A survivorship risk in the early years of that column | Economics | stated |
 | (b) The portfolio returns are gross: no trading costs, no taxes, a June rebalance each year | A real portfolio earns less, more so for the extreme 10% | Economics | stated |
 | (c) Our signal (P50 / price of the automatic model) is not CF/P, E/P or BE/ME; our result is from a message | The comparison is of the class, not of the model | Economics | stated |
-| (d) Three signals were looked at; about 7 decade-sized regimes; one long drawdown | The long-run t of 2.5 to 3.4 is modest, and the drawdown length rests on one episode | Economics | stated |
-| (e) Regime groups: NBER recessions only from 1980 (the rows of `regimes.csv`); crash windows only from 1997 | Earlier recessions are not in a regime group | Economics | with more regime rows |
+| (d) Three signals were looked at; the window 2017 to 2025 was chosen after the fact; about 7 decade-sized regimes; one long drawdown | The long-run t of 2.5 to 3.4 is modest, and the drawdown length rests on one episode | Economics | stated |
+| (e) Regime groups: NBER recessions only from 1980 (the rows of `regimes.csv`); crash windows only from 1997; both are labelled after the fact (`known_from`) | Earlier recessions are not in a regime group; no group can be used live | Economics | with more regime rows |
 | (f) The library revises recent months each year | The 2025 and 2026 numbers can move a little | Economics | each update |
 | (g) Aggregates only: no monthly or yearly series of the portfolios is in the repo (the portfolios rest on licensed CRSP and Compustat data) | The reader runs `run.sh` on a copy of the files to check | Quality and Risk | stated |
 

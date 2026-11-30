@@ -2,6 +2,7 @@
 # Usage: awk -f spread.awk -v NAME=cfp -v SECTION="Value Weight Returns -- Monthly" -v LO=3 -v HI=5 regimes.csv catastrophes.csv Portfolios_Formed_on_X.csv
 # LO, HI = columns of the low and high portfolio (3 and 5: Lo 30 and Hi 30; 11 and 20: Lo 10 and Hi 10).
 # Spread s = high less low, monthly, percent. Output (stdout): name,section,group,first,last,months,ann_mean_pct,t_stat,share_years_positive,max_dd_pct,dd_peak,dd_trough,dd_months_to_recover
+# The row windows_below_2017_2025_of_108m puts the count of 108-month windows (months column) and the count of windows with a lower mean (share column) as integers.
 BEGIN{FS=","}
 FILENAME==ARGV[1]{ if($2=="recession"){nr++; rs[nr]=substr($3,1,7); re[nr]=substr($4,1,7)} next }
 FILENAME==ARGV[2]{ if($0 ~ /^#/ || $1=="id" || $3=="") next; nc++; cid[nc]=$1; cs[nc]=substr($3,1,7); ce[nc]=substr($4,1,7); next }
@@ -32,5 +33,5 @@ END{
   # rank of the 2017-2025 window among all 108-month windows (mean spread)
   k=0; for(i=108;i<=n;i++){ t=0; for(j=i-107;j<=i;j++) t+=s[j]; k++; r[k]=t/108; if(ym[i]=="2025-12") me=t/108 }
   below=0; for(j=1;j<=k;j++) if(r[j]<me) below++
-  printf "%s,%s,rank_of_2017_2025_among_108m_windows,,,%d,%.2f,,%.3f,,,,\n", NAME,SECTION,k,me*12,below/k
+  printf "%s,%s,windows_below_2017_2025_of_108m,,,%d,%.2f,,%d,,,,\n", NAME,SECTION,k,me*12,below
 }
