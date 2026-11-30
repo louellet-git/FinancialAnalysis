@@ -43,5 +43,5 @@ function agg(kind,g,code,   k,cnt,up,s,sv,a,mn,mm,j,med,p05,big){ cnt=0;up=0;s=0
   big=0; for(k=1;k<=cnt;k++) if(a[k] < -2*med) big++
   printf "%s,%s,%d,%.3f,%.2f,%.2f,%.2f,%.2f,%s,%.1f,%.3f\n", kind,g,cnt,up/cnt,s/cnt,med,p05,mn,mm,sv/cnt,big/cnt >> (O"/variance_margin.csv") }
 function ev(id,w,i,   v,r){ if(i<2||i+20>n) return; v=vbefore(i); if(v<0) return; r=rv(i)
-  printf "event,%s:%s,1,%d,%.2f,%.2f,,,%s,%.1f,\n", id,w,(v>r),v-r,v-r,d[i],v*v-r*r >> (O"/variance_margin.csv") }
+  printf "event,%s:%s,1,%d,%.2f,%.2f,,,%s,,\n", id,w,(v>r),v-r,v-r,d[i] >> (O"/variance_margin.csv") }
 function isort(arr,cnt,   i,j,t){ for(i=2;i<=cnt;i++){t=arr[i]; j=i-1; while(j>=1 && arr[j]>t){arr[j+1]=arr[j]; j--} arr[j+1]=t} }
