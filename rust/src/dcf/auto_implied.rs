@@ -339,6 +339,9 @@ pub struct MarketPremium {
     /// Tickers of the list that are not in the median, by reason (a refusal of the data or of the class, or no price):
     /// a refusal never enters the median as a number.
     pub not_in_list: Vec<(String, usize)>,
+    /// Members with no fixed point of the equity weight at the solution (they count 0 there): (equity not positive, no
+    /// convergence). Each is 0 when the search has a sound answer; above 0, the premium is flagged.
+    pub no_fixed_point_at_solution: (usize, usize),
 }
 
 /// The members of a list search and their price: a company with a value at our premium, and a company whose engine has
@@ -594,7 +597,24 @@ pub(super) fn market_premium_skip(bases: &[Base], skip: Option<usize>, cfg: &Imp
     let at_model = median_at(model_erp)?;
     let found = solve(median_at, ERP_RANGE.0, ERP_RANGE.1, 1.0, false, Some((model_erp, at_model)))?;
     let no_value_in_range = list.par_iter().map(|(b, _)| point_at_premium(b.inp, cfg, &b.market, ERP_RANGE.1).map(|p| usize::from(p.is_none()))).collect::<R<Vec<usize>>>()?.iter().sum();
-    Ok(Some(MarketPremium { found, n: list.len(), median_at_model: at_model, no_value_in_range, not_in_list: not_in_list(bases, skip) }))
+    let no_fixed_point_at_solution = if found.x.is_finite() { no_fixed_point_at(&list, cfg, found.x)? } else { (0, 0) };
+    Ok(Some(MarketPremium { found, n: list.len(), median_at_model: at_model, no_value_in_range, not_in_list: not_in_list(bases, skip), no_fixed_point_at_solution }))
+}
+
+/// The members with no fixed point of the equity weight at the premium `x`, by cause: (equity not positive, no
+/// convergence). Such a member has the value 0 at `x` in the search (`point_at_premium`).
+pub(super) fn no_fixed_point_at(list: &[(&Base, f64)], cfg: &ImpliedConfig, x: f64) -> R<(usize, usize)> {
+    let rules = Rules { erp: (x, cfg.rules.erp.1), ..cfg.rules.clone() };
+    let causes: Vec<Option<NoFixedPoint>> = list
+        .par_iter()
+        .map(|(b, _)| match point(b.inp, cfg.table, cfg.fade, &b.market, &rules) {
+            Err(Failure::Refusal(Refusal::NoEquityWeight(c))) => Some(c),
+            _ => None,
+        })
+        .collect();
+    let not_positive = causes.iter().filter(|c| matches!(c, Some(NoFixedPoint::NotPositive(_)))).count();
+    let no_convergence = causes.iter().filter(|c| matches!(c, Some(NoFixedPoint::NoConvergence(_)))).count();
+    Ok((not_positive, no_convergence))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -871,6 +891,12 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
             );
             let out: Vec<String> = mp.not_in_list.iter().map(|(k, n)| format!("{k} {n}")).collect();
             println!("  not in the list (a refusal is never a number of the median): {}", if out.is_empty() { "none".to_string() } else { out.join(" | ") });
+            let (a, b) = mp.no_fixed_point_at_solution;
+            println!(
+                "  members with no fixed point at the solution: {} (non-positive equity {a}, no convergence {b}){}",
+                a + b,
+                if a + b > 0 { " -- FLAG: these members count 0 at the solution; the premium is flagged" } else { "" }
+            );
         }
         None => println!("\nPREMIUM OF THE WHOLE LIST: no ticker has a value and a price"),
     }

@@ -17,8 +17,9 @@ floor. The search then counted the refusal as the value 0, so the list premium h
 2019 to 2022. The cut to 0.2 to 1.0 stays. If the end point has no positive equity, or the steps do not converge in 60,
 the model has NO VALUE (the refusal "no fixed point of the equity weight"). Such a company is not in the median of a list
 search: a refusal is never a number of the median (second correction of 2026-11-30, below). A company with a value at
-our premium is a member; at each trial premium it has its model value there (0 where its equity is not positive at that
-trial premium). A company with an engine failure stays in the median, with its value "above any price" at each trial
+our premium is a member; at each trial premium it has its model value there, or 0 where the fixed point fails at that
+trial premium (the equity is not positive, or the steps do not converge in 60). `fa dcf implied` prints the count of
+the members with no fixed point at the solution, by cause; above 0, the premium is flagged. A company with an engine failure stays in the median, with its value "above any price" at each trial
 premium where the engine has no value. An input
 that is not valid is not an engine failure: a share count at or below 0, or a cash or debt value that is not a finite
 number, is a refusal of the builder ("missing"). Such a company leaves the list and never enters the median.
@@ -98,8 +99,11 @@ company with its low value"). That is a refusal counted as a number, the defect 
 company such as AMZN the 0 is a limit of the free-cash-flow model, not a value. Before PR 333, 15 utilities counted as 0
 in this way; that is the whole step from 3.07% to 3.19%. Now the company leaves the list, and `fa dcf implied` prints
 its count by reason ("not in the list"). The membership is fixed at our premium: a member with a value at our premium
-keeps its model value at each trial premium, which is 0 where its equity is not positive at that trial premium (a
-continuous model result, not a refusal). The sector median of `fa dcf price` uses the same members and the same ratio.
+keeps its model value at each trial premium, or 0 where the fixed point fails at that trial premium. The 0 is a model
+result when the equity is not positive there; it is not when the steps do not converge in 60 (both causes give 0 inside
+the search). At the solution neither cause may occur: the line "members with no fixed point at the solution: N
+(non-positive equity a, no convergence b)" gives 0 on the four regime dates, and the premium is flagged if N is ever
+above 0 (note 1 of the gate of Quality and Risk on PR 373). The sector median of `fa dcf price` uses the same members and the same ratio.
 
 The regime dates (`fa dcf screen --as-of D` and `fa dcf implied --price-date D`, default table, S&P 500 list, store
 d2a5a7e, main 976666f against the branch). The screen is the same on both sides on the four dates (the refusal counts do
@@ -107,12 +111,19 @@ not change; only the membership of the list search changes).
 
 | Date | Refusals "no fixed point" that left the median | List premium (list size), main -> branch |
 |---|---|---|
-| 2019-01-11 | 11 (1 more has no price) | 5.65% (363) -> 5.78% (352) |
+| 2019-01-11 | 11 (the output names 12: the 12th has no price and was out of the list on main too) | 5.65% (363) -> 5.78% (352) |
 | 2020-04-17 | 13 | 6.35% (379) -> 6.47% (366) |
 | 2023-10-20 | 20 | 3.69% (401) -> 3.92% (381) |
 | 2026-11-20 | 13 | 3.19% (430) -> 3.44% (417) |
 
 The premium rises on each date (0.12 to 0.25 points): a value of 0 is below the median, so it pulled the median down.
+
+**The market premium of record moved because of this rule (2026-11-30, PR 373).** On 2026-11-20 (store 48f0b33,
+default table, S&P 500) the list premium of record is 3.44% (417 tickers), not 3.19% (430). The mark-to-market values of
+`fa dcf price` fall with it: IBM US$215.59 at 3.45% (416 stocks without IBM), against US$226.53 at 3.19%. The sector
+sizes of the price page drop where a refused company leaves (for example BusEq 96 -> 89). Under rule G2 of the market
+gauge (docs/QUALITY-STANDARDS.md section 6), Economics makes the premium series again in full after the merge; a page that
+quotes 3.19% as current gets a dated note.
 
 ## When to examine it again
 When the floor 0.2 or the cut at 1.0 of the weight is studied (A-020), or when the weight is drawn on the paths.

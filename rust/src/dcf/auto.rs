@@ -863,8 +863,8 @@ pub enum Refusal {
     NoPriors(String),
     /// The values are in a currency that is not USD, and no conversion exists.
     Currency(String),
-    /// The equity weight has no fixed point with a positive model equity (A-039).
-    NoEquityWeight(String),
+    /// The equity weight has no fixed point with a positive model equity (A-039), with the cause.
+    NoEquityWeight(NoFixedPoint),
     /// The excess-return model of a utility has no value (`k - g` below 1 point, or no positive common equity).
     Excess(String),
 }
@@ -896,8 +896,26 @@ impl fmt::Display for Refusal {
             Refusal::ShortHistory(m) => write!(f, "history too short: {m}"),
             Refusal::NoPriors(m) => write!(f, "no table cell: {m}"),
             Refusal::Currency(c) => write!(f, "reporting currency {c}, no conversion"),
-            Refusal::NoEquityWeight(m) => write!(f, "no fixed point of the equity weight with a positive model equity: {m}"),
+            Refusal::NoEquityWeight(c) => write!(f, "no fixed point of the equity weight with a positive model equity: {c}"),
             Refusal::Excess(m) => write!(f, "the excess-return model has no value: {m}"),
+        }
+    }
+}
+
+/// Why the equity weight has no fixed point (A-039). A typed cause, so that a count by cause never reads a message text.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum NoFixedPoint {
+    /// The model equity is not positive at the end point (the floor 0.2 of the weight); the number is that equity.
+    NotPositive(f64),
+    /// The steps do not converge in 60; the number is the last weight.
+    NoConvergence(f64),
+}
+
+impl fmt::Display for NoFixedPoint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            NoFixedPoint::NotPositive(e) => write!(f, "the model equity is not positive ({e:.0}) at the floor 0.2 of the weight"),
+            NoFixedPoint::NoConvergence(w) => write!(f, "no convergence in 60 steps (last weight {w:.3})"),
         }
     }
 }
@@ -1196,7 +1214,7 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
 /// equity at the weight w (`None`: the engine has no value). From w = 1.0 with half steps until the change is below
 /// 1e-6, at most 60 steps. Ok: (the weight, the steps, the weight is the floor 0.2 with a positive equity). Err: no
 /// fixed point with a positive equity (the model equity is not positive, the engine has no value, or no convergence).
-pub fn equity_weight_fixed_point(equity_at: &dyn Fn(f64) -> Option<f64>, debt: f64) -> Result<(f64, usize, bool), String> {
+pub fn equity_weight_fixed_point(equity_at: &dyn Fn(f64) -> Option<f64>, debt: f64) -> Result<(f64, usize, bool), NoFixedPoint> {
     let mut w = 1.0;
     for k in 1..=60 {
         // a step with no positive equity goes toward the floor 0.2 (a lower cost of capital); a step where the engine has
@@ -1212,7 +1230,7 @@ pub fn equity_weight_fixed_point(equity_at: &dyn Fn(f64) -> Option<f64>, debt: f
         if (next - w).abs() < 1e-6 {
             return match e {
                 Some(e) if e > 0.0 => Ok((next, k, raw < 0.2)),
-                Some(e) => Err(format!("the model equity is not positive ({e:.0}) at the floor 0.2 of the weight")),
+                Some(e) => Err(NoFixedPoint::NotPositive(e)),
                 // the engine has no value at the weight 1: the model is built there; its engine failure is a value above
                 // any price in a search, as for every other model
                 None => Ok((next, k, false)),
@@ -1220,7 +1238,7 @@ pub fn equity_weight_fixed_point(equity_at: &dyn Fn(f64) -> Option<f64>, debt: f
         }
         w = 0.5 * (w + next);
     }
-    Err(format!("no convergence in 60 steps (last weight {w:.3})"))
+    Err(NoFixedPoint::NoConvergence(w))
 }
 
 fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], market: &Market, rules: &Rules, opts: BuildOptions) -> Result<AutoModel, Refusal> {

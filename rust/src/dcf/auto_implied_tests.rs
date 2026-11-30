@@ -477,7 +477,7 @@ fn an_engine_failure_stays_in_the_list_and_counts_above_every_finite_ratio() {
     let bases = vec![
         with(Ok(ok()), Some(10.0)),
         with(Err(Failure::Engine("the cost of capital is not positive".into())), Some(10.0)),
-        with(Err(Failure::Refusal(Refusal::NoEquityWeight("x".into()))), Some(10.0)),
+        with(Err(Failure::Refusal(Refusal::NoEquityWeight(NoFixedPoint::NotPositive(-1.0)))), Some(10.0)),
         with(Err(Failure::Refusal(Refusal::ShortHistory("1 year".into()))), Some(10.0)),
         with(Ok(ok()), None),
     ];
@@ -534,10 +534,27 @@ fn a_company_with_no_fixed_point_leaves_the_list_and_the_median() {
     let with = |base, price: f64| Base { inp: &inp, market: Market { price: Some(price), ..market() }, base };
     let without = vec![with(Ok(ok.clone()), 10.0), with(Ok(ok.clone()), 20.0), with(Ok(ok.clone()), 40.0)];
     let mut all = vec![with(Ok(ok.clone()), 10.0), with(Ok(ok.clone()), 20.0), with(Ok(ok.clone()), 40.0)];
-    all.push(with(Err(Failure::Refusal(Refusal::NoEquityWeight("the model equity is not positive".into()))), 1.0));
+    all.push(with(Err(Failure::Refusal(Refusal::NoEquityWeight(NoFixedPoint::NotPositive(-1.0)))), 1.0));
     assert_eq!(list_members(&all, None).len(), 3, "the refused company is not a member");
     assert_eq!(not_in_list(&all, None), vec![("no fixed point of the equity weight".to_string(), 1)]);
     let a = market_premium_skip(&all, None, &cfg).unwrap().unwrap();
     let b = market_premium_skip(&without, None, &cfg).unwrap().unwrap();
     assert_eq!((a.n, a.median_at_model, a.found.x), (b.n, b.median_at_model, b.found.x), "the median and the premium are the same without it");
+}
+
+#[test]
+fn the_members_with_no_fixed_point_at_a_premium_are_counted_by_cause() {
+    // QR note 1 of PR 373: a member that has no fixed point at the solution counts 0 there; the count is printed by cause
+    let cfg = ImpliedConfig { table: &table(), fade: &[], rules: Rules { ew_fixed_point: true, ..plain_rules() }, cache: None };
+    let good = inputs();
+    let mut bad = inputs();
+    for y in &mut bad.years {
+        let r = y.revenue.unwrap();
+        y.operating_cash_flow = Some(-0.3 * r);
+    }
+    let base = |inp| Base { inp, market: Market { price: Some(10.0), ..market() }, base: Err(Failure::Engine("not used".into())) };
+    let (g, b) = (base(&good), base(&bad));
+    let list = vec![(&g, 10.0), (&b, 10.0)];
+    assert_eq!(no_fixed_point_at(&list, &cfg, 0.0441).unwrap(), (1, 0), "one member with a non-positive equity, none with no convergence");
+    assert_eq!(no_fixed_point_at(&list[..1], &cfg, 0.0441).unwrap(), (0, 0));
 }
