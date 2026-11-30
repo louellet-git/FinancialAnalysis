@@ -6,8 +6,8 @@
 //!
 //! Equations, for `t = 1..N` (N = `years`, 10 in the automatic model):
 //! - ROE: `r(t) = mu + phi (r(t-1) - mu) + e(t)`, `r(0) = r0`, `e ~ N(0, sigma^2)`.
-//! - Book equity: `B(t) = B(t-1) (1 + r(t) (1 - pi))` with `pi` the net payout (dividends + buybacks - share issues,
-//!   over net income) and `B(0)` the book equity.
+//! - Book equity: `B(t) = B(t-1) (1 + r(t) (1 - pi))` with `pi` the gross payout (dividends + buybacks, over net
+//!   income; share issues are not growth of the shares of today) and `B(0)` the book equity.
 //! - Value: `V = B(0) + sum_t (r(t) - k) B(t-1) / (1 + k)^t + TV / (1 + k)^N`.
 //! - Terminal value: `TV = B(N) (mu - k) / (k - g)`: after year N the ROE is `mu` and the book equity grows at `g`.
 //!   `g = min(g_cap, mu (1 - pi))`: the growth cannot be larger than the long-run cap, and it cannot be larger than

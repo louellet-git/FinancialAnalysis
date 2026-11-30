@@ -60,11 +60,12 @@ pub fn print_auto(ticker: &str, m: &AutoModel, price: Option<f64>, sims: usize, 
         }
     }
     println!("\nUTILITY VALUE: excess return on common equity (ROE shocks, {sims} paths, seed {seed}); there is no path model file for this template");
+    println!("  {BANNER_UTILITY}");
     println!("  value at the means ${:.2} for each share: book ${:.2} + PV of the spreads ${:.2} + PV of the terminal value ${:.2} (terminal share {:.1}%)", v.at_means, v.book, v.pv_spreads, v.pv_terminal, v.terminal_share * 100.0);
-    println!("  value over book {:.2}; P10 ${:.2} | P50 ${:.2} | P90 ${:.2} | mean ${:.2}", v.at_means / v.book, v.p10, v.p50, v.p90, v.mean);
-    println!("  k {:.2}%, g {:.2}%, k - g {:.2} points", u.ex.k * 100.0, u.ex.growth() * 100.0, v.spread * 100.0);
     let show = |r: &Result<f64, String>| r.as_ref().map_or_else(|x| format!("no value ({x})"), |x| format!("${x:.2}"));
-    println!("  value at k - 1 point {}; at k + 1 point {}", show(&v.k_minus), show(&v.k_plus));
+    // the band of the ROE shocks next to the band of the cost of equity (the larger one; the flags rarely fire)
+    println!("  value over book {:.2}; P10 ${:.2} | P50 ${:.2} | P90 ${:.2} | mean ${:.2} (ROE shocks only); value at k + 1 point {} | at k - 1 point {} (the cost of equity)", v.at_means / v.book, v.p10, v.p50, v.p90, v.mean, show(&v.k_plus), show(&v.k_minus));
+    println!("  k {:.2}%, g {:.2}%, k - g {:.2} points", u.ex.k * 100.0, u.ex.growth() * 100.0, v.spread * 100.0);
     for f in v.flags() {
         println!("  FLAG: {f}");
     }
@@ -190,7 +191,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     finish(&o, &out)
 }
 
-const BANNER_UTILITY: &str = "A screen, not a reviewed valuation. The price is for comparison only.";
+const BANNER_UTILITY: &str = "U3 failed: B(t) is not validated; about half of the value rests on it; a screen, not for a decision. The price is for comparison only.";
 
 fn finish(o: &Opts, text: &str) -> R<()> {
     if let Some(path) = o.get("--out") {

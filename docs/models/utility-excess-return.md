@@ -46,15 +46,31 @@ row for each utility. `fa dcf pit --template utility --cut YEAR`: the bands of t
 | A-001 | Long-run growth | 4.0% | the cap of `g` |
 
 ## Limits
-- The first version has no shock of the clean-surplus gap (acquisitions that use shares, other comprehensive income): the band of the
-  equity is too narrow in the point-in-time test.
+- **U3 FAILED: B(t) is not validated; about half of the value rests on it; a screen, not for a decision.** The first version
+  has no shock of the clean-surplus gap (share issues above book, acquisitions that use shares, other comprehensive income,
+  write-offs). `fa dcf pit --template utility`, store 48f0b33, 4000 paths, seed 7; below P10 / inside / above P90 in %, at
+  T+1, T+2, T+3 (pass: inside 75 to 85, each tail 5 to 15):
+
+  | Row | Cut 2017 (212 base years) | Cut 2020 (101 base years) |
+  |---|---|---|
+  | ROE | 9.5/80.5/10.0, 7.2/82.2/10.6, 7.2/84.2/8.6 (pass) | 7.9/81.2/10.9, 4.0/91.0/5.0, 4.0/91.9/4.0 (T+2, T+3 too wide) |
+  | Book value per share (the row of record) | 24.5/38.5/37.0, 26.3/26.3/47.4, 27.4/22.1/50.5 (fail) | 22.0/44.0/34.0, 21.2/34.3/44.4, 19.2/30.3/50.5 (fail) |
+  | Total equity (includes share issues; not the model's quantity) | 15.2/31.4/53.3, 15.7/22.4/61.9, 15.8/18.7/65.6 | 15.0/35.0/50.0, 13.1/26.3/60.6, 14.1/19.2/66.7 |
+
+  The U3 quantity changed in the build commit from the growth of equity (the design) to book value per share, because the
+  model values today's shares and share issues are not their growth (the gross payout correction). Both rows fail, so the
+  change rescues nothing; both are shown. The cut is by fiscal-year label, not by filing date: the fiscal year of the cut
+  is treated as known at the cut. The 2017 set has 37 members: EQT, KMI and OKE are `utility` in the old facts and are in
+  the class numbers and in the U3 rows of that cut.
 - The 34 utilities leave the template `standard`, so `fa dcf pit`, `fa dcf calibrate`, `fa dcf returns` and the paper sleeve rule (it uses
   `standard` only; its engine is frozen at the commit of its rule file) do not count them.
 - False members in old facts: EQT, KMI and OKE are `utility` at the 2017 cut.
 - `tau` is not stable (0.00 to 2.06 points by window or cut), so the weight of the own mean moves from 0 to 0.21.
 - `fa dcf price` gives no P10-P90 band for a utility.
 - A utility with an unregulated part (NEE, SRE, PEG, DTE, NFG, UGI) is valued as if the whole equity were regulated.
-- One point of `k` moves the value by 12% to 62%: the cost of equity (raw betas 0.2 to 0.4) is the largest input.
+- One point of `k` moves the value by 12% to 62%: the cost of equity (raw betas 0.2 to 0.4) is the largest input. The P10-P90
+  band covers the ROE shocks only (XEL about -15% to +15%); k + 1 and k - 1 point move XEL to 58.62 and 108.45 (-23% and
+  +42%). The output prints the two bands next to each other.
 - The rate base, the allowed return of each state and the equity share are not inputs (step 2 of the ticket).
 - B(0) is the book value of the latest 10-K or 10-Q; the 10 years start at that date, with no stub of the discount.
 - The class is today's members of the two lists (survivorship). The facts of the cache have restated values for earlier years.

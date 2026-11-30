@@ -102,3 +102,7 @@ Size: about 80 to 120 USD of the weekly limit (the engine form, the template, fi
 (`T-20261119-evaluator-bank`) can use the same engine form later.
 
 Status: the read of Quality and Risk of 2026-11-30: PASS with 4 changes (in this file). The code follows.
+
+**Note of the build (2026-11-30).** U3 failed (the table is in `docs/models/utility-excess-return.md`, Limits). The U3
+quantity changed in the build commit from the growth of equity to book value per share (the gross payout correction);
+both rows fail and both are shown. The model gate passed the model as a labelled screen, not for a decision.
