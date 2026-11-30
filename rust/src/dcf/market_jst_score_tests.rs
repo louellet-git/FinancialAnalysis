@@ -715,3 +715,53 @@ fn r3_run_stops_on_a_silent_drop_of_an_engine_premium() {
     let e = r.err().expect("the accounting check must stop the run");
     assert!(e.0.contains("premiums") && e.0.contains("named drops"), "{}", e.0);
 }
+
+fn state_line(t: &str, country: &str) -> String {
+    let i = t.find("7. State of each country").expect("item 7");
+    t[i..].lines().find(|l| l.trim_start().starts_with(country)).unwrap_or_else(|| panic!("no state line for {country}\n{t}")).trim().to_string()
+}
+
+#[test]
+fn r1_item7_every_country_of_the_file_has_one_state_with_its_reason() {
+    let mut j = Jst::new();
+    j.insert("Australia".into(), growth_country());
+    // passes R-0 (all years agree) but has no covered pair: ltrate has no value in any year
+    let mut no_lt = growth_country();
+    no_lt.values_mut().for_each(|r| r.ltrate = None);
+    j.insert("Belgium".into(), no_lt);
+    // R-0 checks 0 years: eq_div_rtn has no value; no covered pair
+    let mut no_dv = growth_country();
+    no_dv.values_mut().for_each(|r| r.eq_div_rtn = None);
+    j.insert("Denmark".into(), no_dv);
+    // fails R-0
+    let mut bad = growth_country();
+    bad.values_mut().for_each(|r| r.eq_tr = Some(0.5));
+    j.insert("Finland".into(), bad);
+    // in the file, not in the 15
+    j.insert("USA".into(), growth_country());
+    let t = run(j, &r1_config(), true).unwrap().text;
+    assert!(t.starts_with(NOTICE));
+    assert_eq!(state_line(&t, "Australia"), "Australia    in the primary: 68 covered pairs");
+    let b = state_line(&t, "Belgium");
+    assert!(b.contains("no covered pair: missing input ltrate"), "{b}");
+    assert!(!b.contains("eq_tr") && !b.contains("cpi"), "{b}");
+    let d = state_line(&t, "Denmark");
+    assert!(d.contains("no covered pair: missing input eq_div_rtn") && d.contains("R-0 checked 0 years, no value in any year of eq_div_rtn"), "{d}");
+    assert_eq!(state_line(&t, "Finland"), "Finland      out by R-0: 91 of 91 checked years fail");
+    assert!(state_line(&t, "USA").contains("not in the design list (R0 item 11"), "{t}");
+    assert!(state_line(&t, "UK").ends_with("absent from the file"));
+    assert!(!t.contains("COUNTRY ACCOUNTING FAILED"));
+}
+
+#[test]
+fn r1_country_accounting_stops_a_country_without_a_state() {
+    let mut j = Jst::new();
+    j.insert("Australia".into(), growth_country());
+    let conv = convention_check(&j).unwrap();
+    let st = vec![("Australia".to_string(), "in the primary: 1 covered pairs".to_string())];
+    // every design country is neither in the file nor listed absent: the check names the first one that has no state
+    let e = check_country_states(&conv, &[], &st).unwrap_err();
+    assert!(e.0.contains("Belgium: 0 country states"), "{}", e.0);
+    let absent: Vec<&str> = COUNTRIES.iter().copied().filter(|c| *c != "Australia").collect();
+    assert!(check_country_states(&conv, &absent, &country_states(&conv, &absent, &["Australia".to_string()], &variant(&prepare(&j, &["Australia".to_string()]), 1, true, &r1_config()).unwrap())).is_ok());
+}
