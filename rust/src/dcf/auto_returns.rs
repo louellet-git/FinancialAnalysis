@@ -104,6 +104,16 @@ pub fn beta_reset() {
     BETA_DROPPED.store(0, std::sync::atomic::Ordering::SeqCst);
 }
 
+/// Add the count of a signal panel (models that dropped the beta, counted when it was built) to the count of this run.
+pub fn beta_add(n: usize) {
+    BETA_DROPPED.fetch_add(n, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// The number of models of this run (since `beta_reset`) that dropped the beta.
+pub fn beta_dropped() -> usize {
+    BETA_DROPPED.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 /// One WARNING line for the output of a run when the beta was dropped, else `None`: `index_missing` (no market index: SPY
 /// file missing or fewer than 520 rows, `index_from_cache`), or models with fewer than 104 weekly pairs (the first two years
 /// of the data). The line is for the run, not for each ticker.

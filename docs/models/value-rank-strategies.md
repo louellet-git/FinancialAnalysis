@@ -72,6 +72,39 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
     with `--tickers-file rust/mapcheck/universe/sp500.txt` (502 tickers, 431 scored), store copy of 2026-11-30 (the commit
     was not printed then), start 2018-01-01: +13.94% a year, equal weight on the scored names +14.64% (excess -0.70%),
     maximum drawdown -41.5%. The two runs differ in the ticker list, so their numbers do not compare.
+12. The signal panel (`panel.rs`, ticket `T-20261130-signal-panel`). The score of step 1 does not depend on the weights, the
+    cost, the sector rule, the pick, the hold or the calendar of a variant. `fa portfolio panel --tickers-file F --start D
+    --cache <store> --out FILE` computes it once for each ticker and each rebalance day of the three calendars (weekly,
+    monthly, quarterly), with the same function as the backtest (`ValueRank::model_row`; no second copy of the score).
+    The file has one header line (`# fa-panel v1 key=value ...`) and a CSV (date, ticker, close_day, close, p50, score,
+    accession). `fa portfolio backtest --strategy value-rank --panel FILE ...` reads the scores and runs no model. The
+    result is the same as the run without the panel: all numbers, the risk lines and the GATE line (a test on a fixture
+    compares the two reports; the real run compares the stdout).
+    - Cache key (in the header). The commit of the store; the SHA-256 and the commit of `_corporate/splits.csv`; the
+      SHA-256 of the tickers file and of the parameter table; paths and seed; start and end. The store must be a git
+      repository with no uncommitted change, else the panel is refused. The code key is not the commit of the
+      repository: that would make each commit (a document, a risk change) invalidate the panel. `build.rs` hashes ALL of
+      `rust/src` (also the random numbers, the curves and the portfolio code), `mapcheck/src`,
+      `standard_variables.toml`, `Cargo.lock` and the two manifests (`Cargo.toml`, `mapcheck/Cargo.toml`), except the test files and the short list
+      `rust/score_key_exclude.txt` (the reports, the risk output, the calibration, the macro and volatility models and other modules
+      that the score never reaches). A test walks the `use crate::` and `super::` imports from `portfolio/strategies.rs`,
+      `panel.rs`, `mod.rs` and `cli.rs` and fails if the score reaches a listed module. A new module is in the key until
+      someone lists it. The key is compiled into the binary. The header also holds `rustc` (`rustc -V`); a backtest with
+      another compiler prints a warning (the last digits of a score can differ).
+    - Refusal. The command stops before any work, with a message that names the field (`code_key`, `store`,
+      `store_dirty`, `splits_sha256`, `splits_commit`, `tickers_sha256`, `table_sha256`, `paths`, `seed`, `start`,
+      `end`), if the panel differs from the run. A run that starts before the panel start or ends after the panel end is
+      refused. A rebalance day of the run that is not a day of the panel is refused with the date (for example a
+      monthly run that starts in the middle of a month). `--panel` is not allowed with `--poison-check` (a poison run
+      must compute the models) or with a strategy that is not value-rank. Use the start and the end of the panel, or a
+      start on a rebalance day.
+    - The beta warning of the run is rebuilt from the count of each day, which the panel keeps in the header
+      (`beta_by_day`). A run log of a hypothesis run has `panel_sha256` in its config.
+    - Times (sp500 list, 431 scored of 502, start 2018-01-01, 4 cores, store d2a5a7e3): the panel has 555 days and
+      198,449 rows (18 MB); it takes 232 s to build once. The backtest `--strategy value-rank --rebalance monthly`
+      takes 63.7 s without the panel and 1.95 s with it. A variant (weekly, `--neutral sector`, cost 5 bp) takes 3.4 s
+      with the panel. A panel for a variant that changes the paths, the seed, the table or the list is a new build.
+      (A second set of runs on a busy machine: build 483 s, run without the panel 94 s, with it 1.8 s.)
 
 ## Outputs
 Total and annual return, volatility, maximum drawdown, turnover and cost, against SPY and the equal-weight
@@ -101,9 +134,9 @@ and `results.deflated_sharpe`); `--out` (daily value), `--holdings`, `--trades` 
 ## Code and command
 | What | Path or command |
 |---|---|
-| Code | `rust/src/portfolio/mod.rs`, `strategies.rs`, `harness.rs`, `risk.rs`, `calibrate.rs`, `cli.rs` |
+| Code | `rust/src/portfolio/mod.rs`, `strategies.rs`, `harness.rs`, `risk.rs`, `calibrate.rs`, `cli.rs`, `panel.rs` |
 | Model or parameter file | `trading/hypotheses/value-rank-sp500-v2.toml`, `a009-weekly-hold-v1.toml`, `analysis/priors/process_priors_2026-11-19.toml` |
-| Command | `fa portfolio backtest --strategy value-rank --start 2018-01-01`; `--strategy value-rank-weekly --rebalance weekly --hold true`; `fa portfolio calibrate --start D` |
+| Command | `fa portfolio backtest --strategy value-rank --start 2018-01-01`; `--strategy value-rank-weekly --rebalance weekly --hold true`; `fa portfolio calibrate --start D`; `fa portfolio panel --tickers-file F --start D --out FILE`, then `fa portfolio backtest ... --panel FILE` |
 | Tests | `cargo test --manifest-path rust/Cargo.toml --locked` (tests in `portfolio/`) |
 
 ## Review status

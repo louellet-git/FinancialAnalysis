@@ -80,6 +80,8 @@ USAGE:
   fa recon history --lasting [--to D] [--min-dates N] [--same-sign S] [--min-abs-bp B]   the securities that stay rich or cheap (stored files only)
   fa portfolio backtest --strategy value-rank|momentum --start D --end D [--rebalance monthly|quarterly] [--cost-bp N] [--tickers-file F] [--cache DIR]
                                                   portfolio backtest with costs, point-in-time, against SPY (fa portfolio --help)
+  fa portfolio panel --tickers-file F --start D [--out FILE]
+                                                  the value-rank scores, computed once; then fa portfolio backtest --panel FILE (fa portfolio --help)
   fa portfolio calibrate --start D [--block-weeks N] [--ranks-out F] [--entries-out F] [--stress-file F]
                                                   the weekly rule against the 13-week outcome: tests T2 to T4 (fa portfolio --help)
   fa trade fetch [--symbol S]... [--interval I]...  download the bars of the option bots (Yahoo) into the CSV cache

@@ -13,6 +13,7 @@
 pub mod calibrate;
 pub mod cli;
 pub mod harness;
+pub mod panel;
 pub mod risk;
 pub mod strategies;
 

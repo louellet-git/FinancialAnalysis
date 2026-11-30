@@ -247,7 +247,7 @@ pub struct FileProof {
 }
 
 /// The output of a git command (None if git fails or is not there).
-fn git(dir: &Path, args: &[&str]) -> Option<String> {
+pub(super) fn git(dir: &Path, args: &[&str]) -> Option<String> {
     git_bytes(dir, args).map(|b| String::from_utf8_lossy(&b).trim().to_string())
 }
 
