@@ -2,12 +2,13 @@
 id: T-20261130-equity-weight-study
 title: Study the equity weight of the cost of capital so that the price of a stock does not set its own value
 area: engine
-status: in-progress
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 0.018
 branch: claude/equity-weight-study
+merged: 280
 created: 2026-11-30
 acceptance: A study (skill `assumption-study`) compares four rules for the equity weight on the S&P 500 with `fa dcf assumptions --effect` and with the own-price test (the value at one third and at three times the close), and gives the record and the proposal for the model-change gate.
 ---
