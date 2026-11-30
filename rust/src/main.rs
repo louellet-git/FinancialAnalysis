@@ -100,7 +100,10 @@ USAGE:
 D is YYYY-MM-DD or 'today'. Rates are decimals (0.0507 = 5.07%).
 
 ENVIRONMENT:
-  FA_REPO    repository root (default: the repository that holds this crate)";
+  FA_REPO    repository root (default: the repository that holds this crate)
+  FA_CACHE_ONLY=1 (or the flag --cache-only on any command)
+             no request and no file write: a missing cache file is an error that names the file and the command that fetches it
+             (fa sync and the get or fetch commands refuse)";
 
 /// Default subcommand "snapshot" when none (or only a flag) is given.
 fn with_default_sub(rest: &[String]) -> (Vec<String>, String) {
@@ -432,7 +435,8 @@ fn dispatch(fa: &Fa, args: &[String]) -> financial_analysis::Result<ExitCode> {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    financial_analysis::cache_only::take_flag(&mut args);
     match dispatch(&Fa::from_env(), &args) {
         Ok(code) => code,
         Err(e) => {

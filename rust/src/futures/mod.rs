@@ -154,6 +154,9 @@ pub fn load<T>(
 ) -> Result<T> {
     let path = cache_dir(repo).join(file);
     let old = std::fs::read(&path).ok().and_then(|bytes| parse(&bytes).ok());
+    if crate::cache_only() {
+        return old.ok_or_else(|| crate::cache_only::missing(&path, "fa sync --only futures"));
+    }
     if let Some(value) = old.as_ref() {
         if (age(&path).is_some_and(|a| a < max_age) && !IGNORE_AGE.load(std::sync::atomic::Ordering::SeqCst)) || enough(value) {
             return Ok(old.unwrap());
@@ -329,6 +332,25 @@ pub fn curve(repo: &Path, root: &str, date: Option<&str>) -> Result<Curve> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn load_with_the_switch_on_uses_the_file_or_names_it() {
+        let repo = std::env::temp_dir().join(format!("fa-futures-cache-only-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&repo);
+        mapcheck::http::set_cache_only_for_thread(Some(true));
+        let parse = |b: &[u8]| text(b, "t");
+        let miss = load(&repo, "x.json", "https://example.invalid/x", Duration::from_secs(1), parse, |_| false);
+        assert!(!cache_dir(&repo).exists(), "no file and no folder is written");
+        std::fs::create_dir_all(cache_dir(&repo)).unwrap();
+        std::fs::write(cache_dir(&repo).join("x.json"), "old text").unwrap();
+        // The file is older than max_age and `enough` is false: with the switch off this would be a request.
+        let hit = load(&repo, "x.json", "https://example.invalid/x", Duration::ZERO, parse, |_| false);
+        mapcheck::http::set_cache_only_for_thread(None);
+        let _ = std::fs::remove_dir_all(&repo);
+        let e = miss.unwrap_err();
+        assert!(e.contains("x.json") && e.contains("`fa sync --only futures`"), "{e}");
+        assert_eq!(hit.unwrap(), "old text");
+    }
 
     #[test]
     fn candidate_contracts() {
