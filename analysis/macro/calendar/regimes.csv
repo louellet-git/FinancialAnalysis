@@ -1,0 +1,30 @@
+# Regimes for the backtest harness (owner: Head of Economics). version: 2026-11-30
+# Columns (fixed order): id,kind,start,end,source,rule. Dates YYYY-MM-DD, inclusive. An empty end means open.
+# kind recession: NBER US business cycle contractions, from the first day of the month after the peak to the last day of the trough month.
+#   Source: https://www.nber.org/research/data/us-business-cycle-expansions-and-contractions (read 2026-11-30; "Permission to copy is granted, provided attribution of source is given"; no turning point announced after the trough of April 2020, announcements page read 2026-11-30).
+# kind stress_vix: the 13 windows of analysis/macro/stress-windows.csv (rule of record A-152 on the VIX close; same names and dates).
+# kind drawdown: SPY closing declines of 20% or more, from the closing high to the closing low (Nasdaq closes of the data store, split-adjusted, no dividends; the data starts 2016-11-18, so no earlier row of this kind).
+# Rows can overlap; a harness reports by id and by kind.
+id,kind,start,end,source,rule
+rec-1980,recession,1980-02-01,1980-07-31,NBER,peak 1980-01 trough 1980-07
+rec-1981,recession,1981-08-01,1982-11-30,NBER,peak 1981-07 trough 1982-11
+rec-1990,recession,1990-08-01,1991-03-31,NBER,peak 1990-07 trough 1991-03
+rec-2001,recession,2001-04-01,2001-11-30,NBER,peak 2001-03 trough 2001-11
+rec-2008,recession,2008-01-01,2009-06-30,NBER,peak 2007-12 trough 2009-06
+rec-2020,recession,2020-03-01,2020-04-30,NBER,peak 2020-02 trough 2020-04
+vix-2016-02,stress_vix,2016-01-05,2016-02-22,analysis/macro/stress-windows.csv,VIX rule A-152
+vix-2018-02,stress_vix,2018-02-02,2018-02-14,analysis/macro/stress-windows.csv,VIX rule A-152
+vix-2018-Q4,stress_vix,2018-12-03,2019-01-09,analysis/macro/stress-windows.csv,VIX rule A-152
+vix-2020-03,stress_vix,2020-02-21,2021-03-16,analysis/macro/stress-windows.csv,VIX rule A-152
+vix-2021-12,stress_vix,2021-11-24,2021-12-08,analysis/macro/stress-windows.csv,VIX rule A-152
+vix-2022-Q1,stress_vix,2022-01-14,2022-03-28,analysis/macro/stress-windows.csv,VIX rule A-152
+vix-2022-Q2-Q3,stress_vix,2022-04-04,2022-08-10,analysis/macro/stress-windows.csv,VIX rule A-152
+vix-2022-H2,stress_vix,2022-08-18,2023-01-12,analysis/macro/stress-windows.csv,VIX rule A-152
+vix-2023-03,stress_vix,2023-03-08,2023-03-28,analysis/macro/stress-windows.csv,VIX rule A-152
+vix-2024-08,stress_vix,2024-08-01,2024-08-13,analysis/macro/stress-windows.csv,VIX rule A-152
+vix-2025-04,stress_vix,2025-03-27,2025-05-12,analysis/macro/stress-windows.csv,VIX rule A-152
+vix-2026-03,stress_vix,2026-02-27,2026-04-09,analysis/macro/stress-windows.csv,VIX rule A-152
+vix-2026-11,stress_vix,2026-11-04,,analysis/macro/stress-windows.csv,VIX rule A-152
+dd-2018,drawdown,2018-09-20,2018-12-24,data store SPY closes,SPY close high to low; -20.2%
+dd-2020,drawdown,2020-02-19,2020-03-23,data store SPY closes,SPY close high to low; -34.1%
+dd-2022,drawdown,2022-01-03,2022-10-12,data store SPY closes,SPY close high to low; -25.4%
