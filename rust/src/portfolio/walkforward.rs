@@ -48,7 +48,10 @@ fa portfolio walkforward --trades TRADES --out FILE [--placebo-trades FILE] [--m
   --min-trades N (30) the minimum number of trades of a rule before it can be chosen (with --hypothesis: 30)
   --out FILE         the walk-forward trades, in the format of the trades file (a file is never replaced)
   --cache DIR        the data store, for the prices of the open trades and the check of the header (default <repo>/data/raw)
-  --hypothesis FILE  a registered hypothesis (trading/hypotheses/<id>.toml, committed, strategy trade-walkforward, no params):
+  --hypothesis FILE  a registered hypothesis (trading/hypotheses/<id>.toml, committed, strategy trade-walkforward, no params).
+                     The rules of the trades must be the registered grid: the rules file of <id> is
+                     trading/hypotheses/data/<id>-rules.toml (committed). The command refuses the run if the rules_sha256 of the
+                     header of --trades (or of --placebo-trades) is not the hash of that file:
                      the run writes the add-only log trading/runs/<id>/<UTC time>.json with the variant counts, the number
                      of rules of the grid and the window flags. The universe of the file must be the tickers file of the panel
                      (same hash). No file: an exploratory run, not counted as a variant.
@@ -618,6 +621,21 @@ pub fn check_pair(real: &TradesFile, placebo: &TradesFile) -> Result<(), String>
     Ok(())
 }
 
+/// The rules file of a hypothesis `<id>` is `trading/hypotheses/data/<id>-rules.toml`.
+pub fn rules_path(repo: &Path, id: &str) -> PathBuf {
+    repo.join("trading").join("hypotheses").join("data").join(format!("{id}-rules.toml"))
+}
+
+/// The grid of the trades must be the registered grid: each `(name, rules_sha256 of its header)` must equal `registered`.
+pub fn check_registered_rules(registered: &str, file: &str, headers: &[(&str, &str)]) -> Result<(), String> {
+    for (name, got) in headers {
+        if *got != registered {
+            return Err(format!("the rules of {name} are not the registered grid: its header has rules_sha256 {got}, the committed {file} has {registered}"));
+        }
+    }
+    Ok(())
+}
+
 const KNOWN: [&str; 6] = ["--trades", "--placebo-trades", "--min-trades", "--out", "--cache", "--hypothesis"];
 
 /// `fa portfolio walkforward`.
@@ -674,6 +692,13 @@ pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
             if !h.params.is_empty() {
                 return Err("a trade-walkforward hypothesis has no params (the grid is the rules file; the minimum is 30)".into());
             }
+            let rules_file = rules_path(repo, &h.id);
+            let rules_proof = harness::prove_committed(repo, &rules_file).map_err(|e| format!("the registered rules file of the hypothesis (trading/hypotheses/data/{}-rules.toml): {e}", h.id))?;
+            let mut headers = vec![("--trades", tf.meta.get("rules_sha256"))];
+            if let Some(p) = &placebo {
+                headers.push(("--placebo-trades", p.meta.get("rules_sha256")));
+            }
+            check_registered_rules(&rules_proof.sha256, &rules_proof.path, &headers)?;
             if min_trades != MIN_TRADES {
                 return Err(format!("--min-trades {min_trades}: a hypothesis run uses the minimum of the hypothesis, {MIN_TRADES}"));
             }
@@ -1167,5 +1192,17 @@ mod tests {
         assert_eq!(s.len(), 1);
         assert!((s[0] - 2.0).abs() < 1e-12, "{s:?}");
         assert!(sharpe(&[0.1, 0.1]).is_none());
+    }
+
+    #[test]
+    fn the_rules_of_the_trades_must_be_the_registered_grid() {
+        assert!(rules_path(Path::new("/r"), "trade-walkforward-v1").ends_with("trading/hypotheses/data/trade-walkforward-v1-rules.toml"));
+        // a matching hash passes, for the trades and for the placebo
+        assert_eq!(check_registered_rules("aa", "f.toml", &[("--trades", "aa"), ("--placebo-trades", "aa")]), Ok(()));
+        // a different rules file is refused, with both hashes in the message
+        let e = check_registered_rules("aa", "f.toml", &[("--trades", "aa"), ("--placebo-trades", "bb")]).unwrap_err();
+        assert!(e.contains("--placebo-trades") && e.contains("bb") && e.contains("aa") && e.contains("f.toml"), "{e}");
+        let e = check_registered_rules("aa", "f.toml", &[("--trades", "cc")]).unwrap_err();
+        assert!(e.contains("--trades") && e.contains("cc"), "{e}");
     }
 }

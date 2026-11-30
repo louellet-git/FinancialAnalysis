@@ -72,6 +72,7 @@ of survivors, not a proof (see Limits).
 |---|---|
 | Code | `rust/src/portfolio/trades.rs`, `walkforward.rs` (outside the key of the score code: `rust/score_key_exclude.txt`) |
 | Model or parameter file | `trading/hypotheses/trade-walkforward-v1.toml`, `trading/hypotheses/data/trade-walkforward-v1-rules.toml` |
+| Rules convention | The rules file of a hypothesis `<id>` is `trading/hypotheses/data/<id>-rules.toml`. `walkforward --hypothesis` reads it from HEAD, hashes it and refuses the run if the `rules_sha256` of the header of `--trades` or `--placebo-trades` differs (the message names both hashes). |
 | Command | `fa portfolio trades --panel P --cache C --rules R --out T [--shuffle 7]`, then `fa portfolio walkforward --trades T --placebo-trades T7 --out W --hypothesis trading/hypotheses/trade-walkforward-v1.toml` |
 | Tests | `cargo test --manifest-path rust/Cargo.toml --locked` (tests in `portfolio/trades.rs` and `portfolio/walkforward.rs`, fixtures only) |
 
