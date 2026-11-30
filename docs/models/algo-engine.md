@@ -81,7 +81,7 @@ our prefix (`GET /v2/orders?status=all&symbols=SPY&limit=500`, any day). Then th
 sell it. Long only stays. Any other position, or any difference, refuses the start: it cancels nothing, keeps the position, sends no order, and prints
 `position not ours: tell the Head of Staff`. Our orders of today that do not match a flat account also refuse (the day P&L would not be known).
 
-The chunks. The firing runs the command in chunks of at most 9 minutes (`--until` now plus 9 minutes, up to the end of the firing; the last firing of the day ends at 15:45), one after the other. A session is three firings that never overlap: 09:35 to 11:40, 11:45 to 13:40 and 13:45 to 15:45 New York. Each chunk
+The chunks. The firing runs the command in chunks of at most 9 minutes (`--until` now plus 9 minutes, up to the end of the firing; the last firing of the day ends at 15:55), one after the other. A session is four firings that never overlap (New York time): the option sleeve 09:35 to 09:50 (`paper-spy-option-b`, `latest_until` 09:50 with its `window_reason`; temporary, until the sleeves can run at the same time, chain row G5), then spy-a 09:55 to 11:40, 11:45 to 13:40 and 13:45 to 15:55. Each chunk
 reads its state from the broker again. At the end of a chunk the normal stop of control 4 runs: it cancels our open orders and keeps the position. The next chunk
 continues the position.
 
