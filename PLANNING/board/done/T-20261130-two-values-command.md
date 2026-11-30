@@ -2,12 +2,13 @@
 id: T-20261130-two-values-command
 title: Build one command that gives the internal value and the mark-to-market value of a stock, with the one page
 area: engine
-status: in-progress
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 0.016
 branch: claude/two-values
+merged: 275
 created: 2026-11-30
 acceptance: `fa dcf price TICKER` gives, from the newest data, the internal value, the mark-to-market value (premium of the S&P 500 list without the stock, on the price date), the price, the position between the lower and the higher value, the stock against the list and its sector, and the P10 to P90 of our model, and writes the one page; a test shows that the price of the stock does not move the market premium.
 ---
