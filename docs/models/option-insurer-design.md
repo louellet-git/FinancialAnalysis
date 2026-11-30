@@ -18,7 +18,7 @@ scenarios. A paper record cannot show a rare large claim. So the capital comes f
 | CAT | `analysis/macro/calendar/catastrophes.csv` (version 2026-11-30; 13 SPY events, price only) | history |
 | CL | `analysis/macro/calendar/crash_lines.csv` (X2; price only; sector rows from 2018, equal weight of today's S&P 500 members) | history |
 | VM | `analysis/macro/calendar/variance_margin.csv` (X3; VIX less realised volatility; 403 months, 1993-02 to 2026-10; look-ahead notes in its header) | history |
-| SIM | The one-time awk command of section 12, on the private store files `trading/SPY_1d.csv`, `vix/VIX_History.csv`, `trading/_IRX_1d.csv` (aggregates only; the VIX series is not copied) | model price on real SPY closes |
+| SIM | The one-time awk command of section 12, on the store files `trading/SPY_1d.csv` and `trading/_IRX_1d.csv`, and each person's own local copy of the Cboe file `VIX_History.csv` (run time only; it is not in the store; aggregates only; no VIX value of a single date is on this page) | model price on real SPY closes |
 | PC | `fa trade pricecheck --from 2024-02-01 --to 2026-11-27 --underlying SPY` (binary of branch `claude/quant-pricer-q1`, commit 3a26179, run 2026-11-30, no request) | model against Alpaca bar closes |
 | ALP | Alpaca (feed of our plan, probably indicative), requests of 2026-11-30 (section 5) | indicative, not OPRA |
 | PX | The fixed pricer of Q1 (B1 to B4): `rust/src/trading/pricing.rs` of that branch; A-140, A-141, A-146 | model |
@@ -48,7 +48,7 @@ same expiry (conventions, not fitted: the SPY case K/S 0.95 and 0.93 at VIX 17, 
 A single-leg short is never written.
 
 Delta of the model at S = 730.20, 24 sessions (model price, SIM functions):
-| K/S | delta at VIX 17.0 | delta at VIX 24.56 (2026-11-18) |
+| K/S | delta at a VIX input of 17 | delta at a VIX input of 24.6 (a scenario input, no date) |
 |---|---|---|
 | 0.97 | -0.259 | -0.316 |
 | 0.95 | -0.166 | -0.234 |
@@ -245,9 +245,9 @@ Check of the sum: 28,586 - 16,462 - 2,102 = 10,022 (rounding).
 Windows by year overlap, and 34 years hold 2 deep falls (2000-2002, 2007-2009): the mean is one history, not a forecast.
 
 Plain words on the return after costs:
-- At A = 10% the expected result after claims, the reinsurance and the costs is 5.0% of the capital. It is about
-  1.2 times the yield of cash (4.1%) and it is 1/3 of the loss of the worst year (-14.8%). The band of the model
-  error (+-2.5% of capital) is half of the result. This is small for the risk.
+- At A = 10% the expected result is 5.0% of capital a year above the cash yield (the book holds its cash, and the
+  table does not count the cash yield), with a model band of +-2.5%, and the worst year is -14.8%. The band of the
+  model error is half of the result. This is small for the risk.
 - At A = 20% and 30% the mean is 10.4% and 15.4%. The worst year is -30.7% and -45.5%. The loss in a catastrophe
   is 20% and 30% by design (7.2). The ratio of mean to worst year stays near 1 to 3.
 - The reinsurance leg takes 76% of the margin of the short put. A book with no long leg is not defined-risk.
@@ -335,7 +335,7 @@ The book of this page is not allowed today: the envelope allows one SPY spread o
 2. Control 6f needs cash for the assignment of the short put (2 SPY spreads at 200,000 USD). Does the book count
    its margin as the maximum loss (SL), or does it keep the cash rule? Is an index option (XSP, cash settled, no
    assignment) allowed for the index line?
-3. Which A: the tables give 10%, 20% and 30%. The return after cost at 10% is 5.0% of capital, about 1.2 times cash.
+3. Which A: the tables give 10%, 20% and 30%. The return after cost at 10% is 5.0% of capital a year above the cash yield (+-2.5% model band).
 4. The data gate of section 5 (both tests of 6c, 10 puts, 30 of 41 days). 21 of 24 lines fail today.
 5. The rule not to write, the stop rule on R, and the stop of a line (section 8).
 6. The model-error band: +-2.35 vol points on both legs (PC). The error of a spread is not measured.
@@ -368,12 +368,12 @@ The book of this page is not allowed today: the envelope allows one SPY spread o
 | Alpaca requests | 99 of 150 on 2026-11-30, see the report of the ticket (contracts, snapshots, bars; raw replies in `/tmp` only) |
 | SIM | the awk below; no script file in the repo |
 
-SIM, one-time awk. Input `joined.txt`: date, SPY close, VIX close, ^IRX close (private store; VIX series not copied).
+SIM, one-time awk. Input `joined.txt`: date, SPY close, VIX close, ^IRX close (SPY and ^IRX from the store; VIX from each person's own local copy of the Cboe file, run time only).
 ```bash
 D=data/raw   # the private data store
 awk -F, 'NR>1{split($1,a," "); print a[1], $5}' $D/trading/SPY_1d.csv > spy.txt
 awk -F, 'NR>1{split($1,a," "); print a[1], $5}' $D/trading/_IRX_1d.csv > irx.txt
-awk -F, 'NR>1{split($1,a,"/"); print a[3]"-"a[1]"-"a[2], $5}' $D/vix/VIX_History.csv > vix.txt
+awk -F, 'NR>1{split($1,a,"/"); print a[3]"-"a[1]"-"a[2], $5}' $VIX_FILE > vix.txt   # VIX_FILE: your own local copy of the Cboe file
 awk 'FILENAME=="vix.txt"{v[$1]=$2;next} FILENAME=="irx.txt"{r[$1]=$2;next} ($1 in v){rr=($1 in r)?r[$1]:lr; if($1 in r)lr=r[$1]; print $1,$2,v[$1],rr}' vix.txt irx.txt spy.txt > joined.txt
 ```
 ```awk
