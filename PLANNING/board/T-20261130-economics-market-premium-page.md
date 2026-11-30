@@ -2,7 +2,7 @@
 id: T-20261130-economics-market-premium-page
 title: One page for Luc - what a market-implied premium near 3% means (history, the market's reason, what followed low readings)
 area: docs
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 story: E3.S6
