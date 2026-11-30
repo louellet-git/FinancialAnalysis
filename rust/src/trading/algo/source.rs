@@ -131,6 +131,11 @@ impl DataUrl {
     pub fn latest_quote(symbol: &str, feed: &str) -> DataUrl {
         DataUrl::new(&format!("/v2/stocks/quotes/latest?symbols={symbol}&feed={feed}"))
     }
+    /// The last minute bars of a symbol, newest first: `GET /v2/stocks/<symbol>/bars` (read only; `sort=desc` with `limit` gives the newest).
+    /// `start` is an RFC 3339 time (the New York midnight): without it Alpaca starts at the beginning of the day.
+    pub fn minute_bars(symbol: &str, feed: &str, start: &str, limit: usize) -> DataUrl {
+        DataUrl::new(&format!("/v2/stocks/{symbol}/bars?timeframe=1Min&limit={limit}&feed={feed}&sort=desc&start={start}"))
+    }
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -147,6 +152,10 @@ impl DataClient {
     }
     pub fn get(&self, url: &DataUrl, each: impl FnMut(&serde_json::Value) -> Result<(), String>) -> Result<(), String> {
         self.client.paged(url.as_str(), each).map_err(|e| format!("{e:?}"))
+    }
+    /// One page only (no paging): for a read that has a `limit`.
+    pub fn get_one(&self, url: &DataUrl) -> Result<serde_json::Value, String> {
+        self.client.get_one(url.as_str()).map_err(|e| format!("{e:?}"))
     }
     pub fn requests(&self) -> usize {
         self.client.requests()
@@ -181,6 +190,46 @@ impl QuoteFeed for AlpacaQuotes {
     }
 }
 
+/// A bar older than this (seconds, after its end) makes the warm-up refuse: the data is not from this session.
+pub const MAX_BAR_AGE_SECS: i64 = 300;
+
+/// The closes of the last completed one-minute bars, oldest first, from the reply of `DataUrl::minute_bars` (`{"bars": [{"t": "...Z", "c": 1.0, ...}]}`).
+/// A bar of the present minute is dropped (it is not complete). It takes at most `want` bars; the newest must end at most `MAX_BAR_AGE_SECS` ago.
+pub fn parse_minute_bars(page: &serde_json::Value, now_secs: i64, want: usize) -> Result<Vec<f64>, String> {
+    let list = page["bars"].as_array().ok_or_else(|| match page["message"].as_str() {
+        Some(m) => format!("Alpaca error: {}", m.chars().take(200).collect::<String>()),
+        None => "no bars in the reply".to_string(),
+    })?;
+    let mut bars: Vec<(i64, f64)> = vec![];
+    for b in list {
+        let (Some(t), Some(c)) = (b["t"].as_str().and_then(alpaca::parse_rfc3339), b["c"].as_f64()) else {
+            return Err("a bar has no readable time or close".into());
+        };
+        if !(c.is_finite() && c > 0.0) {
+            return Err(format!("a bar has a bad close {c}"));
+        }
+        if t + 60 <= now_secs {
+            bars.push((t, c));
+        }
+    }
+    bars.sort_by_key(|b| b.0);
+    let skip = bars.len().saturating_sub(want);
+    let bars = &bars[skip..];
+    let Some(last) = bars.last() else { return Err("no completed minute bar".into()) };
+    if now_secs - (last.0 + 60) > MAX_BAR_AGE_SECS {
+        return Err(format!("the newest bar ended {} s ago: not from this session", now_secs - (last.0 + 60)));
+    }
+    Ok(bars.iter().map(|b| b.1).collect())
+}
+
+/// The warm-up of a strategy window: the closes of the last `want` completed minute bars of today (read only, the data host).
+pub fn warm_up_closes(client: &DataClient, symbol: &str, feed: &str, now_secs: i64, want: usize) -> Result<Vec<f64>, String> {
+    let (_, tod) = ny_day(now_secs);
+    let start = crate::usage::format_utc(now_secs - tod);
+    let page = client.get_one(&DataUrl::minute_bars(&alpaca::api_symbol(symbol), feed, &start, want))?;
+    parse_minute_bars(&page, now_secs, want)
+}
+
 /// `{"quotes": {"SPY": {"t": "...Z", "ap": 1.0, "bp": 1.0, ...}}}`. Documentation: `GET /v2/stocks/quotes/latest`.
 pub fn parse_latest_quote(page: &serde_json::Value, symbol: &str) -> Result<(i64, f64, f64), String> {
     let q = &page["quotes"][symbol];
@@ -202,6 +251,7 @@ pub fn parse_latest_quote(page: &serde_json::Value, symbol: &str) -> Result<(i64
 
 pub struct Live<F: QuoteFeed> {
     feed: F,
+    kill_file: Option<PathBuf>,
     symbol: String,
     poll_ms: u64,
     until_secs: i64,
@@ -215,7 +265,12 @@ pub struct Live<F: QuoteFeed> {
 
 impl<F: QuoteFeed> Live<F> {
     pub fn new(feed: F, symbol: &str, poll_ms: u64, until_secs: i64, stale_secs: i64, stop_file: PathBuf, now_ms: Box<dyn FnMut() -> i64>, sleep_ms: Box<dyn FnMut(u64)>) -> Live<F> {
-        Live { feed, symbol: symbol.into(), poll_ms, until_secs, stale_secs, stop_file, now_ms, sleep_ms, started: false, errors: 0 }
+        Live { feed, kill_file: None, symbol: symbol.into(), poll_ms, until_secs, stale_secs, stop_file, now_ms, sleep_ms, started: false, errors: 0 }
+    }
+    /// A second kill file (the committed `trading/algo/KILL` of the repo checkout): the loop ends when it exists.
+    pub fn with_kill_file(mut self, path: PathBuf) -> Self {
+        self.kill_file = Some(path);
+        self
     }
     pub fn requests(&self) -> usize {
         self.feed.requests()
@@ -229,7 +284,7 @@ impl<F: QuoteFeed> Source for Live<F> {
                 (self.sleep_ms)(self.poll_ms);
             }
             self.started = true;
-            if self.stop_file.exists() {
+            if self.stop_file.exists() || self.kill_file.as_ref().is_some_and(|k| k.exists()) {
                 return Next::End("kill file".into());
             }
             let now = (self.now_ms)();
@@ -342,6 +397,63 @@ mod tests {
         let mut live = live_with(feed, &clock, 16 * 3600, 86_400, no_stop());
         let Next::Input(i) = live.next() else { panic!() };
         assert!(i.quote_ms >= T0);
+    }
+
+    /// A reply of the minute bars, newest first (`sort=desc`): the present minute and 21 minutes before it. The close of an older minute is lower.
+    fn bars_page(now_secs: i64) -> serde_json::Value {
+        let minute = now_secs - now_secs.rem_euclid(60);
+        let bars: Vec<serde_json::Value> = (0..22).map(|k| serde_json::json!({"t": crate::usage::format_utc(minute - 60 * k), "o": 1.0, "h": 1.0, "l": 1.0, "c": 100.0 + (21 - k) as f64 * 0.01, "v": 10, "n": 2, "vw": 100.0})).collect();
+        serde_json::json!({"bars": bars, "symbol": "SPY", "next_page_token": "more"})
+    }
+
+    #[test]
+    fn minute_bars_give_the_last_20_completed_closes_oldest_first() {
+        let now = 1_790_000_030; // 14:13:50 UTC: the bar of 14:13 is not complete
+        let closes = parse_minute_bars(&bars_page(now), now, 20).unwrap();
+        assert_eq!(closes.len(), 20);
+        assert!((closes[0] - 100.01).abs() < 1e-9 && (closes[19] - 100.20).abs() < 1e-9, "{closes:?}");
+        assert!(closes.windows(2).all(|w| w[0] < w[1]), "oldest first");
+        // Fewer bars than wanted (the open of the session): what exists is used.
+        let few = serde_json::json!({"bars": bars_page(now)["bars"].as_array().unwrap()[..4].to_vec()});
+        assert_eq!(parse_minute_bars(&few, now, 20).unwrap().len(), 3, "the present minute is dropped");
+        // Old data, no bars, a bad close and an error message are refused.
+        assert!(parse_minute_bars(&bars_page(now), now + 3600, 20).unwrap_err().contains("not from this session"));
+        assert!(parse_minute_bars(&serde_json::json!({"bars": []}), now, 20).is_err());
+        assert!(parse_minute_bars(&serde_json::json!({"bars": null}), now, 20).is_err());
+        assert!(parse_minute_bars(&serde_json::json!({"bars": [{"t": "2026-09-21T14:10:00Z", "c": -1.0}]}), now, 20).is_err());
+        assert!(parse_minute_bars(&serde_json::json!({"message": "forbidden"}), now, 20).unwrap_err().contains("forbidden"));
+    }
+
+    #[test]
+    fn the_warm_up_is_one_read_on_the_data_host_with_the_bars_path_and_never_pages() {
+        let now = 1_790_000_030;
+        let seen: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(vec![]));
+        let s2 = seen.clone();
+        let get: crate::market::price_source::Get = Box::new(move |url| {
+            s2.borrow_mut().push(url.to_string());
+            Ok(bars_page(now).to_string().into_bytes())
+        });
+        let client = DataClient::new(Client::new(alpaca::Keys { id: "id".into(), secret: "secret".into() }, get));
+        let closes = warm_up_closes(&client, "SPY", "iex", now, 20).unwrap();
+        assert_eq!(closes.len(), 20);
+        let urls = seen.borrow();
+        assert_eq!(urls.len(), 1, "the next_page_token is not followed");
+        // The New York midnight of 2026-09-21 (EDT) is 04:00 UTC.
+        assert_eq!(urls[0], "https://data.alpaca.markets/v2/stocks/SPY/bars?timeframe=1Min&limit=20&feed=iex&sort=desc&start=2026-09-21T04:00:00Z");
+        assert!(!urls[0].contains("paper") && !urls[0].contains("order"));
+        assert_eq!(client.requests(), 1);
+    }
+
+    #[test]
+    fn live_also_stops_at_the_second_kill_file_while_it_waits() {
+        let path = std::env::temp_dir().join(format!("fa-algo-live-kill-{}", std::process::id()));
+        std::fs::write(&path, "stop").unwrap();
+        let clock = Rc::new(RefCell::new(T0 - 2 * 3600 * 1000)); // 08:13 New York: before the open
+        let mut live = live_with(Fake(vec![], 0), &clock, 16 * 3600, STALE_SECS, no_stop()).with_kill_file(path.clone());
+        let next = live.next();
+        std::fs::remove_file(&path).unwrap();
+        assert!(matches!(next, Next::End(m) if m == "kill file"));
+        assert_eq!(live.requests(), 0);
     }
 
     #[test]

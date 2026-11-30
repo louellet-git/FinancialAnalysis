@@ -1,5 +1,10 @@
 # Guide: the always-on host of the paper algo (Google Cloud e2-micro)
 
+> Update 2026-11-30: this host is an option, not a condition. The Head of Staff decided (owner word 2026-11-30) that
+> `--send` may also run in a scheduled cloud task, on the paper account only: see `docs/models/algo-engine.md`, section "The cloud order task",
+> and `trading/algo/order-tasks.toml`. That task reads its whole state from the broker at each start, so it needs no machine that stays on.
+> The host described here still works as before (the order host file rule). The three ways to stop the cloud task do not need this host.
+
 For the person (Luc). Time: about 45 minutes, one time. Ticket `T-20261121-algo-host-gcp`. The program sends
 orders only to the Alpaca PAPER account (`CLAUDE.md`, "Purpose"; `docs/QUALITY-STANDARDS.md` section 8).
 
@@ -91,8 +96,9 @@ systemctl list-timers fa-algo.timer
   3. Then the person adds `--send` to that line. Set `Restart=no` for the order line: a refused start (for
      example a position still open) must not start again every 60 seconds.
   4. At a stop or a kill, the program cancels its own open orders and keeps the position. A person closes it.
-  - `--send` is an act of the person. The program refuses `--send` in a Claude Code or cloud session. No live
-    order. A paper result is not evidence for a live result.
+  - `--send` is an act of the person. In a Claude Code or cloud session the program refuses `--send` unless the
+    command is the approved order task (`--order-task`, section "The cloud order task" of `docs/models/algo-engine.md`).
+    The host keeps the order host file rule. No live order. A paper result is not evidence for a live result.
 - Logs: `journalctl -u fa-algo -n 50`. A test now: `sudo systemctl start fa-algo`.
 
 ## 6. Stop from the phone (the kill file)

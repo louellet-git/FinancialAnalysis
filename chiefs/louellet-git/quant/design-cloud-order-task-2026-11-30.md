@@ -14,7 +14,7 @@ a scheduled cloud task, Alpaca PAPER account only. Section 8 of `docs/QUALITY-ST
   the order-host file rule. This is a guard against a mistake, not against a person (as control 2 says today).
 
 ## (b) Keys
-- The task sets `ALPACA_PAPER_KEY_ID="$APCA_API_KEY_ID"` and `ALPACA_PAPER_SECRET_KEY=proxy-injected`; the proxy
+- The task sets `ALPACA_PAPER_KEY_ID="$APCA_API_KEY_ID"`, `ALPACA_PAPER_SECRET_KEY=proxy-injected` and, for the data host, `APCA_API_SECRET_KEY=proxy-injected`; the proxy
   adds the real secret. The code still reads only `ALPACA_PAPER_*` and the paper host constant. The account check
   stays (status ACTIVE, no block flag, USD). The environment holds no key for the live host (Head of Staff, checked
   2026-11-30). No key in a file or a log (no change).
