@@ -264,18 +264,22 @@ pub fn close_deadline(close_secs: i64) -> i64 {
     CLOSE_BEFORE_SECS.min(close_secs - 3600)
 }
 
-/// The program close of 6 e (G5): it sells the call to close from 30 minutes before the deadline until 5 minutes before it (14:30 to 14:55 on a
-/// normal day), whatever the signal.
+/// The program close of 6 e (G5; decision of Quality and Risk, 2026-11-30): from 30 minutes before the deadline (14:30 on a normal day) on the last
+/// trading day before the expiry, and at any time of the expiry day, the program sells the call to close with ONE working day order (a limit of at
+/// least the bid, repriced at most every 5 minutes). Also after the deadline: the person's deadline (15:00) stays as the backstop. The window of
+/// the session (no order from 15:55) and a stop or a kill still refuse it.
 pub const PROGRAM_CLOSE_FROM_BEFORE_SECS: i64 = 30 * 60;
-pub const PROGRAM_CLOSE_UNTIL_BEFORE_SECS: i64 = 5 * 60;
 
-/// Is it time for the program close of 6 e? `now_secs` is UTC; true on the last trading day before the expiry (from the calendar), from 30 minutes
-/// before the deadline until 5 minutes before it.
+/// Is it time for the program close of 6 e? `now_secs` is UTC; true on the last trading day before the expiry (from the calendar) from 30 minutes
+/// before the deadline, and on the expiry day (or after it).
 pub fn program_close_due(expiry: &str, now_secs: i64, cal: &MarketCalendar) -> bool {
     let (day, tod) = ny_day(now_secs);
+    if day.as_str() >= expiry {
+        return true;
+    }
     let Some(last) = cal.last_before(expiry) else { return false };
     let deadline = close_deadline(last.close_secs);
-    day == last.date && tod >= deadline - PROGRAM_CLOSE_FROM_BEFORE_SECS && tod < deadline - PROGRAM_CLOSE_UNTIL_BEFORE_SECS
+    day == last.date && tod >= deadline - PROGRAM_CLOSE_FROM_BEFORE_SECS
 }
 
 /// Control 6 e: the ALERT line while a position is open. The person closes before `CLOSE_BEFORE_SECS` (or before the close of an early-close day)
@@ -555,16 +559,16 @@ mod tests {
     }
 
     #[test]
-    fn the_program_close_of_6e_is_due_from_14_30_to_14_55_on_the_last_trading_day_and_moves_with_an_early_close() {
+    fn the_program_close_of_6e_is_due_from_14_30_on_the_last_trading_day_and_on_the_expiry_day_and_moves_with_an_early_close() {
         let cal = december();
-        // Expiry Friday 2026-12-18: the last trading day is 12-17 (normal close): 14:30 to 14:55.
+        // Expiry Friday 2026-12-18: the last trading day is 12-17 (normal close): from 14:30, also after the person's deadline of 15:00.
         let due = |d: &str, h: i64, m: i64| program_close_due("2026-12-18", at(d, h, m), &cal);
-        assert!(!due("2026-12-17", 14, 29) && due("2026-12-17", 14, 30) && due("2026-12-17", 14, 54) && !due("2026-12-17", 14, 55));
+        assert!(!due("2026-12-17", 14, 29) && due("2026-12-17", 14, 30) && due("2026-12-17", 14, 55) && due("2026-12-17", 15, 30));
         assert!(!due("2026-12-16", 14, 40), "not the day before the last day");
-        assert!(!due("2026-12-18", 14, 40), "not the expiry day itself");
-        // Expiry Monday 2026-12-28: the last trading day is 12-24, which closes at 13:00: the deadline is 12:00, the close runs 11:30 to 11:55.
+        assert!(due("2026-12-18", 9, 40) && due("2026-12-18", 14, 40), "the expiry day itself: at any time of the session");
+        // Expiry Monday 2026-12-28: the last trading day is 12-24, which closes at 13:00: the deadline is 12:00, the close starts at 11:30.
         let due = |h: i64, m: i64| program_close_due("2026-12-28", at("2026-12-24", h, m), &cal);
-        assert!(!due(11, 29) && due(11, 30) && due(11, 54) && !due(11, 55) && !due(14, 40));
+        assert!(!due(11, 29) && due(11, 30) && due(12, 30));
         assert_eq!((close_deadline(16 * 3600), close_deadline(13 * 3600)), (15 * 3600, 12 * 3600));
     }
 }

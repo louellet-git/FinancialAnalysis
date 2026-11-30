@@ -11,7 +11,7 @@ use super::engine::{Config, Engine, Summary};
 use super::option::{AlpacaOptionFeed, Instrument};
 use super::paper;
 use super::paper::Transport as _;
-use super::source::{read_recorded, read_stored_bars, AlpacaQuotes, DataClient, Live, Next, Replay, Source};
+use super::source::{read_recorded, read_stored_bars, AlpacaQuotes, DataClient, Live, Next, QuoteFeed, Replay, Source};
 use super::Strategy;
 use crate::market::alpaca::{feed_from_env, ny_day, now_utc, Client, Keys};
 use crate::trading::data::Store;
@@ -22,10 +22,12 @@ const USAGE: &str = "usage:
   fa algo run --strategy demo [--symbol SPY] [--poll-secs N] [--stale-secs N] [--max-pos N] [--max-loss USD] [--spread-share X] [--latency-ms N] [--fee F] [--until HH:MM (default 15:55, the end of the session)] [--broker alpaca-paper [--instrument stock|option] [--send [--order-task NAME]]]
   fa algo admit <order-tasks.toml>
   fa algo report --date YYYY-MM-DD
+  fa algo close --order-task NAME [--send [--after-kill]]
   fa algo replay --strategy demo --date YYYY-MM-DD [--symbol SPY] [--max-pos N] [--max-loss USD] [--spread-share X] [--latency-ms N] [--fee F] [--until HH:MM]
-The simulator fills in memory. Without --broker the command sends no order. With --broker alpaca-paper it also makes LIMIT orders for the Alpaca PAPER account: 1 share (long only, day orders, the default --instrument stock), or with --instrument option 1 long SPY call to open (expiry nearest to 21 days inside 7 to 45 and not after the end of the task, strike nearest the money whose debit x 100 is at most 5% of the sleeve capital and which passes the quote tests, limit at the ask; the sell rule closes it with a limit at the bid; option prices are from the Alpaca indicative feed). `fa algo admit FILE` checks each task of FILE against trading/algo/envelope.toml (exit 0 all admitted, 1 any refused). `fa algo report --date D` reads the broker (GET only) and prints the risk report of that New York date; its last line is RISK PASS or RISK BREACH: <reasons>. A breach does not age: a breach of any date since the first order blocks each --send start until the file trading/algo/CLEARED-<date> of that date is on origin/main. At each --send start, and at each dry run with --order-task, the envelope is checked against the code (and the task against the envelope) before any key is read (the paper host, fixed in the code). With a paper broker a run does not start when the warm-up of the demo window cannot be read. Without --send that is a dry run: it prints and journals the order that it would send and makes no order request. --send needs ALPACA_PAPER_KEY_ID and ALPACA_PAPER_SECRET_KEY (only these). Run --send on the laptop or the order host: it needs the order host file outside the repo ($HOME/.config/fa/order-host, on Windows %APPDATA%\\fa\\order-host) whose first line is the host name of this machine; the refusal prints the one command that makes it. In a Claude Code or cloud session (a variable CLAUDECODE or CCR_*) --send is refused unless the command has --order-task NAME, the task is in trading/algo/order-tasks.toml, today is not after its end date, and --strategy, --symbol, --broker, --poll-secs and --until (at most its latest_until) are the approved ones. With --order-task each journal line is also printed to stdout with the prefix 'JOURNAL ', and a dry run reads the state at the broker with GET requests only. A file trading/algo/KILL in the repo folder (FA_REPO) stops every run at its start and at its next loop. At each start a --send run reads the state at the broker (the positions, our orders of today and their fills, the 1-month equity history) and a position that is not the net fill of our own orders refuses the start. Without the paper keys the start gate uses the New York hours rule (no request to the trading host; holidays are not known). A dry run reads the paper keys only for the clock call, when they are set; it never sends them anywhere else and never makes an order request. Each run first reads the Alpaca market clock and ends at once when the market is closed. Trading window (docs/QUALITY-STANDARDS.md section 8): by default the full session. No order before 09:35 New York, no order that opens or adds to a position from 15:45, nothing from 15:55; on an early-close day the last two times move with the close (15 and 5 minutes before it, from GET /v2/calendar, which each --send run reads at its start: it does not start without it). A task may have flat_at_close = true: the program then sells our position between 15:45 and 15:55 (limit at the bid). A task without latest_until gets 15:55; an earlier latest_until needs a window_reason. Stop a run: create the file data/processed/algo/STOP
+The simulator fills in memory. Without --broker the command sends no order. With --broker alpaca-paper it also makes LIMIT orders for the Alpaca PAPER account: 1 share (long only, day orders, the default --instrument stock), or with --instrument option 1 long SPY call to open (expiry nearest to 21 days inside 7 to 45 and not after the end of the task, strike nearest the money whose debit x 100 is at most 5% of the sleeve capital and which passes the quote tests, limit at the ask; the sell rule closes it with a limit at the bid; option prices are from the Alpaca indicative feed). `fa algo admit FILE` checks each task of FILE against trading/algo/envelope.toml (exit 0 all admitted, 1 any refused). `fa algo report --date D` reads the broker (GET only) and prints the risk report of that New York date; its last line is RISK PASS or RISK BREACH: <reasons>. A breach does not age: a breach of any date since the first order blocks each --send start until the file trading/algo/CLEARED-<date> of that date is on origin/main. At each --send start, and at each dry run with --order-task, the envelope is checked against the code (and the task against the envelope) before any key is read (the paper host, fixed in the code). With a paper broker a run does not start when the warm-up of the demo window cannot be read. Without --send that is a dry run: it prints and journals the order that it would send and makes no order request. --send needs ALPACA_PAPER_KEY_ID and ALPACA_PAPER_SECRET_KEY (only these). Run --send on the laptop or the order host: it needs the order host file outside the repo ($HOME/.config/fa/order-host, on Windows %APPDATA%\\fa\\order-host) whose first line is the host name of this machine; the refusal prints the one command that makes it. In a Claude Code or cloud session (a variable CLAUDECODE or CCR_*) --send is refused unless the command has --order-task NAME, the task is in trading/algo/order-tasks.toml, today is not after its end date, and --strategy, --symbol, --broker, --poll-secs and --until (at most its latest_until) are the approved ones. With --order-task each journal line is also printed to stdout with the prefix 'JOURNAL ', and a dry run reads the state at the broker with GET requests only. A file trading/algo/KILL in the repo folder (FA_REPO) stops every run at its start and at its next loop. At each start a --send run reads the state at the broker (the positions, our orders of today and their fills, the 1-month equity history) and a position that is not the net fill of our own orders refuses the start. Without the paper keys the start gate uses the New York hours rule (no request to the trading host; holidays are not known). A dry run reads the paper keys only for the clock call, when they are set; it never sends them anywhere else and never makes an order request. Each run first reads the Alpaca market clock and ends at once when the market is closed. Trading window (docs/QUALITY-STANDARDS.md section 8): by default the full session. No order before 09:35 New York, no order that opens or adds to a position from 15:45, nothing from 15:55; on an early-close day the last two times move with the close (15 and 5 minutes before it, from GET /v2/calendar, which each --send run reads at its start: it does not start without it). A task may have flat_at_close = true: the program then sells our position between 15:45 and 15:55 (limit at the bid). A task without latest_until gets 15:55; an earlier latest_until needs a window_reason. `fa algo close --order-task NAME --send` is a close by a person, by hand (never from a scheduled firing; --send never in a Claude Code or cloud session, and it needs the order host file): one SELL of the position of the sleeve of the task in its ledger (the stock: at most the sleeve's own shares; the option: a sell to close of the held call), never a buy, with a limit of at least the bid of a fresh quote that is not crossed, a day order with the client id fa-<date>-<sleeve>-close-<tag>-NNNN. It has the checks of a run (admission and the envelope before any key, the reconcile at the start, the journal of the sleeve) and may run after a sleeve stop or an account stop; after a kill file only with --after-kill (the journal records it). It counts in the cap of the day; at the cap one closing order may still go (fa-<date>-<sleeve>-closecap-...; the report shows it as a note), a second one is refused. It waits for the fill (the order is cancelled after 30 s) and prints CLOSE FILLED, CLOSE NOT FILLED or CLOSE REFUSED: <reason>. Without --send it is a dry run (GET only) that prints what it would send. A manual close outside the program needs a row in trading/algo/adjustments.toml (read from origin/main; only Quality and Risk merges it).
+Stop a run: create the file data/processed/algo/STOP
 (in the repo folder; the run prints the full path). The loss stop is approximate: it checks each input, and the position closes at the next price.
-The rate guard: each sleeve's process makes at most 100 requests a minute (trading/algo/envelope.toml, caps.max_requests_per_minute_per_sleeve); the plan allows 200 a minute for the whole key, so at most the two sleeves run at the same time.
+The rate guard: each sleeve's process makes at most 100 requests a minute (trading/algo/envelope.toml, caps.max_requests_per_minute_per_sleeve); the Trading API allows 200 a minute for the account (docs/DATA-SOURCES.md), so at most the two sleeves run at the same time.
 A restart on the same day resets the max loss to 0. `fa algo` is outside the trading sleeves: a pipe test, no result is used for a decision.";
 
 /// The free Alpaca plan allows 200 requests a minute for the whole account; each sleeve's process has 100 (G5, the envelope).
@@ -195,11 +197,12 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
         Some("replay") => replay(repo, &args[1..]),
         Some("admit") => admit_command(repo, &args[1..]),
         Some("report") => report_command(repo, &args[1..]),
+        Some("close") => close_command(repo, &args[1..]),
         Some("--help") | Some("-h") | Some("help") => {
             println!("{USAGE}");
             Ok(0)
         }
-        _ => Err(format!("algo needs a command: run or replay\n{USAGE}")),
+        _ => Err(format!("algo needs a command: run, replay, admit, report or close\n{USAGE}")),
     }
 }
 
@@ -290,6 +293,46 @@ pub fn remote_file_exists(git: GitRun, file: &str) -> Result<bool, String> {
     }
 }
 
+/// The text of a file on origin/main (`git fetch origin main`, then `git show origin/main:<file>`). Any error is an `Err` (fail closed).
+pub fn remote_file_text(git: GitRun, file: &str) -> Result<String, String> {
+    if !remote_file_exists(git, file)? {
+        return Err(format!("{file} is not on origin/main (fail closed)"));
+    }
+    let path = format!("origin/main:{file}");
+    match git(&["show", &path]) {
+        Ok((0, text)) => Ok(text),
+        other => Err(format!("cannot read {path} ({other:?}): fail closed")),
+    }
+}
+
+/// The adjustments of the ledger, from origin/main (like the kill file and CLEARED: the checkout of a firing is fixed at its start, and a person
+/// merges a row to main). Any read or parse error stops (fail closed).
+pub fn read_remote_adjustments(git: GitRun) -> Result<Vec<paper::Adjustment>, String> {
+    paper::parse_adjustments(&remote_file_text(git, paper::ADJUSTMENTS_FILE)?)
+}
+
+/// The daily closes of the data host (stock daily bars, raw, and option daily bars): the peak of the sleeve P&L is rebuilt from them at each start.
+pub fn daily_closes(keys: Keys) -> paper::DailyCloses {
+    Box::new(move |symbols: &[String], from: &str, to: &str| {
+        let client = Client::live(keys.clone());
+        let feed = feed_from_env();
+        let (opts, stocks): (Vec<String>, Vec<String>) = symbols.iter().cloned().partition(|s| super::option::parse_occ(s).is_some());
+        let mut out = vec![];
+        if !stocks.is_empty() {
+            let q = crate::market::alpaca::StockQuery { symbols: &stocks, timeframe: "1Day", start: from, to, today: to, adjustment: "raw", feed: &feed };
+            for (sym, bars) in client.stock_bars(&q).map_err(|e| format!("{e:?}"))? {
+                out.extend(bars.iter().map(|b| (sym.clone(), ny_day(b.utc).0, b.c)));
+            }
+        }
+        if !opts.is_empty() {
+            for (sym, bars) in client.option_bars(&opts, from, to).map_err(|e| format!("{e:?}"))? {
+                out.extend(bars.iter().map(|b| (sym.clone(), ny_day(b.utc).0, b.c)));
+            }
+        }
+        Ok(out)
+    })
+}
+
 /// The kill file on main, read from origin (the checkout of a firing is fixed at its start, so a KILL committed later is not in it).
 /// The file exists: stop. A fetch or read error: stop (fail closed). Only a clean "does not exist" lets the run go.
 pub fn check_remote_kill(git: GitRun) -> Result<(), String> {
@@ -367,6 +410,7 @@ fn report_data(repo: &Path, now: i64) -> Result<paper::ReportData, String> {
         serde_json::from_str(&r.body).map_err(|_| "the reply is not JSON".to_string())
     };
     let mut data = paper::fetch_report_data(&mut get, now)?;
+    data.adjustments = read_remote_adjustments(&mut git_runner(repo.to_path_buf(), 60))?;
     // The prices of the scorecard (the data host, a read). A failure leaves them empty: the scorecard then says so; it is a measurement, not a limit.
     match report_prices(repo, &data, now) {
         Ok(p) => data.prices = p,
@@ -480,6 +524,138 @@ fn report_command(repo: &Path, args: &[String]) -> Result<i32, String> {
     }
 }
 
+/// The options of `fa algo close`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CloseOpts {
+    pub task: String,
+    pub send: bool,
+    pub after_kill: bool,
+}
+
+pub fn parse_close_opts(args: &[String]) -> Result<CloseOpts, String> {
+    let mut o = CloseOpts { task: String::new(), send: false, after_kill: false };
+    let mut it = args.iter();
+    while let Some(flag) = it.next() {
+        match flag.as_str() {
+            "--order-task" => o.task = it.next().cloned().ok_or("--order-task needs a value")?,
+            "--send" => o.send = true,
+            "--after-kill" => o.after_kill = true,
+            other => return Err(format!("unknown option {other}\n{CLOSE_USAGE}")),
+        }
+    }
+    if o.task.is_empty() {
+        return Err(format!("fa algo close needs --order-task NAME (the task of the sleeve in {})\n{CLOSE_USAGE}", paper::ORDER_TASKS_FILE));
+    }
+    if o.after_kill && !o.send {
+        return Err(format!("--after-kill goes with --send\n{CLOSE_USAGE}"));
+    }
+    Ok(o)
+}
+
+const CLOSE_USAGE: &str = "usage: fa algo close --order-task NAME [--send [--after-kill]]";
+
+/// The kill gate of `fa algo close`: a kill file (the STOP file of this machine, trading/algo/KILL of the checkout, or KILL on origin/main) refuses
+/// the close unless `--after-kill`. Without `--after-kill` a failed read of origin/main refuses (fail closed). `Ok(text)`: what the gate saw.
+pub fn close_kill_gate(repo: &Path, git: GitRun, after_kill: bool) -> Result<String, String> {
+    let local = super::marker_present(&paper::kill_path(repo)) || super::marker_present(&algo_dir(repo).join("STOP"));
+    if after_kill {
+        let remote = remote_file_exists(git, paper::KILL_FILE);
+        return Ok(format!("kill files: local {local}, on origin/main {remote:?}; --after-kill: the close may run after a kill (the journal records it)"));
+    }
+    if local {
+        return Err("a kill file exists (the STOP file of this machine or trading/algo/KILL): a close after a kill needs --after-kill".into());
+    }
+    if remote_file_exists(git, paper::KILL_FILE)? {
+        return Err(format!("the kill file {} exists on origin/main: a close after a kill needs --after-kill", paper::KILL_FILE));
+    }
+    Ok("kill files: none".into())
+}
+
+/// `fa algo close --order-task NAME [--send [--after-kill]]`: a person closes the position of the sleeve of the task by hand (exit 0: filled, or a
+/// dry run that would send; 1: refused or not filled; the last line says it).
+fn close_command(repo: &Path, args: &[String]) -> Result<i32, String> {
+    let o = parse_close_opts(args)?;
+    match close_inner(repo, &o) {
+        Ok(code) => Ok(code),
+        Err(e) => {
+            println!("CLOSE REFUSED: {e}");
+            Ok(1)
+        }
+    }
+}
+
+fn close_inner(repo: &Path, o: &CloseOpts) -> Result<i32, String> {
+    // The checks that make no request come first: who runs it, the kill files, the task and the envelope (before any key is read).
+    paper::check_close_permission(&paper::OrderEnv::from_process(), repo, o.send)?;
+    let mut git = git_runner(repo.to_path_buf(), 60);
+    println!("{}", close_kill_gate(repo, &mut git, o.after_kill)?);
+    let today = ny_day(now_utc()).0;
+    let read_file = |p: &Path| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
+    let tasks = paper::parse_order_tasks(&read_file(&repo.join(paper::ORDER_TASKS_FILE))?)?;
+    let t = tasks.iter().find(|t| t.name == o.task).ok_or_else(|| format!("--order-task {}: no such task in {}", o.task, paper::ORDER_TASKS_FILE))?.clone();
+    paper::admit_send(repo, Some(&o.task), &today, &read_file)?;
+    let instrument = Instrument::parse(&t.instrument)?;
+    if t.sleeve != paper::sleeve_for(instrument) {
+        return Err(format!("task {}: the sleeve {} is not the sleeve of the instrument {} that this code closes", t.name, t.sleeve, t.instrument));
+    }
+    let adjustments = read_remote_adjustments(&mut git)?;
+    let keys = Keys::read(repo).ok_or("no Alpaca data keys (APCA_API_KEY_ID, APCA_API_SECRET_KEY): the quote and the daily closes are not readable")?;
+    let paper_keys = paper::PaperKeys::read(repo).ok_or("no paper keys (ALPACA_PAPER_KEY_ID, ALPACA_PAPER_SECRET_KEY): the state at the broker is not readable")?;
+    let mut secrets = vec![keys.id.clone(), keys.secret.clone()];
+    secrets.extend(paper_keys.secrets());
+    if let Some(closed) = clock_gate(paper::PaperKeys::read(repo), now_utc(), |k| Box::new(paper::GetOnly(Box::new(paper::RealTransport::new(k)))))? {
+        return Err(format!("{closed}: no close now"));
+    }
+    // A dry run reads with GET only (the transport refuses any other method) and sends nothing.
+    let mode = if o.send { paper::choose_mode(true, Some(paper_keys), |k| Box::new(paper::RealTransport::new(k)))? } else { paper::Mode::Send(Box::new(paper::GetOnly(Box::new(paper::RealTransport::new(paper_keys)))), secrets.clone()) };
+    let date = today.clone();
+    let order_file = paper::journal_path(&algo_dir(repo), &date, &t.strategy, &t.sleeve);
+    std::fs::create_dir_all(order_file.parent().unwrap_or(repo)).map_err(|e| format!("{}: {e}", order_file.display()))?;
+    let prior = std::fs::read_to_string(&order_file).unwrap_or_default();
+    // The journal of the sleeve (a --send close); a dry run prints its lines only.
+    let inner: Box<dyn Write> = if o.send { Box::new(std::fs::OpenOptions::new().create(true).append(true).open(&order_file).map_err(|e| format!("{}: {e}", order_file.display()))?) } else { Box::new(std::io::sink()) };
+    let sink: Box<dyn Write> = Box::new(paper::JournalTee::new(inner, Box::new(std::io::stdout()), secrets));
+    let mut h = paper::PaperHook::new(mode, &t.symbol, &t.strategy, algo_dir(repo).join("STOP"), sink, &prior, (MAX_REQUESTS_PER_MIN as usize).saturating_sub(10))
+        .with_kill_file(paper::kill_path(repo))
+        .with_sleeve(&t.sleeve)
+        .with_adjustments(adjustments)
+        .with_closes(daily_closes(keys.clone()));
+    if instrument == Instrument::Option {
+        h = h.with_options(Box::new(AlpacaOptionFeed::new(Client::live(keys.clone())))).with_task_end(Some(t.end.clone()));
+    }
+    h = h.with_close(o.after_kill, !o.send);
+    println!("fa algo close: sleeve {} ({} {}), {} on the paper host {}, journal {}", t.sleeve, t.instrument, t.symbol, if o.send { "SEND" } else { "DRY RUN (GET only)" }, paper::PAPER_HOST, order_file.display());
+    for l in h.start(now_ms(), Err("not read: a close only sells".into()), &paper::peak_path(&algo_dir(repo)))? {
+        println!("  {l}");
+    }
+    let quote = if instrument == Instrument::Stock { AlpacaQuotes::new(DataClient::new(Client::live(keys)), &t.symbol, &feed_from_env()).read() } else { Err("not used: the option quote is read from the option feed".into()) };
+    match h.close_send(now_ms(), quote) {
+        Ok(text) => println!("{text}"),
+        Err(e) => {
+            h.close_finish();
+            return Err(e);
+        }
+    }
+    if !o.send {
+        h.close_finish();
+        println!("CLOSE DRY RUN: nothing was sent");
+        return Ok(0);
+    }
+    // Wait for the fill: the order is read every 2 s and cancelled after 30 s (the cancel counts as an order); then its final status.
+    let end = now_ms() + paper::ORDER_TTL_MS + 30_000;
+    while now_ms() < end {
+        std::thread::sleep(std::time::Duration::from_millis(paper::POLL_EVERY_MS as u64));
+        if let Some((status, filled, qty, avg)) = h.close_poll(now_ms()) {
+            h.close_finish();
+            println!("CLOSE {}: status {status}, filled {filled} of {qty}{}", if filled == qty { "FILLED" } else { "NOT FILLED" }, if filled > 0 { format!(" at {avg:.4}") } else { String::new() });
+            return Ok(if filled == qty { 0 } else { 1 });
+        }
+    }
+    let why = h.close_finish();
+    println!("CLOSE STATUS NOT KNOWN after {} s{}: an open order is cancelled at the exit; check the paper account", (paper::ORDER_TTL_MS + 30_000) / 1000, why.map(|w| format!(" ({w})")).unwrap_or_default());
+    Ok(1)
+}
+
 fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
     let o = parse_opts(args)?;
     let today = ny_day(now_utc()).0;
@@ -509,7 +685,7 @@ fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
     if o.order_task.is_some() && !o.send && o.broker.is_some() {
         if let Some(k) = paper::PaperKeys::read(repo) {
             let mut t = paper::GetOnly(Box::new(paper::RealTransport::new(k)));
-            let report = if o.instrument == Instrument::Option { paper::dry_option_state_report(&mut t, &o.symbol, &o.strategy, now_utc()) } else { paper::dry_state_report(&mut t, &o.symbol, &o.strategy, now_utc()) };
+            let report = read_remote_adjustments(&mut git_runner(repo.to_path_buf(), 60)).and_then(|adj| if o.instrument == Instrument::Option { paper::dry_option_state_report(&mut t, &o.symbol, &o.strategy, now_utc(), &adj) } else { paper::dry_state_report(&mut t, &o.symbol, &o.strategy, now_utc(), &adj) });
             match report {
                 Ok(lines) => lines.iter().for_each(|l| println!("{l}")),
                 Err(e) => println!("state at the broker: not read ({e}); a --send run would refuse to start"),
@@ -546,9 +722,13 @@ fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
         // Step B reads the option quote of the held contract in each loop too, so the data poll counts twice.
         let data_polls = if o.instrument == Instrument::Option { 2.0 } else { 1.0 };
         let budget = (MAX_REQUESTS_PER_MIN as usize).saturating_sub((requests_per_min(o.poll_secs, 1) * data_polls).ceil() as usize);
+        // The adjustments of the ledger come from origin/main (fail closed); the daily closes rebuild the peak of the sleeve P&L at the start.
+        let adjustments = read_remote_adjustments(&mut git_runner(repo.to_path_buf(), 60))?;
         let mut h = paper::PaperHook::new(mode, &o.symbol, &o.strategy, cfg.stop_file.clone(), sink, &prior, budget)
             .with_kill_file(paper::kill_path(repo))
-            .with_sleeve(paper::sleeve_for(o.instrument));
+            .with_sleeve(paper::sleeve_for(o.instrument))
+            .with_adjustments(adjustments)
+            .with_closes(daily_closes(keys.clone()));
         // The flag `flat_at_close` of the task (default false: the position may stay overnight).
         let task_list = std::fs::read_to_string(repo.join(paper::ORDER_TASKS_FILE)).ok().and_then(|t| paper::parse_order_tasks(&t).ok()).unwrap_or_default();
         h = h.with_flat_at_close(paper::task_for(&task_list, o.order_task.as_deref(), paper::sleeve_for(o.instrument)).is_some_and(|t| t.flat_at_close));
@@ -1112,5 +1292,68 @@ mod tests {
         }
         // Every input of the fixture is known at its read time.
         assert!(full.iter().all(|i| i.check().is_ok()));
+    }
+
+    // ---- fa algo close and the adjustments from origin/main
+
+    fn scripted(script: Vec<Result<(i32, String), String>>) -> impl FnMut(&[&str]) -> Result<(i32, String), String> {
+        let mut it = script.into_iter();
+        move |_a: &[&str]| it.next().unwrap_or(Err("no more answers".into()))
+    }
+
+    #[test]
+    fn the_close_command_is_refused_from_a_scheduled_firing_and_its_send_from_a_session() {
+        let repo = Path::new("/repo");
+        // A scheduled firing: refused, also a dry run.
+        let mut firing = host_env("close-firing", Some("box-1\n"), &["CLAUDECODE", "CCR_X"]);
+        firing.entrypoint = Some("remote_trigger".into());
+        for send in [false, true] {
+            assert!(paper::check_close_permission(&firing, repo, send).unwrap_err().contains("never from a scheduled firing"), "send {send}");
+        }
+        // A Claude Code or cloud session: a dry run may read; --send is refused.
+        let session = host_env("close-session", None, &["CLAUDECODE"]);
+        assert!(paper::check_close_permission(&session, repo, false).is_ok());
+        assert!(paper::check_close_permission(&session, repo, true).unwrap_err().contains("not from a Claude Code or cloud session"));
+        // The laptop or the order host: --send needs the order host file.
+        assert!(paper::check_close_permission(&host_env("close-laptop", Some("box-1\n"), &["PATH"]), repo, true).is_ok());
+        assert!(paper::check_close_permission(&host_env("close-nofile", None, &["PATH"]), repo, true).unwrap_err().contains("order host file"));
+        // The options.
+        assert_eq!(parse_close_opts(&args("--order-task paper-spy-step-a --send --after-kill")).unwrap(), CloseOpts { task: "paper-spy-step-a".into(), send: true, after_kill: true });
+        assert!(parse_close_opts(&args("--send")).unwrap_err().contains("needs --order-task"));
+        assert!(parse_close_opts(&args("--order-task x --after-kill")).unwrap_err().contains("goes with --send"));
+        assert!(parse_close_opts(&args("--order-task x --buy")).is_err());
+    }
+
+    #[test]
+    fn the_kill_gate_of_the_close_needs_after_kill() {
+        let ok = || Ok((0, String::new()));
+        let missing = || Ok((128, "fatal: path 'trading/algo/KILL' does not exist in 'origin/main'".to_string()));
+        let dir = std::env::temp_dir().join(format!("fa-cli-close-kill-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("trading/algo")).unwrap();
+        assert!(close_kill_gate(&dir, &mut scripted(vec![ok(), ok(), missing()]), false).is_ok());
+        assert!(close_kill_gate(&dir, &mut scripted(vec![ok(), ok(), ok()]), false).unwrap_err().contains("needs --after-kill"), "KILL on main");
+        assert!(close_kill_gate(&dir, &mut scripted(vec![Err("timeout".into())]), false).unwrap_err().contains("fail closed"));
+        std::fs::write(dir.join(paper::KILL_FILE), "x").unwrap();
+        assert!(close_kill_gate(&dir, &mut scripted(vec![]), false).unwrap_err().contains("needs --after-kill"), "KILL in the checkout");
+        assert!(close_kill_gate(&dir, &mut scripted(vec![ok(), ok(), ok()]), true).unwrap().contains("--after-kill"));
+    }
+
+    #[test]
+    fn the_adjustments_are_read_from_origin_main_and_any_error_stops() {
+        let ok = || Ok((0, String::new()));
+        let row = "[[adjustment]]\ndate = \"2026-12-01\"\nsleeve = \"spy-a\"\nsymbol = \"SPY\"\nqty = 1\nreason = \"r\"\nby_whom = \"p\"\n";
+        let mut calls: Vec<String> = vec![];
+        let mut answers = vec![ok(), ok(), ok(), Ok((0, row.to_string()))].into_iter();
+        let a = read_remote_adjustments(&mut |x: &[&str]| {
+            calls.push(x.join(" "));
+            answers.next().unwrap()
+        })
+        .unwrap();
+        assert_eq!((a.len(), a[0].qty), (1, 1));
+        assert_eq!(calls.last().unwrap(), "show origin/main:trading/algo/adjustments.toml");
+        assert!(read_remote_adjustments(&mut scripted(vec![Ok((1, "no network".into()))])).unwrap_err().contains("fail closed"));
+        assert!(read_remote_adjustments(&mut scripted(vec![ok(), ok(), Ok((128, "fatal: path 'x' does not exist in 'origin/main'".into()))])).unwrap_err().contains("not on origin/main"));
+        assert!(read_remote_adjustments(&mut scripted(vec![ok(), ok(), ok(), Ok((0, format!("{row}price = 1.0\n")))])).is_err(), "a bad row stops");
     }
 }

@@ -1,0 +1,25 @@
+# The adjustments of the sleeve ledgers (G5): one [[adjustment]] for each manual close that a person made OUTSIDE the program (not with
+# `fa algo close`, whose orders carry the sleeve prefix and need no row). From its date on, the row removes `qty` of `symbol` from the
+# ledger of `sleeve`. A row never adds a position and never makes a sleeve short; the adjusted ledgers must equal the broker total.
+# The option events of the broker (expiry, exercise, assignment) need no row: the code reads them and gives each to its sleeve.
+#
+# Rules:
+# - Only the Head of Quality and Risk merges a change to this file (like trading/algo/CLEARED-<date>).
+# - The rows are append-only: no row changes or goes away. A wrong row is corrected by a new review, not by an edit.
+# - The code reads this file from origin/main (git fetch, like KILL and CLEARED), not from a checkout. Any error stops (fail closed).
+# - Fields (no other field is accepted; no price and no broker id):
+#     date    = "YYYY-MM-DD"   the New York date of the manual close
+#     sleeve  = "spy-a"        a sleeve of the code (spy-a, spy-opt-b, dcf-stocks)
+#     symbol  = "SPY"          the stock symbol, or the OCC symbol of the option contract
+#     qty     = 1              positive: shares (or contracts) removed from the sleeve
+#     reason  = "..."          why a person closed it by hand
+#     by_whom = "..."          who closed it
+#
+# Example (not a row):
+# [[adjustment]]
+# date = "2026-12-01"
+# sleeve = "spy-a"
+# symbol = "SPY"
+# qty = 1
+# reason = "closed by hand in the dashboard after the sleeve stop"
+# by_whom = "the owner"
