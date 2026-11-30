@@ -890,7 +890,7 @@ mod tests {
         assert!(parse_opts(&args("--strategy demo --instrument option")).unwrap_err().contains("needs --broker"));
         assert!(parse_opts(&args("--strategy demo --broker alpaca-paper --instrument future")).is_err());
         let tasks = paper::parse_order_tasks(&std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(paper::ORDER_TASKS_FILE)).unwrap()).unwrap();
-        let req = |name, instrument| paper::TaskRequest { name, strategy: "demo", symbol: "SPY", broker: Some("alpaca-paper"), poll_secs: 5.0, until: "11:55", instrument, sleeve: paper::sleeve_for(instrument) };
+        let req = |name, instrument| paper::TaskRequest { name, strategy: "demo", symbol: "SPY", broker: Some("alpaca-paper"), poll_secs: 5.0, until: "09:45", instrument, sleeve: paper::sleeve_for(instrument) };
         assert!(paper::check_order_task(&req("paper-spy-option-b", Instrument::Option), &tasks, TODAY).is_ok());
         assert!(paper::check_order_task(&req("paper-spy-option-b", Instrument::Stock), &tasks, TODAY).unwrap_err().contains("--instrument"));
         assert!(paper::check_order_task(&req("paper-spy-step-a", Instrument::Option), &tasks, TODAY).unwrap_err().contains("--instrument"));
