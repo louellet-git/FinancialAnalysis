@@ -452,3 +452,16 @@ The measure (middle or value at the means) is a design choice that must be fixed
 My plan, which he can change: no head starts before the reset of 2026-12-02 (the account was at 85% on
 2026-11-28 00:40 UTC). After the reset, Fundamental Research writes a fixed design page with its size, and
 he sees the size before the build.
+
+## 2026-11-30, about 04:50 UTC. The go-ahead for the mark-to-market model
+
+His words, after my answer with the requirements and my recommended sequence (the design page first, then
+the build after the T1 correction, before the miner model): "Proceed with work"
+
+What I saw: the weekly limit of the account read 15% on 2026-11-30 04:51 UTC (85% on 2026-11-28), with the
+same reset time (2026-12-02 16:00 UTC). I do not know the cause. The reason to wait for the reset is gone.
+
+What I did: story E3.S6 in `PLANNING/board/EPICS.md`; the task to the Head of Fundamental Research (the fixed
+design page with its size, and the T1 correction); the debt ticket to the Head of Technology. My choice of
+method on his word of 2026-11-26: the design page fixes the measure and the group of the market premium;
+I read it and send it to him; the build goes on unless he says no.
