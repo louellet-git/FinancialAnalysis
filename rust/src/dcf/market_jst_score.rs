@@ -471,7 +471,13 @@ pub fn country_states(conv: &Convention, absent: &[&str], names: &[String], v: &
         };
         let state = if !design {
             // the primary is the 15 countries of design section 2 (COUNTRIES); `run_with` takes no other
-            "not in the design list (R0 item 11: the USA is not in the 15 by design)".to_string()
+            if r.country == "USA" {
+                "not in the design list (R0 item 11: the USA is not in the 15 by design)".to_string()
+            } else if r.missing.is_empty() {
+                "not in the design list (the 15 countries of design section 2)".to_string()
+            } else {
+                format!("not in the design list (the 15 countries of design section 2); missing input {} (no value in any year)", r.missing.join(", "))
+            }
         } else if r.out {
             format!("out by R-0: {} of {} checked years fail", r.failed, r.checked)
         } else if let Some(es) = names.iter().position(|n| *n == r.country).map(|i| &v.entries[i]) {
@@ -614,7 +620,10 @@ pub fn run_with(mut j: Jst, stats: &ReadStats, cfg: &Config, r1_only: bool) -> R
     let _ = writeln!(w, "JST SCORE of the engine premium. Design analysis/macro/2026-11-21-jst-design.md (frozen). A measurement; no JST value is in the repo.");
     let _ = writeln!(w, "Bootstrap: circular blocks of {BLOCK} calendar years shared by all countries, K = {}, seed {}, PCG64 (repo nprandom). Phases {PHASES}.", cfg.reps, cfg.seed);
     t += &r1_body(&conv, stats, &absent, &prim, &names, &full, cfg);
-    check_country_states(&conv, &absent, &country_states(&conv, &absent, &names, &prim))?;
+    let states = country_states(&conv, &absent, &names, &prim);
+    #[cfg(test)]
+    let states = test_seam::drop_state(states);
+    check_country_states(&conv, &absent, &states)?;
     check_accounting(&names, &prim.entries, &prim.engine, ENGINE)?;
     let mut pairs_csv = notice_comment();
     pairs_csv.push_str("country,year,premium_engine,premium_p1,premium_gordon,outcome,status\n");
@@ -797,6 +806,14 @@ pub mod test_seam {
     use super::Variant;
     use std::cell::Cell as StdCell;
     thread_local! { pub static SILENT_DROP: StdCell<bool> = const { StdCell::new(false) }; }
+    thread_local! { pub static DROP_STATE: StdCell<bool> = const { StdCell::new(false) }; }
+    /// Removes the first country state, so a test can show that `run_with` stops on the country accounting.
+    pub fn drop_state(mut s: Vec<(String, String)>) -> Vec<(String, String)> {
+        if DROP_STATE.with(StdCell::get) && !s.is_empty() {
+            s.remove(0);
+        }
+        s
+    }
     pub fn silent_drop(mut v: Variant) -> Variant {
         if SILENT_DROP.with(StdCell::get) {
             if let Some(c) = v.engine.iter_mut().flat_map(|r| r.iter_mut()).find(|c| c.is_some()) {
