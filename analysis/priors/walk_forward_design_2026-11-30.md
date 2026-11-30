@@ -1,70 +1,100 @@
 # Walk-Forward Test of the Automatic Model: Design (M2)
 
-*One command that calibrates the automatic model to each year Y, scores the years after Y, and writes one page. Chain row
-M2; needs M1 (the universe of each date, with total returns) and B2 (the signal panel). Nothing is built or run before
-the gate of Quality and Risk. Owner word of 2026-11-30 (relayed): "Not just for stocks we're interested in but for all,
-we need an efficient low token cost way to do so/calibrate and test. For S&P500 stocks across time. We need more than
-only 20 years of data."*
+*One command that calibrates the automatic model to each year Y on every listed company of that date, scores the years
+after Y, and writes one page. Chain row M2; needs M1 (the universe of each date with the companies that left, and total
+returns) and B2 (the signal panel). Nothing is built or run before the gate of Quality and Risk. Owner words of
+2026-11-30 (relayed by the Head of Staff): "we need an efficient low token cost way to do so/calibrate and test ... We
+need more than only 20 years of data"; "You should think of ways to improve the company test, not just accept"; "I want
+for all stocks, that did poorly and well. We don't want survivor bias in our model."*
 
-## 1. What the command does
+## 1. Why the test of record is not enough
 
-`fa dcf walkforward --cuts Y1..Y2 --cache DIR --out PAGE` (one command, no agent). For each cut year Y:
+The run of record (`analysis/priors/auto_returns_2026-11-30.txt`, `docs/models/pit-and-returns-tests.md`) has five
+faults that this design removes: the table was estimated on all years (also the years after T); the date of each
+observation is a fixed 100 days after the fiscal year end, and the values are the restated ones; the 3-year windows
+overlap, so its t of 2.4 over 7 years is too high; the universe is the companies of today (survivors); and it does not
+ask if a simple ratio gives the same signal for less.
 
-1. **Calibrate (section 6 of the standards: no fit to the price).** The parameter table from the fiscal years with a
-   label year up to Y only (`fa dcf pit --cut Y`, the existing rule: 6 fiscal years or more). The other rules of the
-   model stay at the defaults of the engine commit. No price, return or value / price enters the table.
-2. **Universe of the date.** The companies that were in the universe of M1 on the first trading day after the last
-   10-K of the base year (the S&P 500 members of that date as one group, the rest of M1 as the other), with the
-   companies that later failed or were bought. Their exit reason and their total return to the last price come from M1.
-3. **Score the bands** (the `fa dcf pit` rows): revenue and free cash flow, T+1 to T+3, below P10 / inside / above P90,
-   the row of record and the like-for-like diagnostic row of V2. The utilities have their own rows (V3).
-4. **Score the value** (the `fa dcf returns` rows): the rank correlation of P50 / price with the total return at 1 and
-   3 years; the quintiles of P50 / price; the top quintile against the equal weight of all scored names of the same
-   date. The price of the date is the close of the first trading day after the filing of the base year (it only ranks;
-   it is not an input of the value).
-5. **By group:** size (the five revenue buckets of the panel) and sector (Fama-French 12 of the SIC code). Reported, no
-   pass rule (many cells; multiple testing).
+## 2. The command (one command, one page; the detail goes to files)
 
-The scheduled run (Technology) calls the command once a month and writes the page; no agent reads it unless a cell
-changes its state.
+`fa dcf walkforward --cuts Y1..Y2 --cache DIR --out PAGE`. No agent; no network. The scheduled run (Technology) calls
+it once a month. For each cut year Y:
 
-## 2. The page
+1. **Universe of the date (M1).** Every company with a listed stock and SEC filings on that date, with the companies
+   that later failed or were bought, and their total return to the last price. Groups: an index member on that date;
+   other; the companies that left (by reason).
+2. **Calibrate on that universe only (section 6: no fit to the price).** The parameter table from the facts filed on or
+   before the end of Y, of all companies of the universe of that date, failed ones included (HIDDEN-ASSUMPTIONS #181:
+   a table of survivors puts the growth too high). No price, return or value / price enters the table.
+3. **True point in time.** The date of an observation is the filing date (`filed`) of the 10-K of the base year; the
+   values are those of that day (the vintages of B2: a later restatement does not enter). The price is the close of the
+   first trading day after that filing. A poison run (each value filed after the date multiplied by a factor) must give
+   the same rows.
+4. **Score the bands** (the `fa dcf pit` rows, row of record and the V2 diagnostic; the utilities in their own rows).
+5. **Score the value.** The rank of P50 / price against the total return at 1 and 3 years; quintiles; the top quintile
+   against the equal weight of all scored names of the same date.
 
-First lines, in this order: the store commit and the code commit; **the survivorship state** ("M1 universe with exits"
-or "SURVIVOR BIAS: names of today; not a test"); the first and the last cut and the years of data (with M3: "data from
-YEAR"); for each base year, the count of companies in the universe, with facts, with a price, with an exit; the run
-time and the token cost (0 agents); the count of variants of the family (the hypothesis file, as the harness counts
-them). Then the pass table (section 3), then the bands, then the value tests, then the groups.
+## 3. The page
 
-## 3. Pass and fail (written before the first run)
+First lines, in this order: the store and code commits; the survivorship state; the years of data; for each base year
+the count of companies in the universe, with a model, with a price, that left (by reason); **the share of the universe
+that the model can value, by class** (standard, bank, insurer, utility, real estate, miner, fund, other), with the count
+of companies that it cannot value; the run time and the token cost; the count of variants of the family. Then the pass
+table (section 4), then the parts of section 5.
 
-Every read is a description of years that were seen (the defaults were chosen on 2017 to 2026). The page says "not
-blind" for each cut whose scored years are before the date of this design; only the years after it are blind.
+## 4. Pass and fail (written before the first run)
+
+The years 2017 to 2026 were seen when the defaults were chosen: each cut whose scored years are before the date of this
+design is labelled "not blind". A PASS is "consistent with" an edge; it is not a proof.
 
 | Part | Pass | Fail |
 |---|---|---|
-| S. Survivorship | The universe is M1 with exits for every cut | Any cut on "names of today": the page prints SURVIVOR BIAS and NO part can pass |
-| B. Bands | In at least 80% of the cells (cut x series x horizon, row of record, all sizes), inside is 75% to 85% and each tail is 5% to 15% | Fewer than 80%; the page lists each failing cell |
-| V1. Rank | The mean over the cuts of the rank correlation of P50 / price with the 3-year total return is above 0, with a t of 2.0 or more on non-overlapping cuts (every third cut, so the 3-year windows do not overlap) | Mean at or below 0, or t below 2.0 |
-| V2. Spread | The top quintile beats the equal weight of all scored names of the same date in at least 60% of the cuts, at 1 year (each cut is its own year) | Below 60% |
+| S. Survivorship | Every cut uses the M1 universe with the companies that left | Any cut on the names of today: the page prints SURVIVOR BIAS and no part can pass |
+| P. Point in time | The poison run gives the same rows | Any row moves |
+| B. Bands | The T1 band rule (inside 75% to 85%, each tail 5% to 15%) in at least 80% of the cells (cut x series x horizon, row of record) | Below 80%; each failing cell is listed |
+| V1. Rank, with honest error bars | The mean rank correlation of P50 / price with the 3-year total return is above 0, with a t of 2.0 or more by Newey-West (the overlap of the windows) AND with two-way clusters (year and company), AND it is above the 95th percentile of the placebo (the signal shuffled inside each date, 1,000 times) | Any of the three fails |
+| V2. Not one period | V1 holds in sign (mean above 0) with the years 2020 to 2022 left out | The sign changes without them |
+| V3. Earns its place | The part of P50 / price that the best simple rival (free cash flow, earnings or book value to price, from the same vintage and close) does not explain has a rank correlation above 0 with t of 2.0 or more (Newey-West) | Below: the page says "the engine does not beat a simple ratio" |
+| V4. Spread | The top quintile beats the equal weight in at least 60% of the cuts at 1 year | Below 60% |
 
-The total of the page is PASS only if S, B, V1 and V2 pass. A PASS is "consistent with" an edge on seen years, not a
-proof. The groups (size, sector) never change the total. "Calibrate" means the table of step 1 only: a change of a
-rule after a read of this page is a new variant and goes through the model-change gate with the count of variants.
+The total is PASS only if S, P, B, V1, V2, V3 and V4 pass. The groups (index members, other, leavers; size; sector)
+are reported and never change the total.
 
-## 4. Cost
+## 5. Reports with no pass rule (phase 2, after phase 1 shows the work is worth it)
 
-One process; the models of each cut are built once and kept by (store commit, code commit, cut), so a second run with
-no change reads the cache. Expected time on the S&P 500 and the next 500 with 2,000 paths: a few minutes for each cut
-(the pit and returns runs of today take 30 to 60 s each). No agent and no network in the run.
+- **The calibration change (12):** the table on the full universe against the table on survivors, for each cut: the
+  growth level and the fade.
+- **Failure (13):** for each class, the share of companies that failed or were bought below their price in the years
+  after T, and whether the P10 to P90 range of the value held their outcome (the last price; 0 for a failure with no
+  recovery).
+- **The ladder (8):** yield only; plus the growth fade; plus the discount rate of the company; the full model. Which
+  step adds signal (V3 for each step).
+- **The middle (9):** the P50 of revenue and of free cash flow against "the last growth continues" and "no growth" at
+  T+1 to T+3 (median absolute error); where the real values fell in the whole range, in tenths.
+- **Who moves to whom (10):** for P50 / price far from 1, the change of the price and of the next P50 over the next year.
+- **Ranks inside the sector and inside the size group (11)**, beside the plain ranks.
+- **One observation at each filing (5):** needs the trailing four quarters as an input of the model (a model change and
+  its gate, `T-` ticket to open after phase 1); until then, one observation a year at the 10-K.
 
-## 5. What it needs and what stays open
+## 6. Order of the work
 
-- M1 (Technology): the universe of each date with exits and total returns. Without it the page prints SURVIVOR BIAS.
-- B2 (Technology): the signal panel, so that the P50 / price of each company and date is computed once and cached.
-- M3 (Technology): the years before 2009 from the free SEC archive. Until then the first cut is 2014 (6 fiscal years
-  from 2009); the page says so.
-- The bands of the utilities and of the other templates have their own rows; their pass rules are those of their
-  model documents.
+Phase 1 (decides if the rest is worth the work): S, P, the walk-forward table on the full universe, V1 with its error
+bars and placebo, V2, V3 with the rivals. Phase 2: section 5. Technology gives M1 (universe and leavers; the last
+price needs a source of delisted prices), the rival ratios and the shuffle as panel columns after B2.
 
-Status: a design only; no code and no run. Author: the Head of Fundamental Research, 2026-11-30.
+## 7. Cost
+
+One process; the models of each cut are kept by (store commit, code commit, cut), so a second run with no change reads
+the cache. The placebo shuffles the panel (about 2 s a run, Technology), so 1,000 runs are a few minutes. No agent in a
+run; one page.
+
+## 8. What stays open
+
+- The last price of the companies that left needs a source (M1). Until it exists the page prints SURVIVOR BIAS.
+- The years before 2009 come from the free SEC archive (M3). Until then the first cut is 2014 (6 fiscal years from
+  2009).
+- The classes with no model (banks, insurers, real estate, funds, others): the first lines give their share; the chain
+  rows V1, V3 and the bank form close it.
+
+Status: a design only; no code and no run. Author: the Head of Fundamental Research, 2026-11-30 (version 2, with the 13
+points of the Head of Staff).
