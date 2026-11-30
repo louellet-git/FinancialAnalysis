@@ -16,3 +16,10 @@ person: "When I tell you to price I want you to use the DCF valuation engine tha
 "I want a one pager"; "Proceed with work" (`chiefs/louellet-git/staff/RECORD.md`). Notes of the gate for the build:
 the section 6 paragraph of the design word for word in the model document; "band too narrow" when the two values are
 almost equal.
+
+Built (2026-11-30): `fa dcf price TICKER` (`rust/src/dcf/auto_price.rs`), the outputs `--values-out` and `--less-out` of
+`fa dcf premium-series` for the weekly run of Technology, the model document `docs/models/two-values.md`. The price
+command uses the curve rule of the series (GSW at most 3 days old, else the par fit), so the page and the series agree
+(IBM, 2026-11-20: internal value 174.63 in both; the premium without IBM 3.11% = s1_less_above of the series). Tests:
+1213 + 17 + 1 and mapcheck 154 pass; clippy has no finding in the changed files. The IBM page is not for the person
+yet: the current debt of the 10-Q is counted two times (`T-20261127-current-debt-two-times`, Technology).
