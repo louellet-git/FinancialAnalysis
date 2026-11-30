@@ -2,13 +2,14 @@
 
 *The internal value and the mark-to-market value from one engine and one set of company inputs: what they measure, how a price request uses them, how we test them, and the cost. Nothing is built before this page is fixed.*
 
-Background: you asked for two values for each stock. Our internal value is the lower bound. A mark-to-market value is
-the upper bound. Each price request uses the engine with the newest filing, rate and price, on one page.
+Background: you asked for two values for each stock: our internal value and a mark-to-market value, as the two ends
+of a band. Each price request uses the engine with the newest filing, rate and price, on one page.
 
 **The design in one sentence.** For a stock, our engine makes one model from the newest data. It gives the value two
 times: with our own equity risk premium (4.41%: the **internal value**), and with the premium at which the median
 S&P 500 company, without this stock, is worth its price on that day (the **mark-to-market value**). The price is then
-placed between the two values.
+placed in the band. The order of the two values depends on the market premium against 4.41%: today (2.83%) the
+internal value is the lower one; with a market premium above 4.41% it is the higher one. The page says which is which.
 
 **Table 1: The five decisions and their reasons.**
 See: no decision uses the price of the stock itself.
@@ -26,7 +27,7 @@ See: the position says where the price is between the two values.
 | Line | Content |
 |---|---|
 | The two values and the price | Internal value; mark-to-market value; price; the date, the filing, the engine and store commits |
-| Position in the band | (price - internal value) / (mark-to-market value - internal value). Below 0: the price is below our value. 0 to 1: between the two values. Above 1: the price needs more than the market gives the median stock |
+| Position in the band | (price - the lower value) / (the higher value - the lower value), with the name of each. Below 0: the price is below both values. 0 to 1: between them. Above 1: above both |
 | The stock against the list | Mark-to-market value / price (1.0 = the median S&P 500 stock), and the median of the same ratio in its sector |
 | The premium | The market premium of the day, and its place in its last 52 weeks (the weekly series) |
 
@@ -39,6 +40,7 @@ See: the market premium is common to all stocks, so the test scores the stock ag
 | Score | The rank correlation of mark-to-market value / price with the 1-year return less the median return of the list, each year; the mean over the years and its standard error (the years are the clusters) |
 | Pass | The mean is above 0 and at least 2 standard errors. The position in the band is reported, not scored. A pass is "consistent with" and does not lift "No trades until T1 passes" |
 | Expected | Near 0: the same test on our value / price found no stock edge (pull request 136). The test is to know, not to pass |
+| Before the run | The rank correlation of the two ratios (mark-to-market value / price and internal value / price) for 3 base years. If it is above 0.95, the ranks are almost the same as in pull request 136, and the test waits |
 
 **Rule of section 6 of the standards.** The mark-to-market value is a measurement: its premium comes from the prices
 of the list. It never becomes an input of the internal value, of the T1 test, or of a model choice.
