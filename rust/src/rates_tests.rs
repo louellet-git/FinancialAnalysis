@@ -622,3 +622,21 @@ fn the_observation_text_is_that_of_python() {
     o.note = "gap".into();
     assert_eq!(obs_text(&o), "UST 10Y 5.07% on 2026-11-18 (U.S. Treasury) [gap]");
 }
+
+#[test]
+fn a_refusing_bls_source_leaves_the_cpi_out_of_the_verdict_inflation_only() {
+    // the fixture answers, but the BLS source refuses (the daily limit)
+    let (mut fixture, _) = FixtureNet::new();
+    let net = FnNet(
+        Box::new(move |url| if url.contains("bls.gov") { Err("HTTP 429 for the BLS source (daily limit)".to_string()) } else { fixture.get(url) }),
+        Rc::new(RefCell::new(0)),
+    );
+    let mut r = Rates::with_net(tmp("bls-refuses"), Box::new(net), day(TODAY).unwrap());
+    // the strict form (fa rates) is still an error
+    let e = r.inflation_snapshot(day("2026-11-18")).unwrap_err();
+    assert!(e.contains("429"), "{e}");
+    // the form of the verdict gives the market lines and no CPI
+    let i = r.inflation_snapshot_lenient(day("2026-11-18")).unwrap();
+    assert!(i.cpi_12m.is_none() && i.core_cpi_12m.is_none());
+    assert!(i.forward_5y5y.value > 0.0 && i.real_10y.value > 0.0);
+}

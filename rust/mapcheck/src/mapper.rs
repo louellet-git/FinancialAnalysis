@@ -288,6 +288,85 @@ fn foreign_form(registry: &Registry, facts: &CompanyFacts, end: &str) -> Option<
     ["40-F", "20-F", crate::edinet::FORM_ANNUAL].into_iter().find(|f| form.starts_with(f)).map(|f| f.to_string())
 }
 
+/// The two tags of the current debt are one item when the short-term line holds the current part of long-term debt
+/// (IBM: "Short-term debt" 7.013B holds 7.009B). Then `debt_current` is the short-term line alone. The rule needs
+/// all of these, because the values alone cannot show it (two separate lines can be 0.01% apart):
+/// 1. The filer has no `DebtCurrent` value, and the period has `short_term_borrowings` (S) and `long_term_debt_current`
+///    (C) from tags, with S >= C.
+/// 2. Tie-out in one filing: `long_term_debt_total` (T) - `long_term_debt` (N) = C, with a rounding of 1M. This shows
+///    that C is a current maturity of the filer. The four values are in one filing.
+/// 3. Size: S - C is at most 1% of S. When S holds C, the rest is the other short-term items.
+/// 4. The filer shows that S holds C: in one filing and one period, no more than 400 days from this period, the two tags
+///    have the same value to the dollar. A proof of a far year does not count (the structure can change).
+/// 5. In the period just before or just after this period (up to 130 days), S is not smaller than C: if it is, the two
+///    are two lines.
+/// Equal values in one period are already one item (the formula rule). Else the two amounts are added.
+pub const TIE_ROUNDING: f64 = 1_000_000.0;
+pub const SAME_ITEM_MAX_GAP: f64 = 0.01;
+pub const PROOF_MAX_DAYS: i64 = 400;
+pub const NEIGHBOUR_DAYS: i64 = 130;
+
+fn current_debt_inside_short_line(
+    registry: &Registry,
+    facts: &CompanyFacts,
+    end: &str,
+    values: &mut [Option<f64>],
+    sources: &mut [Option<String>],
+) {
+    let idx = |name: &str| registry.try_var(name);
+    let (Some(d), Some(s), Some(c), Some(t), Some(n)) =
+        (idx("debt_current"), idx("short_term_borrowings"), idx("long_term_debt_current"), idx("long_term_debt_total"), idx("long_term_debt"))
+    else {
+        return;
+    };
+    if values[d].is_some() {
+        return;
+    }
+    let from_tag = |i: usize| matches!(&sources[i], Some(x) if !x.starts_with('='));
+    let (Some(sv), Some(cv), Some(tv), Some(nv)) = (values[s], values[c], values[t], values[n]) else { return };
+    if ![s, c, t, n].iter().all(|&i| from_tag(i)) || sv <= cv || cv <= 0.0 || (tv - nv - cv).abs() > TIE_ROUNDING || sv - cv > SAME_ITEM_MAX_GAP * sv {
+        return;
+    }
+    let entries = |i: usize| -> Vec<&crate::facts::Fact> {
+        registry.variables[i].tags.iter().flat_map(|tag| facts.entries(tag, "USD").iter()).collect()
+    };
+    let (se, ce, te, ne) = (entries(s), entries(c), entries(t), entries(n));
+    // the four values of this period are in one filing
+    let in_one_filing = se.iter().any(|a| {
+        let ok = |list: &[&crate::facts::Fact], v: f64| list.iter().any(|b| b.accn == a.accn && b.end == end && b.val == Some(v));
+        a.end == end && a.accn.is_some() && a.val == Some(sv) && ok(&ce, cv) && ok(&te, tv) && ok(&ne, nv)
+    });
+    if !in_one_filing {
+        return;
+    }
+    let Some(day) = crate::dates::parse(end) else { return };
+    let near = |e: &str, limit: i64| crate::dates::parse(e).map(|x| (x - day).abs()).is_some_and(|gap| gap <= limit);
+    // the filer shows once that the short-term line holds the current part
+    let shown = se.iter().any(|a| {
+        a.val.is_some_and(|v| v != 0.0)
+            && a.accn.is_some()
+            && near(&a.end, PROOF_MAX_DAYS)
+            && ce.iter().any(|b| b.accn == a.accn && b.end == a.end && b.val == a.val)
+    });
+    if !shown {
+        return;
+    }
+    // the period just before or just after: S smaller than C shows two lines
+    let latest = |list: &[&crate::facts::Fact], e: &str| -> Option<f64> {
+        list.iter().filter(|f| f.end == e).max_by(|a, b| a.filed.cmp(&b.filed)).and_then(|f| f.val)
+    };
+    let mut ends: Vec<&str> = se.iter().map(|f| f.end.as_str()).filter(|e| *e != end && near(e, NEIGHBOUR_DAYS)).collect();
+    ends.sort_unstable();
+    ends.dedup();
+    if ends.iter().any(|e| matches!((latest(&se, e), latest(&ce, e)), (Some(x), Some(y)) if x < y)) {
+        return;
+    }
+    values[d] = Some(sv);
+    sources[d] = sources[s].as_ref().map(|x| {
+        format!("{x} (holds long_term_debt_current {cv}: long_term_debt_total {tv} - long_term_debt {nv} = {cv} in one filing, S - C is at most 1% of S, and the filer shows the same value in both tags within 400 days)")
+    });
+}
+
 /// The standard variables for one period.
 pub fn resolve_period(registry: &Registry, facts: &CompanyFacts, end: &str, forms: Forms) -> PeriodData {
     resolve_period_with(registry, facts, end, forms, None)
@@ -406,6 +485,9 @@ pub fn resolve_period_with(registry: &Registry, facts: &CompanyFacts, end: &str,
             _ => false,
         }
     };
+    let mut tag_values = tag_values;
+    let mut tag_sources = tag_sources;
+    current_debt_inside_short_line(registry, facts, end, &mut tag_values, &mut tag_sources);
     let (values, sources) = finish(registry, tag_values.clone(), tag_sources.clone(), mixed_vintage);
 
     // The revenue fact (most companies have it as contract revenue).
@@ -560,6 +642,128 @@ mod tests {
         assert_eq!(p.get(&r, "debt_current"), Some(6.4));
         assert!(p.source(&r, "debt_current").contains("counted one time"));
         assert!((p.get(&r, "total_debt").unwrap() - 61.2).abs() < 1e-9);
+    }
+
+    /// A balance fact of the period end `end` in the filing `accn`.
+    fn bal(end: &str, val: f64, accn: &str) -> Vec<crate::facts::Fact> {
+        let mut f = fact(None, end, val, "10-K", "2025-02-01");
+        f.accn = Some(accn.to_string());
+        vec![f]
+    }
+
+    fn two(a: Vec<crate::facts::Fact>, b: Vec<crate::facts::Fact>) -> Vec<crate::facts::Fact> {
+        a.into_iter().chain(b).collect()
+    }
+
+    /// IBM (company facts, 10-Q of 2026-09-30): "Short-term debt" 7.013B holds the current part of long-term debt 7.009B.
+    /// The tie-out 63.813 - 56.804 = 7.009 is in one filing, and the filer shows once (10-K 2025: 6.424B in both tags) that
+    /// the short-term line holds the current part. Then the debt is the short-term line + the non-current debt.
+    #[test]
+    fn tie_out_and_the_filer_showing_it_once_make_one_item_ibm() {
+        let (r, p) = resolve(vec![
+            ("Revenues", flow(100.0)),
+            ("ShortTermBorrowings", two(bal("2023-12-31", 6.424e9, "A1"), bal("2024-12-31", 7.013e9, "A2"))),
+            ("LongTermDebtAndCapitalLeaseObligationsCurrent", two(bal("2023-12-31", 6.424e9, "A1"), bal("2024-12-31", 7.009e9, "A2"))),
+            ("LongTermDebtNoncurrent", bal("2024-12-31", 56.804e9, "A2")),
+            ("LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities", bal("2024-12-31", 63.813e9, "A2")),
+        ]);
+        assert_eq!(p.get(&r, "debt_current"), Some(7.013e9));
+        assert_eq!(p.get(&r, "total_debt"), Some(63.817e9));
+        assert!(p.source(&r, "debt_current").contains("holds long_term_debt_current"), "{}", p.source(&r, "debt_current"));
+    }
+
+    /// Two separate lines 0.01% apart (ETR-like), the tie-out holds (it is an identity for any filer), the short-term line is
+    /// the larger: with no showing by the filer, the two amounts are added.
+    #[test]
+    fn near_equal_separate_lines_are_added_without_the_filer_showing_it() {
+        let (r, p) = resolve(vec![
+            ("Revenues", flow(100.0)),
+            ("ShortTermBorrowings", bal("2024-12-31", 1330.112e6, "A2")),
+            ("LongTermDebtCurrent", bal("2024-12-31", 1329.985e6, "A2")),
+            ("LongTermDebtNoncurrent", bal("2024-12-31", 9000e6, "A2")),
+            ("LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities", bal("2024-12-31", 10329.985e6, "A2")),
+        ]);
+        assert!((p.get(&r, "debt_current").unwrap() - 2660.097e6).abs() < 1.0);
+        // and a filer that showed it once, but a period with no tie-out (no total tag): added
+        let (r, p) = resolve(vec![
+            ("Revenues", flow(100.0)),
+            ("ShortTermBorrowings", two(bal("2023-12-31", 6.0e9, "A1"), bal("2024-12-31", 7.013e9, "A2"))),
+            ("LongTermDebtCurrent", two(bal("2023-12-31", 6.0e9, "A1"), bal("2024-12-31", 7.009e9, "A2"))),
+            ("LongTermDebtNoncurrent", bal("2024-12-31", 56.804e9, "A2")),
+        ]);
+        assert_eq!(p.get(&r, "debt_current"), Some(14.022e9));
+    }
+
+    /// The facts of the IBM-like case: proof at `proof_end`, the period 2024-12-31 with S, C, N, T in one filing.
+    fn rule_case(proof_end: &str, s: f64, c: f64, extra: Vec<(&str, f64, f64)>) -> (Registry, PeriodData) {
+        let t = 56.804e9 + c;
+        let mut sf = two(bal(proof_end, 6.0e9, "A1"), bal("2024-12-31", s, "A2"));
+        let mut cf = two(bal(proof_end, 6.0e9, "A1"), bal("2024-12-31", c, "A2"));
+        for (end, sv, cv) in extra {
+            sf = two(sf, bal(end, sv, "A3"));
+            cf = two(cf, bal(end, cv, "A3"));
+        }
+        resolve(vec![
+            ("Revenues", flow(100.0)),
+            ("ShortTermBorrowings", sf),
+            ("LongTermDebtAndCapitalLeaseObligationsCurrent", cf),
+            ("LongTermDebtNoncurrent", bal("2024-12-31", 56.804e9, "A2")),
+            ("LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities", bal("2024-12-31", t, "A2")),
+        ])
+    }
+
+    #[test]
+    fn the_rule_needs_a_near_proof_a_small_gap_and_no_neighbour_with_a_smaller_short_line() {
+        // merged: proof in the year before, gap 4M of 7,013M (IBM) or 0.6M of 400M (DOV-like)
+        let (r, p) = rule_case("2023-12-31", 7.013e9, 7.009e9, vec![]);
+        assert_eq!(p.get(&r, "debt_current"), Some(7.013e9));
+        // the proof is from a far year (7 years): added
+        let (r, p) = rule_case("2017-12-31", 7.013e9, 7.009e9, vec![]);
+        assert_eq!(p.get(&r, "debt_current"), Some(14.022e9));
+        // a large gap (296M of 1,145M): added
+        let (r, p) = rule_case("2023-12-31", 1.145e9, 0.849e9, vec![]);
+        assert_eq!(p.get(&r, "debt_current"), Some(1.994e9));
+        // the quarter just after has S < C: added
+        let (r, p) = rule_case("2023-12-31", 7.013e9, 7.009e9, vec![("2025-03-31", 0.15e9, 1.099e9)]);
+        assert_eq!(p.get(&r, "debt_current"), Some(14.022e9));
+        // a neighbour with S >= C does not refuse
+        let (r, p) = rule_case("2023-12-31", 7.013e9, 7.009e9, vec![("2025-03-31", 7.1e9, 7.0e9)]);
+        assert_eq!(p.get(&r, "debt_current"), Some(7.013e9));
+    }
+
+    #[test]
+    fn a_value_in_many_filings_is_one_filing_for_the_tie_out_dov() {
+        // DOV 10-K 2024-12-31: S 400.056M, C 399.411M, N 2,529.346M, T 2,928.757M; the same values are in four later filings
+        let mut sf = bal("2023-12-31", 6.0e8, "A1");
+        let mut cf = bal("2023-12-31", 6.0e8, "A1");
+        let (mut nf, mut tf) = (Vec::new(), Vec::new());
+        for a in ["A2", "A3", "A4"] {
+            sf = two(sf, bal("2024-12-31", 400.056e6, a));
+            cf = two(cf, bal("2024-12-31", 399.411e6, a));
+            nf = two(nf, bal("2024-12-31", 2529.346e6, a));
+            tf = two(tf, bal("2024-12-31", 2928.757e6, a));
+        }
+        let (r, p) = resolve(vec![
+            ("Revenues", flow(100.0)),
+            ("ShortTermBorrowings", sf),
+            ("LongTermDebtCurrent", cf),
+            ("LongTermDebtNoncurrent", nf),
+            ("LongTermDebt", tf),
+        ]);
+        assert_eq!(p.get(&r, "debt_current"), Some(400.056e6));
+    }
+
+    /// Commercial paper and the current part of long-term debt are two lines: added (the tie-out holds, the filer never showed it).
+    #[test]
+    fn commercial_paper_and_current_long_term_debt_are_added() {
+        let (r, p) = resolve(vec![
+            ("Revenues", flow(100.0)),
+            ("CommercialPaper", balance(5.893e9)),
+            ("LongTermDebtCurrent", balance(1.546e9)),
+            ("LongTermDebtNoncurrent", balance(25.595e9)),
+            ("LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities", balance(27.141e9)),
+        ]);
+        assert_eq!(p.get(&r, "debt_current"), Some(7.439e9));
     }
 
     #[test]

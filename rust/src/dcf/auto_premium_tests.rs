@@ -119,7 +119,7 @@ fn curve_numbers(date: &str) -> CurveNumbers {
 }
 
 /// The two weeks 2026-11-13 and 2026-11-20 with the bridge. The mapper records the date that it gets.
-fn two_weeks(cache: &Path, seen: &Arc<Mutex<Vec<String>>>) -> Vec<Row> {
+fn two_weeks_v(cache: &Path, seen: &Arc<Mutex<Vec<String>>>, values: bool) -> Vec<Row> {
     let t = table();
     let tickers: Vec<String> = ["T00", "T01", "T02"].iter().map(|x| x.to_string()).collect();
     let log = seen.clone();
@@ -132,6 +132,7 @@ fn two_weeks(cache: &Path, seen: &Arc<Mutex<Vec<String>>>) -> Vec<Row> {
         tickers,
         spy: price_series(cache, "SPY").unwrap(),
         bridge: true,
+        values,
         curve_of: Box::new(|a| Ok((curve_numbers(a), CurveSource::Gsw))),
         mapper: Box::new(move |a| {
             log.lock().unwrap().push(a.to_string());
@@ -141,6 +142,22 @@ fn two_weeks(cache: &Path, seen: &Arc<Mutex<Vec<String>>>) -> Vec<Row> {
     let (r1, st) = week_row(&ctx, "2026-11-13", None).unwrap();
     let (r2, _) = week_row(&ctx, "2026-11-20", Some(&st)).unwrap();
     vec![r1, r2]
+}
+
+fn two_weeks(cache: &Path, seen: &Arc<Mutex<Vec<String>>>) -> Vec<Row> {
+    two_weeks_v(cache, seen, true)
+}
+
+#[test]
+fn the_values_output_does_not_change_the_premium_of_the_row() {
+    let dir = write_cache("values", false);
+    let (with, without) = (two_weeks_v(&dir, &Arc::new(Mutex::new(Vec::new())), true), two_weeks_v(&dir, &Arc::new(Mutex::new(Vec::new())), false));
+    for (a, b) in with.iter().zip(&without) {
+        assert_eq!((a.s1, a.n_value, a.s2), (b.s1, b.n_value, b.s2));
+        assert!(b.values.is_empty() && b.less.is_none());
+    }
+    assert!(!with[1].values.is_empty());
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -161,6 +178,17 @@ fn a_poison_of_a_close_after_the_anchor_does_not_change_the_row_and_the_truncati
     // the mapper gets the anchor (the facts of the anchor), once for each week
     assert_eq!(*seen_a.lock().unwrap(), vec!["2026-11-13".to_string(), "2026-11-20".to_string()]);
     assert_eq!(*seen_b.lock().unwrap(), *seen_a.lock().unwrap());
+    // the two values of each ticker (they are a part of the rows that the poison does not change, above)
+    assert_eq!(a[1].values.len(), 3);
+    let ratios: Vec<f64> = a[1].values.iter().map(|v| v.value_s1.unwrap() / v.close).collect();
+    let mut r = ratios.clone();
+    r.sort_by(f64::total_cmp);
+    assert!((r[1] - 1.0).abs() < 1e-6, "the median of value / price at s1 is 1: {ratios:?}");
+    let (up, down) = a[1].less.unwrap();
+    // without the highest ratio the median falls, so the premium that makes it 1 is lower; without the lowest, higher
+    assert!(up.unwrap() < a[1].s1.unwrap() && down.unwrap() > a[1].s1.unwrap(), "{up:?} {down:?} {:?}", a[1].s1);
+    assert_eq!(less_line(&a[1]).split(',').count(), LESS_HEADER.split(',').count());
+    assert_eq!(a[1].values[0].csv_line("f", "a").split(',').count(), VALUES_HEADER.split(',').count());
     // the bridge adds up: the seven parts add to the change of the list
     let x = a[1].s2.unwrap();
     assert!((x[..7].iter().sum::<f64>() - x[7]).abs() < 1e-9, "{x:?}");

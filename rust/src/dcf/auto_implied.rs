@@ -103,7 +103,7 @@ pub struct Found {
 }
 
 impl Found {
-    fn sign(&self) -> &'static str {
+    pub fn sign(&self) -> &'static str {
         match self.bound {
             Bound::Exact => "",
             Bound::Below => "<",
@@ -354,14 +354,14 @@ pub fn parse_groups(text: &str, name: &str) -> R<HashMap<String, (String, String
     Ok(out)
 }
 
-struct Base<'a> {
-    inp: &'a AutoInputs,
-    market: Market,
-    base: Result<(Point, Summary), Failure>,
+pub(super) struct Base<'a> {
+    pub(super) inp: &'a AutoInputs,
+    pub(super) market: Market,
+    pub(super) base: Result<(Point, Summary), Failure>,
 }
 
 /// The value at the means of each ticker (stage 1 of `implied_models`).
-fn bases_of<'a>(inputs: &'a [AutoInputs], market_of: &(dyn Fn(&str) -> Market + Sync), cfg: &ImpliedConfig) -> Vec<Base<'a>> {
+pub(super) fn bases_of<'a>(inputs: &'a [AutoInputs], market_of: &(dyn Fn(&str) -> Market + Sync), cfg: &ImpliedConfig) -> Vec<Base<'a>> {
     inputs
         .par_iter()
         .map(|inp| {
@@ -497,14 +497,19 @@ fn searches(b: &Base, p: &Point, sm: &Summary, cfg: &ImpliedConfig) -> ImpliedVa
     v
 }
 
-fn median(mut v: Vec<f64>) -> f64 {
+pub(super) fn median(mut v: Vec<f64>) -> f64 {
     v.sort_by(|a, b| a.total_cmp(b));
     percentile(&v, 50.0)
 }
 
 /// The premium for which the median of value / price over the tickers with a value and a price is 1.
-fn market_premium(bases: &[Base], cfg: &ImpliedConfig) -> R<Option<MarketPremium>> {
-    let list: Vec<(&Base, f64)> = bases.iter().filter_map(|b| match (&b.base, b.market.price) {
+pub(super) fn market_premium(bases: &[Base], cfg: &ImpliedConfig) -> R<Option<MarketPremium>> {
+    market_premium_skip(bases, None, cfg)
+}
+
+/// `market_premium` of the list without the base number `skip` (the premium of the list without one stock).
+pub(super) fn market_premium_skip(bases: &[Base], skip: Option<usize>, cfg: &ImpliedConfig) -> R<Option<MarketPremium>> {
+    let list: Vec<(&Base, f64)> = bases.iter().enumerate().filter(|(k, _)| Some(*k) != skip).filter_map(|(_, b)| match (&b.base, b.market.price) {
         (Ok(_), Some(p)) => Some((b, p)),
         _ => None,
     }).collect();
