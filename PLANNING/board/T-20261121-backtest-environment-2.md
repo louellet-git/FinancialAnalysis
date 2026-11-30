@@ -2,12 +2,12 @@
 id: T-20261121-backtest-environment-2
 title: Backtest environment parts 2 and 3 (total return, risk outputs, the deflated Sharpe, point-in-time members)
 area: trading
-status: in-progress
+status: backlog
 owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 4
-branch: claude/backtest-environment-2
+branch:
 created: 2026-11-21
 acceptance: The harness reports total return with dividends, the risk outputs of the Head of Quality and Risk and a deflated Sharpe from the variant count; part 3 has a point-in-time member list with delisted names, from a source whose terms permit it.
 ---
@@ -28,3 +28,10 @@ Only for the heads that need it (word of the person, 2026-11-21).
 Start (2026-11-30, Head of Technology; the backtest is one system that Technology leads, Head of Staff): part 2 without the
 dividends (they need a source and a private store): the risk outputs, the deflated Sharpe from the variant count, the
 warning when the index is dropped, and the poison compare of the signals. Part 3 waits for a source.
+
+Part 2 without dividends (2026-11-30, pull request 315): risk outputs (drawdown and its length, exposure, concentration,
+worst day and 5 days, CVaR 95/99, stress windows, turnover, capital need), the deflated Sharpe from the variant count
+(shared with the bots), the equal-weight line on the scored names, the warning when SPY is dropped as the index, the
+poison compare of the signals, and the first line "today's members (survivorship), price returns (no dividends)". Open:
+the dividends (a source and the private store) and part 3 (a source for point-in-time members); the ticket stays in the
+backlog for them.

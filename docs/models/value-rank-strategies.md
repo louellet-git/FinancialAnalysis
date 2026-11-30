@@ -35,11 +35,29 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
    - The text gives each test with its pass rule, its value and PASS or FAIL.
 6. The harness (`harness.rs`) reads a registered hypothesis file (`trading/hypotheses/<id>.toml`), writes the
    add-only run log (`trading/runs/<id>/`), the variant count, the out-of-sample flag and the poison check
-   (`--poison-check D`: each close and fact from D on is changed; a target weight must not move).
+   (`--poison-check D`: each close and fact from D on is changed; a target weight and the signal of each name must not move).
+7. The risk outputs (`risk.rs`) come from the daily values and the holdings of the run, with no model: maximum
+   drawdown with its peak, trough and length in calendar days; exposure and gross notional (the capital need at the
+   peak is the largest value held in positions, in units of the start value); concentration at the rebalances (largest
+   weight, share of the 10 largest, effective N = 1 / sum of squared weights); worst day and worst 5 days; CVaR 95
+   and 99 (the mean of the worst 5% and 1% of the daily returns); the return in four stress windows (2008-10, 2020-03,
+   2022, 2026-11; "not in the run" if the run has fewer than 5 days in the window or no day before it); trade count;
+   turnover a year.
+8. The deflated Sharpe ratio (Bailey and Lopez de Prado, 2014; one copy in `trading/stats.rs`, shared with the option
+   bots) uses the daily Sharpe ratio of the net daily returns, their skew and kurtosis, and the number of trials. The
+   trials are the variants of the family (prior variants and logged runs); an exploratory run has one trial, and the
+   value is then the probabilistic Sharpe ratio. The variance of the trial Sharpe ratios comes from the logged results
+   of the family (an old log: annual return / volatility / sqrt 252); with no other result it is the variance of the
+   estimate of this Sharpe ratio. It is a control for the search, not a proof: the runs of one family are not
+   independent trials.
+9. Each result and each run log says first: "today's members (survivorship), price returns (no dividends)", until a
+   source with terms exists for point-in-time members and for dividends. The output has an equal-weight line on the
+   scored names too.
 
 ## Outputs
 Total and annual return, volatility, maximum drawdown, turnover and cost, against SPY and the equal-weight
-line; `--out` (daily value), `--holdings`, `--trades` (CSV). The run log of a registered hypothesis.
+lines (whole list and scored names); the risk outputs and the deflated Sharpe ratio (also in the run log, `results.risk`
+and `results.deflated_sharpe`); `--out` (daily value), `--holdings`, `--trades` (CSV). The run log of a registered hypothesis.
 `calibrate`: T2, T3, T4 and a headline (ALL PASS or NOT ALL PASS). It has no run log.
 
 ## Assumptions
@@ -64,7 +82,7 @@ line; `--out` (daily value), `--holdings`, `--trades` (CSV). The run log of a re
 ## Code and command
 | What | Path or command |
 |---|---|
-| Code | `rust/src/portfolio/mod.rs`, `strategies.rs`, `harness.rs`, `calibrate.rs`, `cli.rs` |
+| Code | `rust/src/portfolio/mod.rs`, `strategies.rs`, `harness.rs`, `risk.rs`, `calibrate.rs`, `cli.rs` |
 | Model or parameter file | `trading/hypotheses/value-rank-sp500-v2.toml`, `a009-weekly-hold-v1.toml`, `analysis/priors/process_priors_2026-11-19.toml` |
 | Command | `fa portfolio backtest --strategy value-rank --start 2018-01-01`; `--strategy value-rank-weekly --rebalance weekly --hold true`; `fa portfolio calibrate --start D` |
 | Tests | `cargo test --manifest-path rust/Cargo.toml --locked` (tests in `portfolio/`) |
