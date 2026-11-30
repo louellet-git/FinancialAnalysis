@@ -246,3 +246,4 @@
 | X1 form for X2 | 2026-11-30 | crash_lines.csv form OK with 4 changes (sector funds or survivorship label; no vs_index_pp on monthly rows; monthly = lower bound; GSW duration note) | head only | gate X2 |
 | X2 crash lines gate | 2026-11-30 | econ/crash-cross-asset b50d29e; model-validator (Sonnet): rebuild byte-identical, 15+ rows recomputed, all counts hold; condition GSW at y(T-t) (long windows moved up to 6 pp); 4 notes | small (1 agent, about 56k tokens) | gate X2 |
 | X2 head check | 2026-11-30 | 736f53e: rebuild byte-identical (580 rows); long windows equal exact values; notes closed; PASS, merge allowed | head only | gate X2 |
+| control 7 log in store | 2026-11-30 | Technology question before D5; option (b): own journal fields in fa-data trading-log/<login>/, no broker record, private check before each push; section 8 control 7 text | head only | standard change |

@@ -110,3 +110,12 @@ close; a one-leg state or an assignment stops all orders until a person reads th
 cancelled at 15:00 and a person closes; the option level is read; no open on a Friday or before a holiday; one new
 spread a week. Point f is not in force until the spread code passes a code gate of this head, the envelope with the
 spread keys is in force, and control 0 records the Alpaca multi-leg, option level, requirement and exercise terms.
+
+## Control 7: the order log in the private store (2026-11-30)
+
+Question of the Head of Technology (before D5): may the log of the paper order task go to fa-data, now private
+(checked: GitHub search, 15:05 UTC, visibility "private")? Options: (a) the full log; (b) our own journal fields
+only; (c) no log in the store. Decision: (b). Our own journal fields are our data. Broker records are Alpaca
+Content, and the store is hosted on GitHub and read by two persons, so a copy there is a risk under "copied ... to
+any other ... server ... for publication or distribution". The evaluation does not need them in the store: the
+report reads the broker at run time. The writer checks that the store is private before each push.
