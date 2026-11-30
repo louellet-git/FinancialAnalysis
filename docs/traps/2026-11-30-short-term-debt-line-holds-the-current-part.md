@@ -10,6 +10,12 @@
 
 *Cases that stay added:* DOW 2019-12 (S 586M, C 435M, gap 151M), ELV 2018-12 (1,145M and 849M) and 2026-03 (724M and 350M; in 2025-12 S is smaller than C), HWM 2012 to 2018 (the proof is a restatement years later, and in 2012 and 2013 S is smaller than C), GWW and YUM (no proof), IBM 2026-03 (8,655M and 7,554M: gap above 1%).
 
+*IBM periods that are NOT clean:* IBM 2019 to 2023 (no filer proof within 400 days) and IBM 2026-03 (gap above 1%) stay
+added. IBM's short-term debt line usually holds the current long-term debt plus commercial paper and short-term loans,
+so these periods probably still count about 7.5B of current debt two times (as on main before this change). The error
+is toward more debt (a lower value). Do not read the total debt of these IBM periods as clean. The IBM headline path
+(`analysis/IBM/driver_model.toml`, `fa dcf drivers IBM`) does not read it.
+
 *Scope in the S&P 500 cache of 2026-11-30:* the rule changes `total_debt` in 9 periods of 2 filers: IBM (2024-12, 2025-03, 2025-06, 2025-09, 2026-06, 2026-09) and DOV (2025-03, 2025-06, 2025-09). At the latest balance sheet only IBM changes. The rule can be wrong for a filer that changes its balance sheet.
 
 *What to do:* If a filer has the two lines and the check `total_debt_estimates` is not clear, read the balance sheet of the filing (`mapcheck filing TICKER --statement balance`) and put a reviewed value in the model.
