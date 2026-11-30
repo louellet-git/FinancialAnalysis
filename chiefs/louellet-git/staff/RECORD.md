@@ -738,3 +738,11 @@ Result of the same hour: Quality and Risk decided I3: yes with conditions (contr
   offered index files for two persons, and permission to publish derived statistics).
 - X4 of Economics closes with the permitted data. First result: the margin of the Nasdaq 100 moves with
   the margin of the S&P 500 (correlation 0.89), so a second equity index gives little diversification.
+
+## 2026-11-30, 16:15 UTC: results, no new word of the person
+
+- I2 is on main (PR 327, `docs/QUALITY-STANDARDS.md` section 9). Open for the person, before I5: the R floor
+  (own equity divided by the largest loss of the open book) below which the book stops.
+- Consequence that I gave to him: the risk appetite uses own equity only. Money that is owed adds cash, but it
+  adds no capacity to write.
+- V1 is on main (PR 313). X4 has a local result for gold, oil and emerging markets (messages only).
