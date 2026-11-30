@@ -403,3 +403,23 @@ limits and does not correct the centre.
 - For the person (through the Head of Staff): the fail, and a choice of the next step. A second fix needs a new
   written test before its first run.
 Count of runs after the restart: 10 half-0 development runs, 1 score (three commands), 1 diagnosis after the score.
+
+**Part B: the work on the middle (words of the person, 2026-11-25: "Fix the middle and freeze"; go-ahead
+2026-11-30: "Proceed with work"). The test, written before its first run (05:05 UTC, 2026-11-30).** Label: "not blind"
+(these years were used before). A pass of this test does not lift "No trades until T1 passes"; the person decides
+later which test is the pass for trades. Branch `claude/t1-middle` (main ee42e35 merged in), store 2d4619d.
+- Model: the model of main with its default rules (the model that the two values of story E3.S6 use). The switches
+  of this branch stay off unless a candidate below names one.
+- Periods: four blocks with no overlap. `fa dcf pit --cut Y --base-to Y+2` for Y = 2011, 2014, 2017, 2020: the
+  table from the years up to Y, the base years Y to Y+2, the real values up to Y+5 (2025 at most). The table of the
+  cut 2011 has 3 years (2009 to 2011) and the others have 6, 9 and 12.
+- Measures, rows "all": the share of the real values below the P50 and the median of real / P50 - 1, for the revenue
+  and the free cash flow, at T+1, T+2, T+3; the cells of the T1 band rule.
+- The middle passes when, in each of the periods 2014, 2017 and 2020, at each horizon: the revenue has 40% to 60% of
+  the real values below the P50 and a median error between -5% and +5%, and the free cash flow has 40% to 60% below
+  the P50. The period 2011 is reported and not scored: it shows if a table of 3 years is enough.
+- The band rule of T1 is reported for each period and is not a part of this pass.
+- Order: (1) run 1 is the model of main with no change (it can pass: then the result is that the middle error of T1
+  came from the table of 3 years, and the change is a rule for the table, not for the model); (2) a candidate change,
+  only if run 1 fails, written here with its reason before its run; one candidate at a time, and each run is counted.
+Count of runs of part B: 0.
