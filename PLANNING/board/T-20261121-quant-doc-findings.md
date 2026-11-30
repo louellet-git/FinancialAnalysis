@@ -2,12 +2,12 @@
 id: T-20261121-quant-doc-findings
 title: Defects and hidden choices that the quant model documents found
 area: engine
-status: backlog
+status: in-progress
 owner: louellet-git
 head: quant
 story: E4.S4
 order: 3.05
-branch:
+branch: claude/quant-pricer-q1
 created: 2026-11-21
 requested_by: louellet-git
 acceptance: Each item below is fixed with a test, or recorded as a choice in its assumption record, or closed with a reason. Before a new option bot result is used, items B1 to B4 are done.
