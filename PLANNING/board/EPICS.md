@@ -137,11 +137,13 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | S3a | The fixed rule of the DCF stock sleeve | the hypothesis file is on main before any order | fundamental | - | S3b |
 | S3b | The backtest report of that rule | the report exists on the panel; no tuning | fundamental, technology | S3a, B2 | S3 |
 | S3 | Sleeve 3: stocks from the DCF values (a forward test) | admitted by code; first fills | quant | S3b, G3, G4 | - |
-| I1 | The design page of the option insurer | fixed and on main before any backtest | quant | Q1 | I2, I3 |
+| I1 | The design page of the option insurer: the book (index, sectors, single companies, tenors as a ladder, strikes), its size at the design capital, and the loss with all equity lines hit together | fixed and on main before any backtest | quant | Q1 | I2, I4 |
 | I2 | The capital and reserving standards, the risk appetite | on main | quality | I1, X1 | I3 |
-| I3 | The envelope permits one put credit spread (1 contract, both legs in one order, a fixed largest loss) | the manual gate of Quality and Risk decided | quality | - | the first policy, I4 |
+| I3 | The envelope permits one put credit spread (1 contract, both legs in one order, a fixed largest loss) | decided 2026-11-30: yes with conditions (control 6f, PR 309); in force when the spread code passed its gate, the envelope is in force and the Alpaca terms are noted | quality | - | the first policy, I4 |
 | I4 | The backtest of the insurer: real option prices from 2024, model prices for the older crashes (labelled) | the report exists, with the gap between model and real prices | quant | I1, I3, B3, X1 | S4 |
 | S4 | Sleeve 4: the insurer on paper, with insurer reports | admitted by code; the first policy is written | quant | I2, I4, G3, G4 | - |
+| I5 | The envelope permits the book: more underlyings and more contracts, inside the capital standard | the manual gate of Quality and Risk decided | quality | I2, I4, the first policy ran | S5 |
+| S5 | The insurer's book on paper at the design capital | admitted by code; policies on more than one line | quant | I5 | R, then the question of real money to the owner |
 | S1b | A real strategy in sleeve 1 | a hypothesis file, a backtest report, admitted by code | quant | Q1, B3 | - |
 | V1 | The miner model (NexGen first) | on main with its gate | fundamental | - | the look-through of URA (E3.S5) |
 | V2 | The low end of the free cash flow range | the model-change gate passed | fundamental | V1 | T1, the width |

@@ -315,10 +315,14 @@ impl Rates {
     pub fn load_treasury_curve(&mut self, year: i64, real: bool, refresh: bool) -> Res<CurveByDay> {
         let path = self.treasury_path(year, real);
         let current = year >= year_of(self.today);
-        let use_cache = path.exists() && !refresh && (!current || is_fresh(&path, 6.0));
+        let only = crate::cache_only();
+        let use_cache = path.exists() && (only || (!refresh && (!current || is_fresh(&path, 6.0))));
         let read = |p: &Path| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
         if use_cache {
             return parse_treasury_csv(&read(&path)?);
+        }
+        if only {
+            return Err(crate::cache_only::missing(&path, "fa sync --only rates"));
         }
         let kind = if real { "daily_treasury_real_yield_curve" } else { "daily_treasury_yield_curve" };
         let url = TREASURY_CSV.replace("{year}", &year.to_string()).replace("{kind}", kind);
@@ -525,8 +529,12 @@ impl Rates {
     pub fn load_cpi(&mut self, refresh: bool) -> Res<BTreeMap<String, BTreeMap<i64, f64>>> {
         let path = self.cache.join("rates").join("bls_cpi.json");
         let read = |p: &Path| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
-        if path.exists() && !refresh && is_fresh(&path, 24.0) {
+        let only = crate::cache_only();
+        if path.exists() && (only || (!refresh && is_fresh(&path, 24.0))) {
             return parse_bls_json(&read(&path)?);
+        }
+        if only {
+            return Err(crate::cache_only::missing(&path, "fa sync --only rates"));
         }
         let end = year_of(self.today);
         let ids: Vec<&str> = CPI_SERIES.iter().map(|(_, id)| *id).collect();
@@ -618,6 +626,9 @@ impl Rates {
             .find(|(r, _)| *r == rate)
             .map(|(_, g)| *g)
             .ok_or_else(|| format!("unknown NY Fed rate '{rate}'; choose from ['BGCR', 'EFFR', 'OBFR', 'SOFR', 'TGCR']"))?;
+        if crate::cache_only() {
+            return Err(format!("cache-only: the NY Fed {rate} rate has no cache file (`fa rates nyfed` always asks the site); no request was sent. Run it without the switch FA_CACHE_ONLY / --cache-only."));
+        }
         let end = end.unwrap_or(self.today);
         let start = start.unwrap_or(end - 14);
         let url = NYFED_URL
@@ -631,10 +642,21 @@ impl Rates {
     /// The latest published rate on or before `on`. SOFR of day T is published on the morning
     /// of T+1, so "today" gives the business day before.
     pub fn nyfed_rate(&mut self, rate: &str, on: Option<i64>) -> Res<RateObservation> {
+        let on_given = on;
         let on = self.on_or_today(on);
         let rows: Vec<NyfedRow> = self.nyfed_history(rate, Some(on - 14), Some(on))?.into_iter().filter(|r| r.day <= on).collect();
         let r = rows.last().ok_or_else(|| format!("no {rate} observation in the 14 days up to {}", iso(on)))?;
-        Ok(observation(rate.to_uppercase(), r.day, r.value, "Federal Reserve Bank of New York", ""))
+        let note = match on_given {
+            Some(d) if r.day != d => {
+                let text = format!("no {} value for {}: this is the value of {}, the latest day before it", rate.to_uppercase(), iso(d), iso(r.day));
+                eprintln!("fa: warning: {text}");
+                // A weekend or a holiday (up to 4 days) is normal: the stderr line only. A longer gap is also in the `note` field.
+                // (A note on every gap would change the parity golden `nyfed_sunday`; the stderr line is always printed.)
+                if d - r.day > 4 { text } else { String::new() }
+            }
+            _ => String::new(),
+        };
+        Ok(observation(rate.to_uppercase(), r.day, r.value, "Federal Reserve Bank of New York", note))
     }
 }
 

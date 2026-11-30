@@ -41,6 +41,9 @@ impl Fetcher {
                 return Ok(t);
             }
         }
+        if crate::cache_only() {
+            return Err(crate::cache_only::missing(&path, "fa sync (the NY Fed reference data)"));
+        }
         let bytes = crate::hostnet::get(url, &[], DELAY_SECONDS)?;
         let text = String::from_utf8(bytes).map_err(|_| format!("{url}: the answer is not UTF-8 text"))?;
         if !valid(&text) {
