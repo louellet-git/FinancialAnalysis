@@ -72,9 +72,9 @@ fn source_files(dir: &std::path::Path, manifest: &std::path::Path, exclude: &[St
 }
 
 /// The key of the source that makes the score of `fa portfolio panel`: ALL of `src` (the models, the random numbers, the curves,
-/// the prices, the loaders), `mapcheck/src`, the variable list, the lock file and the manifests, except the modules in
+/// the prices, the loaders), `mapcheck/src`, the variable list, the lock file and the two manifests (`Cargo.toml`, `mapcheck/Cargo.toml`), except the modules in
 /// `score_key_exclude.txt` (a test in `portfolio/panel.rs` fails if the score reaches one of them by `use crate::`). A change in an
-/// excluded module (the trading code, the reports, the risk output, ...) does not change the key.
+/// excluded module (the reports, the risk output, the volatility models, ...) does not change the key.
 fn score_code_key(manifest: &std::path::Path) -> String {
     println!("cargo:rerun-if-changed=score_key_exclude.txt");
     let exclude_text = std::fs::read_to_string(manifest.join("score_key_exclude.txt")).unwrap_or_default();

@@ -85,7 +85,7 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
       repository with no uncommitted change, else the panel is refused. The code key is not the commit of the
       repository: that would make each commit (a document, a risk change) invalidate the panel. `build.rs` hashes ALL of
       `rust/src` (also the random numbers, the curves and the portfolio code), `mapcheck/src`,
-      `standard_variables.toml`, `Cargo.lock` and the manifests, except the test files and the short list
+      `standard_variables.toml`, `Cargo.lock` and the two manifests (`Cargo.toml`, `mapcheck/Cargo.toml`), except the test files and the short list
       `rust/score_key_exclude.txt` (the reports, the risk output, the calibration, the macro and volatility models and other modules
       that the score never reaches). A test walks the `use crate::` and `super::` imports from `portfolio/strategies.rs`,
       `panel.rs`, `mod.rs` and `cli.rs` and fails if the score reaches a listed module. A new module is in the key until

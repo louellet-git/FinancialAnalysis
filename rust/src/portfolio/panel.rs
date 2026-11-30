@@ -539,6 +539,74 @@ mod tests {
 
     // ---- the key of the score code: the exclude list must not hold a module that the score reaches ----
 
+    /// The text of a brace list up to its matching '}' (the text starts after the '{'); nested braces are counted.
+    fn brace_body(text: &str) -> &str {
+        let mut depth = 0usize;
+        for (i, c) in text.char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' if depth == 0 => return &text[..i],
+                '}' => depth -= 1,
+                _ => {}
+            }
+        }
+        text
+    }
+
+    /// The paths of the items of a use list (the text inside the braces), with nested lists expanded:
+    /// `dcf::{auto, paths}, rates_derived::f` gives `dcf::auto`, `dcf::paths`, `rates_derived::f`.
+    fn use_tree(body: &str) -> Vec<Vec<String>> {
+        let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        // the items at depth 0
+        let mut items = Vec::new();
+        let (mut depth, mut start) = (0usize, 0usize);
+        for (i, c) in body.char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' => depth = depth.saturating_sub(1),
+                ',' if depth == 0 => {
+                    items.push(&body[start..i]);
+                    start = i + 1;
+                }
+                _ => {}
+            }
+        }
+        items.push(&body[start..]);
+        let mut out = Vec::new();
+        for item in items {
+            let item = item.trim();
+            let (head, nested) = match item.find('{') {
+                Some(k) => (&item[..k], Some(brace_body(&item[k + 1..]))),
+                None => (item, None),
+            };
+            let prefix: Vec<String> = head.split("::").map(str::trim).take_while(|w| !w.is_empty() && w.chars().all(ident)).map(str::to_string).collect();
+            match nested {
+                Some(inner) => {
+                    for sub in use_tree(inner) {
+                        let mut p = prefix.clone();
+                        p.extend(sub);
+                        out.push(p);
+                    }
+                }
+                None if !prefix.is_empty() => out.push(prefix),
+                None => {}
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn a_nested_use_list_is_read_to_its_end() {
+        let body = "dcf::{auto, paths}, rates_derived::fred_form_csv};";
+        let got = use_tree(brace_body(body));
+        let want: Vec<Vec<String>> = [vec!["dcf", "auto"], vec!["dcf", "paths"], vec!["rates_derived", "fred_form_csv"]]
+            .iter().map(|v| v.iter().map(|s| s.to_string()).collect()).collect();
+        assert_eq!(got, want);
+        assert_eq!(use_tree("a::{b::{c, d}, e}, f"), [vec!["a", "b", "c"], vec!["a", "b", "d"], vec!["a", "e"], vec!["f"]].iter().map(|v| v.iter().map(|s| s.to_string()).collect::<Vec<String>>()).collect::<Vec<_>>());
+    }
+
+    /// A known limit: the walk follows `use` paths only. A trait impl in an excluded file for a type of the score would not be
+    /// seen; none exists today.
     /// The files (paths from `src`, with '/') that `use crate::..` and `super::..` paths reach from `roots`, through the files
     /// themselves (a path is resolved to the module files on its way: `dcf/mod.rs`, then `dcf/auto.rs`). Test files are not walked.
     /// `skip`: pairs (file, file) whose edge is not followed.
@@ -621,11 +689,10 @@ mod tests {
                         }
                     }
                     if let Some(list) = cur.strip_prefix('{') {
-                        let end = list.find('}').unwrap_or(list.len());
-                        for item in list[..end].split(',') {
-                            let mut p = base.clone();
-                            p.extend(path.iter().skip(base.len()).cloned());
-                            p.extend(item.trim().split("::").take_while(|w| !w.is_empty() && w.chars().all(ident)).map(str::to_string));
+                        // a brace list can hold nested lists: read it with a depth count
+                        for item in use_tree(brace_body(list)) {
+                            let mut p = path.clone();
+                            p.extend(item);
                             found.push(p);
                         }
                     }
