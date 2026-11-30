@@ -268,6 +268,13 @@ impl Client {
                 }
                 r.send(text)
             }
+            ("PATCH", Some(text)) => {
+                let mut r = self.prepare(self.agent.patch(url)).header("Content-Type", "application/json");
+                for (name, value) in headers {
+                    r = r.header(*name, *value);
+                }
+                r.send(text)
+            }
             _ => return Err(HttpError::Transport(format!("method {method} with this body is not supported"))),
         };
         self.last = Some(Instant::now());

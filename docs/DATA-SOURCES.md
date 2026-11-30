@@ -174,9 +174,20 @@ Not read: a separate agreement for market data (IEX quotes) beyond these terms; 
 - **client_order_id.** At most 128 characters; "a unique identifier for the order". The documents do not say
   if Alpaca refuses a duplicate. Thus the program must keep its own duplicate guard (control 5).
 - **Paper limits.** Paper trading has no market impact, slippage, fees or dividends. Paper has short sales
-  and margin. Not found in the documents: the orders a minute and the request limit of the Trading
-  API, the paper buying power, and the pattern day trader rule on paper. The program must not depend
-  on them: it uses the caps of control 6.
+  and margin. Not found in the documents: the orders a minute, the paper buying power, and the pattern
+  day trader rule on paper. The program must not depend on them: it uses the caps of control 6.
+- **Request limit of the Trading API (source of the 200 a minute; read 2026-11-30).** "throttled, currently
+  200 requests per minute, per account"; above it the reply is "429 - Too Many Requests". Source: the
+  Alpaca support page https://alpaca.markets/support/usage-limit-api-calls (dated December 2022; also
+  in `chiefs/louellet-git/quant/alpaca-paper-facts-2026-11-25.md`, key RL). It is a support page, not the
+  API reference, so the program keeps a margin: each sleeve has 100 a minute (`envelope.toml`, `caps`).
+- **Wash-trade protection (source of the wash-trade rule; read 2026-11-30).** An order that "could potentially
+  interact" with another open order of the account is rejected "with the HTTP status code 403 (Forbidden)";
+  for a limit buy and a new limit sell, only "if buy limit price >= sell limit price"; it "also applies to
+  your paper trading account"; bracket, OCO and trailing stop orders are exceptions. Source:
+  https://docs.alpaca.markets/docs/user-protection (key UP of the facts note). The program holds back an
+  order opposite to another sleeve's open order (`same_view_as_broker`) and reads a 403 with "wash trade"
+  as a refusal of the order (`is_wash_refusal`).
 - **Market data of a paper-only account.** IEX data only.
 - **Options (control 0 for step B of the paper orders; read 2026-11-30, Head of Technology).**
   - *Data feed.* Our plan (no paid market data plan) gets the Alpaca "Indicative Pricing Feed" for options, free to all
