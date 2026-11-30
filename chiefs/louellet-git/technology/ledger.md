@@ -37,3 +37,4 @@
 | backtest 10-K before 10-K/A | 2026-11-30 | 1 Sonnet valuation-quant agent (~109k); IBM 2013-03-31 vintage gains FY2012; JNJ 52/53-week defect found | about 0.6% of the week | PR 316 |
 | backtest part 2 (risk outputs, deflated Sharpe) | 2026-11-30 | 1 Sonnet rust-engineer agent (~126k); value-rank -1.46%/yr vs scored equal weight (all lists, store d2a5a7e3), max DD -45.8% | about 0.8% of the week | PR 315 |
 | cache-only switch | 2026-11-30 | 1 Sonnet rust-engineer agent; gate in the shared HTTP client; 5 loaders name the missing file | about 0.8% of the week | tests/cache_only.rs; PR 296 |
+| M3 sample (SEC pre-2009, 20 companies) | 2026-11-30 | 1 Sonnet data-engineer agent; 309 SEC requests, 178 MB; EX-27 1994-2000 confirmed 0 error; no FCF before 2009 | about 1% of the week | mapcheck ex27.rs, pre2009.rs; PR (this) |

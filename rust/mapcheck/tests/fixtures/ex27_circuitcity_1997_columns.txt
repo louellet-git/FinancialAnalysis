@@ -1,0 +1,59 @@
+<TYPE>EX-27
+<SEQUENCE>9
+<DESCRIPTION>FDS
+<FLAWED>
+<TEXT>
+WARNING: THE EDGAR SYSTEM ENCOUNTERED ERROR(S) WHILE PROCESSING THIS SCHEDULE.
+
+<TABLE> <S> <C>
+
+<ARTICLE> 5
+<LEGEND>
+           Column 1 = CONSOLIDATED
+           Column 2 = CIRCUIT CITY GROUP
+           Column 3 = CARMAX GROUP
+           Changes Caption = Allocation of Inter-Group Interest in CarMax losses
+</LEGEND>                    
+       
+<S>                           <C>                     <C>                    <C>
+<PERIOD-TYPE>                 YEAR                   YEAR                   YEAR
+<FISCAL-YEAR-END>                   Feb-28-1997            Feb-28-1997           Feb-28-1997
+<PERIOD-END>                        Feb-28-1997            Feb-28-1997           Feb-28-1997
+<CASH>                                  202,643                 32,222               170,421
+<SECURITIES>                                  0                      0                     0
+<RECEIVABLES>                           531,974                503,624                28,350
+<ALLOWANCES>                                  0                      0                     0
+<INVENTORY>                           1,392,363              1,310,103                82,260
+<CURRENT-ASSETS>                      2,163,133              1,880,424               333,280
+<PP&E>                                1,236,838              1,141,867                94,971
+<DEPRECIATION>                          350,747                347,950                 2,797
+<TOTAL-ASSETS>                        3,081,173              3,008,256               427,187
+<CURRENT-LIABILITIES>                   836,651                854,446                32,776
+<BONDS>                                 430,290                430,290                     0
+<PREFERRED-MANDATORY>                         0                      0                     0
+<PREFERRED>                                   0                      0                     0
+<COMMON>                                 60,019                 49,089                10,930    
+<OTHER-SE>                            1,554,837              1,477,608               381,426
+<TOTAL-LIABILITY-AND-EQUITY>          3,081,173              3,008,256               427,187
+<SALES>                               7,633,811              7,153,562               510,249
+<TOTAL-REVENUES>                      7,633,811              7,153,562               510,249
+<CGS>                                 5,902,711              5,435,923               466,788
+<TOTAL-COSTS>                         5,902,711              5,435,923               466,788
+<OTHER-EXPENSES>                              0                      0                     0
+<LOSS-PROVISION>                              0                      0                     0
+<INTEREST-EXPENSE>                       29,782                 23,503                 6,279
+<INCOME-PRETAX>                         220,024                235,953               (15,929)
+<INCOME-TAX>                             83,610                 90,221                (6,611)
+<INCOME-CONTINUING>                     136,414                145,732                (9,318)
+<DISCONTINUED>                                0                      0                     0
+<EXTRAORDINARY>                               0                      0                     0
+<CHANGES>                                     0                 (9,052)                9,052
+<NET-INCOME>                            136,414                136,680                  (266)
+<EPS-PRIMARY>                                 0                   1.38                 (0.01)
+<EPS-DILUTED>                                 0                   1.38                 (0.01)
+        
+
+
+</TABLE>
+</TEXT>
+</DOCUMENT>

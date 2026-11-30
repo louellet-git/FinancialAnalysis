@@ -1967,6 +1967,28 @@ The first rows (1996-01-02 to 2004-04-01) have 487 to 496 names a date. Use the 
 (6) *What the SEC companyfacts file does not carry.* The ounces and the gold price are custom items: no tag in the file. Also the file has a quarter-end balance (net assets, shares, NAV per share, liabilities) only for some quarters, because the 10-Q states the balance sheet of the quarter and of the last fiscal year end; the quarter ends of the first and second quarter appear only as comparative values in later filings, and the liabilities are not tagged for each quarter. The program reads the statement from the text and uses XBRL as a cross-check.
 *Evidence:* `fa fund attribution GLD` (run of 2026-11-26); `rust/src/market/fund_gold.rs` and its tests; the row of the gold trust filings in `docs/DATA-SOURCES.md`; `docs/models/fund-attribution.md`.
 
+## Company data before 2009 (added 2026-11-30, branch `claude/m3-pre2009-sources`)
+
+Number these in the next free numbers when the branch merges (the last number on this branch is 289).
+
+**M3-1. The store has a survivor bias.** The store and `company_facts.json` exist only for tickers that are listed now. Of 13 sample companies that were removed or failed, 9 have no SEC XBRL file (HTTP 404) and 4 have a file that is not the old company (a later shell, or the bank unit of the buyer). A back test over XBRL data drops each company that failed before 2009. *Evidence:* `docs/research/sec-pre2009-sample.md`, part 1; `mapcheck pre2009 companyfacts`.
+
+**M3-2. The `MULTIPLIER` of an EX-27 can be missing or wrong.** 11 of 104 schedules have no unit in the tag or the legend (a Microsoft revenue of 8,671 means 8,671 million). AIG 1995 writes `<MULTIPLIER> 1` with values in thousands. The program marks "assumed 1" and checks the scale against the next 10-K. *Evidence:* `rust/mapcheck/src/ex27.rs` (`multiplier_basis`), `pre2009::confirmed_in`, and their tests.
+
+**M3-3. The revenue of an EX-27 is not always the reported revenue.** GE 1997 `TOTAL-REVENUES` is 53,404 (goods and services of GE without GECS); the 10-K total is 90,840. For a bank the program takes `INTEREST-TOTAL` (no non-interest income); for an insurer and a broker-dealer it takes a sum of lines. These carry `exact: false`. *Evidence:* `docs/research/sec-pre2009-sample.md`, part 2.
+
+**M3-4. A zero in an EX-27 is not a fact.** IBM writes 0 in `BONDS` in each year. The program leaves a zero out of the usable count. *Evidence:* the tests of `ex27.rs` (`article_5_ibm`).
+
+**M3-5. An EX-27 has no cash flow and no share count.** Free cash flow from it does not exist. Shares are net income / EPS, an approximation, and are labelled. *Evidence:* `Fields::shares_implied`.
+
+**M3-6. A column of an EX-27 is not always a year.** One line can hold the columns of a restated year, or of the groups of a tracking stock (Circuit City and CarMax, 1997). The first column is the consolidated one. *Evidence:* `columns_of_a_line_are_separate_schedules` in `ex27.rs`.
+
+**M3-7. Restated values.** The value of year t in the next 10-K can differ after a pooling merger (JPMorgan 1995, Pfizer 1999). "Not found in the next 10-K" does not say which number is right. The values stay out of the usable count. *Evidence:* the sample document, "The overlap check".
+
+**M3-8. In 4 of 6 10-K filings of 2004 and 2008 the statements are in EX-13**, not in the main document, and one filing holds the same label in several tables (parent only, guarantors, segments). A table parser must pick the consolidated statement. *Evidence:* `mapcheck pre2009 probe`; the sample document, part 3.
+
+**M3-9. The filing list of a big filer is long.** JPMorgan has 26,603 recent filings and 72 older pages (73 requests); a normal company needs 1 to 5. Use the quarterly index for a full run. *Evidence:* `requests.log` of the sample run.
+
 ## Could not verify
 
 - (none of the named traps failed verification — all located in current code/docs; the

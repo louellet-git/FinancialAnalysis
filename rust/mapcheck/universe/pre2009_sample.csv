@@ -1,0 +1,27 @@
+# The sample of the research on company data before 2009 (docs/research/sec-pre2009-sample.md).
+# kind: survivor = member of the S&P 500 on 2004-04-02 and still listed; removed = member on 2004-04-02, removed later
+# (acquired, failed or delisted); never = never in the S&P 500 member file (1996-2026), failed or delisted.
+# The list of members: `fa members on 2004-04-02` (the file sp500_history.csv, commit a2430f2a of fja05680/sp500).
+# The CIK of each company is from the EDGAR company search (`mapcheck pre2009 find NAME`) or is a known CIK; each CIK is
+# checked against the name in the SEC filing list (`mapcheck pre2009 list`, output in the research document).
+name,cik,kind,ticker_2004,note
+INTERNATIONAL BUSINESS MACHINES CORP,51143,survivor,IBM,technology
+JPMORGAN CHASE & CO,19617,survivor,JPM,bank
+AMERICAN INTERNATIONAL GROUP INC,5272,survivor,AIG,insurer
+GENERAL ELECTRIC CO,40545,survivor,GE,industrial with a finance unit
+EXXON MOBIL CORP,34088,survivor,XOM,energy
+MICROSOFT CORP,789019,survivor,MSFT,software
+PFIZER INC,78003,survivor,PFE,pharma
+LEHMAN BROTHERS HOLDINGS INC,806085,removed,LEH (LEHMQ),broker-dealer; failed 2008
+BEAR STEARNS COMPANIES INC,777001,removed,BSC,broker-dealer; acquired 2008
+WASHINGTON MUTUAL INC,933136,removed,WM (WAMUQ),thrift; failed 2008
+MERRILL LYNCH & CO INC,65100,removed,MER,broker-dealer; acquired 2009
+AMBAC FINANCIAL GROUP INC,874501,removed,ABK (ABKFQ),financial guarantee insurer; failed 2010
+CIRCUIT CITY STORES INC,104599,removed,CC (CCTYQ),retail; failed 2008
+PEOPLESOFT INC,875570,removed,PSFT,software; acquired 2005
+NEXTEL COMMUNICATIONS INC,824169,removed,NXTL,telecom; acquired 2005
+WYETH,5187,removed,WYE,pharma; acquired 2009
+INDYMAC BANCORP INC,773468,never,,bank; failed 2008
+MOVIE GALLERY INC,925178,never,,retail; failed 2010
+FLEMING COMPANIES INC /OK/,352949,never,,food distributor; failed 2003
+TWEETER HOME ENTERTAINMENT GROUP INC,1060390,never,,retail; failed 2007
