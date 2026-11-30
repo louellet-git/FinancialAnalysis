@@ -123,30 +123,30 @@ fn many(n: usize) -> Vec<Candidate> {
 /// Rule 7, the fixed answer of the replacement: a flagged name is skipped and the next name takes its place.
 #[test]
 fn a_flagged_name_is_replaced_by_the_next_one() {
-    let sel = select_checked(&many(22), &|t| if t == "T00" || t == "T04" { vec!["fault".into()] } else { vec![] });
+    let sel = select_checked(&many(22), &|t| if t == "T00" || t == "T04" { vec!["fault".into()] } else { vec![] }, &|_| true);
     let names: Vec<&str> = sel.picks.iter().map(|p| p.ticker.as_str()).collect();
     let want: Vec<String> = (0..22).filter(|i| *i != 0 && *i != 4).map(|i| format!("T{i:02}")).collect();
     assert_eq!(names, want.iter().map(String::as_str).collect::<Vec<_>>());
     assert_eq!(sel.picks.iter().map(|p| p.rank).collect::<Vec<_>>(), (1..=20).collect::<Vec<_>>());
     assert_eq!(sel.skipped, vec![("T00".to_string(), 1, vec!["fault".to_string()]), ("T04".to_string(), 5, vec!["fault".to_string()])]);
-    assert_eq!(sel.refuse, None);
+    assert_eq!((sel.unchecked, sel.refuse), (0, None));
 }
 
 /// More than 3 flags, or fewer than 20 names after the check: REFUSE (no trade on that date).
 #[test]
 fn too_many_flags_or_too_few_names_refuse() {
-    let sel = select_checked(&many(30), &|t| if ["T01", "T02", "T03", "T05"].contains(&t) { vec!["fault".into()] } else { vec![] });
+    let sel = select_checked(&many(30), &|t| if ["T01", "T02", "T03", "T05"].contains(&t) { vec!["fault".into()] } else { vec![] }, &|_| true);
     assert!(sel.refuse.as_deref().is_some_and(|r| r.starts_with("4 names flagged")), "{:?}", sel.refuse);
-    let sel = select_checked(&many(20), &|t| if t == "T07" { vec!["fault".into()] } else { vec![] });
+    let sel = select_checked(&many(20), &|t| if t == "T07" { vec!["fault".into()] } else { vec![] }, &|_| true);
     assert!(sel.refuse.as_deref().is_some_and(|r| r.starts_with("19 names after the data check")), "{:?}", sel.refuse);
-    assert!(select_checked(&many(20), &|_| vec![]).refuse.is_none());
+    assert!(select_checked(&many(20), &|_| vec![], &|_| true).refuse.is_none());
 }
 
 /// The numbers of the code are the numbers of the rule file (the file has no fields for them: its text says them).
 #[test]
 fn the_constants_are_the_numbers_of_the_rule_file() {
     let text = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../trading/hypotheses/dcf-sleeve-paper-v1.toml")).unwrap();
-    for (n, phrase) in [(NAMES, "the 20 eligible names"), (MAX_FLAGS, "more than 3 of the 20"), (VOLUME_DAYS, "the 20 trading days")] {
+    for (n, phrase) in [(NAMES, "the 20 eligible names"), (MAX_FLAGS, "more than 3 of the 20"), (VOLUME_DAYS, "the 20 trading days"), (MAX_UNCHECKED, "more than 10 of the 20 picks")] {
         assert!(text.contains(phrase), "{n}: '{phrase}'");
     }
     assert_eq!((MAX_REVENUE, MIN_CLOSE, MIN_DOLLAR_VOLUME), (30e9, 5.0, 10e6));
@@ -158,4 +158,27 @@ fn the_constants_are_the_numbers_of_the_rule_file() {
     for phrase in ["0.1 to 1.25", "0.8 to 1.25"] {
         assert!(text.contains(phrase), "'{phrase}'");
     }
+}
+
+/// More than 10 of the 20 picks with the price basis not checked: REFUSE; 10 is still a list.
+#[test]
+fn too_many_unchecked_picks_refuse() {
+    // `checked(k)`: the names T00 to T(k-1) have the price basis not checked
+    let unchecked = |k: usize| move |t: &str| t[1..].parse::<usize>().unwrap() >= k;
+    let sel = select_checked(&many(20), &|_| vec![], &unchecked(10));
+    assert_eq!((sel.unchecked, sel.refuse.is_none()), (10, true));
+    let sel = select_checked(&many(20), &|_| vec![], &unchecked(11));
+    assert_eq!(sel.unchecked, 11);
+    assert!(sel.refuse.as_deref().is_some_and(|r| r.starts_with("11 of the picks with the price basis not checked")), "{:?}", sel.refuse);
+}
+
+/// A 10-K cover count older than 15 months is not the last 10-K: the share change is not checked (the PR case, a company
+/// with two classes of shares and no plain count on its newer 10-K covers).
+#[test]
+fn an_old_10k_count_is_not_checked() {
+    let f = facts(9.0e9, "2025-06-30", "2026-02-12", &[("2022-02-18", 284.8e6, "10-K", "2022-02-24"), ("2025-07-31", 800e6, "10-Q", "2025-08-07"), ("2026-10-31", 838.7e6, "10-Q", "2026-11-05")]);
+    let close = vec![pt("2025-06-30", 11.25, 1)];
+    let (flags, notes) = check_facts(&f, &close, "2026-11-20");
+    assert!(flags.is_empty(), "{flags:?}");
+    assert!(notes.iter().any(|n| n.starts_with("share change not checked: the last 10-K cover count (2022-02-18)")), "{notes:?}");
 }

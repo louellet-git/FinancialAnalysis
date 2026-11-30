@@ -42,13 +42,19 @@ The rule (all choices fixed here, before any order):
    value; a controlled company can have a float near 0.18 of it); (b) a split, a merger or a large
    issue since the last 10-K: the last cover share count over the share count of the last 10-K cover, outside
    0.8 to 1.25, is a flag. A flagged name is skipped and the next name takes its place. If more than 3 of the 20 places need a
-   skip, or fewer than 20 names stay, there is no trade on that date (the command exits with REFUSE). Each flag, skip
+   skip, or more than 10 of the 20 picks have the price basis not checked (the check sees too little), or fewer than
+   20 names stay, there is no trade on that date (the command exits with REFUSE). A 10-K cover share count more than
+   15 months before the last count is not "the last 10-K": the share change is then not checked. A false flag only
+   skips a name: its cost is one name, not a wrong trade. Each flag, skip
    and refusal goes to trading/runs/dcf-sleeve-paper-v1/data_checks.csv with its reason and date. A part with no data
    is not a flag; the log says "not checked". The base revenue is not checked against the 10-K: it IS the revenue of
    the last 10-K. The manual list (`--exclude`) is only for a fault that the check cannot see; it goes to the same log.
    The absence of an analyst is never a reason to run without the check. The first run (rebalance 2026-11-23, store
    48f0b33, lower limit 0.25) flagged CTVA (5.38, a basis fault), PR (2.94 times the share count of its last 10-K
-   cover with a count, 2022) and PPC (0.17: a controlled company, a false flag); the lower limit is 0.1 since that run.
+   cover with a count, 2022) and PPC (0.17: a controlled company, a false flag); the lower limit is 0.1 since that run. The PR flag was checked by hand
+   from the SEC facts: a false flag (PR has Class A and Class C shares and no plain count on its 10-K covers after
+   2022; against the 10-K of 2025-12-31 the change is 1.12 times); since that check, a 10-K count older than 15 months
+   is "not checked".
    Coverage of that run: the price basis was not checked for 6 of the 20 picks and the share change for 5 (companies
    with more than one class of shares have no plain cover count).
 8. Orders: the order limits of the envelope (sleeve dcf-stocks) apply; a rebalance is spread over at most 4 market

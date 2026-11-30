@@ -53,11 +53,17 @@ pub struct Pick {
 /// Rules 1 to 3: the eligible names, ranked by P50 / close (highest first, a tie by ticker), the first `NAMES`. No data
 /// check (see `select_checked`).
 pub fn select(c: &[Candidate]) -> Vec<Pick> {
-    select_checked(c, &|_| Vec::new()).picks
+    select_checked(c, &|_| Vec::new(), &|_| true).picks
 }
 
 /// The most flagged names of the checked part of the rank before the date refuses (rule 7).
 pub const MAX_FLAGS: usize = 3;
+
+/// The most picks with the price basis not checked before the date refuses (rule 7): the check must see enough.
+pub const MAX_UNCHECKED: usize = 10;
+
+/// A 10-K cover share count older than this (days before the last cover count) is not "the last 10-K" (15 months).
+pub const STALE_10K_DAYS: i64 = 456;
 
 /// The result of rules 1 to 3 and 7 for one date.
 #[derive(Debug, Clone, PartialEq)]
@@ -65,13 +71,16 @@ pub struct Selection {
     pub picks: Vec<Pick>,
     /// The names skipped by the data check: ticker, rank in the eligible list, the reasons.
     pub skipped: Vec<(String, usize, Vec<String>)>,
-    /// A reason not to trade this date: more than `MAX_FLAGS` flags, or fewer than `NAMES` names.
+    /// The picks with the price basis not checked (no float, close or share count near the float date).
+    pub unchecked: usize,
+    /// A reason not to trade this date: more than `MAX_FLAGS` flags, more than `MAX_UNCHECKED` picks with the price
+    /// basis not checked, or fewer than `NAMES` names.
     pub refuse: Option<String>,
 }
 
 /// Rules 1 to 3 and 7: the eligible names in the order of the rank; a name with a data flag (`check` gives its reasons)
 /// is skipped and the next name takes its place, until `NAMES` names. The ranks of the picks are 1 to `NAMES`.
-pub fn select_checked(c: &[Candidate], check: &dyn Fn(&str) -> Vec<String>) -> Selection {
+pub fn select_checked(c: &[Candidate], check: &dyn Fn(&str) -> Vec<String>, price_checked: &dyn Fn(&str) -> bool) -> Selection {
     let mut ok: Vec<(&Candidate, f64, f64)> = c
         .iter()
         .filter_map(|x| {
@@ -81,7 +90,7 @@ pub fn select_checked(c: &[Candidate], check: &dyn Fn(&str) -> Vec<String>) -> S
         })
         .collect();
     ok.sort_by(|a, b| (b.1 / b.2).total_cmp(&(a.1 / a.2)).then_with(|| a.0.ticker.cmp(&b.0.ticker)));
-    let (mut picks, mut skipped) = (Vec::new(), Vec::new());
+    let (mut picks, mut skipped, mut unchecked) = (Vec::new(), Vec::new(), 0usize);
     for (i, (x, p50, close)) in ok.into_iter().enumerate() {
         if picks.len() == NAMES {
             break;
@@ -91,16 +100,21 @@ pub fn select_checked(c: &[Candidate], check: &dyn Fn(&str) -> Vec<String>) -> S
             skipped.push((x.ticker.clone(), i + 1, flags));
             continue;
         }
+        if !price_checked(&x.ticker) {
+            unchecked += 1;
+        }
         picks.push(Pick { ticker: x.ticker.clone(), rank: picks.len() + 1, p50, close, ratio: p50 / close, base_revenue: x.base_revenue, weight: 1.0 / NAMES as f64 });
     }
     let refuse = if skipped.len() > MAX_FLAGS {
         Some(format!("{} names flagged by the data check (more than {MAX_FLAGS}): no trade on this date", skipped.len()))
+    } else if unchecked > MAX_UNCHECKED {
+        Some(format!("{unchecked} of the picks with the price basis not checked (more than {MAX_UNCHECKED}): no trade on this date"))
     } else if picks.len() < NAMES {
         Some(format!("{} names after the data check (fewer than {NAMES}): no trade on this date", picks.len()))
     } else {
         None
     };
-    Selection { picks, skipped, refuse }
+    Selection { picks, skipped, unchecked, refuse }
 }
 
 /// The limits of the data check of rule 7.
@@ -152,7 +166,11 @@ pub fn check_facts(facts: &serde_json::Value, points: &[crate::market::prices::P
     }
     let last = shares.iter().max_by(|a, b| a.0.cmp(&b.0));
     let at_10k = shares.iter().filter(|s| s.2.starts_with("10-K")).max_by(|a, b| a.0.cmp(&b.0));
+    // a 10-K count much older than the last count is not the last 10-K (a company with more than one class of shares
+    // has no plain count on its newer 10-K covers): not checked
+    let stale = |l: &(String, f64, String), k: &(String, f64, String)| matches!((days(&l.0), days(&k.0)), (Some(a), Some(b)) if a - b > STALE_10K_DAYS);
     match (last, at_10k) {
+        (Some(l), Some(k)) if stale(l, k) => notes.push(format!("share change not checked: the last 10-K cover count ({}) is more than 15 months before the last count ({})", k.0, l.0)),
         (Some(l), Some(k)) if k.1 > 0.0 => {
             let r = l.1 / k.1;
             if !(SHARE_CHANGE.0..=SHARE_CHANGE.1).contains(&r) {
@@ -311,7 +329,8 @@ fn run(repo: &Path, args: &[String]) -> R<bool> {
         notes.borrow_mut().extend(n.into_iter().map(|x| (t.to_string(), x)));
         flags
     };
-    let sel = select_checked(&cands, &check);
+    let price_checked = |t: &str| !notes.borrow().iter().any(|(x, n)| x == t && n.starts_with("price basis not checked"));
+    let sel = select_checked(&cands, &check, &price_checked);
     for (t, rank, reasons) in &sel.skipped {
         logrow(t, rank.to_string(), "data check", &reasons.join("; "), "skipped");
     }
