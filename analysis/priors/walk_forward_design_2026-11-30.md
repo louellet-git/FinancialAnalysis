@@ -93,6 +93,14 @@ get the same table when they arrive.
   over 3 years.
 - **Ranks inside the sector and inside the size group** (V1 neutral to sector and to size), beside the plain ranks.
 - **Companies with no model:** for each base year, the count refused, with the reason.
+- **Factor exposure of the top quintile (added 2026-11-30 through the design gate, before any run):** the monthly return
+  of the top quintile of P50 / price less the equal weight of the scored names, regressed on the French factors
+  (market, size, value, profitability, investment, momentum), with Newey-West errors. The page gives the loadings, the
+  intercept (the part that the plain classes do not explain) with its t, and the share of the variance that the factors
+  explain. Reason: the class "cheap on cash flow against the price" earned +3.0% a year from 1951 to 2026 in large
+  companies but -6.8% a year in 2017 to 2025 (`analysis/macro/2026-11-30-value-history.md`); if the signal is that
+  class with a new name, the sleeve is a bet on its recovery. The French files are used under the terms check and the
+  copy path of Economics. A report, no pass rule.
 - **The part of P50 / price that the rivals do not explain:** its rank correlation, as a report beside V3.
 - **The ladder (a FIXED list of 4 variants, named now, each counted as a variant; never a search):** L1 the free cash
   flow yield of the model's first year (no growth, no fade); L2 L1 plus the growth fade of the model; L3 L2 plus the
