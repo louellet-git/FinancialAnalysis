@@ -13,4 +13,5 @@ FILENAME==ARGV[2]{n++; d[n]=$1; c[n]=$2; l[n]=$3; next}
   va=""; if(tr+21<=n && (d[tr+21] in v)) va=sprintf("%.1f",v[d[tr+21]])
   rec=""; for(i=tr;i<=n;i++) if(c[i]>=c[pk]){rec=d[i]; break}
   rd=(rec==""?"":i-pk)
-  printf "%s,%s,%s,%.1f,%d,%s,%.1f,%s,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%s,%s,%s\n", id,d[pk],d[tr],(c[tr]/c[pk]-1)*100,tr-pk,wd,w1*100,wld,wl*100,w5*100,w10*100,w21*100,w45*100,vb,vm,vm-vb,va,rec,rd }
+  kf=(tr+21<=n?d[tr+21]:""); ml=l[pk]; mld=d[pk]; for(i=pk;i<=n && d[i]<=z;i++) if(l[i]<ml){ml=l[i];mld=d[i]}
+  printf "%s,%s,%s,%.1f,%d,%s,%.1f,%s,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%s,%s,%s,%s,%.1f,%s\n", id,d[pk],d[tr],(c[tr]/c[pk]-1)*100,tr-pk,wd,w1*100,wld,wl*100,w5*100,w10*100,w21*100,w45*100,vb,vm,vm-vb,va,rec,rd,kf,(ml/c[pk]-1)*100,mld }

@@ -2,7 +2,7 @@
 
 *The named US stock market falls from 1987 to 2026: how far, how fast, how high volatility went, and how long the recovery took. Data for the capital standard of the option insurer.*
 
-The option insurer writes protection against falls of the stock market. Its capital must survive the worst falls. This page and the file `analysis/macro/calendar/catastrophes.csv` give the falls that history shows, with no smoothing of the worst days. The answer: since 1993 the worst day was -10.9% (-11.9% at the low of the day), the worst month -33.1% and the worst fall from a peak -56.5%; in 1987 the Dow fell 22.6% in one day, twice the worst day since 1993.
+The option insurer writes protection against falls of the stock market. Its capital must survive the worst falls. This page and the file `analysis/macro/calendar/catastrophes.csv` give the falls that history shows, with no smoothing of the worst days. The answer: since 1993 the worst day was -10.9% (-11.9% at the low of the day), the worst month -33.1% and the worst fall from a peak -56.5%; in 1987 the Dow Jones Industrial Average fell 22.6% in one day, about twice the worst day of the S&P 500 fund since 1993.
 
 ## The worst observed values
 
@@ -16,7 +16,8 @@ The option insurer writes protection against falls of the stock market. Its capi
 | 10 days | -26.8% | 2008 |
 | 21 days (about 1 month) | -33.1% | 2020 |
 | 45 days (the longest policy) | -37.2% | 2008 |
-| Peak to low | -56.5% (355 trading days) | 2007-10-09 to 2009-03-09 |
+| Peak to low (close) | -56.5% (355 trading days) | 2007-10-09 to 2009-03-09 |
+| Peak to low (low of the day) | -57.1% | 2007-10-09 to 2009-03-06 |
 | VIX close, highest | 82.7 (from 14.4 on the peak day) | 2020 |
 | Before the daily data: one day | -22.6% (Dow) | 1987-10-19 |
 | Monthly averages from 1871: 1 month / 2 months | -26.5% / -34.2% | 1929-11 |
@@ -42,7 +43,7 @@ The monthly averages of the long series smooth the worst days: they are a lower 
 | 2025 | -19.0% | 34 | -5.9% | -12.4% | 15.3 / 52.3 / 22.5 | 89 |
 | 2026-11 (open) | -11.5% to 2026-11-20 | 33 | -4.4% | -9.7% | 15.0 / 28.4 / - | not yet |
 
-The VIX stays high after the low: 21 days after the low it was still 1.3 to 2.9 times its level on the peak day in every episode with data. A 1-month policy written after a crash is priced in that high volatility.
+The VIX stays high after the low: 21 days after the low it was still 1.3 to 2.9 times its level on the peak day in every episode with data. This ratio and the episode counts below describe this set of hand-chosen episodes; they are not frequencies. A 1-month policy written after a crash is priced in that high volatility.
 
 **Table 3: How often a fall of each size came** (SPY 1993-01-29 to 2026-11-20, 8,512 days, about 34 years). See the small number of separate episodes.
 
@@ -57,7 +58,7 @@ The VIX stays high after the low: 21 days after the low it was still 1.3 to 2.9 
 
 In the monthly series from 1871, 30 months fell 10% or more (from one month average to the next), 3 fell 20% or more (1929-11, 1932-04, 2008-10), and none fell 30% or more.
 
-**The 1-in-200-year level.** About 10 separate episodes in 34 years cannot give a 1-in-200-year fall. Any 1-in-200 level for the capital standard is a judgment above the observed worst values of Table 1, not an estimate from this data.
+**The 1-in-200-year level.** About 10 separate episodes in 34 years cannot give a 1-in-200-year fall: the sample is one US path of 34 years, it has no daily data of a 1929-type fall, and the price-only basis makes the falls a little larger. Any 1-in-200 level for the capital standard is a judgment above the observed worst values of Table 1, not an estimate from this data.
 
 ## Limits
 
@@ -68,6 +69,7 @@ In the monthly series from 1871, 30 months fell 10% or more (from one month aver
 | (c) No daily index before 1993 and no VIX before 1990 in the store | 1987 has only the published one-day Dow fall; 1929 only monthly averages | Economics | with a longer daily series |
 | (d) Each episode has a search window for its peak and low (`analysis/macro/data/catastrophes-2026-11-30/eps.txt`) | Another window can move a peak or a low | Economics | stated |
 | (e) The 2026 fall is open | Its low and VIX values can change | Economics | each update |
-| (f) A scenario is known only after its low (`known_from`) | Never an input of a strategy before that date | Quant Research | the rule of the file |
+| (f) A row is known only 21 trading days after its low (`known_from`), and its recovery only on the recovery date (`recovery_known_from`) | Never an input of a strategy before those dates | Quant Research | the rule of the file |
+| (g) The 2026 fall is open, and the VIX file of the store ends 2026-11-19 | Its VIX maximum is a lower bound | Economics | each update |
 
-Sources: SPY daily bars and the Cboe VIX history of the data store (only derived values here, no series); Robert J. Shiller, U.S. stock market data (shillerdata.com); Federal Reserve History, "Stock Market Crash of 1987" (read 2026-11-30). The calculation: `analysis/macro/data/catastrophes-2026-11-30/cat2.awk`; the counts of Table 3: `freq.awk` in the same folder.
+Sources: SPY daily bars and the Cboe VIX history of the data store (only derived values here, no series); Robert J. Shiller, U.S. stock market data (shillerdata.com; file retrieved 2026-11-21, store fa-data 0bdfc65, macro/shiller/shiller_monthly.csv; the page states no license; the monthly values come from `shiller.awk` in the data folder); Federal Reserve History, "Stock Market Crash of 1987" (read 2026-11-30). The calculation: `analysis/macro/data/catastrophes-2026-11-30/cat2.awk`; the counts of Table 3: `freq.awk` in the same folder.
