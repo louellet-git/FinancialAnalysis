@@ -148,3 +148,11 @@ the Cboe rule is permanent. Decision: the merged VIX-derived values leave the pu
 kept): X1 catastrophes.csv loses its four VIX columns and the page numbers become words; X3 variance_margin.csv leaves
 the repo (all numbers are VIX transforms), the script writes locally, the page keeps words; I1 replaces its quoted X3
 numbers with words. Model results that use the VIX as one input stay public as aggregates (section 9 point 6).
+
+## Section 9.1(a): gold, oil and emerging-market margin reproduced (2026-11-30)
+
+Economics local run (run.sh and line.awk of #322 on main). My reproduction: personal copies of GVZ, OVX, VXEEM from the
+offered Cboe address (last row 2026-11-27), VIX from store 48f0b33, prices from store d2a5a7e; all five rows equal
+in every column. Numbers stay local (Cboe rule). Reading: gold a candidate for partial credit at I5 (weak tie to the
+S&P 500 margin, near zero in its worst months) but GLD fell with stocks in 4 of 6 crashes (X2); oil no credit (same
+worst month, far deeper); emerging markets no credit (an equity line).

@@ -271,3 +271,4 @@
 | PR 316 head check | 2026-11-30 | f835847: notes 1-3 (synthetic label, JNJ shift, header), comments only; PASS | head only | model-change gate |
 | Q1 head check (PR 334) | 2026-11-30 | f0772d3: PRICE_LABEL in output and run log with test; A-140 censoring, A-146 date reason, pricing.rs words; PASS | head only | gate Q1 |
 | I2 amendment: line margin proof | 2026-11-30 | Staff found conflict (Cboe rule vs 'on main'); section 9 point 1: (a) local run reproduced by the gate, words on main, or (b) own option IV; gate also reads crash moves | head only | gate I2 |
+| 9.1(a) reproduction gold/oil/EM | 2026-11-30 | own Cboe copies + store; all rows exact; reading sent to Economics | head only | gate I2 |
