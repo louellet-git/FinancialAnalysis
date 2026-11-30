@@ -118,17 +118,8 @@ pub trait Transport {
     fn send(&mut self, method: Method, url: &str, body: Option<&str>) -> Result<Reply, String>;
 }
 
-/// The exact host of a URL, or `None` for a URL that is not a plain `https://<host>/...`: no user part, no port,
-/// no backslash, no white space.
-fn exact_host(url: &str) -> Option<&str> {
-    let rest = url.strip_prefix("https://")?;
-    let host = rest.split(['/', '?', '#']).next()?;
-    let bad = |c: char| c.is_whitespace() || c.is_control() || matches!(c, '@' | ':' | '\\' | '%');
-    if host.is_empty() || host.chars().any(bad) || url.chars().any(|c| c.is_whitespace() || c.is_control() || c == '\\') {
-        return None;
-    }
-    Some(host)
-}
+// The exact host of a URL (no user part, no port, no backslash, no white space): one function, in the data module.
+use crate::market::alpaca::exact_host;
 
 /// Is the URL on the paper host? The parsed host must equal the host of `PAPER_HOST`, exactly.
 pub fn host_is_paper(url: &str) -> bool {
@@ -4439,6 +4430,15 @@ sleeve = "spy-a"
 
     fn read_tasks(_: &Path) -> Result<String, String> {
         Ok(TASKS.to_string())
+    }
+
+    #[test]
+    fn the_contract_list_host_of_the_data_module_is_the_paper_host_of_the_order_code() {
+        // The data module never calls the order code (the score of the portfolio reaches market/alpaca.rs), so the
+        // two constants are separate: this test keeps them equal.
+        assert_eq!(crate::market::alpaca::TRADING_BASE, PAPER_HOST);
+        assert_eq!(exact_host("https://paper-api.alpaca.markets/v2/orders"), Some("paper-api.alpaca.markets"));
+        assert_eq!(exact_host("https://paper-api.alpaca.markets@evil.example/v2"), None);
     }
 
     #[test]

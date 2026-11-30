@@ -68,6 +68,19 @@ pub fn trading_base() -> String {
     TRADING_BASE.to_string()
 }
 
+/// The host of an https URL, exactly as written: `None` for a URL that is not https, has a user, a port, an escape or a
+/// space. The order code (`trading/algo/paper.rs`) and the contract list use this one function; the data module never
+/// calls the order code.
+pub fn exact_host(url: &str) -> Option<&str> {
+    let rest = url.strip_prefix("https://")?;
+    let host = rest.split(['/', '?', '#']).next()?;
+    let bad = |c: char| c.is_whitespace() || c.is_control() || matches!(c, '@' | ':' | '\\' | '%');
+    if host.is_empty() || host.chars().any(bad) || url.chars().any(|c| c.is_whitespace() || c.is_control() || c == '\\') {
+        return None;
+    }
+    Some(host)
+}
+
 /// The URL of the contract list. The parsed host must equal the host of `TRADING_BASE`, exactly (the same compare as the order path); any other
 /// result is an error and no request is made.
 pub fn contracts_url(underlying: &str, status: &str, expiry_from: &str, expiry_to: &str, strike_min: f64, strike_max: f64) -> Result<String, FetchError> {
@@ -75,7 +88,7 @@ pub fn contracts_url(underlying: &str, status: &str, expiry_from: &str, expiry_t
         "{}/v2/options/contracts?underlying_symbols={underlying}&status={status}&expiration_date_gte={expiry_from}&expiration_date_lte={expiry_to}&strike_price_gte={strike_min:.2}&strike_price_lte={strike_max:.2}&type=call&limit=10000",
         trading_base()
     );
-    if TRADING_BASE != crate::trading::algo::paper::PAPER_HOST || !crate::trading::algo::paper::host_is_paper(&url) {
+    if exact_host(&url) != TRADING_BASE.strip_prefix("https://") {
         return Err(FetchError::Failed("refused: the contract list URL is not on the paper host".into()));
     }
     Ok(url)
