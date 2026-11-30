@@ -48,3 +48,5 @@ model input; a head that wants a macro input writes an assumption record.
 
 **Stop and ask** when a series needs a key or a paid source, or when two sources disagree
 by more than their usual difference.
+
+**Cache only.** Run `fa` with `FA_CACHE_ONLY=1` (or `--cache-only`). Then no command sends a request or writes a cache file. A missing file is an error: ask the Head of Technology to fetch it (`fa sync`).
