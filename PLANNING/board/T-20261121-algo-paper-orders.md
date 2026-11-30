@@ -7,7 +7,7 @@ owner: louellet-git
 head: quant
 story: E4.S1
 order: 3.3
-branch: claude/quant-cloud-order-task
+branch: claude/quant-order-task-entry
 created: 2026-11-21
 requested_by: louellet-git
 acceptance: `fa algo run --send` sends orders to the Alpaca paper account only, on the laptop or the e2-micro, with each control 1 to 8 of `docs/QUALITY-STANDARDS.md` section 8 covered by a test; the default is a dry run that sends nothing; the gate "Order code (paper only)" (code-reviewer and risk-compliance-officer) passes.

@@ -12,6 +12,9 @@ a scheduled cloud task, Alpaca PAPER account only. Section 8 of `docs/QUALITY-ST
   `--order-task paper-spy-step-a`, the entry is in date, and the other arguments equal the entry. A session that
   passes `--send` by error, with no task name or other arguments, is refused as today. The laptop and the host keep
   the order-host file rule. This is a guard against a mistake, not against a person (as control 2 says today).
+- The marker of a scheduled firing, checked in addition to the order-task file: in a session, the order task sends only when
+  `CLAUDE_CODE_ENTRYPOINT` equals `remote_trigger` (a test firing on 2026-11-30 showed this value and `CLAUDE_CODE_SESSION_ATTENDED=0`).
+  Other values (an interactive session) are refused before any key is read. A dry run is allowed in any session.
 
 ## (b) Keys
 - The task sets `ALPACA_PAPER_KEY_ID="$APCA_API_KEY_ID"`, `ALPACA_PAPER_SECRET_KEY=proxy-injected` and, for the data host, `APCA_API_SECRET_KEY=proxy-injected`; the proxy
