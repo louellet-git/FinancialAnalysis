@@ -148,8 +148,13 @@ fn xlsx_fixture() -> Vec<u8> {
 #[test]
 fn xlsx_reader_reads_the_first_sheet_with_two_letter_columns_and_empty_cells() {
     let b = xlsx_fixture();
-    check_fixture(&read_xlsx(&b, None, "f.xlsx").unwrap());
-    check_fixture(&read_xlsx(&b, Some("Data"), "f.xlsx").unwrap());
+    check_fixture(&read_xlsx(&b, None, "f.xlsx").unwrap().0);
+    let (j, st) = read_xlsx(&b, Some("Data"), "f.xlsx").unwrap();
+    check_fixture(&j);
+    // 3 rows: 21 numbers in used columns + 3 pad numbers; 3 + 26 + 8 header and country strings (shared strings counted by cell)
+    assert_eq!((st.error_cells, st.bool_cells, st.no_ref_cells), (0, 0, 0));
+    assert_eq!(st.numeric_cells, 3 + 3 + 3 * 6 - 2);
+    assert_eq!(st.text_cells, 26 + 8 + 3);
     assert!(read_xlsx(&b, Some("Documentation"), "f.xlsx").unwrap_err().0.contains("no column"));
     assert_eq!(col_number("A1"), Some(0));
     assert_eq!(col_number("Z9"), Some(25));
@@ -193,9 +198,9 @@ fn r1_a_growth_window_does_not_cross_a_segment_break() {
     let c = Ctry::new("X", &m);
     // 1921 needs P_1920, D_1919 and D_1910: D_1910 is in the first segment, P_1920 in the second
     assert!(c.inputs(1921, 1).is_none());
-    // 1928: p = 1927, k = 1926, j = 1917: all in the second segment (base 1916; its first year has no D)
-    assert!(c.inputs(1928, 1).is_some());
-    assert!(c.inputs(1927, 1).is_none()); // j = 1916 is the base year: no D
+    // 1929: p = 1928, k = 1927, j = 1917: all in the second segment (base 1916; its first year has no D)
+    assert!(c.inputs(1929, 1).is_some());
+    assert!(c.inputs(1928, 1).is_none()); // j = 1916 is the base year: no D
 }
 
 // ---- R-2 / R-3: timing and the engine premium -------------------------------
@@ -248,8 +253,8 @@ fn r3_dropped_pairs_have_a_reason_and_a_count() {
     let c = Ctry::new("Z", &m);
     let es = entries(&c, 1912, 1930, 1, true);
     let covered = es.iter().filter(|e| e.covered()).count();
-    assert_eq!(covered, 19);
-    assert_eq!(super::super::market_jst_score::drop_counts(&es, ENGINE), vec![("no_dividend", 19)]);
+    assert_eq!(covered, 18); // Y = 1913 .. 1930
+    assert_eq!(super::super::market_jst_score::drop_counts(&es, ENGINE), vec![("no_dividend", 18)]);
     // a price near zero: no root (the value at the highest premium is above the price)
     let low: BTreeMap<i32, Rec> = growth(1900, 1940, 1900).into_iter().map(|(y, mut r)| {
         r.eq_capgain = Some(-0.99);
@@ -257,7 +262,7 @@ fn r3_dropped_pairs_have_a_reason_and_a_count() {
     }).collect();
     let c = Ctry::new("Z", &low);
     let es = entries(&c, 1912, 1930, 1, true);
-    assert_eq!(super::super::market_jst_score::drop_counts(&es, ENGINE), vec![("no_root_high", 19)]);
+    assert_eq!(super::super::market_jst_score::drop_counts(&es, ENGINE), vec![("no_root_high", 18)]);
 }
 
 // ---- R-4: the outcome ------------------------------------------------------
@@ -293,19 +298,19 @@ fn r4_outcome_needs_each_year_and_may_cross_a_segment_break() {
 
 #[test]
 fn r5_first_index_year_is_the_later_of_the_two_rules() {
-    // first capgain 1900: first year of D 1901; D + 11 = 1912; cpi from 1900: 1900 + 12 = 1912
+    // first capgain 1900: first year of D 1901; D + 12 = 1913 (record R0 item 1: 10 steps); cpi from 1900: 1900 + 12 = 1912
     let c = Ctry::new("X", &growth(1900, 1940, 1900));
-    assert_eq!(c.first_index_year(1), Some(1912));
-    assert_eq!(c.first_index_year(0), Some(1911));
+    assert_eq!(c.first_index_year(1), Some(1913));
+    assert_eq!(c.first_index_year(0), Some(1912));
     // cpi from 1905: 1905 + 12 = 1917
     let c = Ctry::new("X", &growth(1900, 1940, 1905));
     assert_eq!(c.first_index_year(1), Some(1917));
     // the first index year is where the inputs start to exist
     let c0 = Ctry::new("X", &growth(1900, 1940, 1900));
-    assert!(c0.inputs(1911, 1).is_none());
-    assert!(c0.inputs(1912, 1).is_some());
-    assert!(c0.inputs(1910, 0).is_none());
-    assert!(c0.inputs(1911, 0).is_some());
+    assert!(c0.inputs(1912, 1).is_none());
+    assert!(c0.inputs(1913, 1).is_some());
+    assert!(c0.inputs(1911, 0).is_none());
+    assert!(c0.inputs(1912, 0).is_some());
     let c5 = Ctry::new("X", &growth(1900, 1940, 1905));
     assert!(c5.inputs(1916, 1).is_none());
     assert!(c5.inputs(1917, 1).is_some());
@@ -361,7 +366,10 @@ fn r7_entries_mark_the_removed_pairs_and_the_full_sample_keeps_them() {
     let with = entries(&c, 1912, 1980, 1, true);
     let without = entries(&c, 1912, 1980, 1, false);
     let removed = with.iter().filter(|e| e.excluded).count();
-    assert_eq!(removed, 1961 - 1931 + 1); // Y = 1931 .. 1961
+    // the engine inputs touch 1941-1949 for Y = 1931 .. 1961 (31 pairs); from 1962 the P1 window (it starts in 1901) still
+    // reaches the span (record R0b item 14), so every pair from 1931 on is out
+    assert_eq!(with.iter().filter(|e| e.excluded && !e.excluded_by_p1).count(), 1961 - 1931 + 1);
+    assert_eq!(removed, 1980 - 1931 + 1);
     assert_eq!(without.iter().filter(|e| e.excluded).count(), 0);
     assert_eq!(with.iter().filter(|e| e.covered()).count() + removed, without.iter().filter(|e| e.covered()).count());
 }
@@ -460,4 +468,203 @@ fn truncation_with_a_segment_break_before_t() {
             inputs_eq(full.inputs(y, lag), c.inputs(y, lag));
         }
     }
+}
+
+// ---- record R0 item 1: g0 over 10 steps ---------------------------------------
+
+#[test]
+fn r0_g0_is_the_growth_over_10_steps_and_fails_at_9() {
+    // CPI 1 and a flat price index (capgain 0): real D = div_Y. div = 1 every year except year k = 1923 (div 1.5).
+    // Y = 1925, lag 1: p = 1924, k = 1923, j = k - 10 = 1913. g0 = 1.5^(1/10) - 1 = 0.0413797; 9 steps would use D_1914 = 1
+    // and give 1.5^(1/9) - 1 = 0.0460.
+    let m: BTreeMap<i32, Rec> = (1900..=1940)
+        .map(|y| (y, Rec { eq_tr: Some(0.0), eq_capgain: Some(0.0), eq_div_rtn: Some(if y == 1923 { 1.5 } else { 1.0 }), bill_rate: Some(0.0), ltrate: Some(0.05), cpi: Some(1.0) }))
+        .collect();
+    let c = Ctry::new("X", &m);
+    let i = c.inputs(1925, 1).unwrap();
+    near(i.g0, 1.5f64.powf(0.1) - 1.0, 1e-14);
+    near(i.g0, 0.041379744, 1e-8);
+    assert!((i.g0 - (1.5f64.powf(1.0 / 9.0) - 1.0)).abs() > 1e-3, "the 9-step value is not the answer");
+    // the first year of the 11 values is Y - 12 = 1913: a missing D there gives no pair, a missing D at 1914 does not
+    let mut a = m.clone();
+    a.get_mut(&1913).unwrap().eq_div_rtn = None;
+    assert!(Ctry::new("X", &a).inputs(1925, 1).is_none());
+    let mut b = m.clone();
+    b.get_mut(&1914).unwrap().eq_div_rtn = None;
+    assert!(Ctry::new("X", &b).inputs(1925, 1).is_some());
+    assert_eq!(G0_STEPS, 10);
+}
+
+// ---- code review m3, m4, m5 ------------------------------------------------------------
+
+#[test]
+fn m3_cell_types_are_counted_and_a_boolean_in_a_used_column_stops_the_run() {
+    let strings = vec!["Australia".to_string()];
+    let row = r#"<c r="A2" t="s"><v>0</v></c><c r="B2"><v>1900</v></c><c r="C2" t="e"><v>#N/A</v></c><c r="D2" t="b"><v>1</v></c><c t="n"><v>5</v></c><c r="F2" s="3"/><c r="G2" t="str"><v>abc</v></c>"#;
+    let mut st = ReadStats::default();
+    let cs = row_cells(row, &strings, &mut st);
+    assert_eq!(st, ReadStats { numeric_cells: 2, text_cells: 2, error_cells: 1, bool_cells: 1, no_ref_cells: 1 });
+    assert_eq!(cs.len(), 5); // the cell without a reference is skipped; the empty cell has no text
+    assert_eq!(cs[2], (2, Raw::Blank)); // an error cell is read as missing
+    assert_eq!(cs[3], (3, Raw::Bool));
+    // a boolean in a used column is an error with the file, line and column
+    let header: Vec<String> = COLUMNS.iter().map(|s| s.to_string()).collect();
+    let mut line: Vec<Raw> = vec![Raw::Text("A".into()), Raw::Num(1900.0)];
+    line.extend([Raw::Bool, Raw::Blank, Raw::Blank, Raw::Blank, Raw::Blank, Raw::Blank]);
+    let err = table_to_jst(&header, vec![line], "f.xlsx").unwrap_err().0;
+    assert!(err.contains("boolean") && err.contains("eq_tr"), "{err}");
+    // an error cell in a used column is a missing value
+    let mut line: Vec<Raw> = vec![Raw::Text("A".into()), Raw::Num(1900.0)];
+    line.extend([Raw::Blank, Raw::Num(0.1), Raw::Blank, Raw::Blank, Raw::Blank, Raw::Blank]);
+    assert_eq!(table_to_jst(&header, vec![line], "f.xlsx").unwrap()["A"][&1900].eq_tr, None);
+}
+
+#[test]
+fn m3_a_real_xlsx_with_a_boolean_and_an_error_cell() {
+    use rust_xlsxwriter::{Formula, Workbook};
+    let mut wb = Workbook::new();
+    let ws = wb.add_worksheet();
+    for (k, name) in COLUMNS.iter().enumerate() {
+        ws.write_string(0, k as u16, *name).unwrap();
+    }
+    ws.write_string(1, 0, "Australia").unwrap();
+    ws.write_number(1, 1, 1900.0).unwrap();
+    ws.write_formula(1, 2, Formula::new("=NA()").set_result("#N/A")).unwrap();
+    ws.write_number(1, 3, 0.1).unwrap();
+    let ok = wb.save_to_buffer().unwrap();
+    let (j, st) = read_xlsx(&ok, None, "f.xlsx").unwrap();
+    assert_eq!(j["Australia"][&1900].eq_tr, None);
+    assert_eq!(st.error_cells, 1);
+    let mut wb = Workbook::new();
+    let ws = wb.add_worksheet();
+    for (k, name) in COLUMNS.iter().enumerate() {
+        ws.write_string(0, k as u16, *name).unwrap();
+    }
+    ws.write_string(1, 0, "Australia").unwrap();
+    ws.write_number(1, 1, 1900.0).unwrap();
+    ws.write_boolean(1, 2, true).unwrap();
+    assert!(read_xlsx(&wb.save_to_buffer().unwrap(), None, "f.xlsx").unwrap_err().0.contains("boolean"));
+    // text that is not a number in a used column
+    let mut wb = Workbook::new();
+    let ws = wb.add_worksheet();
+    for (k, name) in COLUMNS.iter().enumerate() {
+        ws.write_string(0, k as u16, *name).unwrap();
+    }
+    ws.write_string(1, 0, "Australia").unwrap();
+    ws.write_number(1, 1, 1900.0).unwrap();
+    ws.write_string(1, 2, "abc").unwrap();
+    assert!(read_xlsx(&wb.save_to_buffer().unwrap(), None, "f.xlsx").unwrap_err().0.contains("'abc' is not a number"));
+}
+
+#[test]
+fn m4_a_quote_in_a_csv_is_an_error() {
+    let head = "country,year,eq_tr,eq_capgain,eq_div_rtn,bill_rate,ltrate,cpi\n";
+    let err = read_csv(&format!("{head}\"UK\",1900,0.1,,,,,\n"), "f.csv").unwrap_err().0;
+    assert!(err.contains("line 2") && err.contains("quote"), "{err}");
+    assert!(read_csv("\"country\",year,eq_tr,eq_capgain,eq_div_rtn,bill_rate,ltrate,cpi\nUK,1900,,,,,,\n", "f.csv").unwrap_err().0.contains("line 1"));
+    assert!(read_csv(&format!("{head}UK,1900,0.1,,,,,\n"), "f.csv").is_ok());
+}
+
+#[test]
+fn m5_a_return_at_or_below_minus_one_is_a_named_drop_not_a_nan() {
+    let mut m = growth(1900, 1940, 1900);
+    m.get_mut(&1925).unwrap().eq_tr = Some(-1.0);
+    m.get_mut(&1930).unwrap().bill_rate = Some(-1.5);
+    let c = Ctry::new("X", &m);
+    assert_eq!(c.outcome_checked(1915), Err("bad_return")); // window 1916..1925 holds -1.0
+    assert_eq!(c.outcome(1915), None);
+    assert_eq!(c.outcome_checked(1925), Err("bad_return")); // 1926..1935 holds the bill rate -1.5
+    assert!(c.outcome_checked(1920).is_err());
+    assert!(c.outcome_checked(1930).is_ok()); // 1931..1940: no bad year in it
+    let mut m2 = growth(1900, 1940, 1900);
+    m2.get_mut(&1922).unwrap().cpi = None;
+    assert_eq!(Ctry::new("X", &m2).outcome_checked(1915), Err("no_outcome_data"));
+    // the entry says it
+    let es = entries(&c, 1913, 1930, 1, true);
+    let e15 = es.iter().find(|e| e.year == 1915).unwrap();
+    assert!(e15.bad_return && e15.outcome.is_none() && !e15.covered());
+    assert!(!es.iter().find(|e| e.year == 1930).unwrap().bad_return);
+}
+
+// ---- premium drop reasons -----------------------------------------------------------------
+
+fn inp(d: f64, g0: f64, rr: f64, price: f64) -> Inputs {
+    Inputs { price_real: price, d_real: d, g0, rr, p1: None, positive: true, p1_from: None }
+}
+
+#[test]
+fn r3_each_drop_reason_of_the_premium() {
+    let (d, g0, rr) = (1.0, 0.02, 0.03);
+    let v = |r: f64| crate::dcf::market::value(d, g0, L_REAL, N_FADE, r);
+    // a root inside the range
+    let ok = premium(&inp(d, g0, rr, v(rr + 0.05)), ENGINE).unwrap();
+    near(ok, 0.05, 1e-9);
+    // a root at the upper end (within 1e-9) and just inside it
+    assert_eq!(premium(&inp(d, g0, rr, v(rr + ERP_HI)), ENGINE), Err("root_at_end"));
+    assert_eq!(premium(&inp(d, g0, rr, v(rr + ERP_HI - 1e-10)), ENGINE), Err("root_at_end"));
+    near(premium(&inp(d, g0, rr, v(rr + ERP_HI - 1e-6)), ENGINE).unwrap(), ERP_HI - 1e-6, 1e-9);
+    // a root at the lower end of the range: rr 0.2 gives l - rr = -0.18 < ERP_LO, so the range starts at -0.10
+    let rr2 = 0.2;
+    let v2 = |r: f64| crate::dcf::market::value(d, g0, L_REAL, N_FADE, r);
+    assert_eq!(premium(&inp(d, g0, rr2, v2(rr2 + ERP_LO)), ENGINE), Err("root_at_end"));
+    near(premium(&inp(d, g0, rr2, v2(rr2 - 0.09)), ENGINE).unwrap(), -0.09, 1e-9);
+    // r at L: the root sits on the lower bound l - rr (r <= L)
+    assert_eq!(premium(&inp(d, g0, rr, v(L_REAL + 1.5e-9)), ENGINE), Err("root_at_end"));
+    // the price above the value at the lowest premium: no root (low); below the value at the highest premium: none (high)
+    assert_eq!(premium(&inp(d, g0, rr, 1e13), ENGINE), Err("no_root_low"));
+    assert_eq!(premium(&inp(d, g0, rr, 1e-6), ENGINE), Err("no_root_high"));
+    // the range is empty when l - rr + 1e-9 >= 0.30
+    assert_eq!(premium(&inp(d, g0, -0.5, 1.0), ENGINE), Err("no_root_rate"));
+    // no dividend, Gordon and engine; no P1 window; not finite
+    let mut z = inp(d, g0, rr, 1.0);
+    z.positive = false;
+    assert_eq!(premium(&z, ENGINE), Err("no_dividend"));
+    assert_eq!(premium(&z, Kind::Gordon), Err("no_dividend"));
+    assert_eq!(premium(&inp(d, g0, rr, 1.0), Kind::P1), Err("no_p1_window"));
+    assert_eq!(premium(&inp(d, g0, rr, 0.0), Kind::Gordon), Err("not_finite"));
+    let mut q = inp(d, g0, rr, 1.0);
+    q.p1 = Some(0.04);
+    assert_eq!(premium(&q, Kind::P1), Ok(0.04));
+    assert_eq!(ENDPOINT_EPS, 1e-9);
+}
+
+#[test]
+fn r3_no_root_rate_is_counted_and_named_per_country() {
+    // ltrate -0.5 gives rr about -0.52: the search range is empty for each pair
+    let m: BTreeMap<i32, Rec> = growth(1900, 1940, 1900).into_iter().map(|(y, mut r)| {
+        r.ltrate = Some(-0.5);
+        (y, r)
+    }).collect();
+    let es = entries(&Ctry::new("X", &m), 1913, 1930, 1, true);
+    assert_eq!(super::super::market_jst_score::drop_counts(&es, ENGINE), vec![("no_root_rate", 18)]);
+}
+
+// ---- record R0b item 14: the P1 window and R-7 ---------------------------------------------
+
+#[test]
+fn r0b_14_a_pair_whose_p1_window_touches_a_span_is_out_of_both_sets() {
+    // Germany, a segment that starts in 1900: the P1 window of Y = 1962 starts at the first D year, 1901, and meets 1914-1924.
+    // The engine inputs (1950 .. 1971) touch no span (the last one ends 1948), so only the P1 rule removes the pair.
+    let c = Ctry::new("Germany", &growth(1900, 1990, 1900));
+    let es = entries(&c, 1913, 1980, 1, true);
+    let e = es.iter().find(|e| e.year == 1962).unwrap();
+    assert_eq!(e.inputs.unwrap().p1_from, Some(1901));
+    assert!(!excluded("Germany", 1962, 1));
+    assert!(e.excluded && e.excluded_by_p1 && !e.covered());
+    // 1960 is out by the engine rule already (1948 .. 1970 meets 1939-1948): not counted as a P1 removal
+    let e60 = es.iter().find(|e| e.year == 1960).unwrap();
+    assert!(e60.excluded && !e60.excluded_by_p1);
+    // France has no span: nothing removed
+    let f = entries(&Ctry::new("France", &growth(1900, 1990, 1900)), 1913, 1980, 1, true);
+    assert!(f.iter().all(|e| !e.excluded && !e.excluded_by_p1));
+    // the full sample keeps the pair
+    assert!(entries(&c, 1913, 1980, 1, false).iter().all(|e| !e.excluded));
+    // a segment that starts after the span: the P1 window is clear
+    let mut m = growth(1900, 1990, 1900);
+    m.get_mut(&1950).unwrap().eq_capgain = None; // a new segment from 1951, its first D year is 1952
+    let g = Ctry::new("Germany", &m);
+    let i = g.inputs(1975, 1).unwrap();
+    assert_eq!(i.p1_from, Some(1952));
+    assert!(!excluded_by_p1_window("Germany", 1975, Some(&i)));
+    assert!(!entries(&g, 1913, 1980, 1, true).iter().find(|e| e.year == 1975).unwrap().excluded);
 }

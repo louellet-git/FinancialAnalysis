@@ -25,9 +25,9 @@ pub const N_FADE: usize = 10;
 pub const SERIES_END: i32 = 2020;
 /// The horizon of the outcome, in years.
 pub const HORIZON: i32 = 10;
-/// Count of known dividend years that g0 uses (R-1: "the last 10 known years"; R-5.1: "10 years of D"). It is 10 values,
-/// so 9 yearly steps; with this count R-5.2 (first index year = first year of D + 11) holds. See the report, ambiguity 1.
-pub const G0_DIVIDEND_YEARS: i32 = 10;
+/// Yearly steps of the g0 growth: g0 = (D_k / D_(k-10))^(1/10) - 1 over 11 yearly values, as the US engine (`powf(0.1)`).
+/// Record R0 item 1, decided by Quality and Risk 2026-11-30. The first index year is then the first year of D + 12 (lag 1).
+pub const G0_STEPS: i32 = 10;
 /// P1 needs a window of at least this many years of D (R-5.1, R-3).
 pub const P1_MIN_D_YEARS: i32 = 20;
 /// R-0 check 1: the largest gap between eq_tr and eq_capgain + eq_div_rtn, and the largest share of years that can fail.
@@ -75,12 +75,26 @@ pub type Jst = BTreeMap<String, BTreeMap<i32, Rec>>;
 enum Raw {
     Text(String),
     Num(f64),
+    Bool,
     Blank,
+}
+
+/// Counts of the cells of an xlsx sheet that are not plain numbers (code review m3). An error cell (`#N/A`) is read as
+/// missing; a cell without a reference `r` cannot be placed and is skipped; a boolean in a column that the reader uses is
+/// an error. The counts go into the report.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ReadStats {
+    pub numeric_cells: usize,
+    pub text_cells: usize,
+    pub error_cells: usize,
+    pub bool_cells: usize,
+    pub no_ref_cells: usize,
 }
 
 fn num_cell(r: &Raw, file: &str, line: usize, col: &str) -> R<Option<f64>> {
     match r {
         Raw::Blank => Ok(None),
+        Raw::Bool => e(format!("{file}, line {line}, column {col}: a boolean cell in a numeric column")),
         Raw::Num(x) => Ok(Some(*x)),
         Raw::Text(s) => {
             let s = s.trim();
@@ -130,9 +144,23 @@ fn table_to_jst(header: &[String], rows: Vec<Vec<Raw>>, file: &str) -> R<Jst> {
 pub fn read_csv(text: &str, file: &str) -> R<Jst> {
     let mut lines = text.lines();
     let header: Vec<String> = lines.next().ok_or_else(|| DcfError(format!("{file}: empty file")))?.split(',').map(|s| s.trim().to_string()).collect();
-    let rows: Vec<Vec<Raw>> = lines
-        .filter(|l| !l.trim().is_empty())
-        .map(|l| {
+    let mut quoted = None;
+    let body: Vec<(usize, &str)> = lines.enumerate().filter(|(_, l)| !l.trim().is_empty()).collect();
+    for (i, l) in &body {
+        if l.contains('"') {
+            quoted = Some(i + 2);
+            break;
+        }
+    }
+    if header.iter().any(|h| h.contains('"')) {
+        quoted = Some(1);
+    }
+    if let Some(n) = quoted {
+        return e(format!("{file}, line {n}: a quote character; quoted CSV fields are not supported"));
+    }
+    let rows: Vec<Vec<Raw>> = body
+        .into_iter()
+        .map(|(_, l)| {
             l.split(',')
                 .map(|s| {
                     let s = s.trim();
@@ -162,7 +190,7 @@ fn xml_unescape(s: &str) -> String {
 }
 
 /// The cells of one `<row>`: (column number, cell). Empty cells (`<c .../>`) are left out.
-fn row_cells(row: &str, strings: &[String]) -> Vec<(usize, Raw)> {
+fn row_cells(row: &str, strings: &[String], st: &mut ReadStats) -> Vec<(usize, Raw)> {
     let mut out = Vec::new();
     let mut rest = row;
     while let Some(i) = rest.find("<c ") {
@@ -176,15 +204,24 @@ fn row_cells(row: &str, strings: &[String]) -> Vec<(usize, Raw)> {
         let body = &rest[te + 1..close];
         let col = attr(tag, "r").and_then(col_number);
         let v = body.find("<v>").and_then(|a| body[a + 3..].find("</v>").map(|b| &body[a + 3..a + 3 + b]));
-        let cell = match (attr(tag, "t").unwrap_or("n"), v) {
+        let kind = attr(tag, "t").unwrap_or("n");
+        match kind {
+            "s" | "str" | "inlineStr" => st.text_cells += 1,
+            "e" => st.error_cells += 1,
+            "b" => st.bool_cells += 1,
+            _ => st.numeric_cells += 1,
+        }
+        let cell = match (kind, v) {
             ("s", Some(v)) => v.parse::<usize>().ok().and_then(|n| strings.get(n)).map_or(Raw::Blank, |s| Raw::Text(s.clone())),
             ("str", Some(v)) => Raw::Text(xml_unescape(v)),
             ("inlineStr", _) => body.find("<t").and_then(|a| body[a..].find('>').map(|g| a + g + 1)).and_then(|a| body[a..].find("</t>").map(|b| Raw::Text(xml_unescape(&body[a..a + b])))).unwrap_or(Raw::Blank),
             ("n", Some(v)) => v.parse::<f64>().map_or(Raw::Blank, Raw::Num),
+            ("b", _) => Raw::Bool,
             _ => Raw::Blank,
         };
-        if let Some(c) = col {
-            out.push((c, cell));
+        match col {
+            Some(c) => out.push((c, cell)),
+            None => st.no_ref_cells += 1,
         }
         rest = &rest[close.min(rest.len())..];
         rest = rest.strip_prefix("</c>").unwrap_or(rest);
@@ -199,7 +236,7 @@ fn first_sheet_name(workbook: &str) -> Option<String> {
 }
 
 /// An xlsx file: the sheet `sheet`, or the first sheet when `sheet` is `None`. The first row names the columns.
-pub fn read_xlsx(bytes: &[u8], sheet: Option<&str>, file: &str) -> R<Jst> {
+pub fn read_xlsx(bytes: &[u8], sheet: Option<&str>, file: &str) -> R<(Jst, ReadStats)> {
     let m = |x: String| DcfError(format!("{file}: {x}"));
     let utf8 = |b: Vec<u8>, what: &str| String::from_utf8(b).map_err(|_| DcfError(format!("{file}: {what} is not UTF-8")));
     let strings = match zip_entry(bytes, "xl/sharedStrings.xml") {
@@ -214,9 +251,10 @@ pub fn read_xlsx(bytes: &[u8], sheet: Option<&str>, file: &str) -> R<Jst> {
     let path = crate::futures::mpt::sheet_path(bytes, &name).map_err(m)?;
     let xml = utf8(zip_entry(bytes, &path).map_err(m)?, "the sheet")?;
     let data = xml.find("<sheetData>").ok_or_else(|| DcfError(format!("{file}: the sheet has no sheetData")))? + 11;
+    let mut stats = ReadStats::default();
     let mut lines: Vec<Vec<Raw>> = Vec::new();
     for row in xml[data..].split("<row ").skip(1) {
-        let cs = row_cells(row.split("</row>").next().unwrap_or(""), &strings);
+        let cs = row_cells(row.split("</row>").next().unwrap_or(""), &strings, &mut stats);
         let width = cs.iter().map(|c| c.0 + 1).max().unwrap_or(0);
         let mut line = vec![Raw::Blank; width];
         for (c, v) in cs {
@@ -234,16 +272,16 @@ pub fn read_xlsx(bytes: &[u8], sheet: Option<&str>, file: &str) -> R<Jst> {
             _ => String::new(),
         })
         .collect();
-    table_to_jst(&header, it.collect(), file)
+    Ok((table_to_jst(&header, it.collect(), file)?, stats))
 }
 
 /// Read a file by its extension: `.xlsx` or CSV.
-pub fn read_file(path: &str, sheet: Option<&str>) -> R<Jst> {
+pub fn read_file(path: &str, sheet: Option<&str>) -> R<(Jst, ReadStats)> {
     if path.to_ascii_lowercase().ends_with(".xlsx") {
         let b = std::fs::read(path).map_err(|x| DcfError(format!("{path}: {x}")))?;
         read_xlsx(&b, sheet, path)
     } else {
-        read_csv(&std::fs::read_to_string(path).map_err(|x| DcfError(format!("{path}: {x}")))?, path)
+        Ok((read_csv(&std::fs::read_to_string(path).map_err(|x| DcfError(format!("{path}: {x}")))?, path)?, ReadStats::default()))
     }
 }
 
@@ -343,6 +381,8 @@ pub struct Inputs {
     pub p1: Option<f64>,
     /// Both dividends of g0 are positive.
     pub positive: bool,
+    /// The first year of D that the P1 growth reads (the segment's first D year), when the window has 20 years of D.
+    pub p1_from: Option<i32>,
 }
 
 /// One country, prepared: segments, price index and dividends (R-1).
@@ -405,12 +445,12 @@ impl Ctry {
         self.seg.get(&y).copied()
     }
 
-    /// R-5.2: the first index year for a lag: the later of (first year of D + 10 + lag) and (first year of cpi + 11 + lag),
-    /// in the first segment. For lag 1 these are D + 11 and cpi + 12.
+    /// R-5.2 with record R0 item 1: the first index year for a lag: the later of (first year of D + 11 + lag) and (first year
+    /// of cpi + 11 + lag), in the first segment. For lag 1 these are D + 12 and cpi + 12.
     pub fn first_index_year(&self, lag: i32) -> Option<i32> {
         let d0 = *self.first_d.get(&0)?;
         let c0 = *self.rec.iter().find(|(_, r)| r.cpi.is_some())?.0;
-        Some((d0 + G0_DIVIDEND_YEARS + lag).max(c0 + G0_DIVIDEND_YEARS + 1 + lag))
+        Some((d0 + G0_STEPS + 1 + lag).max(c0 + G0_STEPS + 1 + lag))
     }
 
     /// The inputs at index year `y` for a lag, or `None` when an input is missing (R-5.1). It reads years up to `y - lag`
@@ -418,7 +458,7 @@ impl Ctry {
     pub fn inputs(&self, y: i32, lag: i32) -> Option<Inputs> {
         let pyear = y - lag;
         let k = pyear - 1;
-        let j = k - (G0_DIVIDEND_YEARS - 1);
+        let j = k - G0_STEPS;
         let s = *self.seg.get(&pyear)?;
         let in_seg = |t: i32| self.seg.get(&t) == Some(&s);
         let (dk, dj) = (*self.d.get(&k)?, *self.d.get(&j)?);
@@ -432,7 +472,7 @@ impl Ctry {
         let dj_real = dj / cj;
         let rr = lt - ((ck / cb).powf(0.1) - 1.0);
         let positive = d_real > 0.0 && dj_real > 0.0;
-        let g0 = if positive { ((d_real / dj_real).powf(1.0 / (G0_DIVIDEND_YEARS - 1) as f64) - 1.0).clamp(G0_MIN, G0_MAX) } else { f64::NAN };
+        let g0 = if positive { ((d_real / dj_real).powf(1.0 / G0_STEPS as f64) - 1.0).clamp(G0_MIN, G0_MAX) } else { f64::NAN };
         // P1: end-point real growth of the dividend from the first year of D of the segment to year k
         let p1 = (|| {
             let f = *self.first_d.get(&s)?;
@@ -447,22 +487,39 @@ impl Ctry {
             let g = (d_real / df_real).powf(1.0 / (k - f) as f64) - 1.0;
             Some(d_real / price_real + g - rr)
         })();
-        Some(Inputs { price_real, d_real, g0, rr, p1, positive })
+        let p1_from = (|| {
+            let f = *self.first_d.get(&s)?;
+            (k - f + 1 >= P1_MIN_D_YEARS && self.d.contains_key(&f) && self.cpi(f).is_some()).then_some(f)
+        })();
+        Some(Inputs { price_real, d_real, g0, rr, p1, positive, p1_from })
     }
 
     /// R-4: X(Y,10) = RT - RB, annualized real returns of years Y+1 to Y+10, deflator cpi_(Y+10) / cpi_Y. It needs eq_tr and
     /// bill_rate for each year of the window and cpi for each year from Y to Y+10 (R-5.3).
     pub fn outcome(&self, y: i32) -> Option<f64> {
+        self.outcome_checked(y).ok()
+    }
+
+    /// `outcome` with the reason: `no_outcome_data` (a year is missing) or `bad_return` (an annual return at or below -1, so
+    /// X is not finite or not meaningful; code review m5).
+    pub fn outcome_checked(&self, y: i32) -> Result<f64, Why> {
         let (mut gt, mut gb) = (1.0f64, 1.0f64);
+        let mut bad = false;
         for s in y + 1..=y + HORIZON {
-            let r = self.rec.get(&s)?;
-            gt *= 1.0 + r.eq_tr?;
-            gb *= 1.0 + r.bill_rate?;
-            self.cpi(s)?;
+            let r = self.rec.get(&s).ok_or("no_outcome_data")?;
+            let (tr, bill) = (r.eq_tr.ok_or("no_outcome_data")?, r.bill_rate.ok_or("no_outcome_data")?);
+            bad |= tr <= -1.0 || bill <= -1.0;
+            gt *= 1.0 + tr;
+            gb *= 1.0 + bill;
+            self.cpi(s).ok_or("no_outcome_data")?;
         }
-        let c = self.cpi(y)? / self.cpi(y + HORIZON)?;
+        let c = self.cpi(y).ok_or("no_outcome_data")? / self.cpi(y + HORIZON).ok_or("no_outcome_data")?;
         let k = 1.0 / HORIZON as f64;
-        Some((gt * c).powf(k) - (gb * c).powf(k))
+        let x = (gt * c).powf(k) - (gb * c).powf(k);
+        if bad || !x.is_finite() {
+            return Err("bad_return");
+        }
+        Ok(x)
     }
 }
 
@@ -481,6 +538,15 @@ pub type Why = &'static str;
 
 /// The premium of `kind` from the inputs. `Err` gives the drop reason (R-3).
 pub fn premium(i: &Inputs, kind: Kind) -> Result<f64, Why> {
+    let v = premium_raw(i, kind)?;
+    if v.is_finite() {
+        Ok(v)
+    } else {
+        Err("not_finite")
+    }
+}
+
+fn premium_raw(i: &Inputs, kind: Kind) -> Result<f64, Why> {
     match kind {
         Kind::P1 => i.p1.ok_or("no_p1_window"),
         Kind::Gordon => {
@@ -505,8 +571,18 @@ pub fn premium(i: &Inputs, kind: Kind) -> Result<f64, Why> {
 /// R-7: the pair of index year `y` touches a span of the list when the years from the oldest predictor year (p - 11, where
 /// p = y - lag) to the last outcome year (y + 10) meet the span.
 pub fn excluded(country: &str, y: i32, lag: i32) -> bool {
-    let (lo, hi) = (y - lag - G0_DIVIDEND_YEARS - 1, y + HORIZON);
+    touches(country, y - lag - G0_STEPS - 1, y + HORIZON)
+}
+
+/// The years `lo..=hi` meet a span of the R-7 list of the country.
+pub fn touches(country: &str, lo: i32, hi: i32) -> bool {
     EXCLUSIONS.iter().any(|(c, a, b)| *c == country && lo <= *b && *a <= hi)
+}
+
+/// R-7 with record R0b item 14: the pair is also out when the P1 inputs touch a span: the years from the first D year that
+/// the P1 growth reads (`p1_from`) to the last outcome year.
+pub fn excluded_by_p1_window(country: &str, y: i32, inputs: Option<&Inputs>) -> bool {
+    inputs.and_then(|i| i.p1_from).is_some_and(|f| touches(country, f, y + HORIZON))
 }
 
 /// One index year of one country.
@@ -515,8 +591,12 @@ pub struct Entry {
     pub year: i32,
     pub inputs: Option<Inputs>,
     pub outcome: Option<f64>,
-    /// R-7 removes the pair.
+    /// R-7 removes the pair (the engine inputs or, by R0b item 14, the P1 inputs touch a span).
     pub excluded: bool,
+    /// The pair is out only because the P1 window touches a span (the engine inputs do not).
+    pub excluded_by_p1: bool,
+    /// An annual return of the outcome window is at or below -1 (X not finite): the pair has no outcome, with this reason.
+    pub bad_return: bool,
 }
 
 impl Entry {
@@ -528,7 +608,15 @@ impl Entry {
 
 /// The entries of one country for the index years `y0..=y_last`. `apply_r7` false gives the full-sample sensitivity.
 pub fn entries(c: &Ctry, y0: i32, y_last: i32, lag: i32, apply_r7: bool) -> Vec<Entry> {
-    (y0..=y_last).map(|y| Entry { year: y, inputs: c.inputs(y, lag), outcome: c.outcome(y), excluded: apply_r7 && excluded(&c.name, y, lag) }).collect()
+    (y0..=y_last)
+        .map(|y| {
+            let inputs = c.inputs(y, lag);
+            let eng = apply_r7 && excluded(&c.name, y, lag);
+            let p1 = apply_r7 && !eng && excluded_by_p1_window(&c.name, y, inputs.as_ref());
+            let o = c.outcome_checked(y);
+            Entry { year: y, inputs, outcome: o.ok(), excluded: eng || p1, excluded_by_p1: p1, bad_return: o == Err("bad_return") }
+        })
+        .collect()
 }
 
 /// The data in a lookup of a name (used by the tests and the command).

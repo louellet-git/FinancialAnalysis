@@ -249,47 +249,68 @@ pub struct Sim {
     pub p95_b_hat: f64,
 }
 
-/// The size simulation on the pattern of pairs `mask[i][t]`. Premium: AR(1) with rho 0.9, innovation sd 1. The annual excess
-/// return is unrelated to the premium level; its innovation has correlation -0.7 with the premium innovation of the same
-/// country-year. Both innovations have a common factor: two countries correlate 0.5. The outcome of a pair is the mean
-/// of the next 10 annual returns. The statistic and bootstrap are those of the primary, with `k` draws.
-pub fn size_simulation(mask: &[Vec<bool>], panels: usize, k: usize, seed: u64) -> Option<Sim> {
+/// The simulated series of one panel: premium `x` (AR(1)), its innovations `eps`, and the annual excess return `r`, for
+/// `c` countries and `steps` years. Both innovations have a common factor: two countries correlate 0.5. The return has no
+/// link to the premium level; its innovation has correlation -0.7 with the premium innovation of the same country-year.
+#[derive(Debug, Clone)]
+pub struct SimSeries {
+    pub x: Vec<Vec<f64>>,
+    pub eps: Vec<Vec<f64>>,
+    pub r: Vec<Vec<f64>>,
+}
+
+pub fn simulate_series(c: usize, steps: usize, rng: &mut Pcg64) -> SimSeries {
+    let (a, b) = (SIM_CORR_COUNTRIES.sqrt(), (1.0 - SIM_CORR_COUNTRIES).sqrt());
+    let w = (1.0 - SIM_CORR_INNOVATIONS * SIM_CORR_INNOVATIONS).sqrt();
+    let mut out = SimSeries { x: vec![vec![0.0; steps]; c], eps: vec![vec![0.0; steps]; c], r: vec![vec![0.0; steps]; c] };
+    for s in 0..steps {
+        let (f1, f2) = (rng.standard_normal(), rng.standard_normal());
+        for i in 0..c {
+            let eps = a * f1 + b * rng.standard_normal();
+            let wi = a * f2 + b * rng.standard_normal();
+            out.eps[i][s] = eps;
+            out.r[i][s] = SIM_CORR_INNOVATIONS * eps + w * wi;
+            out.x[i][s] = eps + if s > 0 { SIM_RHO * out.x[i][s - 1] } else { 0.0 };
+        }
+    }
+    out
+}
+
+/// The panel of one simulation: index position `t` is series step `burn + t`; the predictor is the premium of that step and
+/// the outcome is the mean of the next 10 annual returns. A pair exists where `mask` is true.
+pub fn sim_panel(x: &[Vec<f64>], r: &[Vec<f64>], mask: &[Vec<bool>], burn: usize) -> Panel {
+    (0..mask.len())
+        .map(|i| {
+            (0..mask[i].len())
+                .map(|t| {
+                    let s = burn + t;
+                    mask[i][t].then(|| (x[i][s], r[i][s + 1..=s + HORIZON as usize].iter().sum::<f64>() / HORIZON as f64))
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// The bootstrap seed of simulated panel `i` (1, 2, ...): the fixed base seed plus the panel index (record R0b item 15).
+pub fn panel_seed(base: u64, i: usize) -> u64 {
+    base + i as u64
+}
+
+/// The size simulation on the pattern of pairs `mask[i][t]`. The data stream is seeded with `base`; panel `i` (from 1)
+/// bootstraps with `panel_seed(base, i)` and `k` draws. The statistic and bootstrap are those of the primary. The rejection
+/// rate is the share of panels with p < 0.05.
+pub fn size_simulation(mask: &[Vec<bool>], panels: usize, k: usize, base: u64) -> Option<Sim> {
     let c = mask.len();
     let t = mask.first()?.len();
     let steps = SIM_BURN_IN + t + HORIZON as usize;
-    let (a, b) = (SIM_CORR_COUNTRIES.sqrt(), (1.0 - SIM_CORR_COUNTRIES).sqrt());
-    let w = (1.0 - SIM_CORR_INNOVATIONS * SIM_CORR_INNOVATIONS).sqrt();
-    let mut rng = Pcg64::new(seed);
-    let mut all: Vec<Panel> = Vec::with_capacity(panels);
-    for _ in 0..panels {
-        let mut x = vec![vec![0.0f64; steps]; c];
-        let mut r = vec![vec![0.0f64; steps]; c];
-        for s in 0..steps {
-            let (f1, f2) = (rng.standard_normal(), rng.standard_normal());
-            for i in 0..c {
-                let eps = a * f1 + b * rng.standard_normal();
-                let wi = a * f2 + b * rng.standard_normal();
-                r[i][s] = SIM_CORR_INNOVATIONS * eps + w * wi;
-                x[i][s] = eps + if s > 0 { SIM_RHO * x[i][s - 1] } else { 0.0 };
-            }
-        }
-        let panel: Panel = (0..c)
-            .map(|i| {
-                (0..t)
-                    .map(|tt| {
-                        let s = SIM_BURN_IN + tt;
-                        if mask[i][tt] {
-                            Some((x[i][s], r[i][s + 1..=s + HORIZON as usize].iter().sum::<f64>() / HORIZON as f64))
-                        } else {
-                            None
-                        }
-                    })
-                    .collect()
-            })
-            .collect();
-        all.push(panel);
-    }
-    let res: Vec<Option<Boot>> = all.par_iter().map(|p| bootstrap(p, BLOCK, k, seed)).collect();
+    let mut rng = Pcg64::new(base);
+    let all: Vec<Panel> = (0..panels)
+        .map(|_| {
+            let s = simulate_series(c, steps, &mut rng);
+            sim_panel(&s.x, &s.r, mask, SIM_BURN_IN)
+        })
+        .collect();
+    let res: Vec<Option<Boot>> = all.par_iter().enumerate().map(|(i, p)| bootstrap(p, BLOCK, k, panel_seed(base, i + 1))).collect();
     let boots: Vec<Boot> = res.into_iter().flatten().collect();
     if boots.is_empty() {
         return None;
@@ -337,6 +358,56 @@ pub fn classify(primary_meets: bool, engine_oos_below_p1: bool, any_country_reje
     }
 }
 
+/// One country of the family step: its bootstrap result and whether it is in the Holm family.
+#[derive(Debug, Clone, Copy)]
+pub struct CountryRow {
+    pub boot: Option<Boot>,
+    pub in_family: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Decisions {
+    /// Holm-adjusted p of each country; `None` outside the family. A family country without a result counts as p = 1.
+    pub adjusted: Vec<Option<f64>>,
+    /// At least one family country has an adjusted p below 0.05.
+    pub any_reject: bool,
+    /// Countries with a positive slope (any country with a slope, in the family or not).
+    pub positive: usize,
+}
+
+/// R-8: the Holm family, the rejection count and the positive-slope count, from the country results.
+pub fn country_decisions(rows: &[CountryRow]) -> Decisions {
+    let idx: Vec<usize> = (0..rows.len()).filter(|i| rows[*i].in_family).collect();
+    let ps: Vec<f64> = idx.iter().map(|i| rows[*i].boot.map_or(1.0, |b| b.p)).collect();
+    let adj = holm(&ps);
+    let mut adjusted = vec![None; rows.len()];
+    for (k, i) in idx.iter().enumerate() {
+        adjusted[*i] = Some(adj[k]);
+    }
+    Decisions { any_reject: adjusted.iter().flatten().any(|a| *a < ALPHA), positive: rows.iter().filter(|r| r.boot.is_some_and(|b| b.b_hat > 0.0)).count(), adjusted }
+}
+
+/// R-9: "fragile" when the primary meets the rule and the p at block 20 is above 0.10 (0.10 itself is not fragile). A missing
+/// p at block 20 is not fragile.
+pub fn is_fragile(primary_meets: bool, p20: Option<f64>) -> bool {
+    primary_meets && p20.is_some_and(|p| p > FRAGILE_P)
+}
+
+/// The engine-failure comparison: the engine OOS R2 is below that of P1. A missing R2 on either side counts as below (the
+/// engine does not show a better R2).
+pub fn oos_below(engine: Option<Oos>, p1: Option<Oos>) -> bool {
+    match (engine, p1) {
+        (Some(a), Some(b)) => a.r2 < b.r2,
+        _ => true,
+    }
+}
+
+/// Record R0b item 13: the two panels restricted to the pairs where both premiums exist (the same cells in both).
+pub fn common_panels(a: &[Vec<Cell>], b: &[Vec<Cell>]) -> (Panel, Panel) {
+    let pick = |x: &[Vec<Cell>], y: &[Vec<Cell>]| -> Panel { x.iter().zip(y).map(|(r, q)| r.iter().zip(q).map(|(c, d)| if d.is_some() { *c } else { None }).collect()).collect() };
+    (pick(a, b), pick(b, a))
+}
+
 fn run_test(panel: &[Vec<Cell>], cfg: &Config) -> Test {
     Test { boot: bootstrap(panel, BLOCK, cfg.reps, cfg.seed), oos: oos_r2(panel) }
 }
@@ -372,10 +443,11 @@ pub fn variant(ctries: &[Ctry], lag: i32, r7: bool, cfg: &Config) -> R<Variant> 
 
 /// R-0 and R-5, R-7, R-3 and the family size: the facts that need no outcome value and no score. `names` are the countries
 /// of the primary after R-0.
-pub fn r1_text(conv: &Convention, absent: &[&str], v: &Variant, names: &[String], full: &Variant, cfg: &Config) -> String {
+pub fn r1_text(conv: &Convention, stats: &ReadStats, absent: &[&str], v: &Variant, names: &[String], full: &Variant, cfg: &Config) -> String {
     let mut t = String::new();
     let w = &mut t;
     let _ = writeln!(w, "R1 ITEMS (design section 9; none reads a score)");
+    let _ = writeln!(w, "0. Cells read: numeric {}, text {}, error (read as missing) {}, boolean {}, without a cell reference (skipped) {}.", stats.numeric_cells, stats.text_cells, stats.error_cells, stats.bool_cells, stats.no_ref_cells);
     let _ = writeln!(w, "1. R-0 convention check: |eq_tr - (eq_capgain + eq_div_rtn)| <= {CONVENTION_TOL}; a country leaves the primary above {:.0}% of its checked years.", CONVENTION_MAX_SHARE * 100.0);
     let _ = writeln!(w, "   Unit check: median |bill_rate| {:.6}, median |eq_tr| {:.6}; bill_rate scale {}.", conv.median_abs_bill, conv.median_abs_tr, conv.bill_scale);
     for r in &conv.rows {
@@ -394,18 +466,34 @@ pub fn r1_text(conv: &Convention, absent: &[&str], v: &Variant, names: &[String]
         let _ = writeln!(w, "   {n:<12} first covered pair {:>5}  covered pairs {:>4}  removed by R-7 {rm}", first.map_or("-".to_string(), |y| y.to_string()), es.iter().filter(|e| e.covered()).count());
     }
     let _ = writeln!(w, "   Pairs that R-7 removes, total: {}.", removed.iter().sum::<usize>());
+    let _ = writeln!(w, "   Of these, removed only because the P1 window touches a span (R0b item 14), by country:");
+    for (n, es) in names.iter().zip(&v.entries) {
+        let c = es.iter().filter(|e| e.excluded_by_p1 && e.inputs.is_some() && e.outcome.is_some()).count();
+        let _ = writeln!(w, "   {n:<12} {c}");
+    }
+    let _ = writeln!(w, "   Pairs without an outcome because an annual return is at or below -1 (X not finite), by country:");
+    for (n, es) in names.iter().zip(&v.entries) {
+        let c = es.iter().filter(|e| e.bad_return && e.inputs.is_some() && !e.excluded).count();
+        let _ = writeln!(w, "   {n:<12} bad_return {c}");
+    }
     let _ = writeln!(w, "5. Dropped pairs of the engine (R-3: no root, root at an end, r <= L, no positive dividend), covered pairs only:");
     for (n, es) in names.iter().zip(&v.entries) {
         let d = drop_counts(es, ENGINE);
         let s: Vec<String> = d.iter().map(|(k, c)| format!("{k} {c}")).collect();
-        let _ = writeln!(w, "   {n:<12} {}", if s.is_empty() { "none".to_string() } else { s.join(", ") });
+        let total: usize = d.iter().map(|x| x.1).sum();
+        let _ = writeln!(w, "   {n:<12} dropped {total}: {}", if s.is_empty() { "none".to_string() } else { s.join(", ") });
     }
-    let _ = writeln!(w, "6. Size simulation: {} panels, K = {} bootstrap draws for each panel, seed {}.", cfg.sim_panels, cfg.sim_k, cfg.seed);
+    let _ = writeln!(w, "6. Size simulation: {} panels, K = {} bootstrap draws for each panel. Base seed {} (the data stream); panel i bootstraps with seed base + i.", cfg.sim_panels, cfg.sim_k, cfg.seed);
     t
 }
 
 /// The full run. `j` is the data after `convention_check` and `to_decimals` have not run yet: this function runs them.
-pub fn run(mut j: Jst, cfg: &Config, r1_only: bool) -> R<Report> {
+pub fn run(j: Jst, cfg: &Config, r1_only: bool) -> R<Report> {
+    run_with(j, &ReadStats::default(), cfg, r1_only)
+}
+
+/// `run` with the cell counts of the reader (printed in the report).
+pub fn run_with(mut j: Jst, stats: &ReadStats, cfg: &Config, r1_only: bool) -> R<Report> {
     let conv = convention_check(&j)?;
     to_decimals(&mut j, conv.bill_scale);
     let absent: Vec<&str> = COUNTRIES.iter().copied().filter(|c| !j.contains_key(*c)).collect();
@@ -420,7 +508,15 @@ pub fn run(mut j: Jst, cfg: &Config, r1_only: bool) -> R<Report> {
     let w = &mut t;
     let _ = writeln!(w, "JST SCORE of the engine premium. Design analysis/macro/2026-11-21-jst-design.md (frozen). A measurement; no JST value is in the repo.");
     let _ = writeln!(w, "Bootstrap: circular blocks of {BLOCK} calendar years shared by all countries, K = {}, seed {}, PCG64 (repo nprandom). Phases {PHASES}.", cfg.reps, cfg.seed);
-    t += &r1_text(&conv, &absent, &prim, &names, &full, cfg);
+    t += &r1_text(&conv, stats, &absent, &prim, &names, &full, cfg);
+    // every covered pair either has a premium or a named drop reason (code review: never a silent drop)
+    for (n, (es, row)) in names.iter().zip(prim.entries.iter().zip(&prim.engine)) {
+        let covered = es.iter().filter(|e| e.covered()).count();
+        let dropped: usize = drop_counts(es, ENGINE).iter().map(|x| x.1).sum();
+        if covered != count_pairs(row) + dropped {
+            return Err(DcfError(format!("{n}: {covered} covered pairs, {} premiums and {dropped} named drops", count_pairs(row))));
+        }
+    }
     let mut pairs_csv = String::from("country,year,premium_engine,premium_p1,premium_gordon,outcome,status\n");
     for (n, es) in names.iter().zip(&prim.entries) {
         for en in es {
@@ -464,44 +560,31 @@ pub fn run(mut j: Jst, cfg: &Config, r1_only: bool) -> R<Report> {
     let _ = writeln!(w, "  P1 rule: {}", if p1_meets { "PASS" } else { "FAIL" });
     line(w, "engine (L 2%, N 10)", &prim.engine, &eng_t);
     let eng_meets = meets_rule(&eng_t, sim_e.as_ref());
-    let below = match (eng_t.oos, p1_t.oos) {
-        (Some(a), Some(b)) => a.r2 < b.r2,
-        _ => true,
-    };
-    let _ = writeln!(w, "  engine rule: {}; engine OOS R2 {} below P1 OOS R2 {}: {}", if eng_meets { "PASS" } else { "FAIL" }, f4(eng_t.oos.map(|o| o.r2)), f4(p1_t.oos.map(|o| o.r2)), below);
+    // record R0b item 13: the engine-failure rule compares the two OOS R2 on the common pairs (both premiums present)
+    let (eng_c, p1_c) = common_panels(&prim.engine, &prim.p1);
+    let (oos_ec, oos_pc) = (oos_r2(&eng_c), oos_r2(&p1_c));
+    let below = oos_below(oos_ec, oos_pc);
+    let _ = writeln!(w, "  OOS R2 on each own pairs (descriptive): engine {} ({} forecasts), P1 {} ({} forecasts)", f4(eng_t.oos.map(|o| o.r2)), eng_t.oos.map_or(0, |o| o.forecasts), f4(p1_t.oos.map(|o| o.r2)), p1_t.oos.map_or(0, |o| o.forecasts));
+    let _ = writeln!(w, "  OOS R2 on the common pairs (R0b item 13, {} pairs; this decides the engine-failure rule): engine {} ({} forecasts), P1 {} ({} forecasts)", eng_c.iter().map(|r| count_pairs(r)).sum::<usize>(), f4(oos_ec.map(|o| o.r2)), oos_ec.map_or(0, |o| o.forecasts), f4(oos_pc.map(|o| o.r2)), oos_pc.map_or(0, |o| o.forecasts));
+    let _ = writeln!(w, "  engine rule: {}; engine OOS R2 below P1 OOS R2 (common pairs): {}", if eng_meets { "PASS" } else { "FAIL" }, below);
 
     // block 20
     let b20 = bootstrap(&prim.engine, BLOCK_FRAGILE, cfg.reps, cfg.seed);
-    let fragile = eng_meets && b20.is_some_and(|b| b.p > FRAGILE_P);
+    let fragile = is_fragile(eng_meets, b20.map(|b| b.p));
     let _ = writeln!(w, "\nBLOCK-20 CHECK (R-9): engine b_hat {}, p {} at block {BLOCK_FRAGILE}; fragile: {fragile}", f4(b20.map(|b| b.b_hat)), f4(b20.map(|b| b.p)));
 
     // countries
     let cov = coverage_of(&prim.entries);
     let _ = writeln!(w, "\nCOUNTRY TESTS (R-8; the engine, one-sided bootstrap of the country, Holm over the family)");
-    let mut fam_idx = Vec::new();
-    let mut ps = Vec::new();
-    let mut country_rows = Vec::new();
-    for (i, n) in names.iter().enumerate() {
-        let single = &prim.engine[i..i + 1];
-        let bt = bootstrap(single, BLOCK, cfg.reps, cfg.seed);
-        if in_family(&cov[i]) {
-            fam_idx.push(i);
-            ps.push(bt.map_or(1.0, |b| b.p));
-        }
-        country_rows.push((n.clone(), bt));
+    let mut results = Vec::new();
+    for (i, _) in names.iter().enumerate() {
+        let bt = bootstrap(&prim.engine[i..i + 1], BLOCK, cfg.reps, cfg.seed);
+        results.push(CountryRow { boot: bt, in_family: in_family(&cov[i]) });
     }
-    let adj = holm(&ps);
-    let mut any_reject = false;
-    let mut positive = 0usize;
-    for (i, (n, bt)) in country_rows.iter().enumerate() {
-        let pos = fam_idx.iter().position(|x| *x == i);
-        let a = pos.map(|k| adj[k]);
-        if a.is_some_and(|a| a < ALPHA) {
-            any_reject = true;
-        }
-        if bt.is_some_and(|b| b.b_hat > 0.0) {
-            positive += 1;
-        }
+    let dec = country_decisions(&results);
+    let (any_reject, positive) = (dec.any_reject, dec.positive);
+    for (i, n) in names.iter().enumerate() {
+        let (bt, a) = (results[i].boot, dec.adjusted[i]);
         let _ = writeln!(w, "  {n:<12} pairs {:>4}  slope {:>9}  p {:>8}  {}", count_pairs(&prim.engine[i]), f4(bt.map(|b| b.b_hat)), f4(bt.map(|b| b.p)), match a {
             Some(a) => format!("family, Holm p {a:.4}{}", if a < ALPHA { " REJECT" } else { "" }),
             None => "not in the family".to_string(),
@@ -592,7 +675,7 @@ pub fn command(args: &[String]) -> R<()> {
         return Err(DcfError("give exactly one of --score FILE and --r1-only".into()));
     }
     let j = read_file(file, o.get("--jst-sheet"))?;
-    let rep = run(j, &Config::design(), r1)?;
+    let rep = run_with(j.0, &j.1, &Config::design(), r1)?;
     if let Some(p) = o.get("--pairs-out") {
         std::fs::write(p, &rep.pairs_csv).map_err(|x| DcfError(format!("{p}: {x}")))?;
     }
