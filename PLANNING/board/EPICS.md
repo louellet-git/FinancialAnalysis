@@ -132,7 +132,7 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | X3 | The variance margin of the S&P 500: implied against realised volatility | done 2026-11-30 (PR 319) | economics | - | I1, I4 |
 | X4 | The variance margin of other lines (a second index, sectors, other asset classes) | done 2026-11-30 (PR 322): a second equity index gives little diversification; a local run for gold and oil waits for the store access of Economics; the Cboe index files are in no shared store and give no new public value (decision of Quality and Risk, 2026-11-30) | economics | X3 | I1 |
 | G1 | The order code is verified for the cloud task | done 2026-11-30 | quality | - | G2 |
-| G2 | The first paper order | the broker shows the fill; the daily task exists | quant | G1 | G3 |
+| G2 | The first paper order | done 2026-11-30: the broker shows the fills (buy and sell of 1 SPY share); the daily task exists | quant | G1 | G3 |
 | G3 | Admission by code, the envelope as data, the daily report with the scorecard | one code gate passed; the report prints PASS or BREACH and the benchmark line | quant, quality | G2 | S2, S3, S4 |
 | G4 | The evaluation rule | done 2026-11-30 (PR 298, PR 303): what "better than the benchmark" means, the size of the record for each read, what each result does | quality | - | S2, S3, S4 |
 | Q1 | The option pricer has no known fault | the findings B1 to B4 are closed with tests | quant | - | S1b, S2, I1 |
