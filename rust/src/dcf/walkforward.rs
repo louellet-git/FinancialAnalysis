@@ -44,7 +44,7 @@ pub const VALUE_PATHS: usize = 1000;
 pub const BAND_PATHS: usize = 2000;
 /// The seed of the models and of the placebo (design, part H).
 pub const SEED: u64 = 7;
-/// Shuffles of part V1 (design: 1,000, inside each date). The seed of shuffle `k` is `SHUFFLE_SEED_BASE + k`.
+/// Shuffles of part V1 (design: 1,000, inside each cut). The seed of shuffle `k` is `SHUFFLE_SEED_BASE + k`.
 pub const SHUFFLES: usize = 1000;
 pub const SHUFFLE_SEED_BASE: u64 = 10_000;
 /// The factor of the poison run on the facts filed after the date, and on the prices after the date.
@@ -280,6 +280,10 @@ pub struct Value {
     /// The price returns (no dividends) one and three years after the price day (`None`: no price then).
     pub r1: Option<f64>,
     pub r3: Option<f64>,
+    /// The excess returns (design version 4): the return less the equal-weight return of all scored names of the same cut over the
+    /// same window. Set by `add_excess`.
+    pub x1: Option<f64>,
+    pub x3: Option<f64>,
 }
 
 /// One observation: a 10-K filing of a scored year.
@@ -376,7 +380,7 @@ pub fn rows_of(c: &CompanyInput, series: Option<&[(String, f64)]>, run: &Run) ->
                 return Some(row);
             }
             let later = |years_after: i64| close_on_or_after(&days, d0 + 365 * years_after + years_after / 4, 7).map(|(_, close)| close / p0 - 1.0);
-            row.value = Some(Value { dist, ratio, ratios: ratios(o.years.last()?, p0, run.rules.shares_latest), size: bucket(dist.base_revenue), r1: later(1), r3: later(3) });
+            row.value = Some(Value { dist, ratio, ratios: ratios(o.years.last()?, p0, run.rules.shares_latest), size: bucket(dist.base_revenue), r1: later(1), r3: later(3), x1: None, x3: None });
             Some(row)
         })
         .collect()
@@ -403,7 +407,60 @@ pub fn compute(inputs: &[CompanyInput], prices: PriceSource, run: &Run) -> Vec<O
         })
         .collect();
     rows.sort_by(|a, b| (a.cut, a.ticker.as_str(), a.filed.as_str()).cmp(&(b.cut, b.ticker.as_str(), b.filed.as_str())));
+    add_excess(&mut rows, prices);
     rows
+}
+
+/// The days of the end of the return window: `d0 + 365 h + h / 4` (as `rows_of`).
+fn window_end(d0: i64, h: i64) -> i64 {
+    d0 + 365 * h + h / 4
+}
+
+/// The excess returns (design version 4). For each valued row and horizon `h` (1 and 3 years): the return of the company less the
+/// equal-weight return of all scored (valued) names of the same cut over the SAME window, from the entry day of this company to its end
+/// day (each name: the first close on or after each day, at most 7 days later; a name with no close is left out). `None` with fewer than
+/// 10 names in the mean, or no return of the company.
+pub fn add_excess(rows: &mut [ObsRow], prices: PriceSource) {
+    let tickers: BTreeSet<&str> = rows.iter().filter(|r| r.value.is_some()).map(|r| r.ticker.as_str()).collect();
+    let days: HashMap<String, Vec<(i64, f64)>> = tickers.par_iter().filter_map(|t| Some((t.to_string(), days_of(&prices(t)?)))).collect();
+    let mut by_cut: BTreeMap<i32, Vec<usize>> = BTreeMap::new();
+    for (i, r) in rows.iter().enumerate() {
+        if r.value.is_some() && days.contains_key(&r.ticker) {
+            by_cut.entry(r.cut).or_default().push(i);
+        }
+    }
+    let rows_ref: &[ObsRow] = rows;
+    let out: Vec<(usize, Option<f64>, Option<f64>)> = by_cut
+        .values()
+        .flat_map(|idx| idx.iter().map(move |i| (idx, *i)))
+        .collect::<Vec<_>>()
+        .par_iter()
+        .map(|(idx, i)| {
+            let r = &rows_ref[*i];
+            let (Some((d0, _)), Some(v)) = (r.price, r.value.as_ref()) else { return (*i, None, None) };
+            let ex = |h: i64, own: Option<f64>| -> Option<f64> {
+                let own = own?;
+                let end = window_end(d0, h);
+                let ews: Vec<f64> = idx
+                    .iter()
+                    .filter_map(|j| {
+                        let d = &days[&rows_ref[*j].ticker];
+                        let (_, c0) = close_on_or_after(d, d0, 7)?;
+                        let (_, c1) = close_on_or_after(d, end, 7)?;
+                        Some(c1 / c0 - 1.0)
+                    })
+                    .collect();
+                (ews.len() >= 10).then(|| own - ews.iter().sum::<f64>() / ews.len() as f64)
+            };
+            (*i, ex(1, v.r1), ex(3, v.r3))
+        })
+        .collect();
+    for (i, x1, x3) in out {
+        if let Some(v) = rows[i].value.as_mut() {
+            v.x1 = x1;
+            v.x3 = x3;
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -462,7 +519,7 @@ pub struct Pt {
 }
 
 /// The valued observations as points. A company has one number for all cuts (a cluster of the company).
-pub fn points(rows: &[ObsRow]) -> Vec<Pt> {
+pub fn points(rows: &[ObsRow], excess: bool) -> Vec<Pt> {
     let mut ids: HashMap<&str, usize> = HashMap::new();
     rows.iter()
         .filter_map(|r| {
@@ -477,8 +534,8 @@ pub fn points(rows: &[ObsRow]) -> Vec<Pt> {
                 fcf_yield: v.ratios.fcf_yield,
                 earnings_yield: v.ratios.earnings_yield,
                 book_to_price: v.ratios.book_to_price,
-                r1: v.r1,
-                r3: v.r3,
+                r1: if excess { v.x1 } else { v.r1 },
+                r3: if excess { v.x3 } else { v.r3 },
             })
         })
         .collect()
@@ -518,11 +575,16 @@ pub fn cut_vecs(pts: &[Pt], cuts: &[i32], sig: &dyn Fn(&Pt) -> Option<f64>, ret:
         .collect()
 }
 
-/// The rank correlation of a cut, with the signal shuffled inside each filing date when `seed` is given.
+/// The signal of a cut with its values permuted inside the cut (design version 4: the shuffle group is the cut, not the filing date).
+pub fn shuffle_cut(v: &CutVec, seed: u64) -> Vec<f64> {
+    shuffle_in_groups(&v.sig, &vec![i64::from(v.cut); v.sig.len()], seed)
+}
+
+/// The rank correlation of a cut, with the signal shuffled inside the cut when `seed` is given.
 pub fn rho(v: &CutVec, seed: Option<u64>) -> Option<f64> {
     match seed {
         None => spearman(&v.sig, &v.ret),
-        Some(s) => spearman(&shuffle_in_groups(&v.sig, &v.day, s), &v.ret),
+        Some(s) => spearman(&shuffle_cut(v, s), &v.ret),
     }
 }
 
@@ -566,7 +628,7 @@ pub fn v1(cvs: &[CutVec], horizon: usize, shuffles: usize) -> V1 {
     V1 { per_cut, mean, nw, cluster, p95, share_above, shuffles, pass }
 }
 
-/// Part H: the placebo. The same test with P50 / price shuffled inside each date (seed 7): the t must be below 2.0 in size.
+/// Part H: the placebo. The same test with P50 / price shuffled inside each cut (seed 7; version 4): the t must be below 2.0 in size.
 #[derive(Debug, Clone)]
 pub struct Placebo {
     pub mean: f64,
@@ -831,17 +893,51 @@ pub fn not_blind(cut: i32) -> bool {
     format!("{}-12-31", cut + 1).as_str() < DESIGN_DATE
 }
 
+/// A cut of the blind table: the years before 2014 (M3) and the years scored after the date of the design. Under version 4 the seen
+/// cuts are "design changed after a seen result; not blind" and cannot make a PASS of record.
+pub fn blind_cut(cut: i32) -> bool {
+    cut < 2014 || format!("{}-01-01", cut + 1).as_str() > DESIGN_DATE
+}
+
+/// The label of a cut on the page.
+pub fn cut_label(cut: i32) -> &'static str {
+    if blind_cut(cut) {
+        "blind"
+    } else {
+        "design changed after a seen result; not blind"
+    }
+}
+
+/// The rows of run 1 (design version 3, PR 382), as that page printed them (the record). Version 4 prints them beside its own.
+pub const RUN1_ROWS: [(&str, &str, &str); 8] = [
+    ("S", "SURVIVOR BIAS (names of today)", "FAIL"),
+    ("P", "3328 rows and 7 tables compared, 0 differences", "PASS"),
+    ("H", "mean rank correlation +0.035, Newey-West t 2.59", "FAIL"),
+    ("B", "11 of 36 cells (31%)", "FAIL"),
+    ("V1", "mean +0.044, Newey-West t 2.36, cluster t 1.16, 95th percentile +0.045", "FAIL"),
+    ("V2", "positive in 43% of 7 cuts, mean excess +0.1%, t 0.08", "FAIL"),
+    ("V3", "free cash flow yield t 4.44; earnings yield t 3.49; book to price t 4.06", "PASS"),
+    ("TOTAL", "S FAIL, P PASS, H FAIL, B FAIL, V1 FAIL, V2 FAIL, V3 PASS", "FAIL"),
+];
+
 /// The page.
 pub fn render(r: &Report) -> String {
-    let pts = points(r.rows);
+    let pts = points(r.rows, true);
+    let raw_pts = points(r.rows, false);
     let survivor = !r.universe.survivorship_free();
     let all = parts(&pts, &r.cuts, r.shuffles);
     let cells = band_cells(r.rows, &r.cuts);
     let b_share = if cells.is_empty() { 0.0 } else { cells.iter().filter(|c| c.ok).count() as f64 / cells.len() as f64 };
     let b_pass = !cells.is_empty() && b_share >= BAND_CELLS_MIN;
     let s_pass = !survivor;
-    let verdicts = [("S", s_pass), ("P", r.poison.pass()), ("H", all.placebo.pass), ("B", b_pass), ("V1", all.v1.pass), ("V2", all.v2.pass), ("V3", all.v3.iter().all(|v| v.beaten))];
+    // H first (design version 4): with a placebo t of 2.0 or more in size (or no t), no V row is read as a result
+    let stopped = !all.placebo.pass;
+    let v3_pass = all.v3.iter().all(|v| v.beaten);
+    let verdicts = [("S", s_pass), ("P", r.poison.pass()), ("H", all.placebo.pass), ("B", b_pass), ("V1", !stopped && all.v1.pass), ("V2", !stopped && all.v2.pass), ("V3", !stopped && v3_pass)];
     let total = verdicts.iter().all(|(_, p)| *p);
+    let of_record = r.cuts.iter().any(|c| blind_cut(*c));
+    let total_word = if total && !of_record { "PASS (not of record: the cuts are seen)" } else { word(total) };
+    let vres = |text: String| if stopped { "not read: H failed first (design version 4)".to_string() } else { text };
     let mut o = String::new();
     let _ = writeln!(o, "# Walk-forward test of the automatic model (M2, phase 1)");
     let _ = writeln!(o, "Store commit: {}. Code commit: {}.", r.store_commit, r.code_commit);
@@ -850,6 +946,7 @@ pub fn render(r: &Report) -> String {
     } else {
         let _ = writeln!(o, "Survivorship: the universe is {} with the companies that left.", r.universe.label());
     }
+    let _ = writeln!(o, "DESIGN VERSION 4: H, the shuffle group and the return measure changed after run 1 (design version 3, PR 382). Run 1 shuffled the P50 / price inside each filing date, which kept the timing of the filings, and H failed (placebo t 2.59). Version 4 shuffles inside each cut and uses the excess return (the return less the equal weight of the scored names of the same cut over the same window). The cuts below are \"design changed after a seen result; not blind\" and cannot make a PASS of record. The rows of run 1 are in the pass table.");
     let first_year = r.inputs.iter().filter_map(|c| c.first_filing.as_deref()?.get(..4)?.parse::<i32>().ok()).min().map_or("n/a".to_string(), |y| y.to_string());
     let (c0, c1) = (r.cuts.first().copied().unwrap_or(0), r.cuts.last().copied().unwrap_or(0));
     let _ = writeln!(o, "Years of data: facts filed from {first_year}; prices {}; cuts {c0} to {c1} (filings of {} to {}). Returns are price returns (no dividends): the store has no dividends.", r.price_range, c0 + 1, c1 + 1);
@@ -866,7 +963,7 @@ pub fn render(r: &Report) -> String {
         let _ = writeln!(
             o,
             "| {cut} | {} | {universe} | {} | {} | {} | {} | {} | {} | {left} |",
-            if not_blind(*cut) { "not blind" } else { "blind" },
+            cut_label(*cut),
             r.tables.get(cut).map_or(0, |t| t.companies),
             rows.len(),
             rows.iter().filter(|x| x.price.is_some()).count(),
@@ -889,28 +986,34 @@ pub fn render(r: &Report) -> String {
         let share = if set.is_empty() { "n/a".to_string() } else { format!("{:.0}%", 100.0 * valued as f64 / set.len() as f64) };
         let _ = writeln!(o, "| {class} | {} | {valued} | {} | {share} | {main} |", set.len(), set.len() - valued);
     }
-    let _ = writeln!(o, "Run time: {:.0} s (both runs: the test and the poison run). Token cost: 0 (a scheduled run has no agent). Variants of the family: 1 (this run: the default model, {VALUE_PATHS} value paths, {BAND_PATHS} band paths, seed {SEED}; a changed option is a new variant; the ladder L1 to L4 of phase 2 is not run).", r.seconds);
+    let _ = writeln!(o, "Run time: {:.0} s (both runs: the test and the poison run). Token cost: 0 (a scheduled run has no agent). Variants of the family: 2 (design version 3 run 1, and this run of version 4; the deflated measures use 2; this run: the default model, {VALUE_PATHS} value paths, {BAND_PATHS} band paths, seed {SEED}; a changed option is a new variant; the ladder L1 to L4 of phase 2 is not run).", r.seconds);
     if let Some(w) = &r.beta_line {
         let _ = writeln!(o, "{}", w.trim());
     }
     let _ = writeln!(o, "\n## Pass table");
-    let _ = writeln!(o, "Design: `{DESIGN_FILE}`, commit {}. The pass rules are those of its section 4 and are not tuned in this run. A PASS is \"consistent with\" an edge, not a proof. The cuts are labelled \"not blind\": their scored years are before {DESIGN_DATE}.", r.design_commit);
+    let _ = writeln!(o, "Design: `{DESIGN_FILE}`, commit {}. The pass rules are those of its section 4 and are not tuned in this run. A PASS is \"consistent with\" an edge, not a proof. The cuts are labelled \"design changed after a seen result; not blind\": their scored years are before {DESIGN_DATE}.", r.design_commit);
     let _ = writeln!(o, "Command: `{}`", r.args);
     let _ = writeln!(o, "| part | rule (design section 4) | result | verdict |");
     let _ = writeln!(o, "|---|---|---|---|");
     let _ = writeln!(o, "| S survivorship | every cut has the universe of its date with the companies that left | {} | {} |", if survivor { "SURVIVOR BIAS (names of today)" } else { "universe of each date" }, word(s_pass));
     let _ = writeln!(o, "| P point in time | the poison run gives the same rows | {} rows and {} tables compared, {} differences{} | {} |", r.poison.rows, r.poison.tables, r.poison.differences.len(), if r.poison.differences.is_empty() { String::new() } else { format!(" (first: {})", r.poison.differences[0]) }, word(r.poison.pass()));
-    let _ = writeln!(o, "| H placebo | P50 / price shuffled inside each date, seed {SEED}: t below {T_MIN} in size | mean rank correlation {}, Newey-West t {} | {} |", f3(all.placebo.mean), t1(all.placebo.nw.map(|n| n.t)), word(all.placebo.pass));
+    let _ = writeln!(o, "| H placebo | P50 / price shuffled inside each cut, seed {SEED}, excess returns: t below {T_MIN} in size | mean rank correlation {}, Newey-West t {} | {} |", f3(all.placebo.mean), t1(all.placebo.nw.map(|n| n.t)), word(all.placebo.pass));
     let _ = writeln!(o, "| B bands | the T1 rule (inside 75% to 85%, each tail 5% to 15%) in at least 80% of the cells | {} of {} cells ({:.0}%) | {} |", cells.iter().filter(|c| c.ok).count(), cells.len(), 100.0 * b_share, word(b_pass));
-    let _ = writeln!(o, "| V1 rank | mean rank correlation above 0, t of {T_MIN} or more by Newey-West and by two-way clusters, above the 95th percentile of {} shuffles | mean {}, Newey-West t {}, cluster t {}, 95th percentile {} | {} |", r.shuffles, f3(all.v1.mean), t1(all.v1.nw.map(|n| n.t)), t1(all.v1.cluster.map(|c| c.t)), f3(all.v1.p95), word(all.v1.pass));
-    let _ = writeln!(o, "| V2 spread | top quintile beats the equal weight in 60% of the cuts at 1 year and the mean excess has t of {T_MIN} or more | positive in {:.0}% of {} cuts, mean excess {}, t {} | {} |", 100.0 * all.v2.share_positive, all.v2.per_cut.len(), pct(all.v2.mean_excess), t1(all.v2.nw.map(|n| n.t)), word(all.v2.pass));
-    let _ = writeln!(o, "| V3 rivals | P50 / price beats each rival, paired t of {T_MIN} or more | {} | {} |", all.v3.iter().map(|v| format!("{} {} (t {})", v.rival, f3(v.mean_diff), t1(v.nw.map(|n| n.t)))).collect::<Vec<_>>().join("; "), word(all.v3.iter().all(|v| v.beaten)));
-    let _ = writeln!(o, "| TOTAL | S, P, H, B, V1, V2 and V3 all pass | {} | {} |", verdicts.iter().map(|(n, p)| format!("{n} {}", word(*p))).collect::<Vec<_>>().join(", "), word(total));
+    let _ = writeln!(o, "| V1 rank | mean rank correlation above 0, t of {T_MIN} or more by Newey-West and by two-way clusters, above the 95th percentile of {} shuffles | {} | {} |", r.shuffles, vres(format!("mean {}, Newey-West t {}, cluster t {}, 95th percentile {}", f3(all.v1.mean), t1(all.v1.nw.map(|n| n.t)), t1(all.v1.cluster.map(|c| c.t)), f3(all.v1.p95))), if stopped { "FAIL (not read)" } else { word(all.v1.pass) });
+    let _ = writeln!(o, "| V2 spread | top quintile beats the equal weight in 60% of the cuts at 1 year and the mean excess has t of {T_MIN} or more | {} | {} |", vres(format!("positive in {:.0}% of {} cuts, mean excess {}, t {}", 100.0 * all.v2.share_positive, all.v2.per_cut.len(), pct(all.v2.mean_excess), t1(all.v2.nw.map(|n| n.t)))), if stopped { "FAIL (not read)" } else { word(all.v2.pass) });
+    let _ = writeln!(o, "| V3 rivals | P50 / price beats each rival, paired t of {T_MIN} or more | {} | {} |", vres(all.v3.iter().map(|v| format!("{} {} (t {})", v.rival, f3(v.mean_diff), t1(v.nw.map(|n| n.t)))).collect::<Vec<_>>().join("; ")), if stopped { "FAIL (not read)" } else { word(v3_pass) });
+    let _ = writeln!(o, "| TOTAL | S, P, H, B, V1, V2 and V3 all pass | {} | {} |", verdicts.iter().map(|(n, p)| format!("{n} {}", word(*p))).collect::<Vec<_>>().join(", "), total_word);
+    let _ = writeln!(o, "\nRun 1 (design version 3, the record), as that page printed it, beside the version 4 rows above:");
+    let _ = writeln!(o, "| part | run 1 result | run 1 verdict |");
+    let _ = writeln!(o, "|---|---|---|");
+    for (part, res, verdict) in RUN1_ROWS {
+        let _ = writeln!(o, "| {part} | {res} | {verdict} |");
+    }
+    if stopped {
+        let _ = writeln!(o, "\nSTOPPED AFTER H (design version 4, condition 3): the placebo has a t of {} (2.0 or more in size, or no t). No V row is read as a result. The harness is corrected before any V reading.", t1(all.placebo.nw.map(|n| n.t)));
+    }
     if survivor {
         let _ = writeln!(o, "TOTAL = FAIL: SURVIVOR BIAS. The rows of the other parts show what the engine does on the names of today; they cannot pass the total.");
-    }
-    if !all.placebo.pass {
-        let _ = writeln!(o, "H = FAIL: by the rule of the design the harness is wrong, and the total is FAIL whatever V1 says. Note for the reader: the filings of a cut are spread over a year, so the windows of the returns differ by filing date, and the shuffle inside each filing date keeps the part of the rank correlation that comes from the date. The placebo mean is {} against the real mean {}. The row \"V1 inside each filing month\" below takes this part out. Whether the rule of H must read the date-neutral number is a decision of the design gate, not of this run.", f3(all.placebo.mean), f3(all.v1.mean));
     }
     let _ = writeln!(o, "\n### Cells of part B (revenue and free cash flow, row of record, T+1 to T+3)");
     let _ = writeln!(o, "| cut | series | horizon | n | below P10 | inside | above P90 | rule |");
@@ -919,19 +1022,30 @@ pub fn render(r: &Report) -> String {
         let _ = writeln!(o, "| {} | {} | T+{} | {} | {:.1}% | {:.1}% | {:.1}% | {} |", c.cut, c.series, c.horizon, c.n, c.shares[0], c.shares[1], c.shares[2], if c.ok { "ok" } else { "FAILS" });
     }
     let _ = writeln!(o, "A cut has band rows only when the three fiscal years after its base year are filed. A cell with fewer than {MIN_YEAR_OBS} rows is not listed.");
-    let _ = writeln!(o, "\n### Rank correlation of each cut (P50 / price with the 3-year price return)");
-    for (cut, n, rho) in &all.v1.per_cut {
-        let _ = writeln!(o, "- cut {cut} ({}): n {n}, rank correlation {}", if not_blind(*cut) { "not blind" } else { "blind" }, f3(*rho));
+    let _ = writeln!(o, "\n### Rank correlation of each cut (P50 / price with the 3-year excess return)");
+    for (cut, n, rho) in all.v1.per_cut.iter().filter(|_| !stopped) {
+        let _ = writeln!(o, "- cut {cut} ({}): n {n}, rank correlation {}", cut_label(*cut), f3(*rho));
     }
     let _ = writeln!(o, "\n## Reported with no pass rule");
-    let calm: Vec<i32> = r.cuts.iter().copied().filter(|c| !(2020..=2022).contains(&(c + 1))).collect();
-    render_parts(&mut o, &all, "### All cuts");
-    let calm_parts = parts(&pts, &calm, r.shuffles);
-    render_parts(&mut o, &calm_parts, &format!("### Without the scored years 2020 to 2022 (cuts {})", calm.iter().map(i32::to_string).collect::<Vec<_>>().join(", ")));
-    let only: Vec<i32> = r.cuts.iter().copied().filter(|c| (2020..=2022).contains(&(c + 1))).collect();
-    if !only.is_empty() {
-        let only_parts = parts(&pts, &only, r.shuffles);
-        render_parts(&mut o, &only_parts, &format!("### Only the scored years 2020 to 2022 (cuts {})", only.iter().map(i32::to_string).collect::<Vec<_>>().join(", ")));
+    if stopped {
+        let _ = writeln!(o, "Not read: H failed first (design version 4). The V rows, with and without the years 2020 to 2022, are not printed.");
+    } else {
+        let calm: Vec<i32> = r.cuts.iter().copied().filter(|c| !(2020..=2022).contains(&(c + 1))).collect();
+        let only: Vec<i32> = r.cuts.iter().copied().filter(|c| (2020..=2022).contains(&(c + 1))).collect();
+        let list = |v: &[i32]| v.iter().map(i32::to_string).collect::<Vec<_>>().join(", ");
+        for (set, name) in [(&pts, "excess return (version 4)"), (&raw_pts, "raw total price return (a report row)")] {
+            render_parts(&mut o, &parts(set, &r.cuts, r.shuffles), &format!("### All cuts, {name}"));
+            render_parts(&mut o, &parts(set, &calm, r.shuffles), &format!("### Without the scored years 2020 to 2022 (cuts {}), {name}", list(&calm)));
+            if !only.is_empty() {
+                render_parts(&mut o, &parts(set, &only, r.shuffles), &format!("### Only the scored years 2020 to 2022 (cuts {}), {name}", list(&only)));
+            }
+        }
+    }
+    if r.cuts.iter().any(|c| blind_cut(*c)) {
+        let blind: Vec<i32> = r.cuts.iter().copied().filter(|c| blind_cut(*c)).collect();
+        if !stopped {
+            render_parts(&mut o, &parts(&pts, &blind, r.shuffles), &format!("### BLIND TABLE (cuts {}; read one time under version 4)", blind.iter().map(i32::to_string).collect::<Vec<_>>().join(", ")));
+        }
     }
     let _ = writeln!(o, "### Exit rows (design step 7)");
     for rule in ["performance exits at the last price, then -30% (the primary rule)", "performance exits at -42% (severe)", "performance exits at -100% (the worst bound)", "all exits at the last price only (the old rule)"] {
@@ -946,7 +1060,7 @@ pub fn render(r: &Report) -> String {
     let _ = writeln!(o, "- The returns are price returns with no dividends. A company with no price 1 or 3 years after the date has no return at that horizon.");
     let _ = writeln!(o, "- The facts are the SEC company facts of the store: the vintage of a filing day has the facts filed on or before that day, so a restatement filed later does not enter. The filing date of a fact can come from a later filing (trap 4 of `docs/HIDDEN-ASSUMPTIONS.md`): the cut is safe, not exact.");
     let _ = writeln!(o, "- The price is the close of the first trading day after the filing. The cuts are overlapping 3-year windows: the Newey-West lags are the horizon in years ({} lags at 3 years). A cut has {MIN_YEAR_OBS} or more points to count.", nw_lags(3));
-    let _ = writeln!(o, "- The shuffles keep each filing date: the signal is permuted among the companies that filed on the same day.");
+    let _ = writeln!(o, "- The shuffles permute the signal inside each cut (design version 4). The returns of V1, V2, V3 and H are excess returns: the company return less the equal weight of the scored names of the cut over the same window; the raw returns are report rows.");
     let _ = writeln!(o, "- Phase 2 of the design (calibration change, failure rows, factor exposure, ladder) is not in this page.");
     o
 }
@@ -1197,21 +1311,28 @@ mod tests {
     }
 
     #[test]
-    fn the_placebo_shuffle_has_a_fixed_seed_and_removes_the_signal_inside_each_date() {
+    fn the_placebo_shuffle_is_inside_the_cut_with_a_fixed_seed() {
         let cv = informative();
         assert!((rho(&cv[0], None).unwrap() - 1.0).abs() < 1e-12);
         let a = rho(&cv[0], Some(SEED)).unwrap();
         assert_eq!(a, rho(&cv[0], Some(SEED)).unwrap(), "the same seed gives the same number");
         assert_ne!(a, rho(&cv[0], Some(SEED + 1)).unwrap());
-        // the 4 dates hold different values, so the shuffle keeps a part from the date level; the rest is noise
-        assert!(a.abs() < 0.2, "{a}");
-        // the shuffled signal has the same values in each date
-        let s = shuffle_in_groups(&cv[0].sig, &cv[0].day, SEED);
-        let mut x = s[..50].to_vec();
-        let mut y = cv[0].sig[..50].to_vec();
+        // the group is the cut, not the filing date: the signal moves across the 4 filing dates, and the set of values of the cut stays
+        let s = shuffle_cut(&cv[0], SEED);
+        let mut x = s.clone();
+        let mut y = cv[0].sig.clone();
         x.sort_by(|p, q| p.total_cmp(q));
         y.sort_by(|p, q| p.total_cmp(q));
         assert_eq!(x, y);
+        let by_date = shuffle_in_groups(&cv[0].sig, &cv[0].day, SEED);
+        assert_ne!(s, by_date, "a cut shuffle is not a date shuffle");
+        let mut first_date: Vec<f64> = s[..50].to_vec();
+        let mut orig: Vec<f64> = cv[0].sig[..50].to_vec();
+        first_date.sort_by(|p, q| p.total_cmp(q));
+        orig.sort_by(|p, q| p.total_cmp(q));
+        assert_ne!(first_date, orig, "values leave their filing date");
+        // no part of the date level is left: the placebo correlation is noise
+        assert!(a.abs() < 0.3, "{a}");
         // recorded output: the placebo correlation of this fixture with seed 7
         assert!((a - recorded_placebo()).abs() < 1e-12, "{a}");
     }
@@ -1221,7 +1342,7 @@ mod tests {
     fn recorded_placebo() -> f64 {
         RECORDED_PLACEBO
     }
-    const RECORDED_PLACEBO: f64 = 0.09191329783244581;
+    const RECORDED_PLACEBO: f64 = 0.011893797344933623;
 
     #[test]
     fn v1_needs_the_shuffles_the_newey_west_t_and_the_cluster_t() {
@@ -1262,6 +1383,8 @@ mod tests {
                 size: 1,
                 r1: Some(0.1),
                 r3: Some(0.3),
+                x1: Some(0.01),
+                x3: Some(0.03),
             }),
             band: None,
         }
@@ -1384,16 +1507,16 @@ mod tests {
 
     #[test]
     fn a_tiny_end_to_end_gives_rows_with_the_dates_prices_and_returns_of_the_rules_and_a_page() {
-        let cuts = [2016, 2017];
+        let cuts = [2016, 2017, 2018, 2019];
         let inputs: Vec<CompanyInput> = (0..COMPANIES).map(|k| company(k, &cuts)).collect();
         let tables = tables_of(&inputs, &cuts);
-        assert_eq!(tables.len(), 2);
+        assert_eq!(tables.len(), 4);
         assert!(tables[&2016].companies == COMPANIES && !tables[&2016].table.cell.is_empty());
         let prices = |t: &str| t.strip_prefix('T').and_then(|n| n.parse::<usize>().ok()).map(series);
         let rules = Rules::default();
         let run = Run { tables: &tables, rules: &rules, curves: None, index: None, poison_prices: None };
         let rows = compute(&inputs, &prices, &run);
-        assert_eq!(rows.len(), COMPANIES * 2);
+        assert_eq!(rows.len(), COMPANIES * 4);
         let r = rows.iter().find(|r| r.ticker == "T03" && r.cut == 2016).unwrap();
         // the filing is on 2017-02-20; the price is the close of the next day
         let (d0, p0) = r.price.unwrap();
@@ -1404,6 +1527,13 @@ mod tests {
         // the returns: the price one year (365 days) and three years (1095 days, as `fa dcf returns`) later
         assert!((v.r1.unwrap() - (close(3, d0 + 365) / p0 - 1.0)).abs() < 1e-12);
         assert!((v.r3.unwrap() - (close(3, d0 + 1095) / p0 - 1.0)).abs() < 1e-12);
+        // the excess return: the return less the equal weight of all valued names of the cut over the same window
+        let names: Vec<usize> = rows.iter().filter(|x| x.cut == 2016 && x.value.is_some()).map(|x| x.ticker[1..].parse().unwrap()).collect();
+        let ew1 = names.iter().map(|k| close(*k, d0 + 365) / close(*k, d0) - 1.0).sum::<f64>() / names.len() as f64;
+        let ew3 = names.iter().map(|k| close(*k, d0 + 1095) / close(*k, d0) - 1.0).sum::<f64>() / names.len() as f64;
+        assert!((v.x1.unwrap() - (v.r1.unwrap() - ew1)).abs() < 1e-9);
+        assert!((v.x3.unwrap() - (v.r3.unwrap() - ew3)).abs() < 1e-9);
+        // the mean excess of the cut over the names is 0 for the names that share the entry day (same window)
         // the rival ratios come from the last fiscal year of the vintage (FY2016): equity / market cap
         let rev16 = synthetic_years(3)[8].revenue.unwrap();
         assert!((v.ratios.book_to_price.unwrap() - 0.5 * rev16 / (100e6 * p0)).abs() < 1e-9);
@@ -1427,17 +1557,23 @@ mod tests {
         let lines: Vec<&str> = page.lines().collect();
         assert!(lines[1].starts_with("Store commit: STORE. Code commit: CODE."));
         assert!(lines[2].starts_with("SURVIVOR BIAS") && lines[2].contains("S = FAIL"));
-        assert!(lines[3].starts_with("Years of data") && lines[3].contains("Returns are price returns (no dividends)"));
+        assert!(lines[3].starts_with("DESIGN VERSION 4") && lines[4].starts_with("Years of data") && lines[4].contains("Returns are price returns (no dividends)"));
         assert!(page.contains("| TOTAL |") && page.contains("TOTAL = FAIL: SURVIVOR BIAS"));
-        assert!(page.contains("commit DESIGN") && page.contains("Token cost: 0") && page.contains("Variants of the family: 1"));
-        assert!(page.contains("not blind") && page.contains("not available until M1 (no exit data, no number)"));
+        assert!(page.contains("commit DESIGN") && page.contains("Token cost: 0") && page.contains("Variants of the family: 2"));
+        assert!(page.contains("design changed after a seen result; not blind") && page.contains("DESIGN VERSION 4"));
+        assert!(page.contains("| S | SURVIVOR BIAS (names of today) | FAIL |") && page.contains("| H | mean rank correlation +0.035, Newey-West t 2.59 | FAIL |") && page.contains("| TOTAL | S FAIL, P PASS, H FAIL, B FAIL, V1 FAIL, V2 FAIL, V3 PASS | FAIL |"), "the run 1 rows");
+        assert!(page.contains("not available until M1 (no exit data, no number)"));
         // the order of the first lines
         let at = |s: &str| page.find(s).unwrap_or_else(|| panic!("{s}"));
         assert!(at("Store commit") < at("SURVIVOR BIAS") && at("SURVIVOR BIAS") < at("Years of data") && at("Years of data") < at("Counts for each base year") && at("Counts for each base year") < at("Share of the 10-K filings") && at("Share of the 10-K filings") < at("Run time") && at("Run time") < at("## Pass table"));
+        // H first: with a placebo t of 2.0 or more (or no t) the page stops and prints no V row as a result
+        let stopped = page.contains("STOPPED AFTER H");
+        assert_eq!(stopped, page.contains("| V1 rank |") && page.contains("not read: H failed first"));
+        assert_eq!(stopped, !page.contains("- V1 (3-year return):"));
         // the hook: a universe with the companies that left prints no SURVIVOR BIAS and S passes
         let free = Free(inputs.iter().map(|c| c.ticker.clone()).collect());
         let page = render(&report(&free, poison.clone(), &inputs, &rows, &tables, &cuts));
-        assert!(!page.contains("SURVIVOR BIAS"));
+        assert!(!page.contains("SURVIVOR BIAS:") && !page.contains("TOTAL = FAIL: SURVIVOR BIAS"));
         assert!(page.contains("| S survivorship |") && page.contains("universe of each date | PASS"));
         assert!(page.contains("merger 2"));
         // a poison run that moved a row fails the part P
