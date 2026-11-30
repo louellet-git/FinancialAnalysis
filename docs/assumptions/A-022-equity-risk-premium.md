@@ -26,7 +26,7 @@ Geometric = difference of the two geometric means. The Shiller price is a monthl
 Published sources (the status column says what was read):
 | Source | Value | Status |
 |---|---|---|
-| SPF 10-year medians, `macro/spf` (private copy, Q1 surveys 1992-2026): stock less bond return | mean 2.4 points (2013-2026: 2.5); 2026: 3.0 | read; a premium over bonds, a forecast of professionals |
+| Survey of Professional Forecasters, Federal Reserve Bank of Philadelphia (median levels file of 2026-11-21, read 2026-11-30; private copy; Q1 surveys 1992-2026): 10-year stock less bond return | mean 2.4 points (2013-2026: 2.5); 2026: 3.0 | read; a premium over bonds, a forecast of professionals |
 | Damodaran implied premium, `pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/implpr.html`, read 2026-11-30 | mean 1961-2016: 4.11 (1961-2007: 3.86; 2008-2016: 5.58) | read, but the page copy ends at 2016; uses prices: cross-check only |
 | Fernandez et al., survey of the market risk premium (2024, 2025, 2026 editions) | no number (not read) | not read: SSRN gave 403 on two editions (2026-11-30) |
 | Dimson, Marsh, Staunton, UBS Yearbook; Duke / Richmond Fed CFO Survey | no number (not read) | not read: CFA summary page 404; CFO page has no series text (2026-11-30) |
