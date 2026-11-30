@@ -442,3 +442,23 @@ fn the_list_premium_of_a_small_list_is_the_premium_of_the_implied_code() {
     // the closed meaning: at that premium the median of value / price is 1 (a solution of the search, not a bound)
     assert_eq!(a.found.bound, Bound::Exact, "{a:?}");
 }
+
+/// The rule of PR 363 (section 5 of the standards, the regime dates of the model-change gate), for the defect of
+/// T-20261130-ew-fixed-point-low-premium: a model with no value never enters a median or a search as the value 0. At a
+/// trial premium where the cost of capital is too low for a value (here -20% with the default yield, so it is below
+/// 0), the engine has no value: with the fixed-point equity weight (A-039) and with the old rule, the point is `None`
+/// ("above any price" in a search), never the value 0. On main before the fix, the fixed point refused such a model and
+/// the point was the value 0. The value 0 stays only for a model whose own equity is at or below 0 (A-039, a value
+/// below any price).
+#[test]
+fn a_model_with_no_value_at_a_trial_premium_is_never_the_value_0() {
+    let t = table();
+    for fixed in [true, false] {
+        let cfg = ImpliedConfig { table: &t, fade: &[], rules: Rules { ew_fixed_point: fixed, ..plain_rules() }, cache: None };
+        let low = point_at_premium(&inputs(), &cfg, &market(), -0.20).unwrap();
+        assert!(low.is_none(), "fixed point {fixed}: a model with no value must be None (above any price), got {:?}", low.map(|p| p.value));
+        // at our premium the same company has a positive value (the test is not empty)
+        let mid = point_at_premium(&inputs(), &cfg, &market(), 0.0441).unwrap().expect("a value at 4.41%");
+        assert!(mid.value > 0.0, "{}", mid.value);
+    }
+}
