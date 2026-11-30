@@ -2,7 +2,7 @@
 id: T-20261130-economics-fund-rest-design
 title: Fixed design page for "the rest" of layer 3 (GLD central banks and fund flows, the reactor-name driver, the news-day test)
 area: docs
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 story: E2.S6
