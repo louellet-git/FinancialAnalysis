@@ -166,8 +166,12 @@ trade where continuity is prized"; design `chiefs/louellet-git/quality/design-au
       (constants, not fitted). The quote comes from the Alpaca options feed in `docs/DATA-SOURCES.md`, never
       from a model price.
    d. The expiry is 7 to 45 calendar days after the order date (a convention, not fitted).
-   e. A person closes each option position before 15:00 New York on the last trading day before the expiry.
-      From 12:00 that day the code writes an ALERT line in each loop while a position is open. An exercise or
+   e. A person closes each option position before 15:00 New York on the last trading day before the expiry (or
+      one hour before an early close). The program may close a long option before that, with a limit sell at
+      least the bid, on a fresh, uncrossed quote that has a bid. On the last two trading days before the expiry
+      (the broker's calendar, with early closes; the code refuses to start when it cannot read it), the code writes
+      an ALERT line in each loop while a position is open. The code opens no position whose expiry is after the
+      end of its task. An exercise or
       assignment notice, or a position that no order of the program made, is a stop of control 4. For the
       daily stop, a long option is marked at its bid, and at zero when it has no bid.
    f. One put credit spread on SPY (owner request 2026-11-30, the first policy of the option insurer; gate I3 of
@@ -263,3 +267,75 @@ message of an agent is not an owner approval.
 No secret in a file, a commit or a chat (skill `secrets-and-privacy`). No
 change to `analysis/IBM/report/*`, `REVIEW.md` or `DRIVER-REVIEW.md`. The engines, the trading code and the data loaders are in Rust (`CLAUDE.md`, "Work rules").
 A subagent does not commit. A client name is honest; no program imitates a browser.
+
+## 9. Option insurer: capital, reserves and risk appetite
+
+Gate I2 of the Head of Quality and Risk (2026-11-30). Input: the design `docs/models/option-insurer-design.md` (I1,
+Quant Research), the scenario sets X1 to X4 of Economics, and the owner words of 2026-11-30 (a book of many lines;
+a design capital of 200,000 USD). Paper only: section 8 does not change. The book is not permitted until gate I5
+changes the envelope.
+
+**Definitions.**
+- A policy is one put credit spread (control 6f). Its largest loss L = (width - credit) x 100 x contracts.
+- SL = the sum of L over all open spreads of all lines: the loss of the book when all lines lose together.
+- Own equity E = cash + the mark of the open spreads (the cost to close, as in 6f) - all money owed to another
+  person. Money owed (a loan, margin debt, money of a third person) is a liability. It is never capital.
+- Capital ratio R = E / SL.
+
+**1. Capital standard (the 1-in-200 loss).**
+- A 34-year sample cannot give a 1-in-200 loss. The capital comes from the named scenarios: in 12 of 13 SPY events
+  of X1, a spread at K/S 0.95 took its full loss, and all equity lines fell together (X2). So the 1-in-200 loss of the
+  book is SL. No diversification credit between equity lines (index, sectors, single companies). No credit for TLT,
+  GLD or other lines until a variance margin of the line is on main and a gate accepts it (GLD fell more than SPY
+  in 2026-11).
+- Liquidity: cash (not buying power) is at least SL plus the cash for the assignment of the largest single short leg
+  (strike x 100 x contracts). One early assignment can then be held and closed without a forced sale.
+- Risk outside SL (an assignment, a one-leg fill, a missing quote, a halt) is held by the stops of 6f, not by capital.
+
+**2. Risk appetite (numbers at the design capital of 200,000 USD).**
+- A = 10%: SL is at most 10% of E at all times (20,000 USD at the design capital; 15 SPY spreads at K/S 0.95, 2% wide).
+  A is defined on SL, the loss of one cycle. The worst year of the design (2008) was 1.5 x SL because the book wrote
+  again after a loss; the drawdown stop below limits that.
+- No new spread when SL after it would be above A x E. After a loss the book shrinks with no person in the loop.
+- Drawdown stop: E 15% below its highest value (1.5 x A) stops all new spreads. Open spreads run to their 6f close.
+  New business starts again only after `trading/algo/CLEARED-<date>` is on main (as for a BREACH).
+- Rule not to write: no spread when the natural credit is below 3 x the parallel model error of the credit (I1 6.3).
+- Stop of a line: 2 full losses of the line in 60 days stop new spreads of that line until a gate (a convention).
+- Line limits, as shares of the loss budget A x E: index lines together at most 50% (SPY 40%, QQQ 10%); sectors 20%
+  (each 4%); single companies 20% (each 2%, no expiry across an earnings date); TLT 5%; GLD 5%; oil 0%. A line enters
+  only after the data gate of I1 section 5 passes on 5 separate days in one month (an indicative feed on one morning
+  is not enough).
+- What the owner must see: at A = 10% the expected result of the book in the design is 5.0% of capital a year (model
+  prices on real SPY paths). It comes in addition to the yield of the cash that the book holds, if that cash earns a
+  yield (about 4.1% in Treasury bills; a broker account can pay less). The model-error band is +-2.5% of capital, half
+  of the result, and the worst year of the sample (2008) was -14.8%. A higher A scales the result and the worst year
+  together (about 1 to 3). Borrowed money: its interest is a cost, and the debt stays whole when the book loses. A book
+  of borrowed money that has its worst year loses 14.8% of the lender's money, and the borrower must repay it from
+  other funds. So the appetite applies to own equity only (the definition of E).
+
+**3. Reserving standard (marked each day by code).**
+- Unearned premium UPR = credit x remaining variance time / total variance time.
+- Claim reserve = cost to close (short ask - long bid; the width when a quote is missing) - UPR, at least 0.
+- Report each day: premium written and earned, claims, loss ratio, expense ratio, combined ratio, SL, E, R, and the
+  stops. Each week in the scorecard of G3.
+
+**4. The five insurer functions.**
+- Independent check: the daily report by code (PASS or BREACH) and the weekly sample of the Head of Quality and Risk.
+- Single-risk limit: the line limits above and 1 contract for each spread until I5.
+- Reinsurance: every short put has its long put (6f). No naked short option.
+- Solvency report: R and the liquidity test each day; a BREACH when either fails.
+- Run-off plan: on a stop, no new spread; each open spread closes by 6f (at most 45 days). No person is needed for
+  the run-off; a person acts on an assignment or a one-leg state (6f).
+
+**5. Which numbers may be public.** Model results in which a third-party series is one input and no value of it can
+be recovered (premiums, claims, results, SL, R) may be in the public repo. Values of the VIX, of another Cboe index
+or of a quote feed, and simple transforms of them (a level, a difference in volatility points for one date), stay in a
+local run until the source gives consent (section "Cboe files" of `docs/DATA-SOURCES.md`).
+
+**6. Answers to the questions of I1 section 10.** (1) A is on SL; the drawdown stop limits the year. (2) The first
+policy keeps the 6f cash rule. The book uses the liquidity rule of point 1 (SL + the largest assignment) after I5. An
+index option that is cash settled and European (XSP) is preferred for the index line when control 0 shows the broker
+offers it. (3) A = 10%. (4) The data gate, on 5 days. (5) As point 2. (6) I4 measures the model error of the spread (both
+legs on the same day), not of one strike. Until then the parallel band applies. (7) As point 2. (8) Early exercise of a
+put does not depend on the dividend; the distance close of 6f closes before the put is deep in the money. A call
+spread needs its own review.
