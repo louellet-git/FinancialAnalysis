@@ -40,8 +40,9 @@ it once a month. For each cut year Y:
    income to common of the last fiscal year; book value = common equity at its end; all from the first-reported facts
    of the vintage. At the 10-K filing date the last fiscal year is the trailing 12 months. Each is divided by the market
    value (the close times the shares of the vintage).
-7. **Exits.** A company that leaves: its return is the total return to its last price (M1). A sensitivity row uses -100%
-   for each exit by bankruptcy or delisting for failure with no final price. The page shows both rows.
+7. **Exits.** A company that leaves: its return is the total return to its last price (M1); a company that leaves with no
+   final price takes its last price. A sensitivity row uses -100% for each exit by bankruptcy or delisting for failure.
+   The page shows both rows for V1, V2 and V3.
 
 ## 3. The page
 
@@ -67,7 +68,7 @@ design is labelled "not blind". A PASS is "consistent with" an edge; it is not a
 | H. Placebo (the check of the harness) | One fixed placebo row on every page: the same tests with P50 / price shuffled inside each date (seed 7) give a mean rank correlation with t below 2.0 in size | t of 2.0 or more: the harness is wrong and the total is FAIL whatever V1 says |
 | B. Bands | The T1 band rule (inside 75% to 85%, each tail 5% to 15%) in at least 80% of the cells (cut x series x horizon, row of record) | Below 80%; each failing cell is listed |
 | V1. Rank, honest error bars | The mean rank correlation of P50 / price with the 3-year total return is above 0, with a t of 2.0 or more by Newey-West (the overlap of the windows) AND with two-way clusters (year and company), AND above the 95th percentile of 1,000 shuffles inside each date | Any of the three fails |
-| V2. Spread | The top quintile beats the equal weight in at least 60% of the cuts at 1 year, AND the mean excess of the top quintile over the equal weight over the cuts is above 0 with t of 2.0 or more | Either fails |
+| V2. Spread | The top quintile beats the equal weight in at least 60% of the cuts at 1 year, AND the mean excess of the top quintile over the equal weight over the cuts is above 0 with t of 2.0 or more (Newey-West) | Either fails |
 | V3. Rivals | On the same names and dates, the rank correlation of P50 / price beats EACH rival (step 6) in the mean over the cuts, with t of 2.0 or more on the paired differences (cut by cut) | Any rival not beaten: the page says "the engine does not beat a simple ratio" |
 
 The total is PASS only if S, P, H, B, V1, V2 and V3 pass. Reported on the page with no pass rule: V1, V2 and V3 with and
@@ -76,8 +77,8 @@ without the years 2020 to 2022 (a reader must see whether one regime carries the
 
 **The blind table.** The defaults were chosen on 2017 to 2026, so the cuts before 2014 that M3 brings were never seen.
 The first run with M3 data reads those cuts ONE time, as a separate blind table with the same pass words, and no rule
-changes before that read. The years after the date of this design are blind too, and get the same table when they
-arrive.
+of the model or of this page changes before that read. Years scored after the date of this design are blind too, and
+get the same table when they arrive.
 
 ## 5. Reports with no pass rule (phase 2, after phase 1 shows the work is worth it)
 
@@ -96,7 +97,8 @@ arrive.
 - **The ladder (a FIXED list of 4 variants, named now, each counted as a variant; never a search):** L1 the free cash
   flow yield of the model's first year (no growth, no fade); L2 L1 plus the growth fade of the model; L3 L2 plus the
   company discount rate (beta and the fixed-point weight); L4 the full model (P50 of the paths). The page gives V1 and
-  V3 for each.
+  V3 for each. These 4 steps are the only variants of the ladder, each counts in the variant count, and the ladder is
+  never used to choose a model part for the engine without a model-change gate.
 - **One observation at each filing:** needs the trailing four quarters as an input of the model (a model change and its
   gate; a ticket to open after phase 1); until then, one observation a year at the 10-K.
 
