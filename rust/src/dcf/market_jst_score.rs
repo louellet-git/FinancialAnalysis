@@ -466,10 +466,11 @@ pub fn r1_text(conv: &Convention, stats: &ReadStats, absent: &[&str], v: &Varian
         let _ = writeln!(w, "   {n:<12} first covered pair {:>5}  covered pairs {:>4}  removed by R-7 {rm}", first.map_or("-".to_string(), |y| y.to_string()), es.iter().filter(|e| e.covered()).count());
     }
     let _ = writeln!(w, "   Pairs that R-7 removes, total: {}.", removed.iter().sum::<usize>());
-    let _ = writeln!(w, "   Of these, removed only because the P1 window touches a span (R0b item 14), by country:");
+    let _ = writeln!(w, "   Of these, removed only because the shortened P1 window touches a span (R0b item 14, R0c), by country; and covered pairs with fewer than 20 P1 values:");
     for (n, es) in names.iter().zip(&v.entries) {
-        let c = es.iter().filter(|e| e.excluded_by_p1 && e.inputs.is_some() && e.outcome.is_some()).count();
-        let _ = writeln!(w, "   {n:<12} {c}");
+        let lost = es.iter().filter(|e| e.excluded_by_p1 && e.inputs.is_some() && e.outcome.is_some()).count();
+        let under = es.iter().filter(|e| e.covered() && e.inputs.is_some_and(|i| i.p1_from.is_none())).count();
+        let _ = writeln!(w, "   {n:<12} lost {lost}  under20 {under}");
     }
     let _ = writeln!(w, "   Pairs without an outcome because an annual return is at or below -1 (X not finite), by country:");
     for (n, es) in names.iter().zip(&v.entries) {

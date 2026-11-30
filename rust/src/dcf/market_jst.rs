@@ -456,6 +456,12 @@ impl Ctry {
     /// The inputs at index year `y` for a lag, or `None` when an input is missing (R-5.1). It reads years up to `y - lag`
     /// only (the poison and truncation tests prove it).
     pub fn inputs(&self, y: i32, lag: i32) -> Option<Inputs> {
+        self.inputs_with(y, lag, false)
+    }
+
+    /// `inputs`; with `r7` true the P1 growth window never crosses an excluded R-7 span of the country (record R0c): it
+    /// starts at the first D year after the last span that ends before the engine window.
+    pub fn inputs_with(&self, y: i32, lag: i32, r7: bool) -> Option<Inputs> {
         let pyear = y - lag;
         let k = pyear - 1;
         let j = k - G0_STEPS;
@@ -473,23 +479,23 @@ impl Ctry {
         let rr = lt - ((ck / cb).powf(0.1) - 1.0);
         let positive = d_real > 0.0 && dj_real > 0.0;
         let g0 = if positive { ((d_real / dj_real).powf(1.0 / G0_STEPS as f64) - 1.0).clamp(G0_MIN, G0_MAX) } else { f64::NAN };
-        // P1: end-point real growth of the dividend from the first year of D of the segment to year k
+        // P1: end-point real growth of the dividend from the first D year of the window to year k. The window starts at the
+        // first D year of the segment, or (record R0c) after the last excluded span that ends before the engine window.
+        let floor = if r7 { EXCLUSIONS.iter().filter(|(c, _, b)| *c == self.name && *b < k - G0_STEPS).map(|(_, _, b)| b + 1).max() } else { None };
+        let p1_from = (|| {
+            let first = *self.first_d.get(&s)?;
+            let start = floor.map_or(first, |f| f.max(first));
+            let f = (start..=k).find(|t| in_seg(*t) && self.d.contains_key(t))?;
+            (k - f + 1 >= P1_MIN_D_YEARS && self.cpi(f).is_some()).then_some(f)
+        })();
         let p1 = (|| {
-            let f = *self.first_d.get(&s)?;
-            if k - f + 1 < P1_MIN_D_YEARS {
-                return None;
-            }
-            let (df, cf) = (*self.d.get(&f)?, self.cpi(f)?);
-            let df_real = df / cf;
+            let f = p1_from?;
+            let df_real = self.d[&f] / self.cpi(f)?;
             if df_real <= 0.0 || d_real <= 0.0 {
                 return None;
             }
             let g = (d_real / df_real).powf(1.0 / (k - f) as f64) - 1.0;
             Some(d_real / price_real + g - rr)
-        })();
-        let p1_from = (|| {
-            let f = *self.first_d.get(&s)?;
-            (k - f + 1 >= P1_MIN_D_YEARS && self.d.contains_key(&f) && self.cpi(f).is_some()).then_some(f)
         })();
         Some(Inputs { price_real, d_real, g0, rr, p1, positive, p1_from })
     }
@@ -579,8 +585,8 @@ pub fn touches(country: &str, lo: i32, hi: i32) -> bool {
     EXCLUSIONS.iter().any(|(c, a, b)| *c == country && lo <= *b && *a <= hi)
 }
 
-/// R-7 with record R0b item 14: the pair is also out when the P1 inputs touch a span: the years from the first D year that
-/// the P1 growth reads (`p1_from`) to the last outcome year.
+/// R-7 with record R0b item 14 and R0c: the pair is also out when the P1 inputs touch a span: the years from the first D year
+/// that the P1 growth reads (`p1_from`, shortened at each span by `inputs_with`) to the last outcome year.
 pub fn excluded_by_p1_window(country: &str, y: i32, inputs: Option<&Inputs>) -> bool {
     inputs.and_then(|i| i.p1_from).is_some_and(|f| touches(country, f, y + HORIZON))
 }
@@ -610,7 +616,7 @@ impl Entry {
 pub fn entries(c: &Ctry, y0: i32, y_last: i32, lag: i32, apply_r7: bool) -> Vec<Entry> {
     (y0..=y_last)
         .map(|y| {
-            let inputs = c.inputs(y, lag);
+            let inputs = c.inputs_with(y, lag, apply_r7);
             let eng = apply_r7 && excluded(&c.name, y, lag);
             let p1 = apply_r7 && !eng && excluded_by_p1_window(&c.name, y, inputs.as_ref());
             let o = c.outcome_checked(y);

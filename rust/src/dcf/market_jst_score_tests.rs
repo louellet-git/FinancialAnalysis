@@ -553,12 +553,15 @@ fn r1_the_numbers_are_in_the_text() {
     // first index year: first D year 1901 + 12 = 1913; last index year 1990 - 10 = 1980
     assert!(t.contains("4. First index year of the test (R-5.2, smallest of the countries): 1913. Last index year: 1980."), "{t}");
     // Australia has 68 covered pairs (1913 to 1980)
-    // Japan: R-7 removes Y = 1931 .. 1961 by the engine rule and 1962 .. 1980 by the P1 window (R0b item 14): 18 pairs are left
+    // Japan: R-7 removes Y = 1931 .. 1961 by the engine rule; the P1 window is shortened at the span (record R0c) and costs no pair:
+    // 18 + 19 = 37 pairs are left
     assert!(t.contains("Australia    first covered pair  1913  covered pairs   68  removed by R-7 0"), "{t}");
-    assert!(t.contains("Japan        first covered pair  1913  covered pairs   18  removed by R-7 50"), "{t}");
-    assert!(t.contains("Pairs that R-7 removes, total: 50."), "{t}");
-    assert!(t.contains("Japan        19"), "{t}"); // removed only by the P1 window: 1962 .. 1980
-    assert!(t.contains("Australia    0"), "{t}");
+    assert!(t.contains("Japan        first covered pair  1913  covered pairs   37  removed by R-7 31"), "{t}");
+    assert!(t.contains("Pairs that R-7 removes, total: 31."), "{t}");
+    // lost to the shortened P1 window: none. Pairs with fewer than 20 P1 values: Australia Y = 1913 .. 1921 (9); Japan the same 9
+    // and, after the span (first D year 1950), Y = 1962 .. 1970 (9)
+    assert!(t.contains("Australia    lost 0  under20 9"), "{t}");
+    assert!(t.contains("Japan        lost 0  under20 18"), "{t}");
     assert!(t.contains("5. Dropped pairs of the engine"));
     assert!(t.contains("Australia    dropped 0: none"), "{t}");
     assert!(t.contains("0. Cells read: numeric 0, text 0, error (read as missing) 0, boolean 0, without a cell reference (skipped) 0."));

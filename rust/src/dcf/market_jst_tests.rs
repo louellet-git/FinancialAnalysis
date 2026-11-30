@@ -366,10 +366,10 @@ fn r7_entries_mark_the_removed_pairs_and_the_full_sample_keeps_them() {
     let with = entries(&c, 1912, 1980, 1, true);
     let without = entries(&c, 1912, 1980, 1, false);
     let removed = with.iter().filter(|e| e.excluded).count();
-    // the engine inputs touch 1941-1949 for Y = 1931 .. 1961 (31 pairs); from 1962 the P1 window (it starts in 1901) still
-    // reaches the span (record R0b item 14), so every pair from 1931 on is out
-    assert_eq!(with.iter().filter(|e| e.excluded && !e.excluded_by_p1).count(), 1961 - 1931 + 1);
-    assert_eq!(removed, 1980 - 1931 + 1);
+    // the engine inputs touch 1941-1949 for Y = 1931 .. 1961 (31 pairs); from 1962 the shortened P1 window (record R0c) is
+    // clear, so no later pair is lost
+    assert_eq!(removed, 1961 - 1931 + 1);
+    assert_eq!(with.iter().filter(|e| e.excluded_by_p1).count(), 0);
     assert_eq!(without.iter().filter(|e| e.excluded).count(), 0);
     assert_eq!(with.iter().filter(|e| e.covered()).count() + removed, without.iter().filter(|e| e.covered()).count());
 }
@@ -639,26 +639,55 @@ fn r3_no_root_rate_is_counted_and_named_per_country() {
     assert_eq!(super::super::market_jst_score::drop_counts(&es, ENGINE), vec![("no_root_rate", 18)]);
 }
 
-// ---- record R0b item 14: the P1 window and R-7 ---------------------------------------------
+// ---- record R0b item 14 and R0c: the P1 window and R-7 ---------------------------------------------
 
 #[test]
-fn r0b_14_a_pair_whose_p1_window_touches_a_span_is_out_of_both_sets() {
-    // Germany, a segment that starts in 1900: the P1 window of Y = 1962 starts at the first D year, 1901, and meets 1914-1924.
-    // The engine inputs (1950 .. 1971) touch no span (the last one ends 1948), so only the P1 rule removes the pair.
-    let c = Ctry::new("Germany", &growth(1900, 1990, 1900));
+fn r0c_a_p1_window_never_crosses_a_span_and_the_pair_stays() {
+    // Germany, capgain with no gap through 1914-1924 and 1939-1948, D from 1901. The dividend yield is 0.08 up to 1948 and 0.04
+    // after, so a window that crosses the span would give another growth.
+    let m: BTreeMap<i32, Rec> = growth(1900, 1990, 1900).into_iter().map(|(y, mut r)| {
+        if y <= 1948 {
+            r.eq_div_rtn = Some(0.08);
+        }
+        (y, r)
+    }).collect();
+    let c = Ctry::new("Germany", &m);
     let es = entries(&c, 1913, 1980, 1, true);
-    let e = es.iter().find(|e| e.year == 1962).unwrap();
-    assert_eq!(e.inputs.unwrap().p1_from, Some(1901));
-    assert!(!excluded("Germany", 1962, 1));
-    assert!(e.excluded && e.excluded_by_p1 && !e.covered());
-    // 1960 is out by the engine rule already (1948 .. 1970 meets 1939-1948): not counted as a P1 removal
-    let e60 = es.iter().find(|e| e.year == 1960).unwrap();
-    assert!(e60.excluded && !e60.excluded_by_p1);
+    let at = |y: i32| es.iter().find(|e| e.year == y).unwrap();
+    // 1960: the engine window (from Y - 12 = 1948) touches 1939-1948: out by the engine rule, not by the P1 window
+    assert!(excluded("Germany", 1960, 1));
+    assert!(at(1960).excluded && !at(1960).excluded_by_p1);
+    // 1961: the engine window (1949 to 1971) is clear and the pair stays; the shortened P1 window is D 1949 .. 1959 = 11 values: no P1
+    assert!(!excluded("Germany", 1961, 1) && at(1961).covered());
+    assert_eq!(at(1961).inputs.unwrap().p1_from, None);
+    assert_eq!(at(1961).inputs.unwrap().p1, None);
+    // 1969: D 1949 .. 1967 = 19 values: no P1. 1970: D 1949 .. 1968 = 20 values: P1 from 1949.
+    assert_eq!(at(1969).inputs.unwrap().p1_from, None);
+    assert!(at(1969).covered());
+    assert_eq!(at(1970).inputs.unwrap().p1_from, Some(1949));
+    // hand P1 at 1970: d / price = 0.04 / 1.02^3, g = 0.02 over 1949 .. 1968, rr = 0.119 - 0.02 (ltrate_1969 = 11.9 percent)
+    near(at(1970).inputs.unwrap().p1.unwrap(), 0.04 / 1.02f64.powi(3) + 0.02 - 0.099, 1e-9);
+    near(at(1970).inputs.unwrap().p1.unwrap(), -0.0413071066, 1e-9);
+    // 1972: the window starts at the first D year after the span, 1949, and reads D 1949 .. 1970 = 22 values
+    let i72 = at(1972).inputs.unwrap();
+    assert_eq!(i72.p1_from, Some(1949));
+    near(i72.p1.unwrap(), 0.04 / 1.02f64.powi(3) + 0.02 - 0.101, 1e-9);
+    near(i72.p1.unwrap(), -0.0433071066, 1e-9);
+    assert!(at(1972).covered());
+    // without the shortening the window starts in 1901 and crosses both spans: another value
+    let long = c.inputs(1972, 1).unwrap();
+    assert_eq!(long.p1_from, Some(1901));
+    assert!((long.p1.unwrap() - i72.p1.unwrap()).abs() > 1e-3);
+    // no pair is lost to the P1 window: the shortened window never touches a span
+    assert!(es.iter().all(|e| !e.excluded_by_p1));
+    // before the first span the window starts at the first D year of the segment
+    assert_eq!(at(1930).inputs.unwrap().p1_from, Some(1901));
     // France has no span: nothing removed
     let f = entries(&Ctry::new("France", &growth(1900, 1990, 1900)), 1913, 1980, 1, true);
     assert!(f.iter().all(|e| !e.excluded && !e.excluded_by_p1));
-    // the full sample keeps the pair
+    // the full sample keeps every pair and does not shorten the window
     assert!(entries(&c, 1913, 1980, 1, false).iter().all(|e| !e.excluded));
+    assert_eq!(entries(&c, 1913, 1980, 1, false).iter().find(|e| e.year == 1972).unwrap().inputs.unwrap().p1_from, Some(1901));
     // a segment that starts after the span: the P1 window is clear
     let mut m = growth(1900, 1990, 1900);
     m.get_mut(&1950).unwrap().eq_capgain = None; // a new segment from 1951, its first D year is 1952
