@@ -96,6 +96,24 @@ Data sets with no source for the past, with no payment:
 10. A data set that the source has not published yet (FedInvest at the end of the day) is "not available yet". It is not a failure and does not set the exit code.
 11. The exit code is 0 when no data set failed as a whole. A block of a fallback source alone is not a failure.
 
+## Cboe files (decision of Quality and Risk, 2026-11-30)
+
+Read on 2026-11-30: cboe.com/terms section 2 ("You may view, print and download one copy of the Materials for your personal
+non-commercial use in connection with products and services offered by Cboe ... You may not otherwise copy, reproduce, alter,
+store either in hard copy or in an electronic retrieval system, ... create a derivative work ..., publish, ... distribute ...
+without Cboe's prior written consent") and cboe.com/use-of-content (data use needs approval from permissions@cboe.com and a
+license agreement). The VIX historical data page offers daily CSV files for VIX, VVIX, VIX9D, OVX, GVZ, VXAPL, VXAZN, VXEEM.
+
+- **No Cboe file in the data store.** A store that two persons read is storage "in an electronic retrieval system", not one
+  personal copy. `vix/VIX_History.csv` and `futures/cboe_settle_*` were removed from the store head (store d2a5a7e); `fa sync
+  --only vix` and the VX settlement step of `fa options archive` write the local cache only.
+- **Each person may download an offered file to the own machine and use it at run time** (one personal copy each).
+- **Fetch only a file that the page offers. Never build a URL to get a file that the page does not offer** (on 2026-11-30 an
+  agent fetched VXN, RVX and VXTLT by the CDN address form; the copies were deleted). A 403 is a refusal, not a retry.
+- **Public repo:** no NEW Cboe-derived value beyond what is merged (X1 catastrophes.csv, X3 variance_margin.csv) until Cboe
+  answers. The clean path is written consent (an email to permissions@cboe.com: a private two-person store copy, and
+  derived statistics in a public research repo); that outward ask is the owner's act.
+
 ## Alpaca paper trading (control 0 of QUALITY-STANDARDS section 8)
 
 Read on 2026-11-21: the Alpaca Terms and Conditions (PDF, files.alpaca.markets, "Alpaca Terms and

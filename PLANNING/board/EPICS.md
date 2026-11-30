@@ -119,7 +119,7 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | Id | Deliverable | Met when | Head | Needs | Opens |
 |---|---|---|---|---|---|
 | D1 | The store updates itself each market day (public sets) | done 2026-11-30 | technology | - | D3 |
-| D2 | The store is private | the visibility reads private | **owner** (no agent can) | - | D3, D4, D5, D6, V6 |
+| D2 | The store is private | done 2026-11-30 (the owner set it; Technology read it private) | **owner** (no agent can) | - | D3, D4, D5, D6, V6 |
 | D3 | Daily closes and estimates in the store | a run adds the closes of the day for both lists | technology | D2 | V6, the weekly premium |
 | D4 | Option bid and ask quotes saved each day | the store has quotes for 20 market days | technology | D2 | spreads in the backtest (the real trade prices from February 2024 come from the Alpaca data API at run time, with no need of the store) |
 | D5 | A permanent log of the paper orders | the daily report writes to the store | technology, quant | D2 | counts of clean days as a rule |
@@ -127,11 +127,14 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | B1 | Backtest fairness with the data we have, and the risk outputs | on main; the reruns of record replace the invalid files | technology | - | B2 |
 | B2 | The signal panel, computed once and cached | a variant runs in seconds; the time before and after is written | technology | B1 | S3b, the trade rules |
 | B3 | One report and one run log for all strategies | a strategy of each kind gives the same report form; the admission can read it | technology | B2 | S1b, I4 |
-| X1 | Regimes, event days and the catastrophe set as data | the files are on main with their sources | economics | - | B3 reports by regime, I2 |
+| X1 | Regimes, event days and the catastrophe set as data | done 2026-11-30 (PR 301, PR 312) | economics | - | B3 reports by regime, I2 |
+| X2 | The crash lines: what each asset class did in the equity crashes | done 2026-11-30 (PR 317) | economics | X1 | I1 |
+| X3 | The variance margin of the S&P 500: implied against realised volatility | done 2026-11-30 (PR 319) | economics | - | I1, I4 |
+| X4 | The variance margin of other lines (a second index, sectors, other asset classes) | the result is written in the form that the terms of each source permit; the Cboe index files are in no shared store and give no new public value (decision of Quality and Risk, 2026-11-30) | economics | X3 | I1 |
 | G1 | The order code is verified for the cloud task | done 2026-11-30 | quality | - | G2 |
 | G2 | The first paper order | the broker shows the fill; the daily task exists | quant | G1 | G3 |
 | G3 | Admission by code, the envelope as data, the daily report with the scorecard | one code gate passed; the report prints PASS or BREACH and the benchmark line | quant, quality | G2 | S2, S3, S4 |
-| G4 | The evaluation rule | on main: what "better than the benchmark" means, the size of the record for each read, what each result does | quality | - | S2, S3, S4 |
+| G4 | The evaluation rule | done 2026-11-30 (PR 298, PR 303): what "better than the benchmark" means, the size of the record for each read, what each result does | quality | - | S2, S3, S4 |
 | Q1 | The option pricer has no known fault | the findings B1 to B4 are closed with tests | quant | - | S1b, S2, I1 |
 | S2 | Sleeve 2: one SPY option | admitted by code; first fill | quant | G3, G4, Q1 | - |
 | S3a | The fixed rule of the DCF stock sleeve | the hypothesis file is on main before any order | fundamental | - | S3b |
@@ -148,7 +151,7 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | V1 | The miner model (NexGen first) | on main with its gate | fundamental | - | the look-through of URA (E3.S5) |
 | V2 | The low end of the free cash flow range | the model-change gate passed | fundamental | V1 | T1, the width |
 | V3 | A value for the utilities | the evaluator is on main; 16 companies get a value | fundamental | V2 | E3.S1 next class |
-| V4 | The premium of our own model | the study is on main; the gate decided on the change | economics, fundamental | - | the level of each internal value |
+| V4 | The premium of our own model | done 2026-11-30 (PR 305): the premium stays at 4.41% | economics, fundamental | - | the level of each internal value |
 | V5 | The trade rules of the trade-level backtest | on the panel | fundamental | B2, V3 | E1.S1 |
 | V6 | A price page on the last close | the IBM page goes to the owner | fundamental | D3 | each later price request |
 | R | The read of a sleeve | the record has the size that G4 names | quality | the sleeve | stop, continue, or the question of real money to the owner |
