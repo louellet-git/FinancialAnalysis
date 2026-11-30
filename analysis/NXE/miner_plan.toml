@@ -80,7 +80,12 @@ name = "Interim Trend Update of the costs (news release 2024-08-01; MD&A Q3 2026
 filed = "2024-08-01"
 # Each factor scales the rows of the study: the total of the update over the total of the study, as the release
 # gives them. The mine plan and the production are "consistent with the FS" (release).
-capital_factor = 1.6923    # pre-production capital C$2.2 billion / C$1.3 billion (also the depreciation rows)
+# Capital: C$2.2 billion / C$1.3 billion, two totals of the same scope. The 1.3 billion is the study's "Pre-production
+# Capital Cost (Pre-Commitment & Project)" C$1,299.9 million = early works 157.9 + Total Project Capital 1,142.0 (Table
+# 1-3); the economic model of the study, and so the rows (sum 1,141), do not include the early works. The factor scales
+# the project part; the early works were spent before the construction. Alternative reading (all of the 2.2 billion in
+# the rows): 2,200 / 1,141 = 1.9281 (A-041, sensitivity).
+capital_factor = 1.6923    # also the depreciation rows
 opex_factor = 1.8285       # operating cost C$13.86/lb / C$7.58/lb (also the working capital rows)
 sustaining_factor = 1.8129 # sustaining capital and closure C$785 million / 433 (the sum of the rows of the study)
 fx_usd_per_cad = 0.72

@@ -21,7 +21,9 @@ or before the date. 10,000 paths, seed 7.
 ## Why this choice
 Measured on the month-end spot of the Cameco page (UxC and TradeTech averages), 1988-01 to 2026-10, read 2026-11-30:
 the standard deviation of log changes, for each year of the horizon, is 0.219 (1 month), 0.304 (12 months), 0.325
-(30 months) and 0.346 (75 months). It does not fall with the horizon, so the series shows no return to a level. The
+(30 months) and 0.346 (75 months). It does not fall with the horizon, so the series shows no return to a level. The series is
+nominal (US$ of each month); the model applies its volatility to a real price. The inflation part of a 12-month change
+is small against 0.30, but the measure is of the nominal price. The
 World Bank file of the store has no uranium series. The repo holds these results only, not the series (the rule of
 2026-11-26 for outside values); the copy of the page that was read has the SHA-256
 fd826d86cccef9af23c659c9cc68d25a59696e3c846fdc7cea18c41f61950bf6.

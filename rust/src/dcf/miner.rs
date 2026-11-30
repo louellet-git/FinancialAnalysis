@@ -374,7 +374,7 @@ pub fn replication(p: &Plan) -> Vec<String> {
     let pct = |x: f64, y: f64| 100.0 * (x / y - 1.0);
     let mut out = vec![
         format!("Study, after tax: {a:.1} against {:.1} ({:+.2}%); pre-tax: {b:.1} against {:.1} ({:+.2}%)", s.npv_after_tax, pct(a, s.npv_after_tax), s.npv_pre_tax, pct(b, s.npv_pre_tax)),
-        format!("Study, after tax without the pools of spending before the study: {a0:.1} ({:+.2}%)", pct(a0, s.npv_after_tax)),
+        format!("Study, after tax without the pools of spending before the study: {a0:.1} ({:+.2}%). T1 passes with the two pools fitted to the printed year-1 rows of the study (not to the price)", pct(a0, s.npv_after_tax)),
     ];
     if let Some(u) = &p.update {
         for [price, npv] in &u.npv8 {

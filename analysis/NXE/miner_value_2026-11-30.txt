@@ -1,5 +1,5 @@
 NexGen Energy Ltd. (NXE): miner value model on 2026-11-30 (a screen of the plan, not a reviewed valuation)
-Store fa-data 48f0b33; engine: the commit of this file. Command: fa dcf miner --plan analysis/NXE/miner_plan.toml --as-of 2026-11-30 --spot 2026-10-30=91.55 --fx 2026-11-27=1.4247 --cache <store>. A screen of the plan, not a reviewed valuation.
+Note (added by hand, not program output): store fa-data 48f0b33; engine: the commit of this file; command: fa dcf miner --plan analysis/NXE/miner_plan.toml --as-of 2026-11-30 --spot 2026-10-30=91.55 --fx 2026-11-27=1.4247 --cache <store>. A screen of the plan, not a reviewed valuation; not for a trade before T3 runs.
 Plan: Rook I Feasibility Study (NI 43-101), effective 2021-02-22, report 2021-03-10; costs of Interim Trend Update of the costs (news release 2024-08-01; MD&A Q3 2026), Q4 2023 C$
 Spot US$91.55/lb (2026-10-30); US$1 = C$1.4247 (2026-11-27); real 10Y 2.79% (2026-11-27); beta 1.29 (raw 1.44, 260 weeks 2021-11-29 to 2026-11-16, shrunk 0.67 raw + 0.33 one); rate 8.49% real
 
@@ -22,7 +22,7 @@ Value at a flat price (US$ a share): 40: 2.21, 60: 4.28, 80: 6.34, 100: 8.39, 12
 
 Replication (test T1):
   Study, after tax: 3454.0 against 3465.0 (-0.32%); pre-tax: 5576.4 against 5577.0 (-0.01%)
-  Study, after tax without the pools of spending before the study: 3391.6 (-2.12%)
+  Study, after tax without the pools of spending before the study: 3391.6 (-2.12%). T1 passes with the two pools fitted to the printed year-1 rows of the study (not to the price)
   Update at US$30: 0.61 against 0.23 C$ billion (+163.7%)
   Update at US$40: 1.61 against 1.19 C$ billion (+35.2%)
   Update at US$50: 2.60 against 2.10 C$ billion (+23.8%)
