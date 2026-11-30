@@ -103,7 +103,8 @@ ENVIRONMENT:
   FA_REPO    repository root (default: the repository that holds this crate)
   FA_CACHE_ONLY=1 (or the flag --cache-only on any command)
              no request and no file write: a missing cache file is an error that names the file and the command that fetches it
-             (fa sync and the get or fetch commands refuse)";
+             (fa sync and the get or fetch commands refuse). It does not stop git: the KILL check of the order task
+             still runs `git fetch`; an order run under cache-only stops at its first broker call";
 
 /// Default subcommand "snapshot" when none (or only a flag) is given.
 fn with_default_sub(rest: &[String]) -> (Vec<String>, String) {

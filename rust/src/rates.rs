@@ -651,6 +651,7 @@ impl Rates {
                 let text = format!("no {} value for {}: this is the value of {}, the latest day before it", rate.to_uppercase(), iso(d), iso(r.day));
                 eprintln!("fa: warning: {text}");
                 // A weekend or a holiday (up to 4 days) is normal: the stderr line only. A longer gap is also in the `note` field.
+                // (A note on every gap would change the parity golden `nyfed_sunday`; the stderr line is always printed.)
                 if d - r.day > 4 { text } else { String::new() }
             }
             _ => String::new(),

@@ -9,6 +9,10 @@
 //!   old or not. A file that does not exist gives an error that names the file and the command that fetches it
 //!   (`missing`).
 //!
+//! The switch does not stop `git`: the KILL check of the order task (`trading/algo/cli.rs`) still runs `git fetch
+//! origin main`, and an order run under cache-only stops at its first broker call (the guard refuses it). The other git
+//! calls of `fa` are local.
+//!
 //! `fa sync` (with requests) and the commands that fetch on purpose (`get`, `fetch`) refuse with the same error from
 //! the HTTP client, or earlier with `refuse_fetch`.
 
