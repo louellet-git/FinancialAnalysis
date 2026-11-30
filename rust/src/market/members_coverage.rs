@@ -257,6 +257,13 @@ pub fn csv(r: &Report) -> String {
 }
 
 pub fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
+    run_with(repo, args, &read_rows)
+}
+
+/// `run` with the reader of the members file as a parameter (a test gives a fixture: the real file has a pinned hash).
+type RowReader<'a> = &'a dyn Fn(&Path) -> Result<Vec<(String, Vec<String>)>, String>;
+
+fn run_with(repo: &Path, args: &[String], read: RowReader) -> Result<i32, String> {
     let (mut cache, mut mdir, mut from, mut to, mut csv_path) = (repo.join("data").join("raw"), local_dir(repo), "2004-04-02".to_string(), None, None::<PathBuf>);
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -270,7 +277,7 @@ pub fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
             other => return Err(format!("unknown option '{other}'; see fa members --help")),
         }
     }
-    let rows = read_rows(&mdir)?;
+    let rows = read(&mdir)?;
     let to = to.unwrap_or_else(|| rows[rows.len() - 1].0.clone());
     if !valid_date(&from) || !valid_date(&to) {
         return Err("--from and --to must be dates YYYY-MM-DD".into());
@@ -350,6 +357,30 @@ mod tests {
         let t = render(&rep, "2020-01-01", "2020-01-17", true);
         assert!(t.contains("distinct members in the window: 4; in today's list: 3; removed (member in the window, not in today's list): 1"));
         assert!(t.contains("2020"));
+    }
+
+    /// The command makes no request: with the cache-only switch on (the thread form of `FA_CACHE_ONLY=1`; the variable
+    /// itself is read once per process) it still succeeds on a fixture, and a client refuses at once.
+    #[test]
+    fn coverage_makes_no_request_with_cache_only() {
+        mapcheck::http::set_cache_only_for_thread(Some(true));
+        let dir = std::env::temp_dir().join(format!("fa-cov-nonet-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("AAA")).unwrap();
+        std::fs::write(dir.join("AAA/company_facts.json"), "{\"cik\":1,\"entityName\":\"A\"}").unwrap();
+        let args: Vec<String> = ["--cache", dir.to_str().unwrap(), "--from", "2020-01-01"].iter().map(|s| s.to_string()).collect();
+        let r = run_with(&dir, &args, &|_| Ok(rows()));
+        let probe = mapcheck::http::Client::new("test-agent", 0.0).get("https://www.sec.gov/files/x.json");
+        // `fa universe coverage` on a fixture folder (an exchange file, no index file).
+        let udir = dir.join("_universe");
+        std::fs::create_dir_all(&udir).unwrap();
+        std::fs::write(udir.join("company_tickers_exchange.json"), r#"{"fields":["cik","name","ticker","exchange"],"data":[[1,"A","A","Nasdaq"]]}"#).unwrap();
+        let u = crate::market::universe_cli::run(&dir, &["coverage".into(), "--dir".into(), udir.to_str().unwrap().into(), "--cache".into(), dir.to_str().unwrap().into(), "--years".into(), "2004".into()]);
+        mapcheck::http::set_cache_only_for_thread(None);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(matches!(r, Ok(0)), "{r:?}");
+        assert!(matches!(u, Ok(0)), "{u:?}");
+        assert!(probe.unwrap_err().to_string().contains("cache-only is on"), "the switch is on in this test");
     }
 
     #[test]

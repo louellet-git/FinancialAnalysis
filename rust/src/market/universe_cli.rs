@@ -19,9 +19,11 @@ pub const USAGE: &str = "\
 fa universe - the universe of SEC filers with a listed common stock, by year (a measurement on sample years)
 
 USAGE:
-  fa universe fetch [--dir DIR] [--years 2004,2008,...] [--per-year 50]
+  fa universe fetch [--dir DIR] [--years 2004,2008,...] [--per-year 50] [--max-requests 400 | --all]
         the SEC full-index files of the sample years (4 a year), company_tickers_exchange.json, and the filing lists of a
         sample of filers. Cached in DIR (default data/local/_universe, never the store); a file that is there is not asked again.
+        It prints the planned request count first. Above the cap (default 400) it refuses, unless --all is given.
+        DIR must be outside the repo or in an ignored folder; data/raw and tracked folders are refused.
   fa universe coverage [--dir DIR] [--cache STORE] [--years ...]
         counts by year, now/not now, what the store has, and the exit forms of the sample. No request.";
 
@@ -189,12 +191,99 @@ fn save(path: &Path, bytes: &[u8]) -> Result<(), String> {
     std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-fn fetch(dir: &Path, years: &[i32], per_year: usize) -> Result<i32, String> {
+pub const DEFAULT_MAX_REQUESTS: usize = 400;
+
+/// Refuse a path in the data cache (`data/raw`) or in a tracked folder of the repo. A path outside the repo, or an
+/// ignored path of the repo (for example `data/local`), is allowed.
+pub fn check_dir(path: &Path) -> Result<(), String> {
+    let abs = if path.is_absolute() { path.to_path_buf() } else { std::env::current_dir().map_err(|e| e.to_string())?.join(path) };
+    let mut tail: Vec<std::ffi::OsString> = Vec::new();
+    let mut base = abs.as_path();
+    while !base.exists() {
+        match (base.file_name(), base.parent()) {
+            (Some(n), Some(p)) => {
+                tail.push(n.to_os_string());
+                base = p;
+            }
+            _ => break,
+        }
+    }
+    let mut full = base.canonicalize().unwrap_or_else(|_| base.to_path_buf());
+    for part in tail.iter().rev() {
+        if part == ".." {
+            full.pop();
+        } else if part != "." {
+            full.push(part);
+        }
+    }
+    let mut probe = full.as_path();
+    while !probe.is_dir() {
+        match probe.parent() {
+            Some(p) => probe = p,
+            None => return Ok(()),
+        }
+    }
+    let git = |dir: &Path, args: &[&str]| std::process::Command::new("git").arg("-C").arg(dir).args(args).output();
+    let root = match git(probe, &["rev-parse", "--show-toplevel"]) {
+        Ok(o) if o.status.success() => PathBuf::from(String::from_utf8_lossy(&o.stdout).trim()),
+        _ => return Ok(()),
+    };
+    let root = root.canonicalize().unwrap_or(root);
+    let Ok(rel) = full.strip_prefix(&root) else { return Ok(()) };
+    if rel.starts_with("data/raw") {
+        return Err(format!("--dir {}: this is the data cache (data/raw); use a folder outside the repo or data/local", path.display()));
+    }
+    let ignored = git(&root, &["check-ignore", "-q", "--", &rel.to_string_lossy()]).map(|o| o.status.success()).unwrap_or(false);
+    if !ignored {
+        return Err(format!("--dir {}: this path is in the repo and not ignored by git (a tracked folder); use a folder outside the repo or data/local", path.display()));
+    }
+    Ok(())
+}
+
+/// The requests that `fetch` plans: the files not yet in `dir`. A year with no complete set of index files counts
+/// `per_year` filing lists (the sample is not known before the indexes are read).
+pub fn planned_requests(dir: &Path, years: &[i32], per_year: usize) -> usize {
+    let mut n = usize::from(!dir.join("company_tickers_exchange.json").is_file());
+    let mut want = BTreeSet::new();
+    let mut unknown = 0;
+    for &y in years {
+        for q in 1..=4 {
+            if !index_path(dir, y, q).is_file() {
+                n += 1;
+            }
+        }
+        if (1..=4).all(|q| index_path(dir, y, q).is_file()) {
+            if let Some((k, q, _)) = year_filers(dir, y) {
+                let both: BTreeSet<u64> = k.intersection(&q).copied().collect();
+                want.extend(sample(&both, per_year));
+                continue;
+            }
+        }
+        unknown += per_year;
+    }
+    n + want.iter().filter(|c| !sub_path(dir, **c).is_file()).count() + unknown
+}
+
+/// The cap: `--all` has none; else `max`. Refuse when the plan is above the cap.
+pub fn check_cap(planned: usize, max: usize, all: bool) -> Result<(), String> {
+    println!("planned requests: {planned} (cap {})", if all { "none (--all)".to_string() } else { max.to_string() });
+    if !all && planned > max {
+        return Err(format!("{planned} requests are planned and the cap is {max}: refused. Use --all to run all, or --max-requests N"));
+    }
+    Ok(())
+}
+
+fn fetch(dir: &Path, years: &[i32], per_year: usize, max: usize, all: bool) -> Result<i32, String> {
+    check_dir(dir)?;
+    check_cap(planned_requests(dir, years, per_year), max, all)?;
     let mut c = Client::sec(PAUSE)?;
     let mut n = 0;
     let mut get = |c: &mut Client, url: &str, path: &Path| -> Result<(), String> {
         if path.is_file() {
             return Ok(());
+        }
+        if !all && n >= max {
+            return Err(format!("request cap of {max} reached; use --all or a higher --max-requests to go on"));
         }
         eprintln!("fa: universe: GET {url}");
         let b = c.get(url).map_err(|e| format!("{e}; stopped (the host is not asked again in this run)"))?;
@@ -326,6 +415,7 @@ pub fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
         return Ok(0);
     }
     let (mut dir, mut cache, mut years, mut per) = (None, repo.join("data").join("raw"), DEFAULT_YEARS.to_vec(), 50usize);
+    let (mut max, mut all) = (DEFAULT_MAX_REQUESTS, false);
     let mut it = rest.iter();
     while let Some(a) = it.next() {
         let mut val = |n: &str| it.next().cloned().ok_or(format!("{n} needs a value"));
@@ -333,13 +423,15 @@ pub fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
             "--dir" => dir = Some(PathBuf::from(val("--dir")?)),
             "--cache" => cache = PathBuf::from(val("--cache")?),
             "--years" => years = val("--years")?.split(',').map(|y| y.trim().parse::<i32>().map_err(|e| format!("--years: {e}"))).collect::<Result<_, _>>()?,
+            "--max-requests" => max = val("--max-requests")?.parse().map_err(|e| format!("--max-requests: {e}"))?,
+            "--all" => all = true,
             "--per-year" => per = val("--per-year")?.parse().map_err(|e| format!("--per-year: {e}"))?,
             o => return Err(format!("unknown option '{o}'; see fa universe --help")),
         }
     }
     let dir = dir_of(repo, dir);
     match cmd {
-        "fetch" => fetch(&dir, &years, per),
+        "fetch" => fetch(&dir, &years, per, max, all),
         "coverage" => coverage(&dir, &cache, &years, per),
         o => Err(format!("unknown universe command '{o}'; see fa universe --help")),
     }
@@ -359,6 +451,27 @@ mod tests {
         let (k, q) = filers(&l);
         assert_eq!(k.iter().copied().collect::<Vec<_>>(), [111, 222, 333]);
         assert_eq!(q.iter().copied().collect::<Vec<_>>(), [111]);
+    }
+
+    #[test]
+    fn dir_check_refuses_the_cache_and_tracked_folders() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        assert!(check_dir(&root.join("data/raw/_universe")).is_err());
+        assert!(check_dir(&root.join("rust/src")).is_err());
+        assert!(check_dir(&root.join("docs/new-folder")).is_err());
+        assert!(check_dir(&root.join("data/local/_universe")).is_ok());
+        assert!(check_dir(&std::env::temp_dir().join("fa-universe-ok")).is_ok());
+    }
+
+    #[test]
+    fn cap_refuses_a_large_plan_unless_all() {
+        assert!(check_cap(400, 400, false).is_ok());
+        assert!(check_cap(401, 400, false).unwrap_err().contains("--all"));
+        assert!(check_cap(5000, 400, true).is_ok());
+        // The default plan (6 years, 50 filers each, nothing cached) is 1 + 24 + 300.
+        let dir = std::env::temp_dir().join(format!("fa-universe-plan-{}", std::process::id()));
+        assert_eq!(planned_requests(&dir, &DEFAULT_YEARS, 50), 325);
+        assert_eq!(planned_requests(&dir, &DEFAULT_YEARS, 80), 1 + 24 + 480);
     }
 
     #[test]
