@@ -113,6 +113,7 @@ pub struct Fetcher {
     pub requests: u32,
     pub bytes: u64,
     failures_in_a_row: u32,
+    status_errors_in_a_row: u32,
     pub stopped: Option<String>,
     started: Instant,
 }
@@ -121,7 +122,12 @@ impl Fetcher {
     /// `delay` is the pause between two requests in seconds (the SEC limit is 10 requests a second: 0.1 s).
     pub fn new(dir: &Path, delay: f64) -> Result<Fetcher, String> {
         fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        Ok(Fetcher { client: Client::sec(delay)?, dir: dir.to_path_buf(), requests: 0, bytes: 0, failures_in_a_row: 0, stopped: None, started: Instant::now() })
+        Ok(Fetcher { client: Client::sec(delay)?, dir: dir.to_path_buf(), requests: 0, bytes: 0, failures_in_a_row: 0, status_errors_in_a_row: 0, stopped: None, started: Instant::now() })
+    }
+
+    /// Set the most HTTP requests of this run (a redirect hop counts as a request).
+    pub fn set_cap(&mut self, cap: u32) {
+        self.client.set_limit(Some(cap));
     }
 
     pub fn seconds(&self) -> f64 {
@@ -143,11 +149,13 @@ impl Fetcher {
         if let Some(reason) = &self.stopped {
             return Err(format!("run stopped: {reason}"));
         }
-        self.requests += 1;
         let t = Instant::now();
-        match self.client.get(url) {
+        let result = self.client.get(url);
+        self.requests = self.client.sent();
+        match result {
             Ok(body) => {
                 self.failures_in_a_row = 0;
+                self.status_errors_in_a_row = 0;
                 self.bytes += body.len() as u64;
                 self.log(&format!("OK {} {} bytes {:.2}s {}", self.requests, body.len(), t.elapsed().as_secs_f64(), url));
                 if let Some(parent) = path.parent() {
@@ -160,8 +168,17 @@ impl Fetcher {
                 self.log(&format!("HTTP{code} {} {u}", self.requests));
                 if code == 403 || code == 429 {
                     self.stopped = Some(format!("HTTP {code} (a block): no more requests in this run"));
+                } else if code >= 400 {
+                    self.status_errors_in_a_row += 1;
+                    if self.status_errors_in_a_row >= 3 {
+                        self.stopped = Some(format!("three HTTP errors of 400 or more in a row (the last: {code})"));
+                    }
                 }
                 Err(format!("HTTP {code} for {u}"))
+            }
+            Err(HttpError::Transport(m)) if m.contains("request cap of this run") => {
+                self.stopped = Some(format!("{m}; use --all or a higher --max-requests to go on"));
+                Err(m)
             }
             Err(HttpError::Transport(m)) => {
                 self.failures_in_a_row += 1;
@@ -213,9 +230,98 @@ pub fn parse_company_search(text: &str) -> Vec<(String, String)> {
 }
 
 
+/// The default cap of HTTP requests in one run of `fetch`, `list` and `companyfacts` (a redirect hop counts).
+pub const DEFAULT_MAX_REQUESTS: usize = 400;
+
+/// Refuse a folder or file that is in the data cache (`data/raw`) or in the tracked part of the repo. A path outside
+/// the repo, or an ignored path of the repo (for example `data/local`), is allowed.
+pub fn check_output_path(path: &Path) -> Result<(), String> {
+    let abs = if path.is_absolute() { path.to_path_buf() } else { std::env::current_dir().map_err(|e| e.to_string())?.join(path) };
+    // Resolve `..` and links through the nearest folder that exists.
+    let mut tail: Vec<std::ffi::OsString> = Vec::new();
+    let mut base = abs.as_path();
+    while !base.exists() {
+        match (base.file_name(), base.parent()) {
+            (Some(n), Some(p)) => {
+                tail.push(n.to_os_string());
+                base = p;
+            }
+            _ => break,
+        }
+    }
+    let mut full = base.canonicalize().unwrap_or_else(|_| base.to_path_buf());
+    for part in tail.iter().rev() {
+        if part == ".." {
+            full.pop();
+        } else if part != "." {
+            full.push(part);
+        }
+    }
+    let git = |dir: &Path, args: &[&str]| std::process::Command::new("git").arg("-C").arg(dir).args(args).output();
+    let mut probe = full.as_path();
+    while !probe.is_dir() {
+        match probe.parent() {
+            Some(p) => probe = p,
+            None => return Ok(()),
+        }
+    }
+    let root = match git(probe, &["rev-parse", "--show-toplevel"]) {
+        Ok(o) if o.status.success() => PathBuf::from(String::from_utf8_lossy(&o.stdout).trim()),
+        _ => return Ok(()), // not in a git repo (or no git): outside the repo
+    };
+    let root = root.canonicalize().unwrap_or(root);
+    let Ok(rel) = full.strip_prefix(&root) else { return Ok(()) };
+    if rel.starts_with("data/raw") {
+        return Err(format!("{}: this is the data cache (data/raw); the pre-2009 scratch folder must be outside the repo or in data/local", path.display()));
+    }
+    let ignored = git(&root, &["check-ignore", "-q", "--", &rel.to_string_lossy()]).map(|o| o.status.success()).unwrap_or(false);
+    if !ignored {
+        return Err(format!("{}: this path is in the repo and not ignored by git (a tracked folder); use a folder outside the repo or in data/local", path.display()));
+    }
+    Ok(())
+}
+
+/// The requests that a command needs at least, from the files that are not yet in the scratch folder. A company with no
+/// cached filing list counts 1 (the older pages and the 10-K files are not known before the list is read).
+pub fn planned_requests(dir: &Path, companies: &[SampleCompany], with_filings: bool) -> usize {
+    let mut n = 0;
+    for co in companies {
+        let Ok(bytes) = fs::read(dir.join(&co.cik).join("submissions.json")) else {
+            n += 1;
+            continue;
+        };
+        let Ok(json) = serde_json::from_slice::<Value>(&bytes) else {
+            n += 1;
+            continue;
+        };
+        let mut rows = parse_filing_rows(&json);
+        for page in older_pages(&json) {
+            match fs::read(dir.join(&co.cik).join(&page)).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
+                Some(pj) => rows.extend(parse_filing_rows(&pj)),
+                None => n += 1,
+            }
+        }
+        if with_filings {
+            n += annual_filings(&rows, "1993-01-01", "2002-12-31").iter().filter(|r| !dir.join(&co.cik).join("10k").join(format!("{}_{}.txt", r.filing_date, r.accession)).exists()).count();
+        }
+    }
+    n
+}
+
+/// The cap of one run: `--all` has none; else `--max-requests N` (default 400). The planned count is printed first.
+fn request_cap(args: &[String], planned: usize) -> Result<u32, String> {
+    let all = args.iter().any(|a| a == "--all");
+    let max: usize = arg_value(args, "--max-requests").map(|m| m.parse().map_err(|_| "--max-requests needs a number")).transpose()?.unwrap_or(DEFAULT_MAX_REQUESTS);
+    println!("planned requests: at least {planned} (cap {})", if all { "none (--all)".to_string() } else { max.to_string() });
+    if !all && planned > max {
+        return Err(format!("{planned} requests are planned and the cap is {max}: refused. Use --all to run all, or --max-requests N"));
+    }
+    Ok(if all { u32::MAX } else { max as u32 })
+}
+
 const USAGE: &str = "mapcheck pre2009 find NAME... --dir D        EDGAR company search (1 request each): the CIK of a name
-mapcheck pre2009 list --sample F --dir D    the filing lists of the sample companies (1+ requests each); the 10-K filings 1993-2001
-mapcheck pre2009 fetch --sample F --dir D [--max N]   the full submission text of each 10-K of 1993-2001 (1 request each)
+mapcheck pre2009 list --sample F --dir D [--max-requests N | --all]    the filing lists of the sample companies (1+ requests each); the 10-K filings 1993-2001
+mapcheck pre2009 fetch --sample F --dir D [--max N] [--max-requests N | --all]   the full submission text of each 10-K of 1993-2001 (1 request each)
 mapcheck pre2009 ex27 --sample F --dir D [--out CSV]   parse the EX-27 of the saved 10-K files, check each value against the next 10-K (no request)
 mapcheck pre2009 xbrl --store DIR [--sample F]   earliest fiscal year with a value in the XBRL company facts of the store (no request)
 mapcheck pre2009 probe --file F   the rows of one saved 10-K that hold revenue, income, assets, debt, cash flow (no request)
@@ -234,12 +340,24 @@ pub fn run(args: &[String]) -> Result<bool, String> {
         _ => {}
     }
     let dir = PathBuf::from(arg_value(args, "--dir").ok_or(USAGE)?);
+    check_output_path(&dir)?;
     let delay: f64 = arg_value(args, "--delay").map(|d| d.parse().map_err(|_| "--delay needs a number")).transpose()?.unwrap_or(0.25);
     let sample = || -> Result<Vec<SampleCompany>, String> {
         let path = arg_value(args, "--sample").ok_or("--sample FILE is needed")?;
         parse_sample(&fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?)
     };
+    let planned = match args.first().map(String::as_str) {
+        Some("list") => Some(planned_requests(&dir, &sample()?, false)),
+        Some("fetch") => Some(planned_requests(&dir, &sample()?, true)),
+        Some("companyfacts") => Some(sample()?.iter().filter(|c| c.kind != "survivor" && !dir.join(&c.cik).join("companyfacts.json").exists()).count()),
+        _ => None,
+    };
+    let cap = match planned {
+        Some(p) => request_cap(args, p)?,
+        None => DEFAULT_MAX_REQUESTS as u32,
+    };
     let mut fetcher = Fetcher::new(&dir, delay)?;
+    fetcher.set_cap(cap);
     match args.first().map(String::as_str) {
         Some("find") => {
             for name in args[1..].iter().take_while(|a| !a.starts_with("--")) {
@@ -347,6 +465,9 @@ fn year_of(d: &Option<String>) -> Option<i32> {
 
 /// Part 1: the earliest fiscal year of each group for each company of the store (no request).
 fn xbrl_command(args: &[String]) -> Result<bool, String> {
+    if let Some(out) = arg_value(args, "--out") {
+        check_output_path(Path::new(&out))?;
+    }
     use rayon::prelude::*;
     let store = PathBuf::from(arg_value(args, "--store").ok_or("--store DIR is needed")?);
     let registry = crate::registry::Registry::embedded()?;
@@ -555,6 +676,10 @@ fn check_field(f: &Option<crate::ex27::Field>, lines: Option<&[String]>, label: 
 /// Part 2: parse the EX-27 of each saved 10-K, check each value against the next 10-K of the company, print the tables.
 fn ex27_command(args: &[String]) -> Result<bool, String> {
     let dir = PathBuf::from(arg_value(args, "--dir").ok_or("--dir D is needed")?);
+    check_output_path(&dir)?;
+    if let Some(out) = arg_value(args, "--out") {
+        check_output_path(Path::new(&out))?;
+    }
     let path = arg_value(args, "--sample").ok_or("--sample FILE is needed")?;
     let sample = parse_sample(&fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?)?;
     let mut csv = String::from("cik,name,kind,filing_date,period_end,article,multiplier_basis,revenue,revenue_exact,revenue_check,net_income,net_income_check,total_assets,total_assets_check,debt,debt_check,eps_basic,shares_implied,shares_check\n");
@@ -777,6 +902,49 @@ mod tests {
         let a = annual_filings(&rows, "1993-01-01", "2002-12-31");
         assert_eq!(a.iter().map(|r| r.filing_date.as_str()).collect::<Vec<_>>(), ["1997-03-25", "2001-03-20"]);
         assert_eq!(older_pages(&json), ["CIK0000051143-submissions-001.json"]);
+    }
+
+    #[test]
+    fn output_paths_in_the_repo_are_refused() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+        // The data cache and a tracked folder are refused (the folder need not exist).
+        assert!(check_output_path(&root.join("data/raw/pre2009")).is_err());
+        assert!(check_output_path(&root.join("data/raw")).is_err());
+        assert!(check_output_path(&root.join("rust/mapcheck/src")).is_err());
+        assert!(check_output_path(&root.join("docs/new-folder/out.csv")).is_err());
+        assert!(check_output_path(&root.join("rust/mapcheck/../mapcheck/src/x")).is_err());
+        // An ignored folder and a folder outside the repo are allowed.
+        assert!(check_output_path(&root.join("data/local/pre2009")).is_ok());
+        assert!(check_output_path(&std::env::temp_dir().join("mapcheck-pre2009-ok")).is_ok());
+    }
+
+    #[test]
+    fn the_cap_refuses_a_large_plan_unless_all() {
+        let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<String>>();
+        assert_eq!(request_cap(&args(&[]), 400).unwrap(), 400);
+        assert!(request_cap(&args(&[]), 401).unwrap_err().contains("--all"));
+        assert_eq!(request_cap(&args(&["--max-requests", "50"]), 50).unwrap(), 50);
+        assert!(request_cap(&args(&["--max-requests", "50"]), 51).is_err());
+        assert_eq!(request_cap(&args(&["--all"]), 7000).unwrap(), u32::MAX);
+        assert!(request_cap(&args(&["--max-requests", "x"]), 1).is_err());
+    }
+
+    #[test]
+    fn planned_requests_count_the_files_not_in_the_folder() {
+        let dir = std::env::temp_dir().join(format!("mapcheck-plan-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("0000000001")).unwrap();
+        let cos = vec![
+            SampleCompany { cik: "0000000001".into(), name: "A".into(), kind: "survivor".into(), ticker_2004: String::new(), note: String::new() },
+            SampleCompany { cik: "0000000002".into(), name: "B".into(), kind: "failed".into(), ticker_2004: String::new(), note: String::new() },
+        ];
+        // A has no list yet, B has none: one request each.
+        assert_eq!(planned_requests(&dir, &cos, true), 2);
+        let list = r#"{"filings":{"recent":{"form":["10-K","10-K"],"filingDate":["1998-03-01","1999-03-01"],"accessionNumber":["0000000001-98-000001","0000000001-99-000001"],"primaryDocument":["a.txt","b.txt"],"reportDate":["1997-12-31","1998-12-31"]},"files":[]}}"#;
+        fs::write(dir.join("0000000001").join("submissions.json"), list).unwrap();
+        assert_eq!(planned_requests(&dir, &cos, false), 1);
+        assert_eq!(planned_requests(&dir, &cos, true), 3, "two 10-K files and the list of B");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
