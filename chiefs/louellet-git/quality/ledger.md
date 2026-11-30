@@ -339,3 +339,4 @@
 | M2 trial confirm; placebo drag block | 2026-11-30 | Staff: run 1 = trial 1 and v3 record; v4 labelled; blind cuts unread; no M2 record and no S3b pass until placebo drag (-2.2 to -3.7%/yr) centred or explained | head only | gate block |
 | G5 PASS | 2026-11-30 | 9ddfce2: start chain test, PATCH read-back; PASS; adjustments by_whom = login only | head only | gate G5 |
 | PR 381 S3b validation | 2026-11-30 | 40f0eca; model-validator (Sonnet): all numbers reproduce, rule fidelity, PIT ok, live unchanged; notes: adjustment label, 'at least 23' trials, panel sha; BLOCKED by placebo drag | small (1 agent) | gate S3b |
+| placebo drag cause | 2026-11-30 | comparator ew-scored (all dates) vs strategy per-date set; matched EW placebo +0.10 se 0.15; fix: ew-matched headline; M2/V5 must use matched; S3b still needs own placebo row; dated notes on old pages | head only | gate block |
