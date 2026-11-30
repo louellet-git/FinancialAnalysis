@@ -370,6 +370,16 @@ impl Budget {
 pub struct Account {
     pub equity: f64,
     pub cash: f64,
+    /// The equity at the close of the day before (`last_equity`): the base of the account daily loss stop. `None`: not in the reply.
+    pub last_equity: Option<f64>,
+}
+
+/// The account daily loss stop (on the sum of the sleeves, section 8 control 4 and G5): `Some(reason)` when the equity is more than 2% below the
+/// equity of the day before. `None` when it is not, and also when the base is not known (the start refuses that case itself).
+pub fn account_loss_stop(a: &Account) -> Option<String> {
+    let base = a.last_equity.filter(|b| *b > 0.0)?;
+    let loss = base - a.equity;
+    (loss > base * LIMITS.day_loss_pct / 100.0).then(|| format!("the account daily loss stop: the equity {:.2} USD is {loss:.2} USD below {base:.2} USD of the day before, more than {}% (all sleeves stop)", a.equity, LIMITS.day_loss_pct))
 }
 
 fn num(v: &Value) -> Option<f64> {
@@ -396,7 +406,7 @@ pub fn parse_paper_account(v: &Value) -> Result<Account, String> {
     if equity <= 0.0 {
         return Err("the account equity is not positive".into());
     }
-    Ok(Account { equity, cash })
+    Ok(Account { equity, cash, last_equity: num(&v["last_equity"]).filter(|x| *x > 0.0) })
 }
 
 /// `(quantity of the symbol, gross exposure of all positions)` from `GET /v2/positions`.
@@ -437,6 +447,30 @@ pub fn adv_dollars(bars: &[(f64, f64)]) -> Result<f64, String> {
 /// The sleeve stop: no run starts 10% below the peak of the account equity. The peak is the largest of: the equity now, the
 /// largest equity of the broker history (`broker_peak`: a new container has this source and no file) and the peak that the local
 /// file keeps (a second record, for a machine that stays).
+/// The account is read for the account daily loss stop at most this often (ms).
+pub const ACCOUNT_READ_EVERY_MS: i64 = 30_000;
+
+/// The local file of the peak of a sleeve's P&L, next to the account peak file.
+pub fn sleeve_peak_path(account_peak_file: &Path, sleeve: &str) -> PathBuf {
+    account_peak_file.with_file_name(format!("paper-sleeve-{sleeve}-pnl-peak.json"))
+}
+
+/// The peak of a sleeve's P&L: the largest of 0 (the start of the sleeve), the local file and the P&L now. The file is written back. A file that
+/// cannot be read is an error (no start until a person checks it). A new container has no file: its peak is the larger of 0 and the P&L now.
+pub fn sleeve_pnl_peak(path: &Path, pnl: f64) -> Result<f64, String> {
+    let old = match std::fs::read_to_string(path) {
+        Ok(t) => serde_json::from_str::<Value>(&t).ok().and_then(|v| v["peak_pnl"].as_f64()).filter(|x| x.is_finite()).ok_or_else(|| format!("{} is not readable: remove it only after a person checks the sleeve", path.display()))?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0.0,
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
+    let peak = old.max(pnl).max(0.0);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    std::fs::write(path, serde_json::to_string(&json!({"peak_pnl": peak})).unwrap_or_default() + "\n").map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(peak)
+}
+
 pub fn sleeve_peak(path: &Path, equity: f64, broker_peak: f64) -> Result<f64, String> {
     let old = match std::fs::read_to_string(path) {
         Ok(t) => serde_json::from_str::<Value>(&t).ok().and_then(|v| v["peak_equity"].as_f64()).filter(|x| x.is_finite() && *x > 0.0).ok_or_else(|| format!("{} is not readable: remove it only after a person checks the sleeve", path.display()))?,
@@ -500,17 +534,45 @@ impl DayOrder {
     }
 }
 
-/// Is this client id one that this program makes for the strategy and the symbol, on any day? `fa-YYYY-MM-DD-<strategy>-<symbol>-NNNN`.
+/// The part of a client id after `fa-<date>`, when the date is a date.
+fn id_tail(cid: &str) -> Option<&str> {
+    let rest = cid.strip_prefix("fa-")?;
+    rest.get(10..).filter(|_| rest.get(..10).is_some_and(|d| crate::trading::calendar::parse_iso(d).is_some()))
+}
+
+/// The known sleeve of a client id: `fa-<date>-<sleeve>-...` for a sleeve of `KNOWN_SLEEVES`, or the old form without the sleeve
+/// (`fa-<date>-<strategy>-<tag>-NNNN`: the stock tag is the sleeve spy-a, the option tag the sleeve spy-opt-b). `None`: no known prefix.
+pub fn known_sleeve_of(cid: &str) -> Option<&'static str> {
+    let tail = id_tail(cid)?;
+    if let Some(sl) = KNOWN_SLEEVES.iter().find(|sl| tail.starts_with(&format!("-{sl}-"))) {
+        return Some(sl);
+    }
+    STRATEGIES.iter().find_map(|st| {
+        let t = tail.strip_prefix(&format!("-{st}-"))?;
+        SYMBOLS.iter().find_map(|u| if t.starts_with(&format!("{}-", option_tag(u))) { Some(SLEEVE_OPTION) } else if t.starts_with(&format!("{u}-")) { Some(SLEEVE_STOCK) } else { None })
+    })
+}
+
+/// Is this a client id of the sleeve, the strategy and the tag (on any day)? `fa-<date>-<sleeve>-<strategy>-<tag>-NNNN`, or the old form of the
+/// same sleeve.
+pub fn is_sleeve_id(cid: &str, sleeve: &str, strategy: &str, tag: &str) -> bool {
+    let Some(tail) = id_tail(cid) else { return false };
+    tail.starts_with(&format!("-{sleeve}-{strategy}-{tag}-")) || (tail.starts_with(&format!("-{strategy}-{tag}-")) && known_sleeve_of(cid) == Some(sleeve))
+}
+
+/// Is this client id one that this program makes for the strategy and the symbol tag, in the sleeve of that tag (`SPY`: spy-a, `SPYOPT`: spy-opt-b)?
 pub fn is_our_id(cid: &str, strategy: &str, symbol: &str) -> bool {
-    let Some(rest) = cid.strip_prefix("fa-") else { return false };
-    let Some(tail) = rest.get(10..).filter(|_| rest.get(..10).is_some_and(|d| crate::trading::calendar::parse_iso(d).is_some())) else { return false };
-    // The old form of step A (`fa-<date>-<strategy>-<symbol>-NNNN`, read as the sleeve spy-a) and the form with the sleeve.
-    tail.starts_with(&format!("-{strategy}-{symbol}-")) || sleeve_for_tag(symbol).is_some_and(|sl| tail.starts_with(&format!("-{sl}-{strategy}-{symbol}-")))
+    sleeve_for_tag(symbol).is_some_and(|sl| is_sleeve_id(cid, sl, strategy, symbol))
 }
 
 /// The sleeves of the code (`trading/algo/envelope.toml`, v2): the stock sleeve of step A and the option sleeve of step B.
 pub const SLEEVE_STOCK: &str = "spy-a";
 pub const SLEEVE_OPTION: &str = "spy-opt-b";
+/// The third sleeve of the envelope: its rule is not built here (`admit` refuses its tasks), but its prefix is known to the ledger.
+pub const SLEEVE_DCF: &str = "dcf-stocks";
+/// Every sleeve whose client id prefix the ledger knows. The envelope must have exactly these sleeves (`check_envelope_constants`).
+pub const KNOWN_SLEEVES: [&str; 3] = [SLEEVE_STOCK, SLEEVE_OPTION, SLEEVE_DCF];
+pub const SLEEVE_DCF_SHARE_PCT: f64 = 20.0;
 /// The capital of each of the two sleeves, percent of the paper account. It is the capital of every percent limit and the start capital of the scorecard.
 /// The stock sleeve has 15% so that 1 SPY share is inside the 5% cap of one order (5% of 15% of 100,000 USD is 750 USD).
 pub const SLEEVE_STOCK_SHARE_PCT: f64 = 15.0;
@@ -521,6 +583,7 @@ pub fn sleeve_share_pct(sleeve: &str) -> Option<f64> {
     match sleeve {
         SLEEVE_STOCK => Some(SLEEVE_STOCK_SHARE_PCT),
         SLEEVE_OPTION => Some(SLEEVE_OPTION_SHARE_PCT),
+        SLEEVE_DCF => Some(SLEEVE_DCF_SHARE_PCT),
         _ => None,
     }
 }
@@ -547,20 +610,25 @@ fn sleeve_for_tag(tag: &str) -> Option<&'static str> {
 /// Our orders in a reply of `GET /v2/orders` (any status). `day` limits them to the ids of one New York date. A reply that is not a list, a
 /// full page, or an order of ours that cannot be read is an error: the state is not known.
 pub fn parse_our_orders(v: &Value, strategy: &str, symbol: &str, day: Option<&str>) -> Result<Vec<DayOrder>, String> {
-    parse_orders_with(v, strategy, symbol, &|s| s == symbol, 1, day)
+    parse_orders_with(v, SLEEVE_STOCK, strategy, symbol, &|s| s == symbol, 1, day)
 }
 
 /// The same for a list that has orders of other symbols (step B: the list of all symbols). `tag` is the symbol part of the client id;
 /// `symbol_ok` says which order symbols an order with our prefix may have (an order with our prefix and another symbol is an error).
-pub fn parse_orders_with(v: &Value, strategy: &str, tag: &str, symbol_ok: &dyn Fn(&str) -> bool, mult: i64, day: Option<&str>) -> Result<Vec<DayOrder>, String> {
+pub fn parse_orders_with(v: &Value, sleeve: &str, strategy: &str, tag: &str, symbol_ok: &dyn Fn(&str) -> bool, mult: i64, day: Option<&str>) -> Result<Vec<DayOrder>, String> {
     let list = v.as_array().ok_or("the order list is not a list")?;
     if list.len() >= MAX_ORDER_LIST {
         return Err(format!("the order list has {} entries (the page limit): it may be cut, so the state is not known", list.len()));
     }
+    parse_order_list(list, sleeve, strategy, tag, symbol_ok, mult, day)
+}
+
+/// The orders of the sleeve, the strategy and the tag in a list of any length (the paged history).
+pub fn parse_order_list(list: &[Value], sleeve: &str, strategy: &str, tag: &str, symbol_ok: &dyn Fn(&str) -> bool, mult: i64, day: Option<&str>) -> Result<Vec<DayOrder>, String> {
     let mut out = vec![];
     for o in list {
         let Some(cid) = o["client_order_id"].as_str() else { continue };
-        if !is_our_id(cid, strategy, tag) || day.is_some_and(|d| !cid.starts_with(&format!("fa-{d}-"))) {
+        if !is_sleeve_id(cid, sleeve, strategy, tag) || day.is_some_and(|d| !cid.starts_with(&format!("fa-{d}-"))) {
             continue;
         }
         let bad = |what: &str| format!("our order {cid}: {what}");
@@ -642,7 +710,14 @@ pub struct BrokerState {
     pub ours_net_all: Option<i64>,
     pub all_ids: Vec<String>,
     pub history_peak: f64,
+    /// Open orders of this sleeve (an earlier firing's order: no start).
     pub open_orders: usize,
+    /// Open orders for the symbol (or its options) with no known sleeve prefix: no start for any sleeve.
+    pub foreign_open: usize,
+    /// The cash flow of all the fills of this sleeve's orders (the whole history), USD (an option contract is 100 shares).
+    pub own_cash_all: f64,
+    /// The broker mark of the held symbol (`current_price`, else `lastday_price`, else the average entry), for the sleeve stop.
+    pub mark_price: Option<f64>,
 }
 
 /// The New York midnight of the day of `now_secs`, as an RFC 3339 time in UTC (the `after` of the list of the orders of today). On the two days of
@@ -652,26 +727,192 @@ pub fn ny_midnight(now_secs: i64) -> String {
     crate::usage::format_utc(now_secs - tod)
 }
 
-/// All reads of the start after the account check. `get` makes one GET of an API path and gives the JSON.
-pub fn read_broker_state(get: &mut dyn FnMut(&str) -> Result<Value, String>, symbol: &str, strategy: &str, now_secs: i64) -> Result<BrokerState, String> {
+// ---------------------------------------------------------------- the sleeve ledger (G5: the sleeves run at the same time on one account)
+
+/// The orders of the ledger are read from this time on, in pages: the whole history of the program's orders (the first paper order was after it).
+pub const LEDGER_FROM: &str = "2026-11-01T00:00:00Z";
+/// At most this many pages of the order history; more is an error (fail closed).
+pub const MAX_HISTORY_PAGES: usize = 200;
+
+/// Every order of the account from `from` on (any status, oldest first), read in pages of `MAX_ORDER_LIST`. A full page is followed by the next
+/// one from one second before the last submission time (an order is kept once, by its id). Any read error, a page that is not a list, or a full
+/// page that brings no new order is an error: the ledger is then not known.
+pub fn read_order_history(get: &mut dyn FnMut(&str) -> Result<Value, String>, from: &str) -> Result<Vec<Value>, String> {
+    let (mut all, mut seen, mut after) = (vec![], HashSet::new(), from.to_string());
+    for _ in 0..MAX_HISTORY_PAGES {
+        let page = get(&format!("/v2/orders?status=all&after={after}&direction=asc&limit={MAX_ORDER_LIST}")).map_err(|e| format!("the order history: {e}"))?;
+        let list = page.as_array().ok_or("the order history: a page is not a list")?;
+        let (mut new, mut last) = (0, None::<i64>);
+        for (i, o) in list.iter().enumerate() {
+            let key = o["id"].as_str().or(o["client_order_id"].as_str()).map(String::from).unwrap_or_else(|| format!("{after}#{i}"));
+            let t = o["submitted_at"].as_str().or(o["created_at"].as_str()).and_then(crate::market::alpaca::parse_rfc3339);
+            last = last.max(t);
+            if seen.insert(key) {
+                all.push(o.clone());
+                new += 1;
+            }
+        }
+        if list.len() < MAX_ORDER_LIST {
+            return Ok(all);
+        }
+        let t = last.ok_or("the order history: a full page has no submission time")?;
+        if new == 0 {
+            return Err("the order history: a full page brought no new order, so the next page cannot be read".into());
+        }
+        after = crate::usage::format_utc(t - 1);
+    }
+    Err(format!("the order history has more than {MAX_HISTORY_PAGES} pages"))
+}
+
+/// One filled order of a known sleeve, as the ledger reads it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LedgerOrder {
+    pub cid: String,
+    pub sleeve: &'static str,
+    pub symbol: String,
+    pub side: Side,
+    pub filled_qty: i64,
+}
+
+/// The orders of the known sleeves in the history (by the client id prefix). An order of a known sleeve whose side or filled quantity cannot be
+/// read is an error.
+pub fn ledger_orders(list: &[Value]) -> Result<Vec<LedgerOrder>, String> {
+    let mut out = vec![];
+    for o in list {
+        let Some(cid) = o["client_order_id"].as_str() else { continue };
+        let Some(sleeve) = known_sleeve_of(cid) else { continue };
+        let bad = |what: &str| format!("the ledger: order {cid}: {what}");
+        let side = match o["side"].as_str() {
+            Some("buy") => Side::Buy,
+            Some("sell") => Side::Sell,
+            _ => return Err(bad("no readable side")),
+        };
+        let fq = if o["filled_qty"].is_null() { 0.0 } else { num(&o["filled_qty"]).ok_or_else(|| bad("the filled quantity is not a number"))? };
+        if fq < 0.0 || fq.fract() != 0.0 {
+            return Err(bad("the filled quantity is negative or not a whole number"));
+        }
+        let symbol = o["symbol"].as_str().ok_or_else(|| bad("no symbol"))?.to_string();
+        out.push(LedgerOrder { cid: cid.to_string(), sleeve, symbol, side, filled_qty: fq as i64 });
+    }
+    Ok(out)
+}
+
+/// The ledger: for each symbol, the net filled quantity of each sleeve.
+pub fn ledger_positions(orders: &[LedgerOrder]) -> std::collections::BTreeMap<String, std::collections::BTreeMap<&'static str, i64>> {
+    let mut m: std::collections::BTreeMap<String, std::collections::BTreeMap<&'static str, i64>> = Default::default();
+    for o in orders {
+        *m.entry(o.symbol.clone()).or_default().entry(o.sleeve).or_insert(0) += o.side.sign() * o.filled_qty;
+    }
+    m
+}
+
+/// The reconcile: for each symbol, the broker total equals the sum of the ledgers of all known sleeves, and no sleeve is short. Any difference
+/// (for example a position that a person made, with no prefix) is "position not ours": no sleeve starts, and the report has a BREACH.
+pub fn reconcile(positions: &[(String, i64)], orders: &[LedgerOrder]) -> Result<(), String> {
+    let led = ledger_positions(orders);
+    let mut bad = vec![];
+    let mut symbols: Vec<&str> = positions.iter().map(|(s, _)| s.as_str()).chain(led.keys().map(String::as_str)).collect();
+    symbols.sort_unstable();
+    symbols.dedup();
+    for sym in symbols {
+        let broker: i64 = positions.iter().filter(|(s, _)| s == sym).map(|(_, q)| q).sum();
+        let sleeves = led.get(sym).cloned().unwrap_or_default();
+        let sum: i64 = sleeves.values().sum();
+        if broker != sum || sleeves.values().any(|q| *q < 0) {
+            let parts: Vec<String> = sleeves.iter().filter(|(_, q)| **q != 0).map(|(k, q)| format!("{k} {q}")).collect();
+            bad.push(format!("{sym}: the broker holds {broker}, the sleeve ledgers sum to {sum} ({})", if parts.is_empty() { "none".into() } else { parts.join(", ") }));
+        }
+    }
+    if bad.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("the sleeve ledgers and the broker differ: {}: position not ours: tell the Head of Staff (no sleeve starts until a person checks the account; the report has a BREACH until CLEARED-<date> is on main)", bad.join("; ")))
+    }
+}
+
+/// One position of the account, with the prices that the start needs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AcctPos {
+    pub symbol: String,
+    pub qty: i64,
+    pub avg_entry: Option<f64>,
+    pub last_day_price: Option<f64>,
+    pub current_price: Option<f64>,
+}
+
+/// Every position of `GET /v2/positions`. A position that is not a whole number is an error.
+pub fn parse_all_positions(v: &Value) -> Result<Vec<AcctPos>, String> {
+    let list = v.as_array().ok_or("the positions reply is not a list")?;
+    let mut out = vec![];
+    for p in list {
+        let sym = p["symbol"].as_str().ok_or("a position has no symbol")?;
+        let q = num(&p["qty"]).ok_or("a position has no readable quantity")?;
+        if q.fract() != 0.0 {
+            return Err("a fractional position is not handled".into());
+        }
+        let price = |k: &str| num(&p[k]).filter(|x| *x > 0.0);
+        out.push(AcctPos { symbol: sym.to_string(), qty: q as i64, avg_entry: price("avg_entry_price"), last_day_price: price("lastday_price"), current_price: price("current_price") });
+    }
+    Ok(out)
+}
+
+/// All reads of the start of a sleeve after the account check (GET only): the positions, the whole order history (the ledger of every known sleeve
+/// and the reconcile with the broker total), this sleeve's position and orders, the open orders, and for an option run the exercise notices.
+/// `underlying` is the symbol of the run; an option run holds options of it, found by the option symbol.
+pub fn read_sleeve_state(get: &mut dyn FnMut(&str) -> Result<Value, String>, sleeve: &str, underlying: &str, strategy: &str, option_run: bool, now_secs: i64) -> Result<(BrokerState, OptExtra), String> {
     let date = crate::market::alpaca::ny_day(now_secs).0;
     let history = history_peak(get)?;
     let pos_reply = get("/v2/positions").map_err(|e| format!("positions: {e}"))?;
-    let (_, gross) = parse_positions(&pos_reply, symbol).map_err(|e| format!("positions: {e}"))?;
-    let held = parse_held(&pos_reply, symbol).map_err(|e| format!("positions: {e}"))?;
-    let after = ny_midnight(now_secs);
-    let today_reply = get(&format!("/v2/orders?status=all&symbols={symbol}&after={after}&direction=asc&limit={MAX_ORDER_LIST}")).map_err(|e| format!("orders of today: {e}"))?;
-    let today = parse_our_orders(&today_reply, strategy, symbol, Some(&date)).map_err(|e| format!("orders of today: {e}"))?;
-    let (mut ours_net_all, mut all_ids) = (None, today.iter().map(|o| o.client_order_id.clone()).collect::<Vec<_>>());
-    if held.qty != 0 {
-        let all_reply = get(&format!("/v2/orders?status=all&symbols={symbol}&direction=asc&limit={MAX_ORDER_LIST}")).map_err(|e| format!("orders of all days: {e}"))?;
-        let all = parse_our_orders(&all_reply, strategy, symbol, None).map_err(|e| format!("orders of all days: {e}"))?;
-        ours_net_all = Some(net_filled(&all));
-        all_ids.extend(all.iter().map(|o| o.client_order_id.clone()));
+    let (_, gross) = parse_positions(&pos_reply, "").map_err(|e| format!("positions: {e}"))?;
+    let acct_pos = parse_all_positions(&pos_reply).map_err(|e| format!("positions: {e}"))?;
+    let all = read_order_history(get, LEDGER_FROM)?;
+    let ledger = ledger_orders(&all)?;
+    reconcile(&acct_pos.iter().map(|p| (p.symbol.clone(), p.qty)).collect::<Vec<_>>(), &ledger)?;
+    let led = ledger_positions(&ledger);
+    let (tag, mult) = if option_run { (option_tag(underlying), option::MULTIPLIER) } else { (underlying.to_string(), 1) };
+    let ok = |s: &str| if option_run { option::is_option_of(s, underlying) } else { s == underlying };
+    // This sleeve's position: by the symbol (step A), or by the option symbol (step B: at most one).
+    let mine: Vec<(String, i64)> = led.iter().filter(|(sym, _)| ok(sym)).filter_map(|(sym, m)| m.get(sleeve).filter(|q| **q != 0).map(|q| (sym.clone(), *q))).collect();
+    if mine.len() > 1 {
+        return Err(format!("the ledger of sleeve {sleeve} holds {} option positions: position not ours: tell the Head of Staff (control 6 a allows one)", mine.len()));
     }
-    let open = get(&format!("/v2/orders?status=open&symbols={symbol}&limit=50")).map_err(|e| format!("open orders: {e}"))?;
-    let open_orders = open.as_array().map(Vec::len).ok_or("open orders: the reply is not a list")?;
-    Ok(BrokerState { held, gross, today, ours_net_all, all_ids, history_peak: history, open_orders })
+    let (held_symbol, qty) = mine.first().cloned().unwrap_or((underlying.to_string(), 0));
+    let ap = acct_pos.iter().find(|p| p.symbol == held_symbol);
+    let held = HeldPosition { qty, avg_entry: ap.and_then(|p| p.avg_entry), last_day_price: ap.and_then(|p| p.last_day_price) };
+    let mark_price = ap.and_then(|p| p.current_price.or(p.last_day_price).or(p.avg_entry));
+    let own = parse_order_list(&all, sleeve, strategy, &tag, &ok, mult, None).map_err(|e| format!("our orders: {e}"))?;
+    let today: Vec<DayOrder> = own.iter().filter(|o| o.client_order_id.starts_with(&format!("fa-{date}-"))).cloned().collect();
+    let ours_net = net_filled(&own.iter().filter(|o| o.symbol == held_symbol).cloned().collect::<Vec<_>>());
+    let all_ids = own.iter().map(|o| o.client_order_id.clone()).collect();
+    let own_cash_all = own.iter().map(DayOrder::cash_flow).sum();
+    // The open orders: this sleeve's own refuse the start (an earlier firing's order); another known sleeve's are expected; no known prefix stops.
+    let open = get(&format!("/v2/orders?status=open&limit={MAX_ORDER_LIST}")).map_err(|e| format!("open orders: {e}"))?;
+    let open_list = open.as_array().ok_or("open orders: the reply is not a list")?;
+    if open_list.len() >= MAX_ORDER_LIST {
+        return Err("open orders: the list is full, so it may be cut".into());
+    }
+    let mut open_orders = 0;
+    let mut foreign_open = 0;
+    for o in open_list.iter().filter(|o| o["symbol"].as_str().is_some_and(|s| s == underlying || option::is_option_of(s, underlying))) {
+        match o["client_order_id"].as_str().and_then(known_sleeve_of) {
+            Some(sl) if sl == sleeve => open_orders += 1,
+            Some(_) => {}
+            None => foreign_open += 1,
+        }
+    }
+    let notices = if option_run {
+        let notices_reply = get(&format!("/v2/account/activities?activity_types=OPEXC,OPASN&after={}", ny_midnight(now_secs - 7 * 86_400))).map_err(|e| format!("exercise and assignment notices: {e}"))?;
+        notices_reply.as_array().map(Vec::len).ok_or("exercise and assignment notices: the reply is not a list")?
+    } else {
+        0
+    };
+    let positions = if option_run && qty != 0 { vec![OptPos { symbol: held_symbol.clone(), qty, avg_entry: held.avg_entry, last_day_price: held.last_day_price }] } else { vec![] };
+    Ok((BrokerState { held, gross, today, ours_net_all: Some(ours_net), all_ids, history_peak: history, open_orders, foreign_open, own_cash_all, mark_price }, OptExtra { positions, notices }))
+}
+
+/// The start state of the stock sleeve spy-a (step A).
+pub fn read_broker_state(get: &mut dyn FnMut(&str) -> Result<Value, String>, symbol: &str, strategy: &str, now_secs: i64) -> Result<BrokerState, String> {
+    read_sleeve_state(get, SLEEVE_STOCK, symbol, strategy, false, now_secs).map(|(s, _)| s)
 }
 
 // ---------------------------------------------------------------- step B: the option state at the broker (read only)
@@ -714,56 +955,20 @@ pub fn parse_option_positions(v: &Value) -> Result<Vec<OptPos>, String> {
 /// What the start of a step B run reads besides `BrokerState`.
 #[derive(Debug, Clone)]
 pub struct OptExtra {
+    /// The option position of this sleeve's ledger (at most one).
     pub positions: Vec<OptPos>,
-    /// Our stock orders of today (step A ids), and their cancels: they count for the cap of 10 orders a day of the sleeve.
-    pub stock_orders_today: usize,
     /// Exercise and assignment notices of the last 7 days (control 6 e): any one is a stop.
     pub notices: usize,
 }
 
-/// Our option orders are looked up this many days back for the net fill of the held contract (an expiry is at most 45 days after the order).
-pub const OPTION_LOOKBACK_DAYS: i64 = 60;
 
 fn history_peak(get: &mut dyn FnMut(&str) -> Result<Value, String>) -> Result<f64, String> {
     get("/v2/account/portfolio/history?period=1M&timeframe=1D").map_err(|e| format!("sleeve peak (portfolio history): {e}")).and_then(|v| parse_history_peak(&v).map_err(|e| format!("sleeve peak (portfolio history): {e}")))
 }
 
-/// All reads of the start of a step B run after the account check (GET only). The lists have all symbols (no symbol filter: the filter for
-/// option contracts is not documented); our orders are found by the client id prefix and the symbol form.
+/// The start state of the option sleeve spy-opt-b (step B).
 pub fn read_option_state(get: &mut dyn FnMut(&str) -> Result<Value, String>, underlying: &str, strategy: &str, now_secs: i64) -> Result<(BrokerState, OptExtra), String> {
-    let date = crate::market::alpaca::ny_day(now_secs).0;
-    let tag = option_tag(underlying);
-    let history = history_peak(get)?;
-    let pos_reply = get("/v2/positions").map_err(|e| format!("positions: {e}"))?;
-    let (_, gross) = parse_positions(&pos_reply, "").map_err(|e| format!("positions: {e}"))?;
-    let positions = parse_option_positions(&pos_reply).map_err(|e| format!("positions: {e}"))?;
-    if positions.len() > 1 {
-        return Err(format!("the account holds {} option positions: position not ours: tell the Head of Staff (control 6 a allows one; the run keeps them, cancels nothing and sends no order)", positions.len()));
-    }
-    let ok = |s: &str| option::is_option_of(s, underlying);
-    let today_reply = get(&format!("/v2/orders?status=all&after={}&direction=asc&limit={MAX_ORDER_LIST}", ny_midnight(now_secs))).map_err(|e| format!("orders of today: {e}"))?;
-    let today = parse_orders_with(&today_reply, strategy, &tag, &ok, option::MULTIPLIER, Some(&date)).map_err(|e| format!("orders of today: {e}"))?;
-    let stock_orders_today = counted_orders(&parse_our_orders(&today_reply, strategy, underlying, Some(&date)).map_err(|e| format!("orders of today: {e}"))?);
-    let held = match positions.first() {
-        Some(p) => HeldPosition { qty: p.qty, avg_entry: p.avg_entry, last_day_price: p.last_day_price },
-        None => HeldPosition { qty: 0, avg_entry: None, last_day_price: None },
-    };
-    let (mut ours_net_all, mut all_ids) = (None, today.iter().map(|o| o.client_order_id.clone()).collect::<Vec<_>>());
-    if let Some(p) = positions.first() {
-        let all_reply = get(&format!("/v2/orders?status=all&after={}&direction=asc&limit={MAX_ORDER_LIST}", ny_midnight(now_secs - OPTION_LOOKBACK_DAYS * 86_400))).map_err(|e| format!("orders of all days: {e}"))?;
-        let all = parse_orders_with(&all_reply, strategy, &tag, &ok, option::MULTIPLIER, None).map_err(|e| format!("orders of all days: {e}"))?;
-        ours_net_all = Some(net_filled(&all.iter().filter(|o| o.symbol == p.symbol).cloned().collect::<Vec<_>>()));
-        all_ids.extend(all.iter().map(|o| o.client_order_id.clone()));
-    }
-    let open = get(&format!("/v2/orders?status=open&limit={MAX_ORDER_LIST}")).map_err(|e| format!("open orders: {e}"))?;
-    let open_list = open.as_array().ok_or("open orders: the reply is not a list")?;
-    if open_list.len() >= MAX_ORDER_LIST {
-        return Err("open orders: the list is full, so it may be cut".into());
-    }
-    let open_orders = open_list.iter().filter(|o| o["symbol"].as_str().is_some_and(|s| s == underlying || ok(s))).count();
-    let notices_reply = get(&format!("/v2/account/activities?activity_types=OPEXC,OPASN&after={}", ny_midnight(now_secs - 7 * 86_400))).map_err(|e| format!("exercise and assignment notices: {e}"))?;
-    let notices = notices_reply.as_array().map(Vec::len).ok_or("exercise and assignment notices: the reply is not a list")?;
-    Ok((BrokerState { held, gross, today, ours_net_all, all_ids, history_peak: history, open_orders }, OptExtra { positions, stock_orders_today, notices }))
+    read_sleeve_state(get, SLEEVE_OPTION, underlying, strategy, true, now_secs)
 }
 
 /// The lines of a dry run for a cloud order task: the state at the broker, read with GET only, in summary form (no account number).
@@ -778,7 +983,13 @@ pub fn dry_state_report(t: &mut dyn Transport, symbol: &str, strategy: &str, now
         serde_json::from_str(&r.body).map_err(|_| "the reply is not JSON".to_string())
     };
     let acct = get("/v2/account").and_then(|v| parse_paper_account(&v)).map_err(|e| format!("account check failed (paper: no): {e}"))?;
-    let s = read_broker_state(&mut get, symbol, strategy, now_secs)?;
+    let s = match read_broker_state(&mut get, symbol, strategy, now_secs) {
+        Ok(s) => s,
+        Err(e) if e.contains("position not ours") => {
+            return Ok(vec!["state at the broker (read only, GET requests on the paper host):".to_string(), format!("  account: paper: yes, equity {:.2} USD, cash {:.2} USD (no account number is printed)", acct.equity, acct.cash), format!("  {symbol} position: NOT OURS: a --send run would refuse: {e}")]);
+        }
+        Err(e) => return Err(e),
+    };
     let net_today = net_filled(&s.today);
     let ours = match (s.held.qty, s.ours_net_all) {
         (0, _) => "flat".to_string(),
@@ -794,7 +1005,7 @@ pub fn dry_state_report(t: &mut dyn Transport, symbol: &str, strategy: &str, now
         "state at the broker (read only, GET requests on the paper host):".to_string(),
         format!("  account: paper: yes, equity {:.2} USD, cash {:.2} USD (no account number is printed)", acct.equity, acct.cash),
         format!("  {symbol} position: {ours}; gross exposure {:.2} USD", s.gross),
-        format!("  our orders of today at the broker: {} (net filled {net_today}, largest counter {}), open orders for {symbol}: {}", s.today.len(), s.today.iter().filter_map(|o| o.counter).max().unwrap_or(0), s.open_orders),
+        format!("  our orders of today at the broker: {} (net filled {net_today}, largest counter {}), open orders of this sleeve: {}, with no known sleeve: {}", s.today.len(), s.today.iter().filter_map(|o| o.counter).max().unwrap_or(0), s.open_orders, s.foreign_open),
         format!("  sleeve peak {peak:.2} USD (largest equity of the 1-month daily history {:.2} USD), equity is {stop}", s.history_peak),
     ])
 }
@@ -810,7 +1021,13 @@ pub fn dry_option_state_report(t: &mut dyn Transport, underlying: &str, strategy
         serde_json::from_str(&r.body).map_err(|_| "the reply is not JSON".to_string())
     };
     let acct = get("/v2/account").and_then(|v| parse_paper_account(&v)).map_err(|e| format!("account check failed (paper: no): {e}"))?;
-    let (s, x) = read_option_state(&mut get, underlying, strategy, now_secs)?;
+    let (s, x) = match read_option_state(&mut get, underlying, strategy, now_secs) {
+        Ok(v) => v,
+        Err(e) if e.contains("position not ours") => {
+            return Ok(vec!["state at the broker (read only, GET requests on the paper host), step B:".to_string(), format!("  option position: NOT OURS: a --send run would refuse: {e}")]);
+        }
+        Err(e) => return Err(e),
+    };
     let held = match x.positions.first() {
         None => "no option position".to_string(),
         Some(p) => match check_position_is_ours(p.qty, s.ours_net_all.unwrap_or(0), &p.symbol) {
@@ -822,7 +1039,7 @@ pub fn dry_option_state_report(t: &mut dyn Transport, underlying: &str, strategy
         "state at the broker (read only, GET requests on the paper host), step B:".to_string(),
         format!("  account: paper: yes, equity {:.2} USD, cash {:.2} USD (no account number is printed)", acct.equity, acct.cash),
         format!("  option position: {held}; gross exposure {:.2} USD", s.gross),
-        format!("  our option orders of today: {} (our stock orders of today: {}), open orders for {underlying} or its options: {}, exercise or assignment notices of 7 days: {}", s.today.len(), x.stock_orders_today, s.open_orders, x.notices),
+        format!("  our option orders of today: {}, open orders of this sleeve: {}, open orders with no known sleeve: {}, exercise or assignment notices of 7 days: {}", s.today.len(), s.open_orders, s.foreign_open, x.notices),
     ])
 }
 
@@ -980,6 +1197,16 @@ pub struct PaperHook {
     last_flat_try_ms: i64,
     /// The differences with the simulator that the engine has not taken yet.
     syncs: Vec<super::engine::BrokerSync>,
+    /// The sleeve P&L of the whole history is `day_pnl() + sleeve_pnl_offset` (the cash flows of the earlier days and the carried position).
+    sleeve_pnl_offset: f64,
+    /// The peak of the sleeve P&L (0 at least, the local file, and each loop).
+    sleeve_pnl_peak: f64,
+    /// The sleeve stop: a fall of this many USD from the peak of the sleeve P&L (10% of the sleeve capital). Infinite before the start.
+    sleeve_stop_usd: f64,
+    /// The last read of the account for the account daily loss stop (ms).
+    last_account_read_ms: i64,
+    /// The last try of the program close of 6 e (ms).
+    last_expiry_close_try_ms: i64,
 }
 
 /// The state of a step B run.
@@ -1084,6 +1311,11 @@ impl PaperHook {
             flat_at_close: false,
             last_flat_try_ms: 0,
             syncs: vec![],
+            sleeve_pnl_offset: 0.0,
+            sleeve_pnl_peak: 0.0,
+            sleeve_stop_usd: f64::INFINITY,
+            last_account_read_ms: 0,
+            last_expiry_close_try_ms: 0,
         }
     }
 
@@ -1124,6 +1356,16 @@ impl PaperHook {
     }
 
     /// The client id prefix of today for this run: `fa-<date>-[<sleeve>-]<strategy>-<tag>-`.
+    /// The sleeve of this run: the one set by `with_sleeve`, else the sleeve of the instrument.
+    fn sleeve_name(&self) -> String {
+        self.sleeve.clone().unwrap_or_else(|| sleeve_for(self.instrument).to_string())
+    }
+
+    /// The sleeve P&L of the whole history now (USD).
+    pub fn sleeve_pnl(&self) -> f64 {
+        self.day_pnl() + self.sleeve_pnl_offset
+    }
+
     fn id_prefix(&self, date: &str) -> String {
         match &self.sleeve {
             Some(sl) => format!("fa-{date}-{sl}-{}-{}-", self.strategy, self.tag()),
@@ -1237,7 +1479,9 @@ impl PaperHook {
             }
             Ok(r) => Err(format!("HTTP {}: {}", r.status, self.clean(&r.body))),
         };
-        if !count_errors {
+        // A refusal of a possible wash trade (HTTP 403, "wash trade") is a refusal of the order, not an API error: it does not count.
+        let wash = matches!(&out, Err(e) if is_wash_refusal(e));
+        if !count_errors || wash {
             // no change of the error count
         } else if out.is_err() {
             self.api_errors += 1;
@@ -1284,12 +1528,19 @@ impl PaperHook {
         self.paper_check = "yes".into();
         let (symbol, strategy) = (self.symbol.clone(), self.strategy.clone());
         let now_secs = now_ms.div_euclid(1000);
-        let (st, extra) = if self.is_option() {
-            let (s, e) = read_option_state(&mut |path: &str| self.call(Method::Get, path, None), &symbol, &strategy, now_secs)?;
-            (s, Some(e))
-        } else {
-            (read_broker_state(&mut |path: &str| self.call(Method::Get, path, None), &symbol, &strategy, now_secs)?, None)
+        // The account daily loss stop (on the sum of the sleeves): its base must be known.
+        if acct.last_equity.is_none() {
+            return Err("the account has no readable equity of the day before (last_equity): the account daily loss stop cannot be checked, so no start".into());
+        }
+        if let Some(why) = account_loss_stop(&acct) {
+            return Err(why);
+        }
+        let (sleeve, option_run) = (self.sleeve_name(), self.is_option());
+        let (st, extra) = {
+            let (s, e) = read_sleeve_state(&mut |path: &str| self.call(Method::Get, path, None), &sleeve, &symbol, &strategy, option_run, now_secs)?;
+            (s, if option_run { Some(e) } else { None })
         };
+        // The account stop: a fall of 10% from the peak of the account equity (the sum of the sleeves).
         let peak = sleeve_peak(peak_file, acct.equity, st.history_peak)?;
         // The trading window moves with the close of an early-close day, so each run reads the calendar and refuses to start when it cannot.
         // Step B (control 6 e) reads the next 45 days (the last trading days before an expiry); step A reads today.
@@ -1308,8 +1559,11 @@ impl PaperHook {
         if let Some(e) = extra.as_ref().filter(|e| e.notices > 0) {
             return Err(format!("{} exercise or assignment notice(s) of the last 7 days: a stop of control 4 (control 6 e); the run sends no order and a person reads the account", e.notices));
         }
+        if st.foreign_open != 0 {
+            return Err(format!("the account has open orders for {symbol} with no known sleeve prefix ({}): not ours, so no sleeve starts; tell the Head of Staff", st.foreign_open));
+        }
         if st.open_orders != 0 {
-            return Err(format!("the account has open orders for {symbol}: cancel them first (a restart reads the open orders before it sends)"));
+            return Err(format!("sleeve {sleeve} has open orders for {symbol} from an earlier firing ({}): no start while one is open (a restart reads the open orders before it sends)", st.open_orders));
         }
         let mult = self.mult();
         // The day P&L from the fills at the broker. A position from an earlier day is valued from the close of the day before.
@@ -1334,7 +1588,7 @@ impl PaperHook {
         self.cash_flow = broker_cf.min(journal_cf) + carried_adjust;
         self.broker_pos = qty;
         self.start_position = entry.map(|e| (qty, e));
-        self.orders_today = self.orders_today.max(counted_orders(&st.today) + extra.as_ref().map_or(0, |e| e.stock_orders_today));
+        self.orders_today = self.orders_today.max(counted_orders(&st.today));
         if let (Some(o), Some(p)) = (self.opt.as_mut(), extra.as_ref().and_then(|e| e.positions.first())) {
             o.contract = option::parse_occ(&p.symbol).map(|occ| (p.symbol.clone(), occ.expiry));
         }
@@ -1347,6 +1601,18 @@ impl PaperHook {
             self.sent_ms = recent.into();
         }
         let capital = self.sleeve_capital(acct.equity);
+        // The sleeve stop (G5): a fall of 10% of the sleeve capital from the peak of the sleeve P&L (its own fills and marks, the whole history).
+        let sleeve_pnl = st.own_cash_all + qty as f64 * st.mark_price.unwrap_or(0.0) * mult as f64;
+        if qty != 0 && st.mark_price.is_none() {
+            return Err(format!("the position of sleeve {sleeve} has no broker mark: the sleeve stop cannot be checked, so no start"));
+        }
+        let pnl_peak = sleeve_pnl_peak(&sleeve_peak_path(peak_file, &sleeve), sleeve_pnl)?;
+        self.sleeve_stop_usd = capital * LIMITS.sleeve_stop_pct / 100.0;
+        if pnl_peak - sleeve_pnl >= self.sleeve_stop_usd {
+            return Err(format!("the sleeve stop of {sleeve}: its P&L {sleeve_pnl:.2} USD is {:.2} USD below its peak {pnl_peak:.2} USD, at least {}% of the sleeve capital {capital:.2} USD (only this sleeve stops)", pnl_peak - sleeve_pnl, LIMITS.sleeve_stop_pct));
+        }
+        self.sleeve_pnl_peak = pnl_peak;
+        self.sleeve_pnl_offset = st.own_cash_all - broker_cf - carried_adjust;
         self.facts = Facts { capital: Some(capital), cash: Some(acct.cash), gross: Some(st.gross), position_qty: Some(qty), adv: Some(adv), ..Facts::default() };
         self.day_loss_limit = capital * LIMITS.day_loss_pct / 100.0;
         self.log(json!({"kind": "paper_start", "instrument": if self.is_option() { "option" } else { "stock" }, "option_symbol": held_symbol, "host_machine": host_name(), "paper": "yes", "capital": capital, "account_equity": acct.equity, "cash": acct.cash, "peak_equity": peak, "history_peak_equity": st.history_peak, "day_loss_limit": self.day_loss_limit, "adv_20d_dollars": adv,
@@ -1392,11 +1658,51 @@ impl PaperHook {
         if let Ok(a) = self.call(Method::Get, "/v2/account", None).and_then(|v| parse_paper_account(&v)) {
             self.facts.capital = Some(self.sleeve_capital(a.equity));
             self.facts.cash = Some(a.cash);
+            self.account_stop_check(&a);
         }
-        if let Ok((q, g, n)) = self.read_positions() {
-            self.facts.position_qty = Some(q);
+        // The position of the checks is this sleeve's own (its ledger: the start position and the fills of this run), never the broker total: a sell
+        // of this sleeve never sells another sleeve's shares (long only by sleeve). The broker total must hold it; else the position is not known.
+        if let Ok((total, g, _)) = self.read_positions() {
             self.facts.gross = Some(g);
-            self.facts.option_positions = n;
+            let own = self.broker_pos;
+            if total >= own {
+                self.facts.position_qty = Some(own);
+                self.facts.option_positions = self.is_option().then_some(usize::from(own != 0));
+            } else {
+                self.log_soft(json!({"kind": "paper_note", "note": "the broker total is below the position of this sleeve: the position is not known, so the order is refused", "broker_total": total, "sleeve_position": own}));
+            }
+        }
+    }
+
+    /// The account daily loss stop: it stops this run (each sleeve's run reads it, so all sleeves stop).
+    fn account_stop_check(&mut self, a: &Account) {
+        if let Some(why) = account_loss_stop(a) {
+            if self.failed.is_none() {
+                self.log_soft(json!({"kind": "paper_error", "stage": "account daily loss stop", "error": why}));
+            }
+            self.failed.get_or_insert(why);
+        }
+    }
+
+    /// The stops in each loop of a real run after the start: the account daily loss (a read of the account every 30 s, inside the budget), the daily
+    /// loss of the sleeve and the sleeve stop. Each sets `failed`, so the engine stops this run.
+    fn stop_checks(&mut self) {
+        if self.tr.is_none() || !self.started || self.failed.is_some() {
+            return;
+        }
+        if self.now_ms - self.last_account_read_ms >= ACCOUNT_READ_EVERY_MS && self.budget.left(self.now_ms) > 0 {
+            self.last_account_read_ms = self.now_ms;
+            if let Ok(a) = self.call(Method::Get, "/v2/account", None).and_then(|v| parse_paper_account(&v)) {
+                self.account_stop_check(&a);
+            }
+        }
+        if self.failed.is_none() && self.day_pnl() <= -self.day_loss_limit {
+            self.failed = Some(format!("paper daily loss stop of sleeve {}: broker P&L {:.2} USD is at or below -{:.2} USD ({}% of the sleeve capital; only this sleeve stops)", self.sleeve_name(), self.day_pnl(), self.day_loss_limit, LIMITS.day_loss_pct));
+        }
+        let pnl = self.sleeve_pnl();
+        self.sleeve_pnl_peak = self.sleeve_pnl_peak.max(pnl);
+        if self.failed.is_none() && self.sleeve_pnl_peak - pnl >= self.sleeve_stop_usd {
+            self.failed = Some(format!("the sleeve stop of {}: its P&L {pnl:.2} USD is {:.2} USD below its peak {:.2} USD ({}% of the sleeve capital; only this sleeve stops)", self.sleeve_name(), self.sleeve_pnl_peak - pnl, self.sleeve_pnl_peak, LIMITS.sleeve_stop_pct));
         }
     }
 
@@ -1474,10 +1780,13 @@ impl PaperHook {
         if strict {
             // Two processes with the same account: the broker is the only common truth. Before each send, the open orders and our orders of today
             // must be the ones that this process knows. Any other order stops the run (control 4: cancel ours, keep the position).
-            if let Err(e) = self.same_view_as_broker() {
+            let sym = t.symbol.clone();
+            if let Err(e) = self.same_view_as_broker(t.side, &sym) {
                 t.refused.push(e.clone());
                 if e.starts_with("another process") {
                     self.failed.get_or_insert(e);
+                } else if e.starts_with("wait:") {
+                    self.log_soft(json!({"kind": "paper_wait", "client_order_id": id, "reason": e}));
                 }
                 self.finish_refused(t);
                 return;
@@ -1508,6 +1817,10 @@ impl PaperHook {
             Ok(v) => self.accept_reply(&mut t, &v),
             Err(e) => {
                 self.log_soft(json!({"kind": "paper_error", "client_order_id": id, "stage": "send", "error": e}));
+                // A refusal of a possible wash trade: a refusal of this order (no order exists), not an error and not a stop.
+                if is_wash_refusal(&e) {
+                    t.refused.push(format!("the broker refused a possible wash trade ({}): a refusal of this order, not an API error; it waits for the next signal", e.chars().take(120).collect::<String>()));
+                } else
                 // A refusal of the client id (HTTP 422 or 409) means that another process sent this id: stop, never adopt that order.
                 if e.starts_with("HTTP 422") || e.starts_with("HTTP 409") {
                     let why = format!("another process may have sent the client id {id} (the broker refused it): stopped, the order is not adopted");
@@ -1537,36 +1850,64 @@ impl PaperHook {
         self.tracked.push(t);
     }
 
-    /// The check before each send. `Err("another process ...")` is a stop: the broker shows an open order for the symbol that this process did
-    /// not send, or an order of ours today (our prefix) that this process does not know. Another error: the reads failed, the order is refused.
-    fn same_view_as_broker(&mut self) -> Result<(), String> {
+    /// The check before each send. It reads the open orders of all sleeves and our orders of today.
+    /// - `Err("another process ...")` is a stop: an open order for the symbol with no known sleeve prefix, an open order of this sleeve that this
+    ///   process did not send, or an order of this sleeve today that this process does not know (two processes of one sleeve).
+    /// - `Err("wait: ...")` is a refusal of this order only: another sleeve has an open order in the same symbol on the other side (the broker would
+    ///   refuse a possible wash trade). The order waits for the next signal; the run goes on.
+    /// - Another error: the reads failed, the order is refused.
+    ///
+    /// An open order of another known sleeve is expected (the sleeves run at the same time).
+    fn same_view_as_broker(&mut self, side: Side, symbol: &str) -> Result<(), String> {
         let opt = self.is_option();
-        let open_path = if opt { format!("/v2/orders?status=open&limit={MAX_ORDER_LIST}") } else { format!("/v2/orders?status=open&symbols={}&limit=50", self.symbol) };
+        let sleeve = self.sleeve_name();
+        let open_path = if opt { format!("/v2/orders?status=open&limit={MAX_ORDER_LIST}") } else { format!("/v2/orders?status=open&symbols={}&limit={MAX_ORDER_LIST}", self.symbol) };
         let open = self.call(Method::Get, &open_path, None).map_err(|e| format!("cannot check the open orders before the send: {e}"))?;
-        for o in open.as_array().ok_or("cannot check the open orders before the send: the reply is not a list")? {
-            if opt && !o["symbol"].as_str().is_some_and(|s| s == self.symbol || option::is_option_of(s, &self.symbol)) {
-                continue; // an order for another symbol: not ours to judge in step B
+        let list = open.as_array().ok_or("cannot check the open orders before the send: the reply is not a list")?;
+        if list.len() >= MAX_ORDER_LIST {
+            return Err("cannot check the open orders before the send: the list is full, so it may be cut".into());
+        }
+        let mut wait = None;
+        for o in list {
+            let osym = o["symbol"].as_str().unwrap_or("");
+            if !(osym == self.symbol || option::is_option_of(osym, &self.symbol)) {
+                continue; // an order for another symbol: not ours to judge
             }
-            let id = o["id"].as_str().unwrap_or("");
-            if id.is_empty() || !self.tracked.iter().any(|t| t.open() && t.broker_id.as_deref() == Some(id)) {
-                return Err(format!("another process may be running: an open order for {} that this process did not send (client id {})", self.symbol, o["client_order_id"].as_str().unwrap_or("?")));
+            let cid = o["client_order_id"].as_str().unwrap_or("");
+            match known_sleeve_of(cid) {
+                Some(sl) if sl == sleeve => {
+                    let id = o["id"].as_str().unwrap_or("");
+                    if id.is_empty() || !self.tracked.iter().any(|t| t.open() && t.broker_id.as_deref() == Some(id)) {
+                        return Err(format!("another process may be running: an open order of sleeve {sleeve} for {} that this process did not send (client id {cid})", self.symbol));
+                    }
+                }
+                Some(other) => {
+                    let oside = match o["side"].as_str() {
+                        Some("buy") => Some(Side::Buy),
+                        Some("sell") => Some(Side::Sell),
+                        _ => None,
+                    };
+                    if osym == symbol && oside.is_none_or(|x| x != side) {
+                        wait = Some(format!("wait: sleeve {other} has an open {} order for {symbol} (client id {cid}); an opposite order now could be refused by the broker as a possible wash trade, so this order waits for the next signal", o["side"].as_str().unwrap_or("?")));
+                    }
+                }
+                None => return Err(format!("another process may be running: an open order for {osym} with no known sleeve prefix (client id {}): not ours, every sleeve stops", if cid.is_empty() { "none" } else { cid })),
             }
         }
         let now = self.now_ms.div_euclid(1000);
         let day = crate::market::alpaca::ny_day(now).0;
         let scope = if opt { String::new() } else { format!("&symbols={}", self.symbol) };
         let all = self.call(Method::Get, &format!("/v2/orders?status=all{scope}&after={}&direction=asc&limit={MAX_ORDER_LIST}", ny_midnight(now)), None).map_err(|e| format!("cannot check the orders of today before the send: {e}"))?;
-        let mine = if opt {
-            let under = self.symbol.clone();
-            parse_orders_with(&all, &self.strategy, &self.tag(), &|s| option::is_option_of(s, &under), option::MULTIPLIER, Some(&day))
-        } else {
-            parse_our_orders(&all, &self.strategy, &self.symbol, Some(&day))
-        }
-        .map_err(|e| format!("cannot check the orders of today before the send: {e}"))?;
+        let under = self.symbol.clone();
+        let (tag, mult) = (self.tag(), self.mult());
+        let mine = parse_orders_with(&all, &sleeve, &self.strategy, &tag, &|s| if opt { option::is_option_of(s, &under) } else { s == under }, mult, Some(&day)).map_err(|e| format!("cannot check the orders of today before the send: {e}"))?;
         if let Some(o) = mine.iter().find(|o| !self.known_ids.contains(&o.client_order_id)) {
-            return Err(format!("another process may be running: an order of ours today that this process did not send (client id {})", o.client_order_id));
+            return Err(format!("another process may be running: an order of sleeve {sleeve} today that this process did not send (client id {})", o.client_order_id));
         }
-        Ok(())
+        match wait {
+            Some(w) => Err(w),
+            None => Ok(()),
+        }
     }
 
     /// Accept the reply to a send (or the read by client id) only when it matches the request. A reply with no id is read again by the
@@ -1693,10 +2034,15 @@ impl PaperHook {
         }
         for i in 0..self.tracked.len() {
             let t = &self.tracked[i];
-            if t.synced || t.decision_id.is_none() || t.dry || !t.done() {
+            if t.synced || t.dry || !t.done() || (t.decision_id.is_none() && t.client_order_id.is_empty()) {
                 continue;
             }
-            let Some(sim) = t.sim.clone() else { continue };
+            // A close that the program made by itself (no decision, so no simulator fill): the engine follows its fill.
+            let sim = match (t.decision_id, t.sim.clone()) {
+                (None, _) => json!({"kind": "none"}),
+                (Some(_), Some(x)) => x,
+                (Some(_), None) => continue,
+            };
             let sim_qty = if sim["kind"] == "fill" { sim["qty"].as_i64().unwrap_or(0) } else { 0 };
             let (broker_qty, side, id) = (t.filled_qty, t.side, t.decision_id);
             self.tracked[i].synced = true;
@@ -1991,6 +2337,11 @@ impl PaperHook {
                 println!("  {line}");
                 self.log_soft(json!({"kind": "paper_alert", "alert": line, "mark_bid_indicative": mark}));
             }
+            // 6 e by the program (G5): on the last trading day before the expiry, from 30 to 5 minutes before the deadline, the run sells the call to
+            // close by itself, whatever the signal (the ALERT stays). Never after a stop or a kill: `submit` refuses then.
+            if cal.as_ref().is_some_and(|c| option::program_close_due(&expiry, now_secs, c)) {
+                self.program_close_step(input, "6 e: the last trading day before the expiry; the program sells the call to close before the deadline");
+            }
         }
         if self.tr.is_some() && self.failed.is_none() && self.started {
             self.option_account_checks();
@@ -2067,15 +2418,30 @@ impl PaperHook {
     /// `flat_at_close`: between the no-new time and the latest time the program sells our long position (a limit at the bid, a day order). It tries
     /// again every 30 s while no sell is open. It never runs after a stop or a kill (`submit` refuses then), and the cap of 10 orders holds.
     fn flat_at_close_step(&mut self, input: &Input) {
-        if !self.flat_at_close || self.stopped || self.failed.is_some() || self.broker_pos <= 0 || !(self.tr.is_none() || self.started) {
+        if !self.flat_at_close {
             return;
         }
         let w = self.window();
         let tod = crate::market::alpaca::ny_day(self.now_ms.div_euclid(1000)).1;
-        if tod < w.no_new || tod >= w.latest || self.open_qty(Side::Sell) > 0 || self.now_ms - self.last_flat_try_ms < 30_000 {
+        if tod < w.no_new || tod >= w.latest {
+            return;
+        }
+        self.program_close_step(input, "flat at the close: the task asks the program to close our position");
+    }
+
+    /// A close that the program makes by itself (flat at the close, 6 e): a sell of our position with a limit at the bid, a day order. It tries again
+    /// every 30 s while no sell is open and the position is held. Never after a stop, a kill or a failure (`submit` refuses a stopped run and a kill
+    /// file), and the cap of 10 orders holds. The engine follows the fill (`check_syncs`).
+    fn program_close_step(&mut self, input: &Input, note: &str) {
+        if self.stopped || self.failed.is_some() || self.broker_pos <= 0 || !(self.tr.is_none() || self.started) {
+            return;
+        }
+        let last_try = self.last_flat_try_ms.max(self.last_expiry_close_try_ms);
+        if self.open_qty(Side::Sell) > 0 || (last_try > 0 && self.now_ms - last_try < 30_000) {
             return;
         }
         self.last_flat_try_ms = self.now_ms;
+        self.last_expiry_close_try_ms = self.now_ms;
         let qty = self.broker_pos.min(LIMITS.max_qty);
         let mut t = Tracked { decision_id: None, side: Side::Sell, qty, decision_ms: input.read_ms, written: false, ..Tracked::blank() };
         if self.is_option() {
@@ -2099,14 +2465,14 @@ impl PaperHook {
             t.bid = input.bid;
             t.ask = input.ask;
         }
-        self.log_soft(json!({"kind": "paper_note", "note": "flat at the close: the task asks the program to close our position", "qty": qty, "symbol": t.symbol}));
+        self.log_soft(json!({"kind": "paper_note", "note": note, "qty": qty, "symbol": t.symbol}));
         self.submit(t);
     }
 
     /// An order is ours when its client id has our prefix of the day AND is in the journal (this run or an earlier run of the day).
     fn is_ours(&self, client_order_id: &str) -> bool {
         let date = crate::market::alpaca::ny_day(self.now_ms.div_euclid(1000)).0;
-        is_our_id(client_order_id, &self.strategy, &self.tag()) && client_order_id.starts_with(&format!("fa-{date}-")) && self.seen_ids.contains(client_order_id)
+        is_sleeve_id(client_order_id, &self.sleeve_name(), &self.strategy, &self.tag()) && client_order_id.starts_with(&format!("fa-{date}-")) && self.seen_ids.contains(client_order_id)
     }
 
     /// The broker day P&L: cash flow of the fills plus the position at the mid.
@@ -2138,9 +2504,7 @@ impl OrderHook for PaperHook {
             self.option_poll(input);
         }
         self.flat_at_close_step(input);
-        if self.tr.is_some() && self.failed.is_none() && self.day_pnl() <= -self.day_loss_limit {
-            self.failed = Some(format!("paper daily loss stop: broker P&L {:.2} USD is at or below -{:.2} USD ({}% of the capital)", self.day_pnl(), self.day_loss_limit, LIMITS.day_loss_pct));
-        }
+        self.stop_checks();
     }
 
     fn decision(&mut self, ctx: &DecisionCtx) {
@@ -2327,6 +2691,11 @@ fn verify_order(t: &Tracked, v: &Value) -> Result<(), String> {
 }
 
 // ---------------------------------------------------------------- where an order run may start
+
+/// Is an error text the broker's refusal of a possible wash trade (an order opposite to an open order of the account in the same symbol)?
+pub fn is_wash_refusal(e: &str) -> bool {
+    e.starts_with("HTTP 403") && e.to_lowercase().contains("wash trade")
+}
 
 /// The facts about the machine and the session, as data. Tests give their own; `from_process` reads the real ones.
 pub struct OrderEnv {
@@ -2525,6 +2894,11 @@ pub const LONG_ONLY: bool = true;
 pub const MARGIN: bool = false;
 pub const MAX_OPEN_OPTION_POSITIONS: usize = 1;
 pub const MAX_TASK_LIFE_DAYS: i64 = 92;
+/// G5, the request budget: each sleeve's process makes at most this many requests a minute (data and trading together); the Alpaca plan allows
+/// `ACCOUNT_REQUESTS_PER_MIN` for the account, and `SLEEVES_AT_THE_SAME_TIME` sleeves run at the same time.
+pub const REQUESTS_PER_MIN_PER_SLEEVE: usize = 100;
+pub const ACCOUNT_REQUESTS_PER_MIN: usize = 200;
+pub const SLEEVES_AT_THE_SAME_TIME: usize = 2;
 /// The trading window (docs/QUALITY-STANDARDS.md section 8, "Trading window"): the full session by default.
 pub const EARLIEST_NEW_YORK: &str = "09:35";
 pub const NO_NEW_POSITION_AFTER_NEW_YORK: &str = "15:45";
@@ -2647,6 +3021,8 @@ pub struct EnvStock {
 pub struct EnvCaps {
     pub max_orders_per_day: usize,
     pub max_orders_per_minute: usize,
+    /// G5: the request budget of one sleeve's process (the account plan allows `ACCOUNT_REQUESTS_PER_MIN`; the sleeves together stay inside it).
+    pub max_requests_per_minute_per_sleeve: usize,
     pub max_order_pct_of_sleeve: f64,
     pub margin: bool,
 }
@@ -2709,6 +3085,7 @@ pub fn check_envelope_constants(e: &Envelope) -> Result<(), String> {
     same("stock.long_only", e.stock.long_only == LONG_ONLY, e.stock.long_only.to_string(), LONG_ONLY.to_string());
     same("caps.max_orders_per_day", e.caps.max_orders_per_day == LIMITS.orders_per_day, e.caps.max_orders_per_day.to_string(), LIMITS.orders_per_day.to_string());
     same("caps.max_orders_per_minute", e.caps.max_orders_per_minute == LIMITS.orders_per_min, e.caps.max_orders_per_minute.to_string(), LIMITS.orders_per_min.to_string());
+    same("caps.max_requests_per_minute_per_sleeve", e.caps.max_requests_per_minute_per_sleeve == REQUESTS_PER_MIN_PER_SLEEVE, e.caps.max_requests_per_minute_per_sleeve.to_string(), REQUESTS_PER_MIN_PER_SLEEVE.to_string());
     same("caps.max_order_pct_of_sleeve", f(e.caps.max_order_pct_of_sleeve, LIMITS.order_pct), e.caps.max_order_pct_of_sleeve.to_string(), LIMITS.order_pct.to_string());
     same("caps.margin", e.caps.margin == MARGIN, e.caps.margin.to_string(), MARGIN.to_string());
     same("stops.daily_loss_pct", f(e.stops.daily_loss_pct, LIMITS.day_loss_pct), e.stops.daily_loss_pct.to_string(), LIMITS.day_loss_pct.to_string());
@@ -2752,6 +3129,17 @@ pub fn check_envelope_constants(e: &Envelope) -> Result<(), String> {
     }
     let total: f64 = e.sleeve.iter().map(|x| x.capital_share_pct).sum();
     same("the sum of the sleeve shares", total <= 100.0, total.to_string(), "at most 100".into());
+    // G5: the ledger knows the prefix of each sleeve of the envelope, and no other: the envelope has exactly the known sleeves.
+    let mut names: Vec<&str> = e.sleeve.iter().map(|x| x.name.as_str()).collect();
+    names.sort_unstable();
+    let mut known = KNOWN_SLEEVES.to_vec();
+    known.sort_unstable();
+    same("the sleeves of the envelope", names == known, format!("{names:?}"), format!("{known:?}"));
+    if let Some(x) = e.sleeve.iter().find(|x| x.name == SLEEVE_DCF) {
+        same("sleeve dcf-stocks capital_share_pct", f(x.capital_share_pct, SLEEVE_DCF_SHARE_PCT), x.capital_share_pct.to_string(), SLEEVE_DCF_SHARE_PCT.to_string());
+    }
+    // The request budgets of the sleeves that run at the same time fit in the plan of the account.
+    same("the request budgets of the sleeves together", REQUESTS_PER_MIN_PER_SLEEVE * SLEEVES_AT_THE_SAME_TIME <= ACCOUNT_REQUESTS_PER_MIN, (REQUESTS_PER_MIN_PER_SLEEVE * SLEEVES_AT_THE_SAME_TIME).to_string(), format!("at most {ACCOUNT_REQUESTS_PER_MIN}"));
     same("sleeve names", e.sleeve.iter().enumerate().all(|(i, x)| e.sleeve.iter().skip(i + 1).all(|y| y.name != x.name)), "a name twice".into(), "each name once".into());
     if bad.is_empty() {
         Ok(())
@@ -2941,6 +3329,11 @@ pub fn parse_report_orders(v: &Value) -> Result<Vec<ReportOrder>, String> {
     if list.len() >= MAX_ORDER_LIST {
         return Err(format!("the order list has {} entries (the page limit): it may be cut", list.len()));
     }
+    parse_report_list(list)
+}
+
+/// Our orders in a list of any length (the paged history of `read_order_history`).
+pub fn parse_report_list(list: &[Value]) -> Result<Vec<ReportOrder>, String> {
     let mut out = vec![];
     for o in list {
         let Some(cid) = o["client_order_id"].as_str().filter(|c| c.starts_with("fa-")) else { continue };
@@ -2970,7 +3363,8 @@ pub fn parse_report_orders(v: &Value) -> Result<Vec<ReportOrder>, String> {
     Ok(out)
 }
 
-/// The reads of the report: the account, the equity history, our orders of the last 60 days, the positions and the notices. GET only.
+/// The reads of the report: the account, the equity history, our orders of the whole history (in pages, from `LEDGER_FROM`: the ledger of the
+/// sleeves), the positions and the notices. GET only.
 pub fn fetch_report_data(get: &mut dyn FnMut(&str) -> Result<Value, String>, now_secs: i64) -> Result<ReportData, String> {
     let acct = get("/v2/account").map_err(|e| format!("account: {e}"))?;
     let account = parse_paper_account(&acct).map_err(|e| format!("account: {e}"))?;
@@ -2978,7 +3372,7 @@ pub fn fetch_report_data(get: &mut dyn FnMut(&str) -> Result<Value, String>, now
     let (ts, eq) = (hist["timestamp"].as_array().ok_or("portfolio history: no timestamps")?, hist["equity"].as_array().ok_or("portfolio history: no equity list")?);
     let history = ts.iter().zip(eq).filter_map(|(t, e)| Some((crate::market::alpaca::ny_day(t.as_i64()?).0, num(e).filter(|x| *x > 0.0)?))).collect();
     let after = ny_midnight(now_secs - REPORT_LOOKBACK_DAYS * 86_400);
-    let orders = parse_report_orders(&get(&format!("/v2/orders?status=all&after={after}&direction=asc&limit={MAX_ORDER_LIST}")).map_err(|e| format!("orders: {e}"))?)?;
+    let orders = parse_report_list(&read_order_history(get, LEDGER_FROM)?)?;
     let pos = get("/v2/positions").map_err(|e| format!("positions: {e}"))?;
     let positions = pos
         .as_array()
@@ -3129,15 +3523,23 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
     if d.notices.iter().any(|n| n.as_str() == date) || (date == today && d.notices.iter().any(|n| n.is_empty())) {
         breaches.push(format!("an exercise or assignment notice on {date} (or one with no date)"));
     }
-    // A position that no order of ours made (the state now: it belongs to the report of today).
+    // The reconcile of the sleeve ledgers (G5; the state now: it belongs to the report of today): for each symbol the broker total equals the sum of
+    // the ledgers of the known sleeves (the net fills of their orders of the whole history, by the client id prefix), and no sleeve is short.
     if date == today {
         let mut ours: std::collections::BTreeMap<&str, i64> = Default::default();
-        for o in &d.orders {
+        let mut by_sleeve: std::collections::BTreeMap<(&str, String), i64> = Default::default();
+        for o in d.orders.iter().filter(|o| known_sleeve_of(&o.cid).is_some()) {
             *ours.entry(o.symbol.as_str()).or_insert(0) += o.side.sign() * o.filled_qty;
+            *by_sleeve.entry((o.symbol.as_str(), known_sleeve_of(&o.cid).unwrap_or("").to_string())).or_insert(0) += o.side.sign() * o.filled_qty;
         }
         for (sym, q) in &d.positions {
             if ours.get(sym.as_str()).copied().unwrap_or(0) != *q {
-                breaches.push(format!("the account holds {q} {sym}; our orders of the last {REPORT_LOOKBACK_DAYS} days net {} (a position that no order of ours made)", ours.get(sym.as_str()).copied().unwrap_or(0)));
+                breaches.push(format!("position not ours: the account holds {q} {sym}; the sleeve ledgers (our orders of the whole history) sum to {} (a position that no order of ours made)", ours.get(sym.as_str()).copied().unwrap_or(0)));
+            }
+        }
+        for ((sym, sl), n) in &by_sleeve {
+            if *n < 0 {
+                breaches.push(format!("the ledger of sleeve {sl} is short {n} {sym} (long only by sleeve)"));
             }
         }
         for (sym, n) in &ours {
@@ -3444,10 +3846,12 @@ mod tests {
         calendar_close: Option<String>,
         /// The cancel race: a DELETE of an open order finds it filled (the fill arrived first).
         fill_on_cancel: bool,
+        /// The equity of the day before (`None`: the equity now).
+        last_equity: Option<f64>,
     }
 
     fn world() -> Rc<RefCell<World>> {
-        Rc::new(RefCell::new(World { pos: 0, cash: 100_000.0, equity: 100_000.0, status: "ACTIVE", orders: vec![], fill: true, fill_on_get: false, post_override: None, get_override: None, fail_all: false, clock_open: true, on_post: vec![], calendar_close: Some("16:00".into()), fill_on_cancel: false, history: (200, json!({"timestamp": [1, 2, 3, 4], "equity": [99_000.0, 100_000.0, null, 100_000.0], "timeframe": "1D"}).to_string()), all_override: None }))
+        Rc::new(RefCell::new(World { pos: 0, cash: 100_000.0, equity: 100_000.0, status: "ACTIVE", orders: vec![], fill: true, fill_on_get: false, post_override: None, get_override: None, fail_all: false, clock_open: true, on_post: vec![], calendar_close: Some("16:00".into()), fill_on_cancel: false, last_equity: None, history: (200, json!({"timestamp": [1, 2, 3, 4], "equity": [99_000.0, 100_000.0, null, 100_000.0], "timeframe": "1D"}).to_string()), all_override: None }))
     }
 
     struct Mock {
@@ -3473,7 +3877,7 @@ mod tests {
             let ok = |b: String| Ok(Reply { status: 200, body: b });
             match (method, path.as_str()) {
                 (Method::Get, "/v2/clock") => ok(json!({"is_open": w.clock_open, "next_open": "2026-09-22T09:30:00-04:00"}).to_string()),
-                (Method::Get, "/v2/account") => ok(json!({"status": w.status, "trading_blocked": false, "account_blocked": false, "currency": "USD", "equity": w.equity.to_string(), "cash": w.cash.to_string(), "account_number": ACCOUNT_NUMBER}).to_string()),
+                (Method::Get, "/v2/account") => ok(json!({"status": w.status, "trading_blocked": false, "account_blocked": false, "currency": "USD", "equity": w.equity.to_string(), "cash": w.cash.to_string(), "last_equity": w.last_equity.unwrap_or(w.equity).to_string(), "account_number": ACCOUNT_NUMBER}).to_string()),
                 (Method::Get, "/v2/positions") => {
                     let list = if w.pos == 0 { vec![] } else { vec![json!({"symbol": "SPY", "qty": w.pos.to_string(), "market_value": (w.pos as f64 * 700.0).to_string(), "avg_entry_price": "700.00", "lastday_price": "699.00", "account_number": ACCOUNT_NUMBER})] };
                     ok(Value::Array(list).to_string())
@@ -4583,8 +4987,8 @@ sleeve = "spy-a"
         our_order(&r.w, "2026-09-21", 1, "buy", "filled");
         our_order(&r.w, "2026-09-21", 2, "sell", "filled");
         our_order(&r.w, "2026-09-21", 3, "buy", "canceled");
-        our_order(&r.w, "2026-09-18", 7, "buy", "filled");
-        r.w.borrow_mut().orders.push(Ord1 { id: "p1".into(), cid: "person-own-order".into(), side: "buy".into(), qty: 1, limit: "1.00".into(), status: "filled".into() });
+        our_order(&r.w, "2026-09-18", 7, "buy", "canceled");
+        r.w.borrow_mut().orders.push(Ord1 { id: "p1".into(), cid: "person-own-order".into(), side: "buy".into(), qty: 1, limit: "1.00".into(), status: "canceled".into() });
         started(&mut r).unwrap();
         assert_eq!((r.h.counter, r.h.orders_today), (3, 4), "the old day and the person's order do not count; the cancelled order counts twice (the order and its cancel)");
         assert!(r.h.day_pnl().abs() < 1e-9, "a buy and a sell at the same price: no P&L");
@@ -4698,11 +5102,10 @@ sleeve = "spy-a"
             assert_eq!(w.borrow().pos, held, "{name}: the position is kept");
             assert_eq!(w.borrow().orders.last().unwrap().status, "accepted", "{name}: nothing is cancelled");
         }
-        // Flat is never refused for history: a person closed our position by hand. A difference of today is refused (the day P&L is not known).
+        // G5: a position of ours that a person closed by hand (no prefix) is a difference of the ledger too: refused (before G5 a flat account passed).
         let mut r = rig_with("notours-closed", "", 60, false);
         our_order(&r.w, "2026-09-18", 1, "buy", "filled");
-        started(&mut r).unwrap();
-        assert_eq!(r.h.start_position(), None);
+        assert!(started(&mut r).unwrap_err().contains("position not ours"));
         let mut r = rig_with("notours-today-flat", "", 60, false);
         our_order(&r.w, "2026-09-21", 1, "buy", "filled");
         assert!(started(&mut r).unwrap_err().contains("position not ours"));
@@ -4738,10 +5141,16 @@ sleeve = "spy-a"
     #[test]
     fn a_full_page_of_orders_refuses_because_the_list_may_be_cut() {
         let mut r = rig_with("full-page", "", 60, false);
+        // A full page with no time: the next page cannot be asked for.
         let page: Vec<Value> = (0..MAX_ORDER_LIST).map(|n| json!({"client_order_id": format!("person-{n}"), "symbol": "SPY", "side": "buy", "status": "filled"})).collect();
         r.w.borrow_mut().all_override = Some(Value::Array(page).to_string());
         let e = started(&mut r).unwrap_err();
-        assert!(e.contains("orders of today") && e.contains("page limit"), "{e}");
+        assert!(e.contains("order history") && e.contains("full page"), "{e}");
+        // A full page that the next read gives again (the mock ignores `after`): no new order, so the history is not known.
+        let mut r = rig_with("full-page-2", "", 60, false);
+        let page: Vec<Value> = (0..MAX_ORDER_LIST).map(|n| json!({"id": format!("p{n}"), "client_order_id": format!("person-{n}"), "symbol": "SPY", "side": "buy", "status": "canceled", "submitted_at": "2026-09-18T14:00:00Z"})).collect();
+        r.w.borrow_mut().all_override = Some(Value::Array(page).to_string());
+        assert!(started(&mut r).unwrap_err().contains("brought no new order"));
     }
 
     // ---- two processes at the same time
@@ -4954,7 +5363,12 @@ sleeve = "spy-a"
     #[test]
     fn parsers_and_helpers_fixed_answers() {
         let acct = json!({"status": "ACTIVE", "trading_blocked": false, "account_blocked": false, "currency": "USD", "equity": "100000.5", "cash": "90000"});
-        assert_eq!(parse_paper_account(&acct).unwrap(), Account { equity: 100000.5, cash: 90000.0 });
+        assert_eq!(parse_paper_account(&acct).unwrap(), Account { equity: 100000.5, cash: 90000.0, last_equity: None });
+        let with_base = json!({"status": "ACTIVE", "trading_blocked": false, "account_blocked": false, "currency": "USD", "equity": "100000", "cash": "90000", "last_equity": "102100"});
+        let a = parse_paper_account(&with_base).unwrap();
+        assert_eq!(a.last_equity, Some(102100.0));
+        assert!(account_loss_stop(&a).unwrap().contains("account daily loss stop"), "2,100 USD is over 2% of 102,100");
+        assert!(account_loss_stop(&Account { last_equity: Some(102_000.0), ..a.clone() }).is_none(), "2,000 USD of 102,000 is 1.96%");
         assert!(parse_paper_account(&json!({"status": "ACTIVE", "equity": "1", "cash": "1"})).is_err(), "no block flags");
         assert!(parse_paper_account(&json!({"status": "ACTIVE", "trading_blocked": true, "account_blocked": false, "equity": "1", "cash": "1"})).is_err());
         let pos = json!([{"symbol": "SPY", "qty": "2", "market_value": "1400"}, {"symbol": "QQQ", "qty": "-1", "market_value": "-500"}]);
@@ -5073,7 +5487,7 @@ sleeve = "spy-a"
             let path = url.strip_prefix(PAPER_HOST).unwrap_or("NOT-PAPER").to_string();
             let ok = |b: String| Ok(Reply { status: 200, body: b });
             match (method, path.as_str()) {
-                (Method::Get, "/v2/account") => ok(json!({"status": "ACTIVE", "trading_blocked": false, "account_blocked": false, "currency": "USD", "equity": w.equity.to_string(), "cash": w.cash.to_string(), "account_number": ACCOUNT_NUMBER}).to_string()),
+                (Method::Get, "/v2/account") => ok(json!({"status": "ACTIVE", "trading_blocked": false, "account_blocked": false, "currency": "USD", "equity": w.equity.to_string(), "cash": w.cash.to_string(), "last_equity": w.equity.to_string(), "account_number": ACCOUNT_NUMBER}).to_string()),
                 (Method::Get, "/v2/positions") => {
                     let mut list = vec![];
                     if w.pos != 0 {
@@ -5385,7 +5799,7 @@ sleeve = "spy-a"
     #[test]
     fn control_6_e_a_holiday_moves_the_alert_and_an_early_close_moves_the_deadline() {
         // The calendar of the fixture: 2026-12-25 is a holiday and 2026-12-24 closes at 13:00. A contract that expires on Monday 2026-12-28 has the last
-        // trading day 2026-12-24 (not 12-25, which the weekday rule would give), and the person closes before 13:00 that day.
+        // trading day 2026-12-24 (not 12-25, which the weekday rule would give), and the person closes before 12:00 that day (one hour before the close).
         let sym = "SPY261228C00700000";
         let mut cal = plain_calendar();
         cal.retain(|(d, _)| d != "2026-12-25");
@@ -5410,7 +5824,7 @@ sleeve = "spy-a"
         assert!(r.buf.lines().iter().all(|v| v["kind"] != "paper_alert"), "12-22 is three trading days before the expiry");
         r.h.poll(&inp(std_ms("2026-12-23", 9, 31), 700.0, 700.1));
         let a = r.buf.lines().into_iter().find(|v| v["kind"] == "paper_alert").expect("the first loop of the second-to-last trading day (12-23)");
-        assert!(a["alert"].as_str().unwrap().contains("before 13:00 New York on 2026-12-24"), "{a}");
+        assert!(a["alert"].as_str().unwrap().contains("before 12:00 New York on 2026-12-24"), "{a}");
         r.h.poll(&inp(std_ms("2026-12-24", 13, 1), 700.0, 700.1));
         assert!(r.buf.lines().into_iter().rfind(|v| v["kind"] == "paper_alert").unwrap()["alert"].as_str().unwrap().contains("PAST"));
     }
@@ -5581,7 +5995,7 @@ sleeve = "spy-a"
     fn the_code_refuses_to_start_when_a_limit_of_the_envelope_and_of_the_code_differ() {
         let text = envelope_text();
         assert!(check_envelope_constants(&parse_envelope(&text).unwrap()).is_ok(), "the committed envelope equals the constants");
-        let changes: [(&str, &str, &str); 32] = [
+        let changes: [(&str, &str, &str); 33] = [
             ("host = \"https://paper-api.alpaca.markets\"", "host = \"https://example.com\"", "account.host"),
             ("paper_only = true", "paper_only = false", "account.paper_only"),
             ("max_life_days = 92", "max_life_days = 93", "task.max_life_days"),
@@ -5596,6 +6010,7 @@ sleeve = "spy-a"
             ("long_only = true              # control 8", "long_only = false             # control 8", "stock.long_only"),
             ("max_orders_per_day = 10", "max_orders_per_day = 11", "caps.max_orders_per_day"),
             ("max_orders_per_minute = 6", "max_orders_per_minute = 7", "caps.max_orders_per_minute"),
+            ("max_requests_per_minute_per_sleeve = 100", "max_requests_per_minute_per_sleeve = 120", "caps.max_requests_per_minute_per_sleeve"),
             ("max_order_pct_of_sleeve = 5.0", "max_order_pct_of_sleeve = 6.0", "caps.max_order_pct_of_sleeve"),
             ("margin = false", "margin = true", "caps.margin"),
             ("daily_loss_pct = 2.0", "daily_loss_pct = 3.0", "stops.daily_loss_pct"),
@@ -6202,21 +6617,24 @@ sleeve = "spy-a"
     // ---- MIN: the surviving mutants of the first gate
 
     #[test]
-    fn m06_our_stock_orders_of_the_day_count_in_the_cap_of_the_option_sleeve() {
+    fn m06_the_cap_is_by_sleeve_so_the_stock_orders_of_spy_a_do_not_count_in_the_option_sleeve() {
+        // G5: each sleeve has its own cap of 10 a day. Ten orders of spy-a today leave the cap of spy-opt-b untouched.
         let stock_order = |w: &Rc<RefCell<OWorld>>, n: usize| w.borrow_mut().orders.push(OOrd { id: format!("s-{n}"), cid: format!("fa-2026-09-21-spy-a-demo-SPY-{n:04}"), symbol: "SPY".into(), side: "buy".into(), qty: 1, limit: "700.00".into(), status: "expired".into(), avg: None });
         let w = oworld();
         (1..=10).for_each(|n| stock_order(&w, n));
         let (mut r, s) = orig_with("g3-m06", base_contracts(), vec![quote(OSYM, Some(10.0), Some(10.4), 2)], w, true);
         s.unwrap();
-        assert_eq!(r.h.orders_today, 10);
+        assert_eq!(r.h.orders_today, 0);
         decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
-        assert!(oposts(&r).is_empty() && refusal_text(&r).contains("10 orders today"), "{}", refusal_text(&r));
+        assert_eq!(oposts(&r).len(), 1, "{}", refusal_text(&r));
+        // Nine option orders of its own today: the next one is refused (its cancel would not fit).
+        let opt_order = |w: &Rc<RefCell<OWorld>>, n: usize| w.borrow_mut().orders.push(OOrd { id: format!("o-{n}"), cid: format!("fa-2026-09-21-spy-opt-b-demo-SPYOPT-{n:04}"), symbol: OSYM.into(), side: "buy".into(), qty: 1, limit: "5.00".into(), status: "expired".into(), avg: None });
         let w = oworld();
-        (1..=8).for_each(|n| stock_order(&w, n));
-        let (mut r, s) = orig_with("g3-m06-eight", base_contracts(), vec![quote(OSYM, Some(10.0), Some(10.4), 2)], w, true);
+        (1..=9).for_each(|n| opt_order(&w, n));
+        let (mut r, s) = orig_with("g3-m06-own", base_contracts(), vec![quote(OSYM, Some(10.0), Some(10.4), 2)], w, true);
         s.unwrap();
         decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
-        assert_eq!(oposts(&r).len(), 1);
+        assert!(oposts(&r).is_empty() && refusal_text(&r).contains("9 orders today"), "{}", refusal_text(&r));
     }
 
     #[test]
@@ -6250,9 +6668,22 @@ sleeve = "spy-a"
             b.avg_entry = 9.0;
             b.orders.push(OOrd { id: "o-1".into(), cid: "fa-2026-09-18-demo-SPYOPT-0001".into(), symbol: OSYM.into(), side: "buy".into(), qty: 1, limit: "9.00".into(), status: "filled".into(), avg: None });
             b.extra_positions.push((OTHER_SYM.into(), 1));
+            // G5: the second position is ours too (in the ledger), so the reconcile passes and the count of control 6 a refuses.
+            b.orders.push(OOrd { id: "o-2".into(), cid: "fa-2026-09-18-demo-SPYOPT-0002".into(), symbol: OTHER_SYM.into(), side: "buy".into(), qty: 1, limit: "5.00".into(), status: "filled".into(), avg: None });
         }
         let (_, s) = orig_with("g3-m19", base_contracts(), vec![], w, true);
-        assert!(s.unwrap_err().contains("holds 2 option positions"), "the first position is ours; the count alone refuses");
+        assert!(s.unwrap_err().contains("holds 2 option positions"), "both positions are ours; the count alone refuses");
+        // A second position that is not ours: the reconcile refuses.
+        let w = oworld();
+        {
+            let mut b = w.borrow_mut();
+            b.pos = 1;
+            b.avg_entry = 9.0;
+            b.orders.push(OOrd { id: "o-1".into(), cid: "fa-2026-09-18-demo-SPYOPT-0001".into(), symbol: OSYM.into(), side: "buy".into(), qty: 1, limit: "9.00".into(), status: "filled".into(), avg: None });
+            b.extra_positions.push((OTHER_SYM.into(), 1));
+        }
+        let (_, s) = orig_with("g3-m19-foreign", base_contracts(), vec![], w, true);
+        assert!(s.unwrap_err().contains("position not ours"));
     }
 
     #[test]
@@ -6771,5 +7202,321 @@ sleeve = "spy-a"
         decide(&mut r.h, 1, Side::Buy, 1, &inp(T0 + 40_000, 100.0, 100.1));
         assert_eq!(posts(&r).len(), 1, "no second buy");
         assert!(r.buf.text().contains("position would be 2"), "{}", r.buf.text());
+    }
+
+    // ================================================================ G5: the sleeves run at the same time on one account
+
+    /// A hook of `sleeve` on a shared world (a second process on the same account). `None`: the old id form of spy-a.
+    fn rig_on(name: &str, w: &Rc<RefCell<World>>, sleeve: Option<&str>) -> Rig {
+        let (log, buf, dir) = (Rc::new(RefCell::new(vec![])), Buf::default(), tmp(name));
+        let mode = Mode::Send(Box::new(Mock { log: log.clone(), w: w.clone() }), vec![KEY.into(), SECRET.into()]);
+        let mut h = PaperHook::new(mode, "SPY", "demo", dir.join("STOP"), Box::new(buf.clone()), "", 90);
+        if let Some(sl) = sleeve {
+            h = h.with_sleeve(sl);
+        }
+        Rig { h, buf, log, w: w.clone(), dir }
+    }
+
+    fn sleeve_order(w: &Rc<RefCell<World>>, cid: &str, side: &str, status: &str) {
+        let n = w.borrow().orders.len() + 1;
+        w.borrow_mut().orders.push(Ord1 { id: format!("g5-{n}"), cid: cid.into(), side: side.into(), qty: 1, limit: "700.00".into(), status: status.into() });
+    }
+
+    #[test]
+    fn the_known_sleeve_of_an_id_and_the_ids_of_a_sleeve() {
+        for (cid, want) in [
+            ("fa-2026-12-01-spy-a-demo-SPY-0001", Some("spy-a")),
+            ("fa-2026-12-01-spy-opt-b-demo-SPYOPT-0001", Some("spy-opt-b")),
+            ("fa-2026-12-01-dcf-stocks-demo-SPY-0001", Some("dcf-stocks")),
+            ("fa-2026-11-27-demo-SPY-0003", Some("spy-a")),
+            ("fa-2026-11-27-demo-SPYOPT-0003", Some("spy-opt-b")),
+            ("fa-2026-12-01-other-demo-SPY-0001", None),
+            ("person-own-order", None),
+            ("fa-2026-13-01-spy-a-demo-SPY-0001", None),
+        ] {
+            assert_eq!(known_sleeve_of(cid), want, "{cid}");
+        }
+        assert!(is_sleeve_id("fa-2026-12-01-dcf-stocks-demo-SPY-0001", "dcf-stocks", "demo", "SPY"));
+        assert!(!is_sleeve_id("fa-2026-12-01-dcf-stocks-demo-SPY-0001", "spy-a", "demo", "SPY"), "another sleeve's id is not ours");
+        assert!(is_sleeve_id("fa-2026-11-27-demo-SPY-0003", "spy-a", "demo", "SPY") && !is_sleeve_id("fa-2026-11-27-demo-SPY-0003", "dcf-stocks", "demo", "SPY"));
+    }
+
+    #[test]
+    fn the_sum_of_the_sleeve_ledgers_equals_the_broker_total_after_a_part_fill_of_each() {
+        // Invented orders: spy-a bought 2 and 1 was filled (then cancelled); dcf-stocks bought 3 and 2 were filled; a person's order is not in a ledger.
+        let list = vec![
+            json!({"id": "1", "client_order_id": "fa-2026-12-01-spy-a-demo-SPY-0001", "symbol": "SPY", "side": "buy", "status": "canceled", "qty": "2", "filled_qty": "1", "filled_avg_price": "700", "submitted_at": "2026-12-01T15:00:00Z"}),
+            json!({"id": "2", "client_order_id": "fa-2026-12-01-dcf-stocks-demo-SPY-0001", "symbol": "SPY", "side": "buy", "status": "canceled", "qty": "3", "filled_qty": "2", "filled_avg_price": "701", "submitted_at": "2026-12-01T15:01:00Z"}),
+            json!({"id": "3", "client_order_id": "person-1", "symbol": "SPY", "side": "buy", "status": "canceled", "qty": "1", "filled_qty": "0", "submitted_at": "2026-12-01T15:02:00Z"}),
+        ];
+        let led = ledger_orders(&list).unwrap();
+        assert_eq!(led.len(), 2);
+        let pos = ledger_positions(&led);
+        assert_eq!((pos["SPY"]["spy-a"], pos["SPY"]["dcf-stocks"]), (1, 2));
+        assert!(reconcile(&[("SPY".into(), 3)], &led).is_ok(), "1 + 2 = 3");
+        for (broker, why) in [(4, "a share with no prefix"), (2, "a share of ours closed by someone else")] {
+            let e = reconcile(&[("SPY".into(), broker)], &led).unwrap_err();
+            assert!(e.contains("position not ours") && e.contains("spy-a 1") && e.contains("dcf-stocks 2"), "{why}: {e}");
+        }
+        assert!(reconcile(&[("SPY".into(), 3), ("AAPL".into(), 5)], &led).unwrap_err().contains("AAPL: the broker holds 5"), "a manual position in another symbol");
+        // A sleeve that is short in its own ledger is refused even when the sum agrees (long only by sleeve).
+        let mut short = led.clone();
+        short.push(LedgerOrder { cid: "fa-2026-12-01-spy-a-demo-SPY-0002".into(), sleeve: "spy-a", symbol: "SPY".into(), side: Side::Sell, filled_qty: 2 });
+        assert!(reconcile(&[("SPY".into(), 1)], &short).is_err());
+        // Through two hooks on one account: part fills of 1 of 2 for each sleeve, the broker holds 2: each sleeve starts with its own 1.
+        let w = world();
+        w.borrow_mut().pos = 2;
+        let hist = vec![
+            json!({"id": "a1", "client_order_id": "fa-2026-09-18-spy-a-demo-SPY-0001", "symbol": "SPY", "side": "buy", "status": "canceled", "qty": "2", "filled_qty": "1", "filled_avg_price": "700", "submitted_at": "2026-09-18T15:00:00Z"}),
+            json!({"id": "b1", "client_order_id": "fa-2026-09-18-dcf-stocks-demo-SPY-0001", "symbol": "SPY", "side": "buy", "status": "canceled", "qty": "2", "filled_qty": "1", "filled_avg_price": "700", "submitted_at": "2026-09-18T15:01:00Z"}),
+        ];
+        w.borrow_mut().all_override = Some(Value::Array(hist).to_string());
+        let mut a = rig_on("g5-part-a", &w, Some("spy-a"));
+        let mut b = rig_on("g5-part-b", &w, Some("dcf-stocks"));
+        started(&mut a).unwrap();
+        started(&mut b).unwrap();
+        assert_eq!((a.h.broker_pos, b.h.broker_pos), (1, 1));
+    }
+
+    #[test]
+    fn the_order_history_is_read_in_pages_and_each_order_once() {
+        // 1,100 invented orders, a page of 500 at a time from `after` (the boundary second is read again; the ids keep each order once).
+        let orders: Vec<Value> = (0..1100).map(|i| json!({"id": format!("o{i}"), "client_order_id": format!("person-{i}"), "submitted_at": crate::usage::format_utc(1_800_000_000 + i / 3)})).collect();
+        let mut calls = 0;
+        let all = read_order_history(
+            &mut |path: &str| {
+                calls += 1;
+                let after = path.split("after=").nth(1).and_then(|r| r.split('&').next()).unwrap();
+                let t = crate::market::alpaca::parse_rfc3339(after).unwrap();
+                let page: Vec<Value> = orders.iter().filter(|o| crate::market::alpaca::parse_rfc3339(o["submitted_at"].as_str().unwrap()).unwrap() > t).take(MAX_ORDER_LIST).cloned().collect();
+                Ok(Value::Array(page))
+            },
+            LEDGER_FROM,
+        )
+        .unwrap();
+        assert_eq!(all.len(), 1100);
+        assert!(calls >= 3);
+        // A read error is an error (fail closed).
+        assert!(read_order_history(&mut |_| Err("HTTP 500".to_string()), LEDGER_FROM).unwrap_err().contains("order history"));
+    }
+
+    #[test]
+    fn a_sell_of_sleeve_a_is_refused_when_a_holds_nothing_and_b_holds_one_share() {
+        let w = world();
+        sleeve_order(&w, "fa-2026-09-18-dcf-stocks-demo-SPY-0001", "buy", "filled");
+        w.borrow_mut().pos = 1;
+        let mut a = rig_on("g5-sell-a", &w, Some("spy-a"));
+        let mut b = rig_on("g5-sell-b", &w, Some("dcf-stocks"));
+        started(&mut a).unwrap();
+        started(&mut b).unwrap();
+        assert_eq!((a.h.broker_pos, b.h.broker_pos), (0, 1));
+        // The broker total is 1, but it is B's share: A never sells it (long only by sleeve).
+        decide(&mut a.h, 0, Side::Sell, 1, &inp(T0 + 1000, 700.0, 700.1));
+        assert!(posts(&a).is_empty());
+        assert!(a.buf.text().contains("would make the position negative (position 0"), "{}", a.buf.text());
+        assert_eq!(w.borrow().pos, 1, "B's share stays");
+        // B may sell its own share.
+        decide(&mut b.h, 0, Side::Sell, 1, &inp(T0 + 2000, 700.0, 700.1));
+        assert_eq!(posts(&b).len(), 1, "{}", b.buf.text());
+        assert_eq!(w.borrow().pos, 0);
+    }
+
+    #[test]
+    fn an_open_order_of_another_sleeve_is_expected_and_an_opposite_one_makes_the_order_wait() {
+        let w = world();
+        sleeve_order(&w, "fa-2026-09-18-dcf-stocks-demo-SPY-0001", "buy", "filled");
+        w.borrow_mut().pos = 1;
+        // B has an open sell of its share. A starts (another sleeve's open order is expected) and wants to buy: the order waits, the run goes on.
+        sleeve_order(&w, "fa-2026-09-21-dcf-stocks-demo-SPY-0001", "sell", "accepted");
+        let mut a = rig_on("g5-wash-a", &w, Some("spy-a"));
+        started(&mut a).unwrap();
+        decide(&mut a.h, 0, Side::Buy, 1, &inp(T0 + 1000, 700.0, 700.1));
+        assert!(posts(&a).is_empty(), "no order opposite to B's open sell");
+        assert!(a.h.stop_request().is_none(), "a wait is not a stop");
+        assert!(a.buf.lines().iter().any(|v| v["kind"] == "paper_wait" && v["reason"].as_str().unwrap().contains("wash trade")), "{}", a.buf.text());
+        // The same side is not opposite: an open buy of B lets A buy.
+        w.borrow_mut().orders.last_mut().unwrap().side = "buy".into();
+        decide(&mut a.h, 1, Side::Buy, 1, &inp(T0 + 2000, 700.0, 700.1));
+        assert_eq!(posts(&a).len(), 1, "{}", a.buf.text());
+        // An open order with no known prefix stops the sleeve; one of its own sleeve that this process did not send stops it too.
+        let w2 = world();
+        let mut c = rig_on("g5-foreign", &w2, Some("spy-a"));
+        started(&mut c).unwrap();
+        sleeve_order(&w2, "person-own-order", "buy", "accepted");
+        decide(&mut c.h, 0, Side::Buy, 1, &inp(T0 + 1000, 700.0, 700.1));
+        assert!(c.h.stop_request().unwrap().contains("no known sleeve prefix"), "{:?}", c.h.stop_request());
+        let w3 = world();
+        let mut d = rig_on("g5-twin", &w3, Some("spy-a"));
+        started(&mut d).unwrap();
+        sleeve_order(&w3, "fa-2026-09-21-spy-a-demo-SPY-0042", "buy", "accepted");
+        decide(&mut d.h, 0, Side::Buy, 1, &inp(T0 + 1000, 700.0, 700.1));
+        assert!(d.h.stop_request().unwrap().contains("another process") && d.h.stop_request().unwrap().contains("sleeve spy-a"), "{:?}", d.h.stop_request());
+        // At the start: an open order of the sleeve itself (an earlier firing) refuses; one of another sleeve does not.
+        let w4 = world();
+        sleeve_order(&w4, "fa-2026-09-21-spy-a-demo-SPY-0007", "buy", "accepted");
+        assert!(started(&mut rig_on("g5-own-open", &w4, Some("spy-a"))).unwrap_err().contains("earlier firing"));
+        assert!(started(&mut rig_on("g5-other-open", &w4, Some("dcf-stocks"))).is_ok());
+    }
+
+    #[test]
+    fn a_manual_position_with_no_prefix_blocks_the_start_of_every_sleeve_and_is_a_breach_in_the_report() {
+        let w = world();
+        sleeve_order(&w, "fa-2026-09-18-dcf-stocks-demo-SPY-0001", "buy", "filled");
+        sleeve_order(&w, "person-own-order", "buy", "filled");
+        w.borrow_mut().pos = 2;
+        for (name, sl) in [("g5-manual-a", "spy-a"), ("g5-manual-b", "dcf-stocks")] {
+            let mut r = rig_on(name, &w, Some(sl));
+            let e = started(&mut r).unwrap_err();
+            assert!(e.contains("position not ours") && e.contains("SPY: the broker holds 2, the sleeve ledgers sum to 1"), "{sl}: {e}");
+            assert!(posts(&r).is_empty());
+        }
+        // The report of today has the BREACH line, and the gate asks for the CLEARED file.
+        let mut d = rep_data();
+        d.orders = vec![ReportOrder { cid: "fa-2026-09-18-dcf-stocks-demo-SPY-0001".into(), date: "2026-09-18".into(), ..rep_order(1, "SPY", Side::Buy, 1, 1, 700.0, 700.0, -86_400 * 3) }];
+        d.positions = vec![("SPY".into(), 2)];
+        let r = evaluate_report(&d, "2026-09-21", &report_env(), None);
+        assert!(r.breaches.iter().any(|b| b.contains("position not ours") && b.contains("holds 2 SPY") && b.contains("sum to 1")), "{:?}", r.breaches);
+        let e = breach_gate(&d, &report_env(), &scan_dates(&d), &mut |f| Ok(f != "trading/algo/CLEARED-2026-09-21")).unwrap_err();
+        assert!(e.contains("CLEARED-2026-09-21") && e.contains("position not ours"), "{e}");
+    }
+
+    #[test]
+    fn the_account_daily_loss_stop_stops_both_sleeves() {
+        let w = world();
+        let mut a = rig_on("g5-acct-a", &w, Some("spy-a"));
+        let mut b = rig_on("g5-acct-b", &w, Some("dcf-stocks"));
+        started(&mut a).unwrap();
+        started(&mut b).unwrap();
+        // The account falls 2.5% below the equity of the day before (invented values).
+        {
+            let mut x = w.borrow_mut();
+            x.last_equity = Some(100_000.0);
+            x.equity = 97_500.0;
+        }
+        a.h.poll(&inp(T0 + 31_000, 700.0, 700.1));
+        b.h.poll(&inp(T0 + 31_000, 700.0, 700.1));
+        for (n, r) in [("A", &a), ("B", &b)] {
+            assert!(r.h.stop_request().is_some_and(|s| s.contains("account daily loss stop")), "{n}: {:?}", r.h.stop_request());
+        }
+        // A start on such a day is refused.
+        assert!(started(&mut rig_on("g5-acct-c", &w, Some("spy-a"))).unwrap_err().contains("account daily loss stop"));
+        // With no readable equity of the day before, no start (fail closed).
+        let w2 = world();
+        w2.borrow_mut().last_equity = Some(-1.0);
+        assert!(started(&mut rig_on("g5-acct-none", &w2, Some("spy-a"))).unwrap_err().contains("last_equity"));
+        // 1.9% below is not a stop.
+        let w3 = world();
+        {
+            let mut x = w3.borrow_mut();
+            x.last_equity = Some(100_000.0);
+            x.equity = 98_100.0;
+        }
+        let mut c = rig_on("g5-acct-ok", &w3, Some("spy-a"));
+        started(&mut c).unwrap();
+        c.h.poll(&inp(T0 + 31_000, 700.0, 700.1));
+        assert!(c.h.stop_request().is_none(), "{:?}", c.h.stop_request());
+    }
+
+    #[test]
+    fn a_sleeve_stop_stops_only_its_own_sleeve() {
+        let w = world();
+        sleeve_order(&w, "fa-2026-09-18-spy-a-demo-SPY-0001", "buy", "filled");
+        w.borrow_mut().pos = 1;
+        let mut a = rig_on("g5-sstop-a", &w, Some("spy-a"));
+        let mut b = rig_on("g5-sstop-b", &w, Some("dcf-stocks"));
+        started(&mut a).unwrap();
+        started(&mut b).unwrap();
+        // The daily loss stop of A: 2% of its 15,000 USD is 300 USD. Its share falls from the close of 699 (the base of today) to 398.
+        a.h.poll(&inp(T0 + 5_000, 398.0, 398.1));
+        b.h.poll(&inp(T0 + 5_000, 398.0, 398.1));
+        assert!(a.h.stop_request().unwrap().contains("daily loss stop of sleeve spy-a"), "{:?}", a.h.stop_request());
+        assert!(b.h.stop_request().is_none(), "B holds nothing: it goes on");
+        // The sleeve stop (a fall of 10% of the sleeve capital from the peak of the sleeve P&L): a local peak 1,600 USD above the P&L now refuses A's
+        // start (10% of 15,000 is 1,500), and B starts.
+        let a2 = rig_on("g5-sstop-a2", &w, Some("spy-a"));
+        std::fs::write(sleeve_peak_path(&a2.dir.join("peak.json"), "spy-a"), "{\"peak_pnl\": 1599.0}").unwrap();
+        let mut a2 = a2;
+        let e = started(&mut a2).unwrap_err();
+        assert!(e.contains("the sleeve stop of spy-a") && e.contains("only this sleeve stops"), "{e}");
+        assert!(started(&mut rig_on("g5-sstop-b2", &w, Some("dcf-stocks"))).is_ok());
+        // In the run: a local peak of 1,400 USD and a fall of the share from the close of 699 to 598: the P&L is about -102, 1,502 below the peak.
+        let a3 = rig_on("g5-sstop-a3", &w, Some("spy-a"));
+        std::fs::write(sleeve_peak_path(&a3.dir.join("peak.json"), "spy-a"), "{\"peak_pnl\": 1400.0}").unwrap();
+        let mut a3 = a3;
+        started(&mut a3).unwrap();
+        a3.h.poll(&inp(T0 + 5_000, 598.0, 598.1));
+        assert!(a3.h.stop_request().unwrap().contains("the sleeve stop of spy-a"), "{:?}", a3.h.stop_request());
+    }
+
+    #[test]
+    fn a_wash_trade_refusal_of_the_broker_is_a_refusal_not_an_api_error() {
+        let mut r = rig("g5-wash-reject");
+        r.w.borrow_mut().post_override = Some(Ok((403, json!({"code": 40310000, "message": "potential wash trade detected. use complex orders"}).to_string())));
+        for k in 0..4 {
+            decide(&mut r.h, k, Side::Buy, 1, &inp(T0 + k as i64 * 20_000, 700.0, 700.1));
+        }
+        assert_eq!(r.h.api_errors, 0, "not an API error");
+        assert!(r.h.stop_request().is_none(), "four refusals do not end the run");
+        assert!(r.buf.text().contains("refused a possible wash trade"), "{}", r.buf.text());
+        assert!(r.log.borrow().iter().all(|q| !q.url.contains("by_client_order_id")), "no read by client id: no order exists");
+        // Another HTTP 403 is an API error, as before.
+        let mut r = rig("g5-other-403");
+        r.w.borrow_mut().post_override = Some(Ok((403, "{\"message\":\"forbidden\"}".into())));
+        decide(&mut r.h, 0, Side::Buy, 1, &inp(T0, 700.0, 700.1));
+        assert_eq!(r.h.api_errors, 1);
+    }
+
+    #[test]
+    fn control_6_e_by_the_program_sells_the_call_to_close_on_the_last_trading_day_from_14_30() {
+        // The call expires on Monday 2026-10-12; the fixture calendar makes Friday 2026-10-09 the last trading day before it.
+        let mut r = orig("g5-6e");
+        decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
+        assert_eq!(oposts(&r).len(), 1);
+        let at = |d: &str, h: i64, m: i64| ny_ms(d, h, m);
+        let tick = |r: &mut ORig, ms: i64, bid: f64| {
+            r.clock.set(ms / 1000);
+            r.quotes.borrow_mut()[0] = quote(OSYM, Some(bid), Some(bid + 0.2), 0);
+            r.quotes.borrow_mut()[0].quote_t = Some(ms / 1000 - 1);
+            r.h.poll(&inp(ms, 700.0, 700.1));
+        };
+        tick(&mut r, at("2026-10-08", 14, 40), 12.0);
+        tick(&mut r, at("2026-10-09", 14, 29), 12.0);
+        assert_eq!(oposts(&r).len(), 1, "not the day before, not before 14:30");
+        tick(&mut r, at("2026-10-09", 14, 30), 12.003);
+        let p = oposts(&r);
+        assert_eq!(p.len(), 2, "{}", r.buf.text());
+        let b: Value = serde_json::from_str(p[1].body.as_deref().unwrap()).unwrap();
+        assert_eq!((b["symbol"].as_str().unwrap(), b["side"].as_str().unwrap(), b["limit_price"].as_str().unwrap(), b["time_in_force"].as_str().unwrap()), (OSYM, "sell", "12.01", "day"), "a limit at least the bid, a day order");
+        assert!(r.buf.text().contains("6 e: the last trading day before the expiry"));
+        assert_eq!(r.w.borrow().pos, 0, "closed (the mock fills at once)");
+        // The ALERT stays.
+        assert!(r.buf.lines().iter().any(|v| v["kind"] == "paper_alert"));
+        // Never after a stop or a kill: a held call, a stop, then the close window: no sell.
+        let mut r = orig("g5-6e-stopped");
+        decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
+        r.h.stop(Stop::Until, &spy(T0 + 1000), None);
+        tick(&mut r, at("2026-10-09", 14, 35), 12.0);
+        assert_eq!(oposts(&r).len(), 1);
+        let mut r = orig("g5-6e-kill");
+        decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
+        std::fs::write(r.dir.join("STOP"), "stop").unwrap();
+        tick(&mut r, at("2026-10-09", 14, 35), 12.0);
+        assert_eq!(oposts(&r).len(), 1, "a kill file: no order");
+        // A sell that does not fill is tried again after 30 s, and no more from 14:55.
+        let mut r = orig("g5-6e-retry");
+        decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
+        r.quotes.borrow_mut()[0] = quote(OSYM, Some(12.5), Some(12.2), 0);
+        r.clock.set(at("2026-10-09", 14, 31) / 1000);
+        r.quotes.borrow_mut()[0].quote_t = Some(at("2026-10-09", 14, 31) / 1000);
+        r.h.poll(&inp(at("2026-10-09", 14, 31), 700.0, 700.1));
+        assert!(refusal_text(&r).contains("crossed"), "a crossed quote: the close is refused and tried again: {}", refusal_text(&r));
+        tick(&mut r, at("2026-10-09", 14, 31) + 10_000, 12.0);
+        assert_eq!(oposts(&r).len(), 1, "within 30 s: no second try");
+        tick(&mut r, at("2026-10-09", 14, 32), 12.0);
+        assert_eq!(oposts(&r).len(), 2, "the next try after 30 s");
+        let mut r = orig("g5-6e-late");
+        decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
+        tick(&mut r, at("2026-10-09", 14, 55), 12.0);
+        assert_eq!(oposts(&r).len(), 1, "from 14:55 the program does not try: a person closes before 15:00");
     }
 }

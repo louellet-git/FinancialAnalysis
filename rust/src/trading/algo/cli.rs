@@ -1,9 +1,10 @@
 //! `fa algo run` and `fa algo replay`. The same engine and the same strategy run in both; only the source differs.
 //!
-//! Files, in `<repo>/data/processed/algo/<date>/`: `<strategy>-inputs.jsonl` (each input that the live run
-//! read), `<strategy>-journal.jsonl` and `<strategy>-summary.json`. A replay writes `<strategy>-replay-journal.jsonl`
-//! and `<strategy>-replay-summary.json`, so it never overwrites the live files. The kill file is
-//! `<repo>/data/processed/algo/STOP`.
+//! Files, in `<repo>/data/processed/algo/<date>/`, with the sleeve in the name (G5: two sleeves can run in one folder):
+//! `<strategy>-<sleeve>-inputs.jsonl` (each input that the live run read), `<strategy>-<sleeve>-journal.jsonl` and `<strategy>-<sleeve>-summary.json`.
+//! A replay writes `<strategy>-<sleeve>-replay-journal.jsonl` and `<strategy>-<sleeve>-replay-summary.json`, so it never overwrites the live files;
+//! it reads the inputs file of the sleeve, else the old `<strategy>-inputs.jsonl`. The sleeve is the one of `--instrument` (stock: spy-a, option:
+//! spy-opt-b). The kill file `<repo>/data/processed/algo/STOP` stays one file: it stops every sleeve on that machine.
 
 use super::demo::Demo;
 use super::engine::{Config, Engine, Summary};
@@ -24,12 +25,12 @@ const USAGE: &str = "usage:
   fa algo replay --strategy demo --date YYYY-MM-DD [--symbol SPY] [--max-pos N] [--max-loss USD] [--spread-share X] [--latency-ms N] [--fee F] [--until HH:MM]
 The simulator fills in memory. Without --broker the command sends no order. With --broker alpaca-paper it also makes LIMIT orders for the Alpaca PAPER account: 1 share (long only, day orders, the default --instrument stock), or with --instrument option 1 long SPY call to open (expiry nearest to 21 days inside 7 to 45 and not after the end of the task, strike nearest the money whose debit x 100 is at most 5% of the sleeve capital and which passes the quote tests, limit at the ask; the sell rule closes it with a limit at the bid; option prices are from the Alpaca indicative feed). `fa algo admit FILE` checks each task of FILE against trading/algo/envelope.toml (exit 0 all admitted, 1 any refused). `fa algo report --date D` reads the broker (GET only) and prints the risk report of that New York date; its last line is RISK PASS or RISK BREACH: <reasons>. A breach does not age: a breach of any date since the first order blocks each --send start until the file trading/algo/CLEARED-<date> of that date is on origin/main. At each --send start, and at each dry run with --order-task, the envelope is checked against the code (and the task against the envelope) before any key is read (the paper host, fixed in the code). With a paper broker a run does not start when the warm-up of the demo window cannot be read. Without --send that is a dry run: it prints and journals the order that it would send and makes no order request. --send needs ALPACA_PAPER_KEY_ID and ALPACA_PAPER_SECRET_KEY (only these). Run --send on the laptop or the order host: it needs the order host file outside the repo ($HOME/.config/fa/order-host, on Windows %APPDATA%\\fa\\order-host) whose first line is the host name of this machine; the refusal prints the one command that makes it. In a Claude Code or cloud session (a variable CLAUDECODE or CCR_*) --send is refused unless the command has --order-task NAME, the task is in trading/algo/order-tasks.toml, today is not after its end date, and --strategy, --symbol, --broker, --poll-secs and --until (at most its latest_until) are the approved ones. With --order-task each journal line is also printed to stdout with the prefix 'JOURNAL ', and a dry run reads the state at the broker with GET requests only. A file trading/algo/KILL in the repo folder (FA_REPO) stops every run at its start and at its next loop. At each start a --send run reads the state at the broker (the positions, our orders of today and their fills, the 1-month equity history) and a position that is not the net fill of our own orders refuses the start. Without the paper keys the start gate uses the New York hours rule (no request to the trading host; holidays are not known). A dry run reads the paper keys only for the clock call, when they are set; it never sends them anywhere else and never makes an order request. Each run first reads the Alpaca market clock and ends at once when the market is closed. Trading window (docs/QUALITY-STANDARDS.md section 8): by default the full session. No order before 09:35 New York, no order that opens or adds to a position from 15:45, nothing from 15:55; on an early-close day the last two times move with the close (15 and 5 minutes before it, from GET /v2/calendar, which each --send run reads at its start: it does not start without it). A task may have flat_at_close = true: the program then sells our position between 15:45 and 15:55 (limit at the bid). A task without latest_until gets 15:55; an earlier latest_until needs a window_reason. Stop a run: create the file data/processed/algo/STOP
 (in the repo folder; the run prints the full path). The loss stop is approximate: it checks each input, and the position closes at the next price.
-Run one Alpaca command at a time: the rate guard (at most 120 requests a minute) is for this process only, and the plan allows 200 a minute for the whole key.
+The rate guard: each sleeve's process makes at most 100 requests a minute (trading/algo/envelope.toml, caps.max_requests_per_minute_per_sleeve); the plan allows 200 a minute for the whole key, so at most the two sleeves run at the same time.
 A restart on the same day resets the max loss to 0. `fa algo` is outside the trading sleeves: a pipe test, no result is used for a decision.";
 
-/// The free Alpaca plan allows 200 requests a minute for the whole account (a daily save task uses the same key).
+/// The free Alpaca plan allows 200 requests a minute for the whole account; each sleeve's process has 100 (G5, the envelope).
 pub const DEFAULT_POLL_SECS: f64 = 1.0;
-pub const MAX_REQUESTS_PER_MIN: f64 = 120.0;
+pub const MAX_REQUESTS_PER_MIN: f64 = paper::REQUESTS_PER_MIN_PER_SLEEVE as f64;
 
 #[derive(Debug, Clone)]
 pub struct Opts {
@@ -121,6 +122,11 @@ pub fn until_secs(text: &str) -> Result<i64, String> {
         (Ok(h), Ok(m)) if (0..24).contains(&h) && (0..60).contains(&m) => Ok(h * 3600 + m * 60),
         _ => Err(format!("--until '{text}': use HH:MM")),
     }
+}
+
+/// A file of the simulator of one day and one sleeve: `<dir>/<strategy>-<sleeve>-<what>`.
+pub fn sim_file(dir: &Path, strategy: &str, sleeve: &str, what: &str) -> PathBuf {
+    dir.join(format!("{strategy}-{sleeve}-{what}"))
 }
 
 pub fn algo_dir(repo: &Path) -> PathBuf {
@@ -520,8 +526,9 @@ fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
     cfg.kill_file = Some(paper::kill_path(repo));
     let date = ny_day(now_utc()).0;
     let dir = algo_dir(repo).join(&date);
-    let journal = open_new(&dir.join(format!("{}-journal.jsonl", o.strategy)))?;
-    let mut inputs = open_new(&dir.join(format!("{}-inputs.jsonl", o.strategy)))?;
+    let sleeve = paper::sleeve_for(o.instrument);
+    let journal = open_new(&sim_file(&dir, &o.strategy, sleeve, "journal.jsonl"))?;
+    let mut inputs = open_new(&sim_file(&dir, &o.strategy, sleeve, "inputs.jsonl"))?;
     let mut demo = Demo::new();
     let (warm_text, warm_last) = warm_up_outcome(warm_up(&mut demo, &keys, &o.symbol), mode.is_some())?;
     let feed_name = format!("alpaca {} quotes, polled every {} s (not the NBBO)", feed_from_env(), o.poll_secs);
@@ -592,7 +599,7 @@ fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
     let reqs = live.requests();
     println!("{}", s.text());
     println!("requests: {reqs} in {minutes:.1} minutes = {:.1} a minute", if minutes > 0.0 { reqs as f64 / minutes } else { 0.0 });
-    save_summary(&dir.join(format!("{}-summary.json", o.strategy)), &s, serde_json::json!({"mode": "live", "date": date, "requests": reqs, "requests_per_min": if minutes > 0.0 { reqs as f64 / minutes } else { 0.0 }, "broker": broker_note}))?;
+    save_summary(&sim_file(&dir, &o.strategy, sleeve, "summary.json"), &s, serde_json::json!({"mode": "live", "sleeve": sleeve, "date": date, "requests": reqs, "requests_per_min": if minutes > 0.0 { reqs as f64 / minutes } else { 0.0 }, "broker": broker_note}))?;
     report_to_harness("run", &date, &o, &s);
     Ok(0)
 }
@@ -614,7 +621,8 @@ fn replay(repo: &Path, args: &[String]) -> Result<i32, String> {
     let o = parse_opts(args)?;
     let date = o.date.clone().ok_or("fa algo replay needs --date YYYY-MM-DD")?;
     let dir = algo_dir(repo).join(&date);
-    let recorded = dir.join(format!("{}-inputs.jsonl", o.strategy));
+    let sleeve = paper::sleeve_for(o.instrument);
+    let recorded = Some(sim_file(&dir, &o.strategy, sleeve, "inputs.jsonl")).filter(|p| p.exists()).unwrap_or_else(|| dir.join(format!("{}-inputs.jsonl", o.strategy)));
     let (inputs, source, feed, bar_minutes) = if recorded.exists() {
         (read_recorded(&recorded)?, format!("recorded inputs {}", recorded.display()), "recorded live quotes (alpaca, not the NBBO)".to_string(), None)
     } else {
@@ -636,11 +644,11 @@ fn replay(repo: &Path, args: &[String]) -> Result<i32, String> {
     if cfg.stop_file.exists() {
         println!("  note: the kill file {} exists: the replay stops at its first input", absolute(&cfg.stop_file).display());
     }
-    let journal = open_new(&dir.join(format!("{}-replay-journal.jsonl", o.strategy)))?;
+    let journal = open_new(&sim_file(&dir, &o.strategy, sleeve, "replay-journal.jsonl"))?;
     let mut engine = Engine::new(cfg, demo, Some(Box::new(journal)));
     let s = drive(&mut Replay::new(inputs), &mut engine, None);
     println!("{}", s.text());
-    save_summary(&dir.join(format!("{}-replay-summary.json", o.strategy)), &s, serde_json::json!({"mode": "replay", "date": date, "source": source}))?;
+    save_summary(&sim_file(&dir, &o.strategy, sleeve, "replay-summary.json"), &s, serde_json::json!({"mode": "replay", "date": date, "source": source}))?;
     report_to_harness("replay", &date, &o, &s);
     Ok(0)
 }
@@ -658,10 +666,26 @@ mod tests {
     }
 
     #[test]
+    fn the_simulator_files_of_a_day_carry_the_sleeve_and_the_stop_file_stays_one() {
+        let dir = Path::new("/r/data/processed/algo/2026-12-01");
+        let a = sim_file(dir, "demo", paper::sleeve_for(Instrument::Stock), "inputs.jsonl");
+        let b = sim_file(dir, "demo", paper::sleeve_for(Instrument::Option), "inputs.jsonl");
+        assert_eq!(a, Path::new("/r/data/processed/algo/2026-12-01/demo-spy-a-inputs.jsonl"));
+        assert_eq!(b, Path::new("/r/data/processed/algo/2026-12-01/demo-spy-opt-b-inputs.jsonl"));
+        assert_ne!(sim_file(dir, "demo", "spy-a", "journal.jsonl"), sim_file(dir, "demo", "spy-opt-b", "journal.jsonl"));
+        assert_ne!(sim_file(dir, "demo", "spy-a", "summary.json"), sim_file(dir, "demo", "spy-opt-b", "summary.json"));
+        // One STOP file for the machine: both sleeves read the same path.
+        let o1 = opts("--strategy demo --broker alpaca-paper");
+        let o2 = opts("--strategy demo --broker alpaca-paper --instrument option");
+        assert_eq!(config(&o1, Path::new("/r"), "x").unwrap().stop_file, config(&o2, Path::new("/r"), "x").unwrap().stop_file);
+    }
+
+    #[test]
     fn poll_rate_is_limited() {
         assert!((requests_per_min(DEFAULT_POLL_SECS, 1) - 60.0).abs() < 1e-9);
         assert!(parse_opts(&args("--strategy demo")).is_ok());
-        assert!(parse_opts(&args("--strategy demo --poll-secs 0.5")).is_ok()); // 120 a minute
+        assert!(parse_opts(&args("--strategy demo --poll-secs 0.75")).is_ok()); // 80 a minute, inside the 100 of one sleeve (G5)
+        assert!(parse_opts(&args("--strategy demo --poll-secs 0.5")).unwrap_err().contains("120 requests"));
         let e = parse_opts(&args("--strategy demo --poll-secs 0.4")).unwrap_err();
         assert!(e.contains("150 requests"), "{e}");
         assert!(parse_opts(&args("--strategy other")).is_err());

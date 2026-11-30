@@ -33,6 +33,7 @@ min_price_usd = 5.0
 [caps]                        # control 6
 max_orders_per_day = 10       # for each sleeve; a cancel or a replacement counts as an order
 max_orders_per_minute = 6
+max_requests_per_minute_per_sleeve = 100   # G5: the sleeves run at the same time; the plan allows 200 a minute for the account, 2 sleeves x 100
 max_order_pct_of_sleeve = 5.0
 margin = false
 
