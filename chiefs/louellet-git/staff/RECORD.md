@@ -774,3 +774,38 @@ What I did with them:
 - Quant Research changes the window of `paper-spy-step-a` and of the daily task through the gate of Quality and
   Risk. The limits of section 8 stay; a control that must change value for a full session goes through its gate.
 - "Full steam" a second time: no work waits for my caution. The gates and the refusals stay.
+
+## 2026-11-30, 17:20 UTC: the model test on all S&P 500 stocks across time
+
+His words:
+
+> "Where are we with our market model and seeing how it performs by backtesting? Not just for stocks we're
+> interested in but for all, we need an efficient low token cost way to do so/calibrate and test. For S&P500
+> stocks across time. We need more than only 20 years of data."
+
+What I did with them:
+- The facts that I gave him: the company test of record has 735 companies of today's lists and 9 test years
+  (2017 to 2025). The SEC XBRL facts start about 2009, so company data before that needs a different source.
+  The index-level model has data from 1883.
+- Three new chain rows: M1 (the universe as it was on each date, with the removed companies and total returns),
+  M2 (one walk-forward command, one report page, a scheduled run with no agent), M3 (the list of sources of
+  company data before 2009). A purchase of data is his decision.
+
+## 2026-11-30, 17:30 UTC: no purchase of data
+
+His words, after I said that a purchase of company data before 2009 is his decision:
+
+> "Purchase is not my decision get a way around."
+
+My reading: no paid data; get the long history from free sources. "A way around" is a free source with terms
+that permit our use. It is not a way around the terms of a source or a refusal of the permission system.
+
+What I did with them:
+- Row M3 changed: Technology builds the company history before 2009 from the free SEC archive with a program
+  (XBRL comparatives, the EX-27 schedules of 1993 to 2001, a parser for the years between), a sample of about
+  20 companies first.
+- New row M4: Economics tests the signal class on the free sorted portfolios of the Kenneth French library
+  (from about 1951), after the terms check.
+
+Correction of a time (2026-11-30, 17:25 UTC): the entry above with the heading "17:30 UTC: no purchase of data"
+has an estimated time. The clock read 17:23 UTC after I wrote it, so his word came at about 17:22 UTC.
