@@ -277,7 +277,9 @@ pub fn check_order(req: &OrderReq, f: &Facts, strict: bool) -> (Vec<String>, Vec
     if !(req.limit.is_finite() && req.limit > 0.0) {
         no.push(format!("limit price {} is not valid", req.limit));
     }
-        if f.orders_today >= LIMITS.orders_per_day {
+        // An order may need its own cancel later (the TTL cancel counts as an order too), so a new order goes only when both fit in the cap:
+        // at 9 of 10 the next order could make 11.
+        if f.orders_today + 2 > LIMITS.orders_per_day {
             no.push(format!("{} orders today: the cap is {} ({CAP_REACHED_TEXT})", f.orders_today, LIMITS.orders_per_day));
         }
         if f.orders_last_min >= LIMITS.orders_per_min {
@@ -908,6 +910,8 @@ struct Tracked {
     sent_ms: i64,
     cancel_sent: bool,
     written: bool,
+    /// The comparison with the simulator fill is done (`paper_sync` written when they differ).
+    synced: bool,
 }
 
 impl Tracked {
@@ -983,6 +987,8 @@ pub struct PaperHook {
     /// The task asks the program to close our position between the no-new time and the latest time.
     flat_at_close: bool,
     last_flat_try_ms: i64,
+    /// The differences with the simulator that the engine has not taken yet.
+    syncs: Vec<super::engine::BrokerSync>,
 }
 
 /// The state of a step B run.
@@ -1086,6 +1092,7 @@ impl PaperHook {
             day_close: None,
             flat_at_close: false,
             last_flat_try_ms: 0,
+            syncs: vec![],
         }
     }
 
@@ -1687,6 +1694,35 @@ impl PaperHook {
         self.write_pairs(false);
     }
 
+    /// The engine follows the broker: when an order of a decision has ended (filled, cancelled, expired, rejected, or refused by the checks) and its
+    /// simulator result is known, a different filled quantity is a `paper_sync` line and a difference for the engine. Never an order. Not in a dry run.
+    fn check_syncs(&mut self) {
+        if self.tr.is_none() {
+            return;
+        }
+        for i in 0..self.tracked.len() {
+            let t = &self.tracked[i];
+            if t.synced || t.decision_id.is_none() || t.dry || !t.done() {
+                continue;
+            }
+            let Some(sim) = t.sim.clone() else { continue };
+            let sim_qty = if sim["kind"] == "fill" { sim["qty"].as_i64().unwrap_or(0) } else { 0 };
+            let (broker_qty, side, id) = (t.filled_qty, t.side, t.decision_id);
+            self.tracked[i].synced = true;
+            if broker_qty == sim_qty {
+                continue;
+            }
+            // The price of the difference: the broker fill price for a stock fill that the simulator did not make; else the simulator price that is
+            // undone. An option fill is in premium, not in the stock price of the simulator, so it uses the simulator price or the mid.
+            let sim_price = sim["fill_price"].as_f64();
+            let price = if broker_qty > sim_qty && !self.is_option() { Some(self.tracked[i].filled_avg) } else if sim_qty > 0 { sim_price } else { None };
+            let cid = self.tracked[i].client_order_id.clone();
+            let status = self.tracked[i].status.clone();
+            self.log_soft(json!({"kind": "paper_sync", "client_order_id": cid, "decision_id": id, "broker_status": status, "broker_filled_qty": broker_qty, "simulator_filled_qty": sim_qty, "broker_pos": self.broker_pos, "note": "the engine position follows the broker; no order is sent for this"}));
+            self.syncs.push(super::engine::BrokerSync { decision_id: id, side, broker_qty, sim_qty, price });
+        }
+    }
+
     /// A cancel counts as an order for the cap of 10 a day and for the cap of 6 a minute (control 6): count it when the request is made.
     fn count_cancel(&mut self) {
         self.orders_today += 1;
@@ -1754,7 +1790,9 @@ impl PaperHook {
         if let Some(c) = self.opt.as_ref().and_then(|o| o.calendar.as_ref()).filter(|c| c.is_trading_day(expiry)) {
             return Ok(c.clone());
         }
-        let v = self.call(Method::Get, &format!("/v2/calendar?start={today}&end={expiry}"), None).map_err(|e| format!("the market calendar is not readable: {e}"))?;
+        // The read starts 14 calendar days before today, so that the last trading days before an expiry are known also on the expiry day itself.
+        let start = crate::trading::calendar::parse_iso(today).map(|d| crate::trading::calendar::iso(d - CALENDAR_BACK_DAYS)).ok_or_else(|| format!("the date '{today}' is not valid"))?;
+        let v = self.call(Method::Get, &format!("/v2/calendar?start={start}&end={expiry}"), None).map_err(|e| format!("the market calendar is not readable: {e}"))?;
         let cal = option::MarketCalendar::parse(&v).map_err(|e| format!("the market calendar is not readable: {e}"))?;
         if let Some(o) = self.opt.as_mut() {
             o.calendar = Some(cal.clone());
@@ -2095,7 +2133,7 @@ impl Tracked {
         format!("{:?}", self.side).to_lowercase()
     }
     fn blank() -> Tracked {
-        Tracked { decision_id: None, client_order_id: String::new(), symbol: String::new(), mult: 1, side: Side::Buy, qty: 0, limit: 0.0, bid: 0.0, ask: 0.0, decision_ms: 0, request: Value::Null, broker_id: None, broker: None, status: String::new(), filled_qty: 0, filled_avg: 0.0, refused: vec![], dry: false, sim: None, sent_ms: 0, cancel_sent: false, written: true }
+        Tracked { decision_id: None, client_order_id: String::new(), symbol: String::new(), mult: 1, side: Side::Buy, qty: 0, limit: 0.0, bid: 0.0, ask: 0.0, decision_ms: 0, request: Value::Null, broker_id: None, broker: None, status: String::new(), filled_qty: 0, filled_avg: 0.0, refused: vec![], dry: false, sim: None, sent_ms: 0, cancel_sent: false, written: true, synced: false }
     }
 }
 
@@ -2104,6 +2142,7 @@ impl OrderHook for PaperHook {
         self.now_ms = input.read_ms;
         self.last_mid = input.mid();
         self.poll_orders();
+        self.check_syncs();
         if self.is_option() {
             self.option_poll(input);
         }
@@ -2149,6 +2188,7 @@ impl OrderHook for PaperHook {
         if let Some(t) = self.tracked.iter_mut().find(|t| t.decision_id == Some(id)) {
             t.sim = Some(record.clone());
         }
+        self.check_syncs();
         self.write_pairs(false);
     }
 
@@ -2202,6 +2242,10 @@ impl OrderHook for PaperHook {
 
     fn stop_request(&self) -> Option<String> {
         self.failed.clone()
+    }
+
+    fn take_syncs(&mut self) -> Vec<super::engine::BrokerSync> {
+        std::mem::take(&mut self.syncs)
     }
 
     fn finish(&mut self) {
@@ -2494,6 +2538,9 @@ pub const MAX_TASK_LIFE_DAYS: i64 = 92;
 pub const EARLIEST_NEW_YORK: &str = "09:35";
 pub const NO_NEW_POSITION_AFTER_NEW_YORK: &str = "15:45";
 pub const LATEST_UNTIL_NEW_YORK: &str = "15:55";
+
+/// The market calendar of step B is read from this many calendar days before today (the ALERT on the expiry day needs the days before it).
+pub const CALENDAR_BACK_DAYS: i32 = 14;
 
 /// The words in the refusal at the cap of orders a day. The report reads them in the journal.
 pub const CAP_REACHED_TEXT: &str = "cap reached";
@@ -2996,7 +3043,9 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
         // A cancel counts as an order (control 6): an order with the status `canceled` was cancelled by a cancel request.
         let cancels = orders.iter().filter(|o| o.status == "canceled").count();
         lines.push(format!("  sleeve {name}: {} order(s) and {cancels} cancel(s)", orders.len()));
-        if orders.len() + cancels >= e.caps.max_orders_per_day {
+        // The run refuses a new order when the order and its possible cancel do not both fit, so a day ends at 9 (with a refusal) or at 10 (the
+        // last order and its cancel). Both are the planned stop "cap reached", not a breach; only more than the cap is a breach.
+        if orders.len() + cancels + 1 >= e.caps.max_orders_per_day {
             // Reaching the cap is a planned stop, not a breach (only more than the cap is one).
             lines.push(format!("  sleeve {name}: {CAP_REACHED_TEXT} ({} of {} orders a day): a planned stop, not a breach", orders.len() + cancels, e.caps.max_orders_per_day));
         }
@@ -3402,10 +3451,12 @@ mod tests {
         on_post: Vec<Ord1>,
         /// The close of the day in the reply of `GET /v2/calendar` (`None`: the call fails).
         calendar_close: Option<String>,
+        /// The cancel race: a DELETE of an open order finds it filled (the fill arrived first).
+        fill_on_cancel: bool,
     }
 
     fn world() -> Rc<RefCell<World>> {
-        Rc::new(RefCell::new(World { pos: 0, cash: 100_000.0, equity: 100_000.0, status: "ACTIVE", orders: vec![], fill: true, fill_on_get: false, post_override: None, get_override: None, fail_all: false, clock_open: true, on_post: vec![], calendar_close: Some("16:00".into()), history: (200, json!({"timestamp": [1, 2, 3, 4], "equity": [99_000.0, 100_000.0, null, 100_000.0], "timeframe": "1D"}).to_string()), all_override: None }))
+        Rc::new(RefCell::new(World { pos: 0, cash: 100_000.0, equity: 100_000.0, status: "ACTIVE", orders: vec![], fill: true, fill_on_get: false, post_override: None, get_override: None, fail_all: false, clock_open: true, on_post: vec![], calendar_close: Some("16:00".into()), fill_on_cancel: false, history: (200, json!({"timestamp": [1, 2, 3, 4], "equity": [99_000.0, 100_000.0, null, 100_000.0], "timeframe": "1D"}).to_string()), all_override: None }))
     }
 
     struct Mock {
@@ -3488,9 +3539,17 @@ mod tests {
                 }
                 (Method::Delete, p) if p.starts_with("/v2/orders/") => {
                     let id = p.trim_start_matches("/v2/orders/").to_string();
+                    let race = w.fill_on_cancel;
+                    let mut filled = 0;
                     if let Some(o) = w.orders.iter_mut().find(|o| o.id == id && o.status == "accepted") {
-                        o.status = "canceled".into();
+                        if race {
+                            o.status = "filled".into();
+                            filled = if o.side == "buy" { o.qty } else { -o.qty };
+                        } else {
+                            o.status = "canceled".into();
+                        }
                     }
+                    w.pos += filled;
                     Ok(Reply { status: 204, body: String::new() })
                 }
                 _ => Ok(Reply { status: 404, body: format!("no route {path}") }),
@@ -3967,7 +4026,9 @@ mod tests {
     #[test]
     fn at_most_six_orders_a_minute_and_ten_a_day_and_the_budget() {
         let f = |t: usize, m: usize| Facts { orders_today: t, orders_last_min: m, ..good_facts() };
-        assert!(check_order(&buy1(700.0), &f(9, 5), true).0.is_empty());
+        // An order and its possible cancel must both fit: 8 lets one more go (9, and 10 with its cancel); 9 and 10 refuse.
+        assert!(check_order(&buy1(700.0), &f(8, 5), true).0.is_empty());
+        assert!(check_order(&buy1(700.0), &f(9, 0), true).0.iter().any(|m| m.contains("9 orders today") && m.contains("cap reached")));
         assert!(check_order(&buy1(700.0), &f(10, 0), true).0.iter().any(|m| m.contains("orders today")));
         assert!(check_order(&buy1(700.0), &f(0, 6), true).0.iter().any(|m| m.contains("last minute")));
         let sell = OrderReq { side: Side::Sell, ..buy1(700.0) };
@@ -4554,9 +4615,9 @@ sleeve = "spy-a"
         decide(&mut r.h, 0, Side::Buy, 1, &inp(T0 + 120_000, 100.0, 100.1));
         assert!(posts(&r).is_empty());
         assert!(r.buf.text().contains("10 orders today"), "{}", r.buf.text());
-        // Nine are not a refusal; the broker count is the base even for orders with no fill.
+        // Eight are not a refusal (the ninth order and its possible cancel fit); the broker count is the base even for orders with no fill.
         let mut r = rig_with("state-cap9", "", 60, false);
-        for n in 1..=9 {
+        for n in 1..=8 {
             our_order(&r.w, "2026-09-21", n, "buy", "expired");
         }
         started(&mut r).unwrap();
@@ -5960,7 +6021,7 @@ sleeve = "spy-a"
         let cal: Vec<Req> = r.log.borrow().iter().filter(|q| q.url.contains("/v2/calendar")).cloned().collect();
         // One read at the start, for the 45 days of the longest expiry; the entry uses it.
         assert_eq!(cal.len(), 1);
-        assert!(cal[0].method == Method::Get && cal[0].url == "https://paper-api.alpaca.markets/v2/calendar?start=2026-09-21&end=2026-11-05", "{:?}", cal[0]);
+        assert!(cal[0].method == Method::Get && cal[0].url == "https://paper-api.alpaca.markets/v2/calendar?start=2026-09-07&end=2026-11-05", "{:?}", cal[0]);
     }
 
     // ---- the contract choice: the nearest strike inside the debit cap that passes control 6 c
@@ -6151,8 +6212,8 @@ sleeve = "spy-a"
         decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
         assert!(oposts(&r).is_empty() && refusal_text(&r).contains("10 orders today"), "{}", refusal_text(&r));
         let w = oworld();
-        (1..=9).for_each(|n| stock_order(&w, n));
-        let (mut r, s) = orig_with("g3-m06-nine", base_contracts(), vec![quote(OSYM, Some(10.0), Some(10.4), 2)], w, true);
+        (1..=8).for_each(|n| stock_order(&w, n));
+        let (mut r, s) = orig_with("g3-m06-eight", base_contracts(), vec![quote(OSYM, Some(10.0), Some(10.4), 2)], w, true);
         s.unwrap();
         decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
         assert_eq!(oposts(&r).len(), 1);
@@ -6542,5 +6603,173 @@ sleeve = "spy-a"
         decide(&mut r.h, 0, Side::Buy, 1, &inp(T0, 100.0, 100.1));
         assert!(posts(&r).is_empty());
         assert!(r.h.stop_request().unwrap().contains("cap reached"), "{:?}", r.h.stop_request());
+    }
+
+    // ---- gate G3, cycle 2 of the window commit
+
+    #[test]
+    fn the_tenth_order_never_makes_eleven_and_the_day_is_cap_reached_not_a_breach() {
+        // The probe: 4 orders that were cancelled at their TTL (8) and 1 filled buy (9). Before the fix a 10th order went, did not fill, and its own
+        // TTL cancel made 11. Now the 10th is refused (its cancel would not fit), and the run stops as the planned stop "cap reached".
+        let mut r = rig("cap-probe");
+        r.w.borrow_mut().fill = false;
+        for k in 0..4i64 {
+            let t = T0 + k * 40_000;
+            decide(&mut r.h, k as usize, Side::Buy, 1, &inp(t, 100.0, 100.1));
+            r.h.poll(&inp(t + 31_000, 100.0, 100.1));
+            r.h.poll(&inp(t + 33_000, 100.0, 100.1));
+        }
+        assert_eq!(r.h.orders_today, 8);
+        r.w.borrow_mut().fill = true;
+        decide(&mut r.h, 4, Side::Buy, 1, &inp(T0 + 200_000, 100.0, 100.1));
+        assert_eq!((posts(&r).len(), r.h.orders_today), (5, 9));
+        r.w.borrow_mut().fill = false;
+        decide(&mut r.h, 5, Side::Sell, 1, &inp(T0 + 240_000, 100.0, 100.1));
+        r.h.poll(&inp(T0 + 271_000, 100.0, 100.1));
+        r.h.poll(&inp(T0 + 273_000, 100.0, 100.1));
+        assert_eq!(posts(&r).len(), 5, "no 10th order");
+        assert!(r.h.orders_today <= LIMITS.orders_per_day, "{}", r.h.orders_today);
+        assert!(r.h.stop_request().unwrap().contains("cap reached"), "{:?}", r.h.stop_request());
+        // The same day in the report: 5 orders, 4 cancels (9) and a refusal at the cap: RISK PASS with "cap reached".
+        let e = report_env();
+        let mut d = rep_data();
+        d.orders = (1..=4).map(|n| rep_order(n, OSYM, Side::Buy, 1, 0, 0.0, 10.4, n as i64 * 100)).collect();
+        d.orders.push(rep_order(5, OSYM, Side::Buy, 1, 1, 10.4, 10.4, 500));
+        d.positions = vec![(OSYM.into(), 1)];
+        let journal = json!({"kind": "paper_refused", "reasons": ["9 orders today: the cap is 10 (cap reached)"]}).to_string();
+        let rep = evaluate_report(&d, "2026-09-21", &e, Some(&journal));
+        assert_eq!(rep.verdict(), "RISK PASS", "{:?}", rep.breaches);
+        assert!(rep.lines.iter().any(|l| l.contains("cap reached (9 of 10 orders a day)")), "{:?}", rep.lines);
+        assert!(breach_gate(&d, &e, &scan_dates(&d), &mut |_| panic!("asked for a file")).is_ok(), "it does not block the next start");
+    }
+
+    #[test]
+    fn a_start_on_the_expiry_day_reads_the_calendar_back_and_writes_the_alert() {
+        // A call of ours bought on 2026-10-09 expires on Monday 2026-10-12. A start on the expiry day must still know the trading days before it.
+        let w = oworld();
+        {
+            let mut b = w.borrow_mut();
+            b.pos = 1;
+            b.avg_entry = 9.0;
+            b.orders.push(OOrd { id: "o-1".into(), cid: "fa-2026-10-09-demo-SPYOPT-0001".into(), symbol: OSYM.into(), side: "buy".into(), qty: 1, limit: "9.00".into(), status: "filled".into(), avg: None });
+        }
+        let (mut r, s) = orig_with("g3-expiry-day", base_contracts(), vec![quote(OSYM, Some(10.0), Some(10.4), 2)], w, false);
+        s.unwrap();
+        let day = ny_ms("2026-10-12", 9, 40);
+        r.h.start(day, Ok(2.0e9), &r.dir.join("peak.json")).unwrap();
+        let cal = r.log.borrow().iter().find(|q| q.url.contains("/v2/calendar")).cloned().unwrap();
+        assert!(cal.url.contains("start=2026-09-28"), "14 days back: {}", cal.url);
+        r.h.poll(&spy(day + 5_000));
+        let a = r.buf.lines().into_iter().find(|v| v["kind"] == "paper_alert").expect("an ALERT on the expiry day");
+        assert!(a["alert"].as_str().unwrap().contains("PAST") && a["alert"].as_str().unwrap().contains("2026-10-09"), "{a}");
+        // The second guard: a calendar with no trading day before the expiry makes the ALERT due all the same.
+        let only: Vec<serde_json::Value> = vec![json!({"date": "2026-10-12", "open": "09:30", "close": "16:00"})];
+        let c = option::MarketCalendar::parse(&serde_json::Value::Array(only)).unwrap();
+        assert!(option::alert_line(OSYM, "2026-10-12", day / 1000, Some(&c)).is_some());
+    }
+
+    // ---- the engine position follows the broker
+
+    /// Buys once at T0 (with an optional limit) while flat; sells whenever it holds a position after one minute (like the demo: it sells only what it holds).
+    struct BuyThenSell(Option<f64>);
+    impl Strategy for BuyThenSell {
+        fn name(&self) -> &'static str {
+            "demo"
+        }
+        fn params(&self) -> String {
+            String::new()
+        }
+        fn on_input(&mut self, i: &Input, pos: i64) -> Vec<Intent> {
+            if i.read_ms == T0 && pos == 0 {
+                vec![Intent { side: Side::Buy, qty: 1, limit: self.0 }]
+            } else if i.read_ms >= T0 + 60_000 && pos > 0 {
+                vec![Intent { side: Side::Sell, qty: pos, limit: None }]
+            } else {
+                vec![]
+            }
+        }
+    }
+
+    fn engine_cfg(dir: &Path) -> Config {
+        Config { max_pos: 1, long_only: true, max_loss: 1e9, spread_share: 1.0, latency_ms: 0, fee: 0.0, until_secs: 15 * 3600 + 55 * 60, stop_file: dir.join("STOP"), kill_file: None, feed: "test".into() }
+    }
+
+    #[test]
+    fn a_buy_that_the_simulator_fills_and_the_broker_cancels_unfilled_leaves_the_engine_flat_and_the_sell_signal_makes_no_order() {
+        let r = rig("sync-down");
+        r.w.borrow_mut().fill = false; // the broker never fills: the TTL cancel ends the order with 0 filled
+        let (log, buf, dir) = (r.log.clone(), r.buf.clone(), r.dir.clone());
+        let mut e = Engine::new(engine_cfg(&dir), BuyThenSell(None), None).with_hook(Box::new(r.h));
+        assert!(e.on_input(&inp(T0, 100.0, 100.1)));
+        assert!(e.on_input(&inp(T0 + 1_000, 100.0, 100.1)));
+        assert_eq!(e.position(), 1, "the simulator filled the buy");
+        assert!(e.on_input(&inp(T0 + 31_000, 100.0, 100.1))); // the TTL cancel is sent
+        assert!(e.on_input(&inp(T0 + 33_000, 100.0, 100.1))); // the read shows canceled, filled 0
+        assert_eq!(e.position(), 0, "the engine follows the broker");
+        assert!(e.journal.iter().any(|v| v["kind"] == "broker_sync" && v["broker_qty"] == 0 && v["simulator_qty"] == 1 && v["pos"] == 0), "{:?}", e.journal);
+        let sync = buf.lines().into_iter().find(|v| v["kind"] == "paper_sync").expect("a paper_sync journal line");
+        assert_eq!((sync["broker_filled_qty"].as_i64(), sync["simulator_filled_qty"].as_i64(), sync["broker_status"].as_str()), (Some(0), Some(1), Some("canceled")));
+        // Four minutes later the rule would sell a held position: it holds none, so no order and no refusal.
+        assert!(e.on_input(&inp(T0 + 240_000, 100.5, 100.6)));
+        let posts: Vec<Req> = log.borrow().iter().filter(|q| q.method == Method::Post).cloned().collect();
+        assert_eq!(posts.len(), 1, "the entry only: no order is sent to make the two agree, and no sell");
+        assert!(buf.lines().iter().all(|v| v["kind"] != "paper_refused"), "no refusal: {}", buf.text());
+        assert!(e.on_input(&inp(T0 + 245_000, 100.5, 100.6)), "the run goes on");
+        // The cash follows too: the simulator buy at 100.10 is undone, so the P&L is 0 at any price.
+        assert!(e.finish().pnl_net.abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_fill_at_the_broker_that_the_simulator_did_not_make_syncs_the_engine_up_to_one() {
+        // The limit 100.05 is below the simulator price (the ask 100.10): the simulator cancels; the broker fills at the limit at once.
+        let r = rig("sync-up");
+        let (log, buf, dir, w) = (r.log.clone(), r.buf.clone(), r.dir.clone(), r.w.clone());
+        let mut e = Engine::new(engine_cfg(&dir), BuyThenSell(Some(100.05)), None).with_hook(Box::new(r.h));
+        assert!(e.on_input(&inp(T0, 100.0, 100.1)));
+        assert!(e.on_input(&inp(T0 + 1_000, 100.0, 100.1)));
+        assert_eq!((w.borrow().pos, e.position()), (1, 1), "the broker holds 1, and the engine follows it");
+        let sync = buf.lines().into_iter().find(|v| v["kind"] == "paper_sync").expect("a paper_sync journal line");
+        assert_eq!((sync["broker_filled_qty"].as_i64(), sync["simulator_filled_qty"].as_i64()), (Some(1), Some(0)));
+        assert!(e.journal.iter().any(|v| v["kind"] == "broker_sync" && v["pos"] == 1 && v["price"] == 100.05), "{:?}", e.journal);
+        // The rule can now sell the position that the broker holds.
+        assert!(e.on_input(&inp(T0 + 60_000, 100.2, 100.3)));
+        let posts: Vec<Req> = log.borrow().iter().filter(|q| q.method == Method::Post).cloned().collect();
+        assert_eq!(posts.len(), 2);
+        assert!(posts[1].body.as_deref().unwrap().contains("\"side\":\"sell\""));
+    }
+
+    #[test]
+    fn a_dry_run_and_an_order_with_equal_fills_make_no_sync() {
+        let r = rig("sync-none");
+        let (buf, dir) = (r.buf.clone(), r.dir.clone());
+        let mut e = Engine::new(engine_cfg(&dir), BuyThenSell(None), None).with_hook(Box::new(r.h));
+        assert!(e.on_input(&inp(T0, 100.0, 100.1)));
+        assert!(e.on_input(&inp(T0 + 1_000, 100.0, 100.1)));
+        assert_eq!(e.position(), 1);
+        assert!(buf.lines().iter().all(|v| v["kind"] != "paper_sync"));
+        assert!(e.journal.iter().all(|v| v["kind"] != "broker_sync"));
+    }
+
+    #[test]
+    fn a_fill_in_the_cancel_race_is_synced_and_the_next_buy_is_refused_by_the_broker_position() {
+        // The simulator did not fill the buy (its limit was broken); the broker order stays open; the TTL cancel arrives after the broker filled it.
+        let mut r = rig("sync-race");
+        {
+            let mut w = r.w.borrow_mut();
+            w.fill = false;
+            w.fill_on_cancel = true;
+        }
+        decide(&mut r.h, 0, Side::Buy, 1, &inp(T0, 100.0, 100.1));
+        r.h.sim_result(0, &json!({"kind": "cancel", "reason": "limit", "qty": 1}));
+        r.h.poll(&inp(T0 + 31_000, 100.0, 100.1)); // the TTL cancel: the broker says it filled first
+        r.h.poll(&inp(T0 + 33_000, 100.0, 100.1)); // the read of the order shows filled 1
+        assert_eq!((r.w.borrow().pos, r.h.broker_pos), (1, 1));
+        let sync = r.buf.lines().into_iter().find(|v| v["kind"] == "paper_sync").expect("a paper_sync journal line");
+        assert_eq!((sync["simulator_filled_qty"].as_i64(), sync["broker_filled_qty"].as_i64(), sync["broker_status"].as_str()), (Some(0), Some(1), Some("filled")));
+        assert_eq!(r.h.take_syncs().len(), 1, "the engine gets the difference");
+        // The next buy: refresh() reads the broker position (1) before the send, so the size limit refuses it.
+        decide(&mut r.h, 1, Side::Buy, 1, &inp(T0 + 40_000, 100.0, 100.1));
+        assert_eq!(posts(&r).len(), 1, "no second buy");
+        assert!(r.buf.text().contains("position would be 2"), "{}", r.buf.text());
     }
 }

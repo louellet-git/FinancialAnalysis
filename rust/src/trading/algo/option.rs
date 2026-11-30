@@ -266,6 +266,8 @@ pub fn last_weekday_before(expiry: &str) -> Option<String> {
 pub fn alert_line(symbol: &str, expiry: &str, now_secs: i64, cal: Option<&MarketCalendar>) -> Option<String> {
     let (day, tod) = ny_day(now_secs);
     let (last, deadline, due) = match cal {
+        // A calendar with no trading day before the expiry (it starts too late): the ALERT is due (fail closed), with the weekday rule for the text.
+        Some(c) if c.last_before(expiry).is_none() => (last_weekday_before(expiry)?, CLOSE_BEFORE_SECS, true),
         Some(c) => {
             let d1 = c.last_before(expiry)?;
             // The first of the last N trading days (none before it in the calendar means that the day is inside them).
