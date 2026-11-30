@@ -124,7 +124,7 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | D4 | Option bid and ask quotes saved each day | the store has quotes for 20 market days | technology | D2 | spreads in the backtest (the real trade prices from February 2024 come from the Alpaca data API at run time, with no need of the store) |
 | D5 | A permanent log of the paper orders | the daily report writes to the store | technology, quant | D2 | counts of clean days as a rule |
 | D6 | The market premium as a weekly series | the run writes one row for a new Friday | technology | D3 | the market gauge |
-| B1 | Backtest fairness with the data we have, and the risk outputs | on main; the reruns of record replace the invalid files | technology | - | B2 |
+| B1 | Backtest fairness with the data we have, and the risk outputs | done 2026-11-30 (PR 315, PR 316) | technology | - | B2 |
 | B2 | The signal panel, computed once and cached | a variant runs in seconds; the time before and after is written | technology | B1 | S3b, the trade rules |
 | B3 | One report and one run log for all strategies | a strategy of each kind gives the same report form; the admission can read it | technology | B2 | S1b, I4 |
 | X1 | Regimes, event days and the catastrophe set as data | done 2026-11-30 (PR 301, PR 312) | economics | - | B3 reports by regime, I2 |
