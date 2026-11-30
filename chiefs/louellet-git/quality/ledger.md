@@ -295,3 +295,4 @@
 | PR 356 M2 factor row head check | 2026-11-30 | 8922be3: conditions in text; PASS; new pre-registration hash | head only | design read |
 | PR 339 signal panel | 2026-11-30 | 3950172; code-reviewer (Sonnet): FAIL, key misses ratemodels/portfolio mod/curve/fit/richcheap (mutant: stale panel accepted, 54 lines differ); truncation test blind to 1-day; CLI refusal tests | small (1 agent) | code gate |
 | JST terms | 2026-11-30 | NC: research ok, no real-money input without owner; reader local; aggregates with citation and BY-NC-SA notice; no store copy | head only | terms |
+| PR 359 M5 delisting returns | 2026-11-30 | head read PASS; advised M2: -30% primary for performance exits needs a design commit before first run | head only | gate M5 |
