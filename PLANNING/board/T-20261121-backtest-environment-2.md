@@ -2,12 +2,12 @@
 id: T-20261121-backtest-environment-2
 title: Backtest environment parts 2 and 3 (total return, risk outputs, the deflated Sharpe, point-in-time members)
 area: trading
-status: backlog
+status: in-progress
 owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 4
-branch:
+branch: claude/backtest-environment-2
 created: 2026-11-21
 acceptance: The harness reports total return with dividends, the risk outputs of the Head of Quality and Risk and a deflated Sharpe from the variant count; part 3 has a point-in-time member list with delisted names, from a source whose terms permit it.
 ---
@@ -24,3 +24,7 @@ Only for the heads that need it (word of the person, 2026-11-21).
 2. `index_from_cache` drops the market index with no message when SPY has fewer than 520 rows (the beta falls back to 1),
    so a truncation test cut early looks like a look-ahead (Fundamental Research hit this). Print a warning when the index
    is dropped.
+
+Start (2026-11-30, Head of Technology; the backtest is one system that Technology leads, Head of Staff): part 2 without the
+dividends (they need a source and a private store): the risk outputs, the deflated Sharpe from the variant count, the
+warning when the index is dropped, and the poison compare of the signals. Part 3 waits for a source.
