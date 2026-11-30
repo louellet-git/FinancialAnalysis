@@ -2,12 +2,13 @@
 id: T-20261130-mark-to-market-design
 title: Fix the design of the mark-to-market value, with its size, before any run
 area: engine
-status: in-progress
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 0.015
 branch: claude/mtm-design
+merged: 272
 created: 2026-11-30
 acceptance: One design page on main fixes the measure of the two values, the group and the date rule of the market premium, the output for one ticker, the test against later returns with its pass rule, and the size in USD; Quality and Risk checked its words against section 6 of the standards.
 ---
