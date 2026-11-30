@@ -309,3 +309,4 @@
 | PR 365 view MIN tests | 2026-11-30 | tests only inside mod tests; PASS | head only | code gate |
 | PR 339 head check | 2026-11-30 | f7f1d98: depth-counting brace parser with nested test; manifests; trait limit comment; PASS | head only | code gate |
 | PR 361 head check 2 | 2026-11-30 | 7bbe1fa: builder refuses invalid shares/cash/debt before fixed point; test; not-in-list reasons; regime dates; PASS | head only | model-change gate |
+| G3 cycle 3 | 2026-11-30 | 8ad213d: both MAJ fixed, 6/6 mutants; PASS-WITH-NOTES; envelope v2 in force with merge | large (resumed Opus, about 315k tokens total) | gate G3 |

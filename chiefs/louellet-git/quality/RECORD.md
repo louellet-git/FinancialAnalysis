@@ -188,3 +188,11 @@ order refresh() reads GET /v2/positions (:1002-1023); the size limit (:286-290) 
 broker position plus our open orders; same_view_as_broker (:1153-1170) stops on an unknown order. So a fill that the
 simulator misses cannot give 2 shares. Decision (a): continue. A run fired by hand is inside the task if it is the
 same --order-task command, does not overlap a firing, and its JOURNAL comes to me. Fix and a broker-filled test in G3.
+
+## G3 + step B: PASS-WITH-NOTES after three cycles (2026-11-30)
+
+claude/quant-paper-option-b at 8ad213d. Cycle 1 FAIL (7 MAJ), cycle 2 FAIL (2 MAJ: the cap and its cancel; no ALERT
+on the expiry day), cycle 3 PASS-WITH-NOTES. 35 mutants killed over the cycles. Envelope v2 (my text: sleeve capital
+basis, spy-a 15%, spy-opt-b 5% with the debit inside 5% of the sleeve, dcf-stocks one benchmark and blocked until the
+stops use its own value, the trading window, the ALERT on the last 2 trading days) goes into force with the merge.
+Control 6f stays not in force. Open: the LATER ticket (sleeve history, sleeve daily loss and peak) before dcf-stocks.
