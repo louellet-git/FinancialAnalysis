@@ -250,7 +250,7 @@ impl Default for Rules {
             acq_fade: true,
             last_floor: Some(0.0),
             margin_sigma_nu: None,
-            acq_cv: true,
+            acq_cv: false,
             growth_shift: 0.0,
             margin_shift: 0.0,
         }

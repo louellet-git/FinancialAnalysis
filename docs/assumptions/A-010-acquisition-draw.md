@@ -1,11 +1,11 @@
 # A-010: The acquisition charge is a draw
 
 Updated: 2026-11-30. Commit: the pull request of the T1 width (branch `claude/t1-middle`).
-Status: decided 2026-11-30 at the model-change gate: default on. (2026-11-21: an option, default off, not adopted
-because the blind score failed; that record stays below.)
+Status: an option, default off. Not adopted: the blind score of 2026-11-21 failed, and the model-change gate of
+2026-11-30 found that the rule moves the centre of the free cash flow, not only its width (see "Effect").
 
 ## Choice
-Default: `acq_cv` on (`--rules acq_cv=1`). `--rules acq_cv=0` gives the fixed charge of A-002.
+Default: `acq_cv` off (`--rules acq_cv=0`), the fixed charge of A-002. `--rules acq_cv=1` gives the draw.
 With `acq_cv=1`, the charge of A-002 is a draw. Year 1: mean = the charge of A-002 (w times the mean spend ratio),
 standard deviation = the population standard deviation of the own spend ratios of the last 5 years (the whole spend,
 not w times it). Later years: the shock is that size over the charge of year 1, times the charge of the year, so it falls
@@ -14,7 +14,7 @@ with the fade. The floor is 0 and the cap is 1. No number is tuned.
 ## Where used
 | Model | File | Parameter name |
 |---|---|---|
-| Automatic path model | `rust/src/dcf/auto.rs` | `Rules.acq_cv` (default `true`), `acq_sd_of` |
+| Automatic path model | `rust/src/dcf/auto.rs` | `Rules.acq_cv` (default `false`), `acq_sd_of` |
 
 ## Alternatives considered
 Half 0 (`fa dcf pit --cut 2015 --half 0`), free cash flow, "all" row, below P10 / inside / above P90, T+1:
@@ -43,11 +43,19 @@ The mean charge is the same. IBM version 4 numbers do not change (the driver mod
 Multi-period test of 2026-11-30 (`fa dcf pit --cut Y --base-to Y+2`, with `band_q` on, A-038), free cash flow "all"
 at T+1, below P10 / inside / above P90: 2014 14.2/78.6/7.2 (main: 17.9/75.4/6.7); 2017 13.8/78.2/7.9 (main:
 16.6/75.7/7.8); 2020 15.1/76.6/8.3 (main: 19.4/72.8/7.8). The periods 2014 and 2017 pass in all cells; 2020 fails by
-0.1 point at T+1. The mean charge, and so the value at the means, do not change.
+0.1 point at T+1. Those periods are not blind (see A-038, "Effect").
+
+The model-change gate of 2026-11-30 (Head of Quality and Risk, model validator; `fa dcf screen`, store 2d4619d,
+2026-11-20, 393 S&P 500 tickers): the rule moves the P50 and the mean of the paths, not only the width. The standard
+deviation of the draw is the spread of the whole spend, but the charge is only w times the spend (the wrong scale),
+and the floor at 0 of a normal draw gives a positive bias to the cost. Median change of the P50: spend of 2% of
+revenue or more -24.9% (68 tickers), 0% to 2% -1.5%, no spend +6.2%. 14 tickers go from a positive P50 to 0 or below
+(for example ORCL 14.68 to -9.41). The point-in-time test scored the width only. Not adopted. A new form needs the
+scale of the charge (w x the spread) or a cap, and a check of the P50 and the value at the means.
 
 ## Who decided and when
 Valuation quant measured it, ticket `T-20261121-blind-projection-test`, 2026-11-21. On 2026-11-30 the Head of
-Fundamental Research proposed it as the default with A-038; the Head of Staff sent it to the model-change gate.
+Fundamental Research proposed it as the default with A-038; the model-change gate refused it (REVISE, 2026-11-30).
 
 ## When to examine it again
 When a rule for the revenue band at T+3 exists, or a lumpy (jump) model of the spend is tested on half 0.

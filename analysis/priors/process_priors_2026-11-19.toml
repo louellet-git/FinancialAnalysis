@@ -4,7 +4,7 @@ command = "fa dcf calibrate --cache data/raw --out analysis/priors/process_prior
 companies = 996
 company_years = 14305
 growth_observations = 13228
-note = "Shape ratios of the growth cells (shape = [shock, company means], rule band_q, A-038): added 2026-11-30 from fa dcf calibrate on store 2d4619d (2096 companies), the same cells; the other numbers are of 2026-11-19. AR(1) y_t = mean + phi (y_t-1 - mean) + sigma e_t. phi = within estimate with the Nickell correction. Growth: jumps above 60% removed. Margins: absolute value up to 1. Size = revenue of the year before. No sector cells (the cache has no SIC code). Survivorship: see docs/ARCHITECTURE.md."
+note = "Shape ratios of the growth cells (shape = [shock, company means], rule band_q, A-038): added 2026-11-30 from fa dcf calibrate on store 2d4619d (2096 companies), the same cells; the other numbers are of 2026-11-19 (a stopgap of mixed vintage until the table is estimated again, A-038). AR(1) y_t = mean + phi (y_t-1 - mean) + sigma e_t. phi = within estimate with the Nickell correction. Growth: jumps above 60% removed. Margins: absolute value up to 1. Size = revenue of the year before. No sector cells (the cache has no SIC code). Survivorship: see docs/ARCHITECTURE.md."
 
 [[cell]]
 size = "all"

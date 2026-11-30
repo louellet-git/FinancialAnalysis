@@ -1007,9 +1007,9 @@ fn band_q_scales_the_draws_of_the_growth_and_keeps_the_weight_and_the_means() {
     // a table from a file has no ratios: the switch changes nothing
     let plain = |on: bool| build(&inputs(), &table(), &[], &market(), &Rules { band_q: on, ..Rules::default() }, BuildOptions::default()).unwrap().toml;
     assert_eq!(plain(false), plain(true));
-    // the two rules of the T1 width are on by default (A-038, A-010); 0 turns each off
+    // band_q is on by default (A-038); acq_cv stays off (A-010, the gate of 2026-11-30); 0 or 1 sets each
     let d = Rules::default();
-    assert!(d.band_q && d.acq_cv);
+    assert!(d.band_q && !d.acq_cv);
     let p = parse_rules("band_q=0,acq_cv=0").unwrap();
     assert!(!p.band_q && !p.acq_cv);
 }
@@ -1580,7 +1580,7 @@ fn the_acquisition_draw_has_the_standard_deviation_of_the_own_spend_history() {
     let ch = &sn.process["charge"];
     assert!((start_std(&ch.start) - 0.000384f64.sqrt()).abs() < 1e-9, "{}", start_std(&ch.start));
     assert!((ch.sigma_level - 0.000384f64.sqrt() / c0).abs() < 1e-9);
-    assert!(parse_rules("acq_cv=1").unwrap().acq_cv && Rules::default().acq_cv && !parse_rules("acq_cv=off").unwrap().acq_cv);
+    assert!(parse_rules("acq_cv=1").unwrap().acq_cv && !Rules::default().acq_cv && !parse_rules("acq_cv=off").unwrap().acq_cv);
 }
 
 #[test]

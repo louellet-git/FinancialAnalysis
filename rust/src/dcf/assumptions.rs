@@ -36,7 +36,7 @@ pub const OPEN_2026_11_21: &str = "measured 2026-11-21; off, the pairing at L is
 /// A record of an option that is measured and not adopted (A-010).
 pub const MEASURED_NOT_ADOPTED: &str = "measured 2026-11-21, not adopted";
 pub const CONVENTION: &str = "convention, not studied";
-/// A record that the model-change gate of 2026-11-30 decided (A-010, A-038).
+/// A record that the model-change gate of 2026-11-30 decided (A-038).
 pub const DECIDED_2026_11_30: &str = "decided 2026-11-30";
 
 /// One assumption.
@@ -89,7 +89,7 @@ pub static TABLE: &[Assumption] = &[
     row!("A-002", "acquisition charge fades with the credited growth", "acq_fade", |r| flag_text("acq_fade", r.acq_fade), "acq_fade", Record::File("A-002-acquisition-charge.md"), DECIDED_2026_11_20, &[]),
     row!("A-002", "acquisition charge base is the persistence fit of the past spend", "acq_persist_b", |r| r.acq_persist.map_or("off (the past spend)".into(), |(a, b)| format!("{} + {} x past", pct2(a), b)), "acq_persist", Record::File("A-002-acquisition-charge.md"), DECIDED_2026_11_21, &[]),
     row!("A-002", "acquisition charge keeps the share L / mean when the mean is above L", "acq_keep", |r| flag_text("acq_keep", r.acq_keep), "acq_keep", Record::File("A-002-acquisition-charge.md"), OPEN_2026_11_21, &[]),
-    row!("A-010", "acquisition charge is a draw with the spend variation of the company", "acq_cv", |r| flag_text("acq_cv", r.acq_cv), "acq_cv", Record::File("A-010-acquisition-draw.md"), DECIDED_2026_11_30, &["acquisition charge"]),
+    row!("A-010", "acquisition charge is a draw with the spend variation of the company (an option, off)", "acq_cv", |r| flag_text("acq_cv", r.acq_cv), "acq_cv", Record::File("A-010-acquisition-draw.md"), MEASURED_NOT_ADOPTED, &["acquisition charge"]),
     row!("A-038", "draw widths of the growth from P10 and P90 of the calibration data (shape ratios of the table)", "band_q", |r| flag_text("band_q", r.band_q), "band_q", Record::File("A-038-band-width-quantiles.md"), DECIDED_2026_11_30, &[]),
     row!("A-003", "floor on the growth of a base year that fell", "last_floor", |r| r.last_floor.map_or("off".into(), |x| format!("{:.0}%", x * 100.0)), "last_floor", Record::File("A-003-base-year-decline-floor.md"), DECIDED_2026_11_20, &[]),
     row!("none", "margin: weight of the table in the shock size (an option, off)", "margin_sigma_nu", |r| r.margin_sigma_nu.map_or("off".into(), |x| format!("{x}")), "margin_sigma_nu", Record::None, CONVENTION, &[]),

@@ -514,3 +514,19 @@ on store 2d4619d; the other numbers of the file do not change), because a table 
 IBM, `fa dcf auto IBM --as-of 2026-11-20`, store 2d4619d, price US$224.44: P10 / P50 / P90 3.41 / 125.80 / 441.03 and
 69.6% of paths below the price (old defaults); 9.95 / 123.90 / 397.65 and 72.1% (new defaults). The value at the means
 of the 431 S&P 500 stocks with a value on 2026-11-20 is the same with and without the two rules.
+
+**Part C: the gate (model validator, Head of Quality and Risk, 07:06 UTC, 2026-11-30): REVISE, 3 major points. Applied.**
+- `acq_cv` moves the centre of the free cash flow (the wrong scale of its draw, and the floor at 0): it stays OFF
+  (A-010 not adopted). The statement above "both rules change the width only" was false for `acq_cv`.
+- Selection: the evidence of candidate 1 and of `band_q` alone is NOT BLIND: the rules were chosen on the cut 2015,
+  half 0, from about 6 candidates (about 12 development runs); the pair failed the one-time score of 2011 to 2014; the
+  three periods were designed after that, and the development years cover the base years of 2017 and 2020 and a part
+  of 2014. They are not a pass of T1.
+- The table: the shape ratios stay in the file of 2026-11-19 as a stopgap (option b of the gate), stated in A-038 and
+  in the table note; a new estimate of the whole table is a separate decision on the centre.
+- `band_q` alone (the proposal now), `fa dcf pit --cut Y --base-to Y+2`, revenue: the cells of 2014 and 2017 are
+  inside the band rule; 2020 fails 3 cells by the tails. The free cash flow low tail fails in each period (16% to
+  20%). The test of the shipped table file (no cut, in sample): revenue 8.4/82.1/9.5, 10.2/78.7/11.1, 8.8/81.9/9.3
+  with the rule; without it, inside 85.5% and 87.0% at T+1 and T+3 (fail).
+- The golden case: the files of main are kept; only the hash of the table file changes in `cases.toml` (the gate
+  showed that the rules do not change the output of the attribute command).

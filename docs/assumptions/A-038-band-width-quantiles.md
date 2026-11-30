@@ -11,6 +11,10 @@ residuals for the shock; the company means for the company mean). The weight of 
 level term and the acquisition charge do not change. A cell with fewer than 20 values, or a table with no ratios, has
 the ratio 1. The ratios are in the table file (`shape = [shock, means]` of each `[cell.growth]`). No number is tuned:
 2.563 is the distance from P10 to P90 of a normal distribution in standard deviations.
+A stopgap of the table (the gate of 2026-11-30): the ratios of the file come from `fa dcf calibrate` on store 2d4619d
+(2096 companies); the other numbers of the file are of 2026-11-19 (996 companies). This mixed vintage stays until the
+table is estimated again, which is a separate decision on the centre (a new table lowers the growth mean of small and
+mid caps by 2 to 5 points). A test of `fa dcf pit --cut` uses one table of one data for both.
 
 ## Where used
 | Model | File | Parameter name |
@@ -31,11 +35,20 @@ The outputs of the model are P10 and P90. The growth data have fat tails: on the
 correct variance is then too wide at P10 and P90. The ratio is measured on the calibration years, not on the test.
 
 ## Effect on the result
-`fa dcf pit --cut Y --base-to Y+2`, rows "all", with `acq_cv` on (A-010), store 2d4619d. Revenue at T+1, below P10 /
-inside / above P90: 2014 9.0/83.2/7.8 (main: 6.8/86.6/6.6); 2017 12.2/81.2/6.6 (main: 9.2/85.5/5.3); 2020
-5.9/77.0/17.1 (main: 4.3/81.8/13.9). The periods 2014 and 2017 pass the T1 band rule in all cells; 2020 fails by the
-tails (a common effect of the years after 2020 in the centre). The value at the means does not change (the means do
-not change). The P10 to P90 band of a stock gets narrower.
+NOT BLIND: the rule was chosen on the cut 2015, half 0, from about 6 candidates (about 12 development runs); the pair
+with A-010 failed the one-time score of 2011 to 2014; the periods below were designed after that, and the
+development years (2015 and later) cover the base years of 2017 and 2020 and a part of 2014. These numbers are not a
+pass of T1.
+`fa dcf pit --cut Y --base-to Y+2`, `band_q` alone, rows "all", store 2d4619d, revenue at T+1 / T+2 / T+3, below P10 /
+inside / above P90: 2014 8.8/83.6/7.6, 10.1/79.8/10.1, 7.8/82.9/9.3 (main at T+1: 6.8/86.6/6.6); 2017 12.0/81.7/6.4,
+11.8/77.8/10.4, 8.3/80.0/11.7 (main: 9.2/85.5/5.3); 2020 5.7/77.5/16.9, 6.3/77.9/15.8, 4.7/84.2/11.2 (main:
+4.3/81.8/13.9). The revenue cells of 2014 and 2017 are inside the T1 band rule; 2020 fails by the tails (a common
+effect of the years after 2020 in the centre). The free cash flow low tail is not changed by the rule (16% to 20%).
+The shipped table (`fa dcf pit` with no cut, all base years, in sample): revenue 8.4/82.1/9.5, 10.2/78.7/11.1,
+8.8/81.9/9.3 with the rule; 6.6/85.5/7.9, 7.6/83.6/8.8, 6.0/87.0/7.1 without it.
+The value at the means does not change (the means do not change). The P50 of the paths moves (the gate, `fa dcf
+screen` on 393 S&P 500 tickers: median P50 +5.7%, width of P10 to P90 -14%, the share of paths below the price -0.5
+point), because a narrower draw of a log process moves its median.
 
 ## Who decided and when
 The Head of Fundamental Research proposed it; the Head of Staff sent it to the model-change gate (system decisions,

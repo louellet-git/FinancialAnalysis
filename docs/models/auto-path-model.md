@@ -50,7 +50,7 @@ value, 3 no value, 2 an error. `fa dcf screen` gives one CSV row for each ticker
 | A-001 | One long-run growth L | min(10-year zero yield, 4.0%); terminal std 0.75% | Fade level and terminal mean. 4.0% = FOMC SEP 2026-09-16 (2.0% + 2.0%). Decided 2026-11-20 |
 | A-002 | Acquisition charge | `w` x mean spend / revenue, 5 years | `w` = weight of the history in the growth mean; fades with the growth above L; second line of the purchases added when it differs (`acq_second`, proposed 2026-11-21). Decided 2026-11-20 |
 | A-003 | Floor on the growth of the base year | 0% | A base year with growth below 0% enters the company mean and the first step of the growth as 0% (`last_floor`) |
-| A-010 | Acquisition charge as a draw | on (`--rules acq_cv=0` turns it off) | The charge has the spend variation of the company (standard deviation of the own spend ratios); the mean stays. Decided 2026-11-30 with A-038 on the multi-period test of T1 (part C) |
+| A-010 | Acquisition charge as a draw | off (`--rules acq_cv=1`) | The charge has the spend variation of the company. Not adopted: the blind score of 2026-11-21 failed, and the gate of 2026-11-30 found that it moves the centre of the free cash flow (wrong scale of the draw) |
 | A-038 | Widths of the growth draws | on (`--rules band_q=0` turns it off) | Each normal draw of the growth has its standard deviation times the shape ratio of its cell ((P90 - P10) / (2.563 x sd) of the calibration sample, `shape` in the table). The means do not change |
 | A-022 | Equity risk premium | 4.41% (std 0.75%, lower bound 2%) | Source of 4.41% not confirmed (the study could not match it to Damodaran). Decider: not known |
 | A-023 | Risk-free rate | 10-year zero yield of the GSW curve | Hull-White `a` 0.14, `sigma` 0.0075, `long_flat` (`HIDDEN-ASSUMPTIONS.md` #160) |
@@ -72,10 +72,10 @@ Other models: `docs/models/process-calibration.md`, `implied-and-attribute.md`, 
   (`share_basis.rs`, `splits.rs`; one place: `YearData::from_period`). A missing split table is a warning in `auto`,
   `screen`, `implied`, `attribute` and an error in `returns` and `fa portfolio backtest`. `fa dcf pit` and the classic
   engine (curated shares, post-split basis) have no factor.
-- The model is a screen. With A-010 and A-038, its P10 to P90 band covers 77% to 84% of real revenue and 77% to 83% of
-  real free cash flow in the periods 2014, 2017 and 2020 of the point-in-time test (`fa dcf pit --cut Y --base-to Y+2`);
-  the period 2020 fails the T1 tails by a common effect of the years after 2020 in the centre (T1 ticket, part C).
-  T1 is not passed. The value at the means does not change with the two rules.
+- The model is a screen. With A-038, its P10 to P90 band covers 78% to 84% of real revenue in the periods 2014, 2017
+  and 2020 of the point-in-time test (`fa dcf pit --cut Y --base-to Y+2`, not blind); the period 2020 fails the T1
+  tails by a common effect of the years after 2020 in the centre. The free cash flow low tail fails (16% to 20% below
+  P10 at T+1). T1 is not passed.
 - After a year of decline the revenue P50 stays too low (T+2 and T+3), in a few base years with a common shock (2018 to 2021; A-003)
   (`docs/HIDDEN-ASSUMPTIONS.md`, #286). The bands for a stable margin are too wide; the rule `margin_sigma_nu` is
   measured and is not on by default (#286).
