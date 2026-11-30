@@ -24,7 +24,7 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
 - Week: my share ~95 USD; 67.74 used at 14:24 UTC on 2026-11-30 (cost_usd minus 169.53 at the reset).
 
 ## Next
-- Sleeve 1 real strategy proposal by Fri 2026-12-04 = the option insurer design page (nine points of the Head of
+- I1 the option insurer design page after Q1 (inputs: `../insurer-design-inputs-2026-11-30.md`; no date). Nine points of the Head of
   Staff message of 2026-11-30 14:24 UTC: product, pricing, reserves, capital, reinsurance, accumulation, reporting,
   evidence plan, the smallest envelope change: one SPY put credit spread).
 - Findings B1 to B4 (option pricer) before any bot result; Technology asks for them for its harness.
