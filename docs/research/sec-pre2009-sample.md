@@ -336,3 +336,15 @@ Only (1) is cheap enough to start with the sample result alone.
 - `rust/mapcheck/src/pre2009.rs`: the sample tools (`find`, `list`, `fetch`, `companyfacts`, `main`, `ex27`, `xbrl`, `probe`; 7 tests).
 - `rust/mapcheck/universe/pre2009_sample.csv`: the sample, with the CIK and the kind of each company.
 - Scratch folder of the run (not in git): `/tmp/claude-0/-home-user/93b82429-52bd-5ac2-b515-0ec814ae8eea/scratchpad/m3-sample/` (raw filings, `requests.log`, `ex27_table.csv`, `xbrl_earliest.csv`).
+
+## Decision on the order (Head of Staff, 2026-11-30, after this sample)
+
+1. No full EX-27 run now. It gives no cash flow lines and an exact revenue for 36 to 40% only, so it cannot feed the
+   DCF model. The simple signals of that period are tested without survivor bias on the French files. The parser and
+   this page stay; the run is parked.
+2. First, prices of the live companies back to 2009 or earlier (approved sources; Tiingo after its test), so that M2
+   gets test years from about 2013.
+3. Then the gone filers of 2009 and later in the compact form, the removed S&P 500 names first.
+4. The 2001-2008 parser is a bounded step with a go or no-go: about 100 filings, banks and insurers apart; test first
+   if every second or third 10-K covers the years (3 years of income and cash flow, 2 of balance sheet), with the
+   restated values labelled and compared with the own-year filing on a sample.
