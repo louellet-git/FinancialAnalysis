@@ -23,6 +23,15 @@ pub mod engine;
 pub mod paper;
 pub mod source;
 
+/// Does a kill or stop file exist? Only a clean "not found" is no. Any other error (a permission or I/O error) counts as present: a stop
+/// that cannot be checked is a stop (fail closed). `Path::exists` would say no on an error.
+pub fn marker_present(p: &std::path::Path) -> bool {
+    match std::fs::metadata(p) {
+        Ok(_) => true,
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+    }
+}
+
 use serde::{Deserialize, Serialize};
 
 /// One input of the engine. A quote has its own bid and ask. A bar close has the close as the mid and a

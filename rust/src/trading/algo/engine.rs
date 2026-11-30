@@ -34,6 +34,8 @@ pub struct Config {
     /// Seconds of the New York day.
     pub until_secs: i64,
     pub stop_file: PathBuf,
+    /// A second kill file: the committed `trading/algo/KILL` of the repo checkout (a cloud order task). `None` in a replay.
+    pub kill_file: Option<PathBuf>,
     /// The name of the data source, printed in the summary (for example `alpaca iex quotes`).
     pub feed: String,
 }
@@ -41,7 +43,7 @@ pub struct Config {
 impl Config {
     pub fn to_json(&self) -> Value {
         json!({"max_pos": self.max_pos, "long_only": self.long_only, "max_loss": self.max_loss, "spread_share": self.spread_share, "latency_ms": self.latency_ms,
-               "fee": self.fee, "until_secs_new_york": self.until_secs, "stop_file": self.stop_file.display().to_string(), "feed": self.feed})
+               "fee": self.fee, "until_secs_new_york": self.until_secs, "stop_file": self.stop_file.display().to_string(), "kill_file": self.kill_file.as_ref().map(|p| p.display().to_string()), "feed": self.feed})
     }
 }
 
@@ -183,6 +185,14 @@ impl<S: Strategy> Engine<S> {
         self
     }
 
+    /// Start with a position that the broker holds already (a run that continues it): `qty` shares at `entry` USD. The simulator then
+    /// can sell it by the rule. Its P&L is the move since the entry price.
+    pub fn with_start_position(mut self, qty: i64, entry: f64) -> Self {
+        self.pos = qty;
+        self.cash = -(qty as f64) * entry;
+        self
+    }
+
     pub fn decisions(&self) -> &[Decision] {
         &self.decisions
     }
@@ -287,7 +297,7 @@ impl<S: Strategy> Engine<S> {
         if let Some(h) = self.hook.as_mut() {
             h.poll(inp);
         }
-        if self.cfg.stop_file.exists() {
+        if super::marker_present(&self.cfg.stop_file) || self.cfg.kill_file.as_ref().is_some_and(|k| super::marker_present(k)) {
             self.flatten(inp, Stop::Kill);
             return false;
         }
@@ -407,7 +417,7 @@ mod tests {
         Input { quote_ms: ms - 50, read_ms: ms, symbol: "SPY".into(), bid, ask, kind: "quote".into() }
     }
     fn cfg() -> Config {
-        Config { max_pos: 100, long_only: false, max_loss: 1000.0, spread_share: 1.0, latency_ms: 0, fee: 0.01, until_secs: 15 * 3600 + 55 * 60, stop_file: std::env::temp_dir().join("fa-algo-no-such-stop-file"), feed: "test".into() }
+        Config { max_pos: 100, long_only: false, max_loss: 1000.0, spread_share: 1.0, latency_ms: 0, fee: 0.01, until_secs: 15 * 3600 + 55 * 60, stop_file: std::env::temp_dir().join("fa-algo-no-such-stop-file"), kill_file: None, feed: "test".into() }
     }
     fn buy(q: i64) -> Intent {
         Intent { side: Side::Buy, qty: q, limit: None }
@@ -582,6 +592,37 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         assert!(!go);
         assert_eq!((e.position(), e.stopped), (0, Some(Stop::Kill)));
+    }
+
+    #[test]
+    fn the_committed_kill_file_flattens_and_stops_like_the_stop_file() {
+        let path = std::env::temp_dir().join(format!("fa-algo-kill-{}", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let mut c = cfg();
+        c.kill_file = Some(path.clone());
+        let mut e = Engine::new(c, Script(vec![(T0, buy(10))]), None);
+        assert!(e.on_input(&inp(T0, 99.9, 100.1)));
+        assert!(e.on_input(&inp(T0 + 1000, 99.9, 100.1)));
+        std::fs::write(&path, "kill").unwrap();
+        let go = e.on_input(&inp(T0 + 2000, 99.9, 100.1));
+        std::fs::remove_file(&path).unwrap();
+        assert!(!go);
+        assert_eq!((e.position(), e.stopped), (0, Some(Stop::Kill)));
+    }
+
+    #[test]
+    fn a_start_position_can_be_sold_by_the_rule_and_long_only_stays() {
+        let mut c = cfg();
+        c.long_only = true;
+        let mut e = Engine::new(c, Script(vec![(T0, sell(1)), (T0 + 5000, sell(1))]), None).with_start_position(1, 100.0);
+        assert_eq!(e.position(), 1);
+        assert!(e.on_input(&inp(T0, 99.9, 100.1)));
+        assert!(e.on_input(&inp(T0 + 1000, 100.9, 101.1))); // the sell fills at the bid 100.9
+        assert_eq!(e.position(), 0);
+        assert!(e.on_input(&inp(T0 + 5000, 100.9, 101.1))); // a second sell would be short: refused
+        assert_eq!(e.decisions().len(), 1);
+        let s = e.finish();
+        assert!((s.pnl_gross - 0.9).abs() < 1e-9 && s.rejected == 1, "{} {}", s.pnl_gross, s.rejected);
     }
 
     #[test]

@@ -25,6 +25,12 @@ impl Demo {
         Demo::default()
     }
 
+    /// Fill the window with the closes of the last completed minutes (oldest first), so that the first minute change can decide.
+    /// A bar close is the last trade; a live close is the last mid, so the first closes differ a little (a warm-up is not a replay).
+    pub fn warm_up(&mut self, closes: &[f64]) {
+        self.closes = closes.iter().rev().take(WINDOW).rev().copied().collect();
+    }
+
     /// The z-score of the last value against the window, `None` when the window is short or flat.
     pub fn zscore(closes: &[f64]) -> Option<f64> {
         if closes.len() < WINDOW {
@@ -105,6 +111,25 @@ mod tests {
         assert!((z - 4.3589).abs() < 1e-3, "{z}");
         assert!(Demo::zscore(&v[..10]).is_none());
         assert!(Demo::zscore(&[5.0; 20]).is_none());
+    }
+
+    #[test]
+    fn a_warm_up_window_lets_the_first_minute_change_decide() {
+        // 19 closes at 100.00 and 100.02 alternating, one at 99.0: after the warm-up the demo needs no 20-minute wait.
+        let mut closes: Vec<f64> = (0..19).map(|m| if m % 2 == 0 { 100.0 } else { 100.02 }).collect();
+        closes.push(99.0);
+        let mut d = Demo::new();
+        d.warm_up(&closes);
+        assert!(d.on_input(&tick(100, 99.0), 0).is_empty(), "the first input only starts a minute");
+        // The next minute closes the minute 100 at 99.0: the window is the last 20 of 21 closes, z is far below -2.
+        let buy = d.on_input(&tick(101, 99.0), 0);
+        assert_eq!(buy, vec![Intent { side: Side::Buy, qty: QTY, limit: None }]);
+        // More than 20 warm-up closes: the last 20 are kept; an empty warm-up changes nothing.
+        let mut d = Demo::new();
+        d.warm_up(&[1.0; 30]);
+        assert_eq!(d.closes.len(), WINDOW);
+        d.warm_up(&[]);
+        assert!(d.closes.is_empty());
     }
 
     #[test]
