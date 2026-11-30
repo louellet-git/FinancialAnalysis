@@ -308,3 +308,4 @@
 | PR 361 head check 1 | 2026-11-30 | 27f8673: NOT YET; CRWD/DDOG fail on shares=0 (data gap) yet counted above median; condition: split engine failures by cause; data refusal leaves the list, with test | head only | model-change gate |
 | PR 365 view MIN tests | 2026-11-30 | tests only inside mod tests; PASS | head only | code gate |
 | PR 339 head check | 2026-11-30 | f7f1d98: depth-counting brace parser with nested test; manifests; trait limit comment; PASS | head only | code gate |
+| PR 361 head check 2 | 2026-11-30 | 7bbe1fa: builder refuses invalid shares/cash/debt before fixed point; test; not-in-list reasons; regime dates; PASS | head only | model-change gate |
