@@ -3,7 +3,8 @@
 //!
 //! Rules of `docs/QUALITY-STANDARDS.md` section 8, control 6 (a to e), and the choices of the record A-158:
 //! - The expiry is 7 to 45 calendar days after the order date; the run takes the expiry nearest to 21 days (a tie takes the earlier one).
-//! - The strike is the listed strike nearest to the SPY quote (at the money; a tie takes the lower strike).
+//! - The strike is the listed strike nearest to the SPY quote (at the money; a tie takes the lower strike) whose debit times 100 is at most 5% of the
+//!   sleeve capital and which passes the quote checks below. If none passes, there is no order.
 //! - The quote must exist, not be crossed, not be older than 15 seconds; the spread is at most 10% of the mid; the open interest
 //!   is at least 500. These are constants, not fitted.
 //! - The data is the Alpaca indicative feed (`docs/DATA-SOURCES.md`). The snapshot has no open interest (read 2026-11-30); the contract
@@ -23,7 +24,9 @@ pub const MAX_SPREAD_SHARE: f64 = 0.10;
 pub const MIN_OPEN_INTEREST: f64 = 500.0;
 /// Shares in one SPY contract.
 pub const MULTIPLIER: i64 = 100;
-/// Control 6 e: the ALERT line starts at 12:00 New York on the last trading day before the expiry; a person closes before 15:00.
+/// Control 6 e: the rule of section 8 starts the ALERT line at 12:00 New York on the last trading day before the expiry (the envelope has this time and the
+/// code compares it); the code starts it earlier, at the first loop of the last two trading days (`alert_line`), because the task ends at 11:55.
+/// A person closes before 15:00.
 pub const ALERT_FROM_SECS: i64 = 12 * 3600;
 pub const CLOSE_BEFORE_SECS: i64 = 15 * 3600;
 /// The strike range of the contract list around the SPY quote (USD).
@@ -89,9 +92,10 @@ pub fn is_option_of(symbol: &str, underlying: &str) -> bool {
     parse_occ(symbol).is_some_and(|o| o.underlying == underlying)
 }
 
-/// The contract of control 6 d and A-158: the listed call with the expiry nearest to `TARGET_DAYS` inside `MIN_DAYS..=MAX_DAYS` after
-/// `today` (New York date), and, at that expiry, the strike nearest to `spot`. A contract whose symbol, expiry or strike disagree is skipped.
-pub fn choose_contract(today: &str, spot: f64, underlying: &str, list: &[ContractInfo]) -> Result<ContractInfo, String> {
+/// The contracts of control 6 d and A-158, best first: the listed calls with the expiry nearest to `TARGET_DAYS` inside `MIN_DAYS..=MAX_DAYS`
+/// after `today` (New York date), and, at that expiry, the strikes ordered by their distance to `spot` (a tie takes the lower strike). A contract
+/// whose symbol, expiry or strike disagree is skipped. The caller takes the first strike that passes the checks of control 6 b and 6 c.
+pub fn rank_contracts(today: &str, spot: f64, underlying: &str, list: &[ContractInfo]) -> Result<Vec<ContractInfo>, String> {
     let t = parse_iso(today).ok_or_else(|| format!("the order date '{today}' is not a date"))?;
     if !(spot.is_finite() && spot > 0.0) {
         return Err("the underlying quote is not valid: no strike can be chosen".into());
@@ -104,12 +108,14 @@ pub fn choose_contract(today: &str, spot: f64, underlying: &str, list: &[Contrac
         .filter(|(_, d)| (MIN_DAYS..=MAX_DAYS).contains(d))
         .collect();
     let best = ok.iter().map(|(_, d)| *d).min_by_key(|d| ((d - TARGET_DAYS).abs(), *d)).ok_or_else(|| format!("no listed {underlying} call expires {MIN_DAYS} to {MAX_DAYS} calendar days after {today}"))?;
-    ok.iter()
-        .filter(|(_, d)| *d == best)
-        .map(|(c, _)| *c)
-        .min_by(|a, b| (a.strike - spot).abs().total_cmp(&(b.strike - spot).abs()).then(a.strike.total_cmp(&b.strike)))
-        .cloned()
-        .ok_or_else(|| "no strike is listed at the chosen expiry".to_string())
+    let mut at: Vec<ContractInfo> = ok.iter().filter(|(_, d)| *d == best).map(|(c, _)| (*c).clone()).collect();
+    at.sort_by(|a, b| (a.strike - spot).abs().total_cmp(&(b.strike - spot).abs()).then(a.strike.total_cmp(&b.strike)));
+    Ok(at)
+}
+
+/// The first contract of `rank_contracts`: the strike nearest to the quote, with no test of the price.
+pub fn choose_contract(today: &str, spot: f64, underlying: &str, list: &[ContractInfo]) -> Result<ContractInfo, String> {
+    rank_contracts(today, spot, underlying, list)?.into_iter().next().ok_or_else(|| "no strike is listed at the chosen expiry".to_string())
 }
 
 /// The first and the last expiry date of the contract list, for the order date `today`.
@@ -185,27 +191,94 @@ pub fn cents_down(x: f64) -> f64 {
     ((x * 100.0) + 1e-6).floor() / 100.0
 }
 
+/// A price in whole cents that is not below `x` (the limit price of a sell to close is at least the bid).
+pub fn cents_up(x: f64) -> f64 {
+    ((x * 100.0) - 1e-6).ceil() / 100.0
+}
+
 /// The mark of a long option for the daily stop (control 6 e): its bid, zero with no bid.
 pub fn mark_bid(q: Option<&ChainItem>) -> f64 {
     q.and_then(|q| q.bid).filter(|b| b.is_finite() && *b > 0.0).unwrap_or(0.0)
 }
 
-/// The last trading day before the expiry (Monday to Friday; a holiday is not known: no holiday calendar exists in the repo).
-pub fn last_day_before(expiry: &str) -> Option<String> {
+/// One trading day of the market calendar: the date and the close in seconds after New York midnight (13:00 on an early close).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TradingDay {
+    pub date: String,
+    pub close_secs: i64,
+}
+
+/// The days that the market is open, from `GET /v2/calendar` of the paper host (`date` and `close` of each entry; a holiday has no entry and an
+/// early close has an earlier `close`). A reply that is empty, not a list, or has an entry that cannot be read is an error: the caller fails closed.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct MarketCalendar {
+    days: Vec<TradingDay>,
+}
+
+impl MarketCalendar {
+    pub fn parse(v: &serde_json::Value) -> Result<MarketCalendar, String> {
+        let list = v.as_array().ok_or("the calendar reply is not a list")?;
+        let mut days = vec![];
+        for d in list {
+            let date = d["date"].as_str().filter(|x| parse_iso(x).is_some_and(|n| iso(n) == *x)).ok_or("a calendar entry has no readable date")?;
+            let close = d["close"].as_str().and_then(|c| c.split_once(':')).and_then(|(h, m)| Some(h.parse::<i64>().ok()? * 3600 + m.get(..2)?.parse::<i64>().ok()? * 60)).filter(|c| (0..=86_400).contains(c)).ok_or("a calendar entry has no readable close")?;
+            days.push(TradingDay { date: date.to_string(), close_secs: close });
+        }
+        if days.is_empty() {
+            return Err("the calendar reply has no trading day".into());
+        }
+        days.sort_by(|a, b| a.date.cmp(&b.date));
+        Ok(MarketCalendar { days })
+    }
+
+    pub fn is_trading_day(&self, date: &str) -> bool {
+        self.days.iter().any(|d| d.date == date)
+    }
+
+    /// The last trading day strictly before `date`.
+    pub fn last_before(&self, date: &str) -> Option<&TradingDay> {
+        self.days.iter().rev().find(|d| d.date.as_str() < date)
+    }
+
+    /// The first and the last date of the reply.
+    pub fn span(&self) -> Option<(&str, &str)> {
+        Some((self.days.first()?.date.as_str(), self.days.last()?.date.as_str()))
+    }
+}
+
+/// The last trading day before the expiry by the weekday rule (Monday to Friday, no holiday). Only the fallback of the ALERT when the market
+/// calendar could not be read; an entry never uses it.
+pub fn last_weekday_before(expiry: &str) -> Option<String> {
     parse_iso(expiry).map(|e| iso(busday_offset(e, -1, false)))
 }
 
-/// Control 6 e: the text of the ALERT line, from 12:00 New York on the last trading day before the expiry (and after it), or `None`.
-pub fn alert_line(symbol: &str, expiry: &str, now_secs: i64) -> Option<String> {
-    let last = last_day_before(expiry)?;
+/// Control 6 e: the ALERT line while a position is open. The person closes before `CLOSE_BEFORE_SECS` (or before the close of an early-close day)
+/// on the last trading day before the expiry. The task of the run ends at 11:55, before the 12:00 start of the rule, so the line starts at the
+/// first loop of the last two trading days before the expiry, whatever the time (and goes on after them). `cal` is the market calendar; with
+/// `None` (not read) the line starts 6 calendar days before the expiry, which covers a holiday and a weekend (fail closed).
+pub fn alert_line(symbol: &str, expiry: &str, now_secs: i64, cal: Option<&MarketCalendar>) -> Option<String> {
     let (day, tod) = ny_day(now_secs);
-    let due = day.as_str() > last.as_str() || (day == last && tod >= ALERT_FROM_SECS);
+    let (last, deadline, due) = match cal {
+        Some(c) => {
+            let d1 = c.last_before(expiry)?;
+            let d2 = c.last_before(&d1.date);
+            let due = d2.is_none_or(|d2| day.as_str() >= d2.date.as_str());
+            (d1.date.clone(), CLOSE_BEFORE_SECS.min(d1.close_secs), due)
+        }
+        None => {
+            let last = last_weekday_before(expiry)?;
+            let from = iso(parse_iso(expiry)? - 6);
+            (last, CLOSE_BEFORE_SECS, day.as_str() >= from.as_str())
+        }
+    };
     if !due {
         return None;
     }
-    let past = day.as_str() > last.as_str() || tod >= CLOSE_BEFORE_SECS;
-    let when = if past { format!("THE TIME IS PAST: the person closes before {:02}:00 New York on {last}", CLOSE_BEFORE_SECS / 3600) } else { format!("a person closes it before {:02}:00 New York today", CLOSE_BEFORE_SECS / 3600) };
-    Some(format!("ALERT: the option position {symbol} expires on {expiry}; {last} is its last trading day before the expiry; {when}; the program never exercises"))
+    let past = day.as_str() > last.as_str() || (day == last && tod >= deadline);
+    let at = format!("{:02}:{:02}", deadline / 3600, deadline % 3600 / 60);
+    let when = if past { format!("THE TIME IS PAST: the person closes before {at} New York on {last}") } else { format!("a person closes it before {at} New York on {last}") };
+    let note = if cal.is_none() { " (the market calendar was not read: weekday rule, early)" } else { "" };
+    Some(format!("ALERT: the option position {symbol} expires on {expiry}; {last} is its last trading day before the expiry; {when}; the program never exercises{note}"))
 }
 
 /// The reads of the option data. The real one is `AlpacaOptionFeed`; a test gives a fixture.
@@ -357,26 +430,85 @@ mod tests {
         assert_eq!(cents_down(57.03), 57.03);
         assert_eq!(cents_down(12.349), 12.34);
         assert_eq!(cents_down(0.07), 0.07);
+        // A sell to close is never below the bid.
+        assert_eq!(cents_up(11.003), 11.01);
+        assert_eq!(cents_up(11.0), 11.0);
+        assert_eq!(cents_up(0.07), 0.07);
+        assert!(cents_up(10.000_000_1) >= 10.000_000_1 - 1e-6);
         assert!(cents_down(10.999_999_9) <= 10.999_999_9);
         assert_eq!(mark_bid(Some(&item(Some(3.5), Some(3.6), None))), 3.5);
         assert_eq!(mark_bid(Some(&item(None, Some(3.6), None))), 0.0, "no bid is zero");
         assert_eq!(mark_bid(None), 0.0);
     }
 
+    /// A fixture calendar (invented): the weekdays of December 2026 with the holiday 2026-12-25 left out and the early close of 2026-12-24 at 13:00.
+    fn december() -> MarketCalendar {
+        let days: Vec<serde_json::Value> = (1..=31)
+            .map(|d| format!("2026-12-{d:02}"))
+            .filter(|date| parse_iso(date).is_some_and(|n| crate::trading::calendar::weekday(n) < 5) && date != "2026-12-25")
+            .map(|date| serde_json::json!({"date": date, "open": "09:30", "close": if date == "2026-12-24" { "13:00" } else { "16:00" }}))
+            .collect();
+        MarketCalendar::parse(&serde_json::Value::Array(days)).unwrap()
+    }
+
+    fn at(date: &str, hh: i64, mm: i64) -> i64 {
+        // New York is on standard time (UTC-5) in December and in the winter part of the fixtures.
+        parse_iso(date).unwrap() as i64 * 86_400 + (hh + 5) * 3600 + mm * 60
+    }
+
     #[test]
-    fn the_alert_starts_at_noon_on_the_last_trading_day_before_the_expiry() {
-        // Expiry Friday 2026-12-18: the last trading day before it is Thursday 2026-12-17. 2026-12-17 12:00 EST = 17:00 UTC.
-        let at = |date: &str, hh: i64, mm: i64| parse_iso(date).unwrap() as i64 * 86_400 + (hh + 5) * 3600 + mm * 60;
-        assert_eq!(last_day_before("2026-12-18").unwrap(), "2026-12-17");
-        assert_eq!(last_day_before("2026-12-21").unwrap(), "2026-12-18", "Monday: the Friday before");
-        assert!(alert_line("SPY261218C00680000", "2026-12-18", at("2026-12-17", 11, 59)).is_none());
-        let l = alert_line("SPY261218C00680000", "2026-12-18", at("2026-12-17", 12, 0)).unwrap();
-        assert!(l.starts_with("ALERT:") && l.contains("before 15:00 New York today") && l.contains("never exercises"), "{l}");
-        assert!(alert_line("SPY261218C00680000", "2026-12-18", at("2026-12-17", 14, 59)).unwrap().contains("before 15:00 New York today"));
-        assert!(alert_line("SPY261218C00680000", "2026-12-18", at("2026-12-17", 15, 0)).unwrap().contains("PAST"));
-        assert!(alert_line("SPY261218C00680000", "2026-12-18", at("2026-12-18", 9, 31)).unwrap().contains("PAST"), "the day of the expiry");
-        assert!(alert_line("SPY261218C00680000", "2026-12-18", at("2026-12-16", 15, 59)).is_none());
-        assert!(alert_line("SPY261218C00680000", "not a date", at("2026-12-17", 12, 0)).is_none());
+    fn the_alert_starts_at_the_first_loop_of_the_last_two_trading_days_whatever_the_time() {
+        let cal = december();
+        // Expiry Friday 2026-12-18: the last trading day before it is Thursday 12-17, the one before is Wednesday 12-16.
+        let sym = "SPY261218C00680000";
+        assert!(alert_line(sym, "2026-12-18", at("2026-12-15", 15, 59), Some(&cal)).is_none());
+        let l = alert_line(sym, "2026-12-18", at("2026-12-16", 9, 31), Some(&cal)).expect("the first loop of the second-to-last day");
+        assert!(l.starts_with("ALERT:") && l.contains("before 15:00 New York on 2026-12-17") && l.contains("never exercises") && !l.contains("PAST"), "{l}");
+        assert!(alert_line(sym, "2026-12-18", at("2026-12-17", 9, 31), Some(&cal)).is_some(), "the task ends at 11:55: the alert is there before noon");
+        assert!(alert_line(sym, "2026-12-18", at("2026-12-17", 14, 59), Some(&cal)).unwrap().contains("before 15:00"));
+        assert!(alert_line(sym, "2026-12-18", at("2026-12-17", 15, 0), Some(&cal)).unwrap().contains("PAST"));
+        assert!(alert_line(sym, "2026-12-18", at("2026-12-18", 9, 31), Some(&cal)).unwrap().contains("PAST"), "the day of the expiry");
+        assert!(alert_line(sym, "not a date", at("2026-12-17", 12, 0), Some(&cal)).is_none());
+    }
+
+    #[test]
+    fn a_holiday_and_an_early_close_move_the_last_trading_day_and_the_deadline() {
+        let cal = december();
+        let sym = "SPY261228C00680000";
+        // Expiry Monday 2026-12-28: 12-25 is a holiday, 12-26 and 12-27 are a weekend. The last trading day before it is Thursday 12-24, which closes at 13:00.
+        assert_eq!(cal.last_before("2026-12-28").unwrap(), &TradingDay { date: "2026-12-24".into(), close_secs: 13 * 3600 });
+        assert_eq!(last_weekday_before("2026-12-28").unwrap(), "2026-12-25", "the weekday rule does not know the holiday: it is the wrong day");
+        assert!(cal.is_trading_day("2026-12-28") && !cal.is_trading_day("2026-12-25") && !cal.is_trading_day("2026-12-26"));
+        assert!(alert_line(sym, "2026-12-28", at("2026-12-22", 10, 0), Some(&cal)).is_none());
+        let l = alert_line(sym, "2026-12-28", at("2026-12-23", 9, 31), Some(&cal)).unwrap();
+        assert!(l.contains("before 13:00 New York on 2026-12-24") && !l.contains("PAST"), "{l}");
+        assert!(alert_line(sym, "2026-12-28", at("2026-12-24", 12, 59), Some(&cal)).unwrap().contains("before 13:00"));
+        assert!(alert_line(sym, "2026-12-28", at("2026-12-24", 13, 0), Some(&cal)).unwrap().contains("PAST"));
+        // Without the calendar the line starts 6 calendar days before the expiry and says so.
+        let l = alert_line(sym, "2026-12-28", at("2026-12-22", 10, 0), None).unwrap();
+        assert!(l.contains("calendar was not read"), "{l}");
+        assert!(alert_line(sym, "2026-12-28", at("2026-12-21", 10, 0), None).is_none());
+    }
+
+    #[test]
+    fn the_calendar_reply_is_read_strictly() {
+        let good = serde_json::json!([{"date": "2026-12-24", "open": "09:30", "close": "13:00"}, {"date": "2026-12-23", "open": "09:30", "close": "16:00"}]);
+        let c = MarketCalendar::parse(&good).unwrap();
+        assert_eq!(c.span(), Some(("2026-12-23", "2026-12-24")), "sorted by date");
+        for bad in [serde_json::json!([]), serde_json::json!({"date": "2026-12-24"}), serde_json::json!([{"date": "2026-12-24"}]), serde_json::json!([{"date": "24-12-2026", "close": "16:00"}]), serde_json::json!([{"date": "2026-12-24", "close": "late"}]), serde_json::json!([{"date": "2026-12-24", "close": "99:00"}])] {
+            assert!(MarketCalendar::parse(&bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_strikes_are_ranked_by_the_distance_to_the_quote_at_the_chosen_expiry() {
+        let r = rank_contracts("2026-11-30", 680.6, "SPY", &chain()).unwrap();
+        let strikes: Vec<f64> = r.iter().map(|c| c.strike).collect();
+        assert_eq!(strikes, [681.0, 680.0, 682.0, 679.0, 678.0]);
+        assert!(r.iter().all(|c| c.expiry == "2026-12-21" && c.call));
+        // A tie takes the lower strike.
+        assert_eq!(rank_contracts("2026-11-30", 680.5, "SPY", &chain()).unwrap()[0].strike, 680.0);
+        assert!(rank_contracts("2026-11-30", 680.0, "SPY", &[]).is_err());
     }
 
     #[test]

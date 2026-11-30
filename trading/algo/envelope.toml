@@ -63,7 +63,7 @@ alert_from_new_york = "12:00"
 
 [[sleeve]]
 name = "spy-a"                # step A: 1 SPY share
-capital_share_pct = 5.0
+capital_share_pct = 15.0
 instruments = ["stock"]
 symbols = ["SPY"]
 max_qty = 1                   # shares for each order and for the position
@@ -92,4 +92,5 @@ min_median_dollar_volume_20d_usd = 10000000
 max_order_pct_of_dollar_volume_20d = 1.0
 rebalance = "dates of the rule file only (quarterly after the filings)"
 rebalance_spread_max_market_days = 4   # option A: the 10-a-day cap stays; sells first, then buys
-benchmarks = ["SPY total return", "equal weight of the same universe (same start capital, same days)"]
+benchmarks = ["equal weight of the same universe (same start capital, same days)"]
+report_also = ["SPY total return"]   # information, not a test

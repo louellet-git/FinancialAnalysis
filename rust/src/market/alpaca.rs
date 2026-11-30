@@ -6,7 +6,8 @@
 //! test uses a text built from the documented reply.
 //!
 //! - Base addresses: `https://data.alpaca.markets` (data) and `https://paper-api.alpaca.markets` (the contract
-//!   list of the trading API; `APCA_API_BASE_URL` changes it).
+//!   list of the trading API). Both are constants. The contract list is read with the data keys, so no setting changes
+//!   its host (`APCA_API_BASE_URL` is NOT read), and its host is compared exactly before the request.
 //! - Authentication: the headers `APCA-API-KEY-ID` and `APCA-API-SECRET-KEY`, never the URL. The keys come from
 //!   the environment (`APCA_API_KEY_ID`, `APCA_API_SECRET_KEY`), else from `<repo>/.env`. Each error text has
 //!   the key values taken out.
@@ -61,8 +62,23 @@ pub fn feed_from_env() -> String {
     std::env::var(FEED_ENV).ok().map(|f| f.trim().to_lowercase()).filter(|f| matches!(f.as_str(), "iex" | "sip" | "otc")).unwrap_or_else(|| "iex".into())
 }
 
+/// The host of the contract list: the constant. The variable `TRADING_BASE_ENV` is not read: the data keys go to this host, so a setting must not
+/// move them to another host (docs/QUALITY-STANDARDS.md section 8, control 1).
 pub fn trading_base() -> String {
-    std::env::var(TRADING_BASE_ENV).ok().map(|b| b.trim().trim_end_matches('/').to_string()).filter(|b| b.starts_with("https://")).unwrap_or_else(|| TRADING_BASE.into())
+    TRADING_BASE.to_string()
+}
+
+/// The URL of the contract list. The parsed host must equal the host of `TRADING_BASE`, exactly (the same compare as the order path); any other
+/// result is an error and no request is made.
+pub fn contracts_url(underlying: &str, status: &str, expiry_from: &str, expiry_to: &str, strike_min: f64, strike_max: f64) -> Result<String, FetchError> {
+    let url = format!(
+        "{}/v2/options/contracts?underlying_symbols={underlying}&status={status}&expiration_date_gte={expiry_from}&expiration_date_lte={expiry_to}&strike_price_gte={strike_min:.2}&strike_price_lte={strike_max:.2}&limit=10000",
+        trading_base()
+    );
+    if TRADING_BASE != crate::trading::algo::paper::PAPER_HOST || !crate::trading::algo::paper::host_is_paper(&url) {
+        return Err(FetchError::Failed("refused: the contract list URL is not on the paper host".into()));
+    }
+    Ok(url)
 }
 
 /// A client that sends the keys in headers, counts its requests, and takes the keys out of each error.
@@ -390,10 +406,7 @@ impl Client {
     /// The contracts of an underlying with an expiry in a window and a strike in a range. `status` is `active` or
     /// `inactive` (expired). The depth of the inactive list is not in the documentation (#231).
     pub fn contracts(&self, underlying: &str, status: &str, expiry_from: &str, expiry_to: &str, strike_min: f64, strike_max: f64) -> Result<Vec<ContractInfo>, FetchError> {
-        let base = format!(
-            "{}/v2/options/contracts?underlying_symbols={underlying}&status={status}&expiration_date_gte={expiry_from}&expiration_date_lte={expiry_to}&strike_price_gte={strike_min:.2}&strike_price_lte={strike_max:.2}&limit=10000",
-            trading_base()
-        );
+        let base = contracts_url(underlying, status, expiry_from, expiry_to, strike_min, strike_max)?;
         let mut all = Vec::new();
         self.paged(&base, |page| {
             all.extend(parse_contracts(page)?);
@@ -646,6 +659,34 @@ mod tests {
         assert_eq!(src.batch_size(), 100);
         let rows = src.fetch("aapl", None, "2026-11-19").unwrap();
         assert_eq!(rows.iter().map(|r| r.date.as_str()).collect::<Vec<_>>(), ["2022-01-03", "2022-01-04"]);
+    }
+
+    #[test]
+    fn the_contract_list_stays_on_the_paper_host_whatever_the_base_url_setting_says() {
+        // The variable is set to a lookalike host, to the live host and to a host with a user part: the URL and the request stay on the constant host.
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let old = std::env::var(TRADING_BASE_ENV).ok();
+        let live = format!("https://{}", ["api", "alpaca", "markets"].join("."));
+        for setting in [live.as_str(), "https://paper-api.alpaca-markets.com", "https://paper-api.alpaca.markets@evil.example", "https://evil.example"] {
+            std::env::set_var(TRADING_BASE_ENV, setting);
+            assert_eq!(trading_base(), TRADING_BASE, "{setting}");
+            let url = contracts_url("SPY", "active", "2026-12-07", "2027-01-14", 670.0, 690.0).unwrap();
+            assert!(url.starts_with("https://paper-api.alpaca.markets/v2/options/contracts?"), "{url}");
+            let seen: Rc<std::cell::RefCell<Vec<String>>> = Rc::default();
+            let s = seen.clone();
+            let get: Get = Box::new(move |u| {
+                s.borrow_mut().push(u.to_string());
+                Ok(br#"{"option_contracts":[],"next_page_token":null}"#.to_vec())
+            });
+            let c = Client::new(keys(), get);
+            assert!(c.contracts("SPY", "active", "2026-12-07", "2027-01-14", 670.0, 690.0).unwrap().is_empty());
+            assert!(seen.borrow().iter().all(|u| u.starts_with("https://paper-api.alpaca.markets/") && !u.contains("evil") && !u.contains(&live)), "{:?}", seen.borrow());
+        }
+        match old {
+            Some(v) => std::env::set_var(TRADING_BASE_ENV, v),
+            None => std::env::remove_var(TRADING_BASE_ENV),
+        }
     }
 
     #[test]
