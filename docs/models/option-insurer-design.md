@@ -19,15 +19,15 @@ scenarios. A paper record cannot show a rare large claim. So the capital comes f
 | CL | `analysis/macro/calendar/crash_lines.csv` (X2; price only; sector rows from 2018, equal weight of today's S&P 500 members) | history |
 | VM | X3 of Economics, a local run (VIX less realised volatility, monthly from 1993; Cboe-derived, so no value of it is on this page or in a file on main) | history, local run |
 | SIM | The one-time awk command of section 12, on the store files `trading/SPY_1d.csv` and `trading/_IRX_1d.csv`, and each person's own local copy of the Cboe file `VIX_History.csv` (run time only; it is not in the store; aggregates only; no VIX value of a single date is on this page) | model price on real SPY closes |
-| PC | `fa trade pricecheck --from 2024-02-01 --to 2026-11-27 --underlying SPY` (binary of branch `claude/quant-pricer-q1`, commit 3a26179, run 2026-11-30, no request) | model against Alpaca bar closes |
+| PC | `fa trade pricecheck --from 2024-02-01 --to 2026-11-27 --underlying SPY` (binary of commit 3a26179 of Q1, now on main through PR 334; run 2026-11-30, no request) | model against Alpaca bar closes |
 | ALP | Alpaca (feed of our plan, probably indicative), requests of 2026-11-30 (section 5) | indicative, not OPRA |
-| PX | The fixed pricer of Q1 (B1 to B4): `rust/src/trading/pricing.rs` of that branch; A-140, A-141, A-146 | model |
+| PX | The fixed pricer of Q1 (B1 to B4): `rust/src/trading/pricing.rs` on main (PR 334); A-140, A-141, A-146 | model |
 
 Pricer in force for the model price of a leg (PX): Black-Scholes-Merton with dividend yield 1.04% (SPY);
 ATM volatility = VIX x 0.95; skew multiplier 1 - 0.12 z + 0.03 z^2 (A-141), z = ln(K/S) / (ATM sqrt(T)),
 limited 0.6 to 2.5; 24 sessions = 24/252 year (A-146); rate = ^IRX of the day; half-spread =
 clip(0.5% of mid, 0.01, 0.05) USD per leg (A-142); fee 0.65 USD per contract per side (A-143).
-The Q1 branch is not on main. This page waits for Q1 on main (row I1).
+Q1 is on main (PR 334, 2026-11-30).
 
 ## 3. The nine points
 | # | Insurer term | In our terms |
@@ -361,7 +361,7 @@ The book of this page is not allowed today: the envelope allows one SPY spread o
 ## 12. Code and commands
 | What | Path or command |
 |---|---|
-| Pricer | `rust/src/trading/pricing.rs` (branch `claude/quant-pricer-q1`; A-140, A-141, A-142, A-143, A-146) |
+| Pricer | `rust/src/trading/pricing.rs` (on main, PR 334; A-140, A-141, A-142, A-143, A-146) |
 | Model against Alpaca closes | `fa trade pricecheck --from 2024-02-01 --to 2026-11-27 --underlying SPY` |
 | Scenario tables | `analysis/macro/calendar/catastrophes.csv`, `crash_lines.csv`; VM is a local run of Economics (X3) |
 | Alpaca requests | 99 of 150 on 2026-11-30, see the report of the ticket (contracts, snapshots, bars; raw replies in `/tmp` only) |
