@@ -286,3 +286,4 @@
 | PR 326 head check; SPF/FRED decision | 2026-11-30 | ce9da16 poison release+1 test, PASS; SPF back in private store; FRED by source | head only | code gate; terms |
 | M2 v2 read; French library terms | 2026-11-30 | 7db17ad: PASS with 4 changes left (blind pre-2014 read once; V4 mean excess t>=2; exit -100% sensitivity for returns; ladder steps only variants); French library: private store yes, public aggregates with citation, no series | head only | design read; terms |
 | M2 v3 pre-registration | 2026-11-30 | 280fe53: all 8 changes in; PASS; note: never change the placebo seed | head only | design read |
+| PR 351 FRED/SPF list | 2026-11-30 | head check PASS; SAHMREALTIME may go to store (public domain, citation) | head only | terms |
