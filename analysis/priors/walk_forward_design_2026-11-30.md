@@ -83,8 +83,22 @@ inside each cut on these excess returns. The shuffle of H and of V1 permutes P50
 return is a report row. Reason: run 1 (PR 382; sp500, cuts 2017 to 2023) shuffled inside each filing date, as version 3
 said; a filing date holds 1 to 3 companies, so the shuffle kept the timing of the filings, and H failed (placebo t 2.59,
 near the real V1). The change is to the null of the test, not to the score or to a threshold, and it makes the test
-harder: H can no longer pass or fail by the timing. Run 1 (TOTAL FAIL) stays in the record, and the page prints "H and the
-V1 shuffle changed after run 1 (design version 4)".
+harder: H can no longer pass or fail by the timing.
+
+The design gate of Quality and Risk accepted version 4 with 5 conditions (2026-11-30). The change of the return measure
+also changes the score, after a seen result, so:
+1. Run 1 stays the record: TOTAL FAIL (S, H, B, V1, V2 FAIL; P, V3 PASS). The version 4 page prints the run-1 rows beside
+   the version 4 rows, and its first lines say that H, the shuffle group and the return measure changed after run 1, and
+   why.
+2. The seen cuts (2017 to 2023) under version 4 are "design changed after a seen result; not blind" and cannot make a
+   PASS of record on their own. The decisive test is the blind table: the cuts before 2014 (M3) and the years after the
+   date of this design, read one time under version 4, with no further change before that read.
+3. H first: if the version 4 placebo gives a t of 2.0 or more in size, the page stops after H (no V row is read as a
+   result), and the harness is corrected before any V reading.
+4. No other change: the thresholds, the three conditions of V1, V2, V3, B, P and S stay as in the commits 84230a2,
+   8922be3 and 26290cc. The raw total-return rows stay on the page as report rows.
+5. The variant count goes up by one (version 4), and the deflated measures use it.
+The page prints the commit of this version.
 
 The total is PASS only if S, P, H, B, V1, V2 and V3 pass. Reported on the page with no pass rule: V1, V2 and V3 with and
 without the years 2020 to 2022 (a reader must see whether one regime carries the result); the exit rows (step
