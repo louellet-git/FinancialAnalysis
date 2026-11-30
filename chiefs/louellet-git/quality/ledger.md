@@ -277,3 +277,4 @@
 | control 7 orders 0002-0004 | 2026-11-30 | 4 orders, limits at bid/ask, restarts read state, day P&L +0.71 = fills; simulator reject to be explained | head only | control 7 |
 | trading window | 2026-11-30 | owner word full session; section 8 window block; envelope 09:35/15:45/15:55 | head only | standard change |
 | PR 325 head check | 2026-11-30 | 841d03b: no_charge count line, 5% convention comment, page notes; PASS | head only | model-change gate |
+| PR 344 full-session task | 2026-11-30 | 0361ca8: step A latest_until 15:45 (stricter), 3 non-overlapping firings; cap stop = planned refusal not BREACH; PASS | head only | task change |
