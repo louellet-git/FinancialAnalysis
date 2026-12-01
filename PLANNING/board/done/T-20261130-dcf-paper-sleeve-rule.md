@@ -29,10 +29,10 @@ a later change: in the run path, `price_checked` finds "not checked" by the star
 the count drops to 0 with no error. A typed flag is safer.
 
 **Decision of the rule owner (this head), 2026-12-01, asked by the Head of Quant Research before the first order.** A
-name of the 20 that is not fractionable on the paper account and whose one share is above 7.5% of the sleeve (the drift
-limit of the envelope) is skipped, and the next name in the rank takes its place: inside v1, not a new id (rule 8: the
+name of the 20 that is not fractionable on the paper account and whose one share is above 5% of the sleeve (the limit of
+control 6g of the envelope, as amended by Quality and Risk in PR 400) is skipped, and the next name in the rank takes its place: inside v1, not a new id (rule 8: the
 order limits of the envelope apply; rule 1(e) already skips a name that fails a limit of the envelope). Each such skip goes
-to `trading/runs/dcf-sleeve-paper-v1/data_checks.csv` with the reason "envelope: one share above 7.5% of the sleeve, not
-fractionable". A fractionable name is held at 1/20 with a fractional limit day order. The order task runs the command
+to `trading/runs/dcf-sleeve-paper-v1/data_checks.csv` with the reason "envelope: one share above 5% of the sleeve, not
+fractionable"; the log line and the targets file hold no price and no broker field. A fractionable name is held at 1/20 with a fractional limit day order. The order task runs the command
 above with a binary built from b6109ad (rule 2) and commits the targets; this head compares the first list with its own
 run before the first order.

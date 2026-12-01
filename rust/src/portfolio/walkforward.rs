@@ -731,8 +731,7 @@ pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
             let counts = harness::count_runs(repo, &h, &res);
             let read = harness::oos_read(last, res.window_start);
             // the table of the panel is in the fit sample unless it is a cut table of the repository (MIN-B of the V5 validation)
-            let table = tf.meta.get("panel_table_sha256");
-            let in_sample = table.is_empty() || !cut_table_hashes(repo).iter().any(|x| x == table);
+            let in_sample = table_in_sample(&cut_table_hashes(repo), tf.meta.get("panel_table_sha256"), tf.meta.get("panel_start"));
             let (clean, why) = harness::oos_clean(&h, &res.window_id, &counts.earlier_reads, &counts.exploratory_dates, in_sample);
             let stamp = harness::utc_stamp(harness::now_secs());
             record = serde_json::json!({
@@ -854,10 +853,9 @@ pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
     }
 }
 
-/// The SHA-256 of each cut table of the repository: a parameter table (`trading/hypotheses/data/*.toml`, `analysis/priors/*.toml`)
-/// whose `[meta]` command has `--cut` (fitted only on the fiscal years up to the cut). A panel built with one of them is not in the fit
-/// sample of the later years.
-pub fn cut_table_hashes(repo: &Path) -> Vec<String> {
+/// The SHA-256 and the cut year of each cut table of the repository: a parameter table (`trading/hypotheses/data/*.toml`,
+/// `analysis/priors/*.toml`) whose `[meta]` command has `--cut YEAR` or `--cut=YEAR` (fitted only on the fiscal years up to YEAR).
+pub fn cut_table_hashes(repo: &Path) -> Vec<(String, i32)> {
     let mut out = Vec::new();
     for dir in ["trading/hypotheses/data", "analysis/priors"] {
         let Ok(rd) = std::fs::read_dir(repo.join(dir)) else { continue };
@@ -868,13 +866,29 @@ pub fn cut_table_hashes(repo: &Path) -> Vec<String> {
             }
             let Ok(bytes) = std::fs::read(&p) else { continue };
             let text = String::from_utf8_lossy(&bytes);
-            let cut = text.lines().take(10).any(|l| l.trim_start().starts_with("command =") && l.contains("--cut "));
-            if cut {
-                out.push(sha256_hex(&bytes));
+            if let Some(year) = text.lines().take(10).find(|l| l.trim_start().starts_with("command =")).and_then(|l| cut_year(l)) {
+                out.push((sha256_hex(&bytes), year));
             }
         }
     }
     out
+}
+
+/// The year after `--cut` (`--cut 2016` or `--cut=2016`) in a command line.
+pub fn cut_year(command: &str) -> Option<i32> {
+    let rest = command.split("--cut").nth(1)?;
+    let digits: String = rest.trim_start_matches([' ', '=']).chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().ok()
+}
+
+/// The table of the panel is in the fit sample of the window, unless it is a cut table whose cut year is at least 2 years before
+/// the first year of the window (the fiscal year of the cut is filed in the next year). An unknown table, or no start, is in sample.
+pub fn table_in_sample(cut_tables: &[(String, i32)], table_sha256: &str, window_start: &str) -> bool {
+    let start_year: Option<i32> = window_start.get(..4).and_then(|y| y.parse().ok());
+    match (cut_tables.iter().find(|(h, _)| h == table_sha256), start_year) {
+        (Some((_, cut)), Some(y)) => y < cut + 2,
+        _ => true,
+    }
 }
 
 #[cfg(test)]
@@ -1300,10 +1314,19 @@ mod cut_table_tests {
     fn the_cut_table_of_the_repository_is_found_and_the_all_years_table_is_not() {
         // MIN-B of the V5 validation: a run on the cut-2016 table must not print "fitted on all years"
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let hashes = cut_table_hashes(&repo);
+        let tables = cut_table_hashes(&repo);
         let cut = sha256_hex(&std::fs::read(repo.join("trading/hypotheses/data/process_priors_cut2016.toml")).unwrap());
         let all = sha256_hex(&std::fs::read(repo.join("analysis/priors/process_priors_2026-11-19.toml")).unwrap());
-        assert!(hashes.contains(&cut), "the cut-2016 table is a cut table");
-        assert!(!hashes.contains(&all), "the table of all years is not");
+        assert!(tables.contains(&(cut.clone(), 2016)), "the cut-2016 table is a cut table with the year 2016");
+        assert!(!tables.iter().any(|(h, _)| *h == all), "the table of all years is not");
+        // the window: fiscal year 2016 is filed in 2017, so a window from 2018 is out of the sample and one from 2017 is not
+        assert!(!table_in_sample(&tables, &cut, "2018-01-01"));
+        assert!(table_in_sample(&tables, &cut, "2017-06-01"));
+        assert!(table_in_sample(&tables, &all, "2018-01-01"), "the table of all years is in sample");
+        assert!(table_in_sample(&tables, &cut, ""), "no start: in sample");
+        // both forms of the option
+        assert_eq!(cut_year("command = \"fa dcf calibrate --cut 2016 --out x\""), Some(2016));
+        assert_eq!(cut_year("command = \"fa dcf calibrate --cut=2024\""), Some(2024));
+        assert_eq!(cut_year("command = \"fa dcf calibrate --out x\""), None);
     }
 }
