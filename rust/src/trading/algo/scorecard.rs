@@ -212,7 +212,8 @@ pub fn dcf_scorecard(capital: f64, fills: &[UnitFill], targets: &[(String, Vec<S
                 done = Some(od.clone());
             }
             if j == super::targets::EXTRA_ORDER_DAYS && done.is_none() {
-                lines.push(format!("  dcf-stocks {rdate}: build incomplete after the 3 extra days; the names still open: {}", open.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(",")));
+                // (S3 gate b) The forward test starts anyway after the 3 extra days; it never waits on a name (an ALERTed name included).
+                lines.push(format!("  dcf-stocks {rdate}: build incomplete: {} names not bought ({}); cash share {:.1}%; the forward test starts anyway", open.len(), open.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(","), cash / value * 100.0));
                 done = Some(od.clone());
             }
         }
@@ -225,56 +226,73 @@ pub fn dcf_scorecard(capital: f64, fills: &[UnitFill], targets: &[(String, Vec<S
         return lines;
     };
     lines.push(format!("  scorecard dcf-stocks: the first build days are reported, not scored; the forward test starts at the close of {start}"));
-    // The benchmark: a valid list for each rebalance, else SPY only.
+    lines.push(format!("    the targets come from the engine of commit {TARGETS_SOURCE_COMMIT} and the benchmark list from commit {}; the benchmark list is before the exclusions: its count equals the sleeve's eligible count only on a date with no exclusion; the benchmark keeps all its names; both excess rows are linked daily (geometric) from the scored start", super::targets::BENCHMARK_SOURCE_COMMIT));
     let bench_of = |d: &str| benchmarks.iter().find(|(b, _)| b == d).map(|(_, n)| n);
-    let all_lists = rebs.iter().all(|(d, _)| bench_of(d).is_some());
-    if !all_lists {
-        lines.push("    benchmark list not available: the report gives SPY total return only".into());
-    }
-    lines.push(format!("    the targets come from the engine of commit {TARGETS_SOURCE_COMMIT} and the benchmark list from commit {}; the benchmark list is before the exclusions: its count equals the sleeve's eligible count only on a date with no exclusion", super::targets::BENCHMARK_SOURCE_COMMIT));
-    let v0 = state.get(start.as_str()).map_or(capital, |s| s.2);
     let spy0 = spy.get(start.as_str()).copied();
     let mut bshares: BTreeMap<String, f64> = BTreeMap::new();
     let mut blast: BTreeMap<String, f64> = BTreeMap::new();
     let mark = |sh: &BTreeMap<String, f64>, d: &str, blast: &mut BTreeMap<String, f64>| -> f64 {
-        sh.iter().map(|(n, q)| {
-            let c = closes.get(&(n.as_str(), d)).copied();
-            if let Some(c) = c {
-                blast.insert(n.clone(), c);
-            }
-            q * c.or_else(|| blast.get(n).copied()).unwrap_or(0.0)
-        }).sum()
+        sh.iter()
+            .map(|(n, q)| {
+                let c = closes.get(&(n.as_str(), d)).copied();
+                if let Some(c) = c {
+                    blast.insert(n.clone(), c);
+                }
+                q * c.or_else(|| blast.get(n).copied()).unwrap_or(0.0)
+            })
+            .sum()
     };
-    let (mut b, mut peak, mut dd, mut bpeak, mut bdd) = (v0, v0, 0.0f64, v0, 0.0f64);
+    let v0 = state.get(start.as_str()).map_or(capital, |x| x.2);
+    // The benchmark has the value of the sleeve at the scored start. `bench_ok`: every rebalance so far has its list (S3 gate c: else no excess row
+    // from that rebalance on until the list is committed; SPY stays an information row).
+    let (mut b, mut bench_ok) = (v0, true);
+    let (mut prev_v, mut prev_b, mut prev_cash) = (v0, v0, 0.0);
+    let (mut cum_ex, mut cum_scaled) = (0.0f64, 0.0f64);
+    let (mut peak, mut dd, mut bpeak, mut bdd) = (v0, 0.0f64, v0, 0.0f64);
     for d in days.iter().filter(|d| **d >= start.as_str()) {
-        // The benchmark rebalances at the close of a rebalance date (the first: at the close of the start day).
-        let reb = if *d == start.as_str() { Some(rebs[0].0.as_str()) } else { rebs.iter().find(|(r, _)| r.as_str() == *d).map(|(r, _)| r.as_str()) };
-        if all_lists {
-            if !bshares.is_empty() {
-                b = mark(&bshares, d, &mut blast);
-            }
-            if let Some(names) = reb.and_then(bench_of) {
-                let each = b / names.len() as f64;
-                bshares = names.iter().filter_map(|n| closes.get(&(n.as_str(), *d)).map(|c| (n.clone(), each / c))).collect();
-            }
-        }
         let (_, cash, v) = state.get(d).cloned().unwrap_or_default();
         let c = if v > 0.0 { cash / v } else { 0.0 };
-        let sr = v / v0 - 1.0;
+        if bench_ok && !bshares.is_empty() {
+            b = mark(&bshares, d, &mut blast);
+        }
+        // The benchmark rebalances at the close of a rebalance date (the first: at the close of the scored start).
+        let reb = if *d == start.as_str() { Some(rebs[0].0.as_str()) } else { rebs.iter().find(|(r, _)| r.as_str() == *d).map(|(r, _)| r.as_str()) };
+        if let Some(r) = reb {
+            match bench_of(r) {
+                Some(names) if bench_ok => {
+                    let each = b / names.len() as f64;
+                    bshares = names.iter().filter_map(|n| closes.get(&(n.as_str(), *d)).map(|c| (n.clone(), each / c))).collect();
+                }
+                Some(_) => {}
+                None => {
+                    if bench_ok {
+                        lines.push(format!("    benchmark list missing for rebalance {r}: no excess row from this rebalance on until the list is committed"));
+                    }
+                    bench_ok = false;
+                }
+            }
+        }
         peak = peak.max(v);
         dd = dd.max((peak - v) / peak);
         let spy_r = spy0.and_then(|s0| spy.get(d).map(|x| x / s0 - 1.0));
-        if all_lists {
-            let br = b / v0 - 1.0;
+        let spy_text = spy_r.map_or("not known".into(), |x| format!("{:+.2}%", x * 100.0));
+        if *d != start.as_str() && bench_ok {
+            // The daily returns, linked geometrically from the scored start: the excess, and the excess scaled to the invested share of the day before.
+            let (rs, rb) = (v / prev_v - 1.0, b / prev_b - 1.0);
+            cum_ex = (1.0 + cum_ex) * (1.0 + rs - rb) - 1.0;
+            cum_scaled = (1.0 + cum_scaled) * (1.0 + rs - (1.0 - prev_cash) * rb) - 1.0;
+        }
+        if bench_ok {
             bpeak = bpeak.max(b);
             bdd = bdd.max((bpeak - b) / bpeak);
-            lines.push(format!("    {d}: sleeve {v:.2} USD ({:+.2}%), benchmark {b:.2} USD ({:+.2}%), cash part {:.1}%; excess {:+.2} points; excess scaled to the invested share {:+.2} points; SPY total return {} (information)", sr * 100.0, br * 100.0, c * 100.0, (sr - br) * 100.0, (sr - (1.0 - c) * br) * 100.0, spy_r.map_or("not known".into(), |x| format!("{:+.2}%", x * 100.0))));
+            lines.push(format!("    {d}: sleeve {v:.2} USD ({:+.2}%), benchmark {b:.2} USD ({:+.2}%), cash part {:.1}%; excess (linked daily, geometric) {:+.2}%; excess scaled to the invested share (linked daily, geometric) {:+.2}%; SPY total return {spy_text} (information)", (v / v0 - 1.0) * 100.0, (b / v0 - 1.0) * 100.0, c * 100.0, cum_ex * 100.0, cum_scaled * 100.0));
         } else {
-            lines.push(format!("    {d}: sleeve {v:.2} USD ({:+.2}%), cash part {:.1}%; SPY total return {} (information)", sr * 100.0, c * 100.0, spy_r.map_or("not known".into(), |x| format!("{:+.2}%", x * 100.0))));
+            lines.push(format!("    {d}: sleeve {v:.2} USD ({:+.2}%), cash part {:.1}%; no excess row (benchmark list missing); SPY total return {spy_text} (information)", (v / v0 - 1.0) * 100.0, c * 100.0));
         }
+        (prev_v, prev_b, prev_cash) = (v, b, c);
     }
     lines.push(format!("    the largest fall of the sleeve {:.2}%", dd * 100.0));
-    if all_lists {
+    if bench_ok {
         lines.push(drawdown_line(dd, bdd));
     }
     if gaps > 0 {
@@ -410,13 +428,47 @@ mod tests {
         assert!(l.contains("the 1.5x test"), "{l}");
         // A build that is not complete after the 3 extra days.
         let l = dcf_scorecard(10_000.0, &fills[..1], &targets, &bench, &prices, "2027-03-29").join("\n");
-        assert!(l.contains("build incomplete after the 3 extra days; the names still open: BBB") && l.contains("the forward test starts at the close of 2027-03-25"), "{l}");
-        // Without a benchmark list: SPY only.
+        assert!(l.contains("build incomplete: 1 names not bought (BBB); cash share") && l.contains("the forward test starts anyway") && l.contains("the forward test starts at the close of 2027-03-25"), "{l}");
+        // (S3 gate c) Without the list of the rebalance: "benchmark list missing for rebalance D" and no excess row (no switch to SPY; SPY stays information).
         let l = dcf_scorecard(10_000.0, &fills, &targets, &[], &prices, "2027-03-25").join("\n");
-        assert!(l.contains("benchmark list not available") && !l.contains("excess"), "{l}");
+        assert!(l.contains("benchmark list missing for rebalance 2027-03-22") && !l.contains("excess (linked") && l.contains("no excess row (benchmark list missing)") && l.contains("SPY total return"), "{l}");
+        // A later rebalance with no list: excess rows until it, none from it on.
+        let targets2 = vec![targets[0].clone(), ("2027-03-25".to_string(), vec!["AAA".to_string(), "BBB".to_string()])];
+        let l = dcf_scorecard(10_000.0, &fills, &targets2, &bench, &prices, "2027-03-29").join("\n");
+        assert!(l.contains("2027-03-24: sleeve") && l.lines().find(|x| x.contains("2027-03-24: sleeve")).unwrap().contains("excess (linked daily, geometric)"), "{l}");
+        assert!(l.contains("benchmark list missing for rebalance 2027-03-25") && l.lines().find(|x| x.contains("2027-03-29: sleeve")).unwrap().contains("no excess row"), "{l}");
         // The two excess rows on the day after the build: the sleeve 5,005 + 5,000 + cash 0... (values from the closes); the scaled row differs from
         // the plain one by the cash part times the benchmark return.
         let l = dcf_scorecard(10_000.0, &fills, &targets, &bench, &prices, "2027-03-24").join("\n");
         assert!(l.contains("2027-03-24: sleeve"), "{l}");
     }
+
+    #[test]
+    fn the_excess_rows_are_linked_daily_geometrically_from_the_scored_start() {
+        // Invented: the sleeve holds 100 AAA (the whole capital 10,000) from day 0; the benchmark is AAA and BBB at equal weight.
+        // AAA: 100, 110, 99; BBB: 50, 50, 55. Sleeve returns: +10%, -10%. Benchmark: day 1 +5% (5,500 + 5,000 = 10,500), day 2 (4,950 + 5,500 =
+        // 10,450) -0.476%. Excess linked: (1 + 0.10 - 0.05) x (1 - 0.10 + 0.00476) - 1.
+        let days = ["2027-03-22", "2027-03-23", "2027-03-24"];
+        let (a, bb) = ([100.0, 110.0, 99.0], [50.0, 50.0, 55.0]);
+        let mut stock_close = vec![];
+        for (k, d) in days.iter().enumerate() {
+            stock_close.push(("AAA".to_string(), d.to_string(), a[k]));
+            stock_close.push(("BBB".to_string(), d.to_string(), bb[k]));
+        }
+        let spy: Vec<(String, f64)> = days.iter().map(|d| (d.to_string(), 700.0)).collect();
+        let prices = Prices { spy_raw: spy.clone(), spy_total: spy, option_close: vec![], stock_close };
+        let fills: Vec<UnitFill> = vec![("2027-03-22".into(), "AAA".into(), 1_000_000, 100.0)];
+        let targets = vec![("2027-03-22".to_string(), vec!["AAA".to_string()])];
+        let bench = vec![("2027-03-22".to_string(), vec!["AAA".to_string(), "BBB".to_string()])];
+        let l = dcf_scorecard(10_000.0, &fills, &targets, &bench, &prices, "2027-03-24");
+        let rb2 = 10_450.0 / 10_500.0 - 1.0;
+        let want = ((1.0 + 0.10 - 0.05) * (1.0 + -0.10 - rb2) - 1.0) * 100.0;
+        let last = l.iter().find(|x| x.contains("2027-03-24: sleeve")).unwrap();
+        assert!(last.contains(&format!("excess (linked daily, geometric) {want:+.2}%")), "{want:+.2} in {last}");
+        // A simple difference of the cumulative returns would be (-1% - 4.5%) = -5.50%: not the linked number.
+        assert!(!last.contains("excess (linked daily, geometric) -5.50%"));
+        // No cash: the scaled row equals the plain row.
+        assert!(last.contains(&format!("excess scaled to the invested share (linked daily, geometric) {want:+.2}%")), "{last}");
+    }
 }
+

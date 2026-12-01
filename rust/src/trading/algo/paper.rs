@@ -758,6 +758,56 @@ pub fn net_filled(orders: &[DayOrder]) -> i64 {
     orders.iter().map(|o| o.side.sign() * o.filled_qty).sum()
 }
 
+/// The stop numbers of a sleeve: ONE basis for the run and the report (Quality and Risk, S3 gate): the sleeve's own value is its start capital plus
+/// its own P&L (its ledger and its marks, `sleeve_pnl_path`); the daily loss is against its value at the previous close; the drawdown against its
+/// own peak value. The start capital counts only from the first-fill day (before any close of the sleeve, the previous value is the start capital).
+#[derive(Debug, Clone, PartialEq)]
+pub struct StopNumbers {
+    pub start_capital: f64,
+    /// The value now (the run) or at the close of the date (the report).
+    pub value: f64,
+    /// The value at the previous close (the start capital on the first-fill day).
+    pub prev_value: f64,
+    pub peak_value: f64,
+    /// 2% of `prev_value`.
+    pub day_limit: f64,
+    /// 10% of `peak_value`.
+    pub drawdown_limit: f64,
+}
+
+impl StopNumbers {
+    pub fn day_stop(&self) -> bool {
+        self.prev_value - self.value > self.day_limit
+    }
+    pub fn drawdown_stop(&self) -> bool {
+        self.peak_value - self.value >= self.drawdown_limit
+    }
+}
+
+/// The stop numbers of a sleeve on `today` from its P&L path (`(date, P&L)` at its daily closes), its P&L now, and an extra known peak of its P&L
+/// (the local file of the run; 0 in the report).
+pub fn sleeve_stop_numbers(start_capital: f64, path: &[(String, f64)], pnl_now: f64, today: &str, peak_pnl_extra: f64) -> StopNumbers {
+    let prev_pnl = path.iter().rfind(|(d, _)| d.as_str() < today).map_or(0.0, |(_, x)| *x);
+    let peak_pnl = path.iter().filter(|(d, _)| d.as_str() < today).map(|(_, x)| *x).fold(pnl_now.max(0.0).max(peak_pnl_extra), f64::max);
+    let (value, prev_value, peak_value) = (start_capital + pnl_now, start_capital + prev_pnl, start_capital + peak_pnl);
+    StopNumbers { start_capital, value, prev_value, peak_value, day_limit: prev_value * LIMITS.day_loss_pct / 100.0, drawdown_limit: peak_value * LIMITS.sleeve_stop_pct / 100.0 }
+}
+
+/// The start capital of a sleeve: its capital share of the account equity of the broker history on or before its first fill; with no fill yet,
+/// of `last_equity` (today is then its first-fill day). `None`: a fill and no equity point on or before it (fail closed).
+pub fn sleeve_start_capital(history: &[(String, f64)], first_fill: Option<&str>, share_pct: f64, last_equity: Option<f64>) -> Option<f64> {
+    match first_fill {
+        Some(f) => history.iter().rfind(|(h, _)| h.as_str() <= f).map(|(_, x)| *x * share_pct / 100.0),
+        None => last_equity.map(|l| l * share_pct / 100.0),
+    }
+}
+
+/// The equity points of `GET /v2/account/portfolio/history`: `(New York date, equity)` of each positive point.
+pub fn parse_history_points(v: &Value) -> Vec<(String, f64)> {
+    let (Some(ts), Some(eq)) = (v["timestamp"].as_array(), v["equity"].as_array()) else { return vec![] };
+    ts.iter().zip(eq).filter_map(|(t, e)| Some((crate::market::alpaca::ny_day(t.as_i64()?).0, num(e).filter(|x| *x > 0.0)?))).collect()
+}
+
 /// The largest equity of `GET /v2/account/portfolio/history`. A point with no value (`null`) or zero is skipped: the real reply of a paper
 /// account (read 2026-11-30) has `0.000000` for each day before the account had money, and the documentation does not say this. A negative
 /// point or a point that is not a number is an error, and so is a reply with no positive point (the sleeve stop cannot be checked).
@@ -796,6 +846,8 @@ pub struct BrokerState {
     pub ours_net_all: Option<i64>,
     pub all_ids: Vec<String>,
     pub history_peak: f64,
+    /// The equity points of the account history (the start capital of a sleeve: the equity of its first-fill day).
+    pub history_points: Vec<(String, f64)>,
     /// Open orders of this sleeve (an earlier firing's order: no start).
     pub open_orders: usize,
     /// Open orders for the symbol (or its options) with no known sleeve prefix: no start for any sleeve.
@@ -1303,7 +1355,7 @@ pub fn parse_all_positions(v: &Value) -> Result<Vec<AcctPos>, String> {
 /// `underlying` is the symbol of the run; an option run holds options of it, found by the option symbol.
 pub fn read_sleeve_state(get: &mut dyn FnMut(&str) -> Result<Value, String>, sleeve: &str, underlying: &str, strategy: &str, option_run: bool, now_secs: i64, adjustments: &[Adjustment]) -> Result<(BrokerState, OptExtra), String> {
     let date = crate::market::alpaca::ny_day(now_secs).0;
-    let history = history_peak(get)?;
+    let (history, history_points) = history_peak(get)?;
     let pos_reply = get("/v2/positions").map_err(|e| format!("positions: {e}"))?;
     let (_, gross) = parse_positions(&pos_reply, "").map_err(|e| format!("positions: {e}"))?;
     let acct_pos = parse_all_positions(&pos_reply).map_err(|e| format!("positions: {e}"))?;
@@ -1380,7 +1432,7 @@ pub fn read_sleeve_state(get: &mut dyn FnMut(&str) -> Result<Value, String>, sle
     let underlying_held = if option_run { whole_shares(led.get(underlying).and_then(|m| m.get(sleeve)).copied().unwrap_or(0), &format!("the ledger of sleeve {sleeve} in {underlying}"))? } else { 0 };
     let underlying_value = underlying_held as f64 * acct_pos.iter().find(|p| p.symbol == underlying).and_then(|p| p.current_price.or(p.last_day_price).or(p.avg_entry)).unwrap_or(0.0);
     let positions = if option_run && qty != 0 { vec![OptPos { symbol: held_symbol.clone(), qty, avg_entry: held.avg_entry, last_day_price: held.last_day_price }] } else { vec![] };
-    Ok((BrokerState { held, gross, today, ours_net_all: Some(ours_net), all_ids, history_peak: history, open_orders, foreign_open, own_cash_all, mark_price, steps, other_today_qty }, OptExtra { positions, notices, notice_list, underlying_held, underlying_value }))
+    Ok((BrokerState { held, gross, today, ours_net_all: Some(ours_net), all_ids, history_peak: history, history_points, open_orders, foreign_open, own_cash_all, mark_price, steps, other_today_qty }, OptExtra { positions, notices, notice_list, underlying_held, underlying_value }))
 }
 
 /// The start state of the stock sleeve spy-a (step A).
@@ -1447,8 +1499,10 @@ pub struct OptExtra {
 }
 
 
-fn history_peak(get: &mut dyn FnMut(&str) -> Result<Value, String>) -> Result<f64, String> {
-    get("/v2/account/portfolio/history?period=1M&timeframe=1D").map_err(|e| format!("sleeve peak (portfolio history): {e}")).and_then(|v| parse_history_peak(&v).map_err(|e| format!("sleeve peak (portfolio history): {e}")))
+/// The account equity history (the period of the report, so that the equity of the first fill of a sleeve is in it): its peak and its points.
+fn history_peak(get: &mut dyn FnMut(&str) -> Result<Value, String>) -> Result<(f64, Vec<(String, f64)>), String> {
+    let v = get(&format!("/v2/account/portfolio/history?period={REPORT_HISTORY_PERIOD}&timeframe=1D")).map_err(|e| format!("sleeve peak (portfolio history): {e}"))?;
+    Ok((parse_history_peak(&v).map_err(|e| format!("sleeve peak (portfolio history): {e}"))?, parse_history_points(&v)))
 }
 
 /// The start state of the option sleeve spy-opt-b (step B).
@@ -1693,6 +1747,10 @@ pub struct PaperHook {
     sleeve_stop_usd: f64,
     /// The last read of the account for the account daily loss stop (ms).
     last_account_read_ms: i64,
+    /// ONE basis of the sleeve stops (S3 gate): the start capital of the first-fill day, the value at the previous close, and the numbers of the start.
+    start_capital: f64,
+    prev_close_value: f64,
+    stop_numbers: Option<StopNumbers>,
     /// The last try of the program close of 6 e (ms).
     last_expiry_close_try_ms: i64,
     /// The adjustments of `trading/algo/adjustments.toml` (read from origin/main by the caller).
@@ -1842,6 +1900,9 @@ impl PaperHook {
             sleeve_pnl_peak: 0.0,
             sleeve_stop_usd: f64::INFINITY,
             last_account_read_ms: 0,
+            start_capital: 0.0,
+            prev_close_value: 0.0,
+            stop_numbers: None,
             last_expiry_close_try_ms: 0,
             adjustments: vec![],
             closes: default_closes(),
@@ -1898,6 +1959,16 @@ impl PaperHook {
     fn with_clock(mut self, clock: Box<dyn Fn() -> i64>) -> Self {
         self.clock = clock;
         self
+    }
+
+    /// The capital share of the sleeve (percent of the account).
+    fn sleeve_share(&self) -> f64 {
+        self.sleeve.as_deref().and_then(sleeve_share_pct).unwrap_or(if self.is_option() { SLEEVE_OPTION_SHARE_PCT } else { SLEEVE_STOCK_SHARE_PCT })
+    }
+
+    /// The stop numbers of the start (`sleeve_stop_numbers`).
+    pub fn stop_numbers(&self) -> Option<&StopNumbers> {
+        self.stop_numbers.as_ref()
     }
 
     /// The capital of every percent limit: the capital share of the sleeve times the account equity.
@@ -2244,9 +2315,20 @@ impl PaperHook {
         };
         self.sleeve_peak_file = Some(peak_path);
         self.peak_written = pnl_peak;
-        self.sleeve_stop_usd = capital * LIMITS.sleeve_stop_pct / 100.0;
-        if pnl_peak - sleeve_pnl >= self.sleeve_stop_usd {
-            let why = format!("the sleeve stop of {sleeve}: its P&L {sleeve_pnl:.2} USD is {:.2} USD below its peak {pnl_peak:.2} USD, at least {}% of the sleeve capital {capital:.2} USD (only this sleeve stops)", pnl_peak - sleeve_pnl, LIMITS.sleeve_stop_pct);
+        // ONE basis with the report (`sleeve_stop_numbers`): the start capital of the first-fill day, the value at the previous close, the own peak.
+        let first_fill = st.steps.iter().map(|x| x.date.as_str()).min();
+        let start_capital = match sleeve_start_capital(&st.history_points, first_fill, self.sleeve_share(), acct.last_equity) {
+            Some(c) => c,
+            None if closing => capital,
+            None => return Err(format!("the account equity of the first fill of sleeve {sleeve} ({}) is not in the broker history: its start capital is not known, so no start", first_fill.unwrap_or(""))),
+        };
+        let numbers = sleeve_stop_numbers(start_capital, &path, sleeve_pnl, &today, pnl_peak);
+        self.start_capital = start_capital;
+        self.prev_close_value = numbers.prev_value;
+        self.stop_numbers = Some(numbers.clone());
+        self.sleeve_stop_usd = numbers.drawdown_limit;
+        if numbers.drawdown_stop() {
+            let why = format!("the sleeve stop of {sleeve}: its value {:.2} USD is {:.2} USD below its peak {:.2} USD, at least {}% of the peak (its start capital {start_capital:.2} USD; only this sleeve stops)", numbers.value, numbers.peak_value - numbers.value, numbers.peak_value, LIMITS.sleeve_stop_pct);
             if !closing {
                 return Err(why);
             }
@@ -2256,7 +2338,7 @@ impl PaperHook {
         // The shares of an exercise that the option sleeve holds are kept at their mark of the start (the run trades the call only).
         self.sleeve_pnl_offset = cash_all - broker_cf - carried_adjust + extra.as_ref().map_or(0.0, |e| e.underlying_value);
         self.facts = Facts { capital: Some(capital), cash: Some(acct.cash), gross: Some(st.gross), position_qty: Some(qty), adv, ..Facts::default() };
-        self.day_loss_limit = capital * LIMITS.day_loss_pct / 100.0;
+        self.day_loss_limit = numbers.day_limit;
         for n in &notes {
             self.log_soft(json!({"kind": "paper_note", "note": n}));
         }
@@ -2404,17 +2486,20 @@ impl PaperHook {
                 self.account_stop_check(&a);
             }
         }
-        if self.failed.is_none() && self.day_pnl() <= -self.day_loss_limit {
-            self.failed = Some(format!("paper daily loss stop of sleeve {}: broker P&L {:.2} USD is at or below -{:.2} USD ({}% of the sleeve capital; only this sleeve stops)", self.sleeve_name(), self.day_pnl(), self.day_loss_limit, LIMITS.day_loss_pct));
-        }
+        // ONE basis with the report: the value now against the value at the previous close, and against the own peak.
         let pnl = self.sleeve_pnl();
+        let value = self.start_capital + pnl;
+        if self.failed.is_none() && self.prev_close_value - value > self.day_loss_limit {
+            self.failed = Some(format!("paper daily loss stop of sleeve {}: its value {value:.2} USD is {:.2} USD below its value at the previous close {:.2} USD, more than {}% of it (only this sleeve stops)", self.sleeve_name(), self.prev_close_value - value, self.prev_close_value, LIMITS.day_loss_pct));
+        }
         self.sleeve_pnl_peak = self.sleeve_pnl_peak.max(pnl);
+        self.sleeve_stop_usd = (self.start_capital + self.sleeve_pnl_peak) * LIMITS.sleeve_stop_pct / 100.0;
         // The local file follows a new peak (M1: a restart on this machine keeps it; a new container rebuilds it from the broker history).
         if self.sleeve_pnl_peak > self.peak_written + 0.005 {
             self.write_peak();
         }
         if self.failed.is_none() && self.sleeve_pnl_peak - pnl >= self.sleeve_stop_usd {
-            self.failed = Some(format!("the sleeve stop of {}: its P&L {pnl:.2} USD is {:.2} USD below its peak {:.2} USD ({}% of the sleeve capital; only this sleeve stops)", self.sleeve_name(), self.sleeve_pnl_peak - pnl, self.sleeve_pnl_peak, LIMITS.sleeve_stop_pct));
+            self.failed = Some(format!("the sleeve stop of {}: its value {value:.2} USD is {:.2} USD below its peak {:.2} USD ({}% of the peak; only this sleeve stops)", self.sleeve_name(), self.sleeve_pnl_peak - pnl, self.start_capital + self.sleeve_pnl_peak, LIMITS.sleeve_stop_pct));
         }
     }
 
@@ -4679,14 +4764,14 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
             continue;
         };
         let Some(now) = h.path.iter().find(|(dd, _)| dd == date).map(|(_, x)| *x) else { continue };
-        let prev = h.path.iter().rfind(|(dd, _)| dd.as_str() < date).map_or(0.0, |(_, x)| *x);
-        let peak = h.path.iter().map(|(_, x)| *x).fold(0.0, f64::max);
-        lines.push(format!("  sleeve {name}: its own P&L {now:+.2} USD (the day {:+.2} USD; the peak {peak:.2} USD) of a start capital of {cap:.2} USD ({})", now - prev, h.start));
-        if prev - now > cap * e.stops.daily_loss_pct / 100.0 {
-            breaches.push(format!("sleeve {name}: the daily loss {:.2} USD is over {}% of its start capital {cap:.2} USD", prev - now, e.stops.daily_loss_pct));
+        // ONE basis with the run (`sleeve_stop_numbers`).
+        let n = sleeve_stop_numbers(cap, &h.path, now, date, 0.0);
+        lines.push(format!("  sleeve {name}: its own P&L {now:+.2} USD, its value {:.2} USD (at the previous close {:.2} USD; its peak {:.2} USD) from a start capital of {cap:.2} USD ({})", n.value, n.prev_value, n.peak_value, h.start));
+        if n.day_stop() {
+            breaches.push(format!("sleeve {name}: the daily loss {:.2} USD is over {}% of its value at the previous close {:.2} USD", n.prev_value - n.value, e.stops.daily_loss_pct, n.prev_value));
         }
-        if peak - now >= cap * e.stops.sleeve_drawdown_pct / 100.0 {
-            breaches.push(format!("sleeve {name}: its P&L {now:.2} USD is {:.2} USD below its peak {peak:.2} USD, at least {}% of its start capital (the sleeve stop)", peak - now, e.stops.sleeve_drawdown_pct));
+        if n.drawdown_stop() {
+            breaches.push(format!("sleeve {name}: its value {:.2} USD is {:.2} USD below its peak {:.2} USD, at least {}% of the peak (the sleeve stop)", n.value, n.peak_value - n.value, n.peak_value, e.stops.sleeve_drawdown_pct));
         }
     }
     // Control 6 e: an exercise or assignment notice on this date (a notice with no date counts for today).
@@ -4853,7 +4938,7 @@ pub fn sleeve_history(d: &ReportData, e: &Envelope, name: &str, date: &str) -> O
     let after = format!("{date}~");
     let (path, _, _, _) = sleeve_pnl_path(&steps, &closes, &days, &after);
     let share = e.sleeve.iter().find(|x| x.name == name).map(|x| x.capital_share_pct)?;
-    let start_capital = d.history.iter().rfind(|(h, _)| h.as_str() <= start.as_str()).map(|(_, x)| *x * share / 100.0);
+    let start_capital = sleeve_start_capital(&d.history, Some(&start), share, None);
     Some(SleeveHistory { start, start_capital, path })
 }
 
@@ -8798,17 +8883,18 @@ sleeve = "spy-a"
         b.h.poll(&inp(T0 + 5_000, 398.0, 398.1));
         assert!(a.h.stop_request().unwrap().contains("daily loss stop of sleeve spy-a"), "{:?}", a.h.stop_request());
         assert!(b.h.stop_request().is_none(), "B holds nothing: it goes on");
-        // The sleeve stop (a fall of 10% of the sleeve capital from the peak of the sleeve P&L): a local peak 1,600 USD above the P&L now refuses A's
-        // start (10% of 15,000 is 1,500), and B starts.
+        // The sleeve stop (a fall of 10% of the peak VALUE of the sleeve, one basis with the report): a local P&L peak of 1,800 (a peak value of
+        // 16,800; 10% is 1,680) 1,801 above the P&L now refuses A's start, and B starts.
         let a2 = rig_on("g5-sstop-a2", &w, Some("spy-a"));
-        std::fs::write(sleeve_peak_path(&a2.dir.join("peak.json"), "spy-a"), "{\"peak_pnl\": 1599.0}").unwrap();
+        std::fs::write(sleeve_peak_path(&a2.dir.join("peak.json"), "spy-a"), "{\"peak_pnl\": 1800.0}").unwrap();
         let mut a2 = a2;
         let e = started(&mut a2).unwrap_err();
         assert!(e.contains("the sleeve stop of spy-a") && e.contains("only this sleeve stops"), "{e}");
         assert!(started(&mut rig_on("g5-sstop-b2", &w, Some("dcf-stocks"))).is_ok());
-        // In the run: a local peak of 1,400 USD and a fall of the share from the close of 699 to 598: the P&L is about -102, 1,502 below the peak.
+        // In the run: a local peak of 1,600 USD (a peak value of 16,600; 10% is 1,660; the start passes: 1,601 below) and a fall of the share to 598: the P&L is about -102, 1,702
+        // below the peak.
         let a3 = rig_on("g5-sstop-a3", &w, Some("spy-a"));
-        std::fs::write(sleeve_peak_path(&a3.dir.join("peak.json"), "spy-a"), "{\"peak_pnl\": 1400.0}").unwrap();
+        std::fs::write(sleeve_peak_path(&a3.dir.join("peak.json"), "spy-a"), "{\"peak_pnl\": 1600.0}").unwrap();
         let mut a3 = a3;
         started(&mut a3).unwrap();
         a3.h.poll(&inp(T0 + 5_000, 598.0, 598.1));
@@ -9114,12 +9200,12 @@ sleeve = "spy-a"
         let w = world();
         sleeve_order(&w, "fa-2026-09-18-spy-a-demo-SPY-0001", "buy", "filled");
         w.borrow_mut().pos = 1;
-        // The sleeve stop: a peak 1,600 USD above the P&L now refuses a run of spy-a, and a close goes.
+        // The sleeve stop: a P&L peak 1,801 USD above the P&L now (10% of the peak value 16,800 is 1,680) refuses a run of spy-a, and a close goes.
         let mut run = rig_on("close-sstop-run", &w, Some("spy-a"));
-        std::fs::write(sleeve_peak_path(&run.dir.join("peak.json"), "spy-a"), "{\"peak_pnl\": 1599.0}").unwrap();
+        std::fs::write(sleeve_peak_path(&run.dir.join("peak.json"), "spy-a"), "{\"peak_pnl\": 1800.0}").unwrap();
         assert!(started(&mut run).unwrap_err().contains("the sleeve stop of spy-a"));
         let mut r = rig_build("close-sstop", &w, "spy-a", |h| h.with_close(false, false));
-        std::fs::write(sleeve_peak_path(&r.dir.join("peak.json"), "spy-a"), "{\"peak_pnl\": 1599.0}").unwrap();
+        std::fs::write(sleeve_peak_path(&r.dir.join("peak.json"), "spy-a"), "{\"peak_pnl\": 1800.0}").unwrap();
         let lines = started(&mut r).unwrap();
         assert!(lines.iter().any(|l| l.contains("may run after the sleeve stop")), "{lines:?}");
         r.h.close_send(T0, close_quote(700.0)).unwrap();
@@ -9269,15 +9355,15 @@ sleeve = "spy-a"
     #[test]
     fn the_sleeve_peak_is_rebuilt_from_the_broker_history_in_a_new_container_and_the_file_follows_it() {
         // Invented values: spy-a bought 1 share at 700 on 09-18; the close of 09-18 was 2,300 (P&L +1,600); it is 699 now (P&L -1). A new container
-        // has no peak file: the rebuilt peak 1,600 is 1,601 above the P&L now, over the 1,500 of the sleeve stop (10% of 15,000).
+        // has no peak file: the rebuilt P&L peak 1,800 (close 2,500) is 1,801 above the P&L now, over 10% of the peak value 16,800 (1,680).
         let w = world();
         sleeve_order(&w, "fa-2026-09-18-spy-a-demo-SPY-0001", "buy", "filled");
         w.borrow_mut().pos = 1;
-        let closes = |_: &[String], _: &str, _: &str| -> Result<Vec<(String, String, f64)>, String> { Ok(vec![("SPY".into(), "2026-09-18".into(), 2300.0)]) };
+        let closes = |_: &[String], _: &str, _: &str| -> Result<Vec<(String, String, f64)>, String> { Ok(vec![("SPY".into(), "2026-09-18".into(), 2500.0)]) };
         let mut r = rig_build("m1-rebuild", &w, "spy-a", |h| h.with_closes(Box::new(closes)));
         assert!(!sleeve_peak_path(&r.dir.join("peak.json"), "spy-a").exists(), "a new container");
         let e = started(&mut r).unwrap_err();
-        assert!(e.contains("the sleeve stop of spy-a") && e.contains("peak 1600.00"), "{e}");
+        assert!(e.contains("the sleeve stop of spy-a") && e.contains("its peak 16800.00"), "{e}");
         // A failed read of the closes: no start (fail closed).
         let mut r = rig_build("m1-fail", &w, "spy-a", |h| h.with_closes(Box::new(|_: &[String], _: &str, _: &str| Err("HTTP 500".into()))));
         assert!(started(&mut r).unwrap_err().contains("cannot be rebuilt"));
@@ -9617,4 +9703,33 @@ sleeve = "spy-a"
         d4.history = vec![];
         assert!(evaluate_report(&d4, "2026-09-21", &report_env(), None).breaches.iter().any(|x| x.contains("start capital is not known")));
     }
+
+    #[test]
+    fn the_run_and_the_report_give_the_same_stop_numbers_on_the_same_history() {
+        // Invented: spy-a bought 1 SPY at 700 on 2026-09-18; the close of that day was 705; today (2026-09-21) its mark is 699.
+        let w = world();
+        sleeve_order(&w, "fa-2026-09-18-spy-a-demo-SPY-0001", "buy", "filled");
+        w.borrow_mut().pos = 1;
+        let closes = |_: &[String], _: &str, _: &str| -> Result<Vec<(String, String, f64)>, String> { Ok(vec![("SPY".into(), "2026-09-18".into(), 705.0)]) };
+        let mut r = rig_build("one-basis", &w, "spy-a", |h| h.with_closes(Box::new(closes)));
+        started(&mut r).unwrap();
+        let run = r.h.stop_numbers().unwrap().clone();
+        // The report of the same history: the same orders, the same equity points, the same closes (the close of today is the mark of the run).
+        let mut d = rep_data();
+        d.orders = vec![ReportOrder { cid: "fa-2026-09-18-spy-a-demo-SPY-0001".into(), date: "2026-09-18".into(), ..rep_order(1, "SPY", Side::Buy, 1, 1, 700.0, 700.0, -86_400 * 3) }];
+        d.positions = vec![("SPY".into(), UNITS_PER_SHARE)];
+        d.history = parse_history_points(&serde_json::from_str(&w.borrow().history.1).unwrap());
+        d.prices = scorecard::Prices { spy_raw: vec![("2026-09-18".into(), 705.0), ("2026-09-21".into(), 699.0)], ..Default::default() };
+        let h = sleeve_history(&d, &report_env(), "spy-a", "2026-09-21").unwrap();
+        let now = h.path.iter().find(|(x, _)| x == "2026-09-21").unwrap().1;
+        let report = sleeve_stop_numbers(h.start_capital.unwrap(), &h.path, now, "2026-09-21", 0.0);
+        assert_eq!(run, report, "one basis");
+        assert_eq!((run.start_capital, run.value, run.prev_value, run.peak_value), (15_000.0, 14_999.0, 15_005.0, 15_005.0));
+        assert!((run.day_limit - 300.1).abs() < 1e-9 && (run.drawdown_limit - 1_500.5).abs() < 1e-9, "2% of the value at the previous close, 10% of the peak value");
+        let text = evaluate_report(&d, "2026-09-21", &report_env(), None).lines.join("\n");
+        assert!(text.contains("its value 14999.00 USD (at the previous close 15005.00 USD; its peak 15005.00 USD) from a start capital of 15000.00 USD"), "{text}");
+        // The run's limits come from the same numbers (no basis of the equity at the start of the run).
+        assert_eq!(r.h.day_loss_limit(), run.day_limit);
+    }
 }
+

@@ -1032,4 +1032,35 @@ mod tests {
         assert!(p[0]["client_order_id"].as_str().unwrap().contains("-dcf-stocks-closecap-"));
         assert!(buf.lines().iter().any(|v| v["kind"] == "targets_refused" && v["reason"].as_str().unwrap().contains("a second one is refused")));
     }
+
+    #[test]
+    fn fa_algo_close_all_reads_the_held_names_from_the_ledger_of_the_broker_history_and_sells_at_most_the_held_units() {
+        // No local file: the broker history alone. dcf-stocks holds 3 OLD (by its prefix); spy-a holds 1 SPY (another prefix: not this sleeve's).
+        let b = broker();
+        b.borrow_mut().orders.push(json!({"id": "x1", "client_order_id": "fa-2027-03-19-dcf-stocks-targets-OLD-0001", "symbol": "OLD", "side": "buy", "status": "filled", "qty": "3", "filled_qty": "3", "filled_avg_price": "100", "submitted_at": "2027-03-19T15:00:00Z"}));
+        b.borrow_mut().orders.push(json!({"id": "x2", "client_order_id": "fa-2027-03-19-spy-a-demo-SPY-0001", "symbol": "SPY", "side": "buy", "status": "filled", "qty": "1", "filled_qty": "1", "filled_avg_price": "700", "submitted_at": "2027-03-19T15:00:00Z"}));
+        b.borrow_mut().positions = vec![("OLD".into(), "3".into()), ("SPY".into(), "1".into())];
+        let buf = Buf::default();
+        // As `fa algo close --all`: the names are the held names of the ledger after the start.
+        let mut r = TargetsRun::new(Box::new(Mock(b.clone())), true, Box::new(buf.clone()), 60, vec![], T, vec![]).with_person_close(vec![], false);
+        r.start(ms("2027-03-29", 10, 0), &[], &BTreeSet::new()).unwrap();
+        assert_eq!(r.held.keys().cloned().collect::<Vec<_>>(), vec!["OLD".to_string()], "the sleeve's prefix only, from the broker history");
+        let all: Vec<String> = r.held.keys().cloned().collect();
+        let mut r = r.with_person_close(all, false);
+        for k in 0..4 {
+            let t = ms("2027-03-29", 10, 0) + k * 5_000;
+            r.step(t, &mut quotes(t));
+        }
+        let p = posts(&b);
+        assert_eq!(p.iter().map(|o| (o["symbol"].as_str().unwrap(), o["side"].as_str().unwrap(), o["qty"].as_str().unwrap())).collect::<Vec<_>>(), vec![("OLD", "sell", "3")], "at most the held units; never SPY");
+        // A sell above the held units is refused (long only).
+        r.held.insert("OLD".into(), 10_000);
+        r.done_today.remove("OLD");
+        let now = r.now_ms;
+        r.quotes.insert("OLD".into(), (now - 100, 99.95, 100.05));
+        r.send_order("OLD", true, 20_000, paper::CLOSE_ID, "test");
+        assert_eq!(posts(&b).len(), 1);
+        assert!(buf.lines().iter().any(|v| v["kind"] == "targets_refused" && v["reason"].as_str().unwrap().contains("more than the sleeve holds")));
+    }
 }
+

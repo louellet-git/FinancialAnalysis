@@ -272,9 +272,12 @@ result is not evidence for a live result.
   above it (`-closecap-`, a note); a second one is refused. The stop path keeps the positions (control 4).
 - The sleeve history (`sleeve_history`; ticket T-20261130-scorecard-sleeve-history): the report reads the whole history of each sleeve (the
   ledger in units since `LEDGER_FROM`, the events and the adjustments), its own P&L at each daily close (`sleeve_pnl_path`, the path of the
-  stops of the run), and checks its daily loss (2%) and its fall from its peak (10%) against its START capital: its capital share of the
-  account equity of the broker history on the day of its first fill, never today's equity (a missing value is a BREACH). An account move
-  without a sleeve move does not change these numbers. The account stops stay as before. The scorecard prints the largest fall of the
+  stops of the run), and checks its stops on ONE basis with the run (`sleeve_stop_numbers`, the same function on the same inputs): the
+  sleeve's own value is its start capital plus its own P&L (its ledger and its marks); the daily loss is against its value at the previous
+  close (2%); the drawdown is against its own peak value (10%). The start capital (its capital share of the account equity of the broker
+  history on the day of its first fill, never today's equity; a missing value is a BREACH, and no start in the run) counts only from the
+  first-fill day. The run reads the account history of 4 months for it. The equity at the start of a run is no longer a basis of the sleeve
+  stops (the account stop stays on the sum of the running capitals). An account move without a sleeve move does not change these numbers. The account stops stay as before. The scorecard prints the largest fall of the
   benchmark and the 1.5x test of the evaluation rule.
 - The benchmark list (rule 6): `trading/runs/dcf-sleeve-paper-v1/benchmark-<date>.csv` beside the targets file, read from origin/main:
   `# written_by = <login>`, `# source_commit = 515ad217f0a8446a9114e0c63319a539137ec773`, then `rebalance_date,ticker`. It is the output of
@@ -284,12 +287,15 @@ result is not evidence for a live result.
   The targets come only from the engine of commit b6109ad (main refuses the v1 rule file since PR 402).
 - The scorecard of dcf-stocks (`scorecard::dcf_scorecard`): for each rebalance, its order day and the next 3 market days with the names not
   filled and the cash share after each day. The first build is reported and NOT scored: the forward test and the benchmark start at the close
-  of the day the build is complete (each target name held), or after the 3 extra days with "build incomplete" and the names still open. Each
+  of the day the build is complete (each target name held), or anyway after the 3 extra market days, with the line "build incomplete: N
+  names not bought" and the cash share; it never waits on a name (an ALERTed name included). The benchmark keeps all its names. Each
   later rebalance IS scored: the benchmark rebalances at the close of the rebalance date. The benchmark is the equal weight of the names of
   the list at the close, with the value of the sleeve at the start, marked at the daily closes (a name with no close keeps its last close; a
-  note says so). Each day: the cash part of the sleeve and two excess rows: the excess over the benchmark (the result) and the excess scaled to
-  the invested share (sleeve return less the invested share times the benchmark return: the stock choice without the cash drag). SPY total
-  return is information. Without a valid list for each rebalance: "benchmark list not available" and SPY only.
+  note says so). Each day: the cash part of the sleeve and two excess rows, both linked daily (geometric) from the scored start: the excess over the
+  benchmark (the daily sleeve return less the daily benchmark return; the result) and the excess scaled to the invested share (the daily
+  sleeve return less the invested share of the day before times the daily benchmark return: the stock choice without the cash drag). SPY
+  total return is an information row. A rebalance with no valid list: "benchmark list missing for rebalance D", and no excess row from that
+  rebalance on until the list is committed (no switch to SPY).
 
 ## Limits of use
 - No live order. A live order needs a new owner approval and a review.
