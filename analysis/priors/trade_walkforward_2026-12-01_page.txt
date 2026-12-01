@@ -1,0 +1,83 @@
+TRADE-LEVEL WALK-FORWARD. 144 rules in the grid; minimum 30 trades (closed or marked open); 297360 trades in the file; 463 signal dates.
+a rule was in use on 462 of 463 dates; 20 different rules; 46 changes of the rule.
+
+P1 mean excess of the walk-forward trades: FAIL (monthly mean +0.995%, Newey-West t 0.51 with 12 lags, 62 months, 302 trades with an excess; the trade mean is -1.406%; pass: mean above 0 and t of 2.0 or more)
+P2 placebo (shuffled panel, the same 144 rules, the same weekly choice): PASS (t of P1 0.93, monthly mean +1.118%, 2251 walk-forward trades, 95 months; pass: t below 2.0 in size)
+P3 mean excess in each half: PASS (signals before 2022-01-01: +0.142% over 37 months, 253 trades; signals from 2022-01-01: +2.257% over 25 months, 49 trades; pass: both above 0)
+P4 walk-forward trades: PASS (302 trades; pass: 200 or more)
+P5 SURVIVOR BIAS: SURVIVOR BIAS (the universe is today's list; the failed companies are missing, which flatters the longs and hurts the shorts; no pass until chain row M1 gives the universe of each date)
+TOTAL: FAIL (P1 not passed)
+
+REPORTED, NO PASS RULE
+walk-forward trades: 302; mean return of a trade +15.18%; hit rate 57.0%
+long and short apart:
+  long: 242 trades, mean return +19.29%, hit rate 58.7%, mean excess -1.37%, monthly excess +0.87% (t 0.42, 60 months)
+  short: 60 trades, mean return -1.40%, hit rate 50.0%, mean excess -1.54%, monthly excess -1.16% (t -5.56, 5 months)
+exits by reason:
+  target: 56 trades (18.5%), mean return +27.68%
+  stop: 60 trades (19.9%), mean return -21.17%
+  time: 186 trades (61.6%), mean return +23.14%
+by year of the signal:
+  2018: 75 trades, mean return +1.94%, hit rate 53.3%, mean excess -0.48%, monthly excess +5.63% (t 1.84, 11 months)
+  2019: 56 trades, mean return -3.37%, hit rate 46.4%, mean excess -11.24%, monthly excess -10.27% (t -4.98, 9 months)
+  2020: 113 trades, mean return +33.30%, hit rate 61.9%, mean excess +1.07%, monthly excess +4.10% (t 1.16, 12 months)
+  2021: 9 trades, mean return +4.05%, hit rate 44.4%, mean excess +0.76%, monthly excess -2.69% (t -1.02, 5 months)
+  2022: 19 trades, mean return +8.60%, hit rate 52.6%, mean excess +2.49%, monthly excess +11.47% (t 1.18, 7 months)
+  2023: 12 trades, mean return +20.56%, hit rate 66.7%, mean excess -5.26%, monthly excess -10.90% (t -2.89, 7 months)
+  2024: 3 trades, mean return +24.07%, hit rate 100.0%, mean excess +17.87%, monthly excess +17.87% (t 4.85, 3 months)
+  2025: 13 trades, mean return +31.31%, hit rate 84.6%, mean excess +11.60%, monthly excess +12.25% (t 1.71, 6 months)
+  2026: 2 trades, mean return -30.21%, hit rate 0.0%, mean excess -37.35%, monthly excess -37.35% (t -25.61, 2 months)
+the rule chosen at the first signal date of each quarter:
+  2018-Q1 (2018-01-05): no rule (no rule has the minimum)
+  2018-Q2 (2018-04-06): L-P25-t15-nostop-13w
+  2018-Q3 (2018-07-06): L-P25-p50-s15-26w
+  2018-Q4 (2018-10-05): L-P25-p50-nostop-52w
+  2019-Q1 (2019-01-04): S-P75-p50-nostop-52w
+  2019-Q2 (2019-04-05): L-P25-p50-s30-52w
+  2019-Q3 (2019-07-05): L-P25-t30-nostop-52w
+  2019-Q4 (2019-10-04): L-P25-p50-s30-52w
+  2020-Q1 (2020-01-03): L-P25-mean-nostop-52w
+  2020-Q2 (2020-04-03): S-P75-p50-s15-13w
+  2020-Q3 (2020-07-02): L-P25-p50-nostop-52w
+  2020-Q4 (2020-10-02): L-P25-mean-nostop-52w
+  2021-Q1 (2021-01-08): L-P10-p50-s30-52w
+  2021-Q2 (2021-04-01): L-P10-p50-s30-52w
+  2021-Q3 (2021-07-02): L-P10-p50-s30-52w
+  2021-Q4 (2021-10-01): L-P10-p50-s30-52w
+  2022-Q1 (2022-01-07): L-P10-p50-s30-52w
+  2022-Q2 (2022-04-01): L-P10-p50-s30-52w
+  2022-Q3 (2022-07-01): L-P10-p50-s30-52w
+  2022-Q4 (2022-10-07): L-P10-p50-s30-52w
+  2023-Q1 (2023-01-06): L-P10-p50-s30-52w
+  2023-Q2 (2023-04-06): L-P10-p50-s30-52w
+  2023-Q3 (2023-07-07): L-P10-p50-s30-52w
+  2023-Q4 (2023-10-06): L-P10-p50-s30-52w
+  2024-Q1 (2024-01-05): L-P10-p50-s30-52w
+  2024-Q2 (2024-04-05): L-P10-p50-s30-52w
+  2024-Q3 (2024-07-05): L-P10-p50-s30-52w
+  2024-Q4 (2024-10-04): L-P10-p50-s30-52w
+  2025-Q1 (2025-01-03): L-P10-p50-s30-52w
+  2025-Q2 (2025-04-04): L-P10-p50-s30-52w
+  2025-Q3 (2025-07-03): L-P10-p50-s30-52w
+  2025-Q4 (2025-10-03): L-P10-p50-s30-52w
+  2026-Q1 (2026-01-02): L-P10-p50-s30-52w
+  2026-Q2 (2026-04-02): L-P10-p50-s30-52w
+  2026-Q3 (2026-07-02): L-P10-p50-s30-52w
+  2026-Q4 (2026-10-02): L-P10-p50-s30-52w
+run time of the walk-forward pass: 2.4 s
+return for a year of capital (365 * the sum of the returns / the sum of the days held): +25.44%
+worst 5% of the trades: the 5th percentile of the return is -30.28%; the mean of the worst 16 trades is -46.13%
+the walk-forward short trades again with a borrow fee of 300 bp a year (the same trades, the return less the extra fee for the days held; the choice is not made again):
+  short, 300 bp: 60 trades, mean return -1.87%, hit rate 48.3%, mean excess -2.00%, monthly excess -1.48% (t -7.22, 5 months)
+trial count: 144 rules + 22 prior variants = 166
+deflated Sharpe ratio of the walk-forward path with 166 trials: Sharpe 2.52 a year (0.3495 for each signal week, 116 weeks with a trade; skew 1.66, kurtosis 6.36); SR0 (the best Sharpe of that many trials by chance) 6.99 a year; probability that the true Sharpe is above SR0: 0.000 [variance of the daily Sharpe ratios of 145 logged runs of the family, this run included: the 144 rules of the grid]. The path is the mean return of the trades of each signal week: the holds overlap, so it is a rough input, not a capital path.
+in-sample best rule of the whole period (chosen with later data, not a result): L-P10-p50-s30-52w with 125 trades, mean return of a trade +45.20%
+
+LIMITS: the universe is today's list (SURVIVOR BIAS until chain row M1 gives the companies that left: a pass here is "consistent with" an edge on survivors, never a proof); price returns (no dividend; a short pays none); daily bars (a stop or a target that the day range touches fills at its price); the borrow fee of 50 bp a year is an ASSUMPTION (the store has no borrow-fee data); one trade at a time for each ticker is kept inside each rule, so a change of the rule can hold two trades of one ticker; a trade with no exit before the data ends is not in the file. The years 2018 to 2026 were seen by earlier value-signal runs, so the run describes; only a paper record after a sleeve is a test.
+universe: names of today (survivor bias); prices: market prices (closes), not a model price
+hypothesis run: oos-read false; oos_clean false; out-of-sample window from 2026-12-01
+  - not clean: oos_prior_exposure: results of the window were seen before the hypothesis file
+  - not clean: the parameter table was fitted on all years of the cache (through 2025): the window is in the fit sample of the model
+runs of this hypothesis: 23; runs of the family: 23; rules in the grid: 144 (logged for the deflation of the result)
+run log (done): trading/runs/trade-walkforward-v1/20261201T001440Z.json
+walk-forward trades written to SCRATCH/wf_trades.csv; wall time 8.5 s

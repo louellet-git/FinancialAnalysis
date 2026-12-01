@@ -144,7 +144,7 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | Q1 | The option pricer has no known fault | done 2026-11-30 (PR 334): the findings B1 to B4 are closed with tests; the leaderboard is old until its rerun (B9) | quant | - | S1b, S2, I1 |
 | S2 | Sleeve 2: one SPY option | admitted by code; first fill | quant | G3, G4, Q1 | - |
 | S3a | The fixed rule of the DCF stock sleeve | done 2026-11-30 (PR 314) | fundamental | - | S3b |
-| S3b | The backtest report of that rule | the report exists on the panel; no tuning | fundamental, technology | S3a, B2 | S3 |
+| S3b | The backtest report of that rule | done 2026-12-01 (PR 381, `analysis/priors/sleeve_backtest_2026-11-30.md`): a description in sample, not a test; excess +8.27% a year against the date-matched equal weight (an upper value, survivor bias), deflated Sharpe probability 0.757 (below 0.95) | fundamental, technology | S3a, B2 | S3 |
 | S3 | Sleeve 3: stocks from the DCF values (a forward test) | admitted by code; first fills | quant | S3b, G3, G4 | - |
 | I1 | The design page of the option insurer: the book (index, sectors, single companies, tenors as a ladder, strikes), its size at the design capital, and the loss with all equity lines hit together | done 2026-11-30 (PR 336, `docs/models/option-insurer-design.md`); its gate is open | quant | Q1 | I2, I4 |
 | I2 | The capital and reserving standards, the risk appetite | done 2026-11-30 (PR 327, `docs/QUALITY-STANDARDS.md` section 9); the owner sets the R floor before I5 | quality | I1, X1 | I3 |
@@ -158,8 +158,8 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | V2 | The low end of the free cash flow range | done 2026-11-30 (PR 325): the test of record is unchanged; a labelled diagnostic row and the "large acquirer" warning | fundamental | V1 | T1, the width |
 | V3 | A value for the utilities | done 2026-11-30 (PR 333) as a labelled screen: 15 companies get a value; check U3 failed (the projected book equity is not validated), so no value is for a decision | fundamental | V2 | E3.S1 next class |
 | V4 | The premium of our own model | done 2026-11-30 (PR 305): the premium stays at 4.41% | economics, fundamental | - | the level of each internal value |
-| V5 | The trade rules of the trade-level backtest | on the panel | fundamental | B2, V3 | E1.S1 |
-| V6 | A price page on the last close | the IBM page goes to the owner | fundamental | D3 | each later price request |
+| V5 | The trade rules of the trade-level backtest | done 2026-12-01 (PR 388, `analysis/priors/trade_walkforward_2026-12-01.md`): total FAIL, no rule of the grid of 144 goes to a sleeve; the tools stay for the next hypothesis | fundamental | B2, V3 | E1.S1 |
+| V6 | A price page on the last close | done 2026-12-01 (PR 389, `analysis/IBM/price_2026-11-25.md`, with the plain-word template of `fa dcf price`); made again when the store has a newer close | fundamental | D3 | each later price request |
 | R | The read of a sleeve | the record has the size that G4 names | quality | the sleeve | stop, continue, or the question of real money to the owner |
 | T1 | The blind score of the frozen forecasts | the fiscal 2026 reports are in the store | fundamental | time | "No trades until T1 passes" for any claim that the model is proven |
 

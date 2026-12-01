@@ -21,8 +21,13 @@ fn the_header_is_the_contract_exactly() {
     let row = Row { friday: "2026-11-20".into(), anchor: "2026-11-20".into(), source: Some(CurveSource::Par), curve_date: "2026-11-19".into(), zero10: Some(0.049), s1: Some(0.0232), n_value: 97, n_list: 100, ..Default::default() };
     assert_eq!(row.csv_line(), "2026-11-20,2026-11-20,par,2026-11-19,0.049,0.0232,97,100,,,,,,,,,,");
     assert_eq!(row.csv_line().split(',').count(), 18);
-    let full = Row { ret: Some(-0.0856), n_ret: Some(95), s2: Some([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, -0.0856]), ..row };
-    assert_eq!(full.csv_line(), "2026-11-20,2026-11-20,par,2026-11-19,0.049,0.0232,97,100,-0.0856,95,0.1,0.2,0.3,0.4,0.5,0.6,0.7,-0.0856");
+    let full = Row { ret: Some(-0.0856), n_ret: Some(95), s2: Some([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, -0.0856]), nfp: Some((0, 1)), ..row };
+    assert_eq!(full.csv_line(), "2026-11-20,2026-11-20,par,2026-11-19,0.049,0.0232,97,100,-0.0856,95,0.1,0.2,0.3,0.4,0.5,0.6,0.7,-0.0856", "the main CSV keeps its columns");
+    // the solution flag of rule G4 is in its own file
+    assert_eq!(SOLUTION_HEADER, "friday,anchor,s1,nfp_not_positive,nfp_no_convergence,flag");
+    assert_eq!(solution_line(&full), "2026-11-20,2026-11-20,0.0232,0,1,FLAG");
+    assert_eq!(solution_line(&Row { nfp: Some((0, 0)), ..full.clone() }), "2026-11-20,2026-11-20,0.0232,0,0,");
+    assert_eq!(solution_line(&Row { nfp: None, s1: None, ..full }), "2026-11-20,2026-11-20,,,,");
 }
 
 #[test]
