@@ -2,7 +2,7 @@
 id: T-20261130-no-fixed-point-out-of-list
 title: Take a company refused for no fixed point of the equity weight out of the list median (A-039)
 area: engine
-status: in-progress
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
@@ -17,3 +17,5 @@ Same class of defect as PR 361: a refusal counted as the number 0 in the median.
 48f0b33) 13 companies (for example AMZN, INTC) count as 0; the list premium is 3.19% with them and 3.44% without them.
 A member that has a value at our premium keeps its model value at each trial premium (0 where its equity is not positive
 at that trial premium): a continuous model result, not a refusal; the membership does not change inside a search.
+
+Closed 2026-12-01: merged in PR 373 (82d749c) after the model-change gate of Quality and Risk; the market premium of record of 2026-11-20 is 3.44%.

@@ -2,7 +2,7 @@
 id: T-20261130-sleeve-backtest-report
 title: Write the backtest report of the DCF sleeve rule on the signal panel, with no tuning (chain row S3b)
 area: trading
-status: in-progress
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
@@ -19,3 +19,5 @@ strategy on the panel, the data check of rule 7 at each past date (the code of `
 The rule is fixed (dcf-sleeve-paper-v1); this report changes nothing in it. The years 2018 to 2026 were seen when the
 rule was chosen (the file says NOT BLIND), and the table of the rule is fitted on all years: the report describes the
 rule; it is not a test. The test is the paper record after the first order (Quality and Risk, evaluation rule).
+
+Closed 2026-12-01: chain row S3b done, PR 381 (413433f), after the validation of Quality and Risk; a description in sample, not a test.
