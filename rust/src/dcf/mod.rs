@@ -47,6 +47,8 @@ pub mod share_basis;
 pub mod sleeve;
 pub mod stats;
 pub mod verdict;
+pub mod walkforward;
+pub mod wf_stats;
 mod ziggurat_tables;
 
 #[cfg(test)]

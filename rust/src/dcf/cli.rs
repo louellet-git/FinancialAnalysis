@@ -34,6 +34,7 @@ USAGE:
   fa dcf pit [OPTIONS]                          point-in-time test of the automatic model; fa dcf pit --help
   fa dcf assumptions [--md | --effect K=V,..]       the register of the assumptions of the automatic model; the effect of an alternative; --help
   fa dcf returns [OPTIONS]                        the automatic model value (P50 / price) against the later stock returns; fa dcf returns --help
+  fa dcf walkforward --cuts Y1..Y2 --cache DIR [--tickers-file F] [--out PAGE]   the walk-forward test of the automatic model, one page (design M2); fa dcf walkforward --help
   fa backtest TICKER [--horizon Y (3)] [--simulations N (10000)] [--seed S (7)] [--data-dir D]
                                                   point-in-time vintage backtest of revenue and FCF projections
 
@@ -654,6 +655,7 @@ pub fn run(repo: &Path, args: &[String]) -> u8 {
         Some("utility") => return super::auto_utility_cli::command(repo, &args[1..]),
         Some("assumptions") => return super::assumptions::command(repo, &args[1..]),
         Some("returns") => return super::auto_returns::command(repo, &args[1..]),
+        Some("walkforward") => return super::walkforward::command(repo, &args[1..]),
         Some(other) => {
             eprintln!("fa: unknown dcf command '{other}'\n\n{USAGE}");
             return 64;

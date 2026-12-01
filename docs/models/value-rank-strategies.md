@@ -134,10 +134,12 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
       same simulation as `p50`. `base_revenue`: the revenue of the base year of the model (US$). A value that is not finite
       gives an empty cell.
     - `dollar_volume_med20`: the median of close times volume over the last 20 rows of the price file up to `close_day`.
-      A row with no volume (0) is left out. With fewer than 10 rows left the cell is empty. The close of the store is
-      adjusted for splits and dividends, and the volume is not, so an old value is too low by the cumulative dividend
-      factor. Use the column to rank liquidity inside one date. A fixed US$ threshold (for example the 10 million of the
-      dcf-stocks sleeve) on an old date is stricter than it reads. For a live sleeve date the factor is near 1.
+      A row with no volume (0) is left out. With fewer than 10 rows left the cell is empty. The basis of the close
+      depends on the source of the price file (`prices.meta.json`, field `adjusted`). The store files come from Nasdaq
+      with `adjusted: splits`: the close is not adjusted for dividends, so the value has no dividend bias. A Yahoo file
+      (adjusted close) is adjusted for dividends and the volume is not: there an old value is too low by the
+      cumulative dividend factor, and a fixed US$ threshold on an old date is stricter than it reads. Use the column to
+      rank liquidity inside one date. (Correction of 2026-11-30: the first text named only the Yahoo case.)
     - The fourth calendar, `sleeve` (`--rebalance sleeve`): the first trading day on or after the 20th of March, May, August
       and November. The panel holds it beside the weekly, monthly and quarterly days. The data cut is the day before (the
       close day of the row).
