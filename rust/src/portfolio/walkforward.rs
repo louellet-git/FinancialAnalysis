@@ -866,7 +866,7 @@ pub fn cut_table_hashes(repo: &Path) -> Vec<(String, i32)> {
             }
             let Ok(bytes) = std::fs::read(&p) else { continue };
             let text = String::from_utf8_lossy(&bytes);
-            if let Some(year) = text.lines().take(10).find(|l| l.trim_start().starts_with("command =")).and_then(|l| cut_year(l)) {
+            if let Some(year) = text.lines().take(10).find(|l| l.trim_start().starts_with("command =")).and_then(cut_year) {
                 out.push((sha256_hex(&bytes), year));
             }
         }
