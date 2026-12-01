@@ -295,8 +295,10 @@ the algo strat explicitly states otherwise. Full steam."):
         weight above 5%, a sum above 100%, a short, a name outside the universe file, or a date that is not a
         rebalance date of the rule file.
       - Fractional quantity: only in a limit day order, long only, for a name with `fractionable = true`, the
-        quantity rounded down to 4 decimals. A reject of a fractional order is a refusal of that order; the next
-        order day sends whole shares for that name. A name that is not fractionable gets whole shares, never
+        quantity rounded down to 4 decimals. If the broker rejects a fractional order as fractional (any other reject
+        is a refusal), the same firing sends the whole-share order for that name at once, and whole shares for all
+        its remaining names. Both count in the cap; this is the only case of two orders for one name in one day.
+        A firing has no memory of an earlier one, so the fallback is never left to the next day. A name that is not fractionable gets whole shares, never
         above 5% of the sleeve. A name that is not fractionable and whose one share is above 5% of the sleeve is
         replaced when the list is made (rule 1(e) of the rule file: a name that fails an envelope limit is skipped
         and the next name enters), with the reason and the date in the data checks of the rule and no price value.
@@ -311,7 +313,7 @@ the algo strat explicitly states otherwise. Full steam."):
         page says that fractional limit day orders are possible, and its last note says that fractional shares
         are traded with market orders only. The JOURNAL of the first build records which rule applies.
    Each of a to g has a test with a fixture (for g: the cap on an order day and on another day, the date check of
-   the targets file, a fractional reject that becomes whole shares, the close of a fractional position after a
+   the targets file, a fractional reject that becomes whole shares in the same firing, the close of a fractional position after a
    rejected fractional limit sell; for f also: a reply with one leg filled, a closing order that does not
    fill, a stale quote at the extrinsic trigger, an assignment notice). Control 0 adds the Alpaca terms for
    options (the options feed and the exercise cut-off time).

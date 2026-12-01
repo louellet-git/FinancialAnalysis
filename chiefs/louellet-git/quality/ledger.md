@@ -353,3 +353,10 @@
 | S3 points 2-3 revised; standards 6g | 2026-12-01 | order-day cap 2n+4 max 44, other days 0; fractional limit day orders; fractional close may use one market order for the part below 1 share; PR 398 merged 25bf017 | head only | STANDARDS CHANGE |
 | S3 lock, rebalance, rounding | 2026-12-01 | lock (i)-(iv) accepted, rate 60/min/sleeve; later rebalances scored with fill lag; second-pass rounding refused (5% limits), invested-share excess row | head only | DECISIONS |
 | PR 399 followups | 2026-12-01 | c4cf426; DSR text + solution-out OK; MIN-B fix too wide (any cut table = clean, no cut-year vs window check): fix + test | head only | NOT YET (1 fix) |
+| PR 399 followups final | 2026-12-01 | 029e048; MIN-B narrowed: cut year vs panel_start (>= cut+2), both --cut forms, 5 test cases; 6g 5% in rule ticket | head only | PASS |
+| 6g amend: skip at list time | 2026-12-01 | PR 400 (8c451d2): non-fractionable name above 5% replaced at list time under rule 1(e), logged, no price; order code never replaces | head only | STANDARDS CHANGE |
+| Sleeve v1 engine / eligible-out | 2026-12-01 | main != pinned b6109ad since PR 333; guard required before S3; 7451e59 accepted for the benchmark list only, pin unchanged, tag it | head only | DECISION |
+| PR 390 matched benchmark c2 | 2026-12-01 | 49c2154; 4 mutants killed (no cost, no hold, GATE ew-scored, start+40 in shared fn); one GATE path; real numbers unchanged; weekly label + NOTE; MIN weekly branch untested | 1 agent (resumed) | PASS |
+| PR 402 sleeve v1 guard | 2026-12-01 | 3d5b163; guard placed right; wiring test cannot fail without the guard (no-cache also exits 2): fix needed; tag not pushed by me (refused route) | head only | NOT YET (1 fix) |
+| PR 402 sleeve v1 guard final | 2026-12-01 | d20f514; test asserts guard text via run(); mutant killed (author run) | head only | PASS |
+| S3 phase 1-2 points | 2026-12-01 | (a) fractional reject fallback moved to the same firing (no memory across containers), 6g amended; (b) targets_run.rs in tripwire accepted | head only | DECISION + STANDARDS |
