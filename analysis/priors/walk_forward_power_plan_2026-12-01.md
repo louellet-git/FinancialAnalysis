@@ -27,7 +27,7 @@ Each share has its simulation count and a binomial 95% interval.
 | Persistence of the signal | (a) new noise in each cut (a bound); (b) the noise of a company keeps the rank correlation of the real P50 / price of the same company between adjacent cuts, measured on the record points and printed. Variant (b) decides |
 | V2 | the realised mean Spearman correlation with the 1-year excess is printed for each strength |
 | V3 | the real values of each rival; the power for each rival; the realised correlation of each rival with the 3-year excess |
-| Critical values | the frozen rule: 500 in-cut and 500 persistent placebo runs. The in-cut values are reused (exact when no ties; the tie rule is printed). The persistent V1 values and the V3 swap values are NOT reused: each strength of each cell gets its own, from 500 + 500 placebo runs pooled over 10 independent signal draws of that strength (amendment 1, section 7). The run time is printed |
+| Critical values | the frozen rule: 500 in-cut and 500 persistent placebo runs. The in-cut V1 and V2 values are reused (exact when no ties; the tie rule is printed). The in-cut V3 swap values are own for each strength (amendment 4, section 7). The persistent V1 values and the V3 swap values are NOT reused: each strength of each cell gets its own, from 500 + 500 placebo runs pooled over 10 independent signal draws of that strength (amendment 1, section 7). The run time is printed |
 
 ## 3. The cells
 
@@ -88,7 +88,7 @@ results of this plan.
    correct reused value is one more draw from the same distribution, so it falls inside the spread of 10 draws about 82% of
    the time each, and 9 values together pass about 15% of the time. The rule would almost always switch. Decision: no
    reuse for the persistent V1 values and the V3 swap values. Each strength of each cell gets its own values, from 500 +
-   500 placebo runs pooled over 10 independent signal draws of that strength. The in-cut values stay reused (exact).
+   500 placebo runs pooled over 10 independent signal draws of that strength. The in-cut V1 and V2 values stay reused (exact); for V3 see amendment 4.
 2. **The size check.** V1 is the AND of conservative conditions, so its null pass share is near 1% (the code gate of
    M2 measured 1.9% at 1,000 seeds). With 200 simulations, a correct test can show a share below 1% by chance. Decision:
    the check fails (STOP) only if the binomial 95% interval of the observed share lies wholly outside 1% to 9%. Otherwise
@@ -99,3 +99,12 @@ results of this plan.
    (`analysis/priors/walkforward_record_2026-12-01.md`). No hand-made CSV of points. The page prints the store commit and
    the code commit. The real P50 / price is read only for its persistence statistic; a test shows that this is its only
    use.
+4. **The in-cut V3 swap values (amendment of 2026-12-01, after the code gate of PR 408, before any run on the real
+   points).** The in-cut null of V1 and V2 permutes the score inside each cut, so it does not depend on the score: the
+   reuse is exact. The V3 swap exchanges the score and the rival at each point, so its null depends on the score and thus
+   on the strength. Decision: the in-cut V1 and V2 values are reused (exact); the in-cut V3 swap values are own for each
+   strength of each cell. The page must not say that the in-cut null does not depend on the score for V3. Found by the
+   validator of Quality and Risk (MAJ-1).
+5. **The seeds of the pooled runs (same date, MAJ-2 of the same code gate).** The 500 pooled placebo runs of a strength
+   are 50 runs for each of the 10 signal draws. Each draw has its own seed range, so the 500 runs are 500 distinct
+   permutations (not 50 permutations used 10 times).
