@@ -1,7 +1,7 @@
 //! The command `fa portfolio backtest`.
 
 use super::harness::{self, Hypothesis};
-use super::strategies::{load_vintages_with, EqualWeight, Momentum, Pick, Signal, ValueRank, Vintages, WeeklyValueRank};
+use super::strategies::{load_vintages_with, EqualWeight, Momentum, Pick, Signal, ValueRank, Vintages};
 use super::{perf_line, Config, Prices, Rebalance, Report};
 use crate::dcf::auto::{index_from_cache, DEFAULT_TABLE};
 use crate::dcf::auto_returns::{beta_add, beta_reset, beta_warning};
@@ -589,9 +589,9 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
 
     let work = || -> Result<Body, String> {
         // One run of the strategy on the given closes. `poison`: the day from which each fact is multiplied by a factor of its ticker.
-        let run_with = |raw: &BTreeMap<String, Vec<(String, f64)>>, prices: &Prices, index: Option<&[(String, f64)]>, poison: Option<&str>, cfg: &Config| -> Result<(Report, Option<usize>, Vec<String>), String> {
+        let run_with = |raw: &BTreeMap<String, Vec<(String, f64)>>, prices: &Prices, index: Option<&[(String, f64)]>, poison: Option<&str>, cfg: &Config| -> Result<RunOut, String> {
             match (strategy, &vr) {
-                ("momentum", _) => Ok((super::run_mode(prices, &tickers, &Momentum, cfg, hold)?, None, tickers.clone())),
+                ("momentum", _) => Ok((super::run_mode(prices, &tickers, &Momentum, cfg, hold)?, None, tickers.clone(), None)),
                 ("value-rank" | "value-rank-weekly", Some(p)) => {
                     let (years, universe) = match &panel {
                         Some(pl) => (BTreeMap::new(), pl.universe.clone()),
@@ -604,8 +604,9 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
                     let sectors = sector_map(&cache, &universe, sector_mode)?;
                     let s = ValueRank { years, series: raw, index, params, scored: Default::default(), signals: Default::default(), sectors, pick, panel: panel.as_ref().map(|pl| pl.scores.clone()), signal, shuffle };
                     let n = universe.len();
-                    let report = if weekly { super::run_mode(prices, &universe, &WeeklyValueRank { base: s, open: Default::default() }, cfg, hold)? } else { super::run_mode(prices, &universe, &s, cfg, hold)? };
-                    Ok((report, Some(n), universe))
+                    // the strategy and the matched benchmark (the same scores and filters, all scored names with equal weight; none in a poison run): one call, one cfg and one hold
+                    let (report, matched) = s.strategy_and_matched(weekly, poison.is_none(), prices, &universe, cfg, hold)?;
+                    Ok((report, Some(n), universe, matched))
                 }
                 (x, _) => Err(format!("unknown strategy '{x}': value-rank, value-rank-weekly or momentum")),
             }
@@ -615,17 +616,19 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
             // the dropped betas of the days of this run, counted at the build of the panel (the same count as a run with the models)
             beta_add(rebalance_set.iter().map(|d| pl.beta_by_day.get(d).copied().unwrap_or(0)).sum());
         }
-        let (report, n_scored, universe) = run_with(&raw, &prices, index.as_deref(), None, &cfg)?;
+        let (report, n_scored, universe, ew_matched) = run_with(&raw, &prices, index.as_deref(), None, &cfg)?;
         // one line for the run (the poison runs below are not counted)
         let beta_note = if is_vr { format!("{}{}", index_note.as_deref().unwrap_or_default(), beta_warning(index.is_none()).unwrap_or_default()) } else { String::new() };
         // the equal-weight lines run in the same mode as the strategy (with --hold: no rebalance of the held names)
         let ew = super::run_mode(&prices, &tickers, &EqualWeight, &cfg, hold)?;
         // the equal-weight line on the scored names (the same list as the strategy chooses from); for momentum it is the whole list
-        let ew_scored = if universe.len() == tickers.len() { None } else { Some(super::run_mode(&prices, &universe, &EqualWeight, &cfg, hold)?) };
+        let ew_scored = if universe.len() == tickers.len() && ew_matched.is_none() { None } else { Some(super::run_mode(&prices, &universe, &EqualWeight, &cfg, hold)?) };
         let info = Info { n_tickers: tickers.len(), n_scored, late, seconds: t0.elapsed().as_secs_f64() };
-        let ew_head = ew_scored.as_ref().unwrap_or(&ew);
+        // the headline line: the date-matched equal weight (value-rank); the whole list for momentum
+        let ew_head = ew_matched.as_ref().unwrap_or(&ew);
+        let benches = Benches { matched: ew_matched.as_ref(), scored: ew_scored.as_ref(), whole: &ew };
         let placebo = shuffle.map_or(String::new(), |sd| format!("PLACEBO (shuffle {sd}): the score values are permuted across the scored tickers on each rebalance day; the rank has no information, so this result is noise, not a strategy.\n"));
-        let mut out = headed(&format!("{placebo}{}{beta_note}{}", vr.as_ref().map_or("", |p| p.split_note.as_str()), render(&report, ew_head, &cfg, args_in, &info)));
+        let mut out = headed(&format!("{placebo}{}{beta_note}{}", vr.as_ref().map_or("", |p| p.split_note.as_str()), render(&report, &benches, &cfg, args_in, &info)));
 
         let (zero, two) = harness::cost_levels(&prices, &universe, &report, &cfg, hold)?;
         let mut h = String::new();
@@ -655,8 +658,8 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
         let _ = writeln!(h, "{}", harness::cost_note(&zero, &report, ew_head.fund.annual));
         match &ew_scored {
             Some(e) => {
-                let _ = writeln!(h, "{}  (equal weight on the whole list of {} tickers; the headline equal-weight line is on the {} scored names)", perf_line("ew-whole-list", &ew.fund), tickers.len(), universe.len());
-                let _ = writeln!(h, "excess annual return against the equal-weight line of the scored names: {:+.2}%", 100.0 * (report.fund.annual - e.fund.annual));
+                let _ = writeln!(h, "{}  (equal weight on the whole list of {} tickers; the headline equal-weight line is ew-matched)", perf_line("ew-whole-list", &ew.fund), tickers.len());
+                let _ = writeln!(h, "excess annual return against the ew-scored line (all names ever scored): {:+.2}%", 100.0 * (report.fund.annual - e.fund.annual));
             }
             None => {
                 let _ = writeln!(h, "the equal-weight line is of the whole list, which is also the scored list ({} tickers)", tickers.len());
@@ -740,7 +743,7 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
                 let poisoned_raw: BTreeMap<String, Vec<(String, f64)>> = raw.iter().map(|(t, s)| (t.clone(), harness::poison_series(s, day, t))).collect();
                 let poisoned_index = index.as_ref().map(|s| harness::poison_series(s, day, "SPY"));
                 let pcfg = Config { end: *pd, ..cfg.clone() };
-                let result = run_with(&poisoned_raw, &Prices::from_raw(&poisoned_raw), poisoned_index.as_deref(), Some(day), &pcfg).and_then(|(p, _, _)| harness::poison_compare(&report, &p, *pd));
+                let result = run_with(&poisoned_raw, &Prices::from_raw(&poisoned_raw), poisoned_index.as_deref(), Some(day), &pcfg).and_then(|(p, _, _, _)| harness::poison_compare(&report, &p, *pd));
                 match result {
                     Ok(n) => format!("poison check {day}: PASS ({n} rebalances up to {day}, the day included, identical; closes and facts from {day} on were changed)"),
                     Err(e) => {
@@ -769,7 +772,7 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
         if dirty {
             breaches.push("code_dirty");
         }
-        let gate = gate_line(&breaches, 100.0 * (report.fund.annual - ew_head.fund.annual), risk.as_ref().map(|k| 100.0 * k.drawdown.depth), risk.as_ref().map(|k| 100.0 * k.cvar95), n_trials, (dsr.as_ref().map(|d| d.prob), state.is_some()), &format!(" signal={} shuffle={}", signal.name(), shuffle.map_or("none".to_string(), |s| s.to_string())));
+        let gate = gate_for_run(&breaches, &report, &benches, risk.as_ref().map(|k| 100.0 * k.drawdown.depth), risk.as_ref().map(|k| 100.0 * k.cvar95), n_trials, (dsr.as_ref().map(|d| d.prob), state.is_some()), signal.name(), shuffle);
         let level = |r: &Report| harness::perf_json(&r.fund);
         let results = serde_json::json!({
             "scope_label": harness::SCOPE_LABEL,
@@ -777,6 +780,7 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
             "cost_0x": level(&zero), "cost_1x": level(&report), "cost_2x": level(&two),
             "spy": harness::perf_json(&report.bench_perf), "equal_weight_whole_list": harness::perf_json(&ew.fund),
             "turnover_total": report.turnover_total, "cost_total": report.cost_total,
+            "equal_weight_matched": ew_matched.as_ref().map(|e| harness::perf_json(&e.fund)),
             "equal_weight_scored": ew_scored.as_ref().map(|e| harness::perf_json(&e.fund)),
             "risk": risk.as_ref().map(super::risk::json), "risk_spy": bench_risk.as_ref().map(super::risk::json),
             "deflated_sharpe": dsr.as_ref().map(|d| super::risk::dsr_json(d, state.is_some())),
@@ -880,6 +884,16 @@ fn gate_line(breaches: &[&str], excess_pct_yr: f64, maxdd_pct: Option<f64>, cvar
     )
 }
 
+/// The GATE line of a run. The excess is against the headline line: `matched` if it exists, else the whole list. The last fields name
+/// the signal, the shuffle seed and the benchmark; value-rank-weekly has the label `weekly_ramp_not_in_bench=1` (item 15 of the model page).
+#[allow(clippy::too_many_arguments)]
+fn gate_for_run(breaches: &[&str], r: &Report, b: &Benches, maxdd_pct: Option<f64>, cvar95_pct_day: Option<f64>, trials: usize, psr_or_dsr: (Option<f64>, bool), signal: &str, shuffle: Option<u64>) -> String {
+    let head = b.matched.unwrap_or(b.whole);
+    let weekly = if b.matched.is_some() && r.strategy == "value-rank-weekly" { " weekly_ramp_not_in_bench=1" } else { "" };
+    let extra = format!(" signal={signal} shuffle={} bench={}{weekly}", shuffle.map_or("none".to_string(), |s| s.to_string()), if b.matched.is_some() { "ew_matched" } else { "ew_whole_list" });
+    gate_line(breaches, 100.0 * (r.fund.annual - head.fund.annual), maxdd_pct, cvar95_pct_day, trials, psr_or_dsr, &extra)
+}
+
 /// The warning for a short SPY price file: `index_from_cache` drops a file with fewer than 520 rows, and a run whose beta is
 /// then default (or taken from the trading file) can look like a look-ahead in a truncation test. None if the file is long enough.
 fn index_warning(spy_rows: usize, index_used: bool) -> Option<String> {
@@ -911,7 +925,18 @@ fn spread(v: &[usize]) -> Option<(usize, usize, usize)> {
     Some((*s.first()?, s[s.len() / 2], *s.last()?))
 }
 
-pub fn render(r: &Report, ew: &Report, cfg: &Config, args: &[String], info: &Info) -> String {
+/// One run of the strategy: the report, the scored count, the universe and the matched equal-weight report.
+type RunOut = (Report, Option<usize>, Vec<String>, Option<Report>);
+
+/// The equal-weight lines of a run. `matched`: the names scored on each date (the headline of a value-rank run). `scored`: the
+/// names scored on any date. `whole`: the whole list. For momentum only `whole` exists and it is the headline.
+pub struct Benches<'a> {
+    pub matched: Option<&'a Report>,
+    pub scored: Option<&'a Report>,
+    pub whole: &'a Report,
+}
+
+pub fn render(r: &Report, b: &Benches, cfg: &Config, args: &[String], info: &Info) -> String {
     let day = |d: Option<&i64>| d.map_or(String::new(), |d| mapcheck::dates::format(*d));
     let mut t = String::new();
     let _ = writeln!(t, "PORTFOLIO BACKTEST: {}. Command: fa portfolio backtest {}", r.strategy, args.join(" "));
@@ -939,7 +964,21 @@ pub fn render(r: &Report, ew: &Report, cfg: &Config, args: &[String], info: &Inf
     );
     let _ = writeln!(t, "{}", perf_line(&r.strategy, &r.fund));
     let _ = writeln!(t, "{}", perf_line("SPY", &r.bench_perf));
-    let _ = writeln!(t, "{}  (same costs, same dates rule; first position {})", perf_line("ew-scored", &ew.fund), day(ew.dates.first()));
+    let ew = b.matched.unwrap_or(b.whole);
+    match b.matched {
+        Some(m) => {
+            let _ = writeln!(t, "{}  (HEADLINE: equal weight over all names scored on each date, same filters, costs, calendar and hold mode as the strategy; first position {})", perf_line("ew-matched", &m.fund), day(m.dates.first()));
+            if let Some(s) = b.scored {
+                let _ = writeln!(t, "{}  (first position {})", perf_line("ew-scored (all names ever scored)", &s.fund), day(s.dates.first()));
+                let _ = writeln!(t, "cost of the model filters: ew-matched minus ew-scored = {:+.2} %/yr", 100.0 * (m.fund.annual - s.fund.annual));
+            }
+            let _ = writeln!(t, "{}", perf_line("ew-whole-list", &b.whole.fund));
+        }
+        None => {
+            let _ = writeln!(t, "{}  (headline; same costs, same dates rule; first position {})", perf_line("ew-whole-list", &b.whole.fund), day(b.whole.dates.first()));
+        }
+    }
+
     let _ = writeln!(
         t,
         "turnover (one way, sum of the rebalances) {:.2}, {:.2} a year; total cost {:.2}% of the start value ({:.2}% a year)",
@@ -954,13 +993,16 @@ pub fn render(r: &Report, ew: &Report, cfg: &Config, args: &[String], info: &Inf
     }
     let _ = writeln!(
         t,
-        "excess annual return against SPY: {:+.2}%; against the equal-weight line of the scored names (the whole list for momentum): {:+.2}% (first position: {} for the strategy, {} for the equal-weight run; the two runs cover different spans if these dates differ)",
+        "excess annual return against SPY: {:+.2}%; against the headline equal-weight line (ew-matched; the whole list for momentum): {:+.2}% (first position: {} for the strategy, {} for the equal-weight run; the two runs cover different spans if these dates differ)",
         100.0 * (r.fund.annual - r.bench_perf.annual),
         100.0 * (r.fund.annual - ew.fund.annual),
         day(r.dates.first()),
         day(ew.dates.first())
     );
     t.push('\n');
+    if b.matched.is_some() && r.strategy == "value-rank-weekly" {
+        let _ = writeln!(t, "NOTE: the weekly strategy starts with 3 of the scored names, fills over 13 weeks and sells each name after 91 days; ew-matched is fully invested in all scored names from the first day. The excess includes the ramp and the roll: it is not a measure of skill (model page, item 15).");
+    }
     t.push_str(LIMITS);
     t.push('\n');
     t
@@ -1072,8 +1114,38 @@ mod tests {
         let bad = super::gate_line(&["poison_failed", "code_dirty"], 1.0, None, None, 4, (None, true), "");
         assert_eq!(bad, "GATE: BREACH breaches=poison_failed,code_dirty excess_pct_yr=1.00 maxdd_pct=nan cvar95_pct_day=nan trials=4 psr_or_dsr=nan psr_or_dsr_kind=dsr scope=today_members_price_returns\n");
         assert!(ok.ends_with('\n') && ok.matches('\n').count() == 1);
-        let named = super::gate_line(&[], -0.7, Some(-41.5), Some(-2.95), 1, (Some(0.985), false), " signal=fcf_yield shuffle=7");
-        assert!(named.ends_with("scope=today_members_price_returns signal=fcf_yield shuffle=7\n") && named.matches('\n').count() == 1);
+        let named = super::gate_line(&[], -0.7, Some(-41.5), Some(-2.95), 1, (Some(0.985), false), " signal=fcf_yield shuffle=7 bench=ew_matched");
+        assert!(named.ends_with("scope=today_members_price_returns signal=fcf_yield shuffle=7 bench=ew_matched\n") && named.matches('\n').count() == 1);
+    }
+
+    fn fixture_report(name: &str, annual: f64) -> super::Report {
+        let p = super::super::Perf { total: 0.0, annual, vol: 0.0, max_drawdown: 0.0 };
+        super::Report { strategy: name.into(), dates: vec![], nav: vec![], bench: vec![], rebalances: 1, turnover_total: 0.0, cost_total: 0.0, skipped: 0, stale_sales: 0, cash_days: 0, scored: vec![], targets: vec![], trades: vec![], invested: vec![], holdings: vec![], signals: vec![], fund: p, bench_perf: p }
+    }
+
+    #[test]
+    fn the_gate_excess_uses_the_matched_line_when_it_exists_and_the_whole_list_if_not() {
+        let (r, matched, scored, whole) = (fixture_report("value-rank", 0.15), fixture_report("m", 0.10), fixture_report("s", 0.12), fixture_report("w", 0.05));
+        let b = super::Benches { matched: Some(&matched), scored: Some(&scored), whole: &whole };
+        let g = super::gate_for_run(&[], &r, &b, None, None, 1, (None, false), "p50_ratio", None);
+        assert!(g.contains("excess_pct_yr=5.00 ") && g.ends_with(" signal=p50_ratio shuffle=none bench=ew_matched\n"), "{g}");
+        let b = super::Benches { matched: None, scored: None, whole: &whole };
+        let g = super::gate_for_run(&[], &r, &b, None, None, 1, (None, false), "p50_ratio", Some(7));
+        assert!(g.contains("excess_pct_yr=10.00 ") && g.ends_with(" shuffle=7 bench=ew_whole_list\n"), "{g}");
+    }
+
+    #[test]
+    fn only_the_weekly_strategy_has_the_ramp_label_on_the_gate_line_and_the_note() {
+        let (matched, whole) = (fixture_report("m", 0.10), fixture_report("w", 0.05));
+        let b = super::Benches { matched: Some(&matched), scored: None, whole: &whole };
+        let weekly = super::gate_for_run(&[], &fixture_report("value-rank-weekly", 0.15), &b, None, None, 1, (None, false), "p50_ratio", None);
+        assert!(weekly.ends_with(" bench=ew_matched weekly_ramp_not_in_bench=1\n"), "{weekly}");
+        let monthly = super::gate_for_run(&[], &fixture_report("value-rank", 0.15), &b, None, None, 1, (None, false), "p50_ratio", None);
+        assert!(!monthly.contains("weekly_ramp"), "{monthly}");
+        let cfg = super::Config { start: 0, end: 1, rebalance: super::Rebalance::Weekly, cost_bp: 10.0 };
+        let info = super::Info { n_tickers: 1, n_scored: None, late: 0, seconds: 0.0 };
+        let text = |name: &str| super::render(&fixture_report(name, 0.15), &b, &cfg, &[], &info);
+        assert!(text("value-rank-weekly").contains("NOTE: the weekly strategy") && !text("value-rank").contains("NOTE: the weekly strategy"));
     }
 
     #[test]

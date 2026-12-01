@@ -41,3 +41,4 @@
 | M3 sample (SEC pre-2009, 20 companies) | 2026-11-30 | 1 Sonnet data-engineer agent; 309 SEC requests, 178 MB; EX-27 1994-2000 confirmed 0 error; no FCF before 2009 | about 1% of the week | mapcheck ex27.rs, pre2009.rs; PR (this) |
 | signal panel (B2) | 2026-11-30 | 1 Sonnet rust-engineer agent (~159k); monthly backtest 63.7 s -> 1.95 s with the panel; same output | about 0.9% of the week | rust/src/portfolio/panel.rs; PR (this) |
 | panel v2 (ratios, quantiles, sleeve calendar, signal, shuffle) | 2026-11-30 | 1 Sonnet rust-engineer agent (~173k); sp500 panel 238 s; p50 excess -0.81%/yr, shuffles -2.2 to -3.7% | about 1.2% of the week | fa-panel v2; PR (this) |
+| date-matched benchmark | 2026-12-01 | 1 investigation agent (~61k) + 1 Sonnet rust-engineer agent; placebo vs matched +0.09 (se 0.16); filters cost -1.85%/yr; real score +1.25 at 0 bp (86th pct) | about 1.5% of the week | ew-matched headline; PR (this) |

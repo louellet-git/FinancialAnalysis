@@ -31,6 +31,17 @@ pub fn top_quintile(mut scored: Vec<(String, f64)>) -> Vec<(String, f64)> {
     top
 }
 
+/// Equal weight over all scored names (the matched benchmark: the same list that the strategy chooses from). Fewer than
+/// `MIN_SCORED` scored tickers: cash, as for the top quintile. The result is in ticker order.
+pub fn all_equal(mut scored: Vec<(String, f64)>) -> Vec<(String, f64)> {
+    if scored.len() < MIN_SCORED {
+        return Vec::new();
+    }
+    scored.sort_by(|a, b| a.0.cmp(&b.0));
+    let w = 1.0 / scored.len() as f64;
+    scored.into_iter().map(|(t, _)| (t, w)).collect()
+}
+
 /// The top quintile inside each sector, with the sector weight of the scored list: a sector with `n` of the `N` scored
 /// tickers gets the weight `n / N`, split equally over its top `max(1, n / 5)` tickers. So the sector weights are those
 /// of the list, and only the choice inside a sector differs from the equal weight. `sector_of` gives the sector of a
@@ -64,6 +75,8 @@ pub enum Pick {
     Top,
     /// The lowest scores (the short side test of A-009; held long here, to compare it with the equal weight).
     Bottom,
+    /// All scored names with equal weight (the date-matched benchmark; `sectors` is not read).
+    All,
 }
 
 /// The bottom quintile inside each sector, with the same sector weights as [`top_quintile_by_sector`]: the lowest scores
@@ -390,6 +403,7 @@ impl Strategy for ValueRank<'_> {
     fn weights(&self, view: &View, universe: &[String]) -> Result<Vec<(String, f64)>, String> {
         let scored = self.score(view, universe);
         Ok(match (&self.sectors, self.pick) {
+            (_, Pick::All) => all_equal(scored),
             (Some(s), Pick::Top) => top_quintile_by_sector(scored, s),
             (Some(s), Pick::Bottom) => bottom_quintile_by_sector(scored, s),
             (None, _) => top_quintile(scored),
@@ -397,7 +411,25 @@ impl Strategy for ValueRank<'_> {
     }
 }
 
-impl ValueRank<'_> {
+impl<'a> ValueRank<'a> {
+    /// The matched benchmark run: the all-names twin of `strat` through the same `run_mode`, with the same cost and hold mode as the strategy.
+    pub fn matched_report(prices: &super::Prices, universe: &[String], strat: &ValueRank, cfg: &super::Config, hold: bool) -> Result<super::Report, String> {
+        super::run_mode(prices, universe, &strat.all_names_twin(), cfg, hold)
+    }
+
+    /// The strategy run and, if `with_matched`, the matched run. Both use the same `cfg` and `hold` bindings, so one call site gives both.
+    /// `weekly`: the strategy is the A-009 rule on this scorer. The matched run comes first (it needs the scorer before the weekly rule takes it).
+    pub fn strategy_and_matched(self, weekly: bool, with_matched: bool, prices: &super::Prices, universe: &[String], cfg: &super::Config, hold: bool) -> Result<(super::Report, Option<super::Report>), String> {
+        let matched = if with_matched { Some(Self::matched_report(prices, universe, &self, cfg, hold)?) } else { None };
+        let report = if weekly { super::run_mode(prices, universe, &WeeklyValueRank { base: self, open: Default::default() }, cfg, hold)? } else { super::run_mode(prices, universe, &self, cfg, hold)? };
+        Ok((report, matched))
+    }
+
+    /// The matched benchmark of this strategy: the same scores and filters (the same score function), all scored names with equal weight.
+    pub fn all_names_twin(&self) -> ValueRank<'a> {
+        ValueRank { years: self.years.clone(), series: self.series, index: self.index, params: { let p = &self.params; RetParams { table: p.table, fade: p.fade, rules: p.rules, curves: p.curves, index: p.index, lag: p.lag, paths: p.paths, seed: p.seed } }, scored: Default::default(), signals: Default::default(), sectors: None, pick: Pick::All, panel: self.panel.clone(), signal: self.signal, shuffle: None }
+    }
+
     /// The score (P50 / price) of each ticker with a model value on the date of the view, in the order of the universe. The
     /// count of scored tickers is kept for the report. Both the quarterly and the weekly strategy use this one function.
     pub fn score(&self, view: &View, universe: &[String]) -> Vec<(String, f64)> {
@@ -1316,5 +1348,107 @@ mod tests {
         assert_eq!(vals(&c), vals(&plain));
         // the same tickers are scored
         assert_eq!(a.iter().map(|x| &x.0).collect::<Vec<_>>(), plain.iter().map(|x| &x.0).collect::<Vec<_>>());
+    }
+
+    /// A panel with a cell on each calendar day of the run for the tickers that `has(ticker, day)` allows. The score is a function of both.
+    fn full_panel(start: i64, end: i64, has: impl Fn(usize, i64) -> bool) -> super::super::panel::Scores {
+        use super::super::panel::Cell;
+        (start..=end)
+            .map(|day| {
+                let cells: BTreeMap<String, Cell> = (0..N)
+                    .filter(|k| has(*k, day))
+                    .map(|k| (format!("T{k:02}"), Cell { score: ((k as i64 * 7 + day * 3) % 11) as f64 + 0.5, accession: format!("A{k}"), fcf_yield: None, earnings_yield: None, book_to_price: None }))
+                    .collect();
+                (day, cells)
+            })
+            .collect()
+    }
+
+    /// The fixture has 12 names, not 4: a strategy with fewer than `MIN_SCORED` scored names holds cash.
+    #[test]
+    fn the_matched_benchmark_has_excess_zero_against_a_strategy_that_holds_all_scored_names_with_a_random_score() {
+        use crate::portfolio::{run_mode, Config, Rebalance};
+        let series = run_series(None);
+        let (start, end) = (d("2020-03-02"), d("2021-06-30"));
+        let panel = full_panel(start, end, |_, _| true);
+        for cost_bp in [0.0, 10.0] {
+            let cfg = Config { start, end, rebalance: Rebalance::Monthly, cost_bp };
+            for hold in [false, true] {
+                // the strategy: N = all names, a permuted score (the score does not change the weights)
+                let (strategy, twin, plain) = with_panel_scorer(BTreeMap::new(), &series, Some(panel.clone()), None, Pick::All, |mut s, prices| {
+                    s.shuffle = Some(101);
+                    let a = run_mode(prices, &tickers(), &s, &cfg, hold).unwrap();
+                    let b = run_mode(prices, &tickers(), &s.all_names_twin(), &cfg, hold).unwrap();
+                    let c = run_mode(prices, &tickers(), &EqualWeight, &cfg, hold).unwrap();
+                    (a, b, c)
+                });
+                assert!(strategy.rebalances > 10 && strategy.fund.annual.is_finite());
+                assert_eq!(strategy.fund.annual - twin.fund.annual, 0.0, "cost {cost_bp} hold {hold}");
+                // every name is scored on every day, so the matched line is also the plain equal weight of the list
+                assert_eq!(twin.fund.annual, plain.fund.annual, "cost {cost_bp} hold {hold}");
+            }
+        }
+    }
+
+    #[test]
+    fn matched_report_is_the_twin_run_with_the_cost_and_the_hold_mode_of_the_strategy() {
+        use crate::portfolio::{run_mode, Config, Rebalance};
+        let series = run_series(None);
+        let (start, end) = (d("2020-03-02"), d("2021-06-30"));
+        let cut = d("2020-12-01");
+        let panel = full_panel(start, end, |k, day| k >= 2 || day < cut);
+        let cfg = Config { start, end, rebalance: Rebalance::Monthly, cost_bp: 10.0 };
+        with_panel_scorer(BTreeMap::new(), &series, Some(panel), None, Pick::Top, |s, prices| {
+            let got = ValueRank::matched_report(prices, &tickers(), &s, &cfg, true).unwrap();
+            let want = run_mode(prices, &tickers(), &s.all_names_twin(), &cfg, true).unwrap();
+            assert_eq!((&got.nav, &got.trades.len(), got.cost_total), (&want.nav, &want.trades.len(), want.cost_total));
+            // the controls: a run without the cost or without the hold mode is a different line, so the test can see a wrong call
+            let no_cost = run_mode(prices, &tickers(), &s.all_names_twin(), &Config { cost_bp: 0.0, ..cfg.clone() }, true).unwrap();
+            let no_hold = run_mode(prices, &tickers(), &s.all_names_twin(), &cfg, false).unwrap();
+            assert!(want.cost_total > 0.0 && got.nav != no_cost.nav && got.nav != no_hold.nav);
+        });
+    }
+
+    #[test]
+    fn strategy_and_matched_run_both_lines_with_the_same_cost_and_hold_mode() {
+        use crate::portfolio::{run_mode, Config, Rebalance};
+        let series = run_series(None);
+        let (start, end) = (d("2020-03-02"), d("2021-06-30"));
+        let cut = d("2020-12-01");
+        let panel = full_panel(start, end, |k, day| k >= 2 || day < cut);
+        let cfg = Config { start, end, rebalance: Rebalance::Monthly, cost_bp: 10.0 };
+        with_panel_scorer(BTreeMap::new(), &series, Some(panel), None, Pick::Top, |s, prices| {
+            let want_strategy = run_mode(prices, &tickers(), &s, &cfg, true).unwrap();
+            let want_matched = run_mode(prices, &tickers(), &s.all_names_twin(), &cfg, true).unwrap();
+            let same_cost = |a: &crate::portfolio::Report, b: &crate::portfolio::Report| (a.nav == b.nav) && a.cost_total == b.cost_total && a.trades.len() == b.trades.len();
+            let (got, matched) = s.strategy_and_matched(false, true, prices, &tickers(), &cfg, true).unwrap();
+            assert!(same_cost(&got, &want_strategy) && same_cost(matched.as_ref().unwrap(), &want_matched));
+            assert!(want_strategy.cost_total > 0.0 && want_strategy.nav != want_matched.nav);
+        });
+    }
+
+    #[test]
+    fn the_matched_set_changes_by_date_as_names_gain_or_lose_a_score() {
+        use crate::portfolio::{run_mode, Config, Rebalance, View};
+        let series = run_series(None);
+        let (start, end) = (d("2020-03-02"), d("2021-06-30"));
+        let cut = d("2020-12-01");
+        // T00 and T01 have a score before the cut only; the other ten always (10 = MIN_SCORED)
+        let panel = full_panel(start, end, |k, day| k >= 2 || day < cut);
+        let cfg = Config { start, end, rebalance: Rebalance::Monthly, cost_bp: 0.0 };
+        with_panel_scorer(BTreeMap::new(), &series, Some(panel), None, Pick::Top, |s, prices| {
+            let twin = s.all_names_twin();
+            let (early, late) = (twin.weights(&View::new(d("2020-09-04"), prices), &tickers()).unwrap(), twin.weights(&View::new(d("2021-03-05"), prices), &tickers()).unwrap());
+            assert_eq!((early.len(), late.len()), (12, 10));
+            assert!(early.iter().all(|w| (w.1 - 1.0 / 12.0).abs() < 1e-12) && late.iter().all(|w| (w.1 - 1.0 / 10.0).abs() < 1e-12));
+            assert!(!names(&late).iter().any(|t| ["T00", "T01"].contains(t)));
+            // the run sees the change, and its line differs from the equal weight of the whole list
+            let twin = s.all_names_twin();
+            let m = run_mode(prices, &tickers(), &twin, &cfg, false).unwrap();
+            let counts = twin.scored_counts();
+            assert_eq!((counts.iter().copied().max(), counts.iter().copied().min()), (Some(12), Some(10)));
+            let whole = run_mode(prices, &tickers(), &EqualWeight, &cfg, false).unwrap();
+            assert!(m.fund.annual != whole.fund.annual);
+        });
     }
 }
