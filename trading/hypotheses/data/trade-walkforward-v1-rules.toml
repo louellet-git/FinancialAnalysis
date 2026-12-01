@@ -1,0 +1,1445 @@
+# The 144 rules of the hypothesis trade-walkforward-v1 (trading/hypotheses/trade-walkforward-v1.toml, "THE GRID").
+# Read by `fa portfolio trades --rules`. Do not change this file after the first run of the hypothesis: a change is a new id.
+# long:  entry_long_q  P10|P25 x target p50|mean|0.15|0.30 x stop none|0.15|0.30 x max_weeks 13|26|52 = 72 rules
+# short: entry_short_q P75|P90 x the same = 72 rules.   cost_bp 10 on each side (A-021); borrow_bp 50 a year (an ASSUMPTION).
+# Rule id: side (L or S), entry quantile, target (p50, mean, t15 = 0.15, t30 = 0.30), stop (nostop, s15, s30), weeks.
+
+[[rule]]
+id = "L-P10-p50-nostop-13w"
+side = "long"
+entry_long_q = "P10"
+target = "p50"
+stop = "none"
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-p50-nostop-26w"
+side = "long"
+entry_long_q = "P10"
+target = "p50"
+stop = "none"
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-p50-nostop-52w"
+side = "long"
+entry_long_q = "P10"
+target = "p50"
+stop = "none"
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-p50-s15-13w"
+side = "long"
+entry_long_q = "P10"
+target = "p50"
+stop = 0.15
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-p50-s15-26w"
+side = "long"
+entry_long_q = "P10"
+target = "p50"
+stop = 0.15
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-p50-s15-52w"
+side = "long"
+entry_long_q = "P10"
+target = "p50"
+stop = 0.15
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-p50-s30-13w"
+side = "long"
+entry_long_q = "P10"
+target = "p50"
+stop = 0.30
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-p50-s30-26w"
+side = "long"
+entry_long_q = "P10"
+target = "p50"
+stop = 0.30
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-p50-s30-52w"
+side = "long"
+entry_long_q = "P10"
+target = "p50"
+stop = 0.30
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-mean-nostop-13w"
+side = "long"
+entry_long_q = "P10"
+target = "mean"
+stop = "none"
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-mean-nostop-26w"
+side = "long"
+entry_long_q = "P10"
+target = "mean"
+stop = "none"
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-mean-nostop-52w"
+side = "long"
+entry_long_q = "P10"
+target = "mean"
+stop = "none"
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-mean-s15-13w"
+side = "long"
+entry_long_q = "P10"
+target = "mean"
+stop = 0.15
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-mean-s15-26w"
+side = "long"
+entry_long_q = "P10"
+target = "mean"
+stop = 0.15
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-mean-s15-52w"
+side = "long"
+entry_long_q = "P10"
+target = "mean"
+stop = 0.15
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-mean-s30-13w"
+side = "long"
+entry_long_q = "P10"
+target = "mean"
+stop = 0.30
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-mean-s30-26w"
+side = "long"
+entry_long_q = "P10"
+target = "mean"
+stop = 0.30
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-mean-s30-52w"
+side = "long"
+entry_long_q = "P10"
+target = "mean"
+stop = 0.30
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-t15-nostop-13w"
+side = "long"
+entry_long_q = "P10"
+target = 0.15
+stop = "none"
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-t15-nostop-26w"
+side = "long"
+entry_long_q = "P10"
+target = 0.15
+stop = "none"
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-t15-nostop-52w"
+side = "long"
+entry_long_q = "P10"
+target = 0.15
+stop = "none"
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-t15-s15-13w"
+side = "long"
+entry_long_q = "P10"
+target = 0.15
+stop = 0.15
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-t15-s15-26w"
+side = "long"
+entry_long_q = "P10"
+target = 0.15
+stop = 0.15
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-t15-s15-52w"
+side = "long"
+entry_long_q = "P10"
+target = 0.15
+stop = 0.15
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-t15-s30-13w"
+side = "long"
+entry_long_q = "P10"
+target = 0.15
+stop = 0.30
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-t15-s30-26w"
+side = "long"
+entry_long_q = "P10"
+target = 0.15
+stop = 0.30
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-t15-s30-52w"
+side = "long"
+entry_long_q = "P10"
+target = 0.15
+stop = 0.30
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-t30-nostop-13w"
+side = "long"
+entry_long_q = "P10"
+target = 0.30
+stop = "none"
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-t30-nostop-26w"
+side = "long"
+entry_long_q = "P10"
+target = 0.30
+stop = "none"
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-t30-nostop-52w"
+side = "long"
+entry_long_q = "P10"
+target = 0.30
+stop = "none"
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-t30-s15-13w"
+side = "long"
+entry_long_q = "P10"
+target = 0.30
+stop = 0.15
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-t30-s15-26w"
+side = "long"
+entry_long_q = "P10"
+target = 0.30
+stop = 0.15
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-t30-s15-52w"
+side = "long"
+entry_long_q = "P10"
+target = 0.30
+stop = 0.15
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-t30-s30-13w"
+side = "long"
+entry_long_q = "P10"
+target = 0.30
+stop = 0.30
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-t30-s30-26w"
+side = "long"
+entry_long_q = "P10"
+target = 0.30
+stop = 0.30
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P10-t30-s30-52w"
+side = "long"
+entry_long_q = "P10"
+target = 0.30
+stop = 0.30
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-p50-nostop-13w"
+side = "long"
+entry_long_q = "P25"
+target = "p50"
+stop = "none"
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-p50-nostop-26w"
+side = "long"
+entry_long_q = "P25"
+target = "p50"
+stop = "none"
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-p50-nostop-52w"
+side = "long"
+entry_long_q = "P25"
+target = "p50"
+stop = "none"
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-p50-s15-13w"
+side = "long"
+entry_long_q = "P25"
+target = "p50"
+stop = 0.15
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-p50-s15-26w"
+side = "long"
+entry_long_q = "P25"
+target = "p50"
+stop = 0.15
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-p50-s15-52w"
+side = "long"
+entry_long_q = "P25"
+target = "p50"
+stop = 0.15
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-p50-s30-13w"
+side = "long"
+entry_long_q = "P25"
+target = "p50"
+stop = 0.30
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-p50-s30-26w"
+side = "long"
+entry_long_q = "P25"
+target = "p50"
+stop = 0.30
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-p50-s30-52w"
+side = "long"
+entry_long_q = "P25"
+target = "p50"
+stop = 0.30
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-mean-nostop-13w"
+side = "long"
+entry_long_q = "P25"
+target = "mean"
+stop = "none"
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-mean-nostop-26w"
+side = "long"
+entry_long_q = "P25"
+target = "mean"
+stop = "none"
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-mean-nostop-52w"
+side = "long"
+entry_long_q = "P25"
+target = "mean"
+stop = "none"
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-mean-s15-13w"
+side = "long"
+entry_long_q = "P25"
+target = "mean"
+stop = 0.15
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-mean-s15-26w"
+side = "long"
+entry_long_q = "P25"
+target = "mean"
+stop = 0.15
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-mean-s15-52w"
+side = "long"
+entry_long_q = "P25"
+target = "mean"
+stop = 0.15
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-mean-s30-13w"
+side = "long"
+entry_long_q = "P25"
+target = "mean"
+stop = 0.30
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-mean-s30-26w"
+side = "long"
+entry_long_q = "P25"
+target = "mean"
+stop = 0.30
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-mean-s30-52w"
+side = "long"
+entry_long_q = "P25"
+target = "mean"
+stop = 0.30
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-t15-nostop-13w"
+side = "long"
+entry_long_q = "P25"
+target = 0.15
+stop = "none"
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-t15-nostop-26w"
+side = "long"
+entry_long_q = "P25"
+target = 0.15
+stop = "none"
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-t15-nostop-52w"
+side = "long"
+entry_long_q = "P25"
+target = 0.15
+stop = "none"
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-t15-s15-13w"
+side = "long"
+entry_long_q = "P25"
+target = 0.15
+stop = 0.15
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-t15-s15-26w"
+side = "long"
+entry_long_q = "P25"
+target = 0.15
+stop = 0.15
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-t15-s15-52w"
+side = "long"
+entry_long_q = "P25"
+target = 0.15
+stop = 0.15
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-t15-s30-13w"
+side = "long"
+entry_long_q = "P25"
+target = 0.15
+stop = 0.30
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-t15-s30-26w"
+side = "long"
+entry_long_q = "P25"
+target = 0.15
+stop = 0.30
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-t15-s30-52w"
+side = "long"
+entry_long_q = "P25"
+target = 0.15
+stop = 0.30
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-t30-nostop-13w"
+side = "long"
+entry_long_q = "P25"
+target = 0.30
+stop = "none"
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-t30-nostop-26w"
+side = "long"
+entry_long_q = "P25"
+target = 0.30
+stop = "none"
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-t30-nostop-52w"
+side = "long"
+entry_long_q = "P25"
+target = 0.30
+stop = "none"
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-t30-s15-13w"
+side = "long"
+entry_long_q = "P25"
+target = 0.30
+stop = 0.15
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-t30-s15-26w"
+side = "long"
+entry_long_q = "P25"
+target = 0.30
+stop = 0.15
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-t30-s15-52w"
+side = "long"
+entry_long_q = "P25"
+target = 0.30
+stop = 0.15
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-t30-s30-13w"
+side = "long"
+entry_long_q = "P25"
+target = 0.30
+stop = 0.30
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-t30-s30-26w"
+side = "long"
+entry_long_q = "P25"
+target = 0.30
+stop = 0.30
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "L-P25-t30-s30-52w"
+side = "long"
+entry_long_q = "P25"
+target = 0.30
+stop = 0.30
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-p50-nostop-13w"
+side = "short"
+entry_short_q = "P75"
+target = "p50"
+stop = "none"
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-p50-nostop-26w"
+side = "short"
+entry_short_q = "P75"
+target = "p50"
+stop = "none"
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-p50-nostop-52w"
+side = "short"
+entry_short_q = "P75"
+target = "p50"
+stop = "none"
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-p50-s15-13w"
+side = "short"
+entry_short_q = "P75"
+target = "p50"
+stop = 0.15
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-p50-s15-26w"
+side = "short"
+entry_short_q = "P75"
+target = "p50"
+stop = 0.15
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-p50-s15-52w"
+side = "short"
+entry_short_q = "P75"
+target = "p50"
+stop = 0.15
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-p50-s30-13w"
+side = "short"
+entry_short_q = "P75"
+target = "p50"
+stop = 0.30
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-p50-s30-26w"
+side = "short"
+entry_short_q = "P75"
+target = "p50"
+stop = 0.30
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-p50-s30-52w"
+side = "short"
+entry_short_q = "P75"
+target = "p50"
+stop = 0.30
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-mean-nostop-13w"
+side = "short"
+entry_short_q = "P75"
+target = "mean"
+stop = "none"
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-mean-nostop-26w"
+side = "short"
+entry_short_q = "P75"
+target = "mean"
+stop = "none"
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-mean-nostop-52w"
+side = "short"
+entry_short_q = "P75"
+target = "mean"
+stop = "none"
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-mean-s15-13w"
+side = "short"
+entry_short_q = "P75"
+target = "mean"
+stop = 0.15
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-mean-s15-26w"
+side = "short"
+entry_short_q = "P75"
+target = "mean"
+stop = 0.15
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-mean-s15-52w"
+side = "short"
+entry_short_q = "P75"
+target = "mean"
+stop = 0.15
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-mean-s30-13w"
+side = "short"
+entry_short_q = "P75"
+target = "mean"
+stop = 0.30
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-mean-s30-26w"
+side = "short"
+entry_short_q = "P75"
+target = "mean"
+stop = 0.30
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-mean-s30-52w"
+side = "short"
+entry_short_q = "P75"
+target = "mean"
+stop = 0.30
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-t15-nostop-13w"
+side = "short"
+entry_short_q = "P75"
+target = 0.15
+stop = "none"
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-t15-nostop-26w"
+side = "short"
+entry_short_q = "P75"
+target = 0.15
+stop = "none"
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-t15-nostop-52w"
+side = "short"
+entry_short_q = "P75"
+target = 0.15
+stop = "none"
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-t15-s15-13w"
+side = "short"
+entry_short_q = "P75"
+target = 0.15
+stop = 0.15
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-t15-s15-26w"
+side = "short"
+entry_short_q = "P75"
+target = 0.15
+stop = 0.15
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-t15-s15-52w"
+side = "short"
+entry_short_q = "P75"
+target = 0.15
+stop = 0.15
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-t15-s30-13w"
+side = "short"
+entry_short_q = "P75"
+target = 0.15
+stop = 0.30
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-t15-s30-26w"
+side = "short"
+entry_short_q = "P75"
+target = 0.15
+stop = 0.30
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-t15-s30-52w"
+side = "short"
+entry_short_q = "P75"
+target = 0.15
+stop = 0.30
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-t30-nostop-13w"
+side = "short"
+entry_short_q = "P75"
+target = 0.30
+stop = "none"
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-t30-nostop-26w"
+side = "short"
+entry_short_q = "P75"
+target = 0.30
+stop = "none"
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-t30-nostop-52w"
+side = "short"
+entry_short_q = "P75"
+target = 0.30
+stop = "none"
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-t30-s15-13w"
+side = "short"
+entry_short_q = "P75"
+target = 0.30
+stop = 0.15
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-t30-s15-26w"
+side = "short"
+entry_short_q = "P75"
+target = 0.30
+stop = 0.15
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-t30-s15-52w"
+side = "short"
+entry_short_q = "P75"
+target = 0.30
+stop = 0.15
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-t30-s30-13w"
+side = "short"
+entry_short_q = "P75"
+target = 0.30
+stop = 0.30
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-t30-s30-26w"
+side = "short"
+entry_short_q = "P75"
+target = 0.30
+stop = 0.30
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P75-t30-s30-52w"
+side = "short"
+entry_short_q = "P75"
+target = 0.30
+stop = 0.30
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-p50-nostop-13w"
+side = "short"
+entry_short_q = "P90"
+target = "p50"
+stop = "none"
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-p50-nostop-26w"
+side = "short"
+entry_short_q = "P90"
+target = "p50"
+stop = "none"
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-p50-nostop-52w"
+side = "short"
+entry_short_q = "P90"
+target = "p50"
+stop = "none"
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-p50-s15-13w"
+side = "short"
+entry_short_q = "P90"
+target = "p50"
+stop = 0.15
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-p50-s15-26w"
+side = "short"
+entry_short_q = "P90"
+target = "p50"
+stop = 0.15
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-p50-s15-52w"
+side = "short"
+entry_short_q = "P90"
+target = "p50"
+stop = 0.15
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-p50-s30-13w"
+side = "short"
+entry_short_q = "P90"
+target = "p50"
+stop = 0.30
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-p50-s30-26w"
+side = "short"
+entry_short_q = "P90"
+target = "p50"
+stop = 0.30
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-p50-s30-52w"
+side = "short"
+entry_short_q = "P90"
+target = "p50"
+stop = 0.30
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-mean-nostop-13w"
+side = "short"
+entry_short_q = "P90"
+target = "mean"
+stop = "none"
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-mean-nostop-26w"
+side = "short"
+entry_short_q = "P90"
+target = "mean"
+stop = "none"
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-mean-nostop-52w"
+side = "short"
+entry_short_q = "P90"
+target = "mean"
+stop = "none"
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-mean-s15-13w"
+side = "short"
+entry_short_q = "P90"
+target = "mean"
+stop = 0.15
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-mean-s15-26w"
+side = "short"
+entry_short_q = "P90"
+target = "mean"
+stop = 0.15
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-mean-s15-52w"
+side = "short"
+entry_short_q = "P90"
+target = "mean"
+stop = 0.15
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-mean-s30-13w"
+side = "short"
+entry_short_q = "P90"
+target = "mean"
+stop = 0.30
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-mean-s30-26w"
+side = "short"
+entry_short_q = "P90"
+target = "mean"
+stop = 0.30
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-mean-s30-52w"
+side = "short"
+entry_short_q = "P90"
+target = "mean"
+stop = 0.30
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-t15-nostop-13w"
+side = "short"
+entry_short_q = "P90"
+target = 0.15
+stop = "none"
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-t15-nostop-26w"
+side = "short"
+entry_short_q = "P90"
+target = 0.15
+stop = "none"
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-t15-nostop-52w"
+side = "short"
+entry_short_q = "P90"
+target = 0.15
+stop = "none"
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-t15-s15-13w"
+side = "short"
+entry_short_q = "P90"
+target = 0.15
+stop = 0.15
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-t15-s15-26w"
+side = "short"
+entry_short_q = "P90"
+target = 0.15
+stop = 0.15
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-t15-s15-52w"
+side = "short"
+entry_short_q = "P90"
+target = 0.15
+stop = 0.15
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-t15-s30-13w"
+side = "short"
+entry_short_q = "P90"
+target = 0.15
+stop = 0.30
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-t15-s30-26w"
+side = "short"
+entry_short_q = "P90"
+target = 0.15
+stop = 0.30
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-t15-s30-52w"
+side = "short"
+entry_short_q = "P90"
+target = 0.15
+stop = 0.30
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-t30-nostop-13w"
+side = "short"
+entry_short_q = "P90"
+target = 0.30
+stop = "none"
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-t30-nostop-26w"
+side = "short"
+entry_short_q = "P90"
+target = 0.30
+stop = "none"
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-t30-nostop-52w"
+side = "short"
+entry_short_q = "P90"
+target = 0.30
+stop = "none"
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-t30-s15-13w"
+side = "short"
+entry_short_q = "P90"
+target = 0.30
+stop = 0.15
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-t30-s15-26w"
+side = "short"
+entry_short_q = "P90"
+target = 0.30
+stop = 0.15
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-t30-s15-52w"
+side = "short"
+entry_short_q = "P90"
+target = 0.30
+stop = 0.15
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-t30-s30-13w"
+side = "short"
+entry_short_q = "P90"
+target = 0.30
+stop = 0.30
+max_weeks = 13
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-t30-s30-26w"
+side = "short"
+entry_short_q = "P90"
+target = 0.30
+stop = 0.30
+max_weeks = 26
+cost_bp = 10
+borrow_bp = 50
+
+[[rule]]
+id = "S-P90-t30-s30-52w"
+side = "short"
+entry_short_q = "P90"
+target = 0.30
+stop = 0.30
+max_weeks = 52
+cost_bp = 10
+borrow_bp = 50
