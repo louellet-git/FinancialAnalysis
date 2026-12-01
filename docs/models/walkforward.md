@@ -1,8 +1,10 @@
 # Model: walk-forward test of the automatic model
 
-Updated: 2026-11-30. Commit: set by the orchestrator at the merge.
+Updated: 2026-11-30 (design version 4). Commit: set by the orchestrator at the merge.
 
 ## Purpose
+Design version 4 (after run 1) changed H, the shuffle group and the return measure; see Method and Limits.
+
 `fa dcf walkforward` answers one question: does the automatic model (`fa dcf auto`) rank stocks by their later
 returns, when each test year uses only what a person knew on that day? It is a measurement, not a valuation. The
 design and the pass rules are in `analysis/priors/walk_forward_design_2026-11-30.md` (sections 2 to 4, phase 1). The
@@ -24,20 +26,21 @@ price measures and ranks. No price, return or value over price enters a paramete
 2. Observations of the cut: the 10-K filings of the year Y + 1. The date is the filing date. The facts are those filed on
    or before that day (the vintage, `years_of_facts`). A filing that gives no new last fiscal year (an amendment) is not
    an observation. The price is the close of the first trading day after the filing.
-3. Each observation: the value model of `fa dcf returns` (`model_dist`: P10 to P90, 1,000 paths, seed 7), the rival
+3. Each observation (version 4: the tests read the EXCESS return, step 3b): the value model of `fa dcf returns` (`model_dist`: P10 to P90, 1,000 paths, seed 7), the rival
    ratios of the panel (`ratios`: free cash flow, earnings and book value over the market value), the price returns
    at 1 and 3 years (365 and 1,095 days), and the band row of `fa dcf pit` (`company_observations`, 2,000 paths) with
    the real values from the facts of today. Only the template `standard` has a model here.
+3b. Excess return (`add_excess`): the price return of the company less the equal-weight return of all scored names of the same
+   cut over the SAME window (from the entry day of the company to its end day; a name with no close at both ends is left
+   out; at least 10 names). V1, V2, V3 and H read it. The raw price return is a report row.
 4. Parts of the page: S (the universe has the companies that left), P (the poison run: the facts filed after the
    date times 1,000 and the prices after the date times 3 give the same rows and tables), H (the placebo, seed 7), B
    (the bands, T1 rule in 80% of the cells), V1 (mean rank correlation at 3 years, Newey-West t, two-way cluster
    t, 1,000 shuffles), V2 (top quintile against the equal weight at 1 year), V3 (the three rivals, paired
-   differences cut by cut). The shuffles keep the filing date: the signal is permuted among the companies that filed on
-   the same day. The statistics are in `rust/src/dcf/wf_stats.rs`.
+   differences cut by cut). The shuffle group of H and of V1 is the cut (version 4): P50 / price is permuted among all scored names of the cut (run 1 shuffled inside each filing date, which kept the timing, and H failed). H is read first: if the placebo has |t| of 2.0 or more (or no t), the page stops after H and prints no V row as a result. The statistics are in `rust/src/dcf/wf_stats.rs`.
 5. The page. The first lines: the commits of the store and of the code, the survivorship state, the years of data,
    the counts for each base year, the share of the filings that the model can value by class, the run time, the token
-   cost (0), the variant count. Then the pass table with the commit of the design file, then the rows with no pass rule
-   (V1 to V3 with and without the scored years 2020 to 2022, the exit rows).
+   cost (0), the variant count. Then the pass table with the design commits (the merge of PR 384 and the commit that last changed the design file), the rows of run 1 (design version 3, the record) beside the version 4 rows, then the rows with no pass rule (V1 to V3 with and without the scored years 2020 to 2022, on the excess and on the raw return; the exit rows). The cuts 2017 to 2023 are labelled "design changed after a seen result; not blind" and cannot make a PASS of record. A blind table (cuts before 2014, years scored after the design date) prints only when such cuts exist. Variants of the family: 2 (run 1 and version 4). `--placebo-seeds N` adds a report-only section: the placebo of H for the seeds 1 to N (distribution of the mean and of t; share of seeds with |t| of 2.0 or more for the Newey-West t with 3 and with 0 lags, and for the plain t). It changes no verdict.
 
 ## Outputs
 One page (markdown) on stdout and in `--out`. The total is PASS only if S, P, H, B, V1, V2 and V3 pass. On the list of
@@ -60,9 +63,7 @@ No assumption of the model changes. The test has these conventions (they are not
 - The filing date of a fact can come from a later filing (trap 4 of `docs/HIDDEN-ASSUMPTIONS.md`): the cut is safe, not exact.
 - The SPY file of the store starts in 2016: the beta of the filings of 2018 and of part of 2019 is the default beta (the page
   prints the count of models).
-- The filings of a cut are spread over a year, so the pooled rank correlation of a cut holds a part that comes from the
-  date of the filing. The shuffle inside each filing date keeps this part, so the placebo (H) can show a mean above 0. The row
-  "V1 inside each filing month" takes this part out. Which number H must read is a decision of the design gate.
+- The filings of a cut are spread over a year. The excess return and the shuffle inside the cut (version 4) take the timing out. The row "V1 inside each filing month" is a report. H uses one placebo draw (seed 7) and a Newey-West t with 3 lags on about 6 cuts: `--placebo-seeds` shows its false-fail rate.
 - The band cells need three later fiscal years, so the last cuts have none.
 - Phase 2 of the design (calibration change, failure rows, factor exposure, ladder, one observation at each filing) is not built.
 

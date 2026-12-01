@@ -71,7 +71,8 @@ fa dcf walkforward --cuts Y1..Y2 --cache DIR [--tickers-file FILE] [--out PAGE] 
   --tickers-file F   the list of tickers of today (default: all tickers of the store). It is the universe until the universe
                      of each date (ticket M1) exists: the page says SURVIVOR BIAS and the total is FAIL
   --out PAGE         write the page to this file
-  --limit N          the first N tickers only (a quick check)";
+  --limit N          the first N tickers only (a quick check)
+  --placebo-seeds N  add a report-only section: the placebo of part H for the seeds 1 to N (the distribution of the mean and of t; default 0 = off)";
 
 // ---------------------------------------------------------------------------------------------
 // The universe (the hook of ticket M1)
@@ -645,6 +646,61 @@ pub fn placebo(cvs: &[CutVec], horizon: usize) -> Placebo {
     Placebo { mean, nw, pass }
 }
 
+/// A report with no verdict: the placebo of part H for the seeds 1 to `seeds` (only the shuffle changes). It shows the rate at which a
+/// correct harness gives |t| of 2.0 or more, for three forms of the t.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlaceboSeeds {
+    pub seeds: usize,
+    pub cuts: usize,
+    /// Percentiles 5, 50, 95 of the mean rank correlation over the cuts.
+    pub mean_q: [f64; 3],
+    pub mean_sd: f64,
+    /// For each t form (Newey-West 3 lags, Newey-West 0 lags, plain t over the cuts): the percentiles 5, 50, 95 of t, the share of
+    /// seeds with |t| >= 2, and the share with a mean above 0 and t >= 2 (the t part of a false V1 pass).
+    pub forms: Vec<(&'static str, [f64; 3], f64, f64)>,
+    /// The seeds with no t (no variance) are left out of the shares.
+    pub seed7: Option<(f64, f64)>,
+}
+
+/// The plain t of the mean over `x` (sample standard deviation, n - 1).
+pub fn plain_t(x: &[f64]) -> Option<f64> {
+    let n = x.len();
+    if n < 3 {
+        return None;
+    }
+    let m = x.iter().sum::<f64>() / n as f64;
+    let sd = (x.iter().map(|v| (v - m).powi(2)).sum::<f64>() / (n as f64 - 1.0)).sqrt();
+    (sd > 0.0).then(|| m / (sd / (n as f64).sqrt()))
+}
+
+pub fn placebo_seeds(cvs: &[CutVec], seeds: usize) -> PlaceboSeeds {
+    let per_seed: Vec<(f64, [Option<f64>; 3])> = (1..=seeds as u64)
+        .into_par_iter()
+        .map(|seed| {
+            let r: Vec<f64> = cvs.iter().filter_map(|v| rho(v, Some(seed))).collect();
+            let mean = r.iter().sum::<f64>() / r.len().max(1) as f64;
+            (mean, [newey_west(&r, 3).map(|n| n.t), newey_west(&r, 0).map(|n| n.t), plain_t(&r)])
+        })
+        .collect();
+    let means: Vec<f64> = per_seed.iter().map(|x| x.0).collect();
+    let m = means.iter().sum::<f64>() / means.len().max(1) as f64;
+    let mean_sd = (means.iter().map(|x| (x - m).powi(2)).sum::<f64>() / means.len().max(2).saturating_sub(1) as f64).sqrt();
+    let q = |x: &[f64]| if x.is_empty() { [f64::NAN; 3] } else { [percentile_of(x, 5.0), percentile_of(x, 50.0), percentile_of(x, 95.0)] };
+    let forms = ["Newey-West, 3 lags (as H)", "Newey-West, 0 lags", "plain t over the cuts"]
+        .iter()
+        .enumerate()
+        .map(|(k, name)| {
+            let t: Vec<f64> = per_seed.iter().filter_map(|x| x.1[k]).collect();
+            let n = t.len().max(1) as f64;
+            let big = t.iter().filter(|v| v.abs() >= T_MIN).count() as f64 / n;
+            let pos = per_seed.iter().filter(|x| x.0 > 0.0 && x.1[k].is_some_and(|v| v >= T_MIN)).count() as f64 / n;
+            (*name, q(&t), big, pos)
+        })
+        .collect();
+    let seed7 = per_seed.get(6).map(|x| (x.0, x.1[0].unwrap_or(f64::NAN)));
+    PlaceboSeeds { seeds, cuts: cvs.len(), mean_q: q(&means), mean_sd, forms, seed7 }
+}
+
 /// Part V2: the top quintile of P50 / price against the equal weight of the scored names of the same cut, at one year.
 #[derive(Debug, Clone)]
 pub struct V2 {
@@ -886,6 +942,8 @@ pub struct Report<'a> {
     pub seconds: f64,
     pub beta_line: Option<String>,
     pub shuffles: usize,
+    /// `--placebo-seeds N` (0: off): the report-only section on the placebo of part H for N seeds.
+    pub placebo_seeds: usize,
 }
 
 /// A cut is blind when a scored filing is on or after the date of the design.
@@ -1015,6 +1073,17 @@ pub fn render(r: &Report) -> String {
     if survivor {
         let _ = writeln!(o, "TOTAL = FAIL: SURVIVOR BIAS. The rows of the other parts show what the engine does on the names of today; they cannot pass the total.");
     }
+    if r.placebo_seeds > 0 {
+        let ps = placebo_seeds(&cut_vecs(&pts, &r.cuts, &|p| Some(p.ratio), &|p| p.r3), r.placebo_seeds);
+        let _ = writeln!(o, "\n### Placebo of part H for the seeds 1 to {} (a report; no verdict changes)", ps.seeds);
+        let _ = writeln!(o, "Only the shuffle changes (inside each cut, on the excess returns of this run, {} cuts). The harness is correct by construction here, so a share of |t| of 2.0 or more above 5% is the false-fail rate of the H rule as written.", ps.cuts);
+        let _ = writeln!(o, "Mean rank correlation over the cuts: 5th percentile {}, median {}, 95th percentile {}, standard deviation {:.3}. Seed 7 (the seed of H): mean {}, Newey-West t {}.", f3(ps.mean_q[0]), f3(ps.mean_q[1]), f3(ps.mean_q[2]), ps.mean_sd, ps.seed7.map_or("n/a".into(), |x| f3(x.0)), ps.seed7.map_or("n/a".into(), |x| format!("{:.2}", x.1)));
+        let _ = writeln!(o, "| form of t | t at 5th, 50th, 95th percentile | share of seeds with abs t of 2.0 or more | share with mean above 0 and t of 2.0 or more |");
+        let _ = writeln!(o, "|---|---|---|---|");
+        for (name, q, big, pos) in &ps.forms {
+            let _ = writeln!(o, "| {name} | {:.2}, {:.2}, {:.2} | {:.1}% | {:.1}% |", q[0], q[1], q[2], 100.0 * big, 100.0 * pos);
+        }
+    }
     let _ = writeln!(o, "\n### Cells of part B (revenue and free cash flow, row of record, T+1 to T+3)");
     let _ = writeln!(o, "| cut | series | horizon | n | below P10 | inside | above P90 | rule |");
     let _ = writeln!(o, "|---|---|---|---|---|---|---|---|");
@@ -1094,6 +1163,17 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
     o.status.success().then(|| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|s| !s.is_empty())
 }
 
+/// The pre-registration of the design: the file commit (the last commit that changed the design file) and the merge commit that brought it
+/// to main (the first merge on the way from the file commit to HEAD).
+pub fn design_commit(repo: &Path) -> String {
+    let Some(file) = git(repo, &["log", "-1", "--format=%H", "--", DESIGN_FILE]) else { return "not committed".into() };
+    let merge = git(repo, &["log", "--merges", "--ancestry-path", &format!("{file}..HEAD"), "--format=%H"]).and_then(|t| t.lines().last().map(str::to_string));
+    match merge {
+        Some(m) => format!("design {} (merge of PR 384), file commit {}", &m[..7.min(m.len())], &file[..7.min(file.len())]),
+        None => format!("file commit {}", &file[..7.min(file.len())]),
+    }
+}
+
 fn price_file(cache: &Path, ticker: &str) -> Option<Vec<(String, f64)>> {
     let pr = crate::market::prices::read_cache(&crate::market::prices::cache_path(cache, ticker)).ok()?;
     Some(pr.into_iter().map(|x| (x.date, x.close)).collect())
@@ -1115,7 +1195,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         println!("{USAGE}");
         return Ok(());
     }
-    let known = ["--cuts", "--cache", "--tickers-file", "--out", "--limit"];
+    let known = ["--cuts", "--cache", "--tickers-file", "--out", "--limit", "--placebo-seeds"];
     let mut i = 0;
     while i < args.len() {
         if !known.contains(&args[i].as_str()) {
@@ -1137,6 +1217,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     if limit > 0 {
         tickers.truncate(limit);
     }
+    let placebo_seeds: usize = opt(args, "--placebo-seeds").map_or(Ok(0), |v| v.parse().map_err(|_| DcfError(format!("bad --placebo-seeds '{v}'"))))?;
     let universe = TodayList { name, tickers };
     let t0 = std::time::Instant::now();
     let registry = Registry::embedded().map_err(DcfError)?;
@@ -1175,11 +1256,12 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         poison,
         store_commit: git(&cache, &["rev-parse", "HEAD"]).map_or("not a git repository".into(), |c| format!("{c} (store, {})", if git(&cache, &["status", "--porcelain"]).is_some() { "uncommitted changes" } else { "clean" })),
         code_commit: git(repo, &["rev-parse", "HEAD"]).map_or("unknown".into(), |c| format!("{c} ({})", if git(repo, &["status", "--porcelain"]).is_some() { "uncommitted changes" } else { "clean" })),
-        design_commit: git(repo, &["log", "-1", "--format=%H", "--", DESIGN_FILE]).unwrap_or_else(|| "not committed".into()),
+        design_commit: design_commit(repo),
         price_range,
         seconds: t0.elapsed().as_secs_f64(),
         beta_line,
         shuffles: SHUFFLES,
+        placebo_seeds,
     };
     let page = render(&report);
     print!("{page}");
@@ -1345,6 +1427,22 @@ mod tests {
     const RECORDED_PLACEBO: f64 = 0.011893797344933623;
 
     #[test]
+    fn the_placebo_seeds_report_has_fixed_answers() {
+        // the plain t of 1 2 3 4 5: mean 3, sd sqrt(2.5), t = 3 / (sqrt(2.5) / sqrt(5)) = 3 / sqrt(0.5)
+        assert!((plain_t(&[1.0, 2.0, 3.0, 4.0, 5.0]).unwrap() - 3.0 / 0.5f64.sqrt()).abs() < 1e-12);
+        assert!(plain_t(&[1.0, 1.0, 1.0]).is_none());
+        let cvs: Vec<CutVec> = (0..5).map(|c| CutVec { cut: 2017 + c, ..informative().remove(0) }).collect();
+        let a = placebo_seeds(&cvs, 40);
+        assert_eq!((a.seeds, a.cuts, a.forms.len()), (40, 5, 3));
+        assert_eq!(a, placebo_seeds(&cvs, 40), "no random part beyond the seeds");
+        // seed 7 of the report is the placebo of part H
+        let h = placebo(&cvs, 3);
+        assert!((a.seed7.unwrap().0 - h.mean).abs() < 1e-12 && (a.seed7.unwrap().1 - h.nw.unwrap().t).abs() < 1e-9);
+        // a share is a share
+        assert!(a.forms.iter().all(|f| (0.0..=1.0).contains(&f.2) && f.3 <= f.2 + 1e-12));
+    }
+
+    #[test]
     fn v1_needs_the_shuffles_the_newey_west_t_and_the_cluster_t() {
         // 6 cuts; the signal is the return plus noise that differs by cut: the rank correlation is high and stable
         let mut cvs = Vec::new();
@@ -1502,6 +1600,7 @@ mod tests {
             seconds: 1.0,
             beta_line: None,
             shuffles: 50,
+            placebo_seeds: 0,
         }
     }
 
