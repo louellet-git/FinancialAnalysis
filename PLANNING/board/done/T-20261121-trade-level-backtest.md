@@ -2,7 +2,7 @@
 id: T-20261121-trade-level-backtest
 title: Trade-level backtest engine in Rust: DCF signals on many stocks and dates, buy or short, exit at a target or a time, walk-forward rule choice
 area: engine
-status: in-progress
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
@@ -65,3 +65,5 @@ validation of Quality and Risk PASS-WITH-NOTES on the numbers (byte-identical pa
 clones of the same store commit (hash the body, or record the rule); MIN-B `walkforward.rs` prints "fitted on all years of
 the cache" also for a cut-table run (read the table hash from the trades header); MIN-D the deflated Sharpe text in
 `risk.rs` says "daily" for weekly series.
+
+Closed 2026-12-01: chain row V5 done, PR 388 (da131f0); the run of record is TOTAL FAIL (no rule of the grid goes to a sleeve). The later code points MIN-A, MIN-B and MIN-D stay listed above for a later change.
