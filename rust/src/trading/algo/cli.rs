@@ -23,7 +23,7 @@ const USAGE: &str = "usage:
   fa algo admit <order-tasks.toml>
   fa algo report --date YYYY-MM-DD
   fa algo close --order-task NAME [--send [--after-kill]]
-  fa algo targets --from-sleeve-csv FILE --written-by LOGIN --out FILE [--check-assets [--sleeve-capital USD]]
+  fa algo targets --from-sleeve-csv FILE --written-by LOGIN --out FILE [--check-assets [--sleeve-capital USD]] [--excluded T1,T2 [--excluded-by LOGIN] [--excluded-on DATE]]
   fa algo replay --strategy demo --date YYYY-MM-DD [--symbol SPY] [--max-pos N] [--max-loss USD] [--spread-share X] [--latency-ms N] [--fee F] [--until HH:MM]
 The simulator fills in memory. Without --broker the command sends no order. With --broker alpaca-paper it also makes LIMIT orders for the Alpaca PAPER account: 1 share (long only, day orders, the default --instrument stock), or with --instrument option 1 long SPY call to open (expiry nearest to 21 days inside 7 to 45 and not after the end of the task, strike nearest the money whose debit x 100 is at most 5% of the sleeve capital and which passes the quote tests, limit at the ask; the sell rule closes it with a limit at the bid; option prices are from the Alpaca indicative feed). `fa algo admit FILE` checks each task of FILE against trading/algo/envelope.toml (exit 0 all admitted, 1 any refused). `fa algo report --date D` reads the broker (GET only) and prints the risk report of that New York date; its last line is RISK PASS or RISK BREACH: <reasons>. A breach does not age: a breach of any date since the first order blocks each --send start until the file trading/algo/CLEARED-<date> of that date is on origin/main. At each --send start, and at each dry run with --order-task, the envelope is checked against the code (and the task against the envelope) before any key is read (the paper host, fixed in the code). With a paper broker a run does not start when the warm-up of the demo window cannot be read. Without --send that is a dry run: it prints and journals the order that it would send and makes no order request. --send needs ALPACA_PAPER_KEY_ID and ALPACA_PAPER_SECRET_KEY (only these). Run --send on the laptop or the order host: it needs the order host file outside the repo ($HOME/.config/fa/order-host, on Windows %APPDATA%\\fa\\order-host) whose first line is the host name of this machine; the refusal prints the one command that makes it. In a Claude Code or cloud session (a variable CLAUDECODE or CCR_*) --send is refused unless the command has --order-task NAME, the task is in trading/algo/order-tasks.toml, today is not after its end date, and --strategy, --symbol, --broker, --poll-secs and --until (at most its latest_until) are the approved ones. With --order-task each journal line is also printed to stdout with the prefix 'JOURNAL ', and a dry run reads the state at the broker with GET requests only. A file trading/algo/KILL in the repo folder (FA_REPO) stops every run at its start and at its next loop. At each start a --send run reads the state at the broker (the positions, our orders of today and their fills, the 1-month equity history) and a position that is not the net fill of our own orders refuses the start. Without the paper keys the start gate uses the New York hours rule (no request to the trading host; holidays are not known). A dry run reads the paper keys only for the clock call, when they are set; it never sends them anywhere else and never makes an order request. Each run first reads the Alpaca market clock and ends at once when the market is closed. Trading window (docs/QUALITY-STANDARDS.md section 8): by default the full session. No order before 09:35 New York, no order that opens or adds to a position from 15:45, nothing from 15:55; on an early-close day the last two times move with the close (15 and 5 minutes before it, from GET /v2/calendar, which each --send run reads at its start: it does not start without it). A task may have flat_at_close = true: the program then sells our position between 15:45 and 15:55 (limit at the bid). A task without latest_until gets 15:55; an earlier latest_until needs a window_reason. `fa algo close --order-task NAME --send` is a close by a person, by hand (never from a scheduled firing; --send never in a Claude Code or cloud session, and it needs the order host file): one SELL of the position of the sleeve of the task in its ledger (the stock: at most the sleeve's own shares; the option: a sell to close of the held call, or the shares that an exercise left in its ledger), never a buy, with a limit of at least the bid of a fresh quote that is not crossed, a day order with the client id fa-<date>-<sleeve>-close-<tag>-NNNN. It has the checks of a run (admission and the envelope before any key, the reconcile at the start, the journal of the sleeve) and may run after a sleeve stop, an account stop or an expiry, exercise or assignment notice; after a kill file only with --after-kill (the journal records it). It counts in the cap of the day; at the cap one closing order may still go (fa-<date>-<sleeve>-closecap-...; the report shows it as a note), a second one is refused. It waits for the fill (the order is cancelled after 30 s) and prints CLOSE FILLED, CLOSE NOT FILLED or CLOSE REFUSED: <reason>. Without --send it is a dry run (GET only) that prints what it would send. A manual close outside the program needs a row in trading/algo/adjustments.toml (read from origin/main; only Quality and Risk merges it).
 Stop a run: create the file data/processed/algo/STOP
@@ -527,15 +527,17 @@ fn report_command(repo: &Path, args: &[String]) -> Result<i32, String> {
     }
 }
 
-const TARGETS_USAGE: &str = "usage: fa algo targets --from-sleeve-csv FILE --written-by LOGIN --out FILE [--check-assets [--sleeve-capital USD]]\n\
+const TARGETS_USAGE: &str = "usage: fa algo targets --from-sleeve-csv FILE --written-by LOGIN --out FILE [--check-assets [--sleeve-capital USD]] [--excluded T1,T2 [--excluded-by LOGIN] [--excluded-on DATE]]\n\
 the CSV of `fa dcf sleeve` to the targets file of the sleeve dcf-stocks (no price, no P50, no broker id; control 6 g). With --check-assets it reads,\n\
 for each name, GET /v2/assets/{symbol} on the paper host and the last daily close (GET only) and lists each name that is not tradable, or not\n\
 fractionable with one share above 5% of the sleeve (20% of last_equity, or --sleeve-capital), with the --exclude list for a rerun of fa dcf sleeve;\n\
-exit 3 and no file while such a name is in the list. Exit 0: the file is written; 1: refused; 64: usage.";
+exit 3 and no file while such a name is in the list. --excluded records the --exclude list of the rerun in the header of the file (the names, who,\n\
+the date and the reason text; no number). The fractionable flag and the close are read at run time and never written. Exit 0: the file is written; 1: refused; 64: usage.";
 
 /// `fa algo targets`: the targets file from the CSV of `fa dcf sleeve` (`targets::from_sleeve_csv`), with the asset check (`targets::check_list`).
 fn targets_command(repo: &Path, args: &[String]) -> Result<i32, String> {
     let (mut from, mut by, mut out, mut check, mut capital) = (None, None, None, false, None::<f64>);
+    let (mut excluded, mut excluded_by, mut excluded_on) = (None::<String>, None::<String>, None::<String>);
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let mut val = || it.next().cloned().ok_or_else(|| format!("{a} needs a value\n{TARGETS_USAGE}"));
@@ -544,6 +546,9 @@ fn targets_command(repo: &Path, args: &[String]) -> Result<i32, String> {
             "--written-by" => by = Some(val()?),
             "--out" => out = Some(val()?),
             "--check-assets" => check = true,
+            "--excluded" => excluded = Some(val()?),
+            "--excluded-by" => excluded_by = Some(val()?),
+            "--excluded-on" => excluded_on = Some(val()?),
             "--sleeve-capital" => capital = Some(val()?.parse::<f64>().ok().filter(|x| x.is_finite() && *x > 0.0).ok_or("--sleeve-capital needs a positive number")?),
             other => return Err(format!("unknown option {other}\n{TARGETS_USAGE}")),
         }
@@ -553,8 +558,10 @@ fn targets_command(repo: &Path, args: &[String]) -> Result<i32, String> {
         return Ok(64);
     };
     let text = std::fs::read_to_string(&from).map_err(|e| format!("{from}: {e}"))?;
-    let body = super::targets::from_sleeve_csv(&text, &by)?;
-    let names: Vec<String> = body.lines().skip(1).filter_map(|l| l.split(',').nth(1).map(String::from)).collect();
+    // The --exclude list of this rebalance (the names that the asset check refused), recorded in the file (6 g).
+    let exclusion = excluded.map(|n| super::targets::Exclusion { names: n.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect(), by: excluded_by.clone().unwrap_or_else(|| by.clone()), on: excluded_on.clone().unwrap_or_else(|| ny_day(now_utc()).0) });
+    let body = super::targets::from_sleeve_csv(&text, &by, exclusion.as_ref())?;
+    let names: Vec<String> = body.lines().filter(|l| !l.starts_with('#')).skip(1).filter_map(|l| l.split(',').nth(1).map(String::from)).collect();
     if check {
         let (bad, exclude) = check_assets(repo, &names, capital)?;
         if !bad.is_empty() {
@@ -692,6 +699,8 @@ fn close_inner(repo: &Path, o: &CloseOpts) -> Result<i32, String> {
         return Err(format!("{closed}: no close now"));
     }
     // A dry run reads with GET only (the transport refuses any other method) and sends nothing.
+    // One order process at a time on this machine (S3): held to the end of the close.
+    let _order_lock = if o.send { Some(super::lock::acquire(&super::lock::lock_path(repo), std::time::Duration::from_secs(super::lock::LOCK_WAIT_SECS))?) } else { None };
     let mode = if o.send { paper::choose_mode(true, Some(paper_keys), |k| Box::new(paper::RealTransport::new(k)))? } else { paper::Mode::Send(Box::new(paper::GetOnly(Box::new(paper::RealTransport::new(paper_keys)))), secrets.clone()) };
     let date = today.clone();
     let order_file = paper::journal_path(&algo_dir(repo), &date, &t.strategy, &t.sleeve);
@@ -752,6 +761,8 @@ fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
     }
     let read_file = |p: &Path| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
     let mode = plan_mode_with(&o, repo, &paper::OrderEnv::from_process(), &today, || paper::admit_send(repo, o.order_task.as_deref(), &today, &read_file), || paper::PaperKeys::read(repo), |k| Box::new(paper::RealTransport::new(k)))?;
+    // One order process at a time on this machine (S3): a second one waits at most 60 s, then refuses. The lock is held to the end of the run.
+    let _order_lock = if matches!(mode, Some(paper::Mode::Send(..))) { Some(super::lock::acquire(&super::lock::lock_path(repo), std::time::Duration::from_secs(super::lock::LOCK_WAIT_SECS))?) } else { None };
     if matches!(mode, Some(paper::Mode::Send(..))) {
         breach_start_gate(repo, now_utc())?;
     }

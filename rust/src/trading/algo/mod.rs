@@ -20,6 +20,7 @@
 pub mod cli;
 pub mod demo;
 pub mod engine;
+pub mod lock;
 pub mod option;
 pub mod paper;
 pub mod scorecard;

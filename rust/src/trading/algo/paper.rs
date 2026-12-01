@@ -230,6 +230,9 @@ pub struct Facts {
     pub budget_left: usize,
     /// Step B: the number of option positions in the account (control 6 a: at most one). `None`: not known.
     pub option_positions: Option<usize>,
+    /// S3: the sleeve's OWN cash: its capital share of `last_equity`, less its own positions at the mark, less its own open buy orders. A buy
+    /// above it is refused (each sleeve, also when the account has cash; the account cash check stays as the second guard). `None`: not known.
+    pub sleeve_cash: Option<f64>,
 }
 
 /// A stock symbol: capital letters and a dot only. An option symbol (the OCC form has digits) is not one.
@@ -327,7 +330,11 @@ pub fn check_order(req: &OrderReq, f: &Facts, strict: bool) -> (Vec<String>, Vec
                     }
                 }
             }
-            // No margin: the order value must be inside the cash.
+            // No margin: the order value must be inside the sleeve's own cash, and inside the cash of the account (the second guard). Both are a
+            // refusal of the order, never a retry.
+            if !need("the sleeve's own cash", f.sleeve_cash.is_none(), &mut no) && value > f.sleeve_cash.unwrap_or(0.0) + 1e-9 {
+                no.push(format!("the sleeve's own cash: the order value {value:.2} USD is over the sleeve's own cash {:.2} USD (its capital share of last_equity less its positions and its open buys)", f.sleeve_cash.unwrap_or(0.0)));
+            }
             if !need("the cash", f.cash.is_none(), &mut no) && value > f.cash.unwrap_or(0.0) {
                 no.push(format!("no margin: the order value {value:.2} USD is over the cash {:.2} USD", f.cash.unwrap_or(0.0)));
             }
@@ -2232,12 +2239,14 @@ impl PaperHook {
         self.facts.gross = None;
         self.facts.position_qty = None;
         self.facts.option_positions = None;
+        self.facts.sleeve_cash = None;
         if !self.day_loss_limit.is_finite() {
             return; // not started: nothing is read
         }
         if let Ok(a) = self.call(Method::Get, "/v2/account", None).and_then(|v| parse_paper_account(&v)) {
             self.facts.capital = Some(self.sleeve_capital(a.equity));
             self.facts.cash = Some(a.cash);
+            self.facts.sleeve_cash = a.last_equity.and_then(|l| self.sleeve_own_cash(l));
             if self.close.is_none() {
                 self.account_stop_check(&a);
             }
@@ -2254,6 +2263,21 @@ impl PaperHook {
                 self.log_soft(json!({"kind": "paper_note", "note": "the broker total is below the position of this sleeve: the position is not known, so the order is refused", "broker_total": total, "sleeve_position": own}));
             }
         }
+    }
+
+    /// S3: the sleeve's own cash: its capital share of `last_equity`, less its own position at the mark (the bid of a call, the last mid of a
+    /// stock), less its open buy orders at their limit. `None` when a held position has no mark (the buy is then refused: fail closed).
+    fn sleeve_own_cash(&self, last_equity: f64) -> Option<f64> {
+        let mark = match self.opt.as_ref().filter(|_| self.is_option()) {
+            Some(o) => o.mark,
+            None => self.last_mid,
+        };
+        if self.broker_pos != 0 && !(mark > 0.0) {
+            return None;
+        }
+        let own = self.broker_pos as f64 * mark * self.mult() as f64;
+        let open_buys: f64 = self.tracked.iter().filter(|t| t.open() && t.side == Side::Buy).map(|t| (t.qty - t.filled_qty) as f64 * t.limit * t.mult as f64).sum();
+        Some(self.sleeve_capital(last_equity) - own - open_buys)
     }
 
     /// The account daily loss stop: it stops this run (each sleeve's run reads it, so all sleeves stop).
@@ -4846,10 +4870,12 @@ mod tests {
         fill_on_cancel: bool,
         /// The equity of the day before (`None`: the equity now).
         last_equity: Option<f64>,
+        /// Every request gets this HTTP status (for example 429).
+        status_all: Option<u16>,
     }
 
     fn world() -> Rc<RefCell<World>> {
-        Rc::new(RefCell::new(World { pos: 0, cash: 100_000.0, equity: 100_000.0, status: "ACTIVE", orders: vec![], fill: true, fill_on_get: false, post_override: None, get_override: None, fail_all: false, clock_open: true, on_post: vec![], calendar_close: Some("16:00".into()), fill_on_cancel: false, last_equity: None, history: (200, json!({"timestamp": [1, 2, 3, 4], "equity": [99_000.0, 100_000.0, null, 100_000.0], "timeframe": "1D"}).to_string()), all_override: None }))
+        Rc::new(RefCell::new(World { pos: 0, cash: 100_000.0, equity: 100_000.0, status: "ACTIVE", orders: vec![], fill: true, fill_on_get: false, post_override: None, get_override: None, fail_all: false, clock_open: true, on_post: vec![], calendar_close: Some("16:00".into()), fill_on_cancel: false, last_equity: None, status_all: None, history: (200, json!({"timestamp": [1, 2, 3, 4], "equity": [99_000.0, 100_000.0, null, 100_000.0], "timeframe": "1D"}).to_string()), all_override: None }))
     }
 
     struct Mock {
@@ -4870,6 +4896,9 @@ mod tests {
             let mut w = self.w.borrow_mut();
             if w.fail_all {
                 return Err(format!("connection reset (headers {KEY} {SECRET})"));
+            }
+            if let Some(code) = w.status_all {
+                return Ok(Reply { status: code, body: "{\"message\":\"too many requests\"}".into() });
             }
             let path = url.strip_prefix(PAPER_HOST).unwrap_or("NOT-PAPER").to_string();
             let ok = |b: String| Ok(Reply { status: 200, body: b });
@@ -5204,7 +5233,7 @@ mod tests {
     // ---- control 3: limits
 
     fn good_facts() -> Facts {
-        Facts { capital: Some(100_000.0), cash: Some(100_000.0), gross: Some(0.0), position_qty: Some(0), adv: Some(1e9), budget_left: 50, ..Facts::default() }
+        Facts { capital: Some(100_000.0), cash: Some(100_000.0), sleeve_cash: Some(100_000.0), gross: Some(0.0), position_qty: Some(0), adv: Some(1e9), budget_left: 50, ..Facts::default() }
     }
     fn buy1(px: f64) -> OrderReq {
         OrderReq { instrument: Instrument::Stock, symbol: "SPY".into(), side: Side::Buy, qty: 1, limit: px }
@@ -6690,7 +6719,7 @@ sleeve = "spy-a"
 
     #[test]
     fn control_6_a_one_long_call_only_one_position_no_put_no_short_no_second_contract() {
-        let f = Facts { capital: Some(100_000.0), cash: Some(100_000.0), gross: Some(0.0), position_qty: Some(0), adv: Some(1e9), budget_left: 50, option_positions: Some(0), ..Facts::default() };
+        let f = Facts { capital: Some(100_000.0), cash: Some(100_000.0), sleeve_cash: Some(100_000.0), gross: Some(0.0), position_qty: Some(0), adv: Some(1e9), budget_left: 50, option_positions: Some(0), ..Facts::default() };
         let buy = |sym: &str, q: i64| OrderReq { instrument: Instrument::Option, symbol: sym.into(), side: Side::Buy, qty: q, limit: 10.0 };
         assert!(check_order(&buy(OSYM, 1), &f, true).0.is_empty());
         for (sym, word) in [("SPY261012P00700000", "not a call"), ("SPXW261012C07000000", "not a call"), ("QQQ261012C00500000", "not a call"), ("SPY", "not a call"), ("SPY1261012C00700000", "not a call")] {
@@ -6726,7 +6755,7 @@ sleeve = "spy-a"
 
     #[test]
     fn control_6_b_the_max_loss_is_the_debit_times_100_and_must_be_inside_the_cap_and_the_cash() {
-        let f = Facts { capital: Some(100_000.0), cash: Some(100_000.0), gross: Some(0.0), position_qty: Some(0), adv: Some(1e9), budget_left: 50, option_positions: Some(0), ..Facts::default() };
+        let f = Facts { capital: Some(100_000.0), cash: Some(100_000.0), sleeve_cash: Some(100_000.0), gross: Some(0.0), position_qty: Some(0), adv: Some(1e9), budget_left: 50, option_positions: Some(0), ..Facts::default() };
         let buy = |limit: f64| OrderReq { instrument: Instrument::Option, symbol: OSYM.into(), side: Side::Buy, qty: 1, limit };
         // 5% of 100,000 is 5,000 USD: a debit of 50.00 is 5,000 (allowed), 50.01 is over.
         assert!(check_order(&buy(50.0), &f, true).0.is_empty());
@@ -7102,6 +7131,21 @@ sleeve = "spy-a"
             assert!(text.contains(from), "the fixture text '{from}' is not in the envelope");
             let e = check_envelope_constants(&parse_envelope(&text.replacen(from, to, 1)).unwrap()).unwrap_err();
             assert!(e.contains(name) && e.contains("no run starts"), "{name}: {e}");
+        }
+        // Control 6 g: the keys of the sleeve dcf-stocks (each once in the envelope).
+        for (from, to, name) in [
+            ("order_day_cap_per_name = 2", "order_day_cap_per_name = 3", "order_day_cap_per_name"),
+            ("order_day_cap_extra = 4", "order_day_cap_extra = 5", "order_day_cap_extra"),
+            ("order_day_cap_max = 44", "order_day_cap_max = 45", "order_day_cap_max"),
+            ("order_day_extra_market_days = 3", "order_day_extra_market_days = 4", "order_day_extra_market_days"),
+            ("rebalance_spread_max_market_days = 4", "rebalance_spread_max_market_days = 5", "rebalance_spread_max_market_days"),
+            ("fraction_decimals = 4", "fraction_decimals = 6", "fraction_decimals"),
+            ("max_names = 20", "max_names = 25", "max_names"),
+            ("max_name_pct_at_rebalance = 5.0", "max_name_pct_at_rebalance = 6.0", "max_name_pct_at_rebalance"),
+        ] {
+            assert_eq!(text.matches(from).count(), 1, "{from}");
+            let e = check_envelope_constants(&parse_envelope(&text.replacen(from, to, 1)).unwrap()).unwrap_err();
+            assert!(e.contains(name), "{name}: {e}");
         }
         // The sleeve values (the second occurrence of a key is the sleeve spy-opt-b).
         let at = text.find("name = \"spy-opt-b\"").unwrap();
@@ -7903,7 +7947,7 @@ sleeve = "spy-a"
 
     #[test]
     fn a_dcf_stocks_task_of_the_strategy_targets_is_admitted_and_its_send_needs_the_first_build_date() {
-        assert!(SLEEVE_OWN_VALUE_STOPS, "the stops and the report use the own value of a sleeve (G5 and S3)");
+        const { assert!(SLEEVE_OWN_VALUE_STOPS, "the stops and the report use the own value of a sleeve (G5 and S3)") };
         let env = parse_envelope(&envelope_text()).unwrap();
         let tasks = parse_order_tasks(&tasks_text()).unwrap();
         let dcf = tasks.iter().find(|t| t.name == "paper-dcf-stocks").unwrap().clone();
@@ -9150,5 +9194,71 @@ sleeve = "spy-a"
         let start = r.buf.lines().into_iter().find(|v| v["kind"] == "paper_start").unwrap();
         assert!((start["day_cash_flow"].as_f64().unwrap() + 700.0).abs() < 1e-6, "one fill of 700, counted once: {start}");
         assert!((start["sleeve_pnl"].as_f64().unwrap() + 1.0).abs() < 1e-6, "-700 + the mark 699: {start}");
+    }
+
+    // ---- S3: the sleeve's own cash, two sleeves at the same moment, HTTP 429
+
+    #[test]
+    fn a_sleeve_whose_own_cash_is_spent_is_refused_even_when_the_account_has_cash() {
+        // The check: a buy above the sleeve's own cash is refused; a missing own cash refuses (fail closed); the account cash stays the second guard.
+        assert!(check_order(&buy1(700.0), &Facts { sleeve_cash: Some(699.99), ..good_facts() }, true).0.iter().any(|m| m.contains("the sleeve's own cash")));
+        assert!(check_order(&buy1(700.0), &Facts { sleeve_cash: None, ..good_facts() }, true).0.iter().any(|m| m.contains("the sleeve's own cash is not known")));
+        assert!(check_order(&buy1(700.0), &Facts { sleeve_cash: Some(700.0), ..good_facts() }, true).0.is_empty());
+        // Through a hook: invented values: last_equity 4,000 (spy-a has 15% = 600 USD of its own) and an account cash of 100,000. The buy of 700 is
+        // refused for the sleeve's own cash, although the account has the cash.
+        let w = world();
+        w.borrow_mut().last_equity = Some(4_000.0);
+        let mut r = rig_on("own-cash", &w, Some("spy-a"));
+        started(&mut r).unwrap();
+        decide(&mut r.h, 0, Side::Buy, 1, &inp(T0 + 1000, 699.9, 700.0));
+        assert!(posts(&r).is_empty());
+        assert!(r.buf.text().contains("the sleeve's own cash"), "{}", r.buf.text());
+    }
+
+    #[test]
+    fn two_sleeves_deciding_at_the_same_moment_never_pass_their_capital_shares_and_the_account_cash_is_a_refusal() {
+        // One account, the two sleeves that run, invented values: last_equity 1,000,000 (spy-a 150,000 and spy-opt-b 50,000 of their own) and an
+        // account cash of 1,500. A buys 1 SPY at 700.10 (inside its own cash); B's call costs 1,040 (inside its own cash) but the account cash left is
+        // 799.90: B is REFUSED (not retried). Each sleeve's open orders and positions stay inside its own capital share.
+        let make_a = |name: &str, w: &Rc<RefCell<OWorld>>| {
+            let (log, dir, buf) = (Rc::new(RefCell::new(vec![])), tmp(name), Buf::default());
+            let mode = Mode::Send(Box::new(OMock { log: log.clone(), w: w.clone() }), vec![KEY.into(), SECRET.into()]);
+            let mut h = PaperHook::new(mode, "SPY", "demo", dir.join("STOP"), Box::new(buf.clone()), "", 60).with_sleeve(SLEEVE_STOCK);
+            h.start(T0, Ok(2.0e9), &dir.join("peak.json")).unwrap();
+            (h, log, buf)
+        };
+        let w = oworld();
+        w.borrow_mut().cash = 1_500.0;
+        let (mut a, alog, _) = make_a("same-moment-a", &w);
+        let (mut b, s) = orig_with("same-moment-b", base_contracts(), vec![quote(OSYM, Some(10.0), Some(10.4), 2)], w.clone(), true);
+        s.unwrap();
+        decide(&mut a, 0, Side::Buy, 1, &spy(T0));
+        decide(&mut b.h, 0, Side::Buy, 1, &spy(T0));
+        assert_eq!(alog.borrow().iter().filter(|q| q.method == Method::Post).count(), 1);
+        assert!(oposts(&b).is_empty());
+        assert!(refusal_text(&b).contains("no margin"), "{}", refusal_text(&b));
+        assert!(b.buf.lines().iter().any(|v| v["kind"] == "paper_refused"), "a refusal, not a retry");
+        decide(&mut b.h, 1, Side::Buy, 1, &spy(T0));
+        assert!(oposts(&b).is_empty(), "the next decision is refused again: nothing is sent above the cash");
+        // Each sleeve's own cash after the decisions: its capital share less its position and its open buys, never below 0 here.
+        let last = 1_000_000.0;
+        a.last_mid = 700.05;
+        assert!(a.sleeve_own_cash(last).unwrap() >= 0.0 && a.sleeve_own_cash(last).unwrap() <= SLEEVE_STOCK_SHARE_PCT / 100.0 * last);
+        assert!((b.h.sleeve_own_cash(last).unwrap() - SLEEVE_OPTION_SHARE_PCT / 100.0 * last).abs() < 1e-6, "B holds nothing and has no open buy");
+    }
+
+    #[test]
+    fn an_http_429_is_an_api_error_and_three_in_a_row_end_the_run() {
+        // One 429 is one API error (not a wash-trade refusal).
+        let mut r = rig("http-429");
+        r.w.borrow_mut().post_override = Some(Ok((429, "{\"message\":\"too many requests\"}".into())));
+        decide(&mut r.h, 0, Side::Buy, 1, &inp(T0, 700.0, 700.1));
+        assert_eq!(r.h.api_errors, 1);
+        // The broker answers 429 to every request: three in a row end the run (control 5).
+        let mut r = rig("http-429-all");
+        r.w.borrow_mut().status_all = Some(429);
+        r.h.poll(&inp(T0 + 31_000, 700.0, 700.1));
+        decide(&mut r.h, 0, Side::Buy, 1, &inp(T0 + 32_000, 700.0, 700.1));
+        assert!(r.h.stop_request().is_some_and(|s| s.contains("3 API errors in a row")), "{:?}", r.h.stop_request());
     }
 }

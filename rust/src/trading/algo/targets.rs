@@ -72,6 +72,62 @@ pub fn parse_universe(text: &str) -> HashSet<String> {
     text.lines().map(|l| l.split('#').next().unwrap_or("").trim().to_string()).filter(|l| !l.is_empty()).collect()
 }
 
+/// The reason text of an exclusion when the list is made (6 g; no number in it).
+pub const EXCLUDED_REASON: &str = "envelope: one share above 5% of the sleeve, not fractionable";
+
+/// The exclusion block of a targets file (the committed record of the `--exclude` list of a rebalance): header lines before the CSV header,
+/// `# excluded_names = AAA,BBB`, `# excluded_by = <login>`, `# excluded_on = YYYY-MM-DD`, `# excluded_reason = <EXCLUDED_REASON>`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Exclusion {
+    pub names: Vec<String>,
+    pub by: String,
+    pub on: String,
+}
+
+impl Exclusion {
+    pub fn block(&self) -> String {
+        format!("# excluded_names = {}\n# excluded_by = {}\n# excluded_on = {}\n# excluded_reason = {EXCLUDED_REASON}\n", self.names.join(","), self.by, self.on)
+    }
+}
+
+/// The exclusion block of a file, if any. All four keys together, a login, a date, the exact reason text, names of the universe; another key is
+/// refused.
+pub fn parse_exclusion(text: &str, universe: &HashSet<String>) -> Result<Option<Exclusion>, String> {
+    let mut kv: Vec<(String, String)> = vec![];
+    for l in text.lines().take_while(|l| l.trim_start().starts_with('#') || l.trim().is_empty()) {
+        let Some(body) = l.trim_start().strip_prefix('#') else { continue };
+        let Some((k, v)) = body.split_once('=') else { return Err(format!("the header line '{l}' is not '# key = value'")) };
+        kv.push((k.trim().to_string(), v.trim().to_string()));
+    }
+    if kv.is_empty() {
+        return Ok(None);
+    }
+    let get = |k: &str| kv.iter().find(|(x, _)| x == k).map(|(_, v)| v.clone());
+    if let Some((k, _)) = kv.iter().find(|(k, _)| !["excluded_names", "excluded_by", "excluded_on", "excluded_reason"].contains(&k.as_str())) {
+        return Err(format!("the header key '{k}' is not known (no price and no broker field)"));
+    }
+    let (Some(names), Some(by), Some(on), Some(reason)) = (get("excluded_names"), get("excluded_by"), get("excluded_on"), get("excluded_reason")) else {
+        return Err("an exclusion needs excluded_names, excluded_by, excluded_on and excluded_reason together".into());
+    };
+    if reason != EXCLUDED_REASON {
+        return Err(format!("excluded_reason is '{reason}', not '{EXCLUDED_REASON}'"));
+    }
+    if !is_login(&by) {
+        return Err(format!("excluded_by '{by}' is not a GitHub login"));
+    }
+    if parse_iso(&on).is_none() {
+        return Err(format!("excluded_on '{on}' is not a date"));
+    }
+    let names: Vec<String> = names.split(',').map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).collect();
+    if names.is_empty() {
+        return Err("excluded_names is empty".into());
+    }
+    if let Some(n) = names.iter().find(|n| !universe.contains(*n)) {
+        return Err(format!("the excluded name {n} is not in {UNIVERSE_FILE}"));
+    }
+    Ok(Some(Exclusion { names, by, on }))
+}
+
 /// The targets of a file of `date`, checked (6 g). The date must be a rebalance date of rule 4 or `first_build` (the first-build date of the
 /// order task). Refused: another header or a column too many or too few (a price column is refused), a row of another date, more than 20 names,
 /// a weight above 5%, a sum above 100%, a negative weight (a short), a duplicate, a ticker outside the universe, a written_by that is not a login.
@@ -81,7 +137,8 @@ pub fn parse_targets(text: &str, date: &str, universe: &HashSet<String>, first_b
     if !(is_rebalance_date(date) || first_build == Some(date)) {
         return bad(format!("the date {date} is not a rebalance date of the rule (the first trading day on or after the 20th of March, May, August or November) and not the first-build date of the order task ({})", first_build.unwrap_or("not set")));
     }
-    let mut lines = text.lines().filter(|l| !l.trim().is_empty());
+    let exclusion = parse_exclusion(text, universe).map_err(|e| format!("{file}: {e} (6 g: the targets file is refused; no order)"))?;
+    let mut lines = text.lines().filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#'));
     match lines.next() {
         Some(h) if h.trim() == TARGETS_HEADER => {}
         other => return bad(format!("the header is {:?}, not '{TARGETS_HEADER}' (no price, no P50, no broker id)", other.unwrap_or(""))),
@@ -125,20 +182,29 @@ pub fn parse_targets(text: &str, date: &str, universe: &HashSet<String>, first_b
     if out.is_empty() {
         return bad("no name".into());
     }
+    if let Some(n) = exclusion.as_ref().and_then(|x| x.names.iter().find(|n| out.iter().any(|t| &&t.ticker == n))) {
+        return bad(format!("{n} is excluded and in the targets"));
+    }
     Ok(out)
 }
 
 /// `fa algo targets`: the CSV of `fa dcf sleeve` (`rebalance_date,ticker,rank,p50,close_prior,ratio,base_revenue_usd,weight`) to the targets
 /// form. The price columns are dropped. A CSV with another header, or a login that is not one, is refused.
-pub fn from_sleeve_csv(text: &str, written_by: &str) -> Result<String, String> {
+pub fn from_sleeve_csv(text: &str, written_by: &str, exclusion: Option<&Exclusion>) -> Result<String, String> {
     if !is_login(written_by) {
         return Err(format!("--written-by '{written_by}' is not a GitHub login"));
+    }
+    if let Some(x) = exclusion {
+        if !is_login(&x.by) || parse_iso(&x.on).is_none() || x.names.is_empty() {
+            return Err("the exclusion needs names, a login and a date".into());
+        }
     }
     let mut lines = text.lines().filter(|l| !l.trim().is_empty());
     if lines.next().map(str::trim) != Some(crate::dcf::sleeve::CSV_HEADER) {
         return Err(format!("the CSV of fa dcf sleeve starts with '{}'", crate::dcf::sleeve::CSV_HEADER));
     }
-    let mut out = format!("{TARGETS_HEADER}\n");
+    let mut out = exclusion.map(Exclusion::block).unwrap_or_default();
+    out.push_str(&format!("{TARGETS_HEADER}\n"));
     for l in lines {
         let f: Vec<&str> = l.split(',').collect();
         if f.len() != 8 {
@@ -171,6 +237,18 @@ pub fn order_day(date: &str, today: &str) -> Option<i32> {
 /// 6 g: the cap of an order day for `open_names` names whose target is not the held position.
 pub fn order_day_cap(open_names: usize) -> usize {
     (CAP_PER_NAME * open_names + CAP_EXTRA).min(CAP_MAX)
+}
+
+/// The quote reads a minute when each of `names` is read at each poll of `poll_secs`.
+pub fn quote_reads_per_min(poll_secs: f64, names: usize) -> f64 {
+    60.0 / poll_secs * names as f64
+}
+
+/// S3 (Quality and Risk, 2026-12-01): the 20 names do not fit in the 60 requests a minute of a sleeve when each is read at each poll (20 names at
+/// 5 s are 240 a minute), so the targets run reads ONE name at each poll, in turn: each name is read every `poll_secs x names` seconds (100 s for
+/// 20 names at 5 s; 12 quote reads a minute).
+pub fn name_read_interval_secs(poll_secs: f64, names: usize) -> f64 {
+    poll_secs * names.max(1) as f64
 }
 
 /// The size rule that applied to a name (the journal says it).
@@ -431,12 +509,36 @@ mod tests {
     #[test]
     fn fa_algo_targets_drops_the_price_columns() {
         let csv = format!("{}\n2027-03-22,AAA,1,120.5000,100.0000,1.205000,2000000000,0.0500\n2027-03-22,BBB,2,50.0000,45.0000,1.111111,900000000,0.0500\n", crate::dcf::sleeve::CSV_HEADER);
-        let out = from_sleeve_csv(&csv, "louellet-git").unwrap();
+        let out = from_sleeve_csv(&csv, "louellet-git", None).unwrap();
         assert_eq!(out, format!("{TARGETS_HEADER}\n2027-03-22,AAA,1,0.0500,louellet-git\n2027-03-22,BBB,2,0.0500,louellet-git\n"));
         assert!(!out.contains("120.5") && !out.contains("100.0000"));
         assert_eq!(parse_targets(&out, "2027-03-22", &uni(), None).unwrap()[1].ticker, "BBB");
-        assert!(from_sleeve_csv(&csv, "bad login").is_err());
-        assert!(from_sleeve_csv("a,b\n", "louellet-git").is_err());
+        assert!(from_sleeve_csv(&csv, "bad login", None).is_err());
+        assert!(from_sleeve_csv("a,b\n", "louellet-git", None).is_err());
+    }
+
+    #[test]
+    fn the_exclusion_block_of_a_rebalance_is_recorded_and_checked() {
+        let csv = format!("{}\n2027-03-22,AAA,1,120.5000,100.0000,1.205000,2000000000,0.0500\n", crate::dcf::sleeve::CSV_HEADER);
+        let x = Exclusion { names: vec!["CCC".into()], by: "louellet-git".into(), on: "2027-03-22".into() };
+        let out = from_sleeve_csv(&csv, "louellet-git", Some(&x)).unwrap();
+        assert!(out.starts_with("# excluded_names = CCC\n# excluded_by = louellet-git\n# excluded_on = 2027-03-22\n# excluded_reason = envelope: one share above 5% of the sleeve, not fractionable\n"), "{out}");
+        assert!(!out.contains("120.5"), "no price");
+        assert_eq!(parse_exclusion(&out, &uni()).unwrap(), Some(x));
+        assert_eq!(parse_targets(&out, "2027-03-22", &uni(), None).unwrap().len(), 1);
+        // Each field is checked when present.
+        for (from, to, want) in [
+            ("excluded_reason = envelope: one share above 5% of the sleeve, not fractionable", "excluded_reason = one share is 1,500 USD", "excluded_reason"),
+            ("excluded_by = louellet-git", "excluded_by = not a login", "not a GitHub login"),
+            ("excluded_on = 2027-03-22", "excluded_on = soon", "not a date"),
+            ("excluded_names = CCC", "excluded_names = ZZZ", "not in"),
+            ("excluded_names = CCC", "excluded_names = AAA", "excluded and in the targets"),
+            ("# excluded_on = 2027-03-22\n", "", "together"),
+            ("# excluded_on = 2027-03-22\n", "# excluded_on = 2027-03-22\n# close = 120.5\n", "not known"),
+        ] {
+            let e = parse_targets(&out.replace(from, to), "2027-03-22", &uni(), None).unwrap_err();
+            assert!(e.contains(want), "{want}: {e}");
+        }
     }
 
     #[test]
@@ -454,6 +556,15 @@ mod tests {
         assert_eq!(order_day_cap(0), 4);
         assert_eq!(latest_targets_date(&["trading/runs/dcf-sleeve-paper-v1/targets-2026-12-02.csv".into(), "targets-2027-03-22.csv".into(), "README.md".into()], "2027-03-24"), Some("2027-03-22".into()));
         assert_eq!(latest_targets_date(&["targets-2027-03-22.csv".into()], "2027-03-21"), None);
+    }
+
+    #[test]
+    fn the_names_are_read_in_turn_because_20_names_at_each_poll_pass_the_budget() {
+        let budget = crate::trading::algo::paper::REQUESTS_PER_MIN_PER_SLEEVE as f64;
+        assert!(quote_reads_per_min(5.0, 20) > budget, "20 names at each poll of 5 s: 240 a minute");
+        assert!(quote_reads_per_min(5.0, 1) <= budget / 2.0, "one name at each poll: 12 a minute, the rest for the trading requests");
+        assert!(name_read_interval_secs(5.0, 20) >= 20.0, "each name about every 20 s or slower");
+        assert_eq!(name_read_interval_secs(5.0, 20), 100.0);
     }
 
     #[test]

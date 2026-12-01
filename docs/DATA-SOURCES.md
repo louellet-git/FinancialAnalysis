@@ -180,7 +180,15 @@ Not read: a separate agreement for market data (IEX quotes) beyond these terms; 
   200 requests per minute, per account"; above it the reply is "429 - Too Many Requests". Source: the
   Alpaca support page https://alpaca.markets/support/usage-limit-api-calls (dated December 2022; also
   in `chiefs/louellet-git/quant/alpaca-paper-facts-2026-11-25.md`, key RL). It is a support page, not the
-  API reference, so the program keeps a margin: each sleeve has 100 a minute (`envelope.toml`, `caps`).
+  API reference, so the program keeps a margin: each sleeve has 60 a minute (`envelope.toml`, `caps`; 3 sleeves x 60 = 180).
+- **Fractional orders (control 0 for 6 g, the sleeve dcf-stocks; read 2026-12-01).** Source:
+  https://docs.alpaca.markets/docs/fractional-trading (updated 2026-11-24). The page says that fractional orders support "market,
+  limit, stop, and stop limit" orders, that the time in force must be "day", that `qty` takes up to 9 decimal places (more are
+  truncated), and that an asset is fractionable when the `fractionable` field of its asset details is `true`
+  (`GET /v2/assets/{symbol}`). Its last note says that fractional shares "can only be bought or sold with market orders during
+  normal market hours". The two statements do not agree. The program follows 6 g: a fractional LIMIT day order (4 decimals, rounded
+  down); a broker reject of it is a refusal of that order, and the next order day sends whole shares for that name; the journal of the
+  first build records which rule applied.
 - **Wash-trade protection (source of the wash-trade rule; read 2026-11-30).** An order that "could potentially
   interact" with another open order of the account is rejected "with the HTTP status code 403 (Forbidden)";
   for a limit buy and a new limit sell, only "if buy limit price >= sell limit price"; it "also applies to
