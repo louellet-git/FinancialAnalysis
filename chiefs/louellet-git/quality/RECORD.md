@@ -240,3 +240,9 @@ then refuse), the same-sleeve "another process" check, and the account cash chec
 sleeve goes from 100 to 60 a minute (3 sleeves against the broker's 200). Later rebalances are scored with the fill lag
 reported. Whole-share names round down (nearest only at or below 5%); the scorecard prints the cash part and the
 excess on the invested share as a second row.
+
+Sleeve v1 engine (2026-12-01): main's `fa dcf sleeve` differs from the pinned v1 engine b6109ad since PR 333 (utilities
+have their own template; 10 to 12 fewer eligible names; one target differs on 2024-08-20). The order task keeps
+b6109ad. Required before the first order day of S3: main refuses the v1 rule file (test, trap entry). The rule 6
+benchmark list comes from 7451e59 (b6109ad + --eligible-out; the list is before --exclude), tagged so it stays
+reachable; it is not used for the targets.

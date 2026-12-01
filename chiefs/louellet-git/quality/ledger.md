@@ -355,3 +355,4 @@
 | PR 399 followups | 2026-12-01 | c4cf426; DSR text + solution-out OK; MIN-B fix too wide (any cut table = clean, no cut-year vs window check): fix + test | head only | NOT YET (1 fix) |
 | PR 399 followups final | 2026-12-01 | 029e048; MIN-B narrowed: cut year vs panel_start (>= cut+2), both --cut forms, 5 test cases; 6g 5% in rule ticket | head only | PASS |
 | 6g amend: skip at list time | 2026-12-01 | PR 400 (8c451d2): non-fractionable name above 5% replaced at list time under rule 1(e), logged, no price; order code never replaces | head only | STANDARDS CHANGE |
+| Sleeve v1 engine / eligible-out | 2026-12-01 | main != pinned b6109ad since PR 333; guard required before S3; 7451e59 accepted for the benchmark list only, pin unchanged, tag it | head only | DECISION |
