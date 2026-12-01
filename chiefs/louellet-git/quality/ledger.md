@@ -351,3 +351,4 @@
 | S3b PR 381 final | 2026-12-01 | 0495fcc; seed test, hashes named, zero-cost row, head commit, survivor words | head only | PASS (merge allowed) |
 | S3 dcf-stocks decisions | 2026-12-01 | admission with scorecard + process lock + own cash; cap/first build 8 days, build not scored; whole shares, skip as rule change; targets file rules | head only | DECISIONS |
 | S3 points 2-3 revised; standards 6g | 2026-12-01 | order-day cap 2n+4 max 44, other days 0; fractional limit day orders; fractional close may use one market order for the part below 1 share; PR 398 merged 25bf017 | head only | STANDARDS CHANGE |
+| S3 lock, rebalance, rounding | 2026-12-01 | lock (i)-(iv) accepted, rate 60/min/sleeve; later rebalances scored with fill lag; second-pass rounding refused (5% limits), invested-share excess row | head only | DECISIONS |

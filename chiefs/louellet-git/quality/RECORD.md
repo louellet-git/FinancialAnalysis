@@ -232,3 +232,11 @@ the skip of a name whose one share is above 7.5% of the sleeve only as a dated r
 logged; no re-spread; the benchmark does not skip. Fractional orders: a separate gate. The targets file: from
 origin/main, no price, dated to a rule-file rebalance date, at most 20 names, weight at most 5%, sum at most 100%, long
 only, universe check. Label: a forward test on paper (S3b descriptive, V5 FAIL, M2 not run).
+
+S3 update (2026-12-01, later): points 2 and 3 replaced by control 6g (PR 398, 25bf017): order-day cap, fractional
+limit day orders, the close of a fractional part. The lock across containers (firings run in separate containers; no
+shared file system) is replaced by: the cash check of each sleeve on its own share (the bound), a local flock (60 s,
+then refuse), the same-sleeve "another process" check, and the account cash check as a refusal; the request rate per
+sleeve goes from 100 to 60 a minute (3 sleeves against the broker's 200). Later rebalances are scored with the fill lag
+reported. Whole-share names round down (nearest only at or below 5%); the scorecard prints the cash part and the
+excess on the invested share as a second row.
