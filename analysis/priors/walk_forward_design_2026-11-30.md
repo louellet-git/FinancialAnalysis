@@ -143,9 +143,25 @@ The design gate of Quality and Risk accepted version 5 with 8 conditions (2026-1
 7. The first lines say "third change after a seen result (version 5)"; the variant count goes up by one. Version 5 is the
    last change before the blind read: a later change to H or to a critical value makes the seen-cut table "not of record".
 8. A code gate before the run of record, with fixture tests: a planted score with a known positive rank correlation passes
-   V1; a random score passes V1 in 2% to 9% of 200 seeds; a score equal to the rival fails V3.
+   V1; a random score passes V1 in 1% to 9% of 1,000 seeds (amended by Quality and Risk, 2026-12-01: V1 is the AND of three
+   conditions, each against the larger of two critical values, so its joint false-pass rate is below 5% by construction;
+   the first build measured 1.9%); a random score passes EACH t condition alone in 2% to 8% of 1,000 seeds; a score equal
+   to the rival fails V3.
 The excess of version 4 (over the equal weight of all scored names of the same cut, over the same window) is date-matched
 already (the cause of the placebo drag of the panel, T-20261201-matched-benchmark).
+
+**The shuffle group (version 4 against version 5).** Version 4 and version 5 permute P50 / price inside each cut over the
+points that enter the statistic: for H and V1 at 3 years, the points with a 3-year return; for V2 at 1 year, the points
+with a 1-year return; for V3, the same points as V1. The group does not change from version 4. The first build of the
+version 5 harness (PR 382, bc3d7b5) permuted over all points of the cut; it is corrected to this group before the code
+gate. For that reason the seed-7 row of the first build (-0.024, Newey-West t -2.24) differs from the version 4 value
+(-0.041, Newey-West t -2.76); with the group corrected, the seed-7 row must equal the version 4 value again, and the code
+gate checks it.
+
+**Frozen (Quality and Risk, 2026-12-01; chiefs/louellet-git/quality/RECORD.md, 6afed2f).** A test run of that first build
+on the real store reported its total line "FAIL on S, B and the V rows" (no V number); Technology disclosed it. So the
+design is frozen from now: any change to H, a critical value, the null or a statistic before the blind read makes the
+seen-cut table "not of record". The run of record prints this disclosure in its first lines, with "H passed in the test run: +0.0003, standard error 0.0010".
 
 The total is PASS only if S, P, H, B, V1, V2 and V3 pass. Reported on the page with no pass rule: V1, V2 and V3 with and
 without the years 2020 to 2022 (a reader must see whether one regime carries the result); the exit rows (step

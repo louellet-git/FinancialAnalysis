@@ -187,6 +187,7 @@ and `results.deflated_sharpe`); `--out` (daily value), `--holdings`, `--trades` 
 | Model or parameter file | `trading/hypotheses/value-rank-sp500-v2.toml`, `a009-weekly-hold-v1.toml`, `analysis/priors/process_priors_2026-11-19.toml` |
 | Command | `fa portfolio backtest --strategy value-rank --start 2018-01-01`; `--strategy value-rank-weekly --rebalance weekly --hold true`; `fa portfolio calibrate --start D`; `fa portfolio panel --tickers-file F --start D --out FILE`, then `fa portfolio backtest ... --panel FILE` |
 | Tests | `cargo test --manifest-path rust/Cargo.toml --locked` (tests in `portfolio/`) |
+| Trade level | The trades of a rule grid on the panel and the walk-forward choice: `docs/models/trade-level-backtest.md` (`fa portfolio trades`, `fa portfolio walkforward`) |
 
 ## Review status
 Not reviewed as a valuation. The weekly rule has no review. A-009 is INVALID until the reruns (see its header).
