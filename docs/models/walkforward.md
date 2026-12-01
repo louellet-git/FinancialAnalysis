@@ -95,3 +95,8 @@ The third change after a seen result. Only H and the critical values changed (de
   number of runs (default 500; a smaller number is for a quick check); `--placebo-csv FILE` writes one row a seed and a placebo.
 - Fixture tests (code gate): a planted score passes V1; a random score passes V1 in a few percent of 200 seeds (the rate over 1,000
   fixture seeds is 1.9%: the four conditions together are conservative); a score equal to the rival fails V3.
+- Shuffle group (clarified 2026-12-01): the points that enter the statistic. V1 and H permute P50 / price inside each cut over the points
+  with a 3-year return, V2 over the points with a 1-year return, V3 swaps score and rival over its pair sample (the 3-year points that
+  have the rival). In the persistent placebo a name outside the sample of a cut drops out of that cut. The seed 7 row equals the row of
+  the version 4 code by construction (a fixture test proves it for any data). The first v5 build (bc3d7b5) permuted over all points
+  of the cut: that was a deviation from the design.

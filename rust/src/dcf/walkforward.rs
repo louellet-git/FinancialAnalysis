@@ -1153,6 +1153,7 @@ pub fn render(r: &Report) -> String {
         let _ = writeln!(o, "Survivorship: the universe is {} with the companies that left.", r.universe.label());
     }
     let _ = writeln!(o, "DESIGN VERSION 5: third change after a seen result (version 5). Run 1 (design version 3) is the record. Version 4 changed H, the shuffle group and the return measure after run 1 (run 1 shuffled inside each filing date, which kept the timing; the excess return is the return less the equal weight of the scored names of the same cut over the same window); its run stopped at H (seed 7, Newey-West t -2.76). Version 5 changes the rule of H (the centre of {} placebo runs) and the critical value of each t condition (the larger of the 95th percentiles of the same statistic over {} placebo runs of the cut and {} persistent placebo runs; V3 with a paired swap null). The cuts below are \"design changed after a seen result; not blind\" and cannot make a PASS of record. The rows of run 1 and of version 4 are in the pass table.", e.runs, e.runs, e.runs);
+    let _ = writeln!(o, "Disclosure (2026-12-01): a test run of the first v5 build (commit bc3d7b5, with the wrong shuffle group: all points of the cut) on the seen cuts 2017-2023 reported its TOTAL line: FAIL on S, B and the V rows; no V value was reported. H passed in it (mean of the placebo means +0.0003, se 0.0010). The design was frozen after that (Quality and Risk, RECORD.md 6afed2f).");
     let first_year = r.inputs.iter().filter_map(|c| c.first_filing.as_deref()?.get(..4)?.parse::<i32>().ok()).min().map_or("n/a".to_string(), |y| y.to_string());
     let (c0, c1) = (r.cuts.first().copied().unwrap_or(0), r.cuts.last().copied().unwrap_or(0));
     let _ = writeln!(o, "Years of data: facts filed from {first_year}; prices {}; cuts {c0} to {c1} (filings of {} to {}). Returns are price returns (no dividends): the store has no dividends.", r.price_range, c0 + 1, c1 + 1);
@@ -1302,6 +1303,7 @@ pub fn render(r: &Report) -> String {
 /// (hidden when H stopped the page).
 fn render_placebo(o: &mut String, e: &Evaluation, stopped: bool, title: &str) {
     let _ = writeln!(o, "\n### {title} ({} runs of the placebo of the cut and {} of the persistent placebo; seeds 1 to {})", e.runs, e.runs, e.runs);
+    let _ = writeln!(o, "Shuffle group: version 4 permuted P50 / price inside each cut over the points with a 3-year return (the sample of V1). Version 5 as first committed (bc3d7b5) permuted over all points of the cut: that was a deviation from the design, whose shuffle group is the points that enter the statistic, as in version 4. Version 5 now permutes over the points of the sample of the statistic that it tests: the points with a 3-year return for V1 and H, with a 1-year return for V2, and the points of the pair for V3 (the swap). The persistent placebo keeps one permutation of the company identities for all cuts, and a name outside the sample of a cut drops out of that cut.");
     let _ = writeln!(o, "H: mean of the placebo means {:+.4}, standard deviation {:.4}, standard error {:.4}. The critical value is the larger of the two 95th percentiles.", e.h.mean, e.h.sd, e.h.se);
     let _ = writeln!(o, "| statistic | real | cut: 5th, 50th, 95th | persistent: 5th, 50th, 95th | critical value |");
     let _ = writeln!(o, "|---|---|---|---|---|");
@@ -1347,7 +1349,7 @@ pub fn design_commit(repo: &Path) -> String {
     let Some(file) = git(repo, &["log", "-1", "--format=%H", "--", DESIGN_FILE]) else { return "not committed".into() };
     let merge = git(repo, &["log", "--merges", "--ancestry-path", &format!("{file}..HEAD"), "--format=%H"]).and_then(|t| t.lines().last().map(str::to_string));
     match merge {
-        Some(m) => format!("design {} (merge of PR 391), file commit {}", &m[..7.min(m.len())], &file[..7.min(file.len())]),
+        Some(m) => format!("design {} (merge of PR 394), file commit {}", &m[..7.min(m.len())], &file[..7.min(file.len())]),
         None => format!("file commit {}", &file[..7.min(file.len())]),
     }
 }
@@ -1615,7 +1617,7 @@ mod tests {
             })
             .count();
         let share = passes as f64 / 200.0;
-        // The gate asked for 2% to 9%. The four conditions of V1 together, with the larger of two critical values, are conservative: over 1,000
+        // Condition 8, amended by the gate 2026-12-01: 1% to 9% (the gate first asked for 2% to 9%). The four conditions of V1 together, with the larger of two critical values, are conservative: over 1,000
         // fixture seeds the rate is 1.9% (19 of 1,000), so 200 seeds can land at 1.5%. The test asks for 1% to 9%: a rate near 0 would mean
         // that V1 cannot pass, a rate above 5% would mean that the critical values are too low.
         assert!((0.01..=0.09).contains(&share), "{passes} of 200");
@@ -1709,6 +1711,39 @@ mod tests {
             b.sort_by(|x, y| x.total_cmp(y));
             assert_eq!(a, b);
         }
+    }
+
+    /// For each of 1,000 fixture seeds with a random score: whether each V1 condition ALONE is met (the Newey-West t, the two-way cluster
+    /// t, the mean above the 95th percentile of the placebo means). Made once for the three tests.
+    fn single_condition_counts() -> &'static [usize; 3] {
+        static COUNTS: std::sync::OnceLock<[usize; 3]> = std::sync::OnceLock::new();
+        COUNTS.get_or_init(|| {
+            (0..1000u64)
+                .into_par_iter()
+                .map(|seed| {
+                    let e = evaluate(&synth_pts(6, 60, 5000 + seed, 0.0), &cut_list(6), 200);
+                    [e.stats[1].above(), e.stats[2].above(), e.stats[0].above()].map(usize::from)
+                })
+                .reduce(|| [0; 3], |a, b| [a[0] + b[0], a[1] + b[1], a[2] + b[2]])
+        })
+    }
+
+    #[test]
+    fn the_newey_west_t_alone_passes_a_random_score_in_2_to_8_percent_of_1000_seeds() {
+        let n = single_condition_counts()[0];
+        assert!((20..=80).contains(&n), "{n} of 1000");
+    }
+
+    #[test]
+    fn the_cluster_t_alone_passes_a_random_score_in_2_to_8_percent_of_1000_seeds() {
+        let n = single_condition_counts()[1];
+        assert!((20..=80).contains(&n), "{n} of 1000");
+    }
+
+    #[test]
+    fn the_placebo_mean_condition_alone_passes_a_random_score_in_2_to_8_percent_of_1000_seeds() {
+        let n = single_condition_counts()[2];
+        assert!((20..=80).contains(&n), "{n} of 1000");
     }
 
     #[test]
@@ -1929,7 +1964,7 @@ mod tests {
         let lines: Vec<&str> = page.lines().collect();
         assert!(lines[1].starts_with("Store commit: STORE. Code commit: CODE."));
         assert!(lines[2].starts_with("SURVIVOR BIAS") && lines[2].contains("S = FAIL"));
-        assert!(lines[3].starts_with("DESIGN VERSION 5: third change after a seen result (version 5)") && lines[4].starts_with("Years of data") && lines[4].contains("Returns are price returns (no dividends)"));
+        assert!(lines[3].starts_with("DESIGN VERSION 5: third change after a seen result (version 5)") && lines[4].starts_with("Disclosure (2026-12-01)") && lines[5].starts_with("Years of data") && lines[5].contains("Returns are price returns (no dividends)"));
         assert!(page.contains("| TOTAL |") && page.contains("TOTAL = FAIL: SURVIVOR BIAS"));
         assert!(page.contains(", DESIGN. The pass rules") && page.contains("Token cost: 0") && page.contains("Variants of the family: 3"));
         assert!(page.contains("design changed after a seen result; not blind") && page.contains("DESIGN VERSION 5"));
