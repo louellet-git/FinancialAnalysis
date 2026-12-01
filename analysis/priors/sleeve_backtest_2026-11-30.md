@@ -113,7 +113,7 @@ shared). The split correction of the closes is in the backtest only; the live co
    and only the template `standard` is eligible. So the backtest has no utilities, and v1 has them. Found on 2026-12-01
    with the live command: on 2024-08-20, 2025-11-20, 2026-08-20 and 2026-11-23 main has 10 to 12 fewer eligible names
    than b6109ad, and on 2024-08-20 one of the 20 names differs (b6109ad: UGI; main: BJ). The other three dates have the
-   same 20 names. The effect on the numbers of this report is not measured; the benchmark has fewer utilities too.
+   same 20 names. The effect on the numbers of this report is not measured; the benchmark of the backtest has no utilities either.
 
 ## 6. What it does
 
