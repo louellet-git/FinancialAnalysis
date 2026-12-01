@@ -376,3 +376,4 @@
 | PR 408 power command c2 | 2026-12-01 | 04b602f; MAJ-1..3 fixed, 7/8 mutants killed; frozen refactor identical on record points (placebo only); null ~1%, power 86.5% at 0.10; MAJ-4 stale page sentence (mine), MIN g wiring test | 1 agent (resumed) | PASS-WITH-NOTES (2 fixes first) |
 | PR 408 power command final | 2026-12-01 | 98b8f0f; page sentence replaced by measured check; rho_p wiring test; real-points run may go | head only | PASS |
 | M2 power plan amend 6 | 2026-12-01 | 9f9e4e9; calibration inputs by matching 4 statistics on record and synthetic; once, before any power number; add search order/tolerance/residual | head only | ACCEPTED |
+| M2 power plan amend 6 final | 2026-12-01 | 6f9d77a PR 411; search order + 2nd pass, 20 seeds, ranges, tol 0.005, residuals, not-matched rule | head only | PASS |
