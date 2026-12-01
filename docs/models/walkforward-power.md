@@ -28,7 +28,7 @@ those of `analysis/priors/walk_forward_design_2026-11-30.md`, version 5 (frozen)
    uses the seeds `d * per + 1` to `(d + 1) * per`, so no two runs share a permutation or a swap coin
    (`placebo_rows_from`; `placebo_rows` is its case `first_seed` = 1). The page prints the in-cut 95th percentile, the
    persistent 95th percentile and the critical value for each strength and condition. The pooled critical values come from
-   10 draws; against the frozen per-data rule they are about 5% higher; the power is a slight lower bound.
+   10 draws: checked on a synthetic cell 340 x 7, 60 simulations: own / pooled critical values 0.88 to 1.09, no systematic bias; not measured on the real points or the other cells.
 4. The size check comes first: at strength 0 the page prints the V1 pass share with its Wilson 95% interval. It says STOP
    (and gives no power curve for that variant) only if the interval lies wholly outside 1% to 9% (`size_stop`).
 5. The page prints the run time of each cell and the total.

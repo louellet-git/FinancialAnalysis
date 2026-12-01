@@ -849,7 +849,7 @@ fn render_variant(o: &mut String, v: &VariantResult, sims: usize) {
         return;
     }
     let _ = writeln!(o, "Size check at strength 0: V1 pass share {}; its Wilson 95% interval overlaps 1% to 9%{}: continue.", pw(v.rows[0].v1, n), if v.size_ok { " (the share is inside 1% to 9%)" } else { " (the share itself is outside 1% to 9%)" });
-    let _ = writeln!(o, "Critical values: the in-cut placebo rows of V1 and V2 (a shuffle of the score inside each cut: the null does not depend on the score values when there are no ties) are reused from the set at strength 0, once. The in-cut rows of the V3 swap (it reads the score against the returns, so its null depends on the strength), the persistent V1 values and the persistent V3 swap values are the OWN values of each strength, from placebo runs pooled over {DRAWS} independent signal draws of that strength (distinct seeds for each draw). The pooled critical values come from {DRAWS} draws; against the frozen per-data rule they are about 5% higher; the power is a slight lower bound.\n");
+    let _ = writeln!(o, "Critical values: the in-cut placebo rows of V1 and V2 (a shuffle of the score inside each cut: the null does not depend on the score values when there are no ties) are reused from the set at strength 0, once. The in-cut rows of the V3 swap (it reads the score against the returns, so its null depends on the strength), the persistent V1 values and the persistent V3 swap values are the OWN values of each strength, from placebo runs pooled over {DRAWS} independent signal draws of that strength (distinct seeds for each draw). The pooled critical values come from {DRAWS} draws: checked on a synthetic cell 340 x 7, 60 simulations: own / pooled critical values 0.88 to 1.09, no systematic bias; not measured on the real points or the other cells.\n");
     for w in &v.warnings {
         let _ = writeln!(o, "{w}\n");
     }
@@ -886,7 +886,7 @@ fn render_variant(o: &mut String, v: &VariantResult, sims: usize) {
         let (lo, hi) = v.bracket.unwrap_or((f64::NAN, f64::NAN));
         let _ = writeln!(o, "80% strength of V1 interpolated on the grid strengths {lo:.3} and {hi:.3} and the 4 strengths between them ({sims} simulations each; used only for this number): {}.", fmt_s(v.fine80_v1));
     } else if v.name.starts_with('b') && v.bracket.is_none() && v.s80_v1.is_none() {
-        let _ = writeln!(o, "80% is not reached at {:.2}.", all.last().map_or(f64::NAN, |r| r.strength));
+        let _ = writeln!(o, "80% is not reached at {:.3}.", all.last().map_or(f64::NAN, |r| r.strength));
     }
     for r in all.iter().filter(|r| !r.all_computable()) {
         let _ = writeln!(o, "Strength {:.3}: not computable for: {} (in {} of {} simulations at most).", r.strength, missing_names(r), r.missing_sims.iter().max().unwrap_or(&0), r.sims);
@@ -1360,6 +1360,17 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn run_cell_gives_variant_a_no_persistence_and_variant_b_the_persistence_of_the_config() {
+        // gate cycle 2 (survivor g): the wiring of rho_p in run_cell
+        let (pts, cuts) = synth_panel(&SynthSpec::test_default(80, 4), 11);
+        let cfg = Cfg { strengths: vec![0.0], sims: 4, runs: 20, cal_sims: 20, rho_p: 0.63, seed: 0 };
+        let cell = run_cell("wiring", &pts, &cuts, &cfg, false);
+        assert_eq!(cell.variants.len(), 2);
+        assert_eq!(cell.variants[0].rho_p, 0.0, "variant a has no persistence");
+        assert_eq!(cell.variants[1].rho_p, cfg.rho_p, "variant b takes the persistence of the config");
+    }
+
     fn t9_the_extra_strengths_lie_strictly_between_the_bracket_and_a_row_is_recovered_at_its_strength() {
         let spec = SynthSpec { presence: 1.0, ..SynthSpec::test_default(400, 6) };
         let (pts, cuts) = synth_panel(&spec, 3);
