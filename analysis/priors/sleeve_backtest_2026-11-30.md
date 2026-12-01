@@ -108,6 +108,12 @@ shared). The split correction of the closes is in the backtest only; the live co
    volume is the traded dollars of each date, and the 10 million US$ floor is in the dollars of each date (no inflation
    change). The 20-day volume of the panel needs 10 days with a volume (the live command needs 20).
 5. **Concentration.** Three years give most of the excess; the 2026 row is a partial year. Section 7 gives the names.
+6. **The engine is not the engine of v1.** Rule 2 fixes the engine of the commit of the rule file (b6109ad). The panel of
+   this run uses the engine of main. Since PR 333 (b23fadc) main gives the regulated utilities the template `utility`,
+   and only the template `standard` is eligible. So the backtest has no utilities, and v1 has them. Found on 2026-12-01
+   with the live command: on 2024-08-20, 2025-11-20, 2026-08-20 and 2026-11-23 main has 10 to 12 fewer eligible names
+   than b6109ad, and on 2024-08-20 one of the 20 names differs (b6109ad: UGI; main: BJ). The other three dates have the
+   same 20 names. The effect on the numbers of this report is not measured; the benchmark has fewer utilities too.
 
 ## 6. What it does
 
