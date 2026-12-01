@@ -346,3 +346,4 @@
 | V5 run of record PR 388 | 2026-12-01 | 1c7cb91, store 48f0b33; page byte-identical; all numbers match; TOTAL FAIL stands; text fixes MIN-C/E/F, NOTE-1/3; later ticket MIN-A panel hash splits_commit, MIN-B table_in_sample hard-coded, MIN-D | 1 agent | PASS-WITH-NOTES |
 | V5 text check PR 388 | 2026-12-01 | fd5e2fd; all text notes in; code points in ticket | head only | PASS (merge allowed) |
 | M2 design freeze | 2026-12-01 | a57b28d; cond 8 amended (1-9% joint, 2-8% each); shuffle group unchanged from v4 (bc3d7b5 group defect fixed before code gate); freeze after disclosure (RECORD 6afed2f) | head only | PASS |
+| PR 390 matched benchmark c1 | 2026-12-01 | 705587e, store 7b43b81; engine correct, all numbers + 50 placebo seeds reproduce; MAJ-1 CLI glue untested (mutants no-cost, no-hold, GATE on ew-scored survive); MAJ-2 weekly ramp/roll not in matched line (excess +1.63 vs -0.15 by start year); MIN-1..3 | 1 agent | NOT YET (2 MAJ) |
