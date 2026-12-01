@@ -39,7 +39,12 @@ labelled SURVIVOR BIAS. This is a negative result for the trade rules of the gri
 - The in-sample best rule (labelled "chosen with later data, not a result") has a mean trade return of +45.2% on 125
   trades; the walk-forward cannot find it early enough to earn it. That gap is the size of the selection error.
 - Deflated Sharpe ratio of the walk-forward path with 166 trials: Sharpe 2.52 a year against SR0 6.99; probability 0.000.
-  The path Sharpe uses the mean trade return by signal week (rough, because holds overlap).
+  The path Sharpe uses the mean RAW trade return by signal week (rough, because holds overlap), while P1 is on the excess;
+  on the excess path the Sharpe is about 0.24 a year (the validator of Quality and Risk), so the deflated Sharpe ratio
+  fails in both readings.
+- How to read P1: 34 of the 62 months hold 2 trades or fewer, so a few thin months lift the monthly mean (+0.995%), while
+  the mean excess of a trade is -1.41% (trade-level t -0.45). P1 fails with Newey-West 0, 6 and 12 lags. The t of the
+  short side alone is not quoted: it rests on 5 months.
 - Worst 5% of the trades: below -30.3%; the mean of the worst 16 is -46.1%.
 
 ## 4. Limits
@@ -47,11 +52,14 @@ labelled SURVIVOR BIAS. This is a negative result for the trade rules of the gri
 - Survivor bias (today's list): it flatters the longs and hurts the shorts. M1 is needed for a test of record.
 - Price returns; daily bars; the borrow fee of 50 basis points a year is an assumption (A-204).
 - The harness line "the parameter table was fitted on all years of the cache" is the generic text of the harness for
-  value-rank. This run used the cut-2016 table, which is fitted only on fiscal years filed before 2017. The window is not
+  value-rank. This run used the cut-2016 table, which uses only the fiscal years up to 2016 (with the facts of today, so
+  a later restatement of an old year stays; the fiscal year 2016 was filed in 2017). The window is not
   clean for the other reason that the page gives (the years were seen by earlier runs).
 
 ## 5. What it means for the chain
 
 The trade rules of this grid do not give an edge after the selection, even on survivors. The model's value range is not
 a trading signal in this form. V5 is complete as a test: no rule of this grid goes to a sleeve. A new grid is a new
-hypothesis file (a new id), and it counts the 167 trials of this family.
+hypothesis file (a new id). The harness counts a family as its prior variants plus its logged runs, so a new file would
+show 23: the next hypothesis file of this family must set prior_variants by hand to at least 166 (the 144 rules and the 22
+prior variants of this file).

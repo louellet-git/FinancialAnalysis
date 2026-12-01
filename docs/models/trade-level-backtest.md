@@ -2,7 +2,7 @@
 
 <!-- The code and the hypothesis file are the correct source. This file points to them. -->
 
-Updated: 2026-11-30. Commit: not committed yet (ticket `T-20261121-trade-level-backtest`, chain row V5).
+Updated: 2026-12-01. Commit: 1c7cb91 (the run of record; ticket `T-20261121-trade-level-backtest`, chain row V5).
 
 ## Purpose
 The owner asks for a buy or a short, "for how long or until what price point". The model turns the weekly panel of the
@@ -25,7 +25,7 @@ of survivors, not a proof (see Limits).
    the entry row, or a move of 15% or 30%), the stop (15% or 30% against, or none), the time limit (13, 26 or 52 weeks, the
    close). A gap at the open leaves at the open. A day that touches the stop and the target is the stop. The entry day counts.
 3. One trade at a time for each ticker and rule. Counts: `no_room` (the open is already past the target), `no_target`
-   (the P50 or the mean is 0 or less), `unresolved` (no exit before the data ends; not in the file).
+   (the P50 or the mean is 0 or less, or the mean of the row is missing under the target "mean"), `unresolved` (no exit before the data ends; not in the file).
 4. Return after cost: long `exit (1 - c) / (entry (1 + c)) - 1`; short `(entry (1 - c) - exit (1 + c)) / entry` less the
    borrow fee for the days held (A-204).
 5. Excess: the return of the trade less the return of the equal weight of the scored names of the same panel day over the same
@@ -41,6 +41,8 @@ of survivors, not a proof (see Limits).
 7. Page: P1 (the mean of the calendar-month means of the excess, over 0, t of 2.0 or more, Newey-West 12 lags), P2 (the
    same procedure on the placebo trades: |t| below 2.0), P3 (the mean excess above 0 in the signals before 2022 and from
    2022), P4 (200 trades or more), P5 (SURVIVOR BIAS: the total is "NOT A PASS: SURVIVOR BIAS" while the list is today's list).
+   Two details of that benchmark: it leaves at the close of the exit day, also when the trade leaves inside the day at its
+   target or stop; and it includes the traded name itself (one name in about 500 of the equal weight).
 
 ## Outputs
 - `--out` of `trades`: one row for each trade (rule, ticker, side, dates, prices, reason, days, return, equal-weight return,

@@ -58,3 +58,10 @@ walk-forward, written before any run), the run of record. No run of the new comm
 P10, P25, P75, P90 and the mean a share (branch claude/panel-ratios-shuffle). This branch ports `trades.rs` and
 `walkforward.rs` of the paused branch onto that panel, completes the tests of design item 5, and adds the hypothesis
 file of the rule grid (written before any run; gate of Quality and Risk). The paused branch stays as it is.
+
+**Run of record (2026-12-01):** TOTAL FAIL (P1 t 0.51), report `analysis/priors/trade_walkforward_2026-12-01.md`;
+validation of Quality and Risk PASS-WITH-NOTES on the numbers (byte-identical page). Later points of that validation
+(code, not a block of the merge): MIN-A the panel sha256 includes the `splits_commit` header field, which differs between
+clones of the same store commit (hash the body, or record the rule); MIN-B `walkforward.rs` prints "fitted on all years of
+the cache" also for a cut-table run (read the table hash from the trades header); MIN-D the deflated Sharpe text in
+`risk.rs` says "daily" for weekly series.
