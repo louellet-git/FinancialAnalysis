@@ -15,7 +15,7 @@
 //! from one set to another is exact only when the score has no ties: that holds here.
 
 use super::auto_returns::{ranks, spearman};
-use super::walkforward::{blind_cut, cut_vecs, evaluate, git, load_company, placebo_rows, points, price_file, rho, rivals, stat_row, tables_of, v1, v2, v3, compute, CompanyInput, Evaluation, HResult, PlaceboRow, Pt, Run, StatRow, TodayList, UniverseSource, V3};
+use super::walkforward::{blind_cut, cut_vecs, evaluate, git, load_company, placebo_rows, placebo_rows_from, points, price_file, rho, rivals, stat_row, tables_of, v1, v2, v3, compute, CompanyInput, Evaluation, HResult, PlaceboRow, Pt, Run, StatRow, TodayList, UniverseSource, V3};
 use super::DcfError;
 use crate::ratemodels::rng::Rng;
 use crate::trading::stats::norm_inv;
@@ -218,8 +218,14 @@ pub fn signal_points(prep: &Prep, e: &[f64], a: f64) -> Vec<Pt> {
 /// The start is the closed form of the Gaussian copula, `a = 2 sin(pi rho / 6)`; then `a <- a target / realised` on `cal_sims`
 /// calibration simulations (seeds apart from the simulations of the power) until the realised mean is within 0.0002.
 pub fn calibrate_a(prep: &Prep, ar: f64, target: f64, cal_sims: usize) -> f64 {
+    calibrate_a_report(prep, ar, target, cal_sims).0
+}
+
+/// `calibrate_a` with the flag of convergence: `false` if the 12 steps ended with the realised mean farther than 0.0002 from the target
+/// (the page prints a warning).
+pub fn calibrate_a_report(prep: &Prep, ar: f64, target: f64, cal_sims: usize) -> (f64, bool) {
     if target == 0.0 {
-        return 0.0;
+        return (0.0, true);
     }
     let es: Vec<Vec<f64>> = (1..=cal_sims as u64).map(|k| noise(prep, ar, CAL_SEED + k)).collect();
     let realised = |a: f64| -> f64 {
@@ -229,12 +235,15 @@ pub fn calibrate_a(prep: &Prep, ar: f64, target: f64, cal_sims: usize) -> f64 {
     let mut a = (2.0 * (std::f64::consts::PI * target / 6.0).sin()).clamp(0.0, 0.999);
     for _ in 0..12 {
         let m = realised(a);
-        if m.is_nan() || m <= 0.0 || (m - target).abs() < 2e-4 {
-            break;
+        if m.is_nan() || m <= 0.0 {
+            return (a, false);
+        }
+        if (m - target).abs() < 2e-4 {
+            return (a, true);
         }
         a = (a * target / m).min(0.999);
     }
-    a
+    (a, false)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -252,23 +261,36 @@ pub fn crit_for(pts: &[Pt], cuts: &[i32], runs: usize) -> Vec<StatRow> {
 }
 
 /// The seven statistic rows of the passes from placebo rows: the same `stat_row` as `evaluate` (95th percentiles of the in-cut and of the
-/// persistent placebo, the larger is the critical value). The order is that of `Evaluation::stats`.
-pub fn stat_rows(cut: &[PlaceboRow], pers: &[PlaceboRow]) -> Vec<StatRow> {
+/// persistent placebo, the larger is the critical value). The order is that of `Evaluation::stats`. `cut_v12` gives the in-cut rows of V1
+/// and V2 (a shuffle of the score inside each cut: its null does not depend on the values of the score, so these rows are reused);
+/// `cut_v3` gives the in-cut rows of the V3 swap (it reads the score against the returns: its null depends on the strength, so these rows
+/// are own for each strength).
+pub fn stat_rows(cut_v12: &[PlaceboRow], cut_v3: &[PlaceboRow], pers: &[PlaceboRow]) -> Vec<StatRow> {
     let get: [fn(&PlaceboRow) -> Option<f64>; CONDITIONS] = [|r| Some(r.mean), |r| r.nw3, |r| r.cluster, |r| r.v2_t, |r| r.v3[0].1, |r| r.v3[1].1, |r| r.v3[2].1];
-    (0..CONDITIONS).map(|i| stat_row(CONDITION_NAMES[i], None, cut, pers, get[i], true)).collect()
+    (0..CONDITIONS).map(|i| stat_row(CONDITION_NAMES[i], None, if i < 4 { cut_v12 } else { cut_v3 }, pers, get[i], true)).collect()
 }
 
-/// The number of independent signal draws over which the persistent placebo of a strength is pooled (plan, section 7, amendment 1).
+/// The number of independent signal draws over which the placebo of a strength is pooled (plan, section 7, amendment 1).
 pub const DRAWS: usize = 10;
 
-/// The persistent placebo rows of a strength: `runs` runs pooled over `DRAWS` independent signal draws of that strength (`runs / DRAWS`
-/// runs each; the persistent V1 values and the V3 swap values are NOT reused from another strength).
-pub fn pooled_persistent(prep: &Prep, ar: f64, a: f64, runs: usize, seed: u64) -> Vec<PlaceboRow> {
+/// The placebo rows of a strength pooled over `DRAWS` independent signal draws of that strength: `runs / DRAWS` runs for each draw. The
+/// draw `d` uses the seeds `d * per + 1` to `(d + 1) * per`, so no two runs of the pool share a permutation or a swap coin.
+fn pooled(prep: &Prep, ar: f64, a: f64, runs: usize, seed: u64, persistent: bool) -> Vec<PlaceboRow> {
     let per = (runs / DRAWS).max(1);
-    (0..DRAWS as u64).flat_map(|d| placebo_rows(&signal_points(prep, &noise(prep, ar, CRIT_SEED + seed + d), a), &prep.cuts, per, true)).collect()
+    (0..DRAWS as u64).flat_map(|d| placebo_rows_from(&signal_points(prep, &noise(prep, ar, CRIT_SEED + seed + d), a), &prep.cuts, d * per as u64 + 1, per, persistent)).collect()
 }
 
-/// The in-cut placebo rows, once for a variant: from the set at strength 0 (reused for all strengths: exact when the score has no ties).
+/// The persistent placebo rows of a strength (persistent V1 values and V3 swap values; never reused from another strength).
+pub fn pooled_persistent(prep: &Prep, ar: f64, a: f64, runs: usize, seed: u64) -> Vec<PlaceboRow> {
+    pooled(prep, ar, a, runs, seed, true)
+}
+
+/// The in-cut placebo rows of a strength, pooled the same way (used for the in-cut V3 swap, which depends on the strength).
+pub fn pooled_incut(prep: &Prep, ar: f64, a: f64, runs: usize, seed: u64) -> Vec<PlaceboRow> {
+    pooled(prep, ar, a, runs, seed, false)
+}
+
+/// The in-cut placebo rows of V1 and V2, once for a variant: from the set at strength 0 (reused for all strengths).
 pub fn incut_rows(prep: &Prep, ar: f64, runs: usize, seed: u64) -> Vec<PlaceboRow> {
     placebo_rows(&signal_points(prep, &noise(prep, ar, CRIT_SEED + seed), 0.0), &prep.cuts, runs, false)
 }
@@ -339,8 +361,12 @@ pub struct PowerRow {
     pub v3: [usize; 3],
     pub v3_all: usize,
     pub all: usize,
-    /// Conditions that cannot be computed (read on the first simulation).
+    /// Conditions that cannot be computed in any simulation (structural: the cell reads "not computable"), and in how many simulations each
+    /// condition could not be computed (`missing_sims`; such a simulation counts as no pass).
     pub missing: [bool; CONDITIONS],
+    pub missing_sims: [usize; CONDITIONS],
+    /// For each condition: the in-cut 95th percentile, the persistent 95th percentile and the critical value used.
+    pub crit_q: Vec<(f64, f64, f64)>,
     /// Realised mean Spearman with the 3-year excess (V1 sample), its standard deviation over the simulations, and with the 1-year excess (V2 sample).
     pub real_v1: f64,
     pub real_v1_sd: f64,
@@ -395,7 +421,9 @@ pub fn power_at(prep: &Prep, ar: f64, strength: f64, a: f64, cfg: &Cfg, crit: &[
         v3: [count(&|o| o.v3[0]), count(&|o| o.v3[1]), count(&|o| o.v3[2])],
         v3_all: count(&|o| o.v3.iter().all(|b| *b)),
         all: count(&|o| o.v1 && o.v2 && o.v3.iter().all(|b| *b)),
-        missing: outs.first().map_or([true; CONDITIONS], |o| o.missing),
+        missing: std::array::from_fn(|i| outs.is_empty() || outs.iter().all(|o| o.missing[i])),
+        missing_sims: std::array::from_fn(|i| outs.iter().filter(|o| o.missing[i]).count()),
+        crit_q: crit.iter().map(|r| (r.cut_q[2], r.pers_q[2], r.crit)).collect(),
         real_v1: m,
         real_v1_sd: sd,
         real_v2: mean_of(&|o| o.rho_v2),
@@ -447,6 +475,8 @@ pub struct VariantResult {
     pub bracket: Option<(f64, f64)>,
     /// Wilson 95% interval of the V1 pass share at strength 0.
     pub size_interval: Option<(f64, f64)>,
+    /// Warnings of the calibration of the weights.
+    pub warnings: Vec<String>,
 }
 
 struct Ctx<'a> {
@@ -454,17 +484,29 @@ struct Ctx<'a> {
     ar: f64,
     cfg: &'a Cfg,
     a_cache: RefCell<HashMap<u64, f64>>,
+    /// The in-cut placebo rows of V1 and V2 (strength 0), reused.
     incut: Vec<PlaceboRow>,
+    /// Warnings of the calibration of the weights (a calibration that did not converge).
+    warnings: RefCell<Vec<String>>,
 }
 
 impl Ctx<'_> {
     fn a(&self, s: f64) -> f64 {
-        *self.a_cache.borrow_mut().entry(s.to_bits()).or_insert_with(|| calibrate_a(self.prep, self.ar, s, self.cfg.cal_sims))
+        if let Some(a) = self.a_cache.borrow().get(&s.to_bits()) {
+            return *a;
+        }
+        let (a, ok) = calibrate_a_report(self.prep, self.ar, s, self.cfg.cal_sims);
+        if !ok {
+            self.warnings.borrow_mut().push(format!("WARNING: the calibration of the weight for strength {s:.3} did not converge in 12 steps (weight {a:.4}); the realised Spearman may differ from the strength."));
+        }
+        self.a_cache.borrow_mut().insert(s.to_bits(), a);
+        a
     }
-    /// The critical values of a strength: the in-cut placebo is reused, the persistent placebo and the V3 swap are the own pooled runs of
-    /// the strength.
+    /// The critical values of a strength: the in-cut rows of V1 and V2 are reused (their null does not depend on the score values); the
+    /// in-cut rows of the V3 swap, the persistent placebo and its V3 swap are own for the strength (pooled over `DRAWS` signal draws).
     fn crit(&self, s: f64) -> Vec<StatRow> {
-        stat_rows(&self.incut, &pooled_persistent(self.prep, self.ar, self.a(s), self.cfg.runs, self.cfg.seed))
+        let a = self.a(s);
+        stat_rows(&self.incut, &pooled_incut(self.prep, self.ar, a, self.cfg.runs, self.cfg.seed), &pooled_persistent(self.prep, self.ar, a, self.cfg.runs, self.cfg.seed))
     }
     fn row(&self, s: f64) -> PowerRow {
         power_at(self.prep, self.ar, s, self.a(s), self.cfg, &self.crit(s))
@@ -493,12 +535,13 @@ fn thresholds(rows: &[PowerRow]) -> (Option<f64>, Option<f64>) {
 /// power of V1 (the plan asks for it in variant b of the cell 340 x 7 only). `rho_p` (Spearman): 0 for variant a.
 pub fn run_variant(prep: &Prep, cfg: &Cfg, name: &str, rho_p: f64, fine: bool) -> VariantResult {
     let ar = ar_coef(rho_p);
-    let ctx = Ctx { prep, ar, cfg, a_cache: RefCell::new(HashMap::new()), incut: incut_rows(prep, ar, cfg.runs, cfg.seed) };
-    let mut res = VariantResult { name: name.to_string(), rho_p, size_rate: None, size_ok: false, stop: false, not_computable: false, rows: vec![], fine: vec![], s80_v1: None, s80_all: None, fine80_v1: None, bracket: None, size_interval: None };
+    let ctx = Ctx { prep, ar, cfg, a_cache: RefCell::new(HashMap::new()), incut: incut_rows(prep, ar, cfg.runs, cfg.seed), warnings: RefCell::new(vec![]) };
+    let mut res = VariantResult { name: name.to_string(), rho_p, size_rate: None, size_ok: false, stop: false, not_computable: false, rows: vec![], fine: vec![], s80_v1: None, s80_all: None, fine80_v1: None, bracket: None, size_interval: None, warnings: vec![] };
     let zero = ctx.row(0.0);
     if !zero.v1_computable() {
         res.not_computable = true;
         res.rows = vec![zero];
+        res.warnings = ctx.warnings.take();
         return res;
     }
     res.size_rate = Some(zero.v1 as f64 / zero.sims as f64);
@@ -507,6 +550,7 @@ pub fn run_variant(prep: &Prep, cfg: &Cfg, name: &str, rho_p: f64, fine: bool) -
     if size_stop(zero.v1, zero.sims) {
         res.stop = true;
         res.rows = vec![zero];
+        res.warnings = ctx.warnings.take();
         return res;
     }
     let grid: Vec<f64> = cfg.strengths.clone();
@@ -526,6 +570,7 @@ pub fn run_variant(prep: &Prep, cfg: &Cfg, name: &str, rho_p: f64, fine: bool) -
     res.s80_v1 = s1;
     res.s80_all = s2;
     res.rows = rows;
+    res.warnings = ctx.warnings.take();
     res
 }
 
@@ -804,7 +849,10 @@ fn render_variant(o: &mut String, v: &VariantResult, sims: usize) {
         return;
     }
     let _ = writeln!(o, "Size check at strength 0: V1 pass share {}; its Wilson 95% interval overlaps 1% to 9%{}: continue.", pw(v.rows[0].v1, n), if v.size_ok { " (the share is inside 1% to 9%)" } else { " (the share itself is outside 1% to 9%)" });
-    let _ = writeln!(o, "Critical values: the in-cut placebo is reused from the set at strength 0 (the in-cut runs of the inputs, once); the persistent V1 values and the V3 swap values are the OWN values of each strength, from the persistent runs of the inputs pooled over {} independent signal draws of that strength. The reason (plan section 7): the null of the in-cut placebo does not depend on the score values (no ties), so its reuse is exact; the persistent placebo and the V3 swap depend on the signal, and a check of a reused value on 10 simulations switches by chance most of the time.\n", DRAWS);
+    let _ = writeln!(o, "Critical values: the in-cut placebo rows of V1 and V2 (a shuffle of the score inside each cut: the null does not depend on the score values when there are no ties) are reused from the set at strength 0, once. The in-cut rows of the V3 swap (it reads the score against the returns, so its null depends on the strength), the persistent V1 values and the persistent V3 swap values are the OWN values of each strength, from placebo runs pooled over {DRAWS} independent signal draws of that strength (distinct seeds for each draw). The pooled critical values come from {DRAWS} draws; against the frozen per-data rule they are about 5% higher; the power is a slight lower bound.\n");
+    for w in &v.warnings {
+        let _ = writeln!(o, "{w}\n");
+    }
     let _ = writeln!(o, "| Strength | weight a | V1 | V2 | V3 FCF yield | V3 earnings yield | V3 book/price | V3 all three | V1+V2+V3 | Spearman 3y (V1 sample) | Spearman 1y (V2 sample) | rival Spearman 3y (FCF, earn., book) | persistence of the score |");
     let _ = writeln!(o, "|---|---|---|---|---|---|---|---|---|---|---|---|---|");
     let mut all = v.rows.clone();
@@ -814,7 +862,7 @@ fn render_variant(o: &mut String, v: &VariantResult, sims: usize) {
         let fine = if v.fine.iter().any(|f| f.strength == r.strength) { " (fine grid)" } else { "" };
         let _ = writeln!(
             o,
-            "| {:.2}{fine} | {:.3} | {} | {} | {} | {} | {} | {} | {} | {:.4} | {:.4} | {:.3}, {:.3}, {:.3} | {:.3} |",
+            "| {:.3}{fine} | {:.3} | {} | {} | {} | {} | {} | {} | {} | {:.4} | {:.4} | {:.3}, {:.3}, {:.3} | {:.3} |",
             r.strength,
             r.a,
             pw_opt(r.v1_computable(), r.v1, r.sims),
@@ -836,12 +884,23 @@ fn render_variant(o: &mut String, v: &VariantResult, sims: usize) {
     let _ = writeln!(o, "\n80% strength by linear interpolation between the grid points: V1 {}; V1+V2+V3 {}.", fmt_s(v.s80_v1), fmt_s(v.s80_all));
     if v.name.starts_with('b') && !v.fine.is_empty() {
         let (lo, hi) = v.bracket.unwrap_or((f64::NAN, f64::NAN));
-        let _ = writeln!(o, "80% strength of V1 interpolated on the grid strengths {lo:.2} and {hi:.2} and the 4 strengths between them (200 simulations each; used only for this number): {}.", fmt_s(v.fine80_v1));
+        let _ = writeln!(o, "80% strength of V1 interpolated on the grid strengths {lo:.3} and {hi:.3} and the 4 strengths between them ({sims} simulations each; used only for this number): {}.", fmt_s(v.fine80_v1));
     } else if v.name.starts_with('b') && v.bracket.is_none() && v.s80_v1.is_none() {
-        let _ = writeln!(o, "80% is not reached at {:.2}.", all.last().map_or(0.15, |r| r.strength));
+        let _ = writeln!(o, "80% is not reached at {:.2}.", all.last().map_or(f64::NAN, |r| r.strength));
     }
     for r in all.iter().filter(|r| !r.all_computable()) {
-        let _ = writeln!(o, "Strength {:.2}: not computable for: {}.", r.strength, missing_names(r));
+        let _ = writeln!(o, "Strength {:.3}: not computable for: {} (in {} of {} simulations at most).", r.strength, missing_names(r), r.missing_sims.iter().max().unwrap_or(&0), r.sims);
+    }
+    for r in &all {
+        for (i, n) in r.missing_sims.iter().enumerate().filter(|(i, n)| **n > 0 && !r.missing[*i]) {
+            let _ = writeln!(o, "Strength {:.3}: {} could not be computed in {n} of {} simulations (counted as no pass).", r.strength, CONDITION_NAMES[i], r.sims);
+        }
+    }
+    let _ = writeln!(o, "\nCritical values used (for each strength and condition: in-cut 95th percentile / persistent 95th percentile / critical value):\n");
+    let _ = writeln!(o, "| Strength | {} |\n|---|{}", CONDITION_NAMES.join(" | "), "---|".repeat(CONDITIONS));
+    for r in &all {
+        let cells: Vec<String> = r.crit_q.iter().map(|(c, p, k)| format!("{c:.3} / {p:.3} / {k:.3}")).collect();
+        let _ = writeln!(o, "| {:.3} | {} |", r.strength, cells.join(" | "));
     }
 }
 
@@ -1185,7 +1244,7 @@ mod tests {
         // the assembly of the statistic rows from placebo rows equals the frozen `evaluate`
         let sig = signal_points(&prep, &noise(&prep, 0.0, CRIT_SEED), 0.05);
         let e = evaluate(&sig, &cuts, 40);
-        let mine = stat_rows(&e.cut_rows, &e.pers_rows);
+        let mine = stat_rows(&e.cut_rows, &e.cut_rows, &e.pers_rows);
         for (i, m) in mine.iter().enumerate() {
             assert_eq!(m.crit.to_bits(), e.stats[i].crit.to_bits(), "{i}");
             assert_eq!(m.pers_q.map(f64::to_bits), e.stats[i].pers_q.map(f64::to_bits));
@@ -1196,7 +1255,7 @@ mod tests {
         assert_eq!((p0.len(), p1.len()), (50, 50));
         assert_ne!(format!("{:?}", p0[0]), format!("{:?}", p1[0]));
         let incut = incut_rows(&prep, 0.0, 50, 0);
-        let (c0, c1) = (stat_rows(&incut, &p0), stat_rows(&incut, &p1));
+        let (c0, c1) = (stat_rows(&incut, &incut, &p0), stat_rows(&incut, &incut, &p1));
         // the in-cut part is the same object for both strengths, the persistent part is own
         assert_eq!(c0[0].cut_q.map(f64::to_bits), c1[0].cut_q.map(f64::to_bits));
         assert_ne!(c0[1].pers_q[2].to_bits(), c1[1].pers_q[2].to_bits());
@@ -1222,7 +1281,7 @@ mod tests {
         let cfg = Cfg { strengths: vec![0.0, 0.15], sims: 200, runs: 100, cal_sims: 40, rho_p: 0.7, seed: 0 };
         let v = run_variant(&prep, &cfg, "a", 0.0, false);
         let z = &v.rows[0];
-        assert!(!v.stop && !v.not_computable);
+        assert!(!v.stop && !v.not_computable, "stop {} nc {} v1 {} missing {:?}", v.stop, v.not_computable, z.v1, z.missing);
         assert!(z.v1 as f64 / 200.0 <= 0.09);
         assert_eq!(v.rows.len(), 2);
         let mut o = String::new();
@@ -1258,6 +1317,93 @@ mod tests {
         assert_ne!(format!("{:?}", measure_rho_p(&loaded, &cuts)), format!("{:?}", measure_rho_p(&loaded.iter().map(|p| Pt { ratio: (p.company as f64 * 0.7).sin(), ..p.clone() }).collect::<Vec<_>>(), &cuts)));
     }
 
+    #[test]
+    fn t8_the_critical_values_of_a_strength_are_own_and_equal_the_assembly_from_the_pooled_runs() {
+        let (pts, cuts) = panel(100, 5);
+        let prep = Prep::new(&pts, &cuts);
+        let cfg = Cfg { strengths: vec![0.0], sims: 4, runs: 40, cal_sims: 20, rho_p: 0.7, seed: 0 };
+        let ar = ar_coef(0.7);
+        let ctx = Ctx { prep: &prep, ar, cfg: &cfg, a_cache: RefCell::new(HashMap::new()), incut: incut_rows(&prep, ar, cfg.runs, cfg.seed), warnings: RefCell::new(vec![]) };
+        let (c0, c1) = (ctx.crit(0.0), ctx.crit(0.15));
+        for (s, c) in [(0.0, &c0), (0.15, &c1)] {
+            let a = ctx.a(s);
+            let want = stat_rows(&ctx.incut, &pooled_incut(&prep, ar, a, cfg.runs, cfg.seed), &pooled_persistent(&prep, ar, a, cfg.runs, cfg.seed));
+            for i in 0..CONDITIONS {
+                assert_eq!((c[i].crit.to_bits(), c[i].cut_q.map(f64::to_bits), c[i].pers_q.map(f64::to_bits)), (want[i].crit.to_bits(), want[i].cut_q.map(f64::to_bits), want[i].pers_q.map(f64::to_bits)), "strength {s} condition {i}");
+            }
+        }
+        // the persistent values and the in-cut V3 swap values are not those of strength 0; the in-cut V1 and V2 values are
+        for i in 0..CONDITIONS {
+            assert_ne!(c0[i].pers_q[2].to_bits(), c1[i].pers_q[2].to_bits(), "persistent value {i} reused");
+        }
+        for i in 4..CONDITIONS {
+            assert_ne!(c0[i].cut_q[2].to_bits(), c1[i].cut_q[2].to_bits(), "in-cut V3 swap value {i} reused");
+        }
+        for i in 0..4 {
+            assert_eq!(c0[i].cut_q.map(f64::to_bits), c1[i].cut_q.map(f64::to_bits), "in-cut V1/V2 value {i} recomputed");
+        }
+    }
+
+    #[test]
+    fn the_pooled_runs_use_distinct_seeds_for_each_draw() {
+        let (pts, cuts) = panel(100, 5);
+        let prep = Prep::new(&pts, &cuts);
+        let rows = pooled_persistent(&prep, 0.0, 0.1, 50, 0);
+        let seeds: Vec<u64> = rows.iter().map(|r| r.seed).collect();
+        assert_eq!(seeds, (1..=50).collect::<Vec<u64>>());
+        let rows = pooled_incut(&prep, 0.0, 0.1, 50, 0);
+        assert_eq!(rows.iter().map(|r| r.seed).collect::<Vec<u64>>(), (1..=50).collect::<Vec<u64>>());
+        // the frozen function is the case first_seed = 1
+        let sig = signal_points(&prep, &noise(&prep, 0.0, 3), 0.1);
+        assert_eq!(placebo_rows(&sig, &cuts, 6, true), placebo_rows_from(&sig, &cuts, 1, 6, true));
+        assert_eq!(placebo_rows_from(&sig, &cuts, 4, 3, false).iter().map(|r| r.seed).collect::<Vec<u64>>(), vec![4, 5, 6]);
+    }
+
+    #[test]
+    fn t9_the_extra_strengths_lie_strictly_between_the_bracket_and_a_row_is_recovered_at_its_strength() {
+        let spec = SynthSpec { presence: 1.0, ..SynthSpec::test_default(400, 6) };
+        let (pts, cuts) = synth_panel(&spec, 3);
+        let prep = Prep::new(&pts, &cuts);
+        let cfg = Cfg { strengths: vec![0.0, 0.05, 0.3], sims: 120, runs: 50, cal_sims: 120, rho_p: 0.7, seed: 0 };
+        let b = run_variant(&prep, &cfg, "b", 0.7, true);
+        assert!(!b.stop && !b.not_computable);
+        let (lo, hi) = b.bracket.expect("V1 power crosses 80% between 0.05 and 0.3");
+        assert_eq!((lo, hi), (0.05, 0.3));
+        assert_eq!(b.fine.len(), 4);
+        let mut last = lo;
+        for r in &b.fine {
+            assert!(r.strength > last && r.strength < hi, "{} not strictly between {lo} and {hi}", r.strength);
+            last = r.strength;
+        }
+        assert!(b.fine80_v1.is_some_and(|x| x > lo && x < hi));
+        // the realised Spearman of each row is within 0.005 of its strength
+        for r in b.rows.iter().chain(&b.fine).filter(|r| r.strength > 0.0) {
+            assert!((r.real_v1 - r.strength).abs() < 0.005, "strength {}: realised {}", r.strength, r.real_v1);
+        }
+        // variant b keeps the persistence of its noise and differs from variant a
+        let a = run_variant(&prep, &cfg, "a", 0.0, false);
+        assert!((b.rows[0].persist - 0.7).abs() < 0.05, "{}", b.rows[0].persist);
+        assert!(a.rows[0].persist.abs() < 0.05, "{}", a.rows[0].persist);
+        assert!(b.rows[0].persist - a.rows[0].persist > 0.5);
+    }
+
+    #[test]
+    fn a_condition_that_cannot_be_computed_in_any_simulation_counts_and_a_calibration_that_fails_warns() {
+        // 3 cuts, 2 of them with 3-year returns: the Newey-West t cannot be computed in any simulation
+        let sp = SynthSpec { with_3y: 2, ..SynthSpec::test_default(100, 3) };
+        let (pts, cuts) = synth_panel(&sp, 1);
+        let prep = Prep::new(&pts, &cuts);
+        let cfg = small_cfg(6, 20);
+        let crit = crit_for(&signal_points(&prep, &noise(&prep, 0.0, 1), 0.0), &cuts, 20);
+        let row = power_at(&prep, 0.0, 0.0, 0.0, &cfg, &crit);
+        assert!(row.missing[1] && row.missing_sims[1] == 6 && !row.v1_computable());
+        // the flag of convergence: a target above what the model can reach does not converge
+        let (pts, cuts) = panel(60, 4);
+        let prep = Prep::new(&pts, &cuts);
+        assert!(calibrate_a_report(&prep, 0.0, 0.05, 20).1);
+        assert!(!calibrate_a_report(&prep, 0.0, 1.5, 20).1);
+    }
+
     /// The counts of each cut on the real store against the record page. It needs the real store: run it with
     /// `FA_STORE=/path/to/data/raw cargo test --manifest-path rust/Cargo.toml --locked -j 2 --release -- --ignored the_counts_of_the_cuts_equal_the_record_page`
     /// (the tickers file is `rust/mapcheck/universe/sp500.txt`; `FA_TICKERS` replaces it).
@@ -1275,6 +1421,8 @@ mod tests {
         eprintln!("counts (cut, model, 1-year, 3-year): {:?}", set.counts);
         assert_eq!(model, vec![323, 334, 341, 338, 346, 349, 357]);
         assert_eq!(three, vec![323, 334, 341, 338, 346, 336, 0]);
+        let one: Vec<usize> = set.counts.iter().map(|c| c.2).collect();
+        assert_eq!(one, model, "the 1-year counts equal the model counts");
     }
 
     #[test]
@@ -1352,8 +1500,8 @@ mod tests {
 
     #[test]
     fn the_calibration_sentence_names_the_strengths_where_the_intervals_do_not_overlap() {
-        let row = |s: f64, v1: usize| PowerRow { strength: s, a: s, sims: 200, v1, v2: 0, v3: [0; 3], v3_all: 0, all: 0, missing: [false; CONDITIONS], real_v1: s, real_v1_sd: 0.0, real_v2: 0.0, rivals: [0.0; 3], persist: 0.0 };
-        let var = |rows: Vec<PowerRow>| VariantResult { name: "b".into(), rho_p: 0.7, size_rate: Some(0.05), size_ok: true, stop: false, not_computable: false, rows, fine: vec![], s80_v1: None, s80_all: None, fine80_v1: None, bracket: None, size_interval: None };
+        let row = |s: f64, v1: usize| PowerRow { strength: s, a: s, sims: 200, v1, v2: 0, v3: [0; 3], v3_all: 0, all: 0, missing: [false; CONDITIONS], missing_sims: [0; CONDITIONS], crit_q: vec![], real_v1: s, real_v1_sd: 0.0, real_v2: 0.0, rivals: [0.0; 3], persist: 0.0 };
+        let var = |rows: Vec<PowerRow>| VariantResult { name: "b".into(), rho_p: 0.7, size_rate: Some(0.05), size_ok: true, stop: false, not_computable: false, rows, fine: vec![], s80_v1: None, s80_all: None, fine80_v1: None, bracket: None, size_interval: None, warnings: vec![] };
         let cell = |rows| CellResult { label: "340 names x 7 cuts".into(), points: 0, cuts: 7, with_3y: 6, variants: vec![var(vec![]), var(rows)], seconds: 0.0 };
         let same = calibration_sentence(&cell(vec![row(0.05, 100), row(0.10, 190)]), &cell(vec![row(0.05, 104), row(0.10, 188)]));
         assert!(same.contains("inside"), "{same}");

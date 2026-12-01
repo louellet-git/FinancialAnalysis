@@ -19,11 +19,16 @@ those of `analysis/priors/walk_forward_design_2026-11-30.md`, version 5 (frozen)
    `ratio` between adjacent cuts (`measure_rho_p`). This is the only place where the real P50 / price is read.
    Variant (b) decides.
 3. For each simulation the frozen code gives the passes: `v1`, `v2`, `v3` and the conditions of `Evaluation`
-   (`v1_pass`, `v2_pass`, `v3_beaten`). The critical values use the frozen rule (500 in-cut and 500 persistent placebo runs):
-   the in-cut placebo runs once for each variant (from the set at strength 0) and are reused. The persistent V1 values and the
-   V3 swap values are never reused: each strength has its own, from 500 persistent runs pooled over 10 independent signal draws
-   of that strength (`pooled_persistent`, `stat_rows`). Reason: a check of reused values on 10 draws switches by chance most
-   of the time (the plan, section 7).
+   (`v1_pass`, `v2_pass`, `v3_beaten`). The critical values use the frozen rule (500 in-cut and 500 persistent placebo runs).
+   The in-cut rows of V1 and V2 are a shuffle of the score inside each cut: their null does not depend on the score values
+   when there are no ties. They run once for each variant (from the set at strength 0) and are reused. The in-cut rows of
+   the V3 swap read the score against the returns, so their null depends on the strength: they are own for each strength.
+   The persistent V1 values and the persistent V3 swap values are own for each strength as well. The own rows of a strength
+   are pooled over 10 independent signal draws of that strength (`pooled_incut`, `pooled_persistent`, `stat_rows`); draw `d`
+   uses the seeds `d * per + 1` to `(d + 1) * per`, so no two runs share a permutation or a swap coin
+   (`placebo_rows_from`; `placebo_rows` is its case `first_seed` = 1). The page prints the in-cut 95th percentile, the
+   persistent 95th percentile and the critical value for each strength and condition. The pooled critical values come from
+   10 draws; against the frozen per-data rule they are about 5% higher; the power is a slight lower bound.
 4. The size check comes first: at strength 0 the page prints the V1 pass share with its Wilson 95% interval. It says STOP
    (and gives no power curve for that variant) only if the interval lies wholly outside 1% to 9% (`size_stop`).
 5. The page prints the run time of each cell and the total.
@@ -49,7 +54,8 @@ power on the real points; if the Wilson intervals do not overlap, the page says 
 - The real points come from the store: `real_points` calls the public functions of `fa dcf walkforward` (`load_company`, `tables_of`,
   `compute`, `points`). The page prints the store commit, the code commit and the counts of each cut. The real P50 / price is read only
   by `measure_rho_p` in `run_real`; after that, `ratio` is set to NaN. There is no points file input.
-- `walkforward.rs` has three functions made `pub` and no other change: `git`, `price_file`, `stat_row`.
+- `walkforward.rs` has three functions made `pub` (`git`, `price_file`, `stat_row`) and one new function, `placebo_rows_from` (`placebo_rows` calls it with the first seed 1, so its behaviour is the same).
+- A condition that cannot be computed in every simulation reads "not computable". A condition that fails in some simulations is counted as no pass, and the page prints the count. A calibration of the weight `a` that does not converge in 12 steps prints a warning.
 
 ## Code and command
 | What | Path or command |
