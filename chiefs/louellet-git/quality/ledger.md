@@ -360,3 +360,4 @@
 | PR 402 sleeve v1 guard | 2026-12-01 | 3d5b163; guard placed right; wiring test cannot fail without the guard (no-cache also exits 2): fix needed; tag not pushed by me (refused route) | head only | NOT YET (1 fix) |
 | PR 402 sleeve v1 guard final | 2026-12-01 | d20f514; test asserts guard text via run(); mutant killed (author run) | head only | PASS |
 | S3 phase 1-2 points | 2026-12-01 | (a) fractional reject fallback moved to the same firing (no memory across containers), 6g amended; (b) targets_run.rs in tripwire accepted | head only | DECISION + STANDARDS |
+| M2 v5 code gate PR 382 | 2026-12-01 | b93e70a; no real-score V read; code matches 8 conditions; rates 4.4/3.6/4.5/1.9%; seed 7 = v4; evidence CSV equal 500/500; 5/8 mutants killed; MIN-1 V3 null, MIN-2 stop after H tests required before run; MIN-3/4/5 before M3 | 1 agent | PASS-WITH-NOTES (2 tests first) |
