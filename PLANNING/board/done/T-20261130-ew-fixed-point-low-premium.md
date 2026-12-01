@@ -2,7 +2,7 @@
 id: T-20261130-ew-fixed-point-low-premium
 title: The fixed-point equity weight counts an engine failure at a low premium as no equity; the premium search is empty
 area: engine
-status: in-progress
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
@@ -17,3 +17,5 @@ d2a5a7e: the median value / price at the low end of the search range (premium -4
 3.784 with the old rule (at +20%: 0.279 and 0.190). Cause: `equity_weight_fixed_point` treats "the engine has no value"
 (the cost of capital at or below 0 or the terminal growth, at a low premium and a low yield) as "no positive equity",
 steps to the floor and refuses; the search counts that refusal as the value 0.
+
+Closed 2026-12-01: merged in PR 361 (a277b2f) after the model-change gate of Quality and Risk.

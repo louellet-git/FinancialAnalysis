@@ -2,7 +2,7 @@
 id: T-20261120-evaluator-utility
 title: Build the value model for utilities
 area: engine
-status: in-progress
+status: done
 owner: louellet-git
 head: fundamental
 order: 3
@@ -54,3 +54,5 @@ and equity growth for the 34 utilities; the acceptance test: a value above zero 
 
 **Open decisions for the owner:** the class of the producers (CEG, NRG, AES, VST, TLN); the beta floor and the cost of equity;
 the terminal ROE (persistent or fade); whether the allowed return is a manual input in step 2.
+
+Closed 2026-12-01: chain row V3 done, PR 333 (454c9bd), as a labelled screen (U3 failed: no utility value is for a decision).
