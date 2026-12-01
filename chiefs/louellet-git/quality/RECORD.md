@@ -205,3 +205,18 @@ PATCH read-back fixed with tests. Decisions: account stop on the sum of the runn
 a person (closecap order and its cancel may pass the cap, a note); adjustments.toml (only I merge; by_whom a GitHub
 login only); a notice does not block fa algo close; each reprice counts in the cap. Open: the person's dry run of fa
 algo close; the JOURNAL of the first day with two sleeves; no lock between the two processes (matters before a larger sleeve).
+
+## M2 version 5: design PASS, and a disclosure before the run of record (2026-12-01)
+
+Design v5 (claude/m2-design-v5 at 9cbade3): YES WITH 8 CONDITIONS, then PASS on the text. The critical value of each t
+comes from 500 placebo runs (the larger of the in-cut and the persistent placebo); the null of V3 is a paired swap; H
+checks the centre. I recomputed the evidence file (6281090) and all shares match.
+
+Disclosure of Technology (2026-12-01): a test run of the v5 harness (PR 382, bc3d7b5) on the real store reported the
+TOTAL line "FAIL on S, B and the V rows", with no V number. So the v5 V verdict on the seen cuts 2017 to 2023 is known
+before the run of record. Ruling: (1) the seen-cut table was already "not blind" and could not make a PASS of record;
+a known FAIL cannot bias the table toward a PASS unless the design changes, so (2) the design is frozen from now: any
+change to H, to a critical value, to the null or to a statistic before the blind read makes the seen-cut table "not of
+record" (condition 7), and the change needs a new design gate; (3) the run of record prints this disclosure in its first
+lines; (4) the blind table (the cuts before 2014 and the later years) is unaffected and stays decisive. The fixture
+tolerance of condition 8 (a property of synthetic data, not of the store) may change: see the ledger.
