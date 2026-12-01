@@ -377,3 +377,4 @@
 | PR 408 power command final | 2026-12-01 | 98b8f0f; page sentence replaced by measured check; rho_p wiring test; real-points run may go | head only | PASS |
 | M2 power plan amend 6 | 2026-12-01 | 9f9e4e9; calibration inputs by matching 4 statistics on record and synthetic; once, before any power number; add search order/tolerance/residual | head only | ACCEPTED |
 | M2 power plan amend 6 final | 2026-12-01 | 6f9d77a PR 411; search order + 2nd pass, 20 seeds, ranges, tol 0.005, residuals, not-matched rule | head only | PASS |
+| S3 dcf-stocks gate c3 | 2026-12-01 | 1d3a064; NEW-1/NEW-2 fixed, 10/10 new mutants killed; 5 small fixes before first --send (closecap restore, rate-limit drop, report person_cap, no-price fill journal, day0_ordered on POST) | 2 agents (resumed) | PASS-WITH-NOTES (fixes before send) |
