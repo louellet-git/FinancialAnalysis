@@ -158,7 +158,7 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | V2 | The low end of the free cash flow range | done 2026-11-30 (PR 325): the test of record is unchanged; a labelled diagnostic row and the "large acquirer" warning | fundamental | V1 | T1, the width |
 | V3 | A value for the utilities | done 2026-11-30 (PR 333) as a labelled screen: 15 companies get a value; check U3 failed (the projected book equity is not validated), so no value is for a decision | fundamental | V2 | E3.S1 next class |
 | V4 | The premium of our own model | done 2026-11-30 (PR 305): the premium stays at 4.41% | economics, fundamental | - | the level of each internal value |
-| V5 | The trade rules of the trade-level backtest | on the panel | fundamental | B2, V3 | E1.S1 |
+| V5 | The trade rules of the trade-level backtest | done 2026-12-01 (PR 388, `analysis/priors/trade_walkforward_2026-12-01.md`): total FAIL, no rule of the grid of 144 goes to a sleeve; the tools stay for the next hypothesis | fundamental | B2, V3 | E1.S1 |
 | V6 | A price page on the last close | done 2026-12-01 (PR 389, `analysis/IBM/price_2026-11-25.md`, with the plain-word template of `fa dcf price`); made again when the store has a newer close | fundamental | D3 | each later price request |
 | R | The read of a sleeve | the record has the size that G4 names | quality | the sleeve | stop, continue, or the question of real money to the owner |
 | T1 | The blind score of the frozen forecasts | the fiscal 2026 reports are in the store | fundamental | time | "No trades until T1 passes" for any claim that the model is proven |
