@@ -144,9 +144,9 @@ pub fn run(repo: &Path, args: &[String]) -> u8 {
 }
 
 /// Each option that `backtest` knows. Each takes one value.
-const KNOWN: [&str; 26] = [
+const KNOWN: [&str; 27] = [
     "--strategy", "--cache", "--start", "--end", "--rebalance", "--cost-bp", "--tickers-file", "--paths", "--seed", "--table", "--out", "--hypothesis", "--trades", "--poison-check", "--neutral", "--pick",
-    "--holdings", "--hold", "--panel", "--signal", "--shuffle", "--checks-out", "--names-out", "--page", "--rule", "--placebo-seeds",
+    "--holdings", "--hold", "--panel", "--signal", "--shuffle", "--checks-out", "--names-out", "--page", "--rule", "--placebo-seeds", "--factors",
 ];
 
 /// Each option that `calibrate` knows. Each takes one value.
@@ -365,7 +365,7 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
         return super::sleeve_report::run(repo, args_in);
     }
     // the options of the report of the DCF sleeve only: another strategy refuses them (it would not use them)
-    if let Some(x) = ["--checks-out", "--names-out", "--page", "--rule", "--placebo-seeds"].iter().find(|x| opt(args_in, x).is_some()) {
+    if let Some(x) = ["--checks-out", "--names-out", "--page", "--rule", "--placebo-seeds", "--factors"].iter().find(|x| opt(args_in, x).is_some()) {
         return Err(format!("{x} is an option of --strategy dcf-sleeve only"));
     }
     let hyp: Option<(Hypothesis, harness::FileProof)> = match opt(args_in, "--hypothesis") {
