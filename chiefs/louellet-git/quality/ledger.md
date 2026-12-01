@@ -367,3 +367,4 @@
 | M2 result reached owner before validation | 2026-12-01 | disclosed by Technology; corrected by Head of Staff; rule: NOT VALIDATED prefix, no numbers to owner before verdict | head only | RECORD |
 | M2 power plan | 2026-12-01 | accepted as a description: after record verdict; grid fixed now; first-line label; C reuse checks; size check; v6 only on synthetic, both gates; code gate of walkforward-power | head only | DESIGN READ: ACCEPT WITH 7 CONDITIONS |
 | M2 power plan file | 2026-12-01 | d57d687; finer grid rule fixed (4 strengths, one cell); calibration compare defined; before any run | head only | ACCEPTED |
+| M2 run of record v5 | 2026-12-01 | d9cb0fe, store 5db94b04; all numbers reproduced; critical values recomputed; verdicts follow frozen rule; TOTAL FAIL validated; MIN-1 total line wording, MIN-2 which run is record; groups rows missing | 1 agent | PASS-WITH-NOTES |

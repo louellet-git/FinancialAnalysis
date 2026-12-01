@@ -253,3 +253,7 @@ not validated and must not be used or quoted until my verdict. Rule agreed by Te
 here: a result message sent before my verdict starts with "NOT VALIDATED, DO NOT PASS ON", and the Head of Staff reports
 only "run done, at validation" with no numbers until the verdict. To be written into section 6 of the standards with the
 next document change.
+
+M2 run of record, design version 5 (2026-12-01): VALIDATED, TOTAL FAIL on the seen cuts 2017-2023 (not blind). Store
+5db94b04, code 8ba49d3, page d9cb0fe. H PASS; V1 mean +0.030 (6 cuts), NW t 1.42 against 5.70, cluster t 0.85 against
+2.06; V2 and V3 FAIL; B 11 of 36; S survivor bias. Run 1 stays the record of version 3. The blind table (M3) decides.
