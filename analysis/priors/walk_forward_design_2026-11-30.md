@@ -117,8 +117,13 @@ cuts are "design changed after a seen result; not blind"; the blind table decide
 The design gate of Quality and Risk accepted version 5 with 8 conditions (2026-12-01):
 1. Evidence: the 500-seed table (one row a seed: the mean rank correlation, the Newey-West t with 3 lags and with no lag,
    the plain t, the cluster t, the t's of V2 and V3), with its command, store commit and code commit, is committed in
-   EVIDENCE_PATH; this paragraph cites it.
-2. The version 4 run stays in the record as "stopped at H (seed 7, Newey-West t -2.76)". V_RECORD
+   analysis/priors/walkforward_placebo_seeds_2026-12-01.csv and .md (Technology, branch claude/m2-walkforward, PR 382;
+   EVIDENCE_COMMIT); this paragraph cites it.
+2. The version 4 run stays in the record as "stopped at H (seed 7, Newey-West t -2.76)".
+   The version 4 run computed V1 to V3 in memory only: its page printed "not read: H failed first" for V1, V2 and V3, and
+   no version 4 V value was written to a file or to the text of PR 382 (Technology, 2026-12-01). The only V numbers in
+   that text are the run-1 rows (raw returns, the shuffle inside each filing date). The report of the 500 seeds holds
+   placebo statistics only.
 3. Persistence. The placebo of the cut shuffles each cut alone, so its rank correlations are independent from cut to cut.
    The real ones are not: P50 / price persists from year to year, and the 3-year windows of adjacent cuts overlap; with 6
    points a Newey-West t cannot measure this. So a second placebo keeps the score path of each company: one permutation
