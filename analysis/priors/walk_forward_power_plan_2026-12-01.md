@@ -105,3 +105,6 @@ results of this plan.
    on the strength. Decision: the in-cut V1 and V2 values are reused (exact); the in-cut V3 swap values are own for each
    strength of each cell. The page must not say that the in-cut null does not depend on the score for V3. Found by the
    validator of Quality and Risk (MAJ-1).
+5. **The seeds of the pooled runs (same date, MAJ-2 of the same code gate).** The 500 pooled placebo runs of a strength
+   are 50 runs for each of the 10 signal draws. Each draw has its own seed range, so the 500 runs are 500 distinct
+   permutations (not 50 permutations used 10 times).
