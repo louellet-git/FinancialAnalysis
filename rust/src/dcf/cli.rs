@@ -35,7 +35,7 @@ USAGE:
   fa dcf assumptions [--md | --effect K=V,..]       the register of the assumptions of the automatic model; the effect of an alternative; --help
   fa dcf returns [OPTIONS]                        the automatic model value (P50 / price) against the later stock returns; fa dcf returns --help
   fa dcf walkforward --cuts Y1..Y2 --cache DIR [--tickers-file F] [--out PAGE]   the walk-forward test of the automatic model, one page (design M2); fa dcf walkforward --help
-  fa dcf walkforward-power [--points-csv F] [--panel-synth] [--names L] [--cuts L] ...   the power of the walk-forward test for a synthetic signal of a known strength (a description, not a trial); fa dcf walkforward-power --help
+  fa dcf walkforward-power [--real-cuts Y1..Y2 --cache DIR] [--panel-synth] [--names L] [--cuts L] ...   the power of the walk-forward test for a synthetic signal of a known strength (a description, not a trial); fa dcf walkforward-power --help
   fa backtest TICKER [--horizon Y (3)] [--simulations N (10000)] [--seed S (7)] [--data-dir D]
                                                   point-in-time vintage backtest of revenue and FCF projections
 

@@ -768,7 +768,7 @@ fn quantiles(x: &[f64]) -> [f64; 3] {
     }
 }
 
-fn stat_row(name: &str, real: Option<f64>, cut: &[PlaceboRow], pers: &[PlaceboRow], get: RunStat, condition: bool) -> StatRow {
+pub fn stat_row(name: &str, real: Option<f64>, cut: &[PlaceboRow], pers: &[PlaceboRow], get: RunStat, condition: bool) -> StatRow {
     let col = |rows: &[PlaceboRow]| rows.iter().filter_map(get).filter(|v| v.is_finite()).collect::<Vec<f64>>();
     let (cut_q, pers_q) = (quantiles(&col(cut)), quantiles(&col(pers)));
     let crit = if cut_q[2].is_nan() || pers_q[2].is_nan() { f64::NAN } else { cut_q[2].max(pers_q[2]) };
@@ -1354,7 +1354,7 @@ pub fn parse_cuts(text: &str) -> R<Vec<i32>> {
     Ok((a..=b).collect())
 }
 
-fn git(dir: &Path, args: &[&str]) -> Option<String> {
+pub fn git(dir: &Path, args: &[&str]) -> Option<String> {
     let o = std::process::Command::new("git").arg("-C").arg(dir).args(args).output().ok()?;
     o.status.success().then(|| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|s| !s.is_empty())
 }
@@ -1370,7 +1370,7 @@ pub fn design_commit(repo: &Path) -> String {
     }
 }
 
-fn price_file(cache: &Path, ticker: &str) -> Option<Vec<(String, f64)>> {
+pub fn price_file(cache: &Path, ticker: &str) -> Option<Vec<(String, f64)>> {
     let pr = crate::market::prices::read_cache(&crate::market::prices::cache_path(cache, ticker)).ok()?;
     Some(pr.into_iter().map(|x| (x.date, x.close)).collect())
 }

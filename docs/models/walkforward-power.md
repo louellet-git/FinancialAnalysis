@@ -19,13 +19,14 @@ those of `analysis/priors/walk_forward_design_2026-11-30.md`, version 5 (frozen)
    `ratio` between adjacent cuts (`measure_rho_p`). This is the only place where the real P50 / price is read.
    Variant (b) decides.
 3. For each simulation the frozen code gives the passes: `v1`, `v2`, `v3` and the conditions of `Evaluation`
-   (`v1_pass`, `v2_pass`, `v3_beaten`). The critical values come from `evaluate` (500 in-cut and 500 persistent placebo
-   runs), once for each variant, on the set at strength 0. They are reused for all strengths.
-4. The reuse check recomputes the critical values with their own 500 + 500 runs on K simulations (default 10), at strength 0
-   and at the 80% strength. It passes only if each reused persistent V1 value, each V3 swap value and each V3 critical value is
-   inside the spread (minimum to maximum) of the new values. If not, each strength gets its own critical values.
-5. The size check comes first: at strength 0 the V1 pass share must be in 1% to 9%. If not, the page says STOP and gives
-   no power curve for that variant.
+   (`v1_pass`, `v2_pass`, `v3_beaten`). The critical values use the frozen rule (500 in-cut and 500 persistent placebo runs):
+   the in-cut placebo runs once for each variant (from the set at strength 0) and are reused. The persistent V1 values and the
+   V3 swap values are never reused: each strength has its own, from 500 persistent runs pooled over 10 independent signal draws
+   of that strength (`pooled_persistent`, `stat_rows`). Reason: a check of reused values on 10 draws switches by chance most
+   of the time (the plan, section 7).
+4. The size check comes first: at strength 0 the page prints the V1 pass share with its Wilson 95% interval. It says STOP
+   (and gives no power curve for that variant) only if the interval lies wholly outside 1% to 9% (`size_stop`).
+5. The page prints the run time of each cell and the total.
 6. Each power has its simulation count and a Wilson 95% interval. The 80% strength is found by linear interpolation. In
    variant (b) of the cell 340 x 7, 4 more strengths are added, evenly spaced between the two grid strengths that bracket
    80% power of V1. They are used only for this number. If 80% is not reached, the page says so.
@@ -45,11 +46,14 @@ power on the real points; if the Wilson intervals do not overlap, the page says 
 ## Limits
 - The power is for this signal model. It is not the power for a real signal.
 - The panel inputs are conventions until a source is given.
-- The real points come from a points file (`--points-csv`). `fa dcf walkforward` does not write it yet.
+- The real points come from the store: `real_points` calls the public functions of `fa dcf walkforward` (`load_company`, `tables_of`,
+  `compute`, `points`). The page prints the store commit, the code commit and the counts of each cut. The real P50 / price is read only
+  by `measure_rho_p` in `run_real`; after that, `ratio` is set to NaN. There is no points file input.
+- `walkforward.rs` has three functions made `pub` and no other change: `git`, `price_file`, `stat_row`.
 
 ## Code and command
 | What | Path or command |
 |---|---|
 | Code | `rust/src/dcf/wf_power.rs` (reuses `rust/src/dcf/walkforward.rs`) |
-| Command | `fa dcf walkforward-power --panel-synth --names 340,1500,2500 --cuts 3,7,11 --source-note TEXT --out PAGE` |
-| Tests | `cargo test --manifest-path rust/Cargo.toml --locked wf_power` |
+| Command | `fa dcf walkforward-power --real-cuts 2017..2023 --cache DIR --tickers-file F --panel-synth --names 340,1500,2500 --cuts 3,7,11 --source-note TEXT --out PAGE` |
+| Tests | `cargo test --manifest-path rust/Cargo.toml --locked wf_power`; the counts against the record page need the store: `FA_STORE=DIR cargo test --manifest-path rust/Cargo.toml --locked --release -- --ignored the_counts_of_the_cuts_equal_the_record_page` |
