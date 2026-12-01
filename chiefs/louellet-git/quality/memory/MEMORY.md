@@ -60,3 +60,4 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. Memory of this head: the patterns of
 - Split-basis trap (skill point-in-time-test, build step 6): BKNG 25x; truncation and poison miss it.
 ## Dream pass (before a compaction, above about 75% in `get_session`, or on "dream")
 Last pass: 2026-11-21 22:20 UTC (before a compaction; handover lines current).
+- HEAD CHECK RULE (2026-12-01, after the PR 408 miss): when a commit adds or moves tests, confirm with `cargo test -- --list` that each named test is listed (an anchor edit can detach a #[test]); do not pass a test commit from a filtered diff alone.
