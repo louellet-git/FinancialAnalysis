@@ -70,6 +70,9 @@ fa dcf premium-series --tickers-file FILE --start D1 --end D2 --out FILE [OPTION
   --less-out FILE  one row for each week: friday, anchor, s1, s1_less_above and s1_less_below (s1 of the list without
                   the name with the highest, and with the lowest, value / price at s1), n_value. The s1 of a stock
                   without itself is near one of the two
+  --solution-out FILE  one row for each week: friday, anchor, s1, and the members of the list with no fixed point of the
+                  equity weight at s1 (A-039: equity not positive, no convergence); FLAG when the count is above 0 (rule G4
+                  of the market gauge: such members count 0 at the solution)
   --table FILE    parameter table
   --rules K=V,..  change a rule of the builder (the list: fa dcf auto --help)
   --jobs N        threads (default: all); the result does not depend on N";
@@ -82,6 +85,17 @@ pub const HEADER: &str = "friday,anchor,curve_source,curve_date,zero10,s1,n_valu
 pub const PER_TICKER_HEADER: &str = "friday,anchor,ticker,weight,change,facts,time,rates,premium,growth,residual,nomodel";
 /// The header of `--values-out` (story E3.S6): one row for each week and ticker with a value and a close.
 pub const VALUES_HEADER: &str = "friday,anchor,ticker,close,value_ours,value_s1,sector";
+/// The header of `--solution-out` (rule G4 of the market gauge): the members with no fixed point of the equity weight at s1 (A-039),
+/// by cause. Above 0, the premium of that week is flagged. A separate file: the main CSV keeps its columns.
+pub const SOLUTION_HEADER: &str = "friday,anchor,s1,nfp_not_positive,nfp_no_convergence,flag";
+
+/// The line of `--solution-out` for one row.
+pub fn solution_line(r: &Row) -> String {
+    let (a, b) = r.nfp.map_or((String::new(), String::new()), |n| (n.0.to_string(), n.1.to_string()));
+    let flag = r.nfp.is_some_and(|n| n.0 + n.1 > 0);
+    format!("{},{},{},{a},{b},{}", r.friday, r.anchor, f(r.s1), if flag { "FLAG" } else { "" })
+}
+
 /// The header of `--less-out`: the premium of the list with one name less (the highest and the lowest value / price at s1).
 pub const LESS_HEADER: &str = "friday,anchor,s1,s1_less_above,s1_less_below,n_value";
 
@@ -178,6 +192,9 @@ pub struct Row {
     pub values: Vec<ValueRow>,
     /// With `Ctx::values`: the premium of the list without the name with the highest and the lowest value / price at s1.
     pub less: Option<(Option<f64>, Option<f64>)>,
+    /// The members with no fixed point of the equity weight at s1 (A-039): (equity not positive, no convergence). Above 0, the
+    /// premium of that week is flagged (rule G4 of the market gauge; `fa dcf implied` prints the same line).
+    pub nfp: Option<(usize, usize)>,
 }
 
 /// The two values of one ticker for one week: the value at the means at our premium and at s1.
@@ -331,6 +348,7 @@ pub fn week_row(ctx: &Ctx, friday: &str, prior: Option<&State>) -> R<(Row, State
         s1: mp.as_ref().filter(|m| m.found.bound == Bound::Exact && m.found.x.is_finite()).map(|m| m.found.x),
         n_value: mp.as_ref().map_or(0, |m| m.n),
         n_list: ctx.tickers.len(),
+        nfp: mp.as_ref().filter(|m| m.found.x.is_finite()).map(|m| m.no_fixed_point_at_solution),
         values,
         less,
         ..Default::default()
@@ -397,7 +415,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         println!("{PREMIUM_SERIES_USAGE}");
         return Ok(());
     }
-    let o = Opts::parse(args, &["--cache", "--out", "--jobs", "--table", "--start", "--end", "--tickers-file", "--rules", "--per-ticker", "--windows-out", "--values-out", "--less-out"], &["--bridge"])?;
+    let o = Opts::parse(args, &["--cache", "--out", "--jobs", "--table", "--start", "--end", "--tickers-file", "--rules", "--per-ticker", "--windows-out", "--values-out", "--less-out", "--solution-out"], &["--bridge"])?;
     if o.get("--per-ticker").is_some() && !o.flag("--bridge") {
         return e("--per-ticker needs --bridge");
     }
@@ -466,6 +484,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     };
     let mut values_file = open("--values-out", VALUES_HEADER)?;
     let mut less_file = open("--less-out", LESS_HEADER)?;
+    let mut solution_file = open("--solution-out", SOLUTION_HEADER)?;
     let mut prev_anchor: Option<String> = None;
     println!("PREMIUM SERIES {} to {}: {} Fridays, {} tickers, {}. No random part. A market-implied value is a measurement, not an input. The list is a list of today's names (survivorship).", fridays[0], fridays[fridays.len() - 1], fridays.len(), tickers.len(), if ctx.bridge { "with the bridge" } else { "no bridge" });
     let mut run = || -> R<()> {
@@ -490,6 +509,9 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
             }
             if let Some(lf) = less_file.as_mut() {
                 writeln!(lf, "{}", less_line(&row)).and_then(|_| lf.flush()).map_err(|x| DcfError(x.to_string()))?;
+            }
+            if let Some(sf) = solution_file.as_mut() {
+                writeln!(sf, "{}", solution_line(&row)).and_then(|_| sf.flush()).map_err(|x| DcfError(x.to_string()))?;
             }
             if let (Some(wf), Some(d1)) = (windows_file.as_mut(), prev_anchor.as_deref()) {
                 writeln!(wf, "{}", windows_line(d1, &row.anchor)).and_then(|_| wf.flush()).map_err(|x| DcfError(x.to_string()))?;
