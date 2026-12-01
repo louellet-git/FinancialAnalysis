@@ -7431,7 +7431,7 @@ sleeve = "spy-a"
         d.orders[0].cid = "fa-2026-09-21-dcf-stocks-demo-SPY-0001".into();
         check(d, "not an order day of 6 g");
         let mut d = clean();
-        d.positions = vec![(OTHER_SYM.into(), 1 * UNITS_PER_SHARE)];
+        d.positions = vec![(OTHER_SYM.into(), UNITS_PER_SHARE)];
         check(d, "no order of ours made");
         let mut d = clean();
         d.orders.pop();
@@ -8342,7 +8342,7 @@ sleeve = "spy-a"
         let mut d = rep_data();
         d.orders = (1..=4).map(|n| rep_order(n, OSYM, Side::Buy, 1, 0, 0.0, 10.4, n as i64 * 100)).collect();
         d.orders.push(rep_order(5, OSYM, Side::Buy, 1, 1, 10.4, 10.4, 500));
-        d.positions = vec![(OSYM.into(), 1 * UNITS_PER_SHARE)];
+        d.positions = vec![(OSYM.into(), UNITS_PER_SHARE)];
         let journal = json!({"kind": "paper_refused", "reasons": ["9 orders today: the cap is 10 (cap reached)"]}).to_string();
         let rep = evaluate_report(&d, "2026-09-21", &e, Some(&journal));
         assert_eq!(rep.verdict(), "RISK PASS", "{:?}", rep.breaches);
@@ -8538,7 +8538,7 @@ sleeve = "spy-a"
         // A sleeve that is short in its own ledger is refused even when the sum agrees (long only by sleeve).
         let mut short = led.clone();
         short.push(LedgerOrder { cid: "fa-2026-12-01-spy-a-demo-SPY-0002".into(), sleeve: "spy-a", symbol: "SPY".into(), side: Side::Sell, filled_units: 2 * UNITS_PER_SHARE });
-        assert!(reconcile(&[("SPY".into(), 1 * UNITS_PER_SHARE)], &short).is_err());
+        assert!(reconcile(&[("SPY".into(), UNITS_PER_SHARE)], &short).is_err());
         // Through two hooks on one account: part fills of 1 of 2 for each sleeve, the broker holds 2: each sleeve starts with its own 1.
         let w = world();
         w.borrow_mut().pos = 2;
@@ -9086,7 +9086,7 @@ sleeve = "spy-a"
         let mut d = rep_data();
         d.orders = (1..=9).map(|n| rep_order(n, "SPY", if n % 2 == 1 { Side::Buy } else { Side::Sell }, 1, 1, 700.0, 700.0, n as i64 * 120)).collect();
         d.orders.push(ReportOrder { cid: "fa-2026-09-21-spy-a-closecap-SPY-0010".into(), status: "canceled".into(), filled_qty: 0, filled_avg: 0.0, ..rep_order(10, "SPY", Side::Sell, 1, 0, 0.0, 700.0, 1300) });
-        d.positions = vec![("SPY".into(), 1 * UNITS_PER_SHARE)];
+        d.positions = vec![("SPY".into(), UNITS_PER_SHARE)];
         let rep = evaluate_report(&d, "2026-09-21", &report_env(), None);
         assert!(rep.breaches.is_empty(), "{:?}", rep.breaches);
         assert!(rep.lines.iter().any(|l| l.contains("closing order above the cap by a person") && l.contains("a note, not a breach")), "{:?}", rep.lines);
@@ -9132,7 +9132,7 @@ sleeve = "spy-a"
             assert!(e.contains("never makes a sleeve short"), "{name}: {e}");
         }
         // The same in the report: a BREACH.
-        let led = vec![LedgerOrder { cid: "fa-2026-09-18-spy-a-demo-SPY-0001".into(), sleeve: "spy-a", symbol: "SPY".into(), side: Side::Buy, filled_units: 1 * UNITS_PER_SHARE }];
+        let led = vec![LedgerOrder { cid: "fa-2026-09-18-spy-a-demo-SPY-0001".into(), sleeve: "spy-a", symbol: "SPY".into(), side: Side::Buy, filled_units: UNITS_PER_SHARE }];
         assert!(build_ledger(&led, &[], &[adj("2026-09-21", "spy-a", "SPY", 2)]).is_err());
         assert!(build_ledger(&led, &[], &[adj("2026-09-21", "spy-a", "SPY", -1)]).is_err());
     }
@@ -9156,7 +9156,7 @@ sleeve = "spy-a"
 
     #[test]
     fn a_broker_expiry_or_exercise_goes_to_the_sleeve_that_holds_the_contract_and_the_ledger_balances() {
-        let led = vec![LedgerOrder { cid: "fa-2026-10-01-spy-opt-b-demo-SPYOPT-0001".into(), sleeve: "spy-opt-b", symbol: OSYM.into(), side: Side::Buy, filled_units: 1 * UNITS_PER_SHARE }];
+        let led = vec![LedgerOrder { cid: "fa-2026-10-01-spy-opt-b-demo-SPYOPT-0001".into(), sleeve: "spy-opt-b", symbol: OSYM.into(), side: Side::Buy, filled_units: UNITS_PER_SHARE }];
         let ev = |kind: &str| json!([{"activity_type": kind, "date": "2026-10-12", "symbol": OSYM, "qty": "-1"}]);
         // Without the event the broker (no position) and the ledger (1 call) differ.
         assert!(reconcile(&[], &led).is_err());

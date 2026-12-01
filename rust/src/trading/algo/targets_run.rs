@@ -35,6 +35,9 @@ struct TOrd {
     cancel_sent: bool,
 }
 
+/// The read of the latest quote of a name: `(quote time ms, bid, ask)`.
+pub type QuoteRead<'a> = &'a mut dyn FnMut(&str) -> Result<(i64, f64, f64), String>;
+
 /// The run of the sleeve dcf-stocks.
 pub struct TargetsRun {
     tr: Box<dyn Transport>,
@@ -236,7 +239,7 @@ impl TargetsRun {
 
     /// One loop: the kill files, the account daily loss stop (every 30 s), the open orders (cancelled after 30 s; a cancel counts), one quote in
     /// turn, then at most one new order (on an order day only).
-    pub fn step(&mut self, now_ms: i64, quote: &mut dyn FnMut(&str) -> Result<(i64, f64, f64), String>) {
+    pub fn step(&mut self, now_ms: i64, quote: QuoteRead) {
         self.now_ms = now_ms;
         if self.stopped || self.failed.is_some() {
             return;
