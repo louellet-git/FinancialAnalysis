@@ -127,3 +127,11 @@ results of this plan.
    and their returns; the rival correlation uses the rivals and the returns. A test shows that the inputs of the panel are
    the same with the real ratio and with the ratio set to NaN. The page prints, for each input: the definition, the
    measured real value, its source cuts, the matched synthetic value, the input, and the default value that it replaces.
+   The search (fixed now): the four inputs interact, so the search runs in a fixed order (presence, date factor, rank
+   persistence, then the rival correlation of each rival), each input with the others held, and then one second pass in
+   the same order. Each synthetic statistic is the mean over 20 synthetic panels with the fixed seeds 1 to 20, so the
+   search is deterministic. Each input is searched by bisection inside its range (presence 0.50 to 1.00; date factor 0
+   to 0.90; rank persistence 0 to 0.95; rival correlation -0.20 to 0.20). A match is accepted when the absolute residual
+   (synthetic statistic less real statistic) is at most 0.005. The page prints the final residual of each match. If a
+   statistic cannot be matched inside the range (no bracket, or the residual stays above 0.005), the page says "not
+   matched" with the closest synthetic value, and the input stays at the closest point inside its range.
