@@ -20,6 +20,8 @@ USAGE:
                                   the last date. No request.
   fa members on DATE [--cache DIR]  the members on DATE (YYYY-MM-DD), one ticker on each line (class shares as BRK-B).
                                   A date after the last row is refused (survivor-bias risk).
+  fa members coverage [--cache STORE] [--members-dir DIR] [--from DATE] [--to DATE] [--csv FILE]
+                                  what the data store has for the members on each date (a measurement; no request, no write).
 Each read checks the file against the pinned SHA-256 and writes the commit and the hash to stderr.
 The default folder is under the repository root: the environment variable FA_REPO (else the repo of the build).
 
@@ -126,7 +128,7 @@ fn read_rows_with(cache: &Path, expected: &str) -> Result<Vec<(String, Vec<Strin
     parse_history(&text)
 }
 
-fn read_rows(cache: &Path) -> Result<Vec<(String, Vec<String>)>, String> {
+pub(super) fn read_rows(cache: &Path) -> Result<Vec<(String, Vec<String>)>, String> {
     read_rows_with(cache, EXPECTED_SHA256)
 }
 
@@ -295,6 +297,7 @@ pub fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
             report(&c);
             Ok(if c.warnings.is_empty() { 0 } else { 1 })
         }
+        Some("coverage") => super::members_coverage::run(repo, &args[1..]),
         Some("on") => {
             let date = args.get(1).ok_or("fa members on DATE")?;
             let rows = read_rows(&cache_of(repo, &args[2..])?)?;

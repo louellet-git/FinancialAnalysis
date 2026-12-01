@@ -140,7 +140,7 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | G2 | The first paper order | done 2026-11-30: the broker shows the fills (buy and sell of 1 SPY share); the daily task exists | quant | G1 | G3 |
 | G3 | Admission by code, the envelope as data, the daily report with the scorecard | done 2026-11-30 (PR 367): the report prints PASS or BREACH and the benchmark line; the engine follows the fills of the broker | quant, quality | G2 | S2, S3, S4 |
 | G4 | The evaluation rule | done 2026-11-30 (PR 298, PR 303): what "better than the benchmark" means, the size of the record for each read, what each result does | quality | - | S2, S3, S4 |
-| G5 | Sleeves run at the same time on one account (state, stop file and journal by sleeve; one shared request budget; a sleeve ledger against the broker position) | two sleeves trade the same session with no time slot; Quality and Risk passed the gate | quant, quality | G3 | S3, S4, S5 |
+| G5 | Sleeves run at the same time on one account (state, stop file and journal by sleeve; one shared request budget; a sleeve ledger against the broker position) | done 2026-11-30 (PR 385): each sleeve has its ledger, cap, size and stops, with an account stop on the sum; no time slot | quant, quality | G3 | S3, S4, S5 |
 | Q1 | The option pricer has no known fault | done 2026-11-30 (PR 334): the findings B1 to B4 are closed with tests; the leaderboard is old until its rerun (B9) | quant | - | S1b, S2, I1 |
 | S2 | Sleeve 2: one SPY option | admitted by code; first fill | quant | G3, G4, Q1 | - |
 | S3a | The fixed rule of the DCF stock sleeve | done 2026-11-30 (PR 314) | fundamental | - | S3b |

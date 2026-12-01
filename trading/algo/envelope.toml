@@ -33,6 +33,7 @@ min_price_usd = 5.0
 [caps]                        # control 6
 max_orders_per_day = 10       # for each sleeve; a cancel or a replacement counts as an order
 max_orders_per_minute = 6
+max_requests_per_minute_per_sleeve = 100   # G5: the sleeves run at the same time; 200 a minute for the account (source: docs/DATA-SOURCES.md, "Request limit of the Trading API"), 2 sleeves x 100
 max_order_pct_of_sleeve = 5.0
 margin = false
 
@@ -56,7 +57,7 @@ max_spread_pct_of_mid = 10.0
 min_open_interest = 500
 min_days_to_expiry = 7        # d
 max_days_to_expiry = 45
-close_before_new_york = "15:00"   # e: on the last trading day before the expiry, by a person
+close_before_new_york = "15:00"   # e: on the last trading day before the expiry, by the program from 14:30 (one working order); a person is the backstop
 alert_last_trading_days = 2   # e: the ALERT starts at the first loop of these trading days before the expiry
 
 # ---- Sleeves (v2). Each sleeve: its name is the client order id part (fa-<date>-<sleeve>-...), its capital share of

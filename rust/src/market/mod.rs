@@ -50,6 +50,8 @@ pub mod splits;
 pub mod splits_rules;
 pub mod splits_cli;
 pub mod members_cli;
+pub mod members_coverage;
+pub mod universe_cli;
 pub mod spf;
 pub mod commodity;
 pub mod imf_pcps;
