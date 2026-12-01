@@ -642,11 +642,14 @@ pub struct PlaceboRow {
     pub v3: [(f64, Option<f64>); 3],
 }
 
-/// The points with P50 / price permuted inside each cut (all points of the cut that have a score): the placebo of the cut.
-pub fn shuffled_points(pts: &[Pt], cuts: &[i32], seed: u64) -> Vec<Pt> {
+/// The points with P50 / price permuted inside each cut, over the SAMPLE of the statistic under test only (`in_sample`: the points
+/// with a 3-year return for H and V1, with a 1-year return for V2): the placebo of the cut. A point outside the sample keeps its
+/// score, and never gives it to a point of the sample. The values are taken in point order, the order of `cut_vecs`, so the
+/// permutation of a seed is the permutation of the v4 code (`shuffle_cut` of commit 07e436e) on the V1 sample.
+pub fn shuffled_points(pts: &[Pt], cuts: &[i32], seed: u64, in_sample: &dyn Fn(&Pt) -> bool) -> Vec<Pt> {
     let mut out = pts.to_vec();
     for cut in cuts {
-        let idx: Vec<usize> = (0..pts.len()).filter(|i| pts[*i].cut == *cut).collect();
+        let idx: Vec<usize> = (0..pts.len()).filter(|i| pts[*i].cut == *cut && in_sample(&pts[*i])).collect();
         let vals: Vec<f64> = idx.iter().map(|i| pts[*i].ratio).collect();
         let sh = shuffle_in_groups(&vals, &vec![i64::from(*cut); vals.len()], seed);
         for (k, i) in idx.iter().enumerate() {
@@ -658,14 +661,16 @@ pub fn shuffled_points(pts: &[Pt], cuts: &[i32], seed: u64) -> Vec<Pt> {
 
 /// The persistent placebo (design version 5, condition 3): ONE permutation of the company identities for all cuts. The score of a
 /// company in a cut is the score of its partner in that cut; a company whose partner has no point in the cut drops out of the cut.
-/// The returns stay with the company. The score path of each company is kept (a persistent score stays persistent).
-pub fn persistent_points(pts: &[Pt], cuts: &[i32], seed: u64) -> Vec<Pt> {
+/// The returns stay with the company. The score path of each company is kept (a persistent score stays persistent). Only the points of
+/// the sample of the statistic under test (`in_sample`) take part: a company outside the sample, or whose partner is outside it,
+/// drops out of that cut.
+pub fn persistent_points(pts: &[Pt], cuts: &[i32], seed: u64, in_sample: &dyn Fn(&Pt) -> bool) -> Vec<Pt> {
     let ids: Vec<usize> = pts.iter().map(|p| p.company).collect::<BTreeSet<_>>().into_iter().collect();
     let order = shuffle_in_groups(&ids.iter().map(|i| *i as f64).collect::<Vec<_>>(), &vec![0; ids.len()], PERSISTENT_SEED + seed);
     let partner: HashMap<usize, usize> = ids.iter().zip(&order).map(|(c, q)| (*c, *q as usize)).collect();
-    let score: HashMap<(i32, usize), f64> = pts.iter().map(|p| ((p.cut, p.company), p.ratio)).collect();
+    let score: HashMap<(i32, usize), f64> = pts.iter().filter(|p| in_sample(p)).map(|p| ((p.cut, p.company), p.ratio)).collect();
     pts.iter()
-        .filter(|p| cuts.contains(&p.cut))
+        .filter(|p| cuts.contains(&p.cut) && in_sample(p))
         .filter_map(|p| {
             let r = *score.get(&(p.cut, *partner.get(&p.company)?))?;
             Some(Pt { ratio: r, ..p.clone() })
@@ -692,11 +697,16 @@ pub fn placebo_rows(pts: &[Pt], cuts: &[i32], runs: usize, persistent: bool) -> 
     (1..=runs as u64)
         .into_par_iter()
         .map(|seed| {
-            let sp = if persistent { persistent_points(pts, cuts, seed) } else { shuffled_points(pts, cuts, seed) };
-            let cvs = cut_vecs(&sp, cuts, &|p| Some(p.ratio), &|p| p.r3);
+            // the shuffle group is the sample of each statistic: the 3-year points for H and V1, the 1-year points for V2
+            let r3s: &dyn Fn(&Pt) -> bool = &|p: &Pt| p.r3.is_some();
+            let r1s: &dyn Fn(&Pt) -> bool = &|p: &Pt| p.r1.is_some();
+            let place = |f: &dyn Fn(&Pt) -> bool| if persistent { persistent_points(pts, cuts, seed, f) } else { shuffled_points(pts, cuts, seed, f) };
+            let sp3 = place(r3s);
+            let sp1 = place(r1s);
+            let cvs = cut_vecs(&sp3, cuts, &|p| Some(p.ratio), &|p| p.r3);
             let r: Vec<f64> = cvs.iter().filter_map(rho).collect();
             let mean = r.iter().sum::<f64>() / r.len().max(1) as f64;
-            let two = v2(&sp, cuts, 1);
+            let two = v2(&sp1, cuts, 1);
             let rv = rivals();
             let mut v3r = [(f64::NAN, None); 3];
             for (k, (name, f)) in rv.iter().enumerate() {
@@ -1686,9 +1696,10 @@ mod tests {
             }
         }
         let cuts = [2017, 2018, 2019];
-        let out = persistent_points(&pts, &cuts, 7);
-        assert_eq!(out, persistent_points(&pts, &cuts, 7), "same seed, same permutation");
-        assert_ne!(out, persistent_points(&pts, &cuts, 8));
+        let all = |_: &Pt| true;
+        let out = persistent_points(&pts, &cuts, 7, &all);
+        assert_eq!(out, persistent_points(&pts, &cuts, 7, &all), "same seed, same permutation");
+        assert_ne!(out, persistent_points(&pts, &cuts, 8, &all));
         let mut partner: HashMap<usize, usize> = HashMap::new();
         for p in &out {
             let (cut, who) = ((p.ratio / 100.0).floor() as i32, (p.ratio % 100.0) as usize);
@@ -1703,13 +1714,81 @@ mod tests {
         // a company with no point in the later cuts has no point there
         assert!(out.iter().all(|p| p.cut == 2017 || p.company != 7));
         // the placebo of the cut keeps the set of scores of each cut
-        let sh = shuffled_points(&pts, &cuts, 7);
+        let sh = shuffled_points(&pts, &cuts, 7, &|_: &Pt| true);
         for cut in cuts {
             let mut a: Vec<f64> = pts.iter().filter(|p| p.cut == cut).map(|p| p.ratio).collect();
             let mut b: Vec<f64> = sh.iter().filter(|p| p.cut == cut).map(|p| p.ratio).collect();
             a.sort_by(|x, y| x.total_cmp(y));
             b.sort_by(|x, y| x.total_cmp(y));
             assert_eq!(a, b);
+        }
+    }
+
+    /// The fixture with missing 3-year returns: every third point of a cut has no 3-year return.
+    fn pts_with_gaps() -> (Vec<Pt>, Vec<i32>) {
+        let cuts = cut_list(6);
+        let mut pts = synth_pts(6, 60, 4242, 0.0);
+        for (k, p) in pts.iter_mut().enumerate() {
+            if k % 3 == 0 {
+                p.r3 = None;
+            }
+        }
+        (pts, cuts)
+    }
+
+    #[test]
+    fn the_seed_7_placebo_of_the_cut_is_the_v4_shuffle_of_the_v1_sample() {
+        // v4 (commit 07e436e, `shuffle_cut`): the signal of the V1 sample of a cut (points with a score and a 3-year return, in
+        // point order) permuted with `shuffle_in_groups`, one group for the cut. v5 must give the same permutation, the same mean
+        // and the same Newey-West t for seed 7.
+        let (pts, cuts) = pts_with_gaps();
+        let v4: Vec<CutVec> = cut_vecs(&pts, &cuts, &|p| Some(p.ratio), &|p| p.r3)
+            .into_iter()
+            .map(|v| CutVec { sig: shuffle_in_groups(&v.sig, &vec![i64::from(v.cut); v.sig.len()], 7), ..v })
+            .collect();
+        let v5 = cut_vecs(&shuffled_points(&pts, &cuts, 7, &|p: &Pt| p.r3.is_some()), &cuts, &|p| Some(p.ratio), &|p| p.r3);
+        assert_eq!(v4.len(), v5.len());
+        for (a, b) in v4.iter().zip(&v5) {
+            assert_eq!(a.cut, b.cut);
+            assert_eq!(a.sig, b.sig, "the same permutation of the V1 sample in cut {}", a.cut);
+            assert_eq!(a.ret, b.ret);
+        }
+        let r4: Vec<f64> = v4.iter().filter_map(rho).collect();
+        let row = placebo_rows(&pts, &cuts, 7, false).into_iter().find(|r| r.seed == 7).unwrap();
+        let mean4 = r4.iter().sum::<f64>() / r4.len() as f64;
+        assert!((row.mean - mean4).abs() < 1e-12, "the same mean: {} against {}", row.mean, mean4);
+        assert_eq!(row.nw3, newey_west(&r4, 3).map(|n| n.t), "the same Newey-West t");
+    }
+
+    #[test]
+    fn a_point_without_a_3_year_return_never_gives_its_score_to_a_point_with_one() {
+        let (pts, cuts) = pts_with_gaps();
+        for seed in 1..=50 {
+            for persistent in [false, true] {
+                let f = |p: &Pt| p.r3.is_some();
+                let sh = if persistent { persistent_points(&pts, &cuts, seed, &f) } else { shuffled_points(&pts, &cuts, seed, &f) };
+                for cut in &cuts {
+                    // the scores that the 3-year points hold after the shuffle come only from 3-year points of the same cut
+                    let mut from: Vec<f64> = pts.iter().filter(|p| p.cut == *cut && p.r3.is_some()).map(|p| p.ratio).collect();
+                    let got: Vec<f64> = sh.iter().filter(|p| p.cut == *cut && p.r3.is_some()).map(|p| p.ratio).collect();
+                    from.sort_by(|a, b| a.total_cmp(b));
+                    for v in &got {
+                        assert!(from.binary_search_by(|x| x.total_cmp(v)).is_ok(), "seed {seed}, cut {cut}: a 3-year point got the score of a point without one");
+                    }
+                    if !persistent {
+                        // the placebo of the cut keeps the set of scores of the sample, and a point outside the sample keeps its score
+                        let mut g = got.clone();
+                        g.sort_by(|a, b| a.total_cmp(b));
+                        assert_eq!(g, from);
+                        for (a, b) in pts.iter().zip(&sh).filter(|(a, _)| a.cut == *cut && a.r3.is_none()) {
+                            assert_eq!(a.ratio, b.ratio);
+                        }
+                    } else {
+                        // the persistent placebo holds only points of the sample
+                        assert!(sh.iter().all(|p| p.r3.is_some()));
+                    }
+                }
+            }
         }
     }
 
