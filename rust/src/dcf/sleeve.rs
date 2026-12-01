@@ -226,8 +226,32 @@ struct RuleParams {
     table: String,
 }
 
-const USAGE: &str = "usage: fa dcf sleeve --rule trading/hypotheses/dcf-sleeve-paper-v1.toml --date YYYY-MM-DD [--cache DIR] [--out FILE] [--log FILE] [--exclude T1,T2]\n\
+const USAGE: &str = "usage: fa dcf sleeve --rule trading/hypotheses/dcf-sleeve-paper-v1.toml --date YYYY-MM-DD [--cache DIR] [--out FILE] [--log FILE] [--exclude T1,T2] [--eligible-out FILE]\n\
+  --eligible-out FILE: the names that pass rule 1 (a) to (e), the benchmark of rule 6 (rebalance_date,ticker; one ticker a\n\
+  line, in alphabetical order; no price; before --exclude and before the data check of rule 7, which the benchmark does not have)\n\
 exit 0: the list; exit 3: REFUSE (no trade on this date; the reason is on stderr and in the log); exit 2: an error";
+
+/// Rule 1 (a) to (e): a standard-template value above 0, a base revenue below the cut, a close and a dollar volume at
+/// or above the floor of the envelope. The same test as the count of the stderr line.
+pub fn is_eligible(c: &Candidate) -> bool {
+    c.p50.is_some_and(|p| p > 0.0) && c.base_revenue < MAX_REVENUE && c.close.is_some_and(|x| x >= MIN_CLOSE) && c.dollar_volume.is_some_and(|v| v >= MIN_DOLLAR_VOLUME)
+}
+
+/// The eligible names (rule 1 (a) to (e)) in alphabetical order: the benchmark of rule 6.
+pub fn eligible_list(c: &[Candidate]) -> Vec<String> {
+    let mut v: Vec<String> = c.iter().filter(|x| is_eligible(x)).map(|x| x.ticker.clone()).collect();
+    v.sort();
+    v
+}
+
+/// The file of `--eligible-out`: `rebalance_date,ticker`, one name a line, no price.
+pub fn eligible_csv(date: &str, names: &[String]) -> String {
+    let mut s = String::from("rebalance_date,ticker\n");
+    for t in names {
+        s.push_str(&format!("{date},{t}\n"));
+    }
+    s
+}
 
 /// The fixed place of the log of the data check (rule 7), from the repository root.
 pub const LOG: &str = "trading/runs/dcf-sleeve-paper-v1/data_checks.csv";
@@ -260,6 +284,7 @@ fn csv_field(s: &str) -> String {
 /// `Ok(true)`: the list; `Ok(false)`: REFUSE.
 fn run(repo: &Path, args: &[String]) -> R<bool> {
     let (mut rule, mut date, mut cache, mut out, mut log, mut exclude) = (None, None, repo.join("data").join("raw"), None, repo.join(LOG), Vec::<String>::new());
+    let mut eligible_out: Option<String> = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let mut val = || it.next().cloned().ok_or_else(|| DcfError(format!("{a} needs a value")));
@@ -270,6 +295,7 @@ fn run(repo: &Path, args: &[String]) -> R<bool> {
             "--out" => out = Some(val()?),
             "--log" => log = val()?.into(),
             "--exclude" => exclude = val()?.split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect(),
+            "--eligible-out" => eligible_out = Some(val()?),
             other => return e(format!("unknown option {other}")),
         }
     }
@@ -319,6 +345,10 @@ fn run(repo: &Path, args: &[String]) -> R<bool> {
     for t in &exclude {
         logrow(t, String::new(), "manual", "a data fault that the automatic check cannot see (--exclude)", "skipped");
     }
+    // the benchmark of rule 6: all names that pass rule 1 (a) to (e), before --exclude and the data check of rule 7
+    if let Some(o) = &eligible_out {
+        std::fs::write(o, eligible_csv(&date, &eligible_list(&cands))).map_err(|x| DcfError(format!("{o}: {x}")))?;
+    }
     let cands: Vec<Candidate> = cands.into_iter().filter(|c| !exclude.contains(&c.ticker)).collect();
     let notes = std::cell::RefCell::new(Vec::<(String, String)>::new());
     let check = |t: &str| -> Vec<String> {
@@ -342,7 +372,7 @@ fn run(repo: &Path, args: &[String]) -> R<bool> {
     if let Some(why) = &sel.refuse {
         logrow("", String::new(), "refuse", why, "no trade");
     }
-    let eligible = cands.iter().filter(|c| c.p50.is_some_and(|p| p > 0.0) && c.base_revenue < MAX_REVENUE && c.close.is_some_and(|x| x >= MIN_CLOSE) && c.dollar_volume.is_some_and(|v| v >= MIN_DOLLAR_VOLUME)).count();
+    let eligible = cands.iter().filter(|c| is_eligible(c)).count();
     eprintln!("# {RULE_ID}: rebalance {date}, data cut {cut}; {} tickers, {} with a standard-template value, {eligible} eligible; {} picks; skipped by the data check: {}; manual: {}; log: {}", tickers.len(), cands.iter().filter(|c| c.p50.is_some()).count(), sel.picks.len(), if sel.skipped.is_empty() { "none".to_string() } else { sel.skipped.iter().map(|s| s.0.as_str()).collect::<Vec<_>>().join(",") }, if exclude.is_empty() { "none".to_string() } else { exclude.join(",") }, log.display());
     if let Some(dir) = log.parent() {
         std::fs::create_dir_all(dir).map_err(|x| DcfError(format!("{}: {x}", dir.display())))?;

@@ -182,3 +182,24 @@ fn an_old_10k_count_is_not_checked() {
     assert!(flags.is_empty(), "{flags:?}");
     assert!(notes.iter().any(|n| n.starts_with("share change not checked: the last 10-K cover count (2022-02-18)")), "{notes:?}");
 }
+
+#[test]
+fn the_eligible_list_is_the_set_of_rule_1_in_alphabetical_order_with_no_price() {
+    // the benchmark of rule 6 (asked by Quant Research for the scorecard of the paper sleeve): rule 1 (a) to (e) only
+    let c = vec![
+        cand("ZZZ", Some(20.0), 1e9, Some(10.0), Some(20e6)),
+        cand("AAA", Some(20.0), 1e9, Some(10.0), Some(20e6)),
+        cand("NOVAL", None, 1e9, Some(10.0), Some(20e6)),
+        cand("BIG", Some(20.0), 31e9, Some(10.0), Some(20e6)),
+        cand("CHEAP", Some(20.0), 1e9, Some(4.0), Some(20e6)),
+        cand("THIN", Some(20.0), 1e9, Some(10.0), Some(5e6)),
+        cand("NEG", Some(-1.0), 1e9, Some(10.0), Some(20e6)),
+        cand("NOCLOSE", Some(20.0), 1e9, None, Some(20e6)),
+    ];
+    assert_eq!(eligible_list(&c), vec!["AAA".to_string(), "ZZZ".to_string()]);
+    assert_eq!(eligible_csv("2026-11-23", &eligible_list(&c)), "rebalance_date,ticker\n2026-11-23,AAA\n2026-11-23,ZZZ\n");
+    // the same names as the choice of the 20 can take (select keeps only eligible names)
+    let mut chosen: Vec<String> = select(&c).into_iter().map(|p| p.ticker).collect();
+    chosen.sort();
+    assert_eq!(chosen, eligible_list(&c));
+}
