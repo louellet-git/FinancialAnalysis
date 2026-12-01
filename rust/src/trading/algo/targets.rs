@@ -273,6 +273,52 @@ pub fn market_part_allowed(part: f64, tod: i64, earliest: i64, latest: i64) -> b
     part > 0.0 && part < 1.0 && tod >= earliest && tod < latest
 }
 
+/// The facts of an asset on the paper host (`GET /v2/assets/{symbol}`): `tradable` and `fractionable`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AssetFacts {
+    pub tradable: bool,
+    pub fractionable: bool,
+}
+
+/// The asset facts of a reply. A reply with no boolean `tradable` or `fractionable` is an error (fail closed).
+pub fn parse_asset(v: &serde_json::Value) -> Result<AssetFacts, String> {
+    match (v["tradable"].as_bool(), v["fractionable"].as_bool()) {
+        (Some(tradable), Some(fractionable)) => Ok(AssetFacts { tradable, fractionable }),
+        _ => Err("the asset reply has no tradable or fractionable flag".into()),
+    }
+}
+
+/// Why a name of the list cannot be traded (Fundamental Research, 2026-12-01: the skip happens when the LIST is made, not in the order code):
+/// not tradable, or not fractionable with one share above 5% of the sleeve. `None`: the name can be traded.
+pub fn untradable_reason(facts: AssetFacts, price: f64, sleeve_value: f64) -> Option<String> {
+    if !facts.tradable {
+        return Some("not tradable at the broker".into());
+    }
+    if !facts.fractionable && price > MAX_WEIGHT * sleeve_value {
+        return Some(format!("not fractionable, and one share ({price:.2} USD) is above 5% of the sleeve ({:.2} USD)", MAX_WEIGHT * sleeve_value));
+    }
+    None
+}
+
+/// `fa algo targets --check-assets`: the names of the list that cannot be traded, each with its reason, and the `--exclude` list for a rerun of
+/// `fa dcf sleeve`. A name whose facts or close cannot be read is in the list too (fail closed).
+pub fn check_list(names: &[String], facts: &mut dyn FnMut(&str) -> Result<AssetFacts, String>, close: &mut dyn FnMut(&str) -> Result<f64, String>, sleeve_value: f64) -> (Vec<(String, String)>, String) {
+    let mut out = vec![];
+    for n in names {
+        let r = facts(n).and_then(|f| close(n).map(|c| (f, c)));
+        match r {
+            Ok((f, c)) => {
+                if let Some(why) = untradable_reason(f, c, sleeve_value) {
+                    out.push((n.clone(), why));
+                }
+            }
+            Err(e) => out.push((n.clone(), format!("not checked ({e}): fail closed"))),
+        }
+    }
+    let exclude = out.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join(",");
+    (out, exclude)
+}
+
 /// One order of the plan of a day for one name.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlannedOrder {
@@ -284,8 +330,9 @@ pub struct PlannedOrder {
 
 /// The plan of an order day: for each name, the target quantity against the held quantity (the sleeve's ledger); the names held and not in
 /// the file are sold in full. Sells first, then buys; one order a name. A name whose difference is below the smallest step (0.0001 share for a
-/// fractional name, 1 share in whole shares) needs no order. Only names in the file are bought.
-pub fn plan(targets: &[Target], held: &[(String, f64)], sleeve_value: f64, price: &dyn Fn(&str) -> Option<f64>, rule: &dyn Fn(&str) -> SizeRule) -> (Vec<PlannedOrder>, Vec<String>) {
+/// fractional name, 1 share in whole shares) needs no order. Only names in the file are bought. A name of the file that is not tradable, or not
+/// fractionable with one share above 5% of the sleeve (`facts`), gets no order and an ALERT line: the order code never picks a replacement.
+pub fn plan(targets: &[Target], held: &[(String, f64)], sleeve_value: f64, price: &dyn Fn(&str) -> Option<f64>, rule: &dyn Fn(&str) -> SizeRule, facts: &dyn Fn(&str) -> Option<AssetFacts>) -> (Vec<PlannedOrder>, Vec<String>) {
     let (mut sells, mut buys, mut notes) = (vec![], vec![], vec![]);
     for (t, q) in held.iter().filter(|(t, q)| *q > 0.0 && !targets.iter().any(|x| &x.ticker == t)) {
         sells.push(PlannedOrder { ticker: t.clone(), sell: true, qty: *q, rule: if q.fract().abs() < 1e-9 { SizeRule::WholeShares } else { SizeRule::FractionalLimit } });
@@ -295,6 +342,10 @@ pub fn plan(targets: &[Target], held: &[(String, f64)], sleeve_value: f64, price
             notes.push(format!("{}: no price: no order today", x.ticker));
             continue;
         };
+        if let Some(why) = facts(&x.ticker).and_then(|f| untradable_reason(f, p, sleeve_value)) {
+            notes.push(format!("ALERT: {} of the targets of {}: {why}: no order (the list is made again with --exclude; the order code picks no replacement)", x.ticker, x.rebalance_date));
+            continue;
+        }
         let r = rule(&x.ticker);
         let want = target_qty(x.weight, sleeve_value, p, r);
         let have = held.iter().find(|(t, _)| t == &x.ticker).map_or(0.0, |h| h.1);
@@ -431,15 +482,42 @@ mod tests {
             "BBB" => Some(250.0),
             _ => None,
         };
-        let (p, notes) = plan(&targets, &held, 20_000.0, &px, &|_| SizeRule::FractionalLimit);
+        let ok = |_: &str| Some(AssetFacts { tradable: true, fractionable: true });
+        let (p, notes) = plan(&targets, &held, 20_000.0, &px, &|_| SizeRule::FractionalLimit, &ok);
         assert!(notes.is_empty());
         // CCC is not in the file: sold in full; BBB is above its target 4: sell 1; AAA: buy 10. Sells first.
         assert_eq!(p.iter().map(|o| (o.ticker.as_str(), o.sell, o.qty)).collect::<Vec<_>>(), vec![("CCC", true, 2.5), ("BBB", true, 1.0), ("AAA", false, 10.0)]);
         let names: HashSet<&str> = p.iter().map(|o| o.ticker.as_str()).collect();
         assert_eq!(names.len(), p.len(), "one order a name");
         // A name with no price gets no order today.
-        let (p, notes) = plan(&[t("DDD", 0.05)], &[], 20_000.0, &px, &|_| SizeRule::WholeShares);
+        let (p, notes) = plan(&[t("DDD", 0.05)], &[], 20_000.0, &px, &|_| SizeRule::WholeShares, &ok);
         assert!(p.is_empty() && notes[0].contains("no price"));
+        // At order time: a name that is not tradable, or not fractionable with one share above 5% of the sleeve: no order, an ALERT line, no
+        // replacement. AAA costs 100 (0.5% of 20,000): not fractionable is fine; BBB is not tradable.
+        let facts = |x: &str| Some(AssetFacts { tradable: x != "BBB", fractionable: false });
+        let (p, notes) = plan(&targets, &[], 20_000.0, &px, &|_| SizeRule::WholeShares, &facts);
+        assert_eq!(p.iter().map(|o| o.ticker.as_str()).collect::<Vec<_>>(), ["AAA"]);
+        assert!(notes.iter().any(|n| n.starts_with("ALERT: BBB") && n.contains("not tradable")), "{notes:?}");
+        let (p, notes) = plan(&[t("AAA", 0.05)], &[], 1_000.0, &px, &|_| SizeRule::WholeShares, &|_| Some(AssetFacts { tradable: true, fractionable: false }));
+        assert!(p.is_empty() && notes[0].contains("above 5% of the sleeve"), "one share of 100 is above 5% of 1,000: {notes:?}");
+    }
+
+    #[test]
+    fn the_list_check_names_each_name_that_cannot_be_traded_and_gives_the_exclude_list() {
+        // Invented: a sleeve of 20,000 USD (5% = 1,000). AAA: 1,500 a share, not fractionable; BBB: not tradable; CCC: fine; DDD: no reply.
+        let names: Vec<String> = ["AAA", "BBB", "CCC", "DDD"].iter().map(|s| s.to_string()).collect();
+        let mut facts = |x: &str| match x {
+            "AAA" => Ok(AssetFacts { tradable: true, fractionable: false }),
+            "BBB" => Ok(AssetFacts { tradable: false, fractionable: true }),
+            "CCC" => Ok(AssetFacts { tradable: true, fractionable: false }),
+            _ => Err("HTTP 500".to_string()),
+        };
+        let mut close = |x: &str| Ok(if x == "AAA" { 1_500.0 } else { 100.0 });
+        let (bad, exclude) = check_list(&names, &mut facts, &mut close, 20_000.0);
+        assert_eq!(exclude, "AAA,BBB,DDD");
+        assert!(bad[0].1.contains("not fractionable") && bad[1].1.contains("not tradable") && bad[2].1.contains("fail closed"), "{bad:?}");
+        assert!(parse_asset(&serde_json::json!({"tradable": true, "fractionable": false})).is_ok());
+        assert!(parse_asset(&serde_json::json!({"tradable": true})).is_err());
     }
 
     #[test]
