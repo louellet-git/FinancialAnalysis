@@ -62,10 +62,12 @@ fa dcf walkforward-power [--real-cuts Y1..Y2 --cache DIR [--tickers-file F]] [--
   --source-note TEXT   the source of the counts and of the calibration inputs, printed on the page
   --factor-share X     share of the return variance of a cut that a common factor of the date gives (default 0.2)
   --rank-persist X     persistence (Spearman) of the return ranks of a company between adjacent cuts (default 0.3)
+                       (--factor-share, --rank-persist, --presence, --rival-rho and --rival-rho-fcf/-earn/-book are for synthetic-only runs;
+                       with --real-cuts they are set by matching the real statistics (plan, amendment 6) and an explicit option is refused)
   --rho-p X            persistence (Spearman) of the signal between adjacent cuts, variant b (default: measured on the real points, else 0.7)
   --window-years X     length of the return window in years (default 3); --cut-gap-years X the gap between cuts (default 1)
   --presence X         share of the companies of a cut that are in the next cut (default 0.85)
-  --rival-rho X        the Spearman correlation of each rival with the 3-year excess return (default 0.02)
+  --rival-rho X        the Spearman correlation of each rival with the 3-year excess return (default 0.02); --rival-rho-fcf, --rival-rho-earn, --rival-rho-book: one rival
   --sims N             simulations for each strength and cell (default 200)
   --placebo-runs N     persistent placebo runs pooled for each strength, and in-cut runs once (default 500, the number of the design)
   --cal-sims N         simulations for the calibration of the strength (default 200)
@@ -226,6 +228,11 @@ pub fn calibrate_a(prep: &Prep, ar: f64, target: f64, cal_sims: usize) -> f64 {
 pub fn calibrate_a_report(prep: &Prep, ar: f64, target: f64, cal_sims: usize) -> (f64, bool) {
     if target == 0.0 {
         return (0.0, true);
+    }
+    if target < 0.0 {
+        // a negative strength: the same weight with the opposite sign (the signal `a z + b e` with `a < 0`)
+        let (a, ok) = calibrate_a_report(prep, ar, -target, cal_sims);
+        return (-a, ok);
     }
     let es: Vec<Vec<f64>> = (1..=cal_sims as u64).map(|k| noise(prep, ar, CAL_SEED + k)).collect();
     let realised = |a: f64| -> f64 {
@@ -613,13 +620,14 @@ pub struct SynthSpec {
     pub gap_years: f64,
     /// Share of the companies of a cut that are in the next cut.
     pub presence: f64,
-    pub rival_rho: f64,
+    /// The Spearman correlation of each rival (free cash flow yield, earnings yield, book to price) with the 3-year excess return.
+    pub rival_rho: [f64; 3],
     pub rho_p: f64,
 }
 
 impl SynthSpec {
     pub fn test_default(names: usize, cuts: usize) -> SynthSpec {
-        SynthSpec { names, cuts, with_3y: cuts.saturating_sub(1), factor_share: 0.2, rank_persist: 0.3, window_years: 3.0, gap_years: 1.0, presence: 0.85, rival_rho: 0.02, rho_p: 0.7 }
+        SynthSpec { names, cuts, with_3y: cuts.saturating_sub(1), factor_share: 0.2, rank_persist: 0.3, window_years: 3.0, gap_years: 1.0, presence: 0.85, rival_rho: [0.02; 3], rho_p: 0.7 }
     }
 }
 
@@ -627,9 +635,9 @@ impl SynthSpec {
 /// `F` the sum of the monthly factor numbers over the window of the point (the windows of the cuts overlap by `1 - gap / window`; the
 /// filing month in the cut is uniform), `e` the AR(1) chain of the company across cuts. A slot keeps its company to the next cut with the
 /// probability `presence`, else it holds a new company. The first `with_3y` cuts have the 3-year return, all have the 1-year return (its
-/// part of `e` has the correlation sqrt(1/3) with that of the 3-year return). The rivals are signals with `rival_rho` and the persistence
-/// `rho_p`. `ratio` is 0: the power code replaces it.
-pub fn synth_panel(s: &SynthSpec, seed: u64) -> (Vec<Pt>, Vec<i32>) {
+/// part of `e` has the correlation sqrt(1/3) with that of the 3-year return). `synth_core` has no rivals (`synth_panel` adds them with
+/// `add_rivals`). `ratio` is 0: the power code replaces it.
+pub fn synth_core(s: &SynthSpec, seed: u64) -> (Vec<Pt>, Vec<i32>) {
     let mut rng = Rng::for_path(seed, 77);
     let step = (12.0 * s.gap_years).round().max(1.0) as usize;
     let win = (12.0 * s.window_years).round().max(1.0) as usize;
@@ -663,16 +671,29 @@ pub fn synth_panel(s: &SynthSpec, seed: u64) -> (Vec<Pt>, Vec<i32>) {
             let e1 = (1.0f64 / 3.0).sqrt() * e3 + (2.0f64 / 3.0).sqrt() * rng.normal();
             let r3 = fs.sqrt() * f3 + (1.0 - fs).sqrt() * e3;
             let r1 = fs.sqrt() * f1 + (1.0 - fs).sqrt() * e1;
-            pts.push(Pt { cut: 2017 + t as i32, company: slot[j].0, day: (t * 365 + u * 30 + j % 30) as i64, ratio: 0.0, fcf_yield: None, earnings_yield: None, book_to_price: None, r1: Some(r1), r3: (t < s.with_3y).then_some(r3) });
+            pts.push(Pt { cut: 2017 + t as i32, company: slot[j].0, day: synth_day(2017 + t as i32, u, j), ratio: 0.0, fcf_yield: None, earnings_yield: None, book_to_price: None, r1: Some(r1), r3: (t < s.with_3y).then_some(r3) });
         }
     }
     let cuts: Vec<i32> = (0..s.cuts as i32).map(|t| 2017 + t).collect();
-    // the rivals: signals of strength `rival_rho`, with the persistence `rho_p` (the same code as the signal of the test)
-    let prep = Prep::new(&pts, &cuts);
+    (pts, cuts)
+}
+
+/// The filing day of a synthetic point: a real day number (as `mapcheck::dates::parse` gives for a filing date), in the calendar month
+/// `u + 1` of the cut year, so the filing month of `month_key` is the month `u` of the factor. Real points have the same kind of day.
+fn synth_day(year: i32, u: usize, j: usize) -> i64 {
+    let month = u as i64 + 1;
+    let dim = mapcheck::dates::days_in_month(year as i64, month) as usize;
+    mapcheck::dates::parse(&format!("{year}-{month:02}-{:02}", 1 + j % dim)).unwrap_or(0)
+}
+
+/// The rivals `which` (0 fcf yield, 1 earnings yield, 2 book to price) of a panel: signals with the Spearman `s.rival_rho[k]` with the
+/// 3-year excess and the persistence `rho_p` (the same code as the signal of the test).
+fn add_rivals(pts: &mut [Pt], cuts: &[i32], s: &SynthSpec, seed: u64, which: &[usize]) {
+    let prep = Prep::new(pts, cuts);
     let ar = ar_coef(s.rho_p);
-    let a = calibrate_a(&prep, ar, s.rival_rho, 50);
-    for k in 0..3u64 {
-        let sig = signal_points(&prep, &noise(&prep, ar, RIVAL_SEED + seed + k), a);
+    for &k in which {
+        let a = calibrate_a(&prep, ar, s.rival_rho[k], 50);
+        let sig = signal_points(&prep, &noise(&prep, ar, RIVAL_SEED + seed + k as u64), a);
         for (p, q) in pts.iter_mut().zip(&sig) {
             match k {
                 0 => p.fcf_yield = Some(q.ratio),
@@ -681,7 +702,341 @@ pub fn synth_panel(s: &SynthSpec, seed: u64) -> (Vec<Pt>, Vec<i32>) {
             }
         }
     }
+}
+
+/// The synthetic panel with its three rivals (`synth_core` and `add_rivals`).
+pub fn synth_panel(s: &SynthSpec, seed: u64) -> (Vec<Pt>, Vec<i32>) {
+    let (mut pts, cuts) = synth_core(s, seed);
+    add_rivals(&mut pts, &cuts, s, seed, &[0, 1, 2]);
     (pts, cuts)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The calibration of the synthetic panel by matching (plan, section 7, amendment 6)
+// ---------------------------------------------------------------------------------------------
+//
+// Four statistics are computed by the SAME code on the record points (the V1 sample: points with a 3-year excess return) and on the
+// synthetic panel of the cell 340 x 7. Each input of the panel is set by a one-dimensional search so that the synthetic statistic equals the
+// real one. No statistic reads `ratio` (the real P50 / price): they read the companies, the cuts, the filing days, the returns and the rivals.
+
+/// The inputs that the matching sets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Input {
+    Presence,
+    FactorShare,
+    RankPersist,
+    /// A rival: 0 free cash flow yield, 1 earnings yield, 2 book to price.
+    Rival(usize),
+}
+
+/// The fixed order of the search (plan, amendment 6): presence, date factor, rank persistence, then each rival.
+pub const SEARCH_ORDER: [Input; 6] = [Input::Presence, Input::FactorShare, Input::RankPersist, Input::Rival(0), Input::Rival(1), Input::Rival(2)];
+/// A match is accepted when the absolute residual (synthetic less real) is at most this.
+pub const MATCH_TOL: f64 = 0.005;
+/// The number of synthetic panels (seeds 1 to this number) of each synthetic statistic.
+pub const MATCH_PANELS: usize = 20;
+/// The maximum number of halvings of a bisection (the range is cut by 2^16 at most).
+const MATCH_STEPS: usize = 16;
+
+impl Input {
+    pub fn name(self) -> String {
+        match self {
+            Input::Presence => "presence".into(),
+            Input::FactorShare => "factor_share".into(),
+            Input::RankPersist => "rank_persist".into(),
+            Input::Rival(k) => format!("rival_rho ({})", RIVAL_NAMES[k]),
+        }
+    }
+    /// The range of the bisection.
+    pub fn range(self) -> (f64, f64) {
+        match self {
+            Input::Presence => (0.5, 1.0),
+            Input::FactorShare => (0.0, 0.9),
+            Input::RankPersist => (0.0, 0.95),
+            Input::Rival(_) => (-0.2, 0.2),
+        }
+    }
+    pub fn definition(self) -> &'static str {
+        match self {
+            Input::Presence => "mean over adjacent cut pairs of (companies with a point in cut c and in cut c + 1) / (companies with a point in cut c)",
+            Input::FactorShare => "inside each cut, the share of the variance of the 3-year excess return that the means of the filing-month groups explain (between-group variance / total variance), mean over the cuts",
+            Input::RankPersist => "mean Spearman correlation of the 3-year excess return of the same companies between adjacent cuts",
+            Input::Rival(_) => "mean over the cuts of the Spearman correlation of the rival with the 3-year excess return",
+        }
+    }
+    pub fn get(self, s: &SynthSpec) -> f64 {
+        match self {
+            Input::Presence => s.presence,
+            Input::FactorShare => s.factor_share,
+            Input::RankPersist => s.rank_persist,
+            Input::Rival(k) => s.rival_rho[k],
+        }
+    }
+    pub fn set(self, s: &mut SynthSpec, v: f64) {
+        match self {
+            Input::Presence => s.presence = v,
+            Input::FactorShare => s.factor_share = v,
+            Input::RankPersist => s.rank_persist = v,
+            Input::Rival(k) => s.rival_rho[k] = v,
+        }
+    }
+}
+
+const RIVAL_NAMES: [&str; 3] = ["free cash flow yield", "earnings yield", "book to price"];
+
+/// The filing month of a point from `Pt::day`: `YYYY-MM` of the day number. Real points have the day number of the filing date
+/// (`mapcheck::dates::parse`); synthetic points have a day number of the calendar month of their filing month (`synth_day`). One function for both.
+pub fn month_key(day: i64) -> String {
+    mapcheck::dates::format(day).get(..7).unwrap_or("").to_string()
+}
+
+/// A statistic and the number of parts (cut pairs or cuts) that it used. `value` is NaN when it cannot be computed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Stat {
+    pub value: f64,
+    pub n: usize,
+}
+
+fn mean_stat(v: &[f64]) -> Stat {
+    Stat { value: if v.is_empty() { f64::NAN } else { v.iter().sum::<f64>() / v.len() as f64 }, n: v.len() }
+}
+
+/// Statistic 1, presence: the mean over adjacent cut pairs of |companies in c and in c + 1| / |companies in c|.
+pub fn stat_presence(pts: &[Pt], cuts: &[i32]) -> Stat {
+    let sets: Vec<std::collections::HashSet<usize>> = cuts.iter().map(|c| pts.iter().filter(|p| p.cut == *c).map(|p| p.company).collect()).collect();
+    let v: Vec<f64> = sets.windows(2).filter(|w| !w[0].is_empty()).map(|w| w[0].intersection(&w[1]).count() as f64 / w[0].len() as f64).collect();
+    mean_stat(&v)
+}
+
+/// Statistic 2, rank persistence: the mean Spearman of the 3-year excess return of the same companies between adjacent cuts (at least 5 common).
+pub fn stat_rank(pts: &[Pt], cuts: &[i32]) -> Stat {
+    let by_cut: Vec<HashMap<usize, f64>> = cuts.iter().map(|c| pts.iter().filter(|p| p.cut == *c).filter_map(|p| Some((p.company, p.r3?))).collect()).collect();
+    let v: Vec<f64> = by_cut
+        .windows(2)
+        .filter_map(|w| {
+            let mut common: Vec<usize> = w[0].keys().filter(|k| w[1].contains_key(k)).copied().collect();
+            common.sort_unstable();
+            spearman(&common.iter().map(|k| w[0][k]).collect::<Vec<_>>(), &common.iter().map(|k| w[1][k]).collect::<Vec<_>>())
+        })
+        .collect();
+    mean_stat(&v)
+}
+
+/// Statistic 3, date factor: inside each cut (points with a 3-year return, at least 10), between-month variance / total variance of the
+/// 3-year excess return, with the groups of `month_key`; the mean over the cuts.
+pub fn stat_factor(pts: &[Pt], cuts: &[i32]) -> Stat {
+    let v: Vec<f64> = cuts
+        .iter()
+        .filter_map(|c| {
+            let x: Vec<(String, f64)> = pts.iter().filter(|p| p.cut == *c).filter_map(|p| Some((month_key(p.day), p.r3?))).collect();
+            if x.len() < 10 {
+                return None;
+            }
+            let m = x.iter().map(|a| a.1).sum::<f64>() / x.len() as f64;
+            let total: f64 = x.iter().map(|a| (a.1 - m).powi(2)).sum();
+            let mut g: BTreeMap<&str, (f64, usize)> = BTreeMap::new();
+            for (k, r) in &x {
+                let e = g.entry(k.as_str()).or_insert((0.0, 0));
+                e.0 += r;
+                e.1 += 1;
+            }
+            let between: f64 = g.values().map(|(sum, n)| *n as f64 * (sum / *n as f64 - m).powi(2)).sum();
+            (total > 0.0).then(|| between / total)
+        })
+        .collect();
+    mean_stat(&v)
+}
+
+/// Statistic 4, rival correlation: the mean over the cuts of the Spearman of rival `k` with the 3-year excess return (`cut_vecs` of the frozen code).
+pub fn stat_rival(pts: &[Pt], cuts: &[i32], k: usize) -> Stat {
+    let f = rivals()[k].1;
+    let v: Vec<f64> = cut_vecs(pts, cuts, &f, &|p| p.r3).iter().filter_map(rho).collect();
+    mean_stat(&v)
+}
+
+/// The statistic of an input on a set of points.
+pub fn stat_of(input: Input, pts: &[Pt], cuts: &[i32]) -> Stat {
+    match input {
+        Input::Presence => stat_presence(pts, cuts),
+        Input::FactorShare => stat_factor(pts, cuts),
+        Input::RankPersist => stat_rank(pts, cuts),
+        Input::Rival(k) => stat_rival(pts, cuts, k),
+    }
+}
+
+/// The four real statistics (six values) and where they come from.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RealStats {
+    /// In the order of `SEARCH_ORDER`.
+    pub stats: [Stat; 6],
+    pub cuts: Vec<i32>,
+}
+
+/// The real statistics of the record points. `ratio` is not read (a test shows it).
+pub fn real_stats(pts: &[Pt], cuts: &[i32]) -> RealStats {
+    RealStats { stats: SEARCH_ORDER.map(|i| stat_of(i, pts, cuts)), cuts: cuts.to_vec() }
+}
+
+/// The size of the synthetic panel of the matching and the number of panels.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MatchCfg {
+    pub names: usize,
+    pub cuts: usize,
+    pub with_3y: usize,
+    pub panels: usize,
+}
+
+impl MatchCfg {
+    /// The cell 340 x 7 (6 cuts with 3-year returns) and 20 panels.
+    pub fn plan() -> MatchCfg {
+        MatchCfg { names: 340, cuts: 7, with_3y: 6, panels: MATCH_PANELS }
+    }
+}
+
+/// The synthetic statistic: the mean over the panels with the seeds 1 to `panels`. The rivals are built only for the input that needs one.
+pub fn synth_stat(input: Input, spec: &SynthSpec, mc: &MatchCfg) -> f64 {
+    let sp = SynthSpec { names: mc.names, cuts: mc.cuts, with_3y: mc.with_3y.min(mc.cuts), ..spec.clone() };
+    let v: Vec<f64> = (1..=mc.panels as u64)
+        .into_par_iter()
+        .map(|seed| {
+            let (mut pts, cuts) = synth_core(&sp, seed);
+            if let Input::Rival(k) = input {
+                add_rivals(&mut pts, &cuts, &sp, seed, &[k]);
+            }
+            stat_of(input, &pts, &cuts).value
+        })
+        .collect();
+    let f: Vec<f64> = v.into_iter().filter(|x| x.is_finite()).collect();
+    if f.is_empty() { f64::NAN } else { f.iter().sum::<f64>() / f.len() as f64 }
+}
+
+/// Bisection of `f` on `[lo, hi]` for `f(x) = target`, any direction. With no bracket (the target is outside the two end values) the end that is
+/// closest to the target is returned. Stops when the residual is at most `tol / 10` or after `MATCH_STEPS` halvings; returns the closest point seen.
+pub fn bisect(f: &dyn Fn(f64) -> f64, lo: f64, hi: f64, target: f64, tol: f64) -> f64 {
+    let (flo, fhi) = (f(lo), f(hi));
+    if !flo.is_finite() || !fhi.is_finite() {
+        return if fhi.is_finite() { hi } else { lo };
+    }
+    let d = |fx: f64| (fx - target).abs();
+    let mut best = if d(flo) <= d(fhi) { (lo, flo) } else { (hi, fhi) };
+    if (target - flo) * (target - fhi) > 0.0 {
+        return best.0;
+    }
+    let (mut a, mut b, mut fa) = (lo, hi, flo);
+    for _ in 0..MATCH_STEPS {
+        if d(best.1) <= tol / 10.0 {
+            break;
+        }
+        let m = 0.5 * (a + b);
+        let fm = f(m);
+        if !fm.is_finite() {
+            break;
+        }
+        if d(fm) < d(best.1) {
+            best = (m, fm);
+        }
+        if (fm - target) * (fa - target) <= 0.0 {
+            b = m;
+        } else {
+            a = m;
+            fa = fm;
+        }
+    }
+    best.0
+}
+
+/// The result of the matching of one input.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Matched {
+    pub input: Input,
+    pub real: Stat,
+    /// The synthetic statistic at the final inputs (mean over the panels).
+    pub synth: f64,
+    /// The input that was set (inside its range).
+    pub value: f64,
+    /// `synth - real.value`.
+    pub residual: f64,
+    pub matched: bool,
+    /// The default that the input replaces.
+    pub default: f64,
+}
+
+/// The matched inputs, the order of the searches and the page data.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Calibration {
+    pub spec: SynthSpec,
+    pub items: Vec<Matched>,
+    /// The inputs in the order in which they were searched (two passes).
+    pub order: Vec<Input>,
+    pub cfg: MatchCfg,
+}
+
+/// The matching (plan, amendment 6). `base` holds the other inputs (window, gap, `rho_p`) and the starting values. Fixed order (`SEARCH_ORDER`),
+/// each input with the others held at their current values, then ONE second pass in the same order. A statistic that the real points cannot
+/// give (NaN) leaves its input at the default, "not matched". The residual of each item is computed at the final inputs.
+pub fn match_inputs(real: &RealStats, base: &SynthSpec, mc: &MatchCfg) -> Calibration {
+    let mut spec = base.clone();
+    let defaults: Vec<f64> = SEARCH_ORDER.iter().map(|i| i.get(base)).collect();
+    let mut order = Vec::new();
+    for _pass in 0..2 {
+        for (idx, input) in SEARCH_ORDER.iter().enumerate() {
+            order.push(*input);
+            let target = real.stats[idx].value;
+            if !target.is_finite() {
+                continue;
+            }
+            let (lo, hi) = input.range();
+            let cur = spec.clone();
+            let f = |x: f64| {
+                let mut s = cur.clone();
+                input.set(&mut s, x);
+                synth_stat(*input, &s, mc)
+            };
+            let v = bisect(&f, lo, hi, target, MATCH_TOL);
+            input.set(&mut spec, v);
+        }
+    }
+    let items = SEARCH_ORDER
+        .iter()
+        .enumerate()
+        .map(|(idx, input)| {
+            let real_stat = real.stats[idx];
+            let synth = synth_stat(*input, &spec, mc);
+            let residual = synth - real_stat.value;
+            Matched { input: *input, real: real_stat, synth, value: input.get(&spec), residual, matched: residual.abs() <= MATCH_TOL, default: defaults[idx] }
+        })
+        .collect();
+    Calibration { spec, items, order, cfg: mc.clone() }
+}
+
+/// The calibration section of the page: for each input the definition, the real value, the matched synthetic value, the input set, the final
+/// residual, the source cuts and the default that it replaces. A statistic that is not matched says "not matched" with the closest synthetic value.
+pub fn render_calibration(c: &Calibration, real_cuts: &[i32]) -> String {
+    let mut o = String::new();
+    let cuts = match (real_cuts.first(), real_cuts.last()) {
+        (Some(a), Some(b)) => format!("{a} to {b}"),
+        _ => "none".into(),
+    };
+    let _ = writeln!(o, "## Calibration of the synthetic panel by matching (plan section 7, amendment 6)\n");
+    let _ = writeln!(o, "Done once, before any power number. Each statistic is computed by the same code on the real points (the V1 sample: points with a 3-year excess return; cuts {cuts}) and on the synthetic panel of {} names x {} cuts ({} with 3-year returns): the mean over {} panels with the seeds 1 to {}. Each input is searched by bisection in its range, in the order presence, date factor, rank persistence, rivals, then one second pass in the same order. A match is accepted at an absolute residual (synthetic less real) of at most {MATCH_TOL}. No statistic reads the real P50 / price. The matched inputs are used for all synthetic cells; only the counts (names, cuts, cuts with 3-year returns) of a cell change. Filing month: `YYYY-MM` of `Pt::day`, the same function for real and synthetic points (a synthetic point has the day number of a date in its filing month).\n", c.cfg.names, c.cfg.cuts, c.cfg.with_3y, c.cfg.panels, c.cfg.panels);
+    let _ = writeln!(o, "| Input | Definition of the statistic | Real value | Synthetic value | Input set | Residual | Result | Source cuts (parts used) | Default replaced |");
+    let _ = writeln!(o, "|---|---|---|---|---|---|---|---|---|");
+    for m in &c.items {
+        let (lo, hi) = m.input.range();
+        let unit = match m.input {
+            Input::Presence | Input::FactorShare | Input::RankPersist => "cut pairs / cuts",
+            Input::Rival(_) => "cuts",
+        };
+        let result = if !m.real.value.is_finite() {
+            "not matched (the real statistic cannot be computed; the input stays at the default)".to_string()
+        } else if m.matched {
+            "matched".to_string()
+        } else {
+            format!("not matched: closest synthetic value {:.4} (range {lo} to {hi}; the input stays at the closest point inside the range)", m.synth)
+        };
+        let _ = writeln!(o, "| {} | {} | {:.4} | {:.4} | {:.4} | {:+.4} | {} | cuts {cuts}: {} {unit} | {:.3} |", m.input.name(), m.input.definition(), m.real.value, m.synth, m.value, m.residual, result, m.real.n, m.default);
+    }
+    o
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -945,6 +1300,8 @@ pub struct Inputs {
     pub real: Option<(usize, usize)>,
     /// Lines about the real points: store commit, code commit, counts of each cut, the persistence.
     pub real_note: Option<String>,
+    /// The matching of the synthetic panel (a real run), with the real cuts that it read.
+    pub calibration: Option<(Calibration, Vec<i32>)>,
     /// Total run time in seconds.
     pub seconds: f64,
 }
@@ -964,7 +1321,9 @@ pub fn render(inp: &Inputs, real: Option<&CellResult>, cells: &[CellResult]) -> 
     let _ = writeln!(o, "- Amendments: the plan was amended before any run on the real points (plan section 7) after a demo on a synthetic panel that is not a cell of the plan. The demo is the cause of the amendments, not a result.");
     let _ = writeln!(o, "- Strengths (Spearman with the 3-year excess return inside each cut): {:?}; then, in variant b of the cell 340 x 7 only, 4 strengths evenly spaced between the two grid strengths that bracket 80% power of V1 (used only for the 80% strength).", STRENGTHS);
     let _ = writeln!(o, "- Variant a: new noise in each cut. Variant b: the noise of a company keeps the persistence {:.3} (Spearman between adjacent cuts; {}). Variant b decides.", inp.spec.rho_p, inp.rho_p_source);
-    let _ = writeln!(o, "- Synthetic panel inputs (each with its source): common factor share of the return variance of a cut {:.2} ({}); persistence of the return ranks of a company {:.2} ({}); window {:.1} years, cuts {:.1} years apart, so the windows overlap by {:.0}% ({}); share of companies present in adjacent cuts {:.0}% ({}); rival Spearman with the 3-year excess {:.3} ({}).", inp.spec.factor_share, src(&inp.source_note), inp.spec.rank_persist, src(&inp.source_note), inp.spec.window_years, inp.spec.gap_years, 100.0 * (1.0 - inp.spec.gap_years / inp.spec.window_years).max(0.0), src(&inp.source_note), 100.0 * inp.spec.presence, src(&inp.source_note), inp.spec.rival_rho, src(&inp.source_note));
+    let sp = &inp.spec;
+    let how = |k: &str| if inp.calibration.is_some() { "matched to the real points, see the calibration section".to_string() } else { format!("{k}; {}", src(&inp.source_note)) };
+    let _ = writeln!(o, "- Synthetic panel inputs (each with its source): common factor share of the return variance of a cut {:.3} ({}); persistence of the return ranks of a company {:.3} ({}); window {:.1} years, cuts {:.1} years apart, so the windows overlap by {:.0}% ({}); share of companies present in adjacent cuts {:.3} ({}); rival Spearman with the 3-year excess {:.3}, {:.3}, {:.3} for the free cash flow yield, earnings yield and book to price ({}).", sp.factor_share, how("option or default"), sp.rank_persist, how("option or default"), sp.window_years, sp.gap_years, 100.0 * (1.0 - sp.gap_years / sp.window_years).max(0.0), src(&inp.source_note), sp.presence, how("option or default"), sp.rival_rho[0], sp.rival_rho[1], sp.rival_rho[2], how("option or default"));
     if let Some((n, c)) = inp.real {
         let _ = writeln!(o, "- Real points: {n} points in {c} cuts, read from the store with the public functions of `fa dcf walkforward`. The real P50 / price is read only for its persistence statistic.");
         if let Some(note) = &inp.real_note {
@@ -974,6 +1333,9 @@ pub fn render(inp: &Inputs, real: Option<&CellResult>, cells: &[CellResult]) -> 
     let _ = writeln!(o, "- Counts of the cells: see each cell ({}).", src(&inp.source_note));
     let _ = writeln!(o, "- Tie rule: the synthetic signal is continuous (no ties in the score); the returns and the rivals are ranked with the average rank for equal values, as in the frozen test. The reuse of the in-cut critical values is exact only with no ties; it holds here (the real points are not used as a score: the score is always the synthetic signal).");
     let _ = writeln!(o, "- Pass rules: the frozen rules of design version 5 (`evaluate`, `v1_pass`, `v2_pass`, `v3_beaten`); S and B are not about the signal and are not simulated. A condition that cannot be computed reads \"not computable\"; no rule is changed to make it compute.");
+    if let Some((c, cuts)) = &inp.calibration {
+        let _ = writeln!(o, "\n{}", render_calibration(c, cuts));
+    }
     if let (Some(r), Some(c)) = (real, cells.first()) {
         let _ = writeln!(o, "\n## Calibration check (read first)\n\n{}", calibration_sentence(r, c));
     } else {
@@ -1024,6 +1386,20 @@ pub fn command(repo: &Path, args: &[String]) -> u8 {
     }
 }
 
+/// The options that set an input of the synthetic panel. With `--real-cuts` the inputs are matched to the real points; an explicit option for the
+/// same input is refused (no silent override).
+pub const MATCHED_OPTIONS: [&str; 7] = ["--factor-share", "--rank-persist", "--presence", "--rival-rho", "--rival-rho-fcf", "--rival-rho-earn", "--rival-rho-book"];
+
+pub fn refuse_explicit_inputs(args: &[String]) -> R<()> {
+    if opt(args, "--real-cuts").is_none() {
+        return Ok(());
+    }
+    match MATCHED_OPTIONS.iter().find(|o| args.iter().any(|a| a == **o)) {
+        Some(o) => Err(DcfError(format!("{o} is refused with --real-cuts: this input is set by matching the real points (plan, amendment 6). Use it only in a synthetic-only run (--panel-synth without --real-cuts)"))),
+        None => Ok(()),
+    }
+}
+
 fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     if args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{USAGE}");
@@ -1031,7 +1407,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     }
     let t0 = std::time::Instant::now();
     let flags = ["--panel-synth"];
-    let known = ["--real-cuts", "--cache", "--tickers-file", "--limit", "--names", "--cuts", "--cuts-with-3y", "--source-note", "--factor-share", "--rank-persist", "--rho-p", "--window-years", "--cut-gap-years", "--presence", "--rival-rho", "--sims", "--placebo-runs", "--cal-sims", "--seed", "--out"];
+    let known = ["--real-cuts", "--cache", "--tickers-file", "--limit", "--names", "--cuts", "--cuts-with-3y", "--source-note", "--factor-share", "--rank-persist", "--rho-p", "--window-years", "--cut-gap-years", "--presence", "--rival-rho", "--rival-rho-fcf", "--rival-rho-earn", "--rival-rho-book", "--sims", "--placebo-runs", "--cal-sims", "--seed", "--out"];
     let mut i = 0;
     while i < args.len() {
         let a = args[i].as_str();
@@ -1045,6 +1421,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     }
     let panel = args.iter().any(|a| a == "--panel-synth");
     let real_cuts_arg = opt(args, "--real-cuts");
+    refuse_explicit_inputs(args)?;
     if !panel && real_cuts_arg.is_none() {
         return Err(DcfError("give --real-cuts Y1..Y2 or --panel-synth".into()));
     }
@@ -1082,16 +1459,23 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         rho_p,
         seed: num(args, "--seed", 0)?,
     };
-    let spec = SynthSpec {
+    let rival_all: f64 = num(args, "--rival-rho", 0.02)?;
+    let mut spec = SynthSpec {
         factor_share: num(args, "--factor-share", 0.2)?,
         rank_persist: num(args, "--rank-persist", 0.3)?,
         window_years: num(args, "--window-years", 3.0)?,
         gap_years: num(args, "--cut-gap-years", 1.0)?,
         presence: num(args, "--presence", 0.85)?,
-        rival_rho: num(args, "--rival-rho", 0.02)?,
+        rival_rho: [num(args, "--rival-rho-fcf", rival_all)?, num(args, "--rival-rho-earn", rival_all)?, num(args, "--rival-rho-book", rival_all)?],
         rho_p,
         ..SynthSpec::test_default(0, 0)
     };
+    // the calibration by matching: once, here, before any power number (a real run only)
+    let calibration = real_set.as_ref().map(|r| {
+        let c = match_inputs(&real_stats(&r.pts, &r.cuts), &spec, &MatchCfg::plan());
+        spec = c.spec.clone();
+        (c, r.cuts.clone())
+    });
     let mut cells_spec: Vec<(usize, usize, usize)> = Vec::new();
     if panel {
         for n in &names {
@@ -1127,6 +1511,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         runs: cfg.runs,
         real: real_set.as_ref().map(|r| (r.pts.len(), r.cuts.len())),
         real_note,
+        calibration,
         seconds: t0.elapsed().as_secs_f64(),
     };
     let page = render(&inp, real.as_ref(), &cells);
@@ -1360,7 +1745,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn run_cell_gives_variant_a_no_persistence_and_variant_b_the_persistence_of_the_config() {
         // gate cycle 2 (survivor g): the wiring of rho_p in run_cell
         let (pts, cuts) = synth_panel(&SynthSpec::test_default(80, 4), 11);
@@ -1371,6 +1755,7 @@ mod tests {
         assert_eq!(cell.variants[1].rho_p, cfg.rho_p, "variant b takes the persistence of the config");
     }
 
+    #[test]
     fn t9_the_extra_strengths_lie_strictly_between_the_bracket_and_a_row_is_recovered_at_its_strength() {
         let spec = SynthSpec { presence: 1.0, ..SynthSpec::test_default(400, 6) };
         let (pts, cuts) = synth_panel(&spec, 3);
@@ -1490,7 +1875,7 @@ mod tests {
         let (pts, cuts) = synth_panel(&sp, 1);
         let cell = run_cell("120 names x 3 cuts", &pts, &cuts, &small_cfg(10, 30), false);
         assert!(cell.variants.iter().all(|v| v.not_computable && !v.stop));
-        let inp = Inputs { args: "x".into(), spec: sp, rho_p_source: "t".into(), source_note: None, sims: 10, runs: 30, real: None, real_note: None, seconds: 0.0 };
+        let inp = Inputs { args: "x".into(), spec: sp, rho_p_source: "t".into(), source_note: None, sims: 10, runs: 30, real: None, real_note: None, calibration: None, seconds: 0.0 };
         let page = render(&inp, None, &[cell]);
         assert!(page.contains("not computable"), "{page}");
         assert!(page.contains("a table of that size"));
@@ -1499,7 +1884,7 @@ mod tests {
     #[test]
     fn the_page_starts_with_the_fixed_line_and_the_links_and_the_points_file_round_trips() {
         let (pts, cuts) = panel(60, 3);
-        let inp = Inputs { args: "x".into(), spec: SynthSpec::test_default(60, 3), rho_p_source: "t".into(), source_note: Some("a note".into()), sims: 10, runs: 30, real: None, real_note: None, seconds: 0.0 };
+        let inp = Inputs { args: "x".into(), spec: SynthSpec::test_default(60, 3), rho_p_source: "t".into(), source_note: Some("a note".into()), sims: 10, runs: 30, real: None, real_note: None, calibration: None, seconds: 0.0 };
         let page = render(&inp, None, &[]);
         assert_eq!(page.lines().next().unwrap(), "A description of the power of the test, not a trial; no pass rule; not a variant; it does not change the record.");
         assert!(page.contains(PLAN_FILE) && page.contains(RECORD_FILE) && page.contains("source: a note"));
@@ -1518,5 +1903,209 @@ mod tests {
         assert!(same.contains("inside"), "{same}");
         let diff = calibration_sentence(&cell(vec![row(0.05, 100), row(0.10, 190)]), &cell(vec![row(0.05, 150), row(0.10, 188)]));
         assert!(diff.contains("OUTSIDE") && diff.contains("0.05") && !diff.contains("0.10"), "{diff}");
+    }
+
+    // ---- the calibration by matching (plan, amendment 6) ----
+
+    fn mean_stat_over(input: Input, spec: &SynthSpec, seeds: std::ops::RangeInclusive<u64>) -> f64 {
+        let v: Vec<f64> = seeds.map(|k| {
+            let (pts, cuts) = synth_panel(spec, k);
+            stat_of(input, &pts, &cuts).value
+        }).collect();
+        v.iter().sum::<f64>() / v.len() as f64
+    }
+
+    #[test]
+    fn t10_each_statistic_moves_in_the_right_direction_with_its_input() {
+        let base = SynthSpec { with_3y: 5, ..SynthSpec::test_default(200, 6) };
+        let at = |f: &dyn Fn(&mut SynthSpec), i: Input| {
+            let mut s = base.clone();
+            f(&mut s);
+            mean_stat_over(i, &s, 1..=4)
+        };
+        let (lo, hi) = (at(&|s| s.presence = 0.6, Input::Presence), at(&|s| s.presence = 0.95, Input::Presence));
+        assert!((lo - 0.6).abs() < 0.03 && (hi - 0.95).abs() < 0.03 && hi > lo + 0.25, "presence {lo} {hi}");
+        let (lo, hi) = (at(&|s| s.rank_persist = 0.1, Input::RankPersist), at(&|s| s.rank_persist = 0.7, Input::RankPersist));
+        assert!(hi > lo + 0.2, "rank {lo} {hi}");
+        let (lo, hi) = (at(&|s| s.factor_share = 0.0, Input::FactorShare), at(&|s| s.factor_share = 0.8, Input::FactorShare));
+        assert!(hi > lo + 0.02, "factor {lo} {hi}");
+        for k in 0..3 {
+            let (lo, hi) = (at(&|s| s.rival_rho[k] = 0.0, Input::Rival(k)), at(&|s| s.rival_rho[k] = 0.1, Input::Rival(k)));
+            assert!(lo.abs() < 0.02 && (hi - 0.1).abs() < 0.02, "rival {k}: {lo} {hi}");
+        }
+        // the other rivals do not move with this rival
+        let mut s = base.clone();
+        s.rival_rho[1] = 0.15;
+        assert!(mean_stat_over(Input::Rival(0), &s, 1..=4).abs() < 0.04);
+    }
+
+    #[test]
+    fn the_four_statistics_have_fixed_answers_on_a_small_table() {
+        // 2 cuts; companies 0..8 in cut 0 and 0..5 in cut 1 (5 of 8 stay); the day of each point is in 2020-01 or 2020-02
+        let d1 = mapcheck::dates::parse("2020-01-15").unwrap();
+        let d2 = mapcheck::dates::parse("2020-02-15").unwrap();
+        let mk = |cut: i32, company: usize, day: i64, r3: f64| Pt { cut, company, day, ratio: 1.0, fcf_yield: Some(company as f64), earnings_yield: Some(-(company as f64)), book_to_price: Some(1.0), r1: None, r3: Some(r3) };
+        let mut pts = Vec::new();
+        for c in 0..8 {
+            pts.push(mk(2017, c, if c < 4 { d1 } else { d2 }, c as f64));
+        }
+        for c in 0..5 {
+            pts.push(mk(2018, c, d1, c as f64 * 2.0));
+        }
+        let cuts = [2017, 2018];
+        assert!((stat_presence(&pts, &cuts).value - 5.0 / 8.0).abs() < 1e-12);
+        assert!((stat_rank(&pts, &cuts).value - 1.0).abs() < 1e-12);
+        // cut 2017: values 0..7, groups {0,1,2,3} mean 1.5 and {4..7} mean 5.5, overall 3.5: between = 4*4+4*4 = 32, total = 42
+        // cut 2018 has one group: share 0 (5 points: fewer than 10: left out)
+        assert!(stat_factor(&pts[..8], &[2017]).n == 0, "fewer than 10 points are left out");
+        let big: Vec<Pt> = (0..20).map(|i| mk(2017, i, if i < 10 { d1 } else { d2 }, if i < 10 { 0.0 } else { 1.0 })).collect();
+        assert!((stat_factor(&big, &[2017]).value - 1.0).abs() < 1e-12);
+        let mixed: Vec<Pt> = (0..20).map(|i| mk(2017, i, if i < 10 { d1 } else { d2 }, (i % 10) as f64)).collect();
+        assert!(stat_factor(&mixed, &[2017]).value.abs() < 1e-12);
+        // rivals (20 points are the least that `cut_vecs` takes): fcf_yield = company number: rho 1 with r3; earnings yield: -1; book to price is constant: none
+        let rv: Vec<Pt> = (0..20).map(|c| mk(2017, c, d1, c as f64)).collect();
+        assert!((stat_rival(&rv, &[2017], 0).value - 1.0).abs() < 1e-12);
+        assert!((stat_rival(&rv, &[2017], 1).value + 1.0).abs() < 1e-12);
+        assert!(stat_rival(&rv, &[2017], 2).value.is_nan() && stat_rival(&rv, &[2017], 2).n == 0);
+    }
+
+    #[test]
+    fn the_filing_month_function_works_for_real_and_synthetic_points() {
+        assert_eq!(month_key(mapcheck::dates::parse("2021-03-31").unwrap()), "2021-03");
+        let (pts, _) = synth_core(&SynthSpec::test_default(60, 3), 1);
+        let months: std::collections::BTreeSet<String> = pts.iter().filter(|p| p.cut == 2018).map(|p| month_key(p.day)).collect();
+        assert_eq!(months.len(), 12);
+        assert!(months.iter().all(|m| m.starts_with("2018-")));
+    }
+
+    #[test]
+    fn bisect_finds_a_root_and_stops_at_the_closest_end_without_a_bracket() {
+        let f = |x: f64| 2.0 * x;
+        assert!((bisect(&f, 0.0, 1.0, 0.7, 0.005) - 0.35).abs() < 0.0005);
+        let g = |x: f64| -x; // decreasing
+        assert!((bisect(&g, 0.0, 1.0, -0.3, 0.005) - 0.3).abs() < 0.0005);
+        assert_eq!(bisect(&f, 0.5, 1.0, 5.0, 0.005), 1.0);
+        assert_eq!(bisect(&f, 0.5, 1.0, -5.0, 0.005), 0.5);
+    }
+
+    fn truth() -> SynthSpec {
+        SynthSpec { factor_share: 0.3, rank_persist: 0.4, presence: 0.9, rival_rho: [0.02, 0.04, 0.06], rho_p: 0.7, with_3y: 5, ..SynthSpec::test_default(600, 6) }
+    }
+
+    fn small_match() -> MatchCfg {
+        MatchCfg { names: 600, cuts: 6, with_3y: 5, panels: 5 }
+    }
+
+    /// The matching of a synthetic "real" panel with known inputs (the same size as the search panels, seed 500, not among the seeds 1 to 5 of the search; one panel, so its statistics carry the sampling noise of one panel).
+    fn recovered() -> (Calibration, RealStats) {
+        let (pts, cuts) = synth_panel(&truth(), 500);
+        let real = real_stats(&pts, &cuts);
+        let base = SynthSpec { rho_p: 0.7, ..SynthSpec::test_default(0, 0) };
+        (match_inputs(&real, &base, &small_match()), real)
+    }
+
+    #[test]
+    fn t11_the_matching_recovers_the_known_inputs_and_searches_in_the_fixed_order_with_one_second_pass() {
+        let (c, _) = recovered();
+        let t = truth();
+        let get = |i: Input| c.items.iter().find(|m| m.input == i).unwrap().clone();
+        eprintln!("recovered: presence {:.3} rank {:.3} factor {:.3} rivals {:?}", c.spec.presence, c.spec.rank_persist, c.spec.factor_share, c.spec.rival_rho);
+        for m in &c.items {
+            eprintln!("{}: real {:.4} synth {:.4} input {:.4} residual {:+.4} matched {}", m.input.name(), m.real.value, m.synth, m.value, m.residual, m.matched);
+        }
+        // the tolerances (see docs/models/walkforward-power.md): presence and rivals are tight, rank persistence within 0.10, the date factor within 0.15, rivals within 0.08 (sampling noise of one panel)
+        assert!((c.spec.presence - t.presence).abs() <= 0.03, "presence {}", c.spec.presence);
+        assert!((c.spec.rank_persist - t.rank_persist).abs() <= TOL_RANK, "rank {}", c.spec.rank_persist);
+        assert!((c.spec.factor_share - t.factor_share).abs() <= TOL_FACTOR, "factor {}", c.spec.factor_share);
+        for k in 0..3 {
+            assert!((c.spec.rival_rho[k] - t.rival_rho[k]).abs() <= TOL_RIVAL, "rival {k}: {}", c.spec.rival_rho[k]);
+        }
+        // matched ones have a residual within MATCH_TOL; the residual is at the final inputs
+        for m in &c.items {
+            assert_eq!(m.matched, m.residual.abs() <= MATCH_TOL);
+        }
+        assert!(get(Input::Presence).matched);
+        // the order: presence, factor, rank, rivals 0..2, then the same again
+        let one = SEARCH_ORDER.to_vec();
+        assert_eq!(c.order, [one.clone(), one].concat());
+        assert_eq!(c.order.len(), 12);
+        // the defaults that the inputs replace
+        assert_eq!(get(Input::Presence).default, 0.85);
+        assert_eq!(get(Input::FactorShare).default, 0.2);
+    }
+
+    const TOL_RIVAL: f64 = 0.08;
+    const TOL_RANK: f64 = 0.10;
+    const TOL_FACTOR: f64 = 0.15;
+
+    #[test]
+    fn a_statistic_outside_what_the_range_can_produce_reads_not_matched_with_the_closest_value_inside_the_range() {
+        let base = SynthSpec { with_3y: 5, ..SynthSpec::test_default(0, 0) };
+        let nan = Stat { value: f64::NAN, n: 0 };
+        // presence 0.3 is below the range 0.5 to 1; the date factor 0.95 is above what share 0.9 can give; the rest cannot be computed
+        let real = RealStats { stats: [Stat { value: 0.3, n: 5 }, Stat { value: 0.95, n: 5 }, nan, nan, nan, nan], cuts: vec![2017, 2018] };
+        let c = match_inputs(&real, &base, &small_match());
+        let (p, f) = (&c.items[0], &c.items[1]);
+        assert!(!p.matched && !f.matched);
+        assert_eq!(p.value, 0.5, "the input stays at the closest end of its range");
+        assert!(p.synth > 0.45 && p.synth < 0.55, "closest synthetic value {}", p.synth);
+        assert!(f.value >= 0.0 && f.value <= 0.9 && f.synth < 0.95);
+        // a statistic that cannot be computed leaves the default
+        assert_eq!(c.items[3].value, 0.02);
+        assert!(!c.items[3].matched);
+        let page = render_calibration(&c, &[2017, 2018]);
+        assert!(page.contains("not matched: closest synthetic value"), "{page}");
+        assert!(page.contains("the real statistic cannot be computed"));
+    }
+
+    #[test]
+    fn the_page_prints_for_each_input_the_definition_the_values_the_final_residual_the_source_and_the_default() {
+        let (c, _) = recovered();
+        let page = render_calibration(&c, &[2017, 2022]);
+        for m in &c.items {
+            assert!(page.contains(&m.input.name()) && page.contains(m.input.definition()));
+            assert!(page.contains(&format!("{:+.4}", m.residual)), "residual of {} not printed", m.input.name());
+            assert!(page.contains(&format!("{:.4}", m.real.value)) && page.contains(&format!("{:.4}", m.synth)) && page.contains(&format!("{:.4}", m.value)));
+            assert!(page.contains(&format!("{:.3}", m.default)));
+        }
+        assert!(page.contains("cuts 2017 to 2022") && page.contains("Default replaced") && page.contains("Source cuts"));
+        assert!(page.contains("seeds 1 to 5") && page.contains("at most 0.005"));
+        // and the page of a run carries it
+        let inp = Inputs { args: "x".into(), spec: c.spec.clone(), rho_p_source: "t".into(), source_note: None, sims: 1, runs: 1, real: None, real_note: None, calibration: Some((c, vec![2017, 2022])), seconds: 0.0 };
+        assert!(render(&inp, None, &[]).contains("Calibration of the synthetic panel by matching"));
+    }
+
+    #[test]
+    fn t12_the_four_real_statistics_and_the_matched_inputs_do_not_read_the_real_ratio() {
+        let (pts, cuts) = synth_panel(&truth(), 500);
+        let with_ratio: Vec<Pt> = pts.iter().enumerate().map(|(i, p)| Pt { ratio: (i as f64 * 0.31).sin() * 5.0 + p.cut as f64, ..p.clone() }).collect();
+        let with_nan: Vec<Pt> = pts.iter().map(|p| Pt { ratio: f64::NAN, ..p.clone() }).collect();
+        let (a, b) = (real_stats(&with_ratio, &cuts), real_stats(&with_nan, &cuts));
+        for (x, y) in a.stats.iter().zip(&b.stats) {
+            assert_eq!(x.value.to_bits(), y.value.to_bits());
+            assert_eq!(x.n, y.n);
+        }
+        assert!(a.stats.iter().all(|s| s.value.is_finite()));
+        let base = SynthSpec::test_default(0, 0);
+        let mc = MatchCfg { names: 100, cuts: 6, with_3y: 5, panels: 2 };
+        let (ca, cb) = (match_inputs(&a, &base, &mc), match_inputs(&b, &base, &mc));
+        assert_eq!(format!("{:?}", ca), format!("{:?}", cb));
+        // the persistence statistic does read the ratio (the only place)
+        assert_ne!(format!("{:?}", measure_rho_p(&with_ratio, &cuts)), format!("{:?}", measure_rho_p(&with_nan, &cuts)));
+    }
+
+    #[test]
+    fn t13_an_explicit_input_option_together_with_real_cuts_is_refused() {
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<String>>();
+        for o in MATCHED_OPTIONS {
+            let args = s(&["--real-cuts", "2017..2023", o, "0.1", "--cache", "/nonexistent"]);
+            let e = command_inner(Path::new("/nonexistent"), &args).unwrap_err().to_string();
+            assert!(e.contains(o) && e.contains("refused"), "{o}: {e}");
+        }
+        // without --real-cuts the options are accepted
+        assert!(refuse_explicit_inputs(&s(&["--panel-synth", "--presence", "0.9", "--factor-share", "0.1"])).is_ok());
+        // an option that is not matched is not refused (the refusal comes before the store is read, so a missing store is another error)
+        let e = command_inner(Path::new("/nonexistent"), &s(&["--real-cuts", "2017..2023", "--sims", "5", "--cache", "/nonexistent"])).unwrap_err().to_string();
+        assert!(!e.contains("refused"), "{e}");
     }
 }

@@ -1,6 +1,6 @@
 # Model: power of the walk-forward test
 
-Updated: 2026-12-01 (design version 5; power plan 2026-12-01). Commit: set by the orchestrator at the merge.
+Updated: 2026-12-01 (design version 5; power plan 2026-12-01, amendment 6). Commit: set by the orchestrator at the merge.
 
 ## Purpose
 `fa dcf walkforward-power` answers one question: what strength of signal can the walk-forward test see? It is a
@@ -42,15 +42,53 @@ those of `analysis/priors/walk_forward_design_2026-11-30.md`, version 5 (frozen)
 `synth_panel`: names, cuts, and cuts with 3-year returns are options. Each cut holds the excess return
 `sqrt(s) F + sqrt(1 - s) e`. `F` is a common factor of the date: the sum of monthly Gaussian numbers over the window of the
 return, so the windows of adjacent cuts overlap. `e` is the AR(1) chain of the company. A company stays in the next cut with
-the probability `presence`. The calibration inputs (factor share, persistence of the return ranks, window, gap between cuts,
-presence, persistence of the signal, correlation of the rivals) are options. The page prints each with its source
-(`--source-note`) or says that the value is a default for a test. The critical values of a panel come from its own placebo runs.
-The cell 340 names x 7 cuts is the calibration check: its V1 power at each grid strength (variant b) is compared with the V1
-power on the real points; if the Wilson intervals do not overlap, the page says so first. The panel is not fitted again after that.
+the probability `presence`. Each of the three rivals has its own Spearman strength (`rival_rho`, an array of three). The
+`day` of a synthetic point is a real day number of a date in its filing month (`synth_day`), as the day of a real point is the
+day number of its filing date. `synth_core` makes the panel without rivals; `synth_panel` adds them (`add_rivals`).
+The critical values of a panel come from its own placebo runs.
+
+## Calibration by matching (plan, section 7, amendment 6)
+Four inputs (six values) are set by matching. Each statistic is computed by the SAME function on the real points
+(the V1 sample: points with a 3-year excess return) and on the synthetic panel of the cell 340 x 7:
+
+| Input | Statistic (function) |
+|---|---|
+| `presence` | mean over adjacent cut pairs of (companies in c and c + 1) / (companies in c) (`stat_presence`) |
+| `rank_persist` | mean Spearman of the 3-year excess return of the same companies between adjacent cuts (`stat_rank`) |
+| `factor_share` | inside each cut, between-month variance / total variance of the 3-year excess return, mean over the cuts; at least 10 points in a cut (`stat_factor`) |
+| `rival_rho` (each rival) | mean over the cuts of the Spearman of the rival with the 3-year excess (`stat_rival`) |
+
+- Filing month: `month_key(day)` = `YYYY-MM` of the day number. One function for real and synthetic points. Before this change a synthetic
+  `day` was a made-up number, not a calendar day; it was read by no power code.
+- Search (`match_inputs`): fixed order presence, date factor, rank persistence, rival 1, rival 2, rival 3; each input by bisection
+  (`bisect`) with the other inputs held; then ONE second pass in the same order. Ranges: presence 0.50 to 1.00, date factor 0 to 0.90,
+  rank persistence 0 to 0.95, rival -0.20 to 0.20. The synthetic statistic is the mean over 20 panels with the seeds 1 to 20
+  (`synth_stat`, `MatchCfg::plan`). A match is accepted at an absolute residual (synthetic less real) of 0.005 or less
+  (`MATCH_TOL`). The residual on the page is computed at the final inputs.
+- Not matched: if the real value is outside what the range gives, or the residual stays above 0.005, the page says "not matched" with the
+  closest synthetic value and the input stays at the closest point inside its range. A real statistic that cannot be computed leaves
+  the default.
+- The inputs are not the statistics: the 3-year windows overlap, so for example the date-factor statistic is small even for a large
+  `factor_share` (the filing-month groups of one cut share most of their window). A statistic that the range cannot reach reads "not matched".
+- No statistic reads `ratio` (the real P50 / price). A test shows that the six real statistics and the matched inputs are the same
+  with the real `ratio` and with `ratio` = NaN. The persistence of the signal stays the only reader of `ratio` (`measure_rho_p`).
+- Time and place: the matching runs once, in `command_inner`, after the real points are read and before any power row. The matched inputs
+  are used for all synthetic cells (340, 1500, 2500 names x 3, 7, 11 cuts); only the counts of a cell change.
+- Options: `--factor-share`, `--rank-persist`, `--presence`, `--rival-rho` (all three rivals), `--rival-rho-fcf`, `--rival-rho-earn`,
+  `--rival-rho-book` stay for synthetic-only runs. With `--real-cuts` each of them is refused (`refuse_explicit_inputs`), before the
+  store is read. No silent override.
+- The page (`render_calibration`) prints for each input: the definition, the real value, the matched synthetic value, the input set, the
+  final residual, the source cuts (and the number of cut pairs or cuts used), the default that it replaces, and "matched" or "not matched".
+- Limit of the matching: a rival input is calibrated to the same panel (`add_rivals` makes the realised Spearman of the rival close to the
+  input), so the rival match is nearly the identity; the sampling noise of the real statistic goes into the input. The date factor
+  is a weak statistic: the test recovers it with a wide tolerance.
+- Recovery test (t11): a synthetic "real" panel of 600 names x 6 cuts (inputs: presence 0.9, rank 0.4, factor 0.3, rivals 0.02, 0.04, 0.06; seed 500)
+  is matched with 5 panels of the same size (seeds 1 to 5). Recovered: presence 0.902, rank persistence 0.373, factor 0.232, rivals 0.036, -0.012, 0.043.
+  Tolerances: presence 0.03, rank persistence 0.10, date factor 0.15, rivals 0.08 (the sampling noise of one panel). Residuals are 0.0005 or less.
 
 ## Limits
 - The power is for this signal model. It is not the power for a real signal.
-- The panel inputs are conventions until a source is given.
+- The panel inputs of a synthetic-only run are conventions. In a real run they are matched to the real points.
 - The real points come from the store: `real_points` calls the public functions of `fa dcf walkforward` (`load_company`, `tables_of`,
   `compute`, `points`). The page prints the store commit, the code commit and the counts of each cut. The real P50 / price is read only
   by `measure_rho_p` in `run_real`; after that, `ratio` is set to NaN. There is no points file input.
