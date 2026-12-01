@@ -345,3 +345,4 @@
 | M2 design v5 head check | 2026-12-01 | 9cbade3; 8 conditions in text; evidence CSV 6281090 recomputed (mean +0.00075 se 0.0010; shares 27.6/15.4/10.6/12.8/17.8%; V3 2.2/7.0/24.8%) all match | head only | PASS |
 | V5 run of record PR 388 | 2026-12-01 | 1c7cb91, store 48f0b33; page byte-identical; all numbers match; TOTAL FAIL stands; text fixes MIN-C/E/F, NOTE-1/3; later ticket MIN-A panel hash splits_commit, MIN-B table_in_sample hard-coded, MIN-D | 1 agent | PASS-WITH-NOTES |
 | V5 text check PR 388 | 2026-12-01 | fd5e2fd; all text notes in; code points in ticket | head only | PASS (merge allowed) |
+| M2 design freeze | 2026-12-01 | a57b28d; cond 8 amended (1-9% joint, 2-8% each); shuffle group unchanged from v4 (bc3d7b5 group defect fixed before code gate); freeze after disclosure (RECORD 6afed2f) | head only | PASS |
