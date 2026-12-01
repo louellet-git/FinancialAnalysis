@@ -1,6 +1,6 @@
 # Model: walk-forward test of the automatic model
 
-Updated: 2026-11-30 (design version 4). Commit: set by the orchestrator at the merge.
+Updated: 2026-12-01 (design version 5). Commit: set by the orchestrator at the merge.
 
 ## Purpose
 Design version 4 (after run 1) changed H, the shuffle group and the return measure; see Method and Limits.
@@ -77,3 +77,21 @@ No assumption of the model changes. The test has these conventions (they are not
 
 ## Review status
 Not reviewed. Fundamental Research reviews the code against the design, then the code gate of Quality and Risk.
+
+## Design version 5 (2026-12-01)
+The third change after a seen result. Only H and the critical values changed (design section 4, "Version 5"):
+- H: 500 placebo runs of the cut (seeds 1 to 500, P50 / price shuffled inside each cut); the mean of the 500 means must be inside 2
+  standard errors of 0 (standard error = standard deviation of the means over the square root of 500). The seed 7 run is a report row.
+  If H fails, the page stops after H.
+- Each t condition of V1 (Newey-West, two-way cluster), V2 and V3 compares the real t with the 95th percentile of the same t over the
+  placebo runs. The condition on the mean of V1 uses the 95th percentile of the placebo means. The critical value is the larger of the
+  95th percentiles of two placebos: the placebo of the cut and the persistent placebo (one permutation of the company identities for all
+  cuts; a name with no partner in a cut drops out of that cut). The page prints both and the 5th, 50th and 95th percentile of each statistic.
+- V3 has a paired null: in each placebo run, inside each cut, the score and the rival of each company swap places with probability 1/2
+  (the persistent placebo: one coin for each company for all cuts). The paired t of the swapped runs gives the critical value.
+- The blind table (cuts before 2014 and later years) has its own 500 placebo runs. It prints only when blind cuts exist.
+- The page prints the design merge commit (PR 391) and the file commit, the rows of run 1 and of the version 4 run, and "Variants of the
+  family: 3". The placebo runs reuse the computed points: no model run (about 40 s for the sp500 list). `--placebo-seeds N` changes the
+  number of runs (default 500; a smaller number is for a quick check); `--placebo-csv FILE` writes one row a seed and a placebo.
+- Fixture tests (code gate): a planted score passes V1; a random score passes V1 in a few percent of 200 seeds (the rate over 1,000
+  fixture seeds is 1.9%: the four conditions together are conservative); a score equal to the rival fails V3.

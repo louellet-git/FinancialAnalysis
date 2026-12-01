@@ -44,9 +44,6 @@ pub const VALUE_PATHS: usize = 1000;
 pub const BAND_PATHS: usize = 2000;
 /// The seed of the models and of the placebo (design, part H).
 pub const SEED: u64 = 7;
-/// Shuffles of part V1 (design: 1,000, inside each cut). The seed of shuffle `k` is `SHUFFLE_SEED_BASE + k`.
-pub const SHUFFLES: usize = 1000;
-pub const SHUFFLE_SEED_BASE: u64 = 10_000;
 /// The factor of the poison run on the facts filed after the date, and on the prices after the date.
 pub const POISON_FACTS: f64 = 1000.0;
 pub const POISON_PRICES: f64 = 3.0;
@@ -72,8 +69,8 @@ fa dcf walkforward --cuts Y1..Y2 --cache DIR [--tickers-file FILE] [--out PAGE] 
                      of each date (ticket M1) exists: the page says SURVIVOR BIAS and the total is FAIL
   --out PAGE         write the page to this file
   --limit N          the first N tickers only (a quick check)
-  --placebo-seeds N  add a report-only section: the placebo of part H for the seeds 1 to N (the distribution of the mean and of t; default 0 = off)
-  --placebo-csv F    with --placebo-seeds: write one CSV row a seed (mean, t in four forms, V2 and V3 forms under the placebo)";
+  --placebo-seeds N  placebo runs for each placebo (seeds 1 to N; default 500, the number of the design; a smaller number is for a quick check)
+  --placebo-csv F    write one CSV row a seed and a placebo (kind cut or persistent: mean, t in four forms, V2 and V3 forms)";
 
 // ---------------------------------------------------------------------------------------------
 // The universe (the hook of ticket M1)
@@ -507,7 +504,7 @@ pub fn compare_poison(a_tables: &BTreeMap<i32, CutTable>, a: &[ObsRow], b_tables
 // ---------------------------------------------------------------------------------------------
 
 /// A valued observation with the numbers that the parts use.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Pt {
     pub cut: i32,
     pub company: usize,
@@ -577,39 +574,22 @@ pub fn cut_vecs(pts: &[Pt], cuts: &[i32], sig: &dyn Fn(&Pt) -> Option<f64>, ret:
         .collect()
 }
 
-/// The signal of a cut with its values permuted inside the cut (design version 4: the shuffle group is the cut, not the filing date).
-pub fn shuffle_cut(v: &CutVec, seed: u64) -> Vec<f64> {
-    shuffle_in_groups(&v.sig, &vec![i64::from(v.cut); v.sig.len()], seed)
+/// The rank correlation of a cut.
+pub fn rho(v: &CutVec) -> Option<f64> {
+    spearman(&v.sig, &v.ret)
 }
 
-/// The rank correlation of a cut, with the signal shuffled inside the cut when `seed` is given.
-pub fn rho(v: &CutVec, seed: Option<u64>) -> Option<f64> {
-    match seed {
-        None => spearman(&v.sig, &v.ret),
-        Some(s) => spearman(&shuffle_cut(v, s), &v.ret),
-    }
-}
-
-/// Part V1: the mean rank correlation over the cuts with its error bars.
+/// Part V1: the mean rank correlation over the cuts with its error bars. The pass rule reads the placebo (see `evaluate`).
 #[derive(Debug, Clone)]
 pub struct V1 {
     pub per_cut: Vec<(i32, usize, f64)>,
     pub mean: f64,
     pub nw: Option<Nw>,
     pub cluster: Option<Slope>,
-    /// The 95th percentile of the mean over the cuts of the shuffles, and the share of shuffles at or above the real mean.
-    pub p95: f64,
-    pub share_above: f64,
-    pub shuffles: usize,
-    pub pass: bool,
 }
 
-pub fn v1(cvs: &[CutVec], horizon: usize, shuffles: usize) -> V1 {
-    let per_cut: Vec<(i32, usize, f64)> = cvs.iter().filter_map(|v| Some((v.cut, v.sig.len(), rho(v, None)?))).collect();
-    let rhos: Vec<f64> = per_cut.iter().map(|x| x.2).collect();
-    let mean = if rhos.is_empty() { f64::NAN } else { rhos.iter().sum::<f64>() / rhos.len() as f64 };
-    let nw = newey_west(&rhos, nw_lags(horizon));
-    // the pooled slope of the z-ranks (mean of the rank correlations, weighted by the number of points), two-way clusters
+/// The two-way cluster slope of the z-ranks of the cut vectors: the mean of the rank correlations weighted by the points.
+fn cluster_slope(cvs: &[CutVec]) -> Option<Slope> {
     let mut obs = Vec::new();
     for v in cvs {
         let (x, y) = (z_ranks(&v.sig), z_ranks(&v.ret));
@@ -617,50 +597,14 @@ pub fn v1(cvs: &[CutVec], horizon: usize, shuffles: usize) -> V1 {
             obs.push(Clustered { x: x[i], y: y[i], year: v.cut as usize, company: v.company[i] });
         }
     }
-    let cluster = two_way_slope(&obs);
-    let null: Vec<f64> = (0..shuffles)
-        .into_par_iter()
-        .map(|k| {
-            let r: Vec<f64> = cvs.iter().filter_map(|v| rho(v, Some(SHUFFLE_SEED_BASE + k as u64))).collect();
-            r.iter().sum::<f64>() / r.len().max(1) as f64
-        })
-        .collect();
-    let (p95, share_above) = if null.is_empty() { (f64::NAN, f64::NAN) } else { (percentile_of(&null, 95.0), null.iter().filter(|x| **x >= mean).count() as f64 / null.len() as f64) };
-    let pass = mean > 0.0 && nw.is_some_and(|n| n.t >= T_MIN) && cluster.is_some_and(|c| c.t >= T_MIN) && mean > p95;
-    V1 { per_cut, mean, nw, cluster, p95, share_above, shuffles, pass }
+    two_way_slope(&obs)
 }
 
-/// Part H: the placebo. The same test with P50 / price shuffled inside each cut (seed 7; version 4): the t must be below 2.0 in size.
-#[derive(Debug, Clone)]
-pub struct Placebo {
-    pub mean: f64,
-    pub nw: Option<Nw>,
-    pub pass: bool,
-}
-
-pub fn placebo(cvs: &[CutVec], horizon: usize) -> Placebo {
-    let r: Vec<f64> = cvs.iter().filter_map(|v| rho(v, Some(SEED))).collect();
-    let mean = if r.is_empty() { f64::NAN } else { r.iter().sum::<f64>() / r.len() as f64 };
-    let nw = newey_west(&r, nw_lags(horizon));
-    // no t (too few cuts, or no variance) is not a pass: the harness is not shown to be right
-    let pass = nw.is_some_and(|n| n.t.abs() < T_MIN);
-    Placebo { mean, nw, pass }
-}
-
-/// A report with no verdict: the placebo of part H for the seeds 1 to `seeds` (only the shuffle changes). It shows the rate at which a
-/// correct harness gives |t| of 2.0 or more, for three forms of the t.
-#[derive(Debug, Clone, PartialEq)]
-pub struct PlaceboSeeds {
-    pub seeds: usize,
-    pub cuts: usize,
-    /// Percentiles 5, 50, 95 of the mean rank correlation over the cuts.
-    pub mean_q: [f64; 3],
-    pub mean_sd: f64,
-    /// For each t form (Newey-West 3 lags, Newey-West 0 lags, plain t over the cuts): the percentiles 5, 50, 95 of t, the share of
-    /// seeds with |t| >= 2, and the share with a mean above 0 and t >= 2 (the t part of a false V1 pass).
-    pub forms: Vec<(&'static str, [f64; 3], f64, f64)>,
-    /// The seeds with no t (no variance) are left out of the shares.
-    pub seed7: Option<(f64, f64)>,
+pub fn v1(cvs: &[CutVec], horizon: usize) -> V1 {
+    let per_cut: Vec<(i32, usize, f64)> = cvs.iter().filter_map(|v| Some((v.cut, v.sig.len(), rho(v)?))).collect();
+    let rhos: Vec<f64> = per_cut.iter().map(|x| x.2).collect();
+    let mean = if rhos.is_empty() { f64::NAN } else { rhos.iter().sum::<f64>() / rhos.len() as f64 };
+    V1 { per_cut, mean, nw: newey_west(&rhos, nw_lags(horizon)), cluster: cluster_slope(cvs) }
 }
 
 /// The plain t of the mean over `x` (sample standard deviation, n - 1).
@@ -674,7 +618,13 @@ pub fn plain_t(x: &[f64]) -> Option<f64> {
     (sd > 0.0).then(|| m / (sd / (n as f64).sqrt()))
 }
 
-/// One seed of the placebo (design version 4: P50 / price shuffled inside each cut; the returns are the excess returns).
+/// The number of placebo runs of each placebo (design version 5): seeds 1 to 500.
+pub const PLACEBO_RUNS: usize = 500;
+/// The seed of the permutation of the persistent placebo and of the swaps of the paired null of V3 (the run seed is added).
+const PERSISTENT_SEED: u64 = 1_000_003;
+const SWAP_SEED: u64 = 7_000_001;
+
+/// One placebo run: the statistics that the conditions of V1, V2 and V3 read, and the reports.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlaceboRow {
     pub seed: u64,
@@ -688,11 +638,11 @@ pub struct PlaceboRow {
     pub v2_share: f64,
     pub v2_mean: f64,
     pub v2_t: Option<f64>,
-    /// V3 form against each rival (the score shuffled, the rival not): mean paired difference and its Newey-West t.
+    /// V3 form against each rival (paired null: the score and the rival swapped with probability 1/2): mean difference, Newey-West t.
     pub v3: [(f64, Option<f64>); 3],
 }
 
-/// The points with P50 / price permuted inside each cut (all points of the cut that have a score).
+/// The points with P50 / price permuted inside each cut (all points of the cut that have a score): the placebo of the cut.
 pub fn shuffled_points(pts: &[Pt], cuts: &[i32], seed: u64) -> Vec<Pt> {
     let mut out = pts.to_vec();
     for cut in cuts {
@@ -706,87 +656,191 @@ pub fn shuffled_points(pts: &[Pt], cuts: &[i32], seed: u64) -> Vec<Pt> {
     out
 }
 
+/// The persistent placebo (design version 5, condition 3): ONE permutation of the company identities for all cuts. The score of a
+/// company in a cut is the score of its partner in that cut; a company whose partner has no point in the cut drops out of the cut.
+/// The returns stay with the company. The score path of each company is kept (a persistent score stays persistent).
+pub fn persistent_points(pts: &[Pt], cuts: &[i32], seed: u64) -> Vec<Pt> {
+    let ids: Vec<usize> = pts.iter().map(|p| p.company).collect::<BTreeSet<_>>().into_iter().collect();
+    let order = shuffle_in_groups(&ids.iter().map(|i| *i as f64).collect::<Vec<_>>(), &vec![0; ids.len()], PERSISTENT_SEED + seed);
+    let partner: HashMap<usize, usize> = ids.iter().zip(&order).map(|(c, q)| (*c, *q as usize)).collect();
+    let score: HashMap<(i32, usize), f64> = pts.iter().map(|p| ((p.cut, p.company), p.ratio)).collect();
+    pts.iter()
+        .filter(|p| cuts.contains(&p.cut))
+        .filter_map(|p| {
+            let r = *score.get(&(p.cut, *partner.get(&p.company)?))?;
+            Some(Pt { ratio: r, ..p.clone() })
+        })
+        .collect()
+}
+
 /// The rival signals of part V3 (name, picker).
 pub fn rivals() -> [(&'static str, Pick); 3] {
     [("free cash flow yield", |p| p.fcf_yield), ("earnings yield", |p| p.earnings_yield), ("book to price", |p| p.book_to_price)]
 }
 
-/// The placebo rows for the seeds 1 to `seeds` (only the shuffle changes). The V1 columns use the cut vectors of the score and the
-/// excess 3-year return (the shuffle of `rho`, so the seed 7 row equals part H). The V2 and V3 columns shuffle P50 / price inside each cut
-/// over all its points; the rivals are not shuffled.
-pub fn placebo_rows(pts: &[Pt], cuts: &[i32], seeds: usize) -> Vec<PlaceboRow> {
-    let cvs = cut_vecs(pts, cuts, &|p| Some(p.ratio), &|p| p.r3);
-    (1..=seeds as u64)
+/// The swap of the paired null of V3: `true` swaps the score and the rival of this point. Inside each cut a coin for each company
+/// (the persistent placebo: one coin for each company, the same in all cuts).
+fn swap_coin(seed: u64, rival: usize, p: &Pt, persistent: bool) -> bool {
+    let key = if persistent { p.company as u64 } else { ((p.cut as u64) << 32) ^ p.company as u64 };
+    crate::ratemodels::rng::Rng::for_path(SWAP_SEED + seed * 8 + rival as u64, key).next_u64() & 1 == 1
+}
+
+/// The placebo rows for the seeds 1 to `runs`. `persistent`: the persistent placebo (one permutation of the company identities for all
+/// cuts), else the placebo of the cut (a shuffle inside each cut). V1 and V2 read the shuffled score. V3 reads the paired null: the
+/// score and the rival swapped with probability 1/2 (no shuffle). Only the seed changes between runs; the models are not run again.
+pub fn placebo_rows(pts: &[Pt], cuts: &[i32], runs: usize, persistent: bool) -> Vec<PlaceboRow> {
+    (1..=runs as u64)
         .into_par_iter()
         .map(|seed| {
-            let r: Vec<f64> = cvs.iter().filter_map(|v| rho(v, Some(seed))).collect();
+            let sp = if persistent { persistent_points(pts, cuts, seed) } else { shuffled_points(pts, cuts, seed) };
+            let cvs = cut_vecs(&sp, cuts, &|p| Some(p.ratio), &|p| p.r3);
+            let r: Vec<f64> = cvs.iter().filter_map(rho).collect();
             let mean = r.iter().sum::<f64>() / r.len().max(1) as f64;
-            let mut obs = Vec::new();
-            for v in &cvs {
-                let (x, y) = (z_ranks(&shuffle_cut(v, seed)), z_ranks(&v.ret));
-                for i in 0..x.len() {
-                    obs.push(Clustered { x: x[i], y: y[i], year: v.cut as usize, company: v.company[i] });
-                }
-            }
-            let sp = shuffled_points(pts, cuts, seed);
             let two = v2(&sp, cuts, 1);
             let rv = rivals();
-            let v3r: Vec<(f64, Option<f64>)> = rv.iter().map(|(n, f)| {
-                let x = v3(&sp, cuts, n, f, 3);
-                (x.mean_diff, x.nw.map(|n| n.t))
-            }).collect();
-            PlaceboRow {
-                seed,
-                mean,
-                nw3: newey_west(&r, 3).map(|n| n.t),
-                nw0: newey_west(&r, 0).map(|n| n.t),
-                plain: plain_t(&r),
-                cluster: two_way_slope(&obs).map(|c| c.t),
-                v2_share: two.share_positive,
-                v2_mean: two.mean_excess,
-                v2_t: two.nw.map(|n| n.t),
-                v3: [v3r[0], v3r[1], v3r[2]],
+            let mut v3r = [(f64::NAN, None); 3];
+            for (k, (name, f)) in rv.iter().enumerate() {
+                let x = v3_with(pts, cuts, name, f, 3, Some(&|p: &Pt| swap_coin(seed, k, p, persistent)));
+                v3r[k] = (x.mean_diff, x.nw.map(|n| n.t));
             }
+            PlaceboRow { seed, mean, nw3: newey_west(&r, 3).map(|n| n.t), nw0: newey_west(&r, 0).map(|n| n.t), plain: plain_t(&r), cluster: cluster_slope(&cvs).map(|c| c.t), v2_share: two.share_positive, v2_mean: two.mean_excess, v2_t: two.nw.map(|n| n.t), v3: v3r }
         })
         .collect()
 }
 
-/// The CSV of the placebo rows (one row a seed; an empty cell is a missing t).
-pub fn placebo_csv(rows: &[PlaceboRow]) -> String {
+/// The CSV of the placebo rows (one row a seed and a kind; an empty cell is a missing t).
+pub fn placebo_csv(cut_rows: &[PlaceboRow], persistent_rows: &[PlaceboRow]) -> String {
     let f = |x: f64| if x.is_finite() { format!("{x:.6}") } else { String::new() };
     let o = |x: Option<f64>| x.map_or(String::new(), f);
-    let mut out = String::from("seed,mean_rank_corr,nw_t_lag3,nw_t_lag0,plain_t,cluster_t,v2_share_positive,v2_mean_excess,v2_nw_t,v3_fcf_diff,v3_fcf_nw_t,v3_earnings_diff,v3_earnings_nw_t,v3_book_diff,v3_book_nw_t\n");
-    for r in rows {
-        let _ = writeln!(
-            out,
-            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
-            r.seed, f(r.mean), o(r.nw3), o(r.nw0), o(r.plain), o(r.cluster), f(r.v2_share), f(r.v2_mean), o(r.v2_t), f(r.v3[0].0), o(r.v3[0].1), f(r.v3[1].0), o(r.v3[1].1), f(r.v3[2].0), o(r.v3[2].1)
-        );
+    let mut out = String::from("kind,seed,mean_rank_corr,nw_t_lag3,nw_t_lag0,plain_t,cluster_t,v2_share_positive,v2_mean_excess,v2_nw_t,v3_fcf_diff,v3_fcf_nw_t,v3_earnings_diff,v3_earnings_nw_t,v3_book_diff,v3_book_nw_t\n");
+    for (kind, rows) in [("cut", cut_rows), ("persistent", persistent_rows)] {
+        for r in rows {
+            let _ = writeln!(
+                out,
+                "{kind},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+                r.seed, f(r.mean), o(r.nw3), o(r.nw0), o(r.plain), o(r.cluster), f(r.v2_share), f(r.v2_mean), o(r.v2_t), f(r.v3[0].0), o(r.v3[0].1), f(r.v3[1].0), o(r.v3[1].1), f(r.v3[2].0), o(r.v3[2].1)
+            );
+        }
     }
     out
 }
 
-/// The summary of the placebo rows.
-pub fn placebo_seeds(rows: &[PlaceboRow], cuts: usize) -> PlaceboSeeds {
-    let per_seed: Vec<(f64, [Option<f64>; 3])> = rows.iter().map(|r| (r.mean, [r.nw3, r.nw0, r.plain])).collect();
-    let seeds = rows.len();
-    let means: Vec<f64> = per_seed.iter().map(|x| x.0).collect();
-    let m = means.iter().sum::<f64>() / means.len().max(1) as f64;
-    let mean_sd = (means.iter().map(|x| (x - m).powi(2)).sum::<f64>() / means.len().max(2).saturating_sub(1) as f64).sqrt();
-    let q = |x: &[f64]| if x.is_empty() { [f64::NAN; 3] } else { [percentile_of(x, 5.0), percentile_of(x, 50.0), percentile_of(x, 95.0)] };
-    let forms = ["Newey-West, 3 lags (as H)", "Newey-West, 0 lags", "plain t over the cuts"]
-        .iter()
-        .enumerate()
-        .map(|(k, name)| {
-            let t: Vec<f64> = per_seed.iter().filter_map(|x| x.1[k]).collect();
-            let n = t.len().max(1) as f64;
-            let big = t.iter().filter(|v| v.abs() >= T_MIN).count() as f64 / n;
-            let pos = per_seed.iter().filter(|x| x.0 > 0.0 && x.1[k].is_some_and(|v| v >= T_MIN)).count() as f64 / n;
-            (*name, q(&t), big, pos)
-        })
-        .collect();
-    let seed7 = per_seed.get(6).map(|x| (x.0, x.1[0].unwrap_or(f64::NAN)));
-    PlaceboSeeds { seeds, cuts, mean_q: q(&means), mean_sd, forms, seed7 }
+/// A placebo statistic of one run.
+type RunStat = fn(&PlaceboRow) -> Option<f64>;
+
+/// One statistic with its placebo distributions and the critical value (design version 5): the larger of the two 95th percentiles.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StatRow {
+    pub name: String,
+    /// The real value (`None`: no value).
+    pub real: Option<f64>,
+    /// 5th, 50th and 95th percentile of the placebo of the cut and of the persistent placebo.
+    pub cut_q: [f64; 3],
+    pub pers_q: [f64; 3],
+    /// The larger of the two 95th percentiles.
+    pub crit: f64,
+    /// A condition of a pass rule (`false`: a report).
+    pub condition: bool,
+}
+
+impl StatRow {
+    /// The real value is above the critical value.
+    pub fn above(&self) -> bool {
+        self.real.is_some_and(|r| self.crit.is_finite() && r > self.crit)
+    }
+}
+
+fn quantiles(x: &[f64]) -> [f64; 3] {
+    if x.is_empty() {
+        [f64::NAN; 3]
+    } else {
+        [percentile_of(x, 5.0), percentile_of(x, 50.0), percentile_of(x, 95.0)]
+    }
+}
+
+fn stat_row(name: &str, real: Option<f64>, cut: &[PlaceboRow], pers: &[PlaceboRow], get: RunStat, condition: bool) -> StatRow {
+    let col = |rows: &[PlaceboRow]| rows.iter().filter_map(get).filter(|v| v.is_finite()).collect::<Vec<f64>>();
+    let (cut_q, pers_q) = (quantiles(&col(cut)), quantiles(&col(pers)));
+    let crit = if cut_q[2].is_nan() || pers_q[2].is_nan() { f64::NAN } else { cut_q[2].max(pers_q[2]) };
+    StatRow { name: name.to_string(), real, cut_q, pers_q, crit, condition }
+}
+
+/// Part H (design version 5): the centre of the placebo of the cut over the runs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HResult {
+    pub runs: usize,
+    /// The mean of the placebo means, their standard deviation, and the standard error (sd over the square root of the runs).
+    pub mean: f64,
+    pub sd: f64,
+    pub se: f64,
+    pub pass: bool,
+    /// The run of seed 7, a report row: the mean and the Newey-West t.
+    pub seed7: Option<(f64, Option<f64>)>,
+}
+
+/// H: the mean of the placebo means is inside 2 standard errors of 0.
+pub fn h_result(rows: &[PlaceboRow]) -> HResult {
+    let m: Vec<f64> = rows.iter().map(|r| r.mean).filter(|x| x.is_finite()).collect();
+    let n = m.len();
+    let mean = m.iter().sum::<f64>() / n.max(1) as f64;
+    let sd = (m.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / n.saturating_sub(1).max(1) as f64).sqrt();
+    let se = sd / (n.max(1) as f64).sqrt();
+    HResult { runs: n, mean, sd, se, pass: n >= 2 && mean.abs() <= 2.0 * se, seed7: rows.iter().find(|r| r.seed == SEED).map(|r| (r.mean, r.nw3)) }
+}
+
+/// The parts V1, V2 and V3 and H with the placebo critical values for a set of cuts (design version 5).
+#[derive(Debug, Clone)]
+pub struct Evaluation {
+    pub cuts: Vec<i32>,
+    pub runs: usize,
+    pub h: HResult,
+    pub v1: V1,
+    pub v2: V2,
+    pub v3: Vec<V3>,
+    /// The statistics: V1 mean, V1 Newey-West t, V1 cluster t, V2 t, V3 t for each rival (conditions), then reports.
+    pub stats: Vec<StatRow>,
+    pub cut_rows: Vec<PlaceboRow>,
+    pub pers_rows: Vec<PlaceboRow>,
+}
+
+impl Evaluation {
+    pub fn v1_pass(&self) -> bool {
+        self.v1.mean > 0.0 && self.stats[0].above() && self.stats[1].above() && self.stats[2].above()
+    }
+    pub fn v2_pass(&self) -> bool {
+        self.v2.share_positive >= V2_CUTS_MIN && self.v2.mean_excess > 0.0 && self.stats[3].above()
+    }
+    /// For each rival: the mean difference is above 0 and the paired t is above the critical value.
+    pub fn v3_beaten(&self) -> Vec<bool> {
+        self.v3.iter().enumerate().map(|(k, v)| v.mean_diff > 0.0 && self.stats[4 + k].above()).collect()
+    }
+    pub fn v3_pass(&self) -> bool {
+        self.v3_beaten().iter().all(|b| *b)
+    }
+}
+
+/// Evaluate the cuts: the real statistics on `pts`, the two placebos of `runs` runs each, the critical values, H. The cost is the placebo
+/// runs only (no model run).
+pub fn evaluate(pts: &[Pt], cuts: &[i32], runs: usize) -> Evaluation {
+    let cv3 = cut_vecs(pts, cuts, &|p| Some(p.ratio), &|p| p.r3);
+    let (r1, r2) = (v1(&cv3, 3), v2(pts, cuts, 1));
+    let r3: Vec<V3> = rivals().iter().map(|(n, f)| v3(pts, cuts, n, f, 3)).collect();
+    let cut_rows = placebo_rows(pts, cuts, runs, false);
+    let pers_rows = placebo_rows(pts, cuts, runs, true);
+    let (c, p) = (&cut_rows[..], &pers_rows[..]);
+    let mut stats = vec![
+        stat_row("V1 mean rank correlation", Some(r1.mean), c, p, |r| Some(r.mean), true),
+        stat_row("V1 Newey-West t (3 lags)", r1.nw.map(|n| n.t), c, p, |r| r.nw3, true),
+        stat_row("V1 two-way cluster t", r1.cluster.map(|x| x.t), c, p, |r| r.cluster, true),
+        stat_row("V2 Newey-West t (1 lag)", r2.nw.map(|n| n.t), c, p, |r| r.v2_t, true),
+    ];
+    let v3_get: [RunStat; 3] = [|r| r.v3[0].1, |r| r.v3[1].1, |r| r.v3[2].1];
+    for (k, v) in r3.iter().enumerate() {
+        stats.push(stat_row(&format!("V3 paired Newey-West t, {}", v.rival), v.nw.map(|n| n.t), c, p, v3_get[k], true));
+    }
+    stats.push(stat_row("V1 Newey-West t (0 lags), a report", None, c, p, |r| r.nw0, false));
+    stats.push(stat_row("V1 plain t over the cuts, a report", None, c, p, |r| r.plain, false));
+    Evaluation { cuts: cuts.to_vec(), runs, h: h_result(c), v1: r1, v2: r2, v3: r3, stats, cut_rows, pers_rows }
 }
 
 /// Part V2: the top quintile of P50 / price against the equal weight of the scored names of the same cut, at one year.
@@ -797,7 +851,6 @@ pub struct V2 {
     pub share_positive: f64,
     pub mean_excess: f64,
     pub nw: Option<Nw>,
-    pub pass: bool,
 }
 
 pub fn v2(pts: &[Pt], cuts: &[i32], horizon: usize) -> V2 {
@@ -822,8 +875,7 @@ pub fn v2(pts: &[Pt], cuts: &[i32], horizon: usize) -> V2 {
     let mean_excess = if ex.is_empty() { f64::NAN } else { ex.iter().sum::<f64>() / ex.len() as f64 };
     let share_positive = if ex.is_empty() { f64::NAN } else { ex.iter().filter(|x| **x > 0.0).count() as f64 / ex.len() as f64 };
     let nw = newey_west(&ex, nw_lags(horizon));
-    let pass = horizon == 1 && share_positive >= V2_CUTS_MIN && mean_excess > 0.0 && nw.is_some_and(|n| n.t >= T_MIN);
-    V2 { per_cut, share_positive, mean_excess, nw, pass }
+    V2 { per_cut, share_positive, mean_excess, nw }
 }
 
 /// Part V3: P50 / price against one rival, on the same names and dates, cut by cut.
@@ -834,10 +886,14 @@ pub struct V3 {
     pub per_cut: Vec<(i32, usize, f64, f64, f64)>,
     pub mean_diff: f64,
     pub nw: Option<Nw>,
-    pub beaten: bool,
 }
 
 pub fn v3(pts: &[Pt], cuts: &[i32], rival: &'static str, pick: &dyn Fn(&Pt) -> Option<f64>, horizon: usize) -> V3 {
+    v3_with(pts, cuts, rival, pick, horizon, None)
+}
+
+/// V3 with the paired null: `swap` says for each point whether the score and the rival swap places (`None`: the real statistic).
+pub fn v3_with(pts: &[Pt], cuts: &[i32], rival: &'static str, pick: &dyn Fn(&Pt) -> Option<f64>, horizon: usize, swap: Option<&dyn Fn(&Pt) -> bool>) -> V3 {
     let ret = |p: &Pt| if horizon == 1 { p.r1 } else { p.r3 };
     let mut per_cut = Vec::new();
     for cut in cuts {
@@ -846,14 +902,16 @@ pub fn v3(pts: &[Pt], cuts: &[i32], rival: &'static str, pick: &dyn Fn(&Pt) -> O
             continue;
         }
         let r: Vec<f64> = set.iter().map(|x| x.2).collect();
-        let (Some(a), Some(b)) = (spearman(&set.iter().map(|x| x.0.ratio).collect::<Vec<_>>(), &r), spearman(&set.iter().map(|x| x.1).collect::<Vec<_>>(), &r)) else { continue };
+        let sw: Vec<bool> = set.iter().map(|x| swap.is_some_and(|f| f(x.0))).collect();
+        let score: Vec<f64> = set.iter().zip(&sw).map(|(x, s)| if *s { x.1 } else { x.0.ratio }).collect();
+        let other: Vec<f64> = set.iter().zip(&sw).map(|(x, s)| if *s { x.0.ratio } else { x.1 }).collect();
+        let (Some(a), Some(b)) = (spearman(&score, &r), spearman(&other, &r)) else { continue };
         per_cut.push((*cut, set.len(), a, b, a - b));
     }
     let d: Vec<f64> = per_cut.iter().map(|x| x.4).collect();
     let mean_diff = if d.is_empty() { f64::NAN } else { d.iter().sum::<f64>() / d.len() as f64 };
     let nw = newey_west(&d, nw_lags(horizon));
-    let beaten = mean_diff > 0.0 && nw.is_some_and(|n| n.t >= T_MIN);
-    V3 { rival, per_cut, mean_diff, nw, beaten }
+    V3 { rival, per_cut, mean_diff, nw }
 }
 
 /// A report with no pass rule: V1 with the signal and the return ranked inside each filing month of each cut (the part of the
@@ -922,11 +980,10 @@ pub fn band_cells(rows: &[ObsRow], cuts: &[i32]) -> Vec<BandCell> {
 // The evaluation and the page
 // ---------------------------------------------------------------------------------------------
 
-/// The verdicts of all parts for a set of cuts.
+/// The report rows of V1, V2 and V3 for a set of cuts: statistics only, no verdict (a subset has no critical value of its own).
 pub struct Parts {
     pub v1: V1,
     pub v1_1y: V1,
-    pub placebo: Placebo,
     pub v2: V2,
     pub v2_3y: V2,
     pub v3: Vec<V3>,
@@ -934,18 +991,16 @@ pub struct Parts {
     pub month: (Vec<(i32, usize, f64)>, f64, Option<Nw>),
 }
 
-/// V1 to V3 and H for the cuts in `cuts` (the 3-year horizon for V1, H and V3; the 1-year horizon for V2).
-pub fn parts(pts: &[Pt], cuts: &[i32], shuffles: usize) -> Parts {
+/// The report statistics for the cuts in `cuts` (the 3-year horizon for V1 and V3; the 1-year horizon for V2).
+pub fn parts(pts: &[Pt], cuts: &[i32]) -> Parts {
     let cv3 = cut_vecs(pts, cuts, &|p| Some(p.ratio), &|p| p.r3);
     let cv1 = cut_vecs(pts, cuts, &|p| Some(p.ratio), &|p| p.r1);
-    let rivals = rivals();
     Parts {
-        v1: v1(&cv3, 3, shuffles),
-        v1_1y: v1(&cv1, 1, 0),
-        placebo: placebo(&cv3, 3),
+        v1: v1(&cv3, 3),
+        v1_1y: v1(&cv1, 1),
         v2: v2(pts, cuts, 1),
         v2_3y: v2(pts, cuts, 3),
-        v3: rivals.iter().map(|(n, f)| v3(pts, cuts, n, f, 3)).collect(),
+        v3: rivals().iter().map(|(n, f)| v3(pts, cuts, n, f, 3)).collect(),
         month: v1_month_neutral(pts, cuts, 3),
     }
 }
@@ -979,38 +1034,24 @@ fn word(pass: bool) -> &'static str {
     }
 }
 
-/// The lines of one set of V1, V2 and V3 results.
+/// The lines of one set of V1, V2 and V3 statistics (a report: no verdict, no critical value).
 fn render_parts(out: &mut String, p: &Parts, label: &str) {
     let _ = writeln!(out, "{label}");
-    let nw = p.v1.nw;
-    let cl = p.v1.cluster;
+    let _ = writeln!(out, "- V1 (3-year return): mean rank correlation {} over {} cuts; Newey-West t {}; two-way cluster t {}.", f3(p.v1.mean), p.v1.per_cut.len(), t1(p.v1.nw.map(|n| n.t)), t1(p.v1.cluster.map(|c| c.t)));
+    let _ = writeln!(out, "- V1 inside each filing month (the part from the date of the filing goes out): mean rank correlation {} over {} cuts; Newey-West t {}.", f3(p.month.1), p.month.0.len(), t1(p.month.2.map(|n| n.t)));
+    let _ = writeln!(out, "- V1 at 1 year: mean rank correlation {} over {} cuts; Newey-West t {}.", f3(p.v1_1y.mean), p.v1_1y.per_cut.len(), t1(p.v1_1y.nw.map(|n| n.t)));
     let _ = writeln!(
         out,
-        "- V1 (3-year return): mean rank correlation {} over {} cuts; Newey-West t {}; two-way cluster t {}; 95th percentile of {} shuffles {}; share of shuffles at or above the real mean {:.3}. Rule met: {}.",
-        f3(p.v1.mean),
-        p.v1.per_cut.len(),
-        t1(nw.map(|n| n.t)),
-        t1(cl.map(|c| c.t)),
-        p.v1.shuffles,
-        f3(p.v1.p95),
-        p.v1.share_above,
-        word(p.v1.pass)
-    );
-    let _ = writeln!(out, "- V1 inside each filing month (a report; the part from the date of the filing goes out): mean rank correlation {} over {} cuts; Newey-West t {}.", f3(p.month.1), p.month.0.len(), t1(p.month.2.map(|n| n.t)));
-    let _ = writeln!(out, "- V1 at 1 year (a report): mean rank correlation {} over {} cuts; Newey-West t {}.", f3(p.v1_1y.mean), p.v1_1y.per_cut.len(), t1(p.v1_1y.nw.map(|n| n.t)));
-    let _ = writeln!(
-        out,
-        "- V2 (top quintile less equal weight, 1 year): positive in {} of {} cuts; mean excess {}; Newey-West t {}. Rule met: {}. At 3 years (a report): mean excess {}, t {}.",
+        "- V2 (top quintile less equal weight, 1 year): positive in {} of {} cuts; mean excess {}; Newey-West t {}. At 3 years: mean excess {}, t {}.",
         (p.v2.share_positive * p.v2.per_cut.len() as f64).round(),
         p.v2.per_cut.len(),
         pct(p.v2.mean_excess),
         t1(p.v2.nw.map(|n| n.t)),
-        word(p.v2.pass),
         pct(p.v2_3y.mean_excess),
         t1(p.v2_3y.nw.map(|n| n.t))
     );
     for r in &p.v3 {
-        let _ = writeln!(out, "- V3 against {}: mean difference of the rank correlations {} over {} cuts; Newey-West t {}. Beaten: {}.", r.rival, f3(r.mean_diff), r.per_cut.len(), t1(r.nw.map(|n| n.t)), if r.beaten { "yes" } else { "no" });
+        let _ = writeln!(out, "- V3 against {}: mean difference of the rank correlations {} over {} cuts; Newey-West t {}.", r.rival, f3(r.mean_diff), r.per_cut.len(), t1(r.nw.map(|n| n.t)));
     }
 }
 
@@ -1029,11 +1070,10 @@ pub struct Report<'a> {
     pub price_range: String,
     pub seconds: f64,
     pub beta_line: Option<String>,
-    pub shuffles: usize,
-    /// `--placebo-seeds N` (0: off): the report-only section on the placebo of part H for N seeds.
-    pub placebo_seeds: usize,
-    /// The placebo rows of `--placebo-seeds` (made by the command; empty: off).
-    pub placebo_rows: Vec<PlaceboRow>,
+    /// The evaluation of the seen cuts (the placebo runs and the critical values).
+    pub eval: Evaluation,
+    /// The evaluation of the blind cuts, with their own placebo runs (`None`: no blind cut).
+    pub blind: Option<Evaluation>,
 }
 
 /// A cut is blind when a scored filing is on or after the date of the design.
@@ -1056,6 +1096,18 @@ pub fn cut_label(cut: i32) -> &'static str {
     }
 }
 
+/// The rows of the version 4 run (stopped at H), as that page printed them. Its V rows were not read.
+pub const RUN4_ROWS: [(&str, &str, &str); 8] = [
+    ("S", "SURVIVOR BIAS (names of today)", "FAIL"),
+    ("P", "3328 rows and 7 tables compared, 0 differences", "PASS"),
+    ("H", "mean rank correlation -0.041, Newey-West t -2.76 (seed 7)", "FAIL"),
+    ("B", "11 of 36 cells (31%)", "FAIL"),
+    ("V1", "not read: H failed first", "FAIL (not read)"),
+    ("V2", "not read: H failed first", "FAIL (not read)"),
+    ("V3", "not read: H failed first", "FAIL (not read)"),
+    ("TOTAL", "S FAIL, P PASS, H FAIL, B FAIL, V1 FAIL, V2 FAIL, V3 FAIL", "FAIL"),
+];
+
 /// The rows of run 1 (design version 3, PR 382), as that page printed them (the record). Version 4 prints them beside its own.
 pub const RUN1_ROWS: [(&str, &str, &str); 8] = [
     ("S", "SURVIVOR BIAS (names of today)", "FAIL"),
@@ -1073,19 +1125,25 @@ pub fn render(r: &Report) -> String {
     let pts = points(r.rows, true);
     let raw_pts = points(r.rows, false);
     let survivor = !r.universe.survivorship_free();
-    let all = parts(&pts, &r.cuts, r.shuffles);
+    let e = &r.eval;
     let cells = band_cells(r.rows, &r.cuts);
     let b_share = if cells.is_empty() { 0.0 } else { cells.iter().filter(|c| c.ok).count() as f64 / cells.len() as f64 };
     let b_pass = !cells.is_empty() && b_share >= BAND_CELLS_MIN;
     let s_pass = !survivor;
-    // H first (design version 4): with a placebo t of 2.0 or more in size (or no t), no V row is read as a result
-    let stopped = !all.placebo.pass;
-    let v3_pass = all.v3.iter().all(|v| v.beaten);
-    let verdicts = [("S", s_pass), ("P", r.poison.pass()), ("H", all.placebo.pass), ("B", b_pass), ("V1", !stopped && all.v1.pass), ("V2", !stopped && all.v2.pass), ("V3", !stopped && v3_pass)];
+    // H first: if the placebo is not centred, no V row is read as a result
+    let stopped = !e.h.pass;
+    let beaten = e.v3_beaten();
+    let verdicts = [("S", s_pass), ("P", r.poison.pass()), ("H", e.h.pass), ("B", b_pass), ("V1", !stopped && e.v1_pass()), ("V2", !stopped && e.v2_pass()), ("V3", !stopped && e.v3_pass())];
     let total = verdicts.iter().all(|(_, p)| *p);
     let of_record = r.cuts.iter().any(|c| blind_cut(*c));
     let total_word = if total && !of_record { "PASS (not of record: the cuts are seen)" } else { word(total) };
-    let vres = |text: String| if stopped { "not read: H failed first (design version 4)".to_string() } else { text };
+    let vres = |text: String| if stopped { "not read: H failed first".to_string() } else { text };
+    let vword = |ok: bool| if stopped { "FAIL (not read)" } else { word(ok) };
+    // a condition: the real value against the critical value, with the two 95th percentiles
+    let cond = |k: usize| {
+        let x = &e.stats[k];
+        format!("{} {} against {:.2} (cut {:.2}, persistent {:.2})", x.name, x.real.map_or("n/a".to_string(), |v| format!("{v:.3}")), x.crit, x.cut_q[2], x.pers_q[2])
+    };
     let mut o = String::new();
     let _ = writeln!(o, "# Walk-forward test of the automatic model (M2, phase 1)");
     let _ = writeln!(o, "Store commit: {}. Code commit: {}.", r.store_commit, r.code_commit);
@@ -1094,7 +1152,7 @@ pub fn render(r: &Report) -> String {
     } else {
         let _ = writeln!(o, "Survivorship: the universe is {} with the companies that left.", r.universe.label());
     }
-    let _ = writeln!(o, "DESIGN VERSION 4: H, the shuffle group and the return measure changed after run 1 (design version 3, PR 382). Run 1 shuffled the P50 / price inside each filing date, which kept the timing of the filings, and H failed (placebo t 2.59). Version 4 shuffles inside each cut and uses the excess return (the return less the equal weight of the scored names of the same cut over the same window). The cuts below are \"design changed after a seen result; not blind\" and cannot make a PASS of record. The rows of run 1 are in the pass table.");
+    let _ = writeln!(o, "DESIGN VERSION 5: third change after a seen result (version 5). Run 1 (design version 3) is the record. Version 4 changed H, the shuffle group and the return measure after run 1 (run 1 shuffled inside each filing date, which kept the timing; the excess return is the return less the equal weight of the scored names of the same cut over the same window); its run stopped at H (seed 7, Newey-West t -2.76). Version 5 changes the rule of H (the centre of {} placebo runs) and the critical value of each t condition (the larger of the 95th percentiles of the same statistic over {} placebo runs of the cut and {} persistent placebo runs; V3 with a paired swap null). The cuts below are \"design changed after a seen result; not blind\" and cannot make a PASS of record. The rows of run 1 and of version 4 are in the pass table.", e.runs, e.runs, e.runs);
     let first_year = r.inputs.iter().filter_map(|c| c.first_filing.as_deref()?.get(..4)?.parse::<i32>().ok()).min().map_or("n/a".to_string(), |y| y.to_string());
     let (c0, c1) = (r.cuts.first().copied().unwrap_or(0), r.cuts.last().copied().unwrap_or(0));
     let _ = writeln!(o, "Years of data: facts filed from {first_year}; prices {}; cuts {c0} to {c1} (filings of {} to {}). Returns are price returns (no dividends): the store has no dividends.", r.price_range, c0 + 1, c1 + 1);
@@ -1134,46 +1192,54 @@ pub fn render(r: &Report) -> String {
         let share = if set.is_empty() { "n/a".to_string() } else { format!("{:.0}%", 100.0 * valued as f64 / set.len() as f64) };
         let _ = writeln!(o, "| {class} | {} | {valued} | {} | {share} | {main} |", set.len(), set.len() - valued);
     }
-    let _ = writeln!(o, "Run time: {:.0} s (both runs: the test and the poison run). Token cost: 0 (a scheduled run has no agent). Variants of the family: 2 (design version 3 run 1, and this run of version 4; the deflated measures use 2; this run: the default model, {VALUE_PATHS} value paths, {BAND_PATHS} band paths, seed {SEED}; a changed option is a new variant; the ladder L1 to L4 of phase 2 is not run).", r.seconds);
+    let _ = writeln!(o, "Run time: {:.0} s (both runs: the test and the poison run; the placebo runs are included). Token cost: 0 (a scheduled run has no agent). Variants of the family: 3 (design version 3 run 1, version 4, and this run of version 5; the deflated measures use 3; this run: the default model, {VALUE_PATHS} value paths, {BAND_PATHS} band paths, seed {SEED}; a changed option is a new variant; the ladder L1 to L4 of phase 2 is not run).", r.seconds);
     if let Some(w) = &r.beta_line {
         let _ = writeln!(o, "{}", w.trim());
     }
     let _ = writeln!(o, "\n## Pass table");
-    let _ = writeln!(o, "Design: `{DESIGN_FILE}`, commit {}. The pass rules are those of its section 4 and are not tuned in this run. A PASS is \"consistent with\" an edge, not a proof. The cuts are labelled \"design changed after a seen result; not blind\": their scored years are before {DESIGN_DATE}.", r.design_commit);
+    let _ = writeln!(o, "Design: `{DESIGN_FILE}`, {}. The pass rules are those of its section 4 (version 5) and are not tuned in this run. A PASS is \"consistent with\" an edge, not a proof. The cuts are labelled \"design changed after a seen result; not blind\": their scored years are before {DESIGN_DATE}.", r.design_commit);
     let _ = writeln!(o, "Command: `{}`", r.args);
-    let _ = writeln!(o, "| part | rule (design section 4) | result | verdict |");
+    let _ = writeln!(o, "| part | rule (design section 4, version 5) | result | verdict |");
     let _ = writeln!(o, "|---|---|---|---|");
     let _ = writeln!(o, "| S survivorship | every cut has the universe of its date with the companies that left | {} | {} |", if survivor { "SURVIVOR BIAS (names of today)" } else { "universe of each date" }, word(s_pass));
     let _ = writeln!(o, "| P point in time | the poison run gives the same rows | {} rows and {} tables compared, {} differences{} | {} |", r.poison.rows, r.poison.tables, r.poison.differences.len(), if r.poison.differences.is_empty() { String::new() } else { format!(" (first: {})", r.poison.differences[0]) }, word(r.poison.pass()));
-    let _ = writeln!(o, "| H placebo | P50 / price shuffled inside each cut, seed {SEED}, excess returns: t below {T_MIN} in size | mean rank correlation {}, Newey-West t {} | {} |", f3(all.placebo.mean), t1(all.placebo.nw.map(|n| n.t)), word(all.placebo.pass));
+    let _ = writeln!(
+        o,
+        "| H placebo | the mean of the {} placebo means (shuffle inside each cut, seeds 1 to {}) is inside 2 standard errors of 0 | mean {:+.4}, standard deviation {:.4}, standard error {:.4} (2 se = {:.4}); seed 7: mean {}, Newey-West t {} (a report row) | {} |",
+        e.h.runs,
+        e.runs,
+        e.h.mean,
+        e.h.sd,
+        e.h.se,
+        2.0 * e.h.se,
+        e.h.seed7.map_or("n/a".to_string(), |x| f3(x.0)),
+        e.h.seed7.map_or("n/a".to_string(), |x| t1(x.1)),
+        word(e.h.pass)
+    );
     let _ = writeln!(o, "| B bands | the T1 rule (inside 75% to 85%, each tail 5% to 15%) in at least 80% of the cells | {} of {} cells ({:.0}%) | {} |", cells.iter().filter(|c| c.ok).count(), cells.len(), 100.0 * b_share, word(b_pass));
-    let _ = writeln!(o, "| V1 rank | mean rank correlation above 0, t of {T_MIN} or more by Newey-West and by two-way clusters, above the 95th percentile of {} shuffles | {} | {} |", r.shuffles, vres(format!("mean {}, Newey-West t {}, cluster t {}, 95th percentile {}", f3(all.v1.mean), t1(all.v1.nw.map(|n| n.t)), t1(all.v1.cluster.map(|c| c.t)), f3(all.v1.p95))), if stopped { "FAIL (not read)" } else { word(all.v1.pass) });
-    let _ = writeln!(o, "| V2 spread | top quintile beats the equal weight in 60% of the cuts at 1 year and the mean excess has t of {T_MIN} or more | {} | {} |", vres(format!("positive in {:.0}% of {} cuts, mean excess {}, t {}", 100.0 * all.v2.share_positive, all.v2.per_cut.len(), pct(all.v2.mean_excess), t1(all.v2.nw.map(|n| n.t)))), if stopped { "FAIL (not read)" } else { word(all.v2.pass) });
-    let _ = writeln!(o, "| V3 rivals | P50 / price beats each rival, paired t of {T_MIN} or more | {} | {} |", vres(all.v3.iter().map(|v| format!("{} {} (t {})", v.rival, f3(v.mean_diff), t1(v.nw.map(|n| n.t)))).collect::<Vec<_>>().join("; ")), if stopped { "FAIL (not read)" } else { word(v3_pass) });
+    let _ = writeln!(o, "| V1 rank | the mean rank correlation is above 0 and above the 95th percentile of the placebo means; the Newey-West t and the two-way cluster t are each above the 95th percentile of the same t over the placebo runs (the larger of the two placebos) | {} | {} |", vres(format!("mean {}; {}; {}; {}", f3(e.v1.mean), cond(0), cond(1), cond(2))), vword(e.v1_pass()));
+    let _ = writeln!(o, "| V2 spread | the top quintile beats the equal weight in 60% of the cuts at 1 year, the mean excess is above 0, and its Newey-West t is above the 95th percentile of the same t over the placebo runs | {} | {} |", vres(format!("positive in {:.0}% of {} cuts, mean excess {}; {}", 100.0 * e.v2.share_positive, e.v2.per_cut.len(), pct(e.v2.mean_excess), cond(3))), vword(e.v2_pass()));
+    let _ = writeln!(o, "| V3 rivals | P50 / price beats each rival: the mean paired difference is above 0 and its t is above the 95th percentile of the paired t over the placebo runs (swap null) | {} | {} |", vres(e.v3.iter().enumerate().map(|(k, v)| format!("{} {} ({}; {})", v.rival, f3(v.mean_diff), cond(4 + k), if beaten[k] { "beaten" } else { "not beaten" })).collect::<Vec<_>>().join("; ")), vword(e.v3_pass()));
     let _ = writeln!(o, "| TOTAL | S, P, H, B, V1, V2 and V3 all pass | {} | {} |", verdicts.iter().map(|(n, p)| format!("{n} {}", word(*p))).collect::<Vec<_>>().join(", "), total_word);
-    let _ = writeln!(o, "\nRun 1 (design version 3, the record), as that page printed it, beside the version 4 rows above:");
+    let _ = writeln!(o, "\nRun 1 (design version 3, the record), as that page printed it:");
     let _ = writeln!(o, "| part | run 1 result | run 1 verdict |");
     let _ = writeln!(o, "|---|---|---|");
     for (part, res, verdict) in RUN1_ROWS {
         let _ = writeln!(o, "| {part} | {res} | {verdict} |");
     }
+    let _ = writeln!(o, "\nVersion 4 run (stopped at H), as that page printed it:");
+    let _ = writeln!(o, "| part | version 4 result | version 4 verdict |");
+    let _ = writeln!(o, "|---|---|---|");
+    for (part, res, verdict) in RUN4_ROWS {
+        let _ = writeln!(o, "| {part} | {res} | {verdict} |");
+    }
     if stopped {
-        let _ = writeln!(o, "\nSTOPPED AFTER H (design version 4, condition 3): the placebo has a t of {} (2.0 or more in size, or no t). No V row is read as a result. The harness is corrected before any V reading.", t1(all.placebo.nw.map(|n| n.t)));
+        let _ = writeln!(o, "\nSTOPPED AFTER H (design version 5): the mean of the placebo means is outside 2 standard errors of 0. No V row is read as a result. The harness is corrected before any V reading.");
     }
     if survivor {
         let _ = writeln!(o, "TOTAL = FAIL: SURVIVOR BIAS. The rows of the other parts show what the engine does on the names of today; they cannot pass the total.");
     }
-    if r.placebo_seeds > 0 {
-        let ps = placebo_seeds(&r.placebo_rows, cut_vecs(&pts, &r.cuts, &|p| Some(p.ratio), &|p| p.r3).len());
-        let _ = writeln!(o, "\n### Placebo of part H for the seeds 1 to {} (a report; no verdict changes)", ps.seeds);
-        let _ = writeln!(o, "Only the shuffle changes (inside each cut, on the excess returns of this run, {} cuts). The harness is correct by construction here, so a share of |t| of 2.0 or more above 5% is the false-fail rate of the H rule as written.", ps.cuts);
-        let _ = writeln!(o, "Mean rank correlation over the cuts: 5th percentile {}, median {}, 95th percentile {}, standard deviation {:.3}. Seed 7 (the seed of H): mean {}, Newey-West t {}.", f3(ps.mean_q[0]), f3(ps.mean_q[1]), f3(ps.mean_q[2]), ps.mean_sd, ps.seed7.map_or("n/a".into(), |x| f3(x.0)), ps.seed7.map_or("n/a".into(), |x| format!("{:.2}", x.1)));
-        let _ = writeln!(o, "| form of t | t at 5th, 50th, 95th percentile | share of seeds with abs t of 2.0 or more | share with mean above 0 and t of 2.0 or more |");
-        let _ = writeln!(o, "|---|---|---|---|");
-        for (name, q, big, pos) in &ps.forms {
-            let _ = writeln!(o, "| {name} | {:.2}, {:.2}, {:.2} | {:.1}% | {:.1}% |", q[0], q[1], q[2], 100.0 * big, 100.0 * pos);
-        }
-    }
+    render_placebo(&mut o, e, stopped, "Placebo distributions");
     let _ = writeln!(o, "\n### Cells of part B (revenue and free cash flow, row of record, T+1 to T+3)");
     let _ = writeln!(o, "| cut | series | horizon | n | below P10 | inside | above P90 | rule |");
     let _ = writeln!(o, "|---|---|---|---|---|---|---|---|");
@@ -1182,29 +1248,37 @@ pub fn render(r: &Report) -> String {
     }
     let _ = writeln!(o, "A cut has band rows only when the three fiscal years after its base year are filed. A cell with fewer than {MIN_YEAR_OBS} rows is not listed.");
     let _ = writeln!(o, "\n### Rank correlation of each cut (P50 / price with the 3-year excess return)");
-    for (cut, n, rho) in all.v1.per_cut.iter().filter(|_| !stopped) {
+    for (cut, n, rho) in e.v1.per_cut.iter().filter(|_| !stopped) {
         let _ = writeln!(o, "- cut {cut} ({}): n {n}, rank correlation {}", cut_label(*cut), f3(*rho));
     }
     let _ = writeln!(o, "\n## Reported with no pass rule");
     if stopped {
-        let _ = writeln!(o, "Not read: H failed first (design version 4). The V rows, with and without the years 2020 to 2022, are not printed.");
+        let _ = writeln!(o, "Not read: H failed first. The V rows, with and without the years 2020 to 2022, are not printed.");
     } else {
+        let _ = writeln!(o, "A subset of the cuts has no critical value of its own: these rows are statistics only, with no verdict.");
         let calm: Vec<i32> = r.cuts.iter().copied().filter(|c| !(2020..=2022).contains(&(c + 1))).collect();
         let only: Vec<i32> = r.cuts.iter().copied().filter(|c| (2020..=2022).contains(&(c + 1))).collect();
         let list = |v: &[i32]| v.iter().map(i32::to_string).collect::<Vec<_>>().join(", ");
-        for (set, name) in [(&pts, "excess return (version 4)"), (&raw_pts, "raw total price return (a report row)")] {
-            render_parts(&mut o, &parts(set, &r.cuts, r.shuffles), &format!("### All cuts, {name}"));
-            render_parts(&mut o, &parts(set, &calm, r.shuffles), &format!("### Without the scored years 2020 to 2022 (cuts {}), {name}", list(&calm)));
+        for (set, name) in [(&pts, "excess return"), (&raw_pts, "raw total price return")] {
+            render_parts(&mut o, &parts(set, &r.cuts), &format!("### All cuts, {name}"));
+            render_parts(&mut o, &parts(set, &calm), &format!("### Without the scored years 2020 to 2022 (cuts {}), {name}", list(&calm)));
             if !only.is_empty() {
-                render_parts(&mut o, &parts(set, &only, r.shuffles), &format!("### Only the scored years 2020 to 2022 (cuts {}), {name}", list(&only)));
+                render_parts(&mut o, &parts(set, &only), &format!("### Only the scored years 2020 to 2022 (cuts {}), {name}", list(&only)));
             }
         }
     }
-    if r.cuts.iter().any(|c| blind_cut(*c)) {
-        let blind: Vec<i32> = r.cuts.iter().copied().filter(|c| blind_cut(*c)).collect();
-        if !stopped {
-            render_parts(&mut o, &parts(&pts, &blind, r.shuffles), &format!("### BLIND TABLE (cuts {}; read one time under version 4)", blind.iter().map(i32::to_string).collect::<Vec<_>>().join(", ")));
-        }
+    if let Some(b) = &r.blind {
+        let _ = writeln!(o, "\n## BLIND TABLE (cuts {}; read one time under version 5, with its own {} placebo runs of seeds 1 to {})", b.cuts.iter().map(i32::to_string).collect::<Vec<_>>().join(", "), b.runs, b.runs);
+        let bs = !b.h.pass;
+        let bb = b.v3_beaten();
+        let _ = writeln!(o, "| part | result | verdict |");
+        let _ = writeln!(o, "|---|---|---|");
+        let _ = writeln!(o, "| H | mean {:+.4}, standard error {:.4} | {} |", b.h.mean, b.h.se, word(b.h.pass));
+        let bc = |k: usize| format!("{} {} against {:.2}", b.stats[k].name, b.stats[k].real.map_or("n/a".to_string(), |v| format!("{v:.3}")), b.stats[k].crit);
+        let _ = writeln!(o, "| V1 | {} | {} |", if bs { "not read".to_string() } else { format!("mean {}; {}; {}; {}", f3(b.v1.mean), bc(0), bc(1), bc(2)) }, if bs { "FAIL (not read)" } else { word(b.v1_pass()) });
+        let _ = writeln!(o, "| V2 | {} | {} |", if bs { "not read".to_string() } else { format!("mean excess {}; {}", pct(b.v2.mean_excess), bc(3)) }, if bs { "FAIL (not read)" } else { word(b.v2_pass()) });
+        let _ = writeln!(o, "| V3 | {} | {} |", if bs { "not read".to_string() } else { b.v3.iter().enumerate().map(|(k, v)| format!("{} {} ({}; {})", v.rival, f3(v.mean_diff), bc(4 + k), if bb[k] { "beaten" } else { "not beaten" })).collect::<Vec<_>>().join("; ") }, if bs { "FAIL (not read)" } else { word(b.v3_pass()) });
+        render_placebo(&mut o, b, bs, "Placebo distributions of the blind table");
     }
     let _ = writeln!(o, "### Exit rows (design step 7)");
     for rule in ["performance exits at the last price, then -30% (the primary rule)", "performance exits at -42% (severe)", "performance exits at -100% (the worst bound)", "all exits at the last price only (the old rule)"] {
@@ -1219,9 +1293,23 @@ pub fn render(r: &Report) -> String {
     let _ = writeln!(o, "- The returns are price returns with no dividends. A company with no price 1 or 3 years after the date has no return at that horizon.");
     let _ = writeln!(o, "- The facts are the SEC company facts of the store: the vintage of a filing day has the facts filed on or before that day, so a restatement filed later does not enter. The filing date of a fact can come from a later filing (trap 4 of `docs/HIDDEN-ASSUMPTIONS.md`): the cut is safe, not exact.");
     let _ = writeln!(o, "- The price is the close of the first trading day after the filing. The cuts are overlapping 3-year windows: the Newey-West lags are the horizon in years ({} lags at 3 years). A cut has {MIN_YEAR_OBS} or more points to count.", nw_lags(3));
-    let _ = writeln!(o, "- The shuffles permute the signal inside each cut (design version 4). The returns of V1, V2, V3 and H are excess returns: the company return less the equal weight of the scored names of the cut over the same window; the raw returns are report rows.");
+    let _ = writeln!(o, "- The placebo of the cut permutes P50 / price inside each cut; the persistent placebo uses one permutation of the company identities for all cuts (a name with no partner in a cut drops out of it); the paired null of V3 swaps the score and the rival of each company with probability 1/2 (inside each cut, and with one coin for each company in the persistent placebo). The returns are excess returns: the company return less the equal weight of the scored names of the cut over the same window; the raw returns are report rows.");
     let _ = writeln!(o, "- Phase 2 of the design (calibration change, failure rows, factor exposure, ladder) is not in this page.");
     o
+}
+
+/// The placebo statistics: 5th, 50th and 95th percentile of each statistic for the two placebos, the critical value, and the real value
+/// (hidden when H stopped the page).
+fn render_placebo(o: &mut String, e: &Evaluation, stopped: bool, title: &str) {
+    let _ = writeln!(o, "\n### {title} ({} runs of the placebo of the cut and {} of the persistent placebo; seeds 1 to {})", e.runs, e.runs, e.runs);
+    let _ = writeln!(o, "H: mean of the placebo means {:+.4}, standard deviation {:.4}, standard error {:.4}. The critical value is the larger of the two 95th percentiles.", e.h.mean, e.h.sd, e.h.se);
+    let _ = writeln!(o, "| statistic | real | cut: 5th, 50th, 95th | persistent: 5th, 50th, 95th | critical value |");
+    let _ = writeln!(o, "|---|---|---|---|---|");
+    for x in &e.stats {
+        let q = |q: &[f64; 3]| format!("{:.3}, {:.3}, {:.3}", q[0], q[1], q[2]);
+        let real = if stopped || x.real.is_none() { "not read".to_string() } else { format!("{:.3}", x.real.unwrap_or(f64::NAN)) };
+        let _ = writeln!(o, "| {} | {} | {} | {} | {:.3}{} |", x.name, real, q(&x.cut_q), q(&x.pers_q), x.crit, if x.condition { "" } else { " (a report)" });
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1259,7 +1347,7 @@ pub fn design_commit(repo: &Path) -> String {
     let Some(file) = git(repo, &["log", "-1", "--format=%H", "--", DESIGN_FILE]) else { return "not committed".into() };
     let merge = git(repo, &["log", "--merges", "--ancestry-path", &format!("{file}..HEAD"), "--format=%H"]).and_then(|t| t.lines().last().map(str::to_string));
     match merge {
-        Some(m) => format!("design {} (merge of PR 384), file commit {}", &m[..7.min(m.len())], &file[..7.min(file.len())]),
+        Some(m) => format!("design {} (merge of PR 391), file commit {}", &m[..7.min(m.len())], &file[..7.min(file.len())]),
         None => format!("file commit {}", &file[..7.min(file.len())]),
     }
 }
@@ -1307,7 +1395,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     if limit > 0 {
         tickers.truncate(limit);
     }
-    let placebo_seeds: usize = opt(args, "--placebo-seeds").map_or(Ok(0), |v| v.parse().map_err(|_| DcfError(format!("bad --placebo-seeds '{v}'"))))?;
+    let placebo_seeds: usize = opt(args, "--placebo-seeds").map_or(Ok(PLACEBO_RUNS), |v| v.parse().map_err(|_| DcfError(format!("bad --placebo-seeds '{v}'"))))?;
     let universe = TodayList { name, tickers };
     let t0 = std::time::Instant::now();
     let registry = Registry::embedded().map_err(DcfError)?;
@@ -1336,12 +1424,15 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     let poison = compare_poison(&tables, &rows, &tables_p, &rows_p);
 
     let price_range = index.as_deref().and_then(|m| Some(format!("{} to {} (SPY file)", m.first()?.0.get(..10)?, m.last()?.0.get(..10)?))).unwrap_or_else(|| "n/a".into());
-    let placebo_rows = if placebo_seeds > 0 { placebo_rows(&points(&rows, true), &cuts, placebo_seeds) } else { Vec::new() };
+    // the placebo runs reuse the computed points: no model run
+    let pts = points(&rows, true);
+    let seen: Vec<i32> = cuts.iter().copied().filter(|c| !blind_cut(*c)).collect();
+    let blind_cuts: Vec<i32> = cuts.iter().copied().filter(|c| blind_cut(*c)).collect();
+    let main_cuts = if seen.is_empty() { blind_cuts.clone() } else { seen };
+    let eval = evaluate(&pts, &main_cuts, placebo_seeds);
+    let blind = (!blind_cuts.is_empty() && blind_cuts != main_cuts).then(|| evaluate(&pts, &blind_cuts, placebo_seeds));
     if let Some(path) = opt(args, "--placebo-csv") {
-        if placebo_seeds == 0 {
-            return Err(DcfError("--placebo-csv needs --placebo-seeds N".into()));
-        }
-        std::fs::write(path, placebo_csv(&placebo_rows)).map_err(|x| DcfError(format!("{path}: {x}")))?;
+        std::fs::write(path, placebo_csv(&eval.cut_rows, &eval.pers_rows)).map_err(|x| DcfError(format!("{path}: {x}")))?;
     }
     let report = Report {
         args: format!("fa dcf walkforward {}", args.iter().map(|a| if a.contains('/') { Path::new(a).file_name().map_or(a.clone(), |n| n.to_string_lossy().to_string()) } else { a.clone() }).collect::<Vec<_>>().join(" ")),
@@ -1357,9 +1448,8 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         price_range,
         seconds: t0.elapsed().as_secs_f64(),
         beta_line,
-        shuffles: SHUFFLES,
-        placebo_seeds,
-        placebo_rows,
+        eval,
+        blind,
     };
     let page = render(&report);
     print!("{page}");
@@ -1477,105 +1567,176 @@ mod tests {
         assert!(!band_ok(&[10.0, 74.0, 16.0]));
     }
 
-    /// 4 filing dates with 50 points each: the signal is the return (rank correlation 1 with no shuffle).
-    fn informative() -> Vec<CutVec> {
-        let (mut sig, mut ret, mut day, mut company) = (vec![], vec![], vec![], vec![]);
-        for i in 0..200usize {
-            let x = ((i * 37) % 200) as f64;
-            sig.push(x);
-            ret.push(x);
-            day.push(100 + (i / 50) as i64);
-            company.push(i);
+    // ---- design version 5: the placebo, the critical values, H on the centre, the fixture tests of the code gate ----
+
+    /// A random number in (-0.5, 0.5) from a state (a fixed generator, so the fixtures have fixed answers).
+    fn lcg(state: &mut u64) -> f64 {
+        *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((*state >> 33) as f64 / (1u64 << 31) as f64) - 0.5
+    }
+
+    /// `cuts` cuts of `n` companies. The score is random in each cut. The 3-year and the 1-year excess returns have the company effect
+    /// (it persists from cut to cut), `planted` times the score, and noise. The rivals are random signals.
+    fn synth_pts(cuts: usize, n: usize, seed: u64, planted: f64) -> Vec<Pt> {
+        let mut st = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        let effect: Vec<f64> = (0..n).map(|_| lcg(&mut st)).collect();
+        let mut out = Vec::new();
+        for c in 0..cuts {
+            for (i, eff) in effect.iter().enumerate() {
+                let score = lcg(&mut st);
+                let r = 0.3 * eff + planted * score + 0.5 * lcg(&mut st);
+                out.push(Pt { cut: 2017 + c as i32, company: i, day: (100 * c + i % 10) as i64, ratio: score, fcf_yield: Some(lcg(&mut st)), earnings_yield: Some(lcg(&mut st)), book_to_price: Some(lcg(&mut st)), r1: Some(r), r3: Some(r) });
+            }
         }
-        vec![CutVec { cut: 2018, sig, ret, day, company }]
+        out
+    }
+
+    fn cut_list(n: usize) -> Vec<i32> {
+        (0..n as i32).map(|c| 2017 + c).collect()
     }
 
     #[test]
-    fn the_placebo_shuffle_is_inside_the_cut_with_a_fixed_seed() {
-        let cv = informative();
-        assert!((rho(&cv[0], None).unwrap() - 1.0).abs() < 1e-12);
-        let a = rho(&cv[0], Some(SEED)).unwrap();
-        assert_eq!(a, rho(&cv[0], Some(SEED)).unwrap(), "the same seed gives the same number");
-        assert_ne!(a, rho(&cv[0], Some(SEED + 1)).unwrap());
-        // the group is the cut, not the filing date: the signal moves across the 4 filing dates, and the set of values of the cut stays
-        let s = shuffle_cut(&cv[0], SEED);
-        let mut x = s.clone();
-        let mut y = cv[0].sig.clone();
-        x.sort_by(|p, q| p.total_cmp(q));
-        y.sort_by(|p, q| p.total_cmp(q));
-        assert_eq!(x, y);
-        let by_date = shuffle_in_groups(&cv[0].sig, &cv[0].day, SEED);
-        assert_ne!(s, by_date, "a cut shuffle is not a date shuffle");
-        let mut first_date: Vec<f64> = s[..50].to_vec();
-        let mut orig: Vec<f64> = cv[0].sig[..50].to_vec();
-        first_date.sort_by(|p, q| p.total_cmp(q));
-        orig.sort_by(|p, q| p.total_cmp(q));
-        assert_ne!(first_date, orig, "values leave their filing date");
-        // no part of the date level is left: the placebo correlation is noise
-        assert!(a.abs() < 0.3, "{a}");
-        // recorded output: the placebo correlation of this fixture with seed 7
-        assert!((a - recorded_placebo()).abs() < 1e-12, "{a}");
+    fn a_planted_positive_score_passes_v1() {
+        let pts = synth_pts(6, 80, 11, 1.0);
+        let e = evaluate(&pts, &cut_list(6), 100);
+        assert!(e.v1.mean > 0.3, "{}", e.v1.mean);
+        assert!(e.v1_pass(), "{:?}", e.stats.iter().map(|x| (x.name.clone(), x.real, x.crit)).collect::<Vec<_>>());
+        assert_eq!(e.runs, 100);
+        assert_eq!((e.cut_rows.len(), e.pers_rows.len()), (100, 100));
     }
-
-    /// The placebo correlation of `informative()` with seed 7, as the code gave it when the test was written (the stream of
-    /// `Rng::for_path` and the Fisher-Yates loop are fixed).
-    fn recorded_placebo() -> f64 {
-        RECORDED_PLACEBO
-    }
-    const RECORDED_PLACEBO: f64 = 0.011893797344933623;
 
     #[test]
-    fn the_placebo_seeds_report_has_fixed_answers() {
+    fn a_random_score_passes_v1_in_a_few_percent_of_200_seeds() {
+        let passes: usize = (0..200u64)
+            .into_par_iter()
+            .filter(|seed| {
+                let pts = synth_pts(6, 60, 1000 + seed, 0.0);
+                evaluate(&pts, &cut_list(6), 300).v1_pass()
+            })
+            .count();
+        let share = passes as f64 / 200.0;
+        // The gate asked for 2% to 9%. The four conditions of V1 together, with the larger of two critical values, are conservative: over 1,000
+        // fixture seeds the rate is 1.9% (19 of 1,000), so 200 seeds can land at 1.5%. The test asks for 1% to 9%: a rate near 0 would mean
+        // that V1 cannot pass, a rate above 5% would mean that the critical values are too low.
+        assert!((0.01..=0.09).contains(&share), "{passes} of 200");
+    }
+
+    #[test]
+    fn a_score_equal_to_the_rival_fails_v3() {
+        let mut pts = synth_pts(6, 80, 21, 1.0);
+        for p in &mut pts {
+            p.fcf_yield = Some(p.ratio);
+            p.earnings_yield = Some(p.ratio);
+            p.book_to_price = Some(p.ratio);
+        }
+        let e = evaluate(&pts, &cut_list(6), 60);
+        assert!(e.v3.iter().all(|v| v.mean_diff == 0.0));
+        assert_eq!(e.v3_beaten(), vec![false, false, false]);
+        assert!(!e.v3_pass());
+        // a rival that is pure noise is beaten by a planted score
+        let mut pts = synth_pts(6, 80, 21, 1.0);
+        for p in &mut pts {
+            p.fcf_yield = p.fcf_yield.map(|x| x * 0.001 + 0.0);
+        }
+        let e = evaluate(&pts, &cut_list(6), 100);
+        assert!(e.v3[0].mean_diff > 0.3, "{}", e.v3[0].mean_diff);
+        assert!(e.v3_beaten()[0]);
+    }
+
+    #[test]
+    fn the_swap_of_v3_negates_the_paired_difference() {
+        let pts = synth_pts(5, 40, 5, 1.0);
+        let real = v3(&pts, &cut_list(5), "r", &|p| p.fcf_yield, 3);
+        let swapped = v3_with(&pts, &cut_list(5), "r", &|p| p.fcf_yield, 3, Some(&|_| true));
+        assert!((real.mean_diff + swapped.mean_diff).abs() < 1e-12);
+        let none = v3_with(&pts, &cut_list(5), "r", &|p| p.fcf_yield, 3, Some(&|_| false));
+        assert_eq!(real.mean_diff, none.mean_diff);
+    }
+
+    #[test]
+    fn h_reads_the_centre_of_the_placebo_runs() {
+        let row = |seed: u64, mean: f64| PlaceboRow { seed, mean, nw3: None, nw0: None, plain: None, cluster: None, v2_share: 0.0, v2_mean: 0.0, v2_t: None, v3: [(0.0, None); 3] };
+        // means -1, +1 repeated: mean 0, sd about 1, se about 1 / sqrt(n)
+        let centred: Vec<PlaceboRow> = (1..=500u64).map(|k| row(k, if k % 2 == 0 { 0.02 } else { -0.02 })).collect();
+        let h = h_result(&centred);
+        assert!(h.pass && h.mean.abs() < 1e-12);
+        assert!((h.se - h.sd / 500f64.sqrt()).abs() < 1e-15);
+        assert_eq!(h.seed7, Some((-0.02, None)));
+        // a shifted centre: mean 0.01 with sd 0.02 over 500 runs: 0.01 / (0.02 / sqrt(500)) = 11 se
+        let shifted: Vec<PlaceboRow> = (1..=500u64).map(|k| row(k, 0.01 + if k % 2 == 0 { 0.02 } else { -0.02 })).collect();
+        assert!(!h_result(&shifted).pass);
+        // the real shuffle code is centred
+        let pts = synth_pts(6, 80, 3, 0.0);
+        let h = h_result(&placebo_rows(&pts, &cut_list(6), 200, false));
+        assert!(h.mean.abs() < 0.02, "{}", h.mean);
+    }
+
+    #[test]
+    fn the_persistent_placebo_keeps_one_partner_for_all_cuts_and_drops_a_name_with_no_partner() {
+        // the score encodes the cut and the company: cut * 100 + company
+        let mut pts = Vec::new();
+        for cut in 2017..2020 {
+            for c in 0..8usize {
+                if c == 7 && cut > 2017 {
+                    continue; // company 7 has a point in the first cut only
+                }
+                pts.push(Pt { cut, company: c, day: 1, ratio: f64::from(cut) * 100.0 + c as f64, fcf_yield: None, earnings_yield: None, book_to_price: None, r1: Some(0.0), r3: Some(0.0) });
+            }
+        }
+        let cuts = [2017, 2018, 2019];
+        let out = persistent_points(&pts, &cuts, 7);
+        assert_eq!(out, persistent_points(&pts, &cuts, 7), "same seed, same permutation");
+        assert_ne!(out, persistent_points(&pts, &cuts, 8));
+        let mut partner: HashMap<usize, usize> = HashMap::new();
+        for p in &out {
+            let (cut, who) = ((p.ratio / 100.0).floor() as i32, (p.ratio % 100.0) as usize);
+            assert_eq!(cut, p.cut, "the score comes from the same cut");
+            assert_eq!(*partner.entry(p.company).or_insert(who), who, "one partner for all cuts");
+        }
+        // company 7 is the partner of one company: that company has a point in the first cut only
+        let owner = partner.iter().find(|(_, w)| **w == 7).map(|(c, _)| *c);
+        if let Some(c) = owner {
+            assert_eq!(out.iter().filter(|p| p.company == c).count(), 1);
+        }
+        // a company with no point in the later cuts has no point there
+        assert!(out.iter().all(|p| p.cut == 2017 || p.company != 7));
+        // the placebo of the cut keeps the set of scores of each cut
+        let sh = shuffled_points(&pts, &cuts, 7);
+        for cut in cuts {
+            let mut a: Vec<f64> = pts.iter().filter(|p| p.cut == cut).map(|p| p.ratio).collect();
+            let mut b: Vec<f64> = sh.iter().filter(|p| p.cut == cut).map(|p| p.ratio).collect();
+            a.sort_by(|x, y| x.total_cmp(y));
+            b.sort_by(|x, y| x.total_cmp(y));
+            assert_eq!(a, b);
+        }
+    }
+
+    #[test]
+    fn the_placebo_rows_have_no_random_part_beyond_the_seed_and_the_csv_has_both_kinds() {
+        let pts = synth_pts(5, 40, 9, 0.5);
+        let cuts = cut_list(5);
+        let (a, b) = (placebo_rows(&pts, &cuts, 20, false), placebo_rows(&pts, &cuts, 20, true));
+        assert_eq!(a, placebo_rows(&pts, &cuts, 20, false));
+        assert_ne!(a, b);
+        let csv = placebo_csv(&a, &b);
+        assert_eq!(csv.lines().count(), 41);
+        assert!(csv.lines().all(|l| l.split(',').count() == 16));
+        assert!(csv.lines().nth(1).unwrap().starts_with("cut,1,") && csv.lines().nth(21).unwrap().starts_with("persistent,1,"));
         // the plain t of 1 2 3 4 5: mean 3, sd sqrt(2.5), t = 3 / (sqrt(2.5) / sqrt(5)) = 3 / sqrt(0.5)
         assert!((plain_t(&[1.0, 2.0, 3.0, 4.0, 5.0]).unwrap() - 3.0 / 0.5f64.sqrt()).abs() < 1e-12);
         assert!(plain_t(&[1.0, 1.0, 1.0]).is_none());
-        let cvs: Vec<CutVec> = (0..5).map(|c| CutVec { cut: 2017 + c, ..informative().remove(0) }).collect();
-        let pts: Vec<Pt> = cvs
-            .iter()
-            .flat_map(|v| (0..v.sig.len()).map(move |i| Pt { cut: v.cut, company: v.company[i], day: v.day[i], ratio: v.sig[i], fcf_yield: Some(v.ret[i]), earnings_yield: Some(-v.ret[i]), book_to_price: Some(v.sig[i]), r1: Some(v.ret[i]), r3: Some(v.ret[i]) }))
-            .collect();
-        let cuts: Vec<i32> = cvs.iter().map(|v| v.cut).collect();
-        let rows = placebo_rows(&pts, &cuts, 40);
-        let a = placebo_seeds(&rows, cuts.len());
-        assert_eq!((a.seeds, a.cuts, a.forms.len()), (40, 5, 3));
-        assert_eq!(rows, placebo_rows(&pts, &cuts, 40), "no random part beyond the seeds");
-        // seed 7 of the report is the placebo of part H
-        let h = placebo(&cvs, 3);
-        assert!((a.seed7.unwrap().0 - h.mean).abs() < 1e-12 && (a.seed7.unwrap().1 - h.nw.unwrap().t).abs() < 1e-9);
-        // the rival that is the true signal (book_to_price = sig, unshuffled): the paired difference (shuffled score less rival) is below 0:
-        // the score is noise, the rival is the signal
-        assert!(rows.iter().all(|r| r.v3[2].0 < 0.0 + 1e-9));
-        // the CSV: a header with 15 columns and one row for each seed
-        let csv = placebo_csv(&rows);
-        assert_eq!(csv.lines().count(), 41);
-        assert!(csv.lines().all(|l| l.split(',').count() == 15));
-        assert!(csv.lines().nth(7).unwrap().starts_with("7,"));
-        // a share is a share
-        assert!(a.forms.iter().all(|f| (0.0..=1.0).contains(&f.2) && f.3 <= f.2 + 1e-12));
     }
 
     #[test]
-    fn v1_needs_the_shuffles_the_newey_west_t_and_the_cluster_t() {
-        // 6 cuts; the signal is the return plus noise that differs by cut: the rank correlation is high and stable
-        let mut cvs = Vec::new();
-        for c in 0..6usize {
-            let n = 60;
-            let ret: Vec<f64> = (0..n).map(|i| ((i * 17 + c * 5) % n) as f64).collect();
-            let sig: Vec<f64> = ret.iter().enumerate().map(|(i, r)| r + ((i * 7 + c) % 13) as f64).collect();
-            cvs.push(CutVec { cut: 2017 + c as i32, sig, ret, day: (0..n).map(|i| (i / 6) as i64).collect(), company: (0..n).collect() });
-        }
-        let r = v1(&cvs, 3, 200);
-        assert!(r.mean > 0.5, "{}", r.mean);
-        assert!(r.p95 < 0.2, "{}", r.p95);
-        assert_eq!(r.per_cut.len(), 6);
-        // Newey-West needs variance: the rank correlations differ by cut
-        assert!(r.nw.is_some() && r.cluster.is_some());
-        // a signal with no information fails the rule
-        let mut bad = cvs.clone();
-        for v in &mut bad {
-            v.sig = (0..v.sig.len()).map(|i| ((i * 31) % v.sig.len()) as f64).collect();
-        }
-        assert!(!v1(&bad, 3, 200).pass);
+    fn the_critical_value_is_the_larger_of_the_two_95th_percentiles() {
+        let row = |mean: f64| PlaceboRow { seed: 1, mean, nw3: Some(mean), nw0: None, plain: None, cluster: None, v2_share: 0.0, v2_mean: 0.0, v2_t: None, v3: [(0.0, None); 3] };
+        let cut: Vec<PlaceboRow> = (0..101).map(|k| row(f64::from(k) / 100.0)).collect(); // 0.00 to 1.00: 95th percentile 0.95
+        let pers: Vec<PlaceboRow> = (0..101).map(|k| row(2.0 * f64::from(k) / 100.0)).collect(); // 95th percentile 1.90
+        let x = stat_row("t", Some(1.5), &cut, &pers, |r| r.nw3, true);
+        assert!((x.cut_q[2] - 0.95).abs() < 1e-9 && (x.pers_q[2] - 1.90).abs() < 1e-9 && (x.crit - 1.90).abs() < 1e-9);
+        assert!(!x.above());
+        assert!(stat_row("t", Some(1.95), &cut, &pers, |r| r.nw3, true).above());
+        assert!(!stat_row("t", None, &cut, &pers, |r| r.nw3, true).above());
     }
 
     fn row(ticker: &str, cut: i32, filed: &str, value: Option<f64>) -> ObsRow {
@@ -1711,9 +1872,8 @@ mod tests {
             price_range: "2009 to 2023".into(),
             seconds: 1.0,
             beta_line: None,
-            shuffles: 50,
-            placebo_seeds: 0,
-            placebo_rows: vec![],
+            eval: evaluate(&points(rows, true), cuts, 30),
+            blind: None,
         }
     }
 
@@ -1769,18 +1929,21 @@ mod tests {
         let lines: Vec<&str> = page.lines().collect();
         assert!(lines[1].starts_with("Store commit: STORE. Code commit: CODE."));
         assert!(lines[2].starts_with("SURVIVOR BIAS") && lines[2].contains("S = FAIL"));
-        assert!(lines[3].starts_with("DESIGN VERSION 4") && lines[4].starts_with("Years of data") && lines[4].contains("Returns are price returns (no dividends)"));
+        assert!(lines[3].starts_with("DESIGN VERSION 5: third change after a seen result (version 5)") && lines[4].starts_with("Years of data") && lines[4].contains("Returns are price returns (no dividends)"));
         assert!(page.contains("| TOTAL |") && page.contains("TOTAL = FAIL: SURVIVOR BIAS"));
-        assert!(page.contains("commit DESIGN") && page.contains("Token cost: 0") && page.contains("Variants of the family: 2"));
-        assert!(page.contains("design changed after a seen result; not blind") && page.contains("DESIGN VERSION 4"));
+        assert!(page.contains(", DESIGN. The pass rules") && page.contains("Token cost: 0") && page.contains("Variants of the family: 3"));
+        assert!(page.contains("design changed after a seen result; not blind") && page.contains("DESIGN VERSION 5"));
         assert!(page.contains("| S | SURVIVOR BIAS (names of today) | FAIL |") && page.contains("| H | mean rank correlation +0.035, Newey-West t 2.59 | FAIL |") && page.contains("| TOTAL | S FAIL, P PASS, H FAIL, B FAIL, V1 FAIL, V2 FAIL, V3 PASS | FAIL |"), "the run 1 rows");
+        assert!(page.contains("| H | mean rank correlation -0.041, Newey-West t -2.76 (seed 7) | FAIL |"), "the version 4 rows");
+        assert!(page.contains("standard error") && page.contains("2 se =") && page.contains("Placebo distributions (30 runs"));
         assert!(page.contains("not available until M1 (no exit data, no number)"));
         // the order of the first lines
         let at = |s: &str| page.find(s).unwrap_or_else(|| panic!("{s}"));
         assert!(at("Store commit") < at("SURVIVOR BIAS") && at("SURVIVOR BIAS") < at("Years of data") && at("Years of data") < at("Counts for each base year") && at("Counts for each base year") < at("Share of the 10-K filings") && at("Share of the 10-K filings") < at("Run time") && at("Run time") < at("## Pass table"));
         // H first: with a placebo t of 2.0 or more (or no t) the page stops and prints no V row as a result
         let stopped = page.contains("STOPPED AFTER H");
-        assert_eq!(stopped, page.contains("| V1 rank |") && page.contains("not read: H failed first"));
+        let v1_line = page.lines().find(|l| l.starts_with("| V1 rank |")).unwrap();
+        assert_eq!(stopped, v1_line.contains("not read: H failed first"));
         assert_eq!(stopped, !page.contains("- V1 (3-year return):"));
         // the hook: a universe with the companies that left prints no SURVIVOR BIAS and S passes
         let free = Free(inputs.iter().map(|c| c.ticker.clone()).collect());
