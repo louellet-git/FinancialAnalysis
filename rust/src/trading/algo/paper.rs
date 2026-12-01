@@ -389,9 +389,10 @@ pub struct Account {
     pub last_equity: Option<f64>,
 }
 
-/// The sleeves that run (`RUNNING_SLEEVES`) and the sum of their capital shares, percent of the account equity (15 + 5 = 20).
-pub const RUNNING_SLEEVES: [&str; 2] = [SLEEVE_STOCK, SLEEVE_OPTION];
-pub const RUNNING_SHARE_PCT: f64 = SLEEVE_STOCK_SHARE_PCT + SLEEVE_OPTION_SHARE_PCT;
+/// The sleeves that run (`RUNNING_SLEEVES`) and the sum of their capital shares, percent of the account equity (15 + 5 + 20 = 40 since S3).
+/// S3 (Quality and Risk, gate cycle 1): the 3 sleeves run: 15 + 5 + 20 = 40% of the account.
+pub const RUNNING_SLEEVES: [&str; 3] = [SLEEVE_STOCK, SLEEVE_OPTION, SLEEVE_DCF];
+pub const RUNNING_SHARE_PCT: f64 = SLEEVE_STOCK_SHARE_PCT + SLEEVE_OPTION_SHARE_PCT + SLEEVE_DCF_SHARE_PCT;
 
 /// The account daily loss stop (on the sum of the sleeves, section 8 control 4 and G5; decision of Quality and Risk, 2026-11-30): its base is the SUM
 /// of the capitals of the sleeves that run (20% of the equity of the day before), so the stop is a loss of more than 2% of that sum (0.4% of the
@@ -606,17 +607,46 @@ pub fn is_market_part_id(cid: &str) -> bool {
 /// makes the date an order day or not; on an order day the cap is the formula of `targets::order_day_cap` on the names of the file and the names
 /// that the sleeve held before the date (an upper bound of the names whose target is not the held position). `Err(reason)`: not an order day.
 pub fn dcf_cap_of_day(d: &ReportData, date: &str) -> Result<usize, String> {
-    let Some((tdate, names)) = d.targets.iter().filter(|(t, _)| t.as_str() <= date).max_by(|a, b| a.0.cmp(&b.0)) else {
+    let Some((tdate, _)) = d.targets.iter().filter(|(t, _)| t.as_str() <= date).max_by(|a, b| a.0.cmp(&b.0)) else {
         return Err("no targets file on main on or before it".into());
     };
-    super::targets::order_day(tdate, date).ok_or_else(|| format!("the targets of {tdate} allow their date and the next {} market days", super::targets::EXTRA_ORDER_DAYS))?;
-    let mut all: std::collections::BTreeSet<String> = names.iter().cloned().collect();
-    let mut held: std::collections::BTreeMap<&str, i64> = Default::default();
-    for o in d.orders.iter().filter(|o| o.date.as_str() < date && known_sleeve_of(&o.cid) == Some(SLEEVE_DCF)) {
-        *held.entry(o.symbol.as_str()).or_insert(0) += o.side.sign() * o.filled_units;
+    let k = super::targets::order_day(tdate, date).ok_or_else(|| format!("the targets of {tdate} allow their date and the next {} market days", super::targets::EXTRA_ORDER_DAYS))?;
+    // 6 g: n = the names whose target is not the held position: on the order day, the names that got an order of the rule; on an extra day, the
+    // names of the order day that are not filled before it (`dcf_remaining`, the same count as the run).
+    let n = if k == 0 {
+        d.orders.iter().filter(|o| o.date == date && is_dcf_rule_id(&o.cid)).map(|o| o.symbol.as_str()).collect::<std::collections::BTreeSet<_>>().len()
+    } else {
+        dcf_remaining(&d.orders, tdate, date).len()
+    };
+    Ok(super::targets::order_day_cap(n))
+}
+
+/// Is this the id of an order of the rule of dcf-stocks (`fa-<date>-dcf-stocks-targets-...`)?
+pub fn is_dcf_rule_id(cid: &str) -> bool {
+    id_tail(cid).is_some_and(|t| t.starts_with(&format!("-{SLEEVE_DCF}-targets-")))
+}
+
+/// 6 g, the extra days: the names of the order day `day0` that are not filled before `before`, each with its side and remaining units. The last
+/// order of the rule of a name on `day0` gives its quantity (the order day's plan; after a rejected fractional order, its whole-share order); the
+/// fills of the orders of the rule of that name on the same side from `day0` up to the day before `before` reduce it. The run (from the broker
+/// history, so a new container has it) and the report use this one function.
+pub fn dcf_remaining(orders: &[ReportOrder], day0: &str, before: &str) -> std::collections::BTreeMap<String, (Side, i64)> {
+    let mut last: std::collections::BTreeMap<&str, &ReportOrder> = Default::default();
+    for o in orders.iter().filter(|o| o.date == day0 && is_dcf_rule_id(&o.cid) && o.status != "rejected") {
+        let e = last.entry(o.symbol.as_str()).or_insert(o);
+        if (o.submitted_secs, &o.cid) >= (e.submitted_secs, &e.cid) {
+            *e = o;
+        }
     }
-    all.extend(held.iter().filter(|(_, u)| **u > 0).map(|(s, _)| s.to_string()));
-    Ok(super::targets::order_day_cap(all.len()))
+    let mut out = std::collections::BTreeMap::new();
+    for (sym, o) in last {
+        let filled: i64 = orders.iter().filter(|x| x.symbol == sym && is_dcf_rule_id(&x.cid) && x.side == o.side && x.date.as_str() >= day0 && x.date.as_str() < before).map(|x| x.filled_units).sum();
+        let left = o.qty_units - filled;
+        if left > 0 {
+            out.insert(sym.to_string(), (o.side, left));
+        }
+    }
+    out
 }
 
 /// Is this the client id of a close by a person (`fa algo close`: `-close-` or `-closecap-`) of the sleeve?
@@ -3988,6 +4018,8 @@ pub fn check_order_task(req: &TaskRequest, tasks: &[OrderTask], today: &str) -> 
 
 /// The committed envelope of the paper order tasks (Quality and Risk owns it; `docs/QUALITY-STANDARDS.md` section 8, "Automatic admission").
 pub const ENVELOPE_FILE: &str = "trading/algo/envelope.toml";
+/// The version of the envelope that this code runs (v3: S3, 2026-12-01).
+pub const ENVELOPE_VERSION: i64 = 3;
 /// The constants that the envelope is compared with (the rest are `LIMITS`, `SYMBOLS`, `MAX_API_ERRORS` and the `option` constants).
 pub const ORDER_TYPES: [&str; 1] = ["limit"];
 pub const TIME_IN_FORCE: [&str; 1] = ["day"];
@@ -4178,6 +4210,7 @@ pub fn check_envelope_constants(e: &Envelope) -> Result<(), String> {
             bad.push(format!("{name}: envelope {env}, code {code}"));
         }
     };
+    same("version", e.version == ENVELOPE_VERSION, e.version.to_string(), ENVELOPE_VERSION.to_string());
     let list = |v: &[String]| format!("{v:?}");
     let code_list = |v: &[&str]| format!("{v:?}");
     let eq = |a: &[String], b: &[&str]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x == y);
@@ -4452,6 +4485,8 @@ pub struct ReportData {
     pub targets: Vec<(String, Vec<String>)>,
     /// S3: the valid benchmark lists on origin/main: `(date, names)` (rule 6; `targets::parse_benchmark`).
     pub benchmarks: Vec<(String, Vec<String>)>,
+    /// The price reads that failed (a chunk of names, or SPY): a sleeve that holds a name with no close cannot be checked (a BREACH).
+    pub price_errors: Vec<String>,
 }
 
 /// Days of orders and of equity history that the report reads: a task lives at most 92 days, and the breach gate looks at every date since the
@@ -4531,7 +4566,7 @@ pub fn fetch_report_data(get: &mut dyn FnMut(&str) -> Result<Value, String>, now
     // The option events of the whole history (expiry, exercise, assignment): the notices of control 6 e and the ledger.
     let events = read_option_events(get)?;
     let notices = events.iter().filter(|e| e.date.as_str() >= after.get(..10).unwrap_or("")).map(|e| e.date.clone()).collect();
-    Ok(ReportData { now_secs, equity: Some(account.equity), last_equity: num(&acct["last_equity"]).filter(|x| *x > 0.0), history, orders, positions, notices, prices: Default::default(), events, adjustments: vec![], targets: vec![], benchmarks: vec![] })
+    Ok(ReportData { now_secs, equity: Some(account.equity), last_equity: num(&acct["last_equity"]).filter(|x| *x > 0.0), history, orders, positions, notices, prices: Default::default(), events, adjustments: vec![], targets: vec![], benchmarks: vec![], price_errors: vec![] })
 }
 
 /// The result of the report of one date.
@@ -4763,6 +4798,12 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
             breaches.push(format!("sleeve {name}: its start capital is not known (no account equity in the broker history on or before {}; never today's equity)", h.start));
             continue;
         };
+        // (Gate cycle 1, MAJ 2) A held name with no close on the date, or a failed price read, makes the stop NOT CHECKABLE: a BREACH (the next start is
+        // refused), never a silent fill price.
+        if !h.unpriced.is_empty() {
+            breaches.push(format!("sleeve {name}: STOP NOT CHECKABLE on {date}: no close for the held name(s) {}{}", h.unpriced.join(","), if d.price_errors.is_empty() { String::new() } else { format!(" (price reads that failed: {})", d.price_errors.join("; ")) }));
+            continue;
+        }
         let Some(now) = h.path.iter().find(|(dd, _)| dd == date).map(|(_, x)| *x) else { continue };
         // ONE basis with the run (`sleeve_stop_numbers`).
         let n = sleeve_stop_numbers(cap, &h.path, now, date, 0.0);
@@ -4906,6 +4947,8 @@ pub struct SleeveHistory {
     pub start_capital: Option<f64>,
     /// `(date, P&L in USD)` at each daily close up to `date`.
     pub path: Vec<(String, f64)>,
+    /// The names that the sleeve holds at the end of `date` with no close on `date` (the stop cannot be checked).
+    pub unpriced: Vec<String>,
 }
 
 pub fn sleeve_history(d: &ReportData, e: &Envelope, name: &str, date: &str) -> Option<SleeveHistory> {
@@ -4939,7 +4982,12 @@ pub fn sleeve_history(d: &ReportData, e: &Envelope, name: &str, date: &str) -> O
     let (path, _, _, _) = sleeve_pnl_path(&steps, &closes, &days, &after);
     let share = e.sleeve.iter().find(|x| x.name == name).map(|x| x.capital_share_pct)?;
     let start_capital = sleeve_start_capital(&d.history, Some(&start), share, None);
-    Some(SleeveHistory { start, start_capital, path })
+    let mut held: std::collections::BTreeMap<&str, i64> = Default::default();
+    for x in &steps {
+        *held.entry(x.symbol.as_str()).or_insert(0) += x.qty;
+    }
+    let unpriced = held.iter().filter(|(sym, u)| **u != 0 && !closes.contains_key(&(sym.to_string(), date.to_string()))).map(|(sym, _)| sym.to_string()).collect();
+    Some(SleeveHistory { start, start_capital, path, unpriced })
 }
 
 /// The sleeve of a client order id of the envelope: `fa-<date>-<sleeve>-...`. The old id of step A (`fa-<date>-demo-...`) is the sleeve spy-a.
@@ -7414,8 +7462,9 @@ sleeve = "spy-a"
     fn the_code_refuses_to_start_when_a_limit_of_the_envelope_and_of_the_code_differ() {
         let text = envelope_text();
         assert!(check_envelope_constants(&parse_envelope(&text).unwrap()).is_ok(), "the committed envelope equals the constants");
-        let changes: [(&str, &str, &str); 33] = [
+        let changes: [(&str, &str, &str); 34] = [
             ("host = \"https://paper-api.alpaca.markets\"", "host = \"https://example.com\"", "account.host"),
+            ("version = 3", "version = 2", "version"),
             ("paper_only = true", "paper_only = false", "account.paper_only"),
             ("max_life_days = 92", "max_life_days = 93", "task.max_life_days"),
             ("latest_until_new_york = \"15:55\"", "latest_until_new_york = \"15:45\"", "task.latest_until_new_york"),
@@ -7514,6 +7563,7 @@ sleeve = "spy-a"
             adjustments: vec![],
             targets: vec![],
             benchmarks: vec![],
+            price_errors: vec![],
         }
     }
 
@@ -8519,6 +8569,7 @@ sleeve = "spy-a"
         d.orders = (1..=4).map(|n| rep_order(n, OSYM, Side::Buy, 1, 0, 0.0, 10.4, n as i64 * 100)).collect();
         d.orders.push(rep_order(5, OSYM, Side::Buy, 1, 1, 10.4, 10.4, 500));
         d.positions = vec![(OSYM.into(), UNITS_PER_SHARE)];
+        d.prices.option_close = vec![(OSYM.into(), "2026-09-21".into(), 10.4)];
         let journal = json!({"kind": "paper_refused", "reasons": ["9 orders today: the cap is 10 (cap reached)"]}).to_string();
         let rep = evaluate_report(&d, "2026-09-21", &e, Some(&journal));
         assert_eq!(rep.verdict(), "RISK PASS", "{:?}", rep.breaches);
@@ -9264,6 +9315,7 @@ sleeve = "spy-a"
         d.orders = (1..=9).map(|n| rep_order(n, "SPY", if n % 2 == 1 { Side::Buy } else { Side::Sell }, 1, 1, 700.0, 700.0, n as i64 * 120)).collect();
         d.orders.push(ReportOrder { cid: "fa-2026-09-21-spy-a-closecap-SPY-0010".into(), status: "canceled".into(), filled_qty: 0, filled_avg: 0.0, ..rep_order(10, "SPY", Side::Sell, 1, 0, 0.0, 700.0, 1300) });
         d.positions = vec![("SPY".into(), UNITS_PER_SHARE)];
+        d.prices.spy_raw = vec![("2026-09-21".into(), 700.0)];
         let rep = evaluate_report(&d, "2026-09-21", &report_env(), None);
         assert!(rep.breaches.is_empty(), "{:?}", rep.breaches);
         assert!(rep.lines.iter().any(|l| l.contains("closing order above the cap by a person") && l.contains("a note, not a breach")), "{:?}", rep.lines);
@@ -9382,21 +9434,21 @@ sleeve = "spy-a"
 
     #[test]
     fn the_account_daily_loss_stop_is_2_percent_of_the_sum_of_the_capitals_of_the_running_sleeves() {
-        // The sleeves that run hold 15% + 5% = 20% of the account: the stop is 2% of 20 000 = 400 USD on 100 000 (invented values).
-        assert_eq!(RUNNING_SHARE_PCT, 20.0);
+        // The 3 sleeves that run hold 15% + 5% + 20% = 40% of the account (gate cycle 1): the stop is 2% of 40 000 = 800 USD on 100 000 (invented).
+        assert_eq!(RUNNING_SHARE_PCT, 40.0);
         let a = |eq: f64| Account { equity: eq, cash: eq, last_equity: Some(100_000.0) };
-        assert!(account_loss_stop(&a(99_500.0)).unwrap().contains("the sum of the capitals of the sleeves that run"), "0.5% is a stop");
-        assert!(account_loss_stop(&a(99_700.0)).is_none(), "0.3% is not");
+        assert!(account_loss_stop(&a(99_100.0)).unwrap().contains("the sum of the capitals of the sleeves that run"), "0.9% is a stop");
+        assert!(account_loss_stop(&a(99_300.0)).is_none(), "0.7% is not (it was a stop on the base of 2 sleeves)");
         let w = world();
         {
             let mut x = w.borrow_mut();
             x.last_equity = Some(100_000.0);
-            x.equity = 99_500.0;
+            x.equity = 99_100.0;
         }
         assert!(started(&mut rig_on("m2-start", &w, Some("spy-a"))).unwrap_err().contains("account daily loss stop"));
-        // The report has the same base.
+        // The report has the same base (40% of the envelope sleeves).
         let mut d = rep_data();
-        d.equity = Some(997_000.0);
+        d.equity = Some(990_000.0);
         d.last_equity = Some(1_002_000.0);
         assert!(evaluate_report(&d, "2026-09-21", &report_env(), None).breaches.iter().any(|b| b.contains("the sum of the capitals of the sleeves that run")));
     }
@@ -9633,22 +9685,28 @@ sleeve = "spy-a"
 
     #[test]
     fn the_report_uses_the_6g_cap_for_dcf_stocks_and_no_new_order_on_another_day() {
-        // Invented: a targets file of 2027-03-22 with 3 names; the sleeve held none before: the cap of an order day is 2 x 3 + 4 = 10.
-        let o = |n: usize, date: &str, t: i64, status: &str| ReportOrder { cid: format!("fa-{date}-dcf-stocks-targets-AAA-{n:04}"), date: date.into(), status: status.into(), ..rep_order(n, "AAA", Side::Buy, 1, 0, 0.0, 100.0, t) };
+        // Invented: a targets file of 2027-03-22. 6 g: n = the names whose target is not the held position: on the order day, the names with an order
+        // of the rule (gate cycle 1). AAA, BBB and CCC got orders: the cap is 2 x 3 + 4 = 10.
+        let on = |n: usize, sym: &str, date: &str, t: i64, status: &str| ReportOrder { cid: format!("fa-{date}-dcf-stocks-targets-{sym}-{n:04}"), date: date.into(), status: status.into(), ..rep_order(n, sym, Side::Buy, 1, 0, 0.0, 100.0, t) };
+        let o = |n: usize, date: &str, t: i64, status: &str| on(n, "AAA", date, t, status);
         let mut d = rep_data();
         d.now_secs = ny_ms("2027-03-23", 16, 30) / 1000;
-        d.targets = vec![("2027-03-22".into(), vec!["AAA".into(), "BBB".into(), "CCC".into()])];
-        d.orders = (1..=5).map(|n| o(n, "2027-03-22", n as i64 * 120, "canceled")).collect();
+        d.targets = vec![("2027-03-22".into(), (0..20).map(|k| format!("T{k}")).collect())];
+        d.orders = vec![on(1, "AAA", "2027-03-22", 120, "canceled"), on(2, "BBB", "2027-03-22", 240, "canceled"), on(3, "CCC", "2027-03-22", 360, "canceled")];
         d.positions = vec![];
+        d.history.push(("2027-03-22".into(), 1_000_000.0));
         let r = evaluate_report(&d, "2027-03-22", &report_env(), None);
         assert!(r.breaches.iter().all(|b| !b.contains("the cap is") && !b.contains("not an order day")), "{:?}", r.breaches);
-        assert!(r.lines.iter().any(|l| l.contains("cap reached (10 of 10 orders a day)")), "{:?}", r.lines);
-        // 6 orders and 6 cancels = 12 above the cap of 10: a BREACH (the fixed 10 would say the same; with 2 names in the file the cap is 8).
-        d.orders.push(o(6, "2027-03-22", 800, "canceled"));
-        assert!(evaluate_report(&d, "2027-03-22", &report_env(), None).breaches.iter().any(|b| b.contains("the cap is 10")));
-        d.targets[0].1 = vec!["AAA".into(), "BBB".into()];
-        d.orders.truncate(5);
-        assert!(evaluate_report(&d, "2027-03-22", &report_env(), None).breaches.iter().any(|b| b.contains("the cap is 8")), "2 x 2 + 4: 10 counted is above 8");
+        // A 20-name file with 18 names at target: 2 names got orders: the cap is 2 x 2 + 4 = 8, not 2 x 20 + 4 (the names of the file).
+        d.orders = vec![on(1, "AAA", "2027-03-22", 120, "canceled"), on(2, "BBB", "2027-03-22", 240, "canceled"), on(3, "AAA", "2027-03-22", 360, "canceled"), on(4, "BBB", "2027-03-22", 480, "canceled"), on(5, "AAA", "2027-03-22", 600, "canceled")];
+        assert!(evaluate_report(&d, "2027-03-22", &report_env(), None).breaches.iter().any(|b| b.contains("the cap is 8")), "{:?}", evaluate_report(&d, "2027-03-22", &report_env(), None).breaches);
+        // An extra day: n = the names of the order day not filled before it (the run counts the same, `dcf_remaining`).
+        let mut fill = on(1, "AAA", "2027-03-22", 120, "filled");
+        fill.filled_units = UNITS_PER_SHARE;
+        let rest = vec![fill, on(2, "BBB", "2027-03-22", 240, "canceled")];
+        assert_eq!(dcf_remaining(&rest, "2027-03-22", "2027-03-23").into_iter().collect::<Vec<_>>(), vec![("BBB".to_string(), (Side::Buy, UNITS_PER_SHARE))]);
+        d.orders = rest;
+        assert_eq!(dcf_cap_of_day(&d, "2027-03-23"), Ok(6), "1 name left: 2 x 1 + 4");
         // Another day (the 5th market day): an order of the rule is a BREACH; a close by a person is not.
         let mut d2 = rep_data();
         d2.now_secs = ny_ms("2027-03-29", 16, 30) / 1000;
@@ -9730,6 +9788,41 @@ sleeve = "spy-a"
         assert!(text.contains("its value 14999.00 USD (at the previous close 15005.00 USD; its peak 15005.00 USD) from a start capital of 15000.00 USD"), "{text}");
         // The run's limits come from the same numbers (no basis of the equity at the start of the run).
         assert_eq!(r.h.day_loss_limit(), run.day_limit);
+    }
+
+    #[test]
+    fn a_held_name_with_no_close_makes_the_sleeve_stop_not_checkable_a_breach() {
+        // spy-a holds 1 SPY; the price read of the report failed (no close on the date): a BREACH, never a silent fill price.
+        let mut d = rep_data();
+        d.orders = vec![ReportOrder { cid: "fa-2026-09-18-spy-a-demo-SPY-0001".into(), date: "2026-09-18".into(), ..rep_order(1, "SPY", Side::Buy, 1, 1, 700.0, 700.0, -86_400 * 3) }];
+        d.positions = vec![("SPY".into(), UNITS_PER_SHARE)];
+        d.price_errors = vec!["SPY (raw): HTTP 500".into()];
+        let r = evaluate_report(&d, "2026-09-21", &report_env(), None);
+        assert!(r.breaches.iter().any(|b| b.contains("sleeve spy-a: STOP NOT CHECKABLE") && b.contains("SPY (raw): HTTP 500")), "{:?}", r.breaches);
+        // So the next start is refused (the breach gate).
+        assert!(breach_gate(&d, &report_env(), &scan_dates(&d), &mut |_| Ok(false)).unwrap_err().contains("STOP NOT CHECKABLE"));
+        // With the close of the date, it is checked.
+        d.price_errors.clear();
+        d.prices.spy_raw = vec![("2026-09-18".into(), 700.0), ("2026-09-21".into(), 700.0)];
+        assert!(evaluate_report(&d, "2026-09-21", &report_env(), None).breaches.iter().all(|b| !b.contains("NOT CHECKABLE")));
+    }
+
+    #[test]
+    fn three_sleeves_deciding_together_stay_under_the_sum_of_their_shares() {
+        // Each sleeve's buys are bounded by its own cash (its share of last_equity less its positions and open buys); the 3 shares sum to 40% of
+        // the account. Invented: last_equity 100,000; spy-a and spy-opt-b at their own cash bound, the dcf sleeve at 20%.
+        let last = 100_000.0;
+        let w = world();
+        let mut a = rig_on("three-a", &w, Some("spy-a"));
+        started(&mut a).unwrap();
+        let ow = oworld();
+        let (b, s) = orig_with("three-b", base_contracts(), vec![quote(OSYM, Some(10.0), Some(10.4), 2)], ow, true);
+        s.unwrap();
+        let own = [a.h.sleeve_own_cash(last).unwrap(), b.h.sleeve_own_cash(last).unwrap(), last * SLEEVE_DCF_SHARE_PCT / 100.0];
+        assert!(own.iter().sum::<f64>() <= last * RUNNING_SHARE_PCT / 100.0 + 1e-6, "{own:?}");
+        assert_eq!(RUNNING_SHARE_PCT, 40.0);
+        // A buy above a sleeve's own cash is refused whatever the account cash (the account cash is the second guard).
+        assert!(check_order(&buy1(700.0), &Facts { sleeve_cash: Some(own[0].min(699.0)), ..good_facts() }, true).0.iter().any(|m| m.contains("the sleeve's own cash")));
     }
 }
 

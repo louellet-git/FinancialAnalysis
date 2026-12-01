@@ -7,8 +7,10 @@
 # Paper account only. No live order. A value here never widens a constant of the code: the code refuses to start
 # when the two differ (a test).
 
-version = 2
-date = "2026-11-30"
+version = 3
+date = "2026-12-01"
+# v3 (S3, Quality and Risk, 2026-12-01): 60 requests a minute for each sleeve (3 x 60 = 180), control 6 g for dcf-stocks (the order-day cap,
+# fractional limit orders, the targets and benchmark files), and the account daily loss stop on the sum of the 3 running sleeves (40%).
 # v2: three sleeves (owner question of 2026-11-30, 14:20 UTC; the plan of the Head of Staff). The account limits below
 # hold for every sleeve; a [[sleeve]] table can only narrow them, never widen them.
 

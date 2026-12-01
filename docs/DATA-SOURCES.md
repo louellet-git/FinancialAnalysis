@@ -187,7 +187,8 @@ Not read: a separate agreement for market data (IEX quotes) beyond these terms; 
   truncated), and that an asset is fractionable when the `fractionable` field of its asset details is `true`
   (`GET /v2/assets/{symbol}`). Its last note says that fractional shares "can only be bought or sold with market orders during
   normal market hours". The two statements do not agree. The program follows 6 g: a fractional LIMIT day order (4 decimals, rounded
-  down); a broker reject of it is a refusal of that order, and the next order day sends whole shares for that name; the journal of the
+  down); a broker reject of it (an HTTP 4xx that names a fraction or the order type) is a refusal of that order, and the
+  whole-share order of that name follows at once in the same firing, with whole shares for the rest of that day; the journal of the
   first build records which rule applied.
 - **Wash-trade protection (source of the wash-trade rule; read 2026-11-30).** An order that "could potentially
   interact" with another open order of the account is rejected "with the HTTP status code 403 (Forbidden)";

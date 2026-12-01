@@ -235,7 +235,7 @@ pub fn plan_mode_with(o: &Opts, repo: &Path, env: &paper::OrderEnv, today: &str,
         return Ok(None);
     }
     if o.send {
-        let task = o.order_task.as_deref().map(|name| paper::TaskRequest { name, strategy: &o.strategy, symbol: &o.symbol, broker: o.broker.as_deref(), poll_secs: o.poll_secs, until: &o.until, instrument: o.instrument, sleeve: paper::sleeve_for(o.instrument) });
+        let task = o.order_task.as_deref().map(|name| paper::TaskRequest { name, strategy: &o.strategy, symbol: &o.symbol, broker: o.broker.as_deref(), poll_secs: o.poll_secs, until: &o.until, instrument: o.instrument, sleeve: if o.strategy == paper::STRATEGY_TARGETS { paper::SLEEVE_DCF } else { paper::sleeve_for(o.instrument) } });
         paper::check_send_permission(env, repo, task.as_ref(), |p| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display())), today)?;
         admit()?;
         return paper::choose_mode(true, keys(), make).map(Some);
@@ -424,17 +424,22 @@ fn report_data(repo: &Path, now: i64) -> Result<paper::ReportData, String> {
     data.adjustments = read_remote_adjustments(&mut git_runner(repo.to_path_buf(), 60))?;
     data.targets = remote_targets_all(&mut git_runner(repo.to_path_buf(), 60))?;
     data.benchmarks = remote_benchmarks(repo, &mut git_runner(repo.to_path_buf(), 60), &data.targets);
-    // The prices of the scorecard (the data host, a read). A failure leaves them empty: the scorecard then says so; it is a measurement, not a limit.
+    // The prices (the data host, a read). Each chunk is read on its own; a failed read is kept in `price_errors`: a sleeve that holds a name with
+    // no close is a BREACH "STOP NOT CHECKABLE" (gate cycle 1), never a silent fill price.
     match report_prices(repo, &data, now) {
-        Ok(p) => data.prices = p,
-        Err(e) => eprintln!("scorecard prices not read: {e}"),
+        Ok((p, errors)) => {
+            data.prices = p;
+            data.price_errors = errors;
+        }
+        Err(e) => data.price_errors = vec![e],
     }
     Ok(data)
 }
 
 /// SPY daily closes (raw, and adjusted for splits and dividends) and the daily closes of the option contracts of our orders, from the first order on.
-fn report_prices(repo: &Path, data: &paper::ReportData, now: i64) -> Result<super::scorecard::Prices, String> {
+fn report_prices(repo: &Path, data: &paper::ReportData, now: i64) -> Result<(super::scorecard::Prices, Vec<String>), String> {
     let Some(start) = data.orders.iter().filter(|o| o.filled_units > 0).map(|o| o.date.clone()).min() else { return Ok(Default::default()) };
+    let mut errors = vec![];
     let keys = Keys::read(repo).ok_or("no Alpaca data keys")?;
     let client = Client::live(keys);
     let today = ny_day(now).0;
@@ -445,14 +450,23 @@ fn report_prices(repo: &Path, data: &paper::ReportData, now: i64) -> Result<supe
         let all = client.stock_bars(&q).map_err(|e| format!("{e:?}"))?;
         Ok(all.get("SPY").map(|v| v.iter().map(|b| (ny_day(b.utc).0, b.c)).collect()).unwrap_or_default())
     };
-    let (spy_raw, spy_total) = (series("raw")?, series("all")?);
+    let mut spy_or = |adj: &str| series(adj).unwrap_or_else(|e| {
+        errors.push(format!("SPY ({adj}): {e}"));
+        vec![]
+    });
+    let (spy_raw, spy_total) = (spy_or("raw"), spy_or("all"));
     let mut contracts: Vec<String> = data.orders.iter().filter(|o| o.filled_qty > 0 && super::option::parse_occ(&o.symbol).is_some()).map(|o| o.symbol.clone()).collect();
     contracts.sort();
     contracts.dedup();
     let mut option_close = vec![];
     if !contracts.is_empty() {
-        for (sym, bars) in client.option_bars(&contracts, &start, &today).map_err(|e| format!("{e:?}"))? {
-            option_close.extend(bars.iter().map(|b| (sym.clone(), ny_day(b.utc).0, b.c)));
+        match client.option_bars(&contracts, &start, &today) {
+            Ok(all) => {
+                for (sym, bars) in all {
+                    option_close.extend(bars.iter().map(|b| (sym.clone(), ny_day(b.utc).0, b.c)));
+                }
+            }
+            Err(e) => errors.push(format!("option bars: {e:?}")),
         }
     }
     // S3: the raw daily closes of the stock names of dcf-stocks and of its benchmark lists (in chunks of 100 names).
@@ -463,11 +477,17 @@ fn report_prices(repo: &Path, data: &paper::ReportData, now: i64) -> Result<supe
     let mut stock_close = vec![];
     for chunk in names.chunks(100) {
         let q = crate::market::alpaca::StockQuery { symbols: chunk, timeframe: "1Day", start: &start, to: &today, today: &today, adjustment: "raw", feed: &feed };
-        for (sym, bars) in client.stock_bars(&q).map_err(|e| format!("{e:?}"))? {
-            stock_close.extend(bars.iter().map(|b| (sym.clone(), ny_day(b.utc).0, b.c)));
+        match client.stock_bars(&q) {
+            Ok(all) => {
+                for (sym, bars) in all {
+                    stock_close.extend(bars.iter().map(|b| (sym.clone(), ny_day(b.utc).0, b.c)));
+                }
+            }
+            // One failed chunk does not empty the others.
+            Err(e) => errors.push(format!("the daily closes of {}..{}: {e:?}", chunk.first().map_or("", |x| x.as_str()), chunk.last().map_or("", |x| x.as_str()))),
         }
     }
-    Ok(super::scorecard::Prices { spy_raw, spy_total, option_close, stock_close })
+    Ok((super::scorecard::Prices { spy_raw, spy_total, option_close, stock_close }, errors))
 }
 
 fn read_envelope(repo: &Path) -> Result<paper::Envelope, String> {
@@ -733,7 +753,7 @@ fn run_targets(repo: &Path, o: &Opts) -> Result<i32, String> {
     }
     let sink: Box<dyn Write> = Box::new(paper::JournalTee::new(Box::new(std::fs::OpenOptions::new().create(true).append(true).open(&journal_file).map_err(|e| format!("{}: {e}", journal_file.display()))?), Box::new(std::io::stdout()), secrets));
     let budget = (MAX_REQUESTS_PER_MIN as usize).saturating_sub(requests_per_min(o.poll_secs, 1).ceil() as usize);
-    let mut r = super::targets_run::TargetsRun::new(tr, send, sink, budget, targets, &tdate, vec![paper::kill_path(repo), algo_dir(repo).join("STOP")]);
+    let mut r = super::targets_run::TargetsRun::new(tr, send, sink, budget, targets, &tdate, vec![paper::kill_path(repo), algo_dir(repo).join("STOP")]).with_closes(daily_closes(keys.clone()));
     for l in r.start(now_ms(), &adjustments, &prior)? {
         println!("  {l}");
     }
@@ -778,7 +798,7 @@ fn close_dcf(repo: &Path, o: &CloseOpts, t: &paper::OrderTask, git: GitRun) -> R
     std::fs::create_dir_all(journal_file.parent().unwrap_or(repo)).map_err(|e| format!("{}: {e}", journal_file.display()))?;
     let inner: Box<dyn Write> = if o.send { Box::new(std::fs::OpenOptions::new().create(true).append(true).open(&journal_file).map_err(|e| format!("{}: {e}", journal_file.display()))?) } else { Box::new(std::io::sink()) };
     let sink: Box<dyn Write> = Box::new(paper::JournalTee::new(inner, Box::new(std::io::stdout()), secrets));
-    let mut r = super::targets_run::TargetsRun::new(tr, o.send, sink, (MAX_REQUESTS_PER_MIN as usize).saturating_sub(10), vec![], &tdate, vec![paper::kill_path(repo), algo_dir(repo).join("STOP")]);
+    let mut r = super::targets_run::TargetsRun::new(tr, o.send, sink, (MAX_REQUESTS_PER_MIN as usize).saturating_sub(10), vec![], &tdate, vec![paper::kill_path(repo), algo_dir(repo).join("STOP")]).with_closes(daily_closes(keys.clone()));
     // The names: the one of --symbol, or every name that the sleeve holds (known after the start, which reads the ledger).
     let names = o.symbol.clone().into_iter().collect::<Vec<_>>();
     r = r.with_person_close(names, o.after_kill);
@@ -1678,4 +1698,24 @@ mod tests {
         assert_eq!(remote_targets(&mut scripted(vec![ok(), list()]), "2026-12-01").unwrap(), None, "no file on or before the date");
         assert!(remote_targets(&mut scripted(vec![Ok((1, "no network".into()))]), "2027-03-23").unwrap_err().contains("fail closed"));
     }
+
+    #[test]
+    fn the_send_of_the_dcf_task_goes_through_plan_mode_with_and_its_sleeve() {
+        // A repo with the task of the sleeve dcf-stocks and its first_build_date; the laptop with the order host file. Before the fix the request had
+        // the sleeve of the instrument (spy-a) and was always refused.
+        let dir = std::env::temp_dir().join(format!("fa-cli-dcf-repo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("trading/algo")).unwrap();
+        std::fs::write(dir.join(paper::ORDER_TASKS_FILE), format!("{}first_build_date = \"2026-12-02\"\n", paper::DCF_TASK_EXAMPLE)).unwrap();
+        let env = host_env("dcf-send", Some("box-1\n"), &["PATH"]);
+        let o = opts("--strategy targets --broker alpaca-paper --order-task paper-dcf-stocks --poll-secs 5 --send");
+        let count = std::rc::Rc::new(std::cell::Cell::new(0));
+        let m = plan_mode_with(&o, &dir, &env, "2026-12-01", || Ok(()), || Some(paper::PaperKeys::new("k-1234", "s-1234")), make(&count));
+        assert!(matches!(m, Ok(Some(paper::Mode::Send(..)))), "{:?}", m.err());
+        // Without first_build_date it stays refused.
+        std::fs::write(dir.join(paper::ORDER_TASKS_FILE), paper::DCF_TASK_EXAMPLE).unwrap();
+        let e = plan_mode_with(&o, &dir, &env, "2026-12-01", || Ok(()), || Some(paper::PaperKeys::new("k-1234", "s-1234")), make(&count)).err().unwrap();
+        assert!(e.contains("first_build_date is not set"), "{e}");
+    }
 }
+

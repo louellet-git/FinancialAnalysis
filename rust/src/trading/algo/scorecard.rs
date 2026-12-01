@@ -245,23 +245,43 @@ pub fn dcf_scorecard(capital: f64, fills: &[UnitFill], targets: &[(String, Vec<S
     let v0 = state.get(start.as_str()).map_or(capital, |x| x.2);
     // The benchmark has the value of the sleeve at the scored start. `bench_ok`: every rebalance so far has its list (S3 gate c: else no excess row
     // from that rebalance on until the list is committed; SPY stays an information row).
-    let (mut b, mut bench_ok) = (v0, true);
-    let (mut prev_v, mut prev_b, mut prev_cash) = (v0, v0, 0.0);
+    let (mut b, mut bench_ok, mut bcash) = (v0, true, 0.0f64);
+    let (mut prev_v, mut prev_b) = (v0, v0);
     let (mut cum_ex, mut cum_scaled) = (0.0f64, 0.0f64);
     let (mut peak, mut dd, mut bpeak, mut bdd) = (v0, 0.0f64, v0, 0.0f64);
     for d in days.iter().filter(|d| **d >= start.as_str()) {
         let (_, cash, v) = state.get(d).cloned().unwrap_or_default();
         let c = if v > 0.0 { cash / v } else { 0.0 };
         if bench_ok && !bshares.is_empty() {
-            b = mark(&bshares, d, &mut blast);
+            b = mark(&bshares, d, &mut blast) + bcash;
         }
         // The benchmark rebalances at the close of a rebalance date (the first: at the close of the scored start).
         let reb = if *d == start.as_str() { Some(rebs[0].0.as_str()) } else { rebs.iter().find(|(r, _)| r.as_str() == *d).map(|(r, _)| r.as_str()) };
         if let Some(r) = reb {
             match bench_of(r) {
                 Some(names) if bench_ok => {
+                    // A name with no close at the rebalance: its last close (a gap, as for the sleeve); with no close at all, its part stays cash.
                     let each = b / names.len() as f64;
-                    bshares = names.iter().filter_map(|n| closes.get(&(n.as_str(), *d)).map(|c| (n.clone(), each / c))).collect();
+                    let (mut gaps_here, mut no_price) = (0usize, 0usize);
+                    bshares.clear();
+                    bcash = 0.0;
+                    for n in names {
+                        match closes.get(&(n.as_str(), *d)).copied().or_else(|| {
+                            gaps_here += 1;
+                            blast.get(n).copied()
+                        }) {
+                            Some(c) => {
+                                bshares.insert(n.clone(), each / c);
+                            }
+                            None => {
+                                no_price += 1;
+                                bcash += each;
+                            }
+                        }
+                    }
+                    if gaps_here > 0 {
+                        lines.push(format!("    benchmark rebalance {r}: {gaps_here} name(s) with no close on {d}: the last close is used (a gap); {no_price} with no close at all: their part stays cash"));
+                    }
                 }
                 Some(_) => {}
                 None => {
@@ -277,10 +297,11 @@ pub fn dcf_scorecard(capital: f64, fills: &[UnitFill], targets: &[(String, Vec<S
         let spy_r = spy0.and_then(|s0| spy.get(d).map(|x| x / s0 - 1.0));
         let spy_text = spy_r.map_or("not known".into(), |x| format!("{:+.2}%", x * 100.0));
         if *d != start.as_str() && bench_ok {
-            // The daily returns, linked geometrically from the scored start: the excess, and the excess scaled to the invested share of the day before.
+            // The daily returns, linked geometrically from the scored start: the excess, and the excess scaled to the invested share of THAT day
+            // (the sleeve return less (1 - that day's cash share) x the benchmark return).
             let (rs, rb) = (v / prev_v - 1.0, b / prev_b - 1.0);
             cum_ex = (1.0 + cum_ex) * (1.0 + rs - rb) - 1.0;
-            cum_scaled = (1.0 + cum_scaled) * (1.0 + rs - (1.0 - prev_cash) * rb) - 1.0;
+            cum_scaled = (1.0 + cum_scaled) * (1.0 + rs - (1.0 - c) * rb) - 1.0;
         }
         if bench_ok {
             bpeak = bpeak.max(b);
@@ -289,7 +310,7 @@ pub fn dcf_scorecard(capital: f64, fills: &[UnitFill], targets: &[(String, Vec<S
         } else {
             lines.push(format!("    {d}: sleeve {v:.2} USD ({:+.2}%), cash part {:.1}%; no excess row (benchmark list missing); SPY total return {spy_text} (information)", (v / v0 - 1.0) * 100.0, c * 100.0));
         }
-        (prev_v, prev_b, prev_cash) = (v, b, c);
+        (prev_v, prev_b) = (v, b);
     }
     lines.push(format!("    the largest fall of the sleeve {:.2}%", dd * 100.0));
     if bench_ok {
@@ -302,7 +323,7 @@ pub fn dcf_scorecard(capital: f64, fills: &[UnitFill], targets: &[(String, Vec<S
 }
 
 /// The engine commit of the targets of the sleeve dcf-stocks (main refuses the v1 rule file since PR 402): the targets come only from it.
-pub const TARGETS_SOURCE_COMMIT: &str = "b6109ad44a13b1830e88ce14ac1d17a25451db93";
+pub const TARGETS_SOURCE_COMMIT: &str = super::targets::TARGETS_SOURCE_COMMIT;
 
 /// The 1.5x test of the evaluation rule (section 8, "Paper sleeve evaluation", point 2): the largest fall of the sleeve is not more than 1.5 times
 /// that of the benchmark in the same days.
@@ -469,6 +490,36 @@ mod tests {
         assert!(!last.contains("excess (linked daily, geometric) -5.50%"));
         // No cash: the scaled row equals the plain row.
         assert!(last.contains(&format!("excess scaled to the invested share (linked daily, geometric) {want:+.2}%")), "{last}");
+    }
+
+    #[test]
+    fn the_scaled_row_uses_the_cash_share_of_that_day_and_a_benchmark_gap_is_counted() {
+        // Invented: capital 10,000; 50 AAA bought at 100 on day 0 (half the sleeve; cash share 50%). AAA 100, 110, 99; BBB 50, 50, 55.
+        let days = ["2027-03-22", "2027-03-23", "2027-03-24"];
+        let (a, bb) = ([100.0, 110.0, 99.0], [50.0, 50.0, 55.0]);
+        let mut stock_close = vec![];
+        for (k, d) in days.iter().enumerate() {
+            stock_close.push(("AAA".to_string(), d.to_string(), a[k]));
+            stock_close.push(("BBB".to_string(), d.to_string(), bb[k]));
+        }
+        let spy: Vec<(String, f64)> = days.iter().map(|d| (d.to_string(), 700.0)).collect();
+        let prices = Prices { spy_raw: spy.clone(), spy_total: spy, option_close: vec![], stock_close: stock_close.clone() };
+        let fills: Vec<UnitFill> = vec![("2027-03-22".into(), "AAA".into(), 500_000, 100.0)];
+        let targets = vec![("2027-03-22".to_string(), vec!["AAA".to_string()])];
+        let bench = vec![("2027-03-22".to_string(), vec!["AAA".to_string(), "BBB".to_string()])];
+        let l = dcf_scorecard(10_000.0, &fills, &targets, &bench, &prices, "2027-03-24");
+        // Day 1: sleeve 5,000 + 5,500 = 10,500 (+5%), cash share 5,000 / 10,500; benchmark +5%. Day 2: sleeve 5,000 + 4,950 = 9,950; benchmark
+        // 10,450 (-0.476%). Scaled: (1 + 0.05 - (1 - c1) x 0.05) x (1 + rs2 - (1 - c2) x rb2) - 1, with c = the cash share of THAT day.
+        let (c1, c2) = (5_000.0 / 10_500.0, 5_000.0 / 9_950.0);
+        let (rs2, rb2) = (9_950.0 / 10_500.0 - 1.0, 10_450.0 / 10_500.0 - 1.0);
+        let want = ((1.0 + 0.05 - (1.0 - c1) * 0.05) * (1.0 + rs2 - (1.0 - c2) * rb2) - 1.0) * 100.0;
+        let last = l.iter().find(|x| x.contains("2027-03-24: sleeve")).unwrap();
+        assert!(last.contains(&format!("excess scaled to the invested share (linked daily, geometric) {want:+.2}%")), "{want:+.2} in {last}");
+        // A benchmark name with no close at the rebalance: counted and treated as a gap (its part stays cash with no close at all).
+        let no_bbb: Vec<(String, String, f64)> = stock_close.into_iter().filter(|x| !(x.0 == "BBB" && x.1 == "2027-03-22")).collect();
+        let prices2 = Prices { stock_close: no_bbb, ..prices };
+        let l = dcf_scorecard(10_000.0, &fills, &targets, &bench, &prices2, "2027-03-24").join("\n");
+        assert!(l.contains("1 name(s) with no close on 2027-03-22") && l.contains("1 with no close at all: their part stays cash"), "{l}");
     }
 }
 

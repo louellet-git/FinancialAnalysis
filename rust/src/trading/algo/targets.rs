@@ -90,8 +90,11 @@ impl Exclusion {
     }
 }
 
-/// The exclusion block of a file, if any. All four keys together, a login, a date, the exact reason text, names of the universe; another key is
-/// refused.
+/// The engine commit of the targets (main refuses the v1 rule file since PR 402): `# source_commit = <this>` in each targets file (gate cycle 1).
+pub const TARGETS_SOURCE_COMMIT: &str = "b6109ad44a13b1830e88ce14ac1d17a25451db93";
+
+/// The header block of a targets file: `# source_commit = TARGETS_SOURCE_COMMIT` (required), and the exclusion block, if any (all four keys
+/// together, a login, a date, the exact reason text, names of the universe). Another key, or a missing or other source commit, is refused.
 pub fn parse_exclusion(text: &str, universe: &HashSet<String>) -> Result<Option<Exclusion>, String> {
     let mut kv: Vec<(String, String)> = vec![];
     for l in text.lines().take_while(|l| l.trim_start().starts_with('#') || l.trim().is_empty()) {
@@ -99,12 +102,15 @@ pub fn parse_exclusion(text: &str, universe: &HashSet<String>) -> Result<Option<
         let Some((k, v)) = body.split_once('=') else { return Err(format!("the header line '{l}' is not '# key = value'")) };
         kv.push((k.trim().to_string(), v.trim().to_string()));
     }
-    if kv.is_empty() {
-        return Ok(None);
-    }
     let get = |k: &str| kv.iter().find(|(x, _)| x == k).map(|(_, v)| v.clone());
-    if let Some((k, _)) = kv.iter().find(|(k, _)| !["excluded_names", "excluded_by", "excluded_on", "excluded_reason"].contains(&k.as_str())) {
+    if let Some((k, _)) = kv.iter().find(|(k, _)| !["source_commit", "excluded_names", "excluded_by", "excluded_on", "excluded_reason"].contains(&k.as_str())) {
         return Err(format!("the header key '{k}' is not known (no price and no broker field)"));
+    }
+    if get("source_commit").as_deref() != Some(TARGETS_SOURCE_COMMIT) {
+        return Err(format!("source_commit is {:?}, not {TARGETS_SOURCE_COMMIT} (the targets come only from that engine)", get("source_commit")));
+    }
+    if kv.len() == 1 {
+        return Ok(None);
     }
     let (Some(names), Some(by), Some(on), Some(reason)) = (get("excluded_names"), get("excluded_by"), get("excluded_on"), get("excluded_reason")) else {
         return Err("an exclusion needs excluded_names, excluded_by, excluded_on and excluded_reason together".into());
@@ -138,7 +144,12 @@ pub fn parse_targets(text: &str, date: &str, universe: &HashSet<String>, first_b
         return bad(format!("the date {date} is not a rebalance date of the rule (the first trading day on or after the 20th of March, May, August or November) and not the first-build date of the order task ({})", first_build.unwrap_or("not set")));
     }
     let exclusion = parse_exclusion(text, universe).map_err(|e| format!("{file}: {e} (6 g: the targets file is refused; no order)"))?;
-    let mut lines = text.lines().filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#'));
+    // The header block is checked above; a "#" line after the CSV header is refused (it would not be checked).
+    let body: Vec<&str> = text.lines().skip_while(|l| l.trim_start().starts_with('#') || l.trim().is_empty()).collect();
+    if body.iter().any(|l| l.trim_start().starts_with('#')) {
+        return bad("a '#' line after the CSV header (the header block comes first)".into());
+    }
+    let mut lines = body.into_iter().filter(|l| !l.trim().is_empty());
     match lines.next() {
         Some(h) if h.trim() == TARGETS_HEADER => {}
         other => return bad(format!("the header is {:?}, not '{TARGETS_HEADER}' (no price, no P50, no broker id)", other.unwrap_or(""))),
@@ -176,6 +187,7 @@ pub fn parse_targets(text: &str, date: &str, universe: &HashSet<String>, first_b
         return bad(format!("{} names, more than {MAX_NAMES}", out.len()));
     }
     let sum: f64 = out.iter().map(|t| t.weight).sum();
+    // A backstop: with at most 20 names of at most 5% each the sum is at most 100% (a tolerance of 1e-9 for the decimal texts).
     if sum > 1.0 + 1e-9 {
         return bad(format!("the weights sum to {sum}, above 100%"));
     }
@@ -203,7 +215,8 @@ pub fn from_sleeve_csv(text: &str, written_by: &str, exclusion: Option<&Exclusio
     if lines.next().map(str::trim) != Some(crate::dcf::sleeve::CSV_HEADER) {
         return Err(format!("the CSV of fa dcf sleeve starts with '{}'", crate::dcf::sleeve::CSV_HEADER));
     }
-    let mut out = exclusion.map(Exclusion::block).unwrap_or_default();
+    let mut out = format!("# source_commit = {TARGETS_SOURCE_COMMIT}\n");
+    out.push_str(&exclusion.map(Exclusion::block).unwrap_or_default());
     out.push_str(&format!("{TARGETS_HEADER}\n"));
     for l in lines {
         let f: Vec<&str> = l.split(',').collect();
@@ -505,6 +518,10 @@ pub fn plan(targets: &[Target], held: &[(String, f64)], sleeve_value: f64, price
         }
         let r = rule(&x.ticker);
         let want = target_qty(x.weight, sleeve_value, p, r);
+        if want <= 0.0 {
+            notes.push(format!("ALERT: {} of the targets of {}: 0 shares at {p:.2} USD ({}): no order (the list is made again with --exclude; the order code picks no replacement)", x.ticker, x.rebalance_date, r.text()));
+            continue;
+        }
         let have = held.iter().find(|(t, _)| t == &x.ticker).map_or(0.0, |h| h.1);
         let step = if r == SizeRule::FractionalLimit { 1e-4 } else { 1.0 };
         let diff = want - have;
@@ -531,7 +548,7 @@ mod tests {
     }
 
     fn file(date: &str, rows: &[(&str, f64)]) -> String {
-        let mut s = format!("{TARGETS_HEADER}\n");
+        let mut s = format!("# source_commit = {TARGETS_SOURCE_COMMIT}\n{TARGETS_HEADER}\n");
         for (k, (t, w)) in rows.iter().enumerate() {
             s.push_str(&format!("{date},{t},{},{w},louellet-git\n", k + 1));
         }
@@ -571,7 +588,7 @@ mod tests {
         refused(file(d, &[("AAA", -0.01)]), "a short");
         refused(file(d, &[("AAA", 0.05), ("AAA", 0.05)]), "twice");
         refused(file(d, &[("ZZZ", 0.05)]), "not in");
-        refused(format!("rebalance_date,ticker,rank,weight,written_by,close\n{d},AAA,1,0.05,louellet-git,10.0\n"), "the header");
+        refused(format!("# source_commit = {TARGETS_SOURCE_COMMIT}\nrebalance_date,ticker,rank,weight,written_by,close\n{d},AAA,1,0.05,louellet-git,10.0\n"), "the header");
         refused(file(d, &[("AAA", 0.05)]).replace("louellet-git", "not a login!"), "not a GitHub login");
         let big: HashSet<String> = (0..21).map(|k| format!("T{k}")).collect();
         let rows: Vec<(String, f64)> = (0..21).map(|k| (format!("T{k}"), 0.04)).collect();
@@ -589,7 +606,7 @@ mod tests {
     fn fa_algo_targets_drops_the_price_columns() {
         let csv = format!("{}\n2027-03-22,AAA,1,120.5000,100.0000,1.205000,2000000000,0.0500\n2027-03-22,BBB,2,50.0000,45.0000,1.111111,900000000,0.0500\n", crate::dcf::sleeve::CSV_HEADER);
         let out = from_sleeve_csv(&csv, "louellet-git", None).unwrap();
-        assert_eq!(out, format!("{TARGETS_HEADER}\n2027-03-22,AAA,1,0.0500,louellet-git\n2027-03-22,BBB,2,0.0500,louellet-git\n"));
+        assert_eq!(out, format!("# source_commit = {TARGETS_SOURCE_COMMIT}\n{TARGETS_HEADER}\n2027-03-22,AAA,1,0.0500,louellet-git\n2027-03-22,BBB,2,0.0500,louellet-git\n"));
         assert!(!out.contains("120.5") && !out.contains("100.0000"));
         assert_eq!(parse_targets(&out, "2027-03-22", &uni(), None).unwrap()[1].ticker, "BBB");
         assert!(from_sleeve_csv(&csv, "bad login", None).is_err());
@@ -601,7 +618,7 @@ mod tests {
         let csv = format!("{}\n2027-03-22,AAA,1,120.5000,100.0000,1.205000,2000000000,0.0500\n", crate::dcf::sleeve::CSV_HEADER);
         let x = Exclusion { names: vec!["CCC".into()], by: "louellet-git".into(), on: "2027-03-22".into() };
         let out = from_sleeve_csv(&csv, "louellet-git", Some(&x)).unwrap();
-        assert!(out.starts_with("# excluded_names = CCC\n# excluded_by = louellet-git\n# excluded_on = 2027-03-22\n# excluded_reason = envelope: one share above 5% of the sleeve, not fractionable\n"), "{out}");
+        assert!(out.starts_with("# source_commit = b6109ad44a13b1830e88ce14ac1d17a25451db93\n# excluded_names = CCC\n# excluded_by = louellet-git\n# excluded_on = 2027-03-22\n# excluded_reason = envelope: one share above 5% of the sleeve, not fractionable\n"), "{out}");
         assert!(!out.contains("120.5"), "no price");
         assert_eq!(parse_exclusion(&out, &uni()).unwrap(), Some(x));
         assert_eq!(parse_targets(&out, "2027-03-22", &uni(), None).unwrap().len(), 1);
@@ -750,4 +767,25 @@ mod tests {
         assert!(parse_benchmark(&many, "2027-03-22", &big, &[]).unwrap_err().contains("1 to 1000"));
         assert!(benchmark_from_eligible("a,b\n", "louellet-git").is_err());
     }
+
+    #[test]
+    fn the_targets_file_needs_its_source_commit_and_refuses_a_hash_line_after_the_header() {
+        let d = "2027-03-22";
+        let ok = file(d, &[("AAA", 0.05)]);
+        assert!(parse_targets(&ok, d, &uni(), None).is_ok());
+        assert!(parse_targets(&ok.replace(TARGETS_SOURCE_COMMIT, "515ad217f0a8446a9114e0c63319a539137ec773"), d, &uni(), None).unwrap_err().contains("source_commit"));
+        assert!(parse_targets(&ok.replace(&format!("# source_commit = {TARGETS_SOURCE_COMMIT}\n"), ""), d, &uni(), None).unwrap_err().contains("source_commit"));
+        let late = format!("{ok}# excluded_names = BBB\n");
+        assert!(parse_targets(&late, d, &uni(), None).unwrap_err().contains("after the CSV header"));
+        // The cap at 25 names is the maximum 44; 20 x 5% = 100% passes (the sum check is a backstop with a tolerance of 1e-9).
+        assert_eq!(order_day_cap(25), 44);
+        let big: HashSet<String> = (0..20).map(|k| format!("T{k}")).collect();
+        let rows: Vec<(String, f64)> = (0..20).map(|k| (format!("T{k}"), 0.05)).collect();
+        assert!(parse_targets(&file(d, &rows.iter().map(|(t, w)| (t.as_str(), *w)).collect::<Vec<_>>()), d, &big, None).is_ok());
+        // A name with 0 shares at its price (whole shares, one share above 5%): an ALERT, not a silent 0.
+        let t = Target { rebalance_date: d.into(), ticker: "AAA".into(), rank: 1, weight: 0.05, written_by: "louellet-git".into() };
+        let (p, notes) = plan(&[t], &[], 20_000.0, &|_| Some(1_500.0), &|_| SizeRule::WholeShares, &|_| None);
+        assert!(p.is_empty() && notes[0].starts_with("ALERT: AAA") && notes[0].contains("0 shares"), "{notes:?}");
+    }
 }
+
