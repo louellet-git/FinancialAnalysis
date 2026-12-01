@@ -17,7 +17,7 @@ use super::cli::{day_of, load_inputs, opt, write_new, Inputs};
 use super::harness::{sha256_hex, UNIVERSE_LABEL};
 use super::panel::{PanelRow, Provenance, Want};
 use super::risk::{self, Risk};
-use super::{rebalance_days, Config, Rebalance, Report, Strategy, View};
+use super::{rebalance_days, Config, Prices, Rebalance, Report, Strategy, View};
 use crate::dcf::sleeve::{self, Candidate, Selection, MAX_FLAGS, MAX_UNCHECKED, NAMES};
 use crate::market::prices::PricePoint;
 use crate::market::splits::Split;
@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 /// The options of `--strategy dcf-sleeve`. Each takes one value.
-pub const OPTIONS: [&str; 13] = ["--strategy", "--cache", "--start", "--end", "--rebalance", "--panel", "--rule", "--checks-out", "--names-out", "--page", "--out", "--shuffle", "--placebo-seeds"];
+pub const OPTIONS: [&str; 14] = ["--strategy", "--cache", "--start", "--end", "--rebalance", "--panel", "--rule", "--checks-out", "--names-out", "--page", "--out", "--shuffle", "--placebo-seeds", "--factors"];
 
 /// The default rule file, from the repository root.
 pub const RULE_FILE: &str = "trading/hypotheses/dcf-sleeve-paper-v1.toml";
@@ -51,6 +51,9 @@ fa portfolio backtest --strategy dcf-sleeve --panel FILE --start D [--end D] [OP
                      benchmark must be near 0, else the harness has a drag
   --placebo-seeds N  with the rule run, also the placebo for the seeds 1 to N: the page gives the mean, the spread and the range of the
                      placebo excess, and says if the harness has a drag (the run of record uses 20)
+  --factors DIR      the folder with the two zip files of the Kenneth French library (5 factors and momentum, monthly; the newest file of each
+                     kind by name). The page then has the regression of the monthly excess on the six factors (aggregates only, never a
+                     monthly series). Without it that part is not printed. The part CONTRIBUTIONS BY NAME is always printed.
   Rule 7 per date: a flagged name is skipped and the next takes its place; more than 3 skips, more than 10 picks with the price basis not
   checked, or fewer than 20 names: REFUSE, no trade on that date (the portfolio stays as it is). The benchmark is the equal weight of all
   eligible names (rule 1, a to e) on the same dates with the same cost. No --hypothesis: this is a report of the rule, not a run of it.";
@@ -370,6 +373,13 @@ pub struct MonthlyExcess {
 }
 
 pub fn monthly_excess(s_days: &[i64], s_nav: &[f64], b_days: &[i64], b_nav: &[f64]) -> MonthlyExcess {
+    let ex: Vec<f64> = monthly_excess_series(s_days, s_nav, b_days, b_nav).into_iter().map(|x| x.1).collect();
+    let (mean, t, months) = crate::trading::stats::nw_mean_t(&ex, &vec![true; ex.len()], 12);
+    MonthlyExcess { mean, t, months, above: ex.iter().filter(|x| **x > 0.0).count() }
+}
+
+/// The monthly excess of `monthly_excess` by month (`YYYYMM`), in month order. The factor regression reads it; no page prints it.
+pub fn monthly_excess_series(s_days: &[i64], s_nav: &[f64], b_days: &[i64], b_nav: &[f64]) -> Vec<(i64, f64)> {
     let at: BTreeMap<i64, f64> = b_days.iter().copied().zip(b_nav.iter().copied()).collect();
     let mut last: BTreeMap<String, (f64, f64)> = BTreeMap::new();
     for (d, v) in s_days.iter().zip(s_nav) {
@@ -378,12 +388,75 @@ pub fn monthly_excess(s_days: &[i64], s_nav: &[f64], b_days: &[i64], b_nav: &[f6
         }
     }
     let (mut prev, mut ex) = ((1.0, 1.0), Vec::new());
-    for (v, w) in last.values() {
-        ex.push((v / prev.0 - 1.0) - (w / prev.1 - 1.0));
+    for (m, (v, w)) in &last {
+        let key = m[..4].parse::<i64>().unwrap_or(0) * 100 + m[5..7].parse::<i64>().unwrap_or(0);
+        ex.push((key, (v / prev.0 - 1.0) - (w / prev.1 - 1.0)));
         prev = (*v, *w);
     }
-    let (mean, t, months) = crate::trading::stats::nw_mean_t(&ex, &vec![true; ex.len()], 12);
-    MonthlyExcess { mean, t, months, above: ex.iter().filter(|x| **x > 0.0).count() }
+    ex
+}
+
+/// The contributions of the names to the excess, by name: the sum over the run, and the sum of the periods that start in 2026.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Contrib {
+    pub all: BTreeMap<String, f64>,
+    pub y2026: BTreeMap<String, f64>,
+}
+
+/// The value of a series `(day, value)` on or before `day`.
+fn value_asof(s: &[(i64, f64)], day: i64) -> Option<f64> {
+    let i = s.partition_point(|(d, _)| *d <= day);
+    i.checked_sub(1).map(|k| s[k].1)
+}
+
+/// The contribution of each held name to the excess over the benchmark. A period runs from one rebalance day to the next (the
+/// last one to `end`). The contribution of a held name in a period is its weight after the trades of the first day times (its
+/// price return over the period less the benchmark return over the same period). The benchmark return comes from `bench`
+/// (`(day, value)`). A name with no price at one end of a period has no contribution in it. A period belongs to 2026 if its
+/// first day is in 2026.
+pub fn contributions(holdings: &[(i64, Vec<(String, f64)>)], prices: &Prices, bench: &[(i64, f64)], end: i64) -> Contrib {
+    let mut c = Contrib::default();
+    for (i, (d0, weights)) in holdings.iter().enumerate() {
+        let d1 = holdings.get(i + 1).map_or(end, |h| h.0);
+        let Some(b) = value_asof(bench, *d0).zip(value_asof(bench, d1)).map(|(a, z)| z / a - 1.0) else { continue };
+        let in_2026 = mapcheck::dates::format(*d0).starts_with("2026");
+        for (t, w) in weights {
+            let Some(r) = prices.asof(t, *d0).zip(prices.asof(t, d1)).map(|(a, z)| z.1 / a.1 - 1.0) else { continue };
+            let x = w * (r - b);
+            *c.all.entry(t.clone()).or_default() += x;
+            if in_2026 {
+                *c.y2026.entry(t.clone()).or_default() += x;
+            }
+        }
+    }
+    c
+}
+
+/// The lines CONTRIBUTIONS BY NAME of the page.
+pub fn contributions_text(c: &Contrib) -> String {
+    let mut t = String::from("\nCONTRIBUTIONS BY NAME (arithmetic, a description)\n");
+    if c.all.is_empty() {
+        t.push_str("no contribution: no held name with prices\n");
+        return t;
+    }
+    let mut v: Vec<(&String, f64)> = c.all.iter().map(|(k, x)| (k, *x)).collect();
+    v.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(b.0)));
+    let total: f64 = v.iter().map(|x| x.1).sum();
+    let top: f64 = v.iter().take(5).map(|x| x.1).sum();
+    let list = |it: Vec<&(&String, f64)>| it.iter().map(|(k, x)| format!("{k} {}", pct(*x))).collect::<Vec<_>>().join(", ");
+    t.push_str("contribution of a name in a period = its weight at the start of the period x (its price return less the benchmark return over the period); the periods run from one rebalance date to the next, the last to the last day. The sum is ARITHMETIC (the sum of the period figures): it is not the compounded excess of the page\n");
+    t.push_str(&format!("{} names held; the sum of all contributions {}\n", v.len(), pct(total)));
+    t.push_str(&format!("the 5 largest contributors give {} of that sum ({})\n", if total.abs() > 1e-12 { format!("{:.0}%", 100.0 * top / total) } else { "n/a".to_string() }, pct(top)));
+    t.push_str(&format!("5 largest: {}\n", list(v.iter().take(5).collect())));
+    t.push_str(&format!("5 smallest: {}\n", list(v.iter().rev().take(5).collect())));
+    if c.y2026.is_empty() {
+        t.push_str("2026: no period that starts in 2026\n");
+    } else {
+        let mut y: Vec<(&String, f64)> = c.y2026.iter().map(|(k, x)| (k, *x)).collect();
+        y.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(b.0)));
+        t.push_str(&format!("2026 (the periods that start in 2026), by name from the largest: {}; sum {}\n", list(y.iter().collect()), pct(y.iter().map(|x| x.1).sum())));
+    }
+    t
 }
 
 /// The line of QUALITY-STANDARDS section 8: the maximum drawdown of the sleeve against 1.5 times the one of the benchmark.
@@ -643,6 +716,10 @@ pub fn run(repo: &Path, args: &[String]) -> Result<(), String> {
     let panel_file = PathBuf::from(opt(args, "--panel").ok_or("--panel is needed (the report reads the model values of a panel; fa portfolio panel)")?);
     let start = day_of(args, "--start")?.ok_or("--start is needed")?;
     let cache: PathBuf = opt(args, "--cache").map(PathBuf::from).unwrap_or_else(|| repo.join("data").join("raw"));
+    let factors = match opt(args, "--factors") {
+        Some(dir) => Some(super::french::load_factors(&PathBuf::from(dir))?),
+        None => None,
+    };
     let rule_path = opt(args, "--rule").map(PathBuf::from).unwrap_or_else(|| repo.join(RULE_FILE));
     let rule = parse_rule(&std::fs::read_to_string(&rule_path).map_err(|e| format!("{}: {e}", rule_path.display()))?)?;
     let universe_path = repo.join(&rule.universe);
@@ -716,6 +793,10 @@ pub fn run(repo: &Path, args: &[String]) -> Result<(), String> {
         let rk = super::run_mode(&prices, &loaded.universe, &SleeveStrategy(&pk), &cfg, false)?;
         placebo.push(rk.fund.annual - bench.fund.annual);
     }
+    let factor_part = match &factors {
+        Some(f) => super::french::factor_text(&monthly_excess_series(&report.dates, &report.nav, &bench.dates, &bench.nav).into_iter().collect(), f),
+        None => String::new(),
+    };
     let run_line = format!(
         "panel {} (sha256 {}: the header holds the build time and the thread count, so a panel built again has another hash and the same results); rule file {} (paths {}, seed {}, table {}, tickers {}); store {}; start {}, end {}",
         panel_file.display(),
@@ -729,7 +810,7 @@ pub fn run(repo: &Path, args: &[String]) -> Result<(), String> {
         mapcheck::dates::format(start),
         mapcheck::dates::format(end)
     );
-    let page = shuffle.map_or(String::new(), |seed| format!("PLACEBO (--shuffle {seed}): the P50 / close of the eligible names is shuffled inside each date; the rank has no information, so the excess of the sleeve over the benchmark must be near 0 (a check of the harness, not a result)\n")) + &render(&PageInput { sleeve: &report, bench: &bench, plans: &plans, price_line: price_line(&cache), run_line, cost_bp: rule.cost_bp, trials: trials(&rule) }) + &placebo_text(&placebo, report.fund.annual - bench.fund.annual);
+    let page = shuffle.map_or(String::new(), |seed| format!("PLACEBO (--shuffle {seed}): the P50 / close of the eligible names is shuffled inside each date; the rank has no information, so the excess of the sleeve over the benchmark must be near 0 (a check of the harness, not a result)\n")) + &render(&PageInput { sleeve: &report, bench: &bench, plans: &plans, price_line: price_line(&cache), run_line, cost_bp: rule.cost_bp, trials: trials(&rule) }) + &placebo_text(&placebo, report.fund.annual - bench.fund.annual) + &factor_part + &contributions_text(&contributions(&report.holdings, &prices, &bench.dates.iter().copied().zip(bench.nav.iter().copied()).collect::<Vec<_>>(), report.dates.last().copied().unwrap_or(end)));
 
     let mut series = String::from("date,sleeve,benchmark,spy\n");
     let at: BTreeMap<i64, f64> = bench.dates.iter().copied().zip(bench.nav.iter().copied()).collect();
@@ -775,6 +856,42 @@ mod tests {
     /// 25 names T00 to T24 with the ratio 25 - i (T00 the highest).
     fn field() -> Vec<Candidate> {
         (0..25).map(|i| cand(&format!("T{i:02}"), (25 - i) as f64)).collect()
+    }
+
+    #[test]
+    fn contributions_sum_by_name_over_two_periods_and_by_name_in_2026() {
+        let (d1, d2, d3) = (d("2025-11-20"), d("2026-03-20"), d("2026-05-20"));
+        let prices = Prices(BTreeMap::from([
+            ("A".to_string(), vec![(d1, 10.0), (d2, 12.0), (d3, 99.0)]),
+            ("B".to_string(), vec![(d1, 20.0), (d2, 22.0), (d3, 20.9)]),
+            ("C".to_string(), vec![(d2, 50.0), (d3, 60.0)]),
+        ]));
+        let bench = [(d1, 1.0), (d2, 1.1), (d3, 1.21)];
+        let holdings = vec![(d1, vec![("A".to_string(), 0.5), ("B".to_string(), 0.5)]), (d2, vec![("B".to_string(), 0.4), ("C".to_string(), 0.6)])];
+        let c = contributions(&holdings, &prices, &bench, d3);
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-12;
+        // period 1: bench +10%; A 0.5 x (20% - 10%) = 0.05, B 0.5 x (10% - 10%) = 0
+        // period 2: bench +10%; B 0.4 x (-5% - 10%) = -0.06, C 0.6 x (20% - 10%) = 0.06
+        assert!(near(c.all["A"], 0.05) && near(c.all["B"], -0.06) && near(c.all["C"], 0.06), "{c:?}");
+        assert!(near(c.all.values().sum::<f64>(), 0.05));
+        assert_eq!(c.y2026.keys().map(String::as_str).collect::<Vec<_>>(), ["B", "C"]);
+        assert!(near(c.y2026["B"], -0.06) && near(c.y2026["C"], 0.06));
+        let t = contributions_text(&c);
+        assert!(t.contains("CONTRIBUTIONS BY NAME (arithmetic, a description)"));
+        assert!(t.contains("3 names held; the sum of all contributions +5.00%"), "{t}");
+        assert!(t.contains("the 5 largest contributors give 100% of that sum (+5.00%)"), "{t}");
+        assert!(t.contains("5 largest: C +6.00%, A +5.00%, B -6.00%"), "{t}");
+        assert!(t.contains("5 smallest: B -6.00%, A +5.00%, C +6.00%"), "{t}");
+        assert!(t.contains("2026 (the periods that start in 2026), by name from the largest: C +6.00%, B -6.00%; sum "), "{t}");
+    }
+
+    #[test]
+    fn the_monthly_excess_series_has_the_months_of_the_summary() {
+        let days = [d("2020-01-15"), d("2020-01-31"), d("2020-02-28")];
+        let s = monthly_excess_series(&days, &[1.1, 1.2, 1.5], &days, &[1.0, 1.1, 1.1]);
+        assert_eq!(s.iter().map(|x| x.0).collect::<Vec<_>>(), [202001, 202002]);
+        assert!((s[0].1 - 0.1).abs() < 1e-12);
+        assert_eq!(monthly_excess(&days, &[1.1, 1.2, 1.5], &days, &[1.0, 1.1, 1.1]).months, 2);
     }
 
     #[test]
