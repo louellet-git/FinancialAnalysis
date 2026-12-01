@@ -1,0 +1,1522 @@
+//! `fa dcf walkforward-power`: the power of the walk-forward test (ticket `T-20261201-m2-power`; plan
+//! `analysis/priors/walk_forward_power_plan_2026-12-01.md`; design `analysis/priors/walk_forward_design_2026-11-30.md`, version 5).
+//!
+//! A description of the power of the test, not a trial: no pass rule, not a variant, it does not change the record. The command
+//! REUSES the frozen code of `walkforward.rs`: `evaluate` (the placebo runs and the critical values), `v1`, `v2`, `v3` and the
+//! pass conditions of `Evaluation` (`v1_pass`, `v2_pass`, `v3_beaten`). It copies none of them.
+//!
+//! The method: the score of each point (`ratio`, P50 / price) is REPLACED by a synthetic signal with a known Spearman rank
+//! correlation with the 3-year excess return inside each cut (a Gaussian copula on the ranks of the return). The real
+//! P50 / price is never read by the power code; it enters only through the measured persistence (`measure_rho_p`), which the
+//! caller passes as an input (`Cfg::rho_p`).
+//!
+//! Tie rule. The synthetic signal is continuous (a sum of Gaussian numbers), so the score has NO ties. The returns and the rivals
+//! are ranked by `auto_returns::ranks` (average rank for equal values), as in the frozen test. The reuse of the in-cut critical values
+//! from one set to another is exact only when the score has no ties: that holds here.
+
+use super::auto_returns::{ranks, spearman};
+use super::walkforward::{blind_cut, cut_vecs, evaluate, git, load_company, placebo_rows, placebo_rows_from, points, price_file, rho, rivals, stat_row, tables_of, v1, v2, v3, compute, CompanyInput, Evaluation, HResult, PlaceboRow, Pt, Run, StatRow, TodayList, UniverseSource, V3};
+use super::DcfError;
+use crate::ratemodels::rng::Rng;
+use crate::trading::stats::norm_inv;
+use rayon::prelude::*;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
+use std::fmt::Write;
+use std::path::Path;
+
+type R<T> = Result<T, DcfError>;
+
+/// The fixed grid of the plan (no change after a result).
+pub const STRENGTHS: [f64; 7] = [0.0, 0.02, 0.03, 0.05, 0.08, 0.10, 0.15];
+/// The first line of the page.
+pub const FIRST_LINE: &str = "A description of the power of the test, not a trial; no pass rule; not a variant; it does not change the record.";
+pub const PLAN_FILE: &str = "analysis/priors/walk_forward_power_plan_2026-12-01.md";
+pub const RECORD_FILE: &str = "analysis/priors/walkforward_record_2026-12-01.md";
+/// The size check of the design (condition 8): the V1 pass share at strength 0.
+pub const SIZE_LOW: f64 = 0.01;
+pub const SIZE_HIGH: f64 = 0.09;
+/// The power level.
+pub const LEVEL: f64 = 0.80;
+/// The seeds (disjoint streams): the simulations, the calibration, the critical values, the rivals of a panel.
+const SIM_SEED: u64 = 100_000;
+const CAL_SEED: u64 = 900_000;
+const CRIT_SEED: u64 = 300_000;
+const RIVAL_SEED: u64 = 700_000;
+/// The number of conditions that the passes read: V1 mean, V1 NW t, V1 cluster t, V2 NW t, V3 t for each rival.
+const CONDITIONS: usize = 7;
+const CONDITION_NAMES: [&str; CONDITIONS] = ["V1 mean", "V1 Newey-West t", "V1 cluster t", "V2 Newey-West t", "V3 t (free cash flow yield)", "V3 t (earnings yield)", "V3 t (book to price)"];
+
+pub const USAGE: &str = "\
+fa dcf walkforward-power [--real-cuts Y1..Y2 --cache DIR [--tickers-file F]] [--panel-synth] [OPTIONS]
+  The power of the walk-forward test: for a synthetic signal of a known Spearman strength with the 3-year excess return, the share of
+  simulations that pass V1 and V1+V2+V3 under the frozen rules (design version 5). A description of the power, not a trial; no pass
+  rule changes. Plan: analysis/priors/walk_forward_power_plan_2026-12-01.md.
+  --real-cuts Y1..Y2   the real points: read the store with the functions of `fa dcf walkforward` (the same points as the record run;
+                       the page prints the store commit and the code commit). The real P50 / price is read only for its persistence
+  --cache DIR          the data store (default <repo>/data/raw); --tickers-file F the universe; --limit N the first N tickers only
+  --panel-synth        a synthetic panel for each cell of --names x --cuts (the cell 340 x 7 is read first; it is also run with --real-cuts)
+  --names L            names with a model in each cut, a list (default 400; the plan: 340,1500,2500)
+  --cuts L             number of cuts, a list (default 7; the plan: 3,7,11)
+  --cuts-with-3y L     cuts that have 3-year returns, a list as long as --cuts (default: cuts - 1)
+  --source-note TEXT   the source of the counts and of the calibration inputs, printed on the page
+  --factor-share X     share of the return variance of a cut that a common factor of the date gives (default 0.2)
+  --rank-persist X     persistence (Spearman) of the return ranks of a company between adjacent cuts (default 0.3)
+  --rho-p X            persistence (Spearman) of the signal between adjacent cuts, variant b (default: measured on the real points, else 0.7)
+  --window-years X     length of the return window in years (default 3); --cut-gap-years X the gap between cuts (default 1)
+  --presence X         share of the companies of a cut that are in the next cut (default 0.85)
+  --rival-rho X        the Spearman correlation of each rival with the 3-year excess return (default 0.02)
+  --sims N             simulations for each strength and cell (default 200)
+  --placebo-runs N     persistent placebo runs pooled for each strength, and in-cut runs once (default 500, the number of the design)
+  --cal-sims N         simulations for the calibration of the strength (default 200)
+  --seed N             a number added to the simulation seeds (default 0)
+  --out FILE           write the page to this file";
+
+// ---------------------------------------------------------------------------------------------
+// Small functions with fixed answers
+// ---------------------------------------------------------------------------------------------
+
+/// The Wilson interval (95%) of a share `k / n`.
+pub fn wilson(k: usize, n: usize) -> (f64, f64) {
+    if n == 0 {
+        return (f64::NAN, f64::NAN);
+    }
+    let (z, nf, p) = (1.96_f64, n as f64, k as f64 / n as f64);
+    let denom = 1.0 + z * z / nf;
+    let centre = (p + z * z / (2.0 * nf)) / denom;
+    let half = z * (p * (1.0 - p) / nf + z * z / (4.0 * nf * nf)).sqrt() / denom;
+    ((centre - half).max(0.0), (centre + half).min(1.0))
+}
+
+/// The AR(1) coefficient of a Gaussian chain whose Spearman correlation between adjacent steps is `rho_s`: `2 sin(pi rho_s / 6)`.
+pub fn ar_coef(rho_s: f64) -> f64 {
+    2.0 * (std::f64::consts::PI * rho_s / 6.0).sin()
+}
+
+/// The strength at which a power curve crosses `level`, by linear interpolation between the grid points (sorted by strength).
+/// `None`: the curve does not reach `level`.
+pub fn strength_at(rows: &[(f64, f64)], level: f64) -> Option<f64> {
+    if rows.first()?.1 >= level {
+        return Some(rows[0].0);
+    }
+    rows.windows(2).find(|w| w[0].1 < level && w[1].1 >= level).map(|w| w[0].0 + (level - w[0].1) / (w[1].1 - w[0].1) * (w[1].0 - w[0].0))
+}
+
+/// The two consecutive grid strengths that bracket `level` (the power is below it at the first and at or above it at the second).
+/// `None`: no pair brackets it.
+pub fn bracket(rows: &[(f64, f64)], level: f64) -> Option<(f64, f64)> {
+    rows.windows(2).find(|w| w[0].1 < level && w[1].1 >= level).map(|w| (w[0].0, w[1].0))
+}
+
+/// Exactly 4 strengths, evenly spaced, strictly between `lo` and `hi` (design power plan, section 2).
+pub fn four_between(lo: f64, hi: f64) -> [f64; 4] {
+    [1.0, 2.0, 3.0, 4.0].map(|j| lo + (hi - lo) * j / 5.0)
+}
+
+/// The normal scores of a list: `Phi^-1((rank - 0.5) / n)`, the Gaussian copula of the ranks.
+pub fn normal_scores(x: &[f64]) -> Vec<f64> {
+    let n = x.len() as f64;
+    ranks(x).iter().map(|r| norm_inv((r - 0.5) / n)).collect()
+}
+
+/// The mean Spearman correlation of `ratio` for the same companies between adjacent cuts (adjacent in the list `cuts`), over the pairs
+/// of cuts with at least 5 common companies. `None`: no pair.
+pub fn measure_rho_p(pts: &[Pt], cuts: &[i32]) -> Option<f64> {
+    let by_cut: Vec<HashMap<usize, f64>> = cuts.iter().map(|c| pts.iter().filter(|p| p.cut == *c).map(|p| (p.company, p.ratio)).collect()).collect();
+    let r: Vec<f64> = by_cut
+        .windows(2)
+        .filter_map(|w| {
+            let mut common: Vec<usize> = w[0].keys().filter(|k| w[1].contains_key(k)).copied().collect();
+            common.sort_unstable();
+            spearman(&common.iter().map(|k| w[0][k]).collect::<Vec<_>>(), &common.iter().map(|k| w[1][k]).collect::<Vec<_>>())
+        })
+        .collect();
+    (!r.is_empty()).then(|| r.iter().sum::<f64>() / r.len() as f64)
+}
+
+/// The mean over the cuts of the Spearman correlation of a signal with a return (`cut_vecs` and `rho` of the frozen code).
+fn mean_rho_of(pts: &[Pt], cuts: &[i32], sig: &dyn Fn(&Pt) -> Option<f64>, ret: &dyn Fn(&Pt) -> Option<f64>) -> f64 {
+    let r: Vec<f64> = cut_vecs(pts, cuts, sig, ret).iter().filter_map(rho).collect();
+    if r.is_empty() {
+        f64::NAN
+    } else {
+        r.iter().sum::<f64>() / r.len() as f64
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The signal injection (item 1) and the persistence of its noise (item 2)
+// ---------------------------------------------------------------------------------------------
+
+/// The points with the normal scores of the return (the part of the signal that depends on the return, it does not depend on the
+/// strength) and the chains of each company across its cuts (for the persistence of the noise).
+pub struct Prep {
+    pub pts: Vec<Pt>,
+    pub cuts: Vec<i32>,
+    /// The normal score of the 3-year return in the V1 sample of the cut; for a point with no 3-year return, the normal score of its
+    /// 1-year return among the points of the cut that have no 3-year return; `None` for a point with neither (its signal is noise).
+    z: Vec<Option<f64>>,
+    /// For each company: (point index, position of its cut in `cuts`), in the order of the cuts.
+    chains: Vec<Vec<(usize, usize)>>,
+}
+
+impl Prep {
+    pub fn new(pts: &[Pt], cuts: &[i32]) -> Prep {
+        let mut z = vec![None; pts.len()];
+        for cut in cuts {
+            let a: Vec<usize> = (0..pts.len()).filter(|i| pts[*i].cut == *cut && pts[*i].r3.is_some()).collect();
+            for (k, s) in normal_scores(&a.iter().filter_map(|i| pts[*i].r3).collect::<Vec<_>>()).into_iter().enumerate() {
+                z[a[k]] = Some(s);
+            }
+            let b: Vec<usize> = (0..pts.len()).filter(|i| pts[*i].cut == *cut && pts[*i].r3.is_none() && pts[*i].r1.is_some()).collect();
+            for (k, s) in normal_scores(&b.iter().filter_map(|i| pts[*i].r1).collect::<Vec<_>>()).into_iter().enumerate() {
+                z[b[k]] = Some(s);
+            }
+        }
+        let mut by_company: BTreeMap<usize, Vec<(usize, usize)>> = BTreeMap::new();
+        for (i, p) in pts.iter().enumerate() {
+            if let Some(pos) = cuts.iter().position(|c| *c == p.cut) {
+                by_company.entry(p.company).or_default().push((i, pos));
+            }
+        }
+        let chains = by_company.into_values().map(|mut c| {
+            c.sort_by_key(|x| x.1);
+            c
+        }).collect();
+        Prep { pts: pts.to_vec(), cuts: cuts.to_vec(), z, chains }
+    }
+}
+
+/// The noise of each point: variant a (`ar` = 0) a new Gaussian number for each point; variant b the AR(1) chain of each company across its
+/// cuts (`e = phi^g e_prev + sqrt(1 - phi^2g) eps`, `g` cuts apart), so the noise of a company has the cut-to-cut correlation `ar`.
+pub fn noise(prep: &Prep, ar: f64, seed: u64) -> Vec<f64> {
+    let mut e = vec![0.0; prep.pts.len()];
+    for chain in &prep.chains {
+        let mut prev: Option<(usize, f64)> = None;
+        for &(i, pos) in chain {
+            let eps = Rng::for_path(seed, i as u64).normal();
+            e[i] = match prev {
+                Some((pp, pe)) => {
+                    let phi = ar.powi(pos.saturating_sub(pp).max(1) as i32);
+                    phi * pe + (1.0 - phi * phi).max(0.0).sqrt() * eps
+                }
+                None => eps,
+            };
+            prev = Some((pos, e[i]));
+        }
+    }
+    e
+}
+
+/// The points with `ratio` replaced by the signal `a z + sqrt(1 - a^2) e` (the Gaussian copula). `a` is the weight of the return.
+pub fn signal_points(prep: &Prep, e: &[f64], a: f64) -> Vec<Pt> {
+    let b = (1.0 - a * a).max(0.0).sqrt();
+    prep.pts.iter().enumerate().map(|(i, p)| Pt { ratio: prep.z[i].map_or(e[i], |z| a * z + b * e[i]), ..p.clone() }).collect()
+}
+
+/// The weight `a` for a target mean Spearman correlation of the signal with the 3-year excess return over the cuts of the V1 sample.
+/// The start is the closed form of the Gaussian copula, `a = 2 sin(pi rho / 6)`; then `a <- a target / realised` on `cal_sims`
+/// calibration simulations (seeds apart from the simulations of the power) until the realised mean is within 0.0002.
+pub fn calibrate_a(prep: &Prep, ar: f64, target: f64, cal_sims: usize) -> f64 {
+    calibrate_a_report(prep, ar, target, cal_sims).0
+}
+
+/// `calibrate_a` with the flag of convergence: `false` if the 12 steps ended with the realised mean farther than 0.0002 from the target
+/// (the page prints a warning).
+pub fn calibrate_a_report(prep: &Prep, ar: f64, target: f64, cal_sims: usize) -> (f64, bool) {
+    if target == 0.0 {
+        return (0.0, true);
+    }
+    let es: Vec<Vec<f64>> = (1..=cal_sims as u64).map(|k| noise(prep, ar, CAL_SEED + k)).collect();
+    let realised = |a: f64| -> f64 {
+        let m: Vec<f64> = es.par_iter().map(|e| mean_rho_of(&signal_points(prep, e, a), &prep.cuts, &|p| Some(p.ratio), &|p| p.r3)).filter(|x| x.is_finite()).collect();
+        m.iter().sum::<f64>() / m.len().max(1) as f64
+    };
+    let mut a = (2.0 * (std::f64::consts::PI * target / 6.0).sin()).clamp(0.0, 0.999);
+    for _ in 0..12 {
+        let m = realised(a);
+        if m.is_nan() || m <= 0.0 {
+            return (a, false);
+        }
+        if (m - target).abs() < 2e-4 {
+            return (a, true);
+        }
+        a = (a * target / m).min(0.999);
+    }
+    (a, false)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The passes with the frozen code (item 3)
+// ---------------------------------------------------------------------------------------------
+
+/// The critical values of a set: the first seven statistic rows of `evaluate` (V1 mean, V1 Newey-West t, V1 cluster t, V2 t, V3 t for each rival).
+pub fn crit_of(e: &Evaluation) -> Vec<StatRow> {
+    e.stats[..CONDITIONS].to_vec()
+}
+
+/// The critical values of the points `pts`: the frozen placebo runs (`evaluate`: `runs` in-cut and `runs` persistent).
+pub fn crit_for(pts: &[Pt], cuts: &[i32], runs: usize) -> Vec<StatRow> {
+    crit_of(&evaluate(pts, cuts, runs))
+}
+
+/// The seven statistic rows of the passes from placebo rows: the same `stat_row` as `evaluate` (95th percentiles of the in-cut and of the
+/// persistent placebo, the larger is the critical value). The order is that of `Evaluation::stats`. `cut_v12` gives the in-cut rows of V1
+/// and V2 (a shuffle of the score inside each cut: its null does not depend on the values of the score, so these rows are reused);
+/// `cut_v3` gives the in-cut rows of the V3 swap (it reads the score against the returns: its null depends on the strength, so these rows
+/// are own for each strength).
+pub fn stat_rows(cut_v12: &[PlaceboRow], cut_v3: &[PlaceboRow], pers: &[PlaceboRow]) -> Vec<StatRow> {
+    let get: [fn(&PlaceboRow) -> Option<f64>; CONDITIONS] = [|r| Some(r.mean), |r| r.nw3, |r| r.cluster, |r| r.v2_t, |r| r.v3[0].1, |r| r.v3[1].1, |r| r.v3[2].1];
+    (0..CONDITIONS).map(|i| stat_row(CONDITION_NAMES[i], None, if i < 4 { cut_v12 } else { cut_v3 }, pers, get[i], true)).collect()
+}
+
+/// The number of independent signal draws over which the placebo of a strength is pooled (plan, section 7, amendment 1).
+pub const DRAWS: usize = 10;
+
+/// The placebo rows of a strength pooled over `DRAWS` independent signal draws of that strength: `runs / DRAWS` runs for each draw. The
+/// draw `d` uses the seeds `d * per + 1` to `(d + 1) * per`, so no two runs of the pool share a permutation or a swap coin.
+fn pooled(prep: &Prep, ar: f64, a: f64, runs: usize, seed: u64, persistent: bool) -> Vec<PlaceboRow> {
+    let per = (runs / DRAWS).max(1);
+    (0..DRAWS as u64).flat_map(|d| placebo_rows_from(&signal_points(prep, &noise(prep, ar, CRIT_SEED + seed + d), a), &prep.cuts, d * per as u64 + 1, per, persistent)).collect()
+}
+
+/// The persistent placebo rows of a strength (persistent V1 values and V3 swap values; never reused from another strength).
+pub fn pooled_persistent(prep: &Prep, ar: f64, a: f64, runs: usize, seed: u64) -> Vec<PlaceboRow> {
+    pooled(prep, ar, a, runs, seed, true)
+}
+
+/// The in-cut placebo rows of a strength, pooled the same way (used for the in-cut V3 swap, which depends on the strength).
+pub fn pooled_incut(prep: &Prep, ar: f64, a: f64, runs: usize, seed: u64) -> Vec<PlaceboRow> {
+    pooled(prep, ar, a, runs, seed, false)
+}
+
+/// The in-cut placebo rows of V1 and V2, once for a variant: from the set at strength 0 (reused for all strengths).
+pub fn incut_rows(prep: &Prep, ar: f64, runs: usize, seed: u64) -> Vec<PlaceboRow> {
+    placebo_rows(&signal_points(prep, &noise(prep, ar, CRIT_SEED + seed), 0.0), &prep.cuts, runs, false)
+}
+
+/// The frozen parts on `pts` with GIVEN critical values: the same statistics as `evaluate` (`v1`, `v2`, `v3`), the same statistic rows,
+/// no placebo run. The pass conditions are those of `Evaluation` (`v1_pass`, `v2_pass`, `v3_beaten`).
+pub fn verdict(pts: &[Pt], cuts: &[i32], crit: &[StatRow]) -> Evaluation {
+    let cv3 = cut_vecs(pts, cuts, &|p| Some(p.ratio), &|p| p.r3);
+    let (r1, r2) = (v1(&cv3, 3), v2(pts, cuts, 1));
+    let r3: Vec<V3> = rivals().iter().map(|(n, f)| v3(pts, cuts, n, f, 3)).collect();
+    let mut stats = crit[..CONDITIONS].to_vec();
+    let real = [Some(r1.mean), r1.nw.map(|n| n.t), r1.cluster.map(|x| x.t), r2.nw.map(|n| n.t), r3[0].nw.map(|n| n.t), r3[1].nw.map(|n| n.t), r3[2].nw.map(|n| n.t)];
+    for (s, r) in stats.iter_mut().zip(real) {
+        s.real = r.filter(|x| x.is_finite());
+    }
+    let h = HResult { runs: 0, mean: f64::NAN, sd: f64::NAN, se: f64::NAN, pass: false, seed7: None };
+    Evaluation { cuts: cuts.to_vec(), runs: 0, h, v1: r1, v2: r2, v3: r3, stats, cut_rows: vec![], pers_rows: vec![] }
+}
+
+/// The result of one simulation.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Outcome {
+    pub v1: bool,
+    pub v2: bool,
+    pub v3: [bool; 3],
+    /// A condition that cannot be computed (no real value, or a critical value that is not finite).
+    pub missing: [bool; CONDITIONS],
+    pub rho_v1: f64,
+    pub rho_v2: f64,
+    pub persist: Option<f64>,
+}
+
+pub fn outcome(pts: &[Pt], cuts: &[i32], crit: &[StatRow]) -> Outcome {
+    let e = verdict(pts, cuts, crit);
+    let b = e.v3_beaten();
+    let mut missing = [false; CONDITIONS];
+    for (m, s) in missing.iter_mut().zip(&e.stats) {
+        *m = s.real.is_none() || !s.crit.is_finite();
+    }
+    Outcome {
+        v1: e.v1_pass(),
+        v2: e.v2_pass(),
+        v3: [b[0], b[1], b[2]],
+        missing,
+        rho_v1: e.v1.mean,
+        rho_v2: mean_rho_of(pts, cuts, &|p| Some(p.ratio), &|p| p.r1),
+        persist: measure_rho_p(pts, cuts),
+    }
+}
+
+/// The mean realised Spearman correlation of each rival with the 3-year excess return.
+pub fn rival_rhos(pts: &[Pt], cuts: &[i32]) -> [f64; 3] {
+    let mut out = [f64::NAN; 3];
+    for (k, (_, f)) in rivals().iter().enumerate() {
+        out[k] = mean_rho_of(pts, cuts, f, &|p| p.r3);
+    }
+    out
+}
+
+/// The power at one strength.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PowerRow {
+    pub strength: f64,
+    pub a: f64,
+    pub sims: usize,
+    pub v1: usize,
+    pub v2: usize,
+    pub v3: [usize; 3],
+    pub v3_all: usize,
+    pub all: usize,
+    /// Conditions that cannot be computed in any simulation (structural: the cell reads "not computable"), and in how many simulations each
+    /// condition could not be computed (`missing_sims`; such a simulation counts as no pass).
+    pub missing: [bool; CONDITIONS],
+    pub missing_sims: [usize; CONDITIONS],
+    /// For each condition: the in-cut 95th percentile, the persistent 95th percentile and the critical value used.
+    pub crit_q: Vec<(f64, f64, f64)>,
+    /// Realised mean Spearman with the 3-year excess (V1 sample), its standard deviation over the simulations, and with the 1-year excess (V2 sample).
+    pub real_v1: f64,
+    pub real_v1_sd: f64,
+    pub real_v2: f64,
+    pub rivals: [f64; 3],
+    pub persist: f64,
+}
+
+impl PowerRow {
+    pub fn v1_computable(&self) -> bool {
+        !self.missing[..3].iter().any(|m| *m)
+    }
+    pub fn v2_computable(&self) -> bool {
+        !self.missing[3]
+    }
+    pub fn v3_computable(&self, k: usize) -> bool {
+        !self.missing[4 + k]
+    }
+    pub fn all_computable(&self) -> bool {
+        self.missing.iter().all(|m| !*m)
+    }
+    /// V1 power, `None` if not computable.
+    pub fn p_v1(&self) -> Option<f64> {
+        self.v1_computable().then(|| self.v1 as f64 / self.sims as f64)
+    }
+    pub fn p_all(&self) -> Option<f64> {
+        self.all_computable().then(|| self.all as f64 / self.sims as f64)
+    }
+}
+
+/// The power at the strength `strength` (weight `a`): `cfg.sims` simulations with the critical values `crit`.
+pub fn power_at(prep: &Prep, ar: f64, strength: f64, a: f64, cfg: &Cfg, crit: &[StatRow]) -> PowerRow {
+    let outs: Vec<Outcome> = (1..=cfg.sims as u64)
+        .into_par_iter()
+        .map(|k| outcome(&signal_points(prep, &noise(prep, ar, SIM_SEED + cfg.seed + k), a), &prep.cuts, crit))
+        .collect();
+    let count = |f: &dyn Fn(&Outcome) -> bool| outs.iter().filter(|o| f(o)).count();
+    let rhos: Vec<f64> = outs.iter().map(|o| o.rho_v1).filter(|x| x.is_finite()).collect();
+    let m = rhos.iter().sum::<f64>() / rhos.len().max(1) as f64;
+    let sd = (rhos.iter().map(|x| (x - m).powi(2)).sum::<f64>() / rhos.len().saturating_sub(1).max(1) as f64).sqrt();
+    let mean_of = |f: &dyn Fn(&Outcome) -> f64| {
+        let v: Vec<f64> = outs.iter().map(f).filter(|x| x.is_finite()).collect();
+        v.iter().sum::<f64>() / v.len().max(1) as f64
+    };
+    let first = signal_points(prep, &noise(prep, ar, SIM_SEED + cfg.seed + 1), a);
+    PowerRow {
+        strength,
+        a,
+        sims: outs.len(),
+        v1: count(&|o| o.v1),
+        v2: count(&|o| o.v2),
+        v3: [count(&|o| o.v3[0]), count(&|o| o.v3[1]), count(&|o| o.v3[2])],
+        v3_all: count(&|o| o.v3.iter().all(|b| *b)),
+        all: count(&|o| o.v1 && o.v2 && o.v3.iter().all(|b| *b)),
+        missing: std::array::from_fn(|i| outs.is_empty() || outs.iter().all(|o| o.missing[i])),
+        missing_sims: std::array::from_fn(|i| outs.iter().filter(|o| o.missing[i]).count()),
+        crit_q: crit.iter().map(|r| (r.cut_q[2], r.pers_q[2], r.crit)).collect(),
+        real_v1: m,
+        real_v1_sd: sd,
+        real_v2: mean_of(&|o| o.rho_v2),
+        rivals: rival_rhos(&first, &prep.cuts),
+        persist: mean_of(&|o| o.persist.unwrap_or(f64::NAN)),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// One set of points, two variants
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Debug, Clone)]
+pub struct Cfg {
+    pub strengths: Vec<f64>,
+    pub sims: usize,
+    pub runs: usize,
+    pub cal_sims: usize,
+    /// The persistence (Spearman) of the signal for variant b. An input: the real P50 / price is not read here.
+    pub rho_p: f64,
+    pub seed: u64,
+}
+
+impl Default for Cfg {
+    fn default() -> Cfg {
+        Cfg { strengths: STRENGTHS.to_vec(), sims: 200, runs: 500, cal_sims: 200, rho_p: 0.7, seed: 0 }
+    }
+}
+
+/// The result of one variant of the persistence on one set of points.
+#[derive(Debug, Clone)]
+pub struct VariantResult {
+    pub name: String,
+    /// The persistence of the noise (Spearman) of the variant.
+    pub rho_p: f64,
+    pub size_rate: Option<f64>,
+    pub size_ok: bool,
+    /// The size check failed: the Wilson interval of the share lies wholly outside 1% to 9%: STOP, no curve.
+    pub stop: bool,
+    /// The strength 0 row cannot be computed.
+    pub not_computable: bool,
+    pub rows: Vec<PowerRow>,
+    pub fine: Vec<PowerRow>,
+    pub s80_v1: Option<f64>,
+    pub s80_all: Option<f64>,
+    /// The 80% strength of V1 interpolated on the bracket points and the 4 added strengths (only when `fine` was asked).
+    pub fine80_v1: Option<f64>,
+    /// The bracket of 80% power of V1 on the grid, if any.
+    pub bracket: Option<(f64, f64)>,
+    /// Wilson 95% interval of the V1 pass share at strength 0.
+    pub size_interval: Option<(f64, f64)>,
+    /// Warnings of the calibration of the weights.
+    pub warnings: Vec<String>,
+}
+
+struct Ctx<'a> {
+    prep: &'a Prep,
+    ar: f64,
+    cfg: &'a Cfg,
+    a_cache: RefCell<HashMap<u64, f64>>,
+    /// The in-cut placebo rows of V1 and V2 (strength 0), reused.
+    incut: Vec<PlaceboRow>,
+    /// Warnings of the calibration of the weights (a calibration that did not converge).
+    warnings: RefCell<Vec<String>>,
+}
+
+impl Ctx<'_> {
+    fn a(&self, s: f64) -> f64 {
+        if let Some(a) = self.a_cache.borrow().get(&s.to_bits()) {
+            return *a;
+        }
+        let (a, ok) = calibrate_a_report(self.prep, self.ar, s, self.cfg.cal_sims);
+        if !ok {
+            self.warnings.borrow_mut().push(format!("WARNING: the calibration of the weight for strength {s:.3} did not converge in 12 steps (weight {a:.4}); the realised Spearman may differ from the strength."));
+        }
+        self.a_cache.borrow_mut().insert(s.to_bits(), a);
+        a
+    }
+    /// The critical values of a strength: the in-cut rows of V1 and V2 are reused (their null does not depend on the score values); the
+    /// in-cut rows of the V3 swap, the persistent placebo and its V3 swap are own for the strength (pooled over `DRAWS` signal draws).
+    fn crit(&self, s: f64) -> Vec<StatRow> {
+        let a = self.a(s);
+        stat_rows(&self.incut, &pooled_incut(self.prep, self.ar, a, self.cfg.runs, self.cfg.seed), &pooled_persistent(self.prep, self.ar, a, self.cfg.runs, self.cfg.seed))
+    }
+    fn row(&self, s: f64) -> PowerRow {
+        power_at(self.prep, self.ar, s, self.a(s), self.cfg, &self.crit(s))
+    }
+}
+
+/// The size check of the plan: STOP only if the Wilson 95% interval of the V1 pass share `k / n` at strength 0 lies wholly outside
+/// `SIZE_LOW` to `SIZE_HIGH`.
+pub fn size_stop(k: usize, n: usize) -> bool {
+    let (lo, hi) = wilson(k, n);
+    hi < SIZE_LOW || lo > SIZE_HIGH
+}
+
+fn curve(ctx: &Ctx, strengths: &[f64]) -> Vec<PowerRow> {
+    strengths.iter().map(|s| ctx.row(*s)).collect()
+}
+
+fn thresholds(rows: &[PowerRow]) -> (Option<f64>, Option<f64>) {
+    let c1: Vec<(f64, f64)> = rows.iter().filter_map(|r| Some((r.strength, r.p_v1()?))).collect();
+    let c2: Vec<(f64, f64)> = rows.iter().filter_map(|r| Some((r.strength, r.p_all()?))).collect();
+    (strength_at(&c1, LEVEL), strength_at(&c2, LEVEL))
+}
+
+/// One variant: the size check first (strength 0; STOP only if the Wilson interval of the V1 pass share is wholly outside 1% to 9%), then
+/// the curve, the 80% strengths and the 4 extra strengths. `fine`: add the 4 strengths between the two grid strengths that bracket 80%
+/// power of V1 (the plan asks for it in variant b of the cell 340 x 7 only). `rho_p` (Spearman): 0 for variant a.
+pub fn run_variant(prep: &Prep, cfg: &Cfg, name: &str, rho_p: f64, fine: bool) -> VariantResult {
+    let ar = ar_coef(rho_p);
+    let ctx = Ctx { prep, ar, cfg, a_cache: RefCell::new(HashMap::new()), incut: incut_rows(prep, ar, cfg.runs, cfg.seed), warnings: RefCell::new(vec![]) };
+    let mut res = VariantResult { name: name.to_string(), rho_p, size_rate: None, size_ok: false, stop: false, not_computable: false, rows: vec![], fine: vec![], s80_v1: None, s80_all: None, fine80_v1: None, bracket: None, size_interval: None, warnings: vec![] };
+    let zero = ctx.row(0.0);
+    if !zero.v1_computable() {
+        res.not_computable = true;
+        res.rows = vec![zero];
+        res.warnings = ctx.warnings.take();
+        return res;
+    }
+    res.size_rate = Some(zero.v1 as f64 / zero.sims as f64);
+    res.size_interval = Some(wilson(zero.v1, zero.sims));
+    res.size_ok = (SIZE_LOW..=SIZE_HIGH).contains(&res.size_rate.unwrap_or(f64::NAN));
+    if size_stop(zero.v1, zero.sims) {
+        res.stop = true;
+        res.rows = vec![zero];
+        res.warnings = ctx.warnings.take();
+        return res;
+    }
+    let grid: Vec<f64> = cfg.strengths.clone();
+    let rows: Vec<PowerRow> = grid.iter().map(|s| if *s == 0.0 { zero.clone() } else { ctx.row(*s) }).collect();
+    let (s1, s2) = thresholds(&rows);
+    let c1: Vec<(f64, f64)> = rows.iter().filter_map(|r| Some((r.strength, r.p_v1()?))).collect();
+    res.bracket = bracket(&c1, LEVEL);
+    if fine {
+        if let Some((lo, hi)) = res.bracket {
+            res.fine = curve(&ctx, &four_between(lo, hi));
+            let mut pts: Vec<(f64, f64)> = c1.iter().filter(|x| x.0 == lo || x.0 == hi).cloned().collect();
+            pts.extend(res.fine.iter().filter_map(|r| Some((r.strength, r.p_v1()?))));
+            pts.sort_by(|a, b| a.0.total_cmp(&b.0));
+            res.fine80_v1 = strength_at(&pts, LEVEL);
+        }
+    }
+    res.s80_v1 = s1;
+    res.s80_all = s2;
+    res.rows = rows;
+    res.warnings = ctx.warnings.take();
+    res
+}
+
+/// A set of points with its two variants.
+#[derive(Debug, Clone)]
+pub struct CellResult {
+    pub label: String,
+    pub points: usize,
+    pub cuts: usize,
+    pub with_3y: usize,
+    pub variants: Vec<VariantResult>,
+    /// Run time of the cell in seconds.
+    pub seconds: f64,
+}
+
+/// Both variants on a set of points (`fine`: the 4 extra strengths, variant b only): (a) new noise in each cut, (b) the noise of a company keeps the persistence `cfg.rho_p`.
+pub fn run_cell(label: &str, pts: &[Pt], cuts: &[i32], cfg: &Cfg, fine: bool) -> CellResult {
+    let t0 = std::time::Instant::now();
+    let prep = Prep::new(pts, cuts);
+    let with_3y = cuts.iter().filter(|c| pts.iter().any(|p| p.cut == **c && p.r3.is_some())).count();
+    let variants = vec![run_variant(&prep, cfg, "a: new noise in each cut", 0.0, false), run_variant(&prep, cfg, "b: the noise of a company persists", cfg.rho_p, fine)];
+    CellResult { label: label.to_string(), points: pts.len(), cuts: cuts.len(), with_3y, variants, seconds: t0.elapsed().as_secs_f64() }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The synthetic panel (item 7)
+// ---------------------------------------------------------------------------------------------
+
+/// The calibration inputs of a synthetic panel. Each one has a source on the page.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SynthSpec {
+    pub names: usize,
+    pub cuts: usize,
+    pub with_3y: usize,
+    /// Share of the variance of a return that a common factor of the date gives (the factor is a sum of monthly numbers over the window).
+    pub factor_share: f64,
+    /// Persistence (Spearman) of the return ranks of a company between adjacent cuts.
+    pub rank_persist: f64,
+    pub window_years: f64,
+    pub gap_years: f64,
+    /// Share of the companies of a cut that are in the next cut.
+    pub presence: f64,
+    pub rival_rho: f64,
+    pub rho_p: f64,
+}
+
+impl SynthSpec {
+    pub fn test_default(names: usize, cuts: usize) -> SynthSpec {
+        SynthSpec { names, cuts, with_3y: cuts.saturating_sub(1), factor_share: 0.2, rank_persist: 0.3, window_years: 3.0, gap_years: 1.0, presence: 0.85, rival_rho: 0.02, rho_p: 0.7 }
+    }
+}
+
+/// A synthetic panel: `names` slots in each of `cuts` cuts (years 2017 and after). The excess return of a point is `sqrt(s) F + sqrt(1 - s) e`:
+/// `F` the sum of the monthly factor numbers over the window of the point (the windows of the cuts overlap by `1 - gap / window`; the
+/// filing month in the cut is uniform), `e` the AR(1) chain of the company across cuts. A slot keeps its company to the next cut with the
+/// probability `presence`, else it holds a new company. The first `with_3y` cuts have the 3-year return, all have the 1-year return (its
+/// part of `e` has the correlation sqrt(1/3) with that of the 3-year return). The rivals are signals with `rival_rho` and the persistence
+/// `rho_p`. `ratio` is 0: the power code replaces it.
+pub fn synth_panel(s: &SynthSpec, seed: u64) -> (Vec<Pt>, Vec<i32>) {
+    let mut rng = Rng::for_path(seed, 77);
+    let step = (12.0 * s.gap_years).round().max(1.0) as usize;
+    let win = (12.0 * s.window_years).round().max(1.0) as usize;
+    let total = s.cuts.saturating_sub(1) * step + 12 + win + 12;
+    let mut cum = vec![0.0];
+    for _ in 0..total {
+        let last = *cum.last().unwrap_or(&0.0);
+        cum.push(last + rng.normal());
+    }
+    let phi = ar_coef(s.rank_persist);
+    let (fs, ids) = (s.factor_share.clamp(0.0, 1.0), s.names);
+    let mut slot: Vec<(usize, f64)> = Vec::with_capacity(ids);
+    let mut next = 0usize;
+    let mut pts = Vec::new();
+    for t in 0..s.cuts {
+        for j in 0..s.names {
+            if t == 0 {
+                slot.push((next, rng.normal()));
+                next += 1;
+            } else if rng.uniform() >= s.presence {
+                slot[j] = (next, rng.normal());
+                next += 1;
+            } else {
+                slot[j].1 = phi * slot[j].1 + (1.0 - phi * phi).max(0.0).sqrt() * rng.normal();
+            }
+            let u = ((rng.uniform() * 12.0) as usize).min(11);
+            let m0 = t * step + u;
+            let f3 = (cum[m0 + win] - cum[m0]) / (win as f64).sqrt();
+            let f1 = (cum[m0 + 12] - cum[m0]) / 12f64.sqrt();
+            let e3 = slot[j].1;
+            let e1 = (1.0f64 / 3.0).sqrt() * e3 + (2.0f64 / 3.0).sqrt() * rng.normal();
+            let r3 = fs.sqrt() * f3 + (1.0 - fs).sqrt() * e3;
+            let r1 = fs.sqrt() * f1 + (1.0 - fs).sqrt() * e1;
+            pts.push(Pt { cut: 2017 + t as i32, company: slot[j].0, day: (t * 365 + u * 30 + j % 30) as i64, ratio: 0.0, fcf_yield: None, earnings_yield: None, book_to_price: None, r1: Some(r1), r3: (t < s.with_3y).then_some(r3) });
+        }
+    }
+    let cuts: Vec<i32> = (0..s.cuts as i32).map(|t| 2017 + t).collect();
+    // the rivals: signals of strength `rival_rho`, with the persistence `rho_p` (the same code as the signal of the test)
+    let prep = Prep::new(&pts, &cuts);
+    let ar = ar_coef(s.rho_p);
+    let a = calibrate_a(&prep, ar, s.rival_rho, 50);
+    for k in 0..3u64 {
+        let sig = signal_points(&prep, &noise(&prep, ar, RIVAL_SEED + seed + k), a);
+        for (p, q) in pts.iter_mut().zip(&sig) {
+            match k {
+                0 => p.fcf_yield = Some(q.ratio),
+                1 => p.earnings_yield = Some(q.ratio),
+                _ => p.book_to_price = Some(q.ratio),
+            }
+        }
+    }
+    (pts, cuts)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The real points: the store, through the public functions of `fa dcf walkforward` (same rows, same points)
+// ---------------------------------------------------------------------------------------------
+
+/// The points of the record run and where they come from.
+pub struct RealSet {
+    pub pts: Vec<Pt>,
+    /// The cuts of the main table (the seen cuts; the blind cuts only if there is no seen cut), as the record run.
+    pub cuts: Vec<i32>,
+    pub store_commit: String,
+    pub code_commit: String,
+    /// For each cut: points with a model, with a 1-year return, with a 3-year return.
+    pub counts: Vec<(i32, usize, usize, usize)>,
+}
+
+/// The counts of each cut: (cut, with a model, with a 1-year return, with a 3-year return).
+pub fn cut_counts(pts: &[Pt], cuts: &[i32]) -> Vec<(i32, usize, usize, usize)> {
+    cuts.iter().map(|c| (*c, pts.iter().filter(|p| p.cut == *c).count(), pts.iter().filter(|p| p.cut == *c && p.r1.is_some()).count(), pts.iter().filter(|p| p.cut == *c && p.r3.is_some()).count())).collect()
+}
+
+/// The chain of `fa dcf walkforward` up to its points, with its public functions: `load_company`, `tables_of`, `compute`, `points` (the excess
+/// returns). The facts and the prices are read from the store; nothing is changed. `tickers_file`: the universe (`TodayList`), as the record run.
+pub fn real_points(repo: &Path, cache: &Path, tickers_file: Option<&str>, cuts: &[i32], limit: usize) -> R<RealSet> {
+    use super::auto::{index_from_cache, Rules};
+    use super::auto_returns::beta_reset;
+    use mapcheck::registry::Registry;
+    let (name, mut tickers) = match tickers_file {
+        Some(f) => {
+            let text = std::fs::read_to_string(f).map_err(|e| DcfError(format!("{f}: {e}")))?;
+            (Path::new(f).file_name().map_or(f.to_string(), |n| n.to_string_lossy().to_string()), crate::portfolio::cli::read_tickers(&text))
+        }
+        None => ("all tickers of the store".to_string(), super::panel::cache_tickers(cache).map_err(DcfError)?),
+    };
+    tickers.retain(|t| t != "SPY");
+    if limit > 0 {
+        tickers.truncate(limit);
+    }
+    let universe = TodayList { name, tickers };
+    let registry = Registry::embedded().map_err(DcfError)?;
+    let splits = crate::market::splits::load_splits(cache).map_err(DcfError)?;
+    let curves = std::fs::read_to_string(cache.join("rates").join("gsw_feds200628.csv")).ok().and_then(|t| crate::forwards::parse_gsw(&t).ok());
+    let index = index_from_cache(cache);
+    let all: Vec<String> = cuts.iter().flat_map(|c| universe.tickers_at(*c)).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+    let prices = |t: &str| price_file(cache, t);
+    let rules = Rules::default();
+    beta_reset();
+    let inputs: Vec<CompanyInput> = all.par_iter().filter_map(|t| load_company(&registry, cache, t, cuts, &splits, None)).collect();
+    let tables = tables_of(&inputs, cuts);
+    let run = Run { tables: &tables, rules: &rules, curves: curves.as_ref(), index: index.as_deref(), poison_prices: None };
+    let rows = compute(&inputs, &prices, &run);
+    let pts = points(&rows, true);
+    let seen: Vec<i32> = cuts.iter().copied().filter(|c| !blind_cut(*c)).collect();
+    let blind: Vec<i32> = cuts.iter().copied().filter(|c| blind_cut(*c)).collect();
+    let main_cuts = if seen.is_empty() { blind } else { seen };
+    let dirty = |d: &Path| if git(d, &["status", "--porcelain"]).is_some() { "uncommitted changes" } else { "clean" };
+    Ok(RealSet {
+        counts: cut_counts(&pts, &main_cuts),
+        pts,
+        cuts: main_cuts,
+        store_commit: git(cache, &["rev-parse", "HEAD"]).map_or("not a git repository".into(), |c| format!("{c} (store, {})", dirty(cache))),
+        code_commit: git(repo, &["rev-parse", "HEAD"]).map_or("unknown".into(), |c| format!("{c} (code, {})", dirty(repo))),
+    })
+}
+
+/// The power on the real points. The real P50 / price is read ONLY here, by `measure_rho_p`; then `ratio` is set to NaN for every point, so
+/// nothing after this line can read it (the signal injection replaces `ratio` before any statistic). `rho_p`: given, else the measured value,
+/// else `cfg.rho_p`. Returns the measured persistence, the persistence used and the cell.
+pub fn run_real(mut pts: Vec<Pt>, cuts: &[i32], cfg: &Cfg, rho_p: Option<f64>) -> (Option<f64>, f64, CellResult) {
+    let measured = measure_rho_p(&pts, cuts);
+    for p in &mut pts {
+        p.ratio = f64::NAN;
+    }
+    let used = rho_p.or(measured).unwrap_or(cfg.rho_p);
+    let cell = run_cell("real points", &pts, cuts, &Cfg { rho_p: used, ..cfg.clone() }, false);
+    (measured, used, cell)
+}
+
+// ---------------------------------------------------------------------------------------------
+// A points file for the tests only (a fixture of rows; the command reads the store, not a hand-made file)
+// ---------------------------------------------------------------------------------------------
+
+#[cfg(test)]
+pub const POINTS_HEADER: &str = "cut,company,day,ratio,fcf_yield,earnings_yield,book_to_price,r1,r3";
+
+#[cfg(test)]
+pub fn points_csv(pts: &[Pt]) -> String {
+    let o = |x: Option<f64>| x.map_or(String::new(), |v| format!("{v:?}"));
+    let mut s = format!("{POINTS_HEADER}\n");
+    for p in pts {
+        let _ = writeln!(s, "{},{},{},{:?},{},{},{},{},{}", p.cut, p.company, p.day, p.ratio, o(p.fcf_yield), o(p.earnings_yield), o(p.book_to_price), o(p.r1), o(p.r3));
+    }
+    s
+}
+
+#[cfg(test)]
+pub fn read_points_csv(text: &str) -> R<Vec<Pt>> {
+    let mut lines = text.lines();
+    if lines.next().map(str::trim) != Some(POINTS_HEADER) {
+        return Err(DcfError(format!("the points file must start with the header '{POINTS_HEADER}'")));
+    }
+    let bad = |n: usize, what: &str| DcfError(format!("points file line {}: bad {what}", n + 2));
+    let mut out = Vec::new();
+    for (n, line) in lines.enumerate().filter(|(_, l)| !l.trim().is_empty()) {
+        let c: Vec<&str> = line.split(',').collect();
+        if c.len() != 9 {
+            return Err(bad(n, "number of columns"));
+        }
+        let opt = |s: &str| -> R<Option<f64>> { if s.trim().is_empty() { Ok(None) } else { s.trim().parse::<f64>().map(Some).map_err(|_| bad(n, "number")) } };
+        out.push(Pt {
+            cut: c[0].trim().parse().map_err(|_| bad(n, "cut"))?,
+            company: c[1].trim().parse().map_err(|_| bad(n, "company"))?,
+            day: c[2].trim().parse().map_err(|_| bad(n, "day"))?,
+            ratio: c[3].trim().parse().map_err(|_| bad(n, "ratio"))?,
+            fcf_yield: opt(c[4])?,
+            earnings_yield: opt(c[5])?,
+            book_to_price: opt(c[6])?,
+            r1: opt(c[7])?,
+            r3: opt(c[8])?,
+        });
+    }
+    Ok(out)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The page (item 8)
+// ---------------------------------------------------------------------------------------------
+
+fn pw(k: usize, n: usize) -> String {
+    let (lo, hi) = wilson(k, n);
+    format!("{:.1}% [{:.1}, {:.1}] ({k}/{n})", 100.0 * k as f64 / n as f64, 100.0 * lo, 100.0 * hi)
+}
+
+fn pw_opt(ok: bool, k: usize, n: usize) -> String {
+    if ok {
+        pw(k, n)
+    } else {
+        "not computable".to_string()
+    }
+}
+
+fn fmt_s(x: Option<f64>) -> String {
+    x.map_or("not reached".to_string(), |v| format!("{v:.3}"))
+}
+
+fn size_label(cuts: usize) -> &'static str {
+    match cuts {
+        3 | 11 => " (a table of that size: a size scenario, not the cuts 2014 to 2016, which are not blind)",
+        7 => " (the size of the seen table)",
+        _ => "",
+    }
+}
+
+fn render_variant(o: &mut String, v: &VariantResult, sims: usize) {
+    let _ = writeln!(o, "\n#### Variant {} (persistence of the noise, Spearman: {:.3})\n", v.name, v.rho_p);
+    if v.not_computable {
+        let _ = writeln!(o, "Size check: not computable (a V1 condition cannot be computed on this set: {}). No power curve.", missing_names(&v.rows[0]));
+        return;
+    }
+    let rate = v.size_rate.unwrap_or(f64::NAN);
+    let n = v.rows.first().map_or(sims, |r| r.sims);
+    if v.stop {
+        let _ = writeln!(o, "Size check at strength 0: V1 pass share {} lies wholly outside 1% to 9%.\n\nSTOP: V1 pass share {:.1}% at strength 0. No power curve for this variant.", pw(v.rows[0].v1, n), 100.0 * rate);
+        return;
+    }
+    let _ = writeln!(o, "Size check at strength 0: V1 pass share {}; its Wilson 95% interval overlaps 1% to 9%{}: continue.", pw(v.rows[0].v1, n), if v.size_ok { " (the share is inside 1% to 9%)" } else { " (the share itself is outside 1% to 9%)" });
+    let _ = writeln!(o, "Critical values: the in-cut placebo rows of V1 and V2 (a shuffle of the score inside each cut: the null does not depend on the score values when there are no ties) are reused from the set at strength 0, once. The in-cut rows of the V3 swap (it reads the score against the returns, so its null depends on the strength), the persistent V1 values and the persistent V3 swap values are the OWN values of each strength, from placebo runs pooled over {DRAWS} independent signal draws of that strength (distinct seeds for each draw). The pooled critical values come from {DRAWS} draws: checked on a synthetic cell 340 x 7, 60 simulations: own / pooled critical values 0.88 to 1.09, no systematic bias; not measured on the real points or the other cells.\n");
+    for w in &v.warnings {
+        let _ = writeln!(o, "{w}\n");
+    }
+    let _ = writeln!(o, "| Strength | weight a | V1 | V2 | V3 FCF yield | V3 earnings yield | V3 book/price | V3 all three | V1+V2+V3 | Spearman 3y (V1 sample) | Spearman 1y (V2 sample) | rival Spearman 3y (FCF, earn., book) | persistence of the score |");
+    let _ = writeln!(o, "|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+    let mut all = v.rows.clone();
+    all.extend(v.fine.iter().cloned());
+    all.sort_by(|a, b| a.strength.total_cmp(&b.strength));
+    for r in &all {
+        let fine = if v.fine.iter().any(|f| f.strength == r.strength) { " (fine grid)" } else { "" };
+        let _ = writeln!(
+            o,
+            "| {:.3}{fine} | {:.3} | {} | {} | {} | {} | {} | {} | {} | {:.4} | {:.4} | {:.3}, {:.3}, {:.3} | {:.3} |",
+            r.strength,
+            r.a,
+            pw_opt(r.v1_computable(), r.v1, r.sims),
+            pw_opt(r.v2_computable(), r.v2, r.sims),
+            pw_opt(r.v3_computable(0), r.v3[0], r.sims),
+            pw_opt(r.v3_computable(1), r.v3[1], r.sims),
+            pw_opt(r.v3_computable(2), r.v3[2], r.sims),
+            pw_opt(r.v3_computable(0) && r.v3_computable(1) && r.v3_computable(2), r.v3_all, r.sims),
+            pw_opt(r.all_computable(), r.all, r.sims),
+            r.real_v1,
+            r.real_v2,
+            r.rivals[0],
+            r.rivals[1],
+            r.rivals[2],
+            r.persist
+        );
+    }
+    let _ = writeln!(o, "\nSimulations for each row: {}. Intervals: Wilson 95%.", sims);
+    let _ = writeln!(o, "\n80% strength by linear interpolation between the grid points: V1 {}; V1+V2+V3 {}.", fmt_s(v.s80_v1), fmt_s(v.s80_all));
+    if v.name.starts_with('b') && !v.fine.is_empty() {
+        let (lo, hi) = v.bracket.unwrap_or((f64::NAN, f64::NAN));
+        let _ = writeln!(o, "80% strength of V1 interpolated on the grid strengths {lo:.3} and {hi:.3} and the 4 strengths between them ({sims} simulations each; used only for this number): {}.", fmt_s(v.fine80_v1));
+    } else if v.name.starts_with('b') && v.bracket.is_none() && v.s80_v1.is_none() {
+        let _ = writeln!(o, "80% is not reached at {:.3}.", all.last().map_or(f64::NAN, |r| r.strength));
+    }
+    for r in all.iter().filter(|r| !r.all_computable()) {
+        let _ = writeln!(o, "Strength {:.3}: not computable for: {} (in {} of {} simulations at most).", r.strength, missing_names(r), r.missing_sims.iter().max().unwrap_or(&0), r.sims);
+    }
+    for r in &all {
+        for (i, n) in r.missing_sims.iter().enumerate().filter(|(i, n)| **n > 0 && !r.missing[*i]) {
+            let _ = writeln!(o, "Strength {:.3}: {} could not be computed in {n} of {} simulations (counted as no pass).", r.strength, CONDITION_NAMES[i], r.sims);
+        }
+    }
+    let _ = writeln!(o, "\nCritical values used (for each strength and condition: in-cut 95th percentile / persistent 95th percentile / critical value):\n");
+    let _ = writeln!(o, "| Strength | {} |\n|---|{}", CONDITION_NAMES.join(" | "), "---|".repeat(CONDITIONS));
+    for r in &all {
+        let cells: Vec<String> = r.crit_q.iter().map(|(c, p, k)| format!("{c:.3} / {p:.3} / {k:.3}")).collect();
+        let _ = writeln!(o, "| {:.3} | {} |", r.strength, cells.join(" | "));
+    }
+}
+
+fn missing_names(r: &PowerRow) -> String {
+    let v: Vec<&str> = CONDITION_NAMES.iter().zip(&r.missing).filter(|(_, m)| **m).map(|(n, _)| *n).collect();
+    if v.is_empty() { "nothing".into() } else { v.join(", ") }
+}
+
+/// The calibration check of the plan: the V1 power of the cell 340 x 7 against the V1 power on the real points (variant b decides).
+pub fn calibration_sentence(real: &CellResult, cell: &CellResult) -> String {
+    let (Some(a), Some(b)) = (real.variants.get(1), cell.variants.get(1)) else { return "Calibration check: not run.".into() };
+    let mut out_of = Vec::new();
+    let mut n = 0;
+    for r in &a.rows {
+        if let Some(c) = b.rows.iter().find(|c| c.strength == r.strength) {
+            if let (Some(_), Some(_)) = (r.p_v1(), c.p_v1()) {
+                n += 1;
+                let ((l1, h1), (l2, h2)) = (wilson(r.v1, r.sims), wilson(c.v1, c.sims));
+                if h1 < l2 || h2 < l1 {
+                    out_of.push(format!("{:.2}", r.strength));
+                }
+            }
+        }
+    }
+    if n == 0 {
+        "Calibration check: not computable (no common strength with a V1 power).".into()
+    } else if out_of.is_empty() {
+        format!("Calibration check: the V1 power of the cell {} is inside the binomial interval of the V1 power on the real points at all {n} common strengths (variant b).", cell.label)
+    } else {
+        format!("Calibration check: the V1 power of the cell {} is OUTSIDE the binomial interval of the V1 power on the real points at the strengths {} (variant b). The synthetic panel does not match the real points; read the other cells with that in mind.", cell.label, out_of.join(", "))
+    }
+}
+
+/// The input lines of the page.
+pub struct Inputs {
+    pub args: String,
+    pub spec: SynthSpec,
+    pub rho_p_source: String,
+    pub source_note: Option<String>,
+    pub sims: usize,
+    pub runs: usize,
+    pub real: Option<(usize, usize)>,
+    /// Lines about the real points: store commit, code commit, counts of each cut, the persistence.
+    pub real_note: Option<String>,
+    /// Total run time in seconds.
+    pub seconds: f64,
+}
+
+fn src(note: &Option<String>) -> String {
+    note.as_ref().map_or("source: none given".into(), |n| format!("source: {n}"))
+}
+
+pub fn render(inp: &Inputs, real: Option<&CellResult>, cells: &[CellResult]) -> String {
+    let mut o = String::new();
+    let _ = writeln!(o, "{FIRST_LINE}\n");
+    let _ = writeln!(o, "Links: the plan `{PLAN_FILE}`; the record page `{RECORD_FILE}`; the design (version 5, frozen) `analysis/priors/walk_forward_design_2026-11-30.md`.\n");
+    let _ = writeln!(o, "# Power of the walk-forward test\n\nCommand: `{}`.\n", inp.args);
+    let _ = writeln!(o, "## Inputs\n");
+    let _ = writeln!(o, "- Simulations for each strength and cell: {}; placebo runs for each critical value: {} in-cut (reused, once for each variant) and {} persistent (own for each strength, pooled over {} signal draws).", inp.sims, inp.runs, inp.runs, DRAWS);
+    let _ = writeln!(o, "- Size check: STOP only if the Wilson 95% interval of the strength-0 V1 pass share lies wholly outside 1% to 9%; otherwise the share and its interval are printed and the page continues.");
+    let _ = writeln!(o, "- Amendments: the plan was amended before any run on the real points (plan section 7) after a demo on a synthetic panel that is not a cell of the plan. The demo is the cause of the amendments, not a result.");
+    let _ = writeln!(o, "- Strengths (Spearman with the 3-year excess return inside each cut): {:?}; then, in variant b of the cell 340 x 7 only, 4 strengths evenly spaced between the two grid strengths that bracket 80% power of V1 (used only for the 80% strength).", STRENGTHS);
+    let _ = writeln!(o, "- Variant a: new noise in each cut. Variant b: the noise of a company keeps the persistence {:.3} (Spearman between adjacent cuts; {}). Variant b decides.", inp.spec.rho_p, inp.rho_p_source);
+    let _ = writeln!(o, "- Synthetic panel inputs (each with its source): common factor share of the return variance of a cut {:.2} ({}); persistence of the return ranks of a company {:.2} ({}); window {:.1} years, cuts {:.1} years apart, so the windows overlap by {:.0}% ({}); share of companies present in adjacent cuts {:.0}% ({}); rival Spearman with the 3-year excess {:.3} ({}).", inp.spec.factor_share, src(&inp.source_note), inp.spec.rank_persist, src(&inp.source_note), inp.spec.window_years, inp.spec.gap_years, 100.0 * (1.0 - inp.spec.gap_years / inp.spec.window_years).max(0.0), src(&inp.source_note), 100.0 * inp.spec.presence, src(&inp.source_note), inp.spec.rival_rho, src(&inp.source_note));
+    if let Some((n, c)) = inp.real {
+        let _ = writeln!(o, "- Real points: {n} points in {c} cuts, read from the store with the public functions of `fa dcf walkforward`. The real P50 / price is read only for its persistence statistic.");
+        if let Some(note) = &inp.real_note {
+            let _ = writeln!(o, "{note}");
+        }
+    }
+    let _ = writeln!(o, "- Counts of the cells: see each cell ({}).", src(&inp.source_note));
+    let _ = writeln!(o, "- Tie rule: the synthetic signal is continuous (no ties in the score); the returns and the rivals are ranked with the average rank for equal values, as in the frozen test. The reuse of the in-cut critical values is exact only with no ties; it holds here (the real points are not used as a score: the score is always the synthetic signal).");
+    let _ = writeln!(o, "- Pass rules: the frozen rules of design version 5 (`evaluate`, `v1_pass`, `v2_pass`, `v3_beaten`); S and B are not about the signal and are not simulated. A condition that cannot be computed reads \"not computable\"; no rule is changed to make it compute.");
+    if let (Some(r), Some(c)) = (real, cells.first()) {
+        let _ = writeln!(o, "\n## Calibration check (read first)\n\n{}", calibration_sentence(r, c));
+    } else {
+        let _ = writeln!(o, "\n## Calibration check (read first)\n\nNot run: no real points given. The cell 340 x 7 is printed first.");
+    }
+    if let Some(r) = real {
+        let _ = writeln!(o, "\n## Real points ({} points, {} cuts, {} with 3-year returns; run time {:.0} s)", r.points, r.cuts, r.with_3y, r.seconds);
+        for v in &r.variants {
+            render_variant(&mut o, v, inp.sims);
+        }
+    }
+    for c in cells {
+        let _ = writeln!(o, "\n## Cell {}: {} points, {} cuts{}, {} with 3-year returns (run time {:.0} s)", c.label, c.points, c.cuts, size_label(c.cuts), c.with_3y, c.seconds);
+        for v in &c.variants {
+            render_variant(&mut o, v, inp.sims);
+        }
+    }
+    let _ = writeln!(o, "\n## Limits\n\nThe power is for the signal model stated above (a Gaussian copula with the return of the cut); it is not the power for any real signal. The panel inputs are conventions unless a source is printed. No rule was changed.\n\nTotal run time: {:.0} s.", inp.seconds);
+    o
+}
+
+// ---------------------------------------------------------------------------------------------
+// The command
+// ---------------------------------------------------------------------------------------------
+
+fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
+    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str)
+}
+
+fn num<T: std::str::FromStr>(args: &[String], name: &str, default: T) -> R<T> {
+    opt(args, name).map_or(Ok(default), |v| v.parse().map_err(|_| DcfError(format!("bad {name} '{v}'"))))
+}
+
+fn list(args: &[String], name: &str, default: &[usize]) -> R<Vec<usize>> {
+    match opt(args, name) {
+        None => Ok(default.to_vec()),
+        Some(v) => v.split(',').map(|x| x.trim().parse().map_err(|_| DcfError(format!("bad {name} '{v}'")))).collect(),
+    }
+}
+
+pub fn command(repo: &Path, args: &[String]) -> u8 {
+    match command_inner(repo, args) {
+        Ok(()) => 0,
+        Err(x) => {
+            eprintln!("fa: {x}");
+            2
+        }
+    }
+}
+
+fn command_inner(repo: &Path, args: &[String]) -> R<()> {
+    if args.iter().any(|a| a == "-h" || a == "--help") {
+        println!("{USAGE}");
+        return Ok(());
+    }
+    let t0 = std::time::Instant::now();
+    let flags = ["--panel-synth"];
+    let known = ["--real-cuts", "--cache", "--tickers-file", "--limit", "--names", "--cuts", "--cuts-with-3y", "--source-note", "--factor-share", "--rank-persist", "--rho-p", "--window-years", "--cut-gap-years", "--presence", "--rival-rho", "--sims", "--placebo-runs", "--cal-sims", "--seed", "--out"];
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        if flags.contains(&a) {
+            i += 1;
+        } else if known.contains(&a) {
+            i += 2;
+        } else {
+            return Err(DcfError(format!("unknown option '{a}'")));
+        }
+    }
+    let panel = args.iter().any(|a| a == "--panel-synth");
+    let real_cuts_arg = opt(args, "--real-cuts");
+    if !panel && real_cuts_arg.is_none() {
+        return Err(DcfError("give --real-cuts Y1..Y2 or --panel-synth".into()));
+    }
+    let names = list(args, "--names", &[400])?;
+    let cuts_l = list(args, "--cuts", &[7])?;
+    let with3y_l = match opt(args, "--cuts-with-3y") {
+        Some(_) => {
+            let v = list(args, "--cuts-with-3y", &[])?;
+            if v.len() != cuts_l.len() {
+                return Err(DcfError("--cuts-with-3y needs one number for each --cuts".into()));
+            }
+            Some(v)
+        }
+        None => None,
+    };
+    let real_set = match real_cuts_arg {
+        Some(c) => {
+            let cache = opt(args, "--cache").map(std::path::PathBuf::from).unwrap_or_else(|| repo.join("data").join("raw"));
+            Some(real_points(repo, &cache, opt(args, "--tickers-file"), &super::walkforward::parse_cuts(c)?, num(args, "--limit", 0)?)?)
+        }
+        None => None,
+    };
+    let given_rho: Option<f64> = opt(args, "--rho-p").map(|v| v.parse().map_err(|_| DcfError(format!("bad --rho-p '{v}'")))).transpose()?;
+    let measured = real_set.as_ref().and_then(|r| measure_rho_p(&r.pts, &r.cuts));
+    let (rho_p, rho_src) = match (given_rho, measured) {
+        (Some(v), _) => (v, "given as an option".to_string()),
+        (None, Some(m)) => (m, "measured on the real points: the mean Spearman of P50 / price for the same companies between adjacent cuts".to_string()),
+        (None, None) => (0.7, "default for a test, not measured".to_string()),
+    };
+    let cfg = Cfg {
+        strengths: STRENGTHS.to_vec(),
+        sims: num(args, "--sims", 200)?,
+        runs: num(args, "--placebo-runs", 500)?,
+        cal_sims: num(args, "--cal-sims", 200)?,
+        rho_p,
+        seed: num(args, "--seed", 0)?,
+    };
+    let spec = SynthSpec {
+        factor_share: num(args, "--factor-share", 0.2)?,
+        rank_persist: num(args, "--rank-persist", 0.3)?,
+        window_years: num(args, "--window-years", 3.0)?,
+        gap_years: num(args, "--cut-gap-years", 1.0)?,
+        presence: num(args, "--presence", 0.85)?,
+        rival_rho: num(args, "--rival-rho", 0.02)?,
+        rho_p,
+        ..SynthSpec::test_default(0, 0)
+    };
+    let mut cells_spec: Vec<(usize, usize, usize)> = Vec::new();
+    if panel {
+        for n in &names {
+            for (k, c) in cuts_l.iter().enumerate() {
+                cells_spec.push((*n, *c, with3y_l.as_ref().map_or(c.saturating_sub(1), |v| v[k])));
+            }
+        }
+    }
+    // the cell 340 x 7 is the calibration check: it is read first, and it is run when real points are given
+    if real_set.is_some() && !cells_spec.iter().any(|c| c.0 == 340 && c.1 == 7) {
+        cells_spec.push((340, 7, 6));
+    }
+    cells_spec.sort_by_key(|c| !(c.0 == 340 && c.1 == 7));
+    let mut real_note = None;
+    let real = real_set.as_ref().map(|r| {
+        let (m, used, cell) = run_real(r.pts.clone(), &r.cuts, &cfg, given_rho);
+        let counts: Vec<String> = r.counts.iter().map(|c| format!("{}: {} with a model, {} with a 1-year return, {} with a 3-year return", c.0, c.1, c.2, c.3)).collect();
+        real_note = Some(format!("- Store commit: {}.\n- Code commit: {}.\n- Measured persistence of the real P50 / price between adjacent cuts: {}; persistence used for variant b: {used:.4}.\n- Counts for each cut (to compare with the record page): {}.", r.store_commit, r.code_commit, m.map_or("not computable".into(), |x| format!("{x:.4}")), counts.join("; ")));
+        cell
+    });
+    let mut cells = Vec::new();
+    for (n, c, w) in cells_spec {
+        let sp = SynthSpec { names: n, cuts: c, with_3y: w.min(c), ..spec.clone() };
+        let (pts, cuts) = synth_panel(&sp, 1);
+        cells.push(run_cell(&format!("{n} names x {c} cuts"), &pts, &cuts, &cfg, n == 340 && c == 7));
+    }
+    let inp = Inputs {
+        args: format!("fa dcf walkforward-power {}", args.join(" ")),
+        spec,
+        rho_p_source: rho_src,
+        source_note: opt(args, "--source-note").map(str::to_string),
+        sims: cfg.sims,
+        runs: cfg.runs,
+        real: real_set.as_ref().map(|r| (r.pts.len(), r.cuts.len())),
+        real_note,
+        seconds: t0.elapsed().as_secs_f64(),
+    };
+    let page = render(&inp, real.as_ref(), &cells);
+    print!("{page}");
+    if let Some(path) = opt(args, "--out") {
+        std::fs::write(path, &page).map_err(|x| DcfError(format!("{path}: {x}")))?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn small_cfg(sims: usize, runs: usize) -> Cfg {
+        Cfg { strengths: vec![0.0, 0.1, 0.15], sims, runs, cal_sims: 40, rho_p: 0.7, seed: 0 }
+    }
+
+    fn panel(names: usize, cuts: usize) -> (Vec<Pt>, Vec<i32>) {
+        synth_panel(&SynthSpec::test_default(names, cuts), 1)
+    }
+
+    /// The realised mean Spearman of the signal with the 3-year excess over the cuts and `sims` simulations.
+    fn realised(prep: &Prep, ar: f64, a: f64, sims: u64) -> f64 {
+        let v: Vec<f64> = (1..=sims).map(|k| mean_rho_of(&signal_points(prep, &noise(prep, ar, SIM_SEED + k), a), &prep.cuts, &|p| Some(p.ratio), &|p| p.r3)).collect();
+        v.iter().sum::<f64>() / v.len() as f64
+    }
+
+    #[test]
+    fn wilson_and_the_closed_forms_have_fixed_answers() {
+        let (lo, hi) = wilson(50, 100);
+        assert!((lo - 0.4038).abs() < 5e-4 && (hi - 0.5962).abs() < 5e-4, "{lo} {hi}");
+        let (lo0, hi0) = wilson(0, 200);
+        assert!(lo0.abs() < 1e-12 && (hi0 - 0.0188).abs() < 5e-4, "{hi0}");
+        assert!((ar_coef(0.8) - 0.81347).abs() < 1e-4);
+        // linear interpolation between the grid points
+        let rows = [(0.0, 0.05), (0.05, 0.5), (0.08, 0.9), (0.10, 0.95)];
+        assert!((strength_at(&rows, 0.8).unwrap() - 0.0725).abs() < 1e-12);
+        assert_eq!(strength_at(&[(0.0, 0.05), (0.15, 0.7)], 0.8), None);
+        assert_eq!(bracket(&rows, 0.8), Some((0.05, 0.08)));
+        assert_eq!(bracket(&[(0.0, 0.05), (0.15, 0.7)], 0.8), None);
+        let four = four_between(0.05, 0.08);
+        for (x, y) in four.iter().zip([0.056, 0.062, 0.068, 0.074]) {
+            assert!((x - y).abs() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn t1_the_copula_calibration_gives_the_target_spearman_within_0_005() {
+        let (pts, cuts) = panel(400, 6);
+        let prep = Prep::new(&pts, &cuts);
+        for target in [0.05, 0.10, 0.15] {
+            let a = calibrate_a(&prep, 0.0, target, 100);
+            let m = realised(&prep, 0.0, a, 100);
+            assert!((m - target).abs() < 0.005, "target {target}: realised {m}, a {a}");
+        }
+        // with the persistent noise as well
+        let ar = ar_coef(0.8);
+        let a = calibrate_a(&prep, ar, 0.08, 100);
+        assert!((realised(&prep, ar, a, 100) - 0.08).abs() < 0.005);
+    }
+
+    #[test]
+    fn the_synthetic_signal_has_no_ties() {
+        let (pts, cuts) = panel(200, 4);
+        let prep = Prep::new(&pts, &cuts);
+        let sig = signal_points(&prep, &noise(&prep, 0.0, 3), 0.2);
+        for c in &cuts {
+            let mut v: Vec<f64> = sig.iter().filter(|p| p.cut == *c).map(|p| p.ratio).collect();
+            v.sort_by(|a, b| a.total_cmp(b));
+            assert!(v.windows(2).all(|w| w[0] < w[1]));
+        }
+    }
+
+    #[test]
+    fn t2_strength_0_gives_a_v1_pass_share_inside_1_to_9_percent_in_200_simulations() {
+        // a plain null set: no common factor, no persistence of the returns, all names in all cuts
+        let sp = SynthSpec { factor_share: 0.0, rank_persist: 0.0, presence: 1.0, ..SynthSpec::test_default(150, 6) };
+        let (pts, cuts) = synth_panel(&sp, 1);
+        let prep = Prep::new(&pts, &cuts);
+        let cfg = small_cfg(200, 200);
+        let crit = crit_for(&signal_points(&prep, &noise(&prep, 0.0, CRIT_SEED), 0.0), &cuts, cfg.runs);
+        let row = power_at(&prep, 0.0, 0.0, 0.0, &cfg, &crit);
+        let rate = row.v1 as f64 / row.sims as f64;
+        assert_eq!(row.sims, 200);
+        assert!((SIZE_LOW..=SIZE_HIGH).contains(&rate), "{} of 200", row.v1);
+    }
+
+    #[test]
+    fn t3_variant_b_with_rho_p_0_8_has_a_measured_persistence_near_0_8_and_variant_a_near_0() {
+        let spec = SynthSpec { presence: 1.0, ..SynthSpec::test_default(300, 5) };
+        let (pts, cuts) = synth_panel(&spec, 2);
+        let prep = Prep::new(&pts, &cuts);
+        let b = measure_rho_p(&signal_points(&prep, &noise(&prep, ar_coef(0.8), 1), 0.0), &cuts).unwrap();
+        assert!((b - 0.8).abs() < 0.05, "{b}");
+        let a = measure_rho_p(&signal_points(&prep, &noise(&prep, 0.0, 1), 0.0), &cuts).unwrap();
+        assert!(a.abs() < 0.05, "{a}");
+    }
+
+    #[test]
+    fn t4_a_strength_of_0_3_gives_a_v1_power_above_90_percent() {
+        let (pts, cuts) = panel(400, 6);
+        let prep = Prep::new(&pts, &cuts);
+        let cfg = small_cfg(40, 100);
+        let crit = crit_for(&signal_points(&prep, &noise(&prep, 0.0, CRIT_SEED), 0.0), &cuts, cfg.runs);
+        let a = calibrate_a(&prep, 0.0, 0.3, 40);
+        let row = power_at(&prep, 0.0, 0.3, a, &cfg, &crit);
+        assert!(row.v1 as f64 / row.sims as f64 > 0.9, "{} of {}", row.v1, row.sims);
+    }
+
+    #[test]
+    fn t5_the_critical_values_of_a_strength_are_own_pooled_persistent_runs_and_the_assembly_equals_evaluate() {
+        let (pts, cuts) = panel(100, 5);
+        let prep = Prep::new(&pts, &cuts);
+        // the assembly of the statistic rows from placebo rows equals the frozen `evaluate`
+        let sig = signal_points(&prep, &noise(&prep, 0.0, CRIT_SEED), 0.05);
+        let e = evaluate(&sig, &cuts, 40);
+        let mine = stat_rows(&e.cut_rows, &e.cut_rows, &e.pers_rows);
+        for (i, m) in mine.iter().enumerate() {
+            assert_eq!(m.crit.to_bits(), e.stats[i].crit.to_bits(), "{i}");
+            assert_eq!(m.pers_q.map(f64::to_bits), e.stats[i].pers_q.map(f64::to_bits));
+        }
+        // the pooled persistent runs: 10 draws of runs / 10 each, and a strength with another weight gives other values
+        let p0 = pooled_persistent(&prep, 0.0, 0.0, 50, 0);
+        let p1 = pooled_persistent(&prep, 0.0, 0.3, 50, 0);
+        assert_eq!((p0.len(), p1.len()), (50, 50));
+        assert_ne!(format!("{:?}", p0[0]), format!("{:?}", p1[0]));
+        let incut = incut_rows(&prep, 0.0, 50, 0);
+        let (c0, c1) = (stat_rows(&incut, &incut, &p0), stat_rows(&incut, &incut, &p1));
+        // the in-cut part is the same object for both strengths, the persistent part is own
+        assert_eq!(c0[0].cut_q.map(f64::to_bits), c1[0].cut_q.map(f64::to_bits));
+        assert_ne!(c0[1].pers_q[2].to_bits(), c1[1].pers_q[2].to_bits());
+        assert!(c0.iter().all(|r| r.crit.is_finite()));
+    }
+
+    #[test]
+    fn the_size_check_stops_only_when_the_interval_is_wholly_outside_1_to_9_percent() {
+        // 0 of 200: point estimate 0% (below 1%), the Wilson interval [0, 1.9%] overlaps 1%: continue
+        assert!(!size_stop(0, 200));
+        assert!(!size_stop(2, 200));
+        assert!(!size_stop(18, 200));
+        // 0 of 1000: interval [0, 0.38%] is wholly below 1%: stop
+        assert!(size_stop(0, 1000));
+        // 40 of 200 (20%): interval [15%, 26%] is wholly above 9%: stop
+        assert!(size_stop(40, 200));
+    }
+
+    #[test]
+    fn a_variant_with_a_point_estimate_below_1_percent_and_an_overlapping_interval_continues() {
+        let (pts, cuts) = panel(120, 6);
+        let prep = Prep::new(&pts, &cuts);
+        let cfg = Cfg { strengths: vec![0.0, 0.15], sims: 200, runs: 100, cal_sims: 40, rho_p: 0.7, seed: 0 };
+        let v = run_variant(&prep, &cfg, "a", 0.0, false);
+        let z = &v.rows[0];
+        assert!(!v.stop && !v.not_computable, "stop {} nc {} v1 {} missing {:?}", v.stop, v.not_computable, z.v1, z.missing);
+        assert!(z.v1 as f64 / 200.0 <= 0.09);
+        assert_eq!(v.rows.len(), 2);
+        let mut o = String::new();
+        render_variant(&mut o, &v, 200);
+        assert!(o.contains("Wilson 95% interval overlaps 1% to 9%"), "{o}");
+        // a variant that stops prints STOP and no curve
+        let mut stopped = v.clone();
+        stopped.stop = true;
+        stopped.rows.truncate(1);
+        let mut o = String::new();
+        render_variant(&mut o, &stopped, 200);
+        assert!(o.contains("STOP") && !o.contains("| Strength |"));
+    }
+
+    #[test]
+    fn the_real_ratio_is_read_only_for_the_persistence_statistic() {
+        let (pts, cuts) = panel(120, 5);
+        // a fixture with a real-like persistent score
+        let pts: Vec<Pt> = pts.iter().enumerate().map(|(i, p)| Pt { ratio: (p.company as f64 * 1.3).sin() + 0.5 * (i as f64 * 0.77).sin(), ..p.clone() }).collect();
+        let cfg = small_cfg(12, 30);
+        // a fixture loaded from rows
+        let loaded = read_points_csv(&points_csv(&pts)).unwrap();
+        let (m, used, cell) = run_real(loaded.clone(), &cuts, &cfg, None);
+        assert!(m.unwrap() > 0.3);
+        assert_eq!(Some(used), m);
+        // the same rows with the ratio replaced by NaN (after the persistence is known): the same table when the persistence is given
+        let nan: Vec<Pt> = loaded.iter().map(|p| Pt { ratio: f64::NAN, ..p.clone() }).collect();
+        let (_m2, used2, cell2) = run_real(nan, &cuts, &cfg, m);
+        assert_eq!(used, used2);
+        let table = |c: &CellResult| format!("{:?}", c.variants.iter().map(|v| (&v.rows, &v.fine, v.size_rate)).collect::<Vec<_>>());
+        assert_eq!(table(&cell), table(&cell2));
+        // the persistence statistic does read it
+        assert_ne!(format!("{:?}", measure_rho_p(&loaded, &cuts)), format!("{:?}", measure_rho_p(&loaded.iter().map(|p| Pt { ratio: (p.company as f64 * 0.7).sin(), ..p.clone() }).collect::<Vec<_>>(), &cuts)));
+    }
+
+    #[test]
+    fn t8_the_critical_values_of_a_strength_are_own_and_equal_the_assembly_from_the_pooled_runs() {
+        let (pts, cuts) = panel(100, 5);
+        let prep = Prep::new(&pts, &cuts);
+        let cfg = Cfg { strengths: vec![0.0], sims: 4, runs: 40, cal_sims: 20, rho_p: 0.7, seed: 0 };
+        let ar = ar_coef(0.7);
+        let ctx = Ctx { prep: &prep, ar, cfg: &cfg, a_cache: RefCell::new(HashMap::new()), incut: incut_rows(&prep, ar, cfg.runs, cfg.seed), warnings: RefCell::new(vec![]) };
+        let (c0, c1) = (ctx.crit(0.0), ctx.crit(0.15));
+        for (s, c) in [(0.0, &c0), (0.15, &c1)] {
+            let a = ctx.a(s);
+            let want = stat_rows(&ctx.incut, &pooled_incut(&prep, ar, a, cfg.runs, cfg.seed), &pooled_persistent(&prep, ar, a, cfg.runs, cfg.seed));
+            for i in 0..CONDITIONS {
+                assert_eq!((c[i].crit.to_bits(), c[i].cut_q.map(f64::to_bits), c[i].pers_q.map(f64::to_bits)), (want[i].crit.to_bits(), want[i].cut_q.map(f64::to_bits), want[i].pers_q.map(f64::to_bits)), "strength {s} condition {i}");
+            }
+        }
+        // the persistent values and the in-cut V3 swap values are not those of strength 0; the in-cut V1 and V2 values are
+        for i in 0..CONDITIONS {
+            assert_ne!(c0[i].pers_q[2].to_bits(), c1[i].pers_q[2].to_bits(), "persistent value {i} reused");
+        }
+        for i in 4..CONDITIONS {
+            assert_ne!(c0[i].cut_q[2].to_bits(), c1[i].cut_q[2].to_bits(), "in-cut V3 swap value {i} reused");
+        }
+        for i in 0..4 {
+            assert_eq!(c0[i].cut_q.map(f64::to_bits), c1[i].cut_q.map(f64::to_bits), "in-cut V1/V2 value {i} recomputed");
+        }
+    }
+
+    #[test]
+    fn the_pooled_runs_use_distinct_seeds_for_each_draw() {
+        let (pts, cuts) = panel(100, 5);
+        let prep = Prep::new(&pts, &cuts);
+        let rows = pooled_persistent(&prep, 0.0, 0.1, 50, 0);
+        let seeds: Vec<u64> = rows.iter().map(|r| r.seed).collect();
+        assert_eq!(seeds, (1..=50).collect::<Vec<u64>>());
+        let rows = pooled_incut(&prep, 0.0, 0.1, 50, 0);
+        assert_eq!(rows.iter().map(|r| r.seed).collect::<Vec<u64>>(), (1..=50).collect::<Vec<u64>>());
+        // the frozen function is the case first_seed = 1
+        let sig = signal_points(&prep, &noise(&prep, 0.0, 3), 0.1);
+        assert_eq!(placebo_rows(&sig, &cuts, 6, true), placebo_rows_from(&sig, &cuts, 1, 6, true));
+        assert_eq!(placebo_rows_from(&sig, &cuts, 4, 3, false).iter().map(|r| r.seed).collect::<Vec<u64>>(), vec![4, 5, 6]);
+    }
+
+    #[test]
+    #[test]
+    fn run_cell_gives_variant_a_no_persistence_and_variant_b_the_persistence_of_the_config() {
+        // gate cycle 2 (survivor g): the wiring of rho_p in run_cell
+        let (pts, cuts) = synth_panel(&SynthSpec::test_default(80, 4), 11);
+        let cfg = Cfg { strengths: vec![0.0], sims: 4, runs: 20, cal_sims: 20, rho_p: 0.63, seed: 0 };
+        let cell = run_cell("wiring", &pts, &cuts, &cfg, false);
+        assert_eq!(cell.variants.len(), 2);
+        assert_eq!(cell.variants[0].rho_p, 0.0, "variant a has no persistence");
+        assert_eq!(cell.variants[1].rho_p, cfg.rho_p, "variant b takes the persistence of the config");
+    }
+
+    fn t9_the_extra_strengths_lie_strictly_between_the_bracket_and_a_row_is_recovered_at_its_strength() {
+        let spec = SynthSpec { presence: 1.0, ..SynthSpec::test_default(400, 6) };
+        let (pts, cuts) = synth_panel(&spec, 3);
+        let prep = Prep::new(&pts, &cuts);
+        let cfg = Cfg { strengths: vec![0.0, 0.05, 0.3], sims: 120, runs: 50, cal_sims: 120, rho_p: 0.7, seed: 0 };
+        let b = run_variant(&prep, &cfg, "b", 0.7, true);
+        assert!(!b.stop && !b.not_computable);
+        let (lo, hi) = b.bracket.expect("V1 power crosses 80% between 0.05 and 0.3");
+        assert_eq!((lo, hi), (0.05, 0.3));
+        assert_eq!(b.fine.len(), 4);
+        let mut last = lo;
+        for r in &b.fine {
+            assert!(r.strength > last && r.strength < hi, "{} not strictly between {lo} and {hi}", r.strength);
+            last = r.strength;
+        }
+        assert!(b.fine80_v1.is_some_and(|x| x > lo && x < hi));
+        // the realised Spearman of each row is within 0.005 of its strength
+        for r in b.rows.iter().chain(&b.fine).filter(|r| r.strength > 0.0) {
+            assert!((r.real_v1 - r.strength).abs() < 0.005, "strength {}: realised {}", r.strength, r.real_v1);
+        }
+        // variant b keeps the persistence of its noise and differs from variant a
+        let a = run_variant(&prep, &cfg, "a", 0.0, false);
+        assert!((b.rows[0].persist - 0.7).abs() < 0.05, "{}", b.rows[0].persist);
+        assert!(a.rows[0].persist.abs() < 0.05, "{}", a.rows[0].persist);
+        assert!(b.rows[0].persist - a.rows[0].persist > 0.5);
+    }
+
+    #[test]
+    fn a_condition_that_cannot_be_computed_in_any_simulation_counts_and_a_calibration_that_fails_warns() {
+        // 3 cuts, 2 of them with 3-year returns: the Newey-West t cannot be computed in any simulation
+        let sp = SynthSpec { with_3y: 2, ..SynthSpec::test_default(100, 3) };
+        let (pts, cuts) = synth_panel(&sp, 1);
+        let prep = Prep::new(&pts, &cuts);
+        let cfg = small_cfg(6, 20);
+        let crit = crit_for(&signal_points(&prep, &noise(&prep, 0.0, 1), 0.0), &cuts, 20);
+        let row = power_at(&prep, 0.0, 0.0, 0.0, &cfg, &crit);
+        assert!(row.missing[1] && row.missing_sims[1] == 6 && !row.v1_computable());
+        // the flag of convergence: a target above what the model can reach does not converge
+        let (pts, cuts) = panel(60, 4);
+        let prep = Prep::new(&pts, &cuts);
+        assert!(calibrate_a_report(&prep, 0.0, 0.05, 20).1);
+        assert!(!calibrate_a_report(&prep, 0.0, 1.5, 20).1);
+    }
+
+    /// The counts of each cut on the real store against the record page. It needs the real store: run it with
+    /// `FA_STORE=/path/to/data/raw cargo test --manifest-path rust/Cargo.toml --locked -j 2 --release -- --ignored the_counts_of_the_cuts_equal_the_record_page`
+    /// (the tickers file is `rust/mapcheck/universe/sp500.txt`; `FA_TICKERS` replaces it).
+    #[test]
+    #[ignore]
+    fn the_counts_of_the_cuts_equal_the_record_page() {
+        let store = std::env::var("FA_STORE").expect("set FA_STORE to the data store (data/raw)");
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
+        let tickers = std::env::var("FA_TICKERS").unwrap_or_else(|_| repo.join("rust/mapcheck/universe/sp500.txt").to_string_lossy().to_string());
+        let cuts: Vec<i32> = (2017..=2023).collect();
+        let set = real_points(&repo, Path::new(&store), Some(&tickers), &cuts, 0).unwrap();
+        assert_eq!(set.cuts, cuts);
+        let model: Vec<usize> = set.counts.iter().map(|c| c.1).collect();
+        let three: Vec<usize> = set.counts.iter().map(|c| c.3).collect();
+        eprintln!("counts (cut, model, 1-year, 3-year): {:?}", set.counts);
+        assert_eq!(model, vec![323, 334, 341, 338, 346, 349, 357]);
+        assert_eq!(three, vec![323, 334, 341, 338, 346, 336, 0]);
+        let one: Vec<usize> = set.counts.iter().map(|c| c.2).collect();
+        assert_eq!(one, model, "the 1-year counts equal the model counts");
+    }
+
+    #[test]
+    fn t6_a_planted_strength_is_recovered_inside_its_interval() {
+        let (pts, cuts) = panel(300, 6);
+        let prep = Prep::new(&pts, &cuts);
+        let cfg = small_cfg(100, 60);
+        let crit = crit_for(&signal_points(&prep, &noise(&prep, 0.0, CRIT_SEED), 0.0), &cuts, cfg.runs);
+        for target in [0.05, 0.10] {
+            let a = calibrate_a(&prep, 0.0, target, cfg.cal_sims.max(100));
+            let row = power_at(&prep, 0.0, target, a, &cfg, &crit);
+            let half = 2.0 * row.real_v1_sd * (1.0 / row.sims as f64 + 1.0 / 100.0).sqrt();
+            assert!((row.real_v1 - target).abs() <= half, "target {target}: {} +- {half}", row.real_v1);
+        }
+    }
+
+    #[test]
+    fn t7_two_point_sets_that_differ_only_in_ratio_give_the_same_power_table() {
+        let (pts, cuts) = panel(120, 5);
+        let pts2: Vec<Pt> = pts.iter().enumerate().map(|(i, p)| Pt { ratio: (i as f64 * 0.37).sin() + p.cut as f64, ..p.clone() }).collect();
+        assert!(pts.iter().zip(&pts2).any(|(a, b)| a.ratio != b.ratio));
+        // the measured persistence differs (it reads the real ratio), the power table does not
+        assert_ne!(format!("{:?}", measure_rho_p(&pts, &cuts)), format!("{:?}", measure_rho_p(&pts2, &cuts)));
+        let cfg = small_cfg(12, 30);
+        let (p1, p2) = (Prep::new(&pts, &cuts), Prep::new(&pts2, &cuts));
+        let (c1, c2) = (crit_for(&signal_points(&p1, &noise(&p1, 0.5, CRIT_SEED), 0.1), &cuts, 30), crit_for(&signal_points(&p2, &noise(&p2, 0.5, CRIT_SEED), 0.1), &cuts, 30));
+        assert_eq!(format!("{c1:?}"), format!("{c2:?}"));
+        for s in [0.0, 0.2] {
+            assert_eq!(format!("{:?}", power_at(&p1, 0.5, s, s, &cfg, &c1)), format!("{:?}", power_at(&p2, 0.5, s, s, &cfg, &c2)));
+        }
+        let (r1, r2) = (run_cell("x", &pts, &cuts, &cfg, true), run_cell("x", &pts2, &cuts, &cfg, true));
+        assert_eq!(format!("{:?}", r1.variants.iter().map(|v| (&v.rows, &v.fine, v.size_rate)).collect::<Vec<_>>()), format!("{:?}", r2.variants.iter().map(|v| (&v.rows, &v.fine, v.size_rate)).collect::<Vec<_>>()));
+    }
+
+    #[test]
+    fn the_passes_with_given_critical_values_equal_the_frozen_evaluate() {
+        let (pts, cuts) = panel(150, 6);
+        let prep = Prep::new(&pts, &cuts);
+        let sig = signal_points(&prep, &noise(&prep, 0.0, 5), 0.25);
+        let e = evaluate(&sig, &cuts, 60);
+        let v = verdict(&sig, &cuts, &crit_of(&e));
+        assert_eq!((v.v1_pass(), v.v2_pass(), v.v3_beaten(), v.v3_pass()), (e.v1_pass(), e.v2_pass(), e.v3_beaten(), e.v3_pass()));
+        for i in 0..CONDITIONS {
+            assert_eq!(v.stats[i].real, e.stats[i].real, "{i}");
+            assert_eq!(v.stats[i].crit.to_bits(), e.stats[i].crit.to_bits());
+        }
+        // the first seven rows of evaluate are the seven conditions of the passes
+        assert_eq!(e.stats.iter().take(CONDITIONS).filter(|s| s.condition).count(), CONDITIONS);
+    }
+
+    #[test]
+    fn a_cell_with_too_few_cuts_reads_not_computable_and_the_rule_is_not_changed() {
+        let sp = SynthSpec { with_3y: 2, ..SynthSpec::test_default(120, 3) };
+        let (pts, cuts) = synth_panel(&sp, 1);
+        let cell = run_cell("120 names x 3 cuts", &pts, &cuts, &small_cfg(10, 30), false);
+        assert!(cell.variants.iter().all(|v| v.not_computable && !v.stop));
+        let inp = Inputs { args: "x".into(), spec: sp, rho_p_source: "t".into(), source_note: None, sims: 10, runs: 30, real: None, real_note: None, seconds: 0.0 };
+        let page = render(&inp, None, &[cell]);
+        assert!(page.contains("not computable"), "{page}");
+        assert!(page.contains("a table of that size"));
+    }
+
+    #[test]
+    fn the_page_starts_with_the_fixed_line_and_the_links_and_the_points_file_round_trips() {
+        let (pts, cuts) = panel(60, 3);
+        let inp = Inputs { args: "x".into(), spec: SynthSpec::test_default(60, 3), rho_p_source: "t".into(), source_note: Some("a note".into()), sims: 10, runs: 30, real: None, real_note: None, seconds: 0.0 };
+        let page = render(&inp, None, &[]);
+        assert_eq!(page.lines().next().unwrap(), "A description of the power of the test, not a trial; no pass rule; not a variant; it does not change the record.");
+        assert!(page.contains(PLAN_FILE) && page.contains(RECORD_FILE) && page.contains("source: a note"));
+        let back = read_points_csv(&points_csv(&pts)).unwrap();
+        assert_eq!(back, pts);
+        assert!(read_points_csv("bad\n").is_err());
+        let _ = cuts;
+    }
+
+    #[test]
+    fn the_calibration_sentence_names_the_strengths_where_the_intervals_do_not_overlap() {
+        let row = |s: f64, v1: usize| PowerRow { strength: s, a: s, sims: 200, v1, v2: 0, v3: [0; 3], v3_all: 0, all: 0, missing: [false; CONDITIONS], missing_sims: [0; CONDITIONS], crit_q: vec![], real_v1: s, real_v1_sd: 0.0, real_v2: 0.0, rivals: [0.0; 3], persist: 0.0 };
+        let var = |rows: Vec<PowerRow>| VariantResult { name: "b".into(), rho_p: 0.7, size_rate: Some(0.05), size_ok: true, stop: false, not_computable: false, rows, fine: vec![], s80_v1: None, s80_all: None, fine80_v1: None, bracket: None, size_interval: None, warnings: vec![] };
+        let cell = |rows| CellResult { label: "340 names x 7 cuts".into(), points: 0, cuts: 7, with_3y: 6, variants: vec![var(vec![]), var(rows)], seconds: 0.0 };
+        let same = calibration_sentence(&cell(vec![row(0.05, 100), row(0.10, 190)]), &cell(vec![row(0.05, 104), row(0.10, 188)]));
+        assert!(same.contains("inside"), "{same}");
+        let diff = calibration_sentence(&cell(vec![row(0.05, 100), row(0.10, 190)]), &cell(vec![row(0.05, 150), row(0.10, 188)]));
+        assert!(diff.contains("OUTSIDE") && diff.contains("0.05") && !diff.contains("0.10"), "{diff}");
+    }
+}
