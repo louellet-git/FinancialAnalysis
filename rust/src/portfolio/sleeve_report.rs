@@ -401,6 +401,23 @@ pub fn monthly_excess_series(s_days: &[i64], s_nav: &[f64], b_days: &[i64], b_na
 pub struct Contrib {
     pub all: BTreeMap<String, f64>,
     pub y2026: BTreeMap<String, f64>,
+    /// The same periods from the NAV: the sum of (the sleeve NAV return less the benchmark NAV return). The sleeve NAV is after
+    /// its own cost; the contributions use price returns, so they are before the cost of the sleeve. `None`: not computed.
+    pub nav_excess: Option<f64>,
+}
+
+/// The arithmetic excess of the NAV over the periods of `contributions`: the sum over the periods of the sleeve NAV return
+/// less the benchmark NAV return. A period with no value at one end is left out.
+pub fn period_nav_excess(starts: &[i64], sleeve: &[(i64, f64)], bench: &[(i64, f64)], end: i64) -> f64 {
+    let ret = |s: &[(i64, f64)], a: i64, z: i64| value_asof(s, a).zip(value_asof(s, z)).map(|(x, y)| y / x - 1.0);
+    starts
+        .iter()
+        .enumerate()
+        .filter_map(|(i, d0)| {
+            let d1 = starts.get(i + 1).copied().unwrap_or(end);
+            ret(sleeve, *d0, d1).zip(ret(bench, *d0, d1)).map(|(a, b)| a - b)
+        })
+        .sum()
 }
 
 /// The value of a series `(day, value)` on or before `day`.
@@ -432,6 +449,17 @@ pub fn contributions(holdings: &[(i64, Vec<(String, f64)>)], prices: &Prices, be
     c
 }
 
+/// The contributions of the run and the same periods from the NAV, as the lines of the page.
+fn contributions_page(report: &Report, bench: &Report, prices: &Prices, end: i64) -> String {
+    let series = |r: &Report| r.dates.iter().copied().zip(r.nav.iter().copied()).collect::<Vec<_>>();
+    let (s, b) = (series(report), series(bench));
+    let last = report.dates.last().copied().unwrap_or(end);
+    let mut c = contributions(&report.holdings, prices, &b, last);
+    let starts: Vec<i64> = report.holdings.iter().map(|h| h.0).collect();
+    c.nav_excess = Some(period_nav_excess(&starts, &s, &b, last));
+    contributions_text(&c)
+}
+
 /// The lines CONTRIBUTIONS BY NAME of the page.
 pub fn contributions_text(c: &Contrib) -> String {
     let mut t = String::from("\nCONTRIBUTIONS BY NAME (arithmetic, a description)\n");
@@ -445,7 +473,10 @@ pub fn contributions_text(c: &Contrib) -> String {
     let top: f64 = v.iter().take(5).map(|x| x.1).sum();
     let list = |it: Vec<&(&String, f64)>| it.iter().map(|(k, x)| format!("{k} {}", pct(*x))).collect::<Vec<_>>().join(", ");
     t.push_str("contribution of a name in a period = its weight at the start of the period x (its price return less the benchmark return over the period); the periods run from one rebalance date to the next, the last to the last day. The sum is ARITHMETIC (the sum of the period figures): it is not the compounded excess of the page\n");
-    t.push_str(&format!("{} names held; the sum of all contributions {}\n", v.len(), pct(total)));
+    t.push_str(&format!("{} names held; the sum of all contributions {} (before the cost of the sleeve: price returns; the benchmark return is after its own cost)\n", v.len(), pct(total)));
+    if let Some(n) = c.nav_excess {
+        t.push_str(&format!("the same periods from the NAV (after the cost of the sleeve): {}; the difference {} is the cost of the sleeve trades and any part of the sleeve not in a held name with prices\n", pct(n), pct(total - n)));
+    }
     t.push_str(&format!("the 5 largest contributors give {} of that sum ({})\n", if total.abs() > 1e-12 { format!("{:.0}%", 100.0 * top / total) } else { "n/a".to_string() }, pct(top)));
     t.push_str(&format!("5 largest: {}\n", list(v.iter().take(5).collect())));
     t.push_str(&format!("5 smallest: {}\n", list(v.iter().rev().take(5).collect())));
@@ -810,7 +841,7 @@ pub fn run(repo: &Path, args: &[String]) -> Result<(), String> {
         mapcheck::dates::format(start),
         mapcheck::dates::format(end)
     );
-    let page = shuffle.map_or(String::new(), |seed| format!("PLACEBO (--shuffle {seed}): the P50 / close of the eligible names is shuffled inside each date; the rank has no information, so the excess of the sleeve over the benchmark must be near 0 (a check of the harness, not a result)\n")) + &render(&PageInput { sleeve: &report, bench: &bench, plans: &plans, price_line: price_line(&cache), run_line, cost_bp: rule.cost_bp, trials: trials(&rule) }) + &placebo_text(&placebo, report.fund.annual - bench.fund.annual) + &factor_part + &contributions_text(&contributions(&report.holdings, &prices, &bench.dates.iter().copied().zip(bench.nav.iter().copied()).collect::<Vec<_>>(), report.dates.last().copied().unwrap_or(end)));
+    let page = shuffle.map_or(String::new(), |seed| format!("PLACEBO (--shuffle {seed}): the P50 / close of the eligible names is shuffled inside each date; the rank has no information, so the excess of the sleeve over the benchmark must be near 0 (a check of the harness, not a result)\n")) + &render(&PageInput { sleeve: &report, bench: &bench, plans: &plans, price_line: price_line(&cache), run_line, cost_bp: rule.cost_bp, trials: trials(&rule) }) + &placebo_text(&placebo, report.fund.annual - bench.fund.annual) + &factor_part + &contributions_page(&report, &bench, &prices, end);
 
     let mut series = String::from("date,sleeve,benchmark,spy\n");
     let at: BTreeMap<i64, f64> = bench.dates.iter().copied().zip(bench.nav.iter().copied()).collect();
@@ -878,7 +909,14 @@ mod tests {
         assert!(near(c.y2026["B"], -0.06) && near(c.y2026["C"], 0.06));
         let t = contributions_text(&c);
         assert!(t.contains("CONTRIBUTIONS BY NAME (arithmetic, a description)"));
-        assert!(t.contains("3 names held; the sum of all contributions +5.00%"), "{t}");
+        assert!(t.contains("3 names held; the sum of all contributions +5.00% (before the cost of the sleeve"), "{t}");
+        assert!(!t.contains("the same periods from the NAV"), "no NAV line when it is not computed");
+        // MIN-1 of the gate: the NAV line and the difference. Sleeve NAV 1.0 -> 1.14 -> 1.254 (+14%, +10%); bench +10%, +10%:
+        // NAV excess 0.04 + 0.00 = 0.04; contributions 0.05; difference +1.00%
+        let nav = [(d1, 1.0), (d2, 1.14), (d3, 1.254)];
+        assert!((period_nav_excess(&[d1, d2], &nav, &bench, d3) - 0.04).abs() < 1e-12);
+        let t2 = contributions_text(&Contrib { nav_excess: Some(period_nav_excess(&[d1, d2], &nav, &bench, d3)), ..c.clone() });
+        assert!(t2.contains("the same periods from the NAV (after the cost of the sleeve): +4.00%; the difference +1.00%"), "{t2}");
         assert!(t.contains("the 5 largest contributors give 100% of that sum (+5.00%)"), "{t}");
         assert!(t.contains("5 largest: C +6.00%, A +5.00%, B -6.00%"), "{t}");
         assert!(t.contains("5 smallest: B -6.00%, A +5.00%, C +6.00%"), "{t}");

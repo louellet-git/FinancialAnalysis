@@ -13,6 +13,13 @@ use std::path::Path;
 /// The factors of the regression, in the order of the columns of the result.
 pub const FACTOR_NAMES: [&str; 6] = ["Mkt-RF", "SMB", "HML", "RMW", "CMA", "Mom"];
 
+/// A value in percent at or below this is a missing-value code of the library (-99.99 or -999), not a return.
+pub const MISSING_CODE: f64 = -99.99;
+
+/// The Newey-West lags of the regression of the page (12 months); the page also prints the t of the intercept with `NW_LAG_SHORT`.
+pub const NW_LAG: usize = 12;
+pub const NW_LAG_SHORT: usize = 4;
+
 /// The columns that the 5-factor file must have, in order.
 const FIVE_COLUMNS: [&str; 6] = ["Mkt-RF", "SMB", "HML", "RMW", "CMA", "RF"];
 /// The column that the momentum file must have.
@@ -90,8 +97,12 @@ pub fn parse_monthly(text: &str, expected: &[&str]) -> Result<Vec<(i64, Vec<f64>
         if cols.len() != expected.len() + 1 {
             return Err(format!("the row of month {month} has {} columns, not {}", cols.len(), expected.len() + 1));
         }
-        let vals: Result<Vec<f64>, String> = cols[1..].iter().map(|v| v.parse::<f64>().map(|x| x / 100.0).map_err(|_| format!("the row of month {month} has a value that is not a number"))).collect();
-        rows.push((month.parse::<i64>().map_err(|_| "bad month".to_string())?, vals?));
+        let vals: Vec<f64> = cols[1..].iter().map(|v| v.parse::<f64>().map_err(|_| format!("the row of month {month} has a value that is not a number"))).collect::<Result<_, _>>()?;
+        // the missing-value codes of the library (-99.99 and -999): the month has no value, so it is skipped (not read as a return)
+        if vals.iter().any(|v| *v <= MISSING_CODE) {
+            continue;
+        }
+        rows.push((month.parse::<i64>().map_err(|_| "bad month".to_string())?, vals.iter().map(|x| x / 100.0).collect()));
     }
     if rows.is_empty() {
         return Err("the monthly table has no row".into());
@@ -245,21 +256,24 @@ pub fn factor_text(excess: &BTreeMap<i64, f64>, f: &Factors) -> String {
     let ym = |m: i64| format!("{}-{:02}", m / 100, m % 100);
     let y: Vec<f64> = used.iter().map(|u| u.1).collect();
     let x: Vec<Vec<f64>> = used.iter().map(|u| u.2.to_vec()).collect();
-    let Some(fit) = ols_nw(&y, &x, 12) else {
+    let Some(fit) = ols_nw(&y, &x, NW_LAG) else {
         t.push_str(&format!("{} months in the factor files: too few for a regression with 6 factors, or the factors are collinear\n", used.len()));
         return t;
     };
     let pct = |v: f64| format!("{:+.2}%", 100.0 * v);
     t.push_str(&format!(
-        "monthly excess of the sleeve over the benchmark on the 5 factors of Fama and French and the momentum factor (Mkt-RF, SMB, HML, RMW, CMA, Mom), with an intercept; {} months used, {} to {} ({} months of excess in the run); Newey-West standard errors, 12 lags, Bartlett weights\n",
+        "monthly excess of the sleeve over the benchmark on the 5 factors of Fama and French and the momentum factor (Mkt-RF, SMB, HML, RMW, CMA, Mom), with an intercept; {} months used, {} to {} ({} months of excess in the run); Newey-West standard errors, {NW_LAG} lags, Bartlett weights\n",
         fit.n,
         ym(first.0),
         ym(last.0),
         excess.len()
     ));
-    t.push_str(&format!("intercept (alpha): {} a month, {} a year (times 12), t {:.2}\n", pct(fit.beta[0]), pct(12.0 * fit.beta[0]), fit.t[0]));
+    let t_short = ols_nw(&y, &x, NW_LAG_SHORT).map_or(f64::NAN, |f| f.t[0]);
+    t.push_str(&format!("intercept (alpha): {} a month, {} a year (times 12), t {:.2} ({NW_LAG} lags; t {:.2} with {NW_LAG_SHORT} lags)\n", pct(fit.beta[0]), pct(12.0 * fit.beta[0]), fit.t[0], t_short));
     for (i, name) in FACTOR_NAMES.iter().enumerate() {
-        t.push_str(&format!("  {name:<7} loading {:+.3}, t {:.2}\n", fit.beta[i + 1], fit.t[i + 1]));
+        // the loadings are on the excess over the equal-weight benchmark: the market loading is relative, not a beta
+        let label = if i == 0 { format!("{name} (relative)") } else { name.to_string() };
+        t.push_str(&format!("  {label:<18} loading {:+.3}, t {:.2}\n", fit.beta[i + 1], fit.t[i + 1]));
     }
     t.push_str(&format!("R-squared {:.3}: the share of the variance of the monthly excess that the six factors explain\n", fit.r2));
     t.push_str(&format!("source: Kenneth R. French data library, files of {}, store copy; only aggregates are printed\n", f.date));
@@ -411,9 +425,26 @@ mod tests {
         let t = factor_text(&excess, &f);
         assert!(t.contains("FACTOR EXPOSURE (a description; the factors are not a pass rule)"));
         assert!(t.contains("30 months used, 2020-01 to 2022-06"), "{t}");
-        assert!(t.contains("Mkt-RF  loading +0.5"), "{t}");
+        assert!(t.contains("Mkt-RF (relative)  loading +0.5"), "{t}");
+        // MIN-5 of the gate: the t of the page is the t of NW_LAG = 12 lags, and the t with 4 lags is printed beside it
+        let used_y: Vec<f64> = excess.values().copied().collect();
+        let used_x: Vec<Vec<f64>> = f.months.values().map(|r| r.to_vec()).collect();
+        let (f12, f4, f0) = (ols_nw(&used_y, &used_x, 12).unwrap(), ols_nw(&used_y, &used_x, 4).unwrap(), ols_nw(&used_y, &used_x, 0).unwrap());
+        assert_eq!(NW_LAG, 12);
+        assert!(format!("{:.2}", f12.t[0]) != format!("{:.2}", f0.t[0]), "the series must tell lag 12 from lag 0");
+        assert!(t.contains(&format!("t {:.2} (12 lags; t {:.2} with 4 lags)", f12.t[0], f4.t[0])), "{t}");
+        assert!(t.contains("Newey-West standard errors, 12 lags"), "{t}");
         assert!(t.contains("files of 2026-11-30, store copy; only aggregates are printed"));
         assert_eq!(t.lines().count(), 12, "{t}");
+    }
+
+    #[test]
+    fn a_month_with_a_missing_value_code_is_skipped_and_not_read_as_a_return() {
+        // MIN-4 of the gate: the library writes -99.99 or -999 for a missing value
+        let text = "head\n,A,B\n202001,1.00,2.00\n202002,-99.99,2.00\n202003,1.00,-999\n202004,-50.00,3.00\n\n";
+        let rows = parse_monthly(text, &["A", "B"]).unwrap();
+        assert_eq!(rows.iter().map(|r| r.0).collect::<Vec<_>>(), [202001, 202004]);
+        assert!(close(rows[1].1[0], -0.5) && close(rows[1].1[1], 0.03));
     }
 
     #[test]

@@ -112,19 +112,20 @@ the placebo is NOT centred: a drag of -1.21% a year in this harness; read the ex
 
 FACTOR EXPOSURE (a description; the factors are not a pass rule)
 monthly excess of the sleeve over the benchmark on the 5 factors of Fama and French and the momentum factor (Mkt-RF, SMB, HML, RMW, CMA, Mom), with an intercept; 103 months used, 2018-03 to 2026-09 (105 months of excess in the run); Newey-West standard errors, 12 lags, Bartlett weights
-intercept (alpha): +0.66% a month, +7.92% a year (times 12), t 3.10
-  Mkt-RF  loading +0.109, t 0.90
-  SMB     loading +0.352, t 3.42
-  HML     loading +0.183, t 1.49
-  RMW     loading +0.076, t 0.46
-  CMA     loading +0.362, t 1.86
-  Mom     loading -0.314, t -4.87
+intercept (alpha): +0.66% a month, +7.92% a year (times 12), t 3.10 (12 lags; t 2.95 with 4 lags)
+  Mkt-RF (relative)  loading +0.109, t 0.90
+  SMB                loading +0.352, t 3.42
+  HML                loading +0.183, t 1.49
+  RMW                loading +0.076, t 0.46
+  CMA                loading +0.362, t 1.86
+  Mom                loading -0.314, t -4.87
 R-squared 0.510: the share of the variance of the monthly excess that the six factors explain
 source: Kenneth R. French data library, files of 2026-11-30, store copy; only aggregates are printed
 
 CONTRIBUTIONS BY NAME (arithmetic, a description)
 contribution of a name in a period = its weight at the start of the period x (its price return less the benchmark return over the period); the periods run from one rebalance date to the next, the last to the last day. The sum is ARITHMETIC (the sum of the period figures): it is not the compounded excess of the page
-112 names held; the sum of all contributions +90.70%
+112 names held; the sum of all contributions +90.70% (before the cost of the sleeve: price returns; the benchmark return is after its own cost)
+the same periods from the NAV (after the cost of the sleeve): +88.28%; the difference +2.42% is the cost of the sleeve trades and any part of the sleeve not in a held name with prices
 the 5 largest contributors give 38% of that sum (+34.33%)
 5 largest: CZR +10.85%, PBF +8.30%, OVV +5.70%, BJ +5.12%, FANG +4.36%
 5 smallest: ADT -6.45%, CPB -3.91%, VTRS -3.37%, VIRT -3.03%, CAG -3.00%

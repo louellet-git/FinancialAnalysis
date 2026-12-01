@@ -75,6 +75,9 @@ this directly: the same 20-seed placebo at a cost of 0 gives -0.41% a year (stan
 drag is cost plus compounding. The measured split: cost about 0.80 points a year, volatility about 0.27 points (22.9%
 against 21.7%); the same sum as the estimate (0.69 + 0.34). The rule itself has a turnover of 1.35
 a year and a volatility of 27.3%, and its +8.27% is after its own cost and volatility.
+The placebo reading depends on the store. On store 5db94b0 (closes to 2026-11-25) the validator of Quality and Risk got
+sleeve +23.16%, benchmark +14.99%, excess +8.17%, and a 20-seed placebo mean of -0.31% a year (centred), against -1.21%
+(not centred) on 48f0b33. Store 48f0b33 stays the page of record.
 
 ## 3. Risk and cost
 
@@ -137,8 +140,8 @@ the momentum factor, with an intercept. Ordinary least squares; Newey-West stand
 
 | Term | Value | t |
 |---|---:|---:|
-| Intercept (alpha) | +0.66% a month (+7.92% a year, times 12) | 3.10 |
-| Mkt-RF (market) | +0.109 | 0.90 |
+| Intercept (alpha) | +0.66% a month (+7.92% a year, times 12) | 3.10 (2.95 with 4 lags) |
+| Mkt-RF (market, relative to the benchmark; not a beta) | +0.109 | 0.90 |
 | SMB (small minus big) | +0.352 | 3.42 |
 | HML (value) | +0.183 | 1.49 |
 | RMW (profitability) | +0.076 | 0.46 |
@@ -149,25 +152,30 @@ The six factors explain 51% of the variance of the monthly excess (R-squared 0.5
 
 What this shows:
 - **Size.** The sleeve holds smaller companies than the benchmark (SMB +0.35, t 3.42). The 30 billion US$ revenue cut
-  and a ratio to the price both push to smaller names.
+  and a ratio to the price may push to smaller names; this is not tested.
 - **Against momentum.** The sleeve holds names after a fall of the price (Mom -0.31, t -4.87). A value against the price
   is high when the price fell. This tilt cost the sleeve in the months when momentum was strong.
 - **Value and low investment.** Both loadings are positive (HML +0.18, CMA +0.36) but neither has a t above 2.
-- **The intercept stays.** After the six factors, +0.66% a month remains (t 3.10). The size tilt does not explain the
-  excess, and the momentum tilt works against it. An index fund of the same factor tilts does not give this excess.
+- **The intercept stays.** After the six factors, +0.66% a month remains (t 3.10 with 12 lags; the t depends on the
+  lags: 2.95 with 4 lags). In this run, the size tilt does not explain the excess, and the momentum tilt works against
+  it. This is a description of the run, not a claim of an edge.
 
-Read the intercept with the limits of section 5. The factors are built from all US companies, also the companies that
-failed. The sleeve and the benchmark hold only the companies of today's list. So the survivor bias (section 5, item 2) is
-in the intercept, and the intercept is an upper value too. In sample and not blind: no claim of an edge.
+Read the intercept with the limits of section 5. The survivor bias (section 5, item 2) is in the excess before the
+factors: the sleeve and the benchmark both hold only the companies of today's list. The factors take the part of the bias
+that moves with them, and the intercept keeps the rest. So the intercept is not a clean measure of skill, and the size
+and the sign of the bias in it are unknown. In sample and not blind: no claim of an edge.
 
 **Contributions by name.** The contribution of a name in one period is its weight at the start of the period times its
 price return less the benchmark return in that period. A period runs from one rebalance date to the next. The sum of the
-periods is ARITHMETIC: it is not the compounded excess of section 2.
+periods is ARITHMETIC: it is not the compounded excess of section 2. The contributions use price returns, so they are
+before the cost of the sleeve (the benchmark return is after its own cost).
 
 | Item | Value |
 |---|---|
 | Names held in the run | 112 |
-| Sum of all contributions | +90.70% |
+| Sum of all contributions (before the cost of the sleeve) | +90.70% |
+| The same periods from the NAV (after the cost of the sleeve) | +88.28% |
+| Difference | +2.42 points: the cost of the sleeve trades. Check: a turnover of 1.35 a year one way is about 2.7 a year of traded value; at 10 basis points over 8.7 years that is about 2.3 points |
 | The 5 largest | CZR +10.85%, PBF +8.30%, OVV +5.70%, BJ +5.12%, FANG +4.36%; together +34.33%, 38% of the sum |
 | The sum without the 5 largest | +56.37% |
 | The 5 smallest | ADT -6.45%, CPB -3.91%, VTRS -3.37%, VIRT -3.03%, CAG -3.00% |
