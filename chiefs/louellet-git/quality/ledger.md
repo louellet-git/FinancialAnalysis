@@ -365,3 +365,4 @@
 | M2 v5 test commit PR 382 | 2026-12-01 | 8ba49d3; V3 paired-swap null test + H-fail stop test (author mutants fail), hash text; freeze holds; run of record may go | head only | PASS |
 | PR 401 fixes | 2026-12-01 | 52eb891; MIN-1..5 and notes in | head only | PASS |
 | M2 result reached owner before validation | 2026-12-01 | disclosed by Technology; corrected by Head of Staff; rule: NOT VALIDATED prefix, no numbers to owner before verdict | head only | RECORD |
+| M2 power plan | 2026-12-01 | accepted as a description: after record verdict; grid fixed now; first-line label; C reuse checks; size check; v6 only on synthetic, both gates; code gate of walkforward-power | head only | DESIGN READ: ACCEPT WITH 7 CONDITIONS |
