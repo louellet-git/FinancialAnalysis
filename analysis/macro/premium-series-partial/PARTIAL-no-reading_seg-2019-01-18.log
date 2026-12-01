@@ -1,0 +1,5 @@
+# PARTIAL, no reading: G1-G4 not applicable until week 412. Engine 82d749c, store 9e263a8, table cut2016, S&P 500 list.
+PREMIUM SERIES 2019-01-18 to 2026-11-20: 410 Fridays, 503 tickers, with the bridge. No random part. A market-implied value is a measurement, not an input. The list is a list of today's names (survivorship).
+  2019-01-18 anchor 2019-01-18 curve gsw 2019-01-18 s1 0.0459 (345/503 with a value) ret - (n 0) | 38.1 s
+  2019-01-25 anchor 2019-01-25 curve gsw 2019-01-25 s1 0.0468 (345/503 with a value) ret 0.0016 (n 469) s2 premium -0.0093 rates 0.0035 change -0.0021 | 78.1 s
+  2019-02-01 anchor 2019-02-01 curve gsw 2019-02-01 s1 0.0456 (346/503 with a value) ret 0.0204 (n 469) s2 premium -0.0305 rates 0.0063 change 0.0172 | 79.7 s
