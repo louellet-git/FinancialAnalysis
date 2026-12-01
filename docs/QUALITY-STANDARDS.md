@@ -297,8 +297,11 @@ the algo strat explicitly states otherwise. Full steam."):
       - Fractional quantity: only in a limit day order, long only, for a name with `fractionable = true`, the
         quantity rounded down to 4 decimals. A reject of a fractional order is a refusal of that order; the next
         order day sends whole shares for that name. A name that is not fractionable gets whole shares, never
-        above 5% of the sleeve. A name whose one share is above 7.5% of the sleeve is skipped only under a dated
-        rule of the rule file, and the code logs the skip.
+        above 5% of the sleeve. A name that is not fractionable and whose one share is above 5% of the sleeve is
+        replaced when the list is made (rule 1(e) of the rule file: a name that fails an envelope limit is skipped
+        and the next name enters), with the reason and the date in the data checks of the rule and no price value.
+        The order code never picks a replacement: it refuses a targets name that fails at order time, with an
+        ALERT.
       - Close of a fractional position (a stop, `fa algo close` or a sell of the rule): a limit sell of the held
         quantity at least at the bid. If the broker rejects a fractional limit sell, the code sells the whole
         shares with a limit sell, and the part below one share with one market day order between 09:35 and 15:55.
