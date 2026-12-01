@@ -279,11 +279,27 @@ result is not evidence for a live result.
   `fa algo targets` writes it; another commit is refused), and a `#` line after the CSV header is refused. The steps of a person's close
   count in the cap; the `-closecap-` exception is ONE closing order and its cancel. A close part that does not close after a send, a
   cancel, a reject or a quote refusal is an ALERT. The `--send` of the task `paper-dcf-stocks` takes the sleeve from the task.
+- Gate cycle 2 of S3 (2026-12-01):
+  - The report checks "STOP NOT CHECKABLE" only on a TRADING date (an NYSE session of the calendar: not a Saturday, a Sunday or a holiday), and
+    today only after its daily bar exists (the SPY bar of today is in the prices); a failed price read keeps every trading date checkable,
+    today included (`stop_checkable_on`).
+  - The cap of a person's close is max(the order-day cap, 10), with the one `-closecap-` order (and its cancel) on top.
+  - A target name with NO order of the rule on the order day (no fresh quote, a refusal, the cap, a missed firing) is never retried on the extra
+    days (6 g: the extra days take only the remaining quantity of the orders of the order day; no new sizing). At the end of the order day and
+    of each extra day, each such name that is not at its target (in the plan at the last mark; a name with no mark too) gets an ALERT. The
+    scorecard counts a target name that is not held as not bought, so "build incomplete" counts it.
+  - A fill with no fill price and no mark is never priced at 0: the position follows the broker, the run stops (fail closed) and an ALERT says so.
+  - The scaled excess row uses the cash share at the previous close (the share that earned the return of the day).
+  - Notes: the run's peak is intraday (the marks at each stop check, every 30 s) and the report's peak is at the daily closes, so the run is
+    the stricter one. The marks are read one name a poll, in turn, so a mark can be about 100 s old (20 names at 5 s). A restart on order
+    day 0 computes n again from the new holdings (the names already at their target drop out), so its cap can be below the orders of the
+    day: it then refuses the next order (fail closed).
 - `fa algo close --order-task paper-dcf-stocks --symbol T | --all [--send [--after-kill]]` (`close_dcf`, `TargetsRun::with_person_close`): the
   close path of the run: a limit sell of the held units at least at the bid (`-close-`); after a fractional-sell reject, the whole shares with
   a limit sell and the part below one share with ONE market order (09:35 to 15:55). The G5 rules stay: only sells, at most the ledger, never
-  from a scheduled firing, a kill file only with `--after-kill` (journalled), and at the cap (the order-day cap, else 10) one closing order
-  above it (`-closecap-`, a note); a second one is refused. The stop path keeps the positions (control 4).
+  from a scheduled firing, a kill file only with `--after-kill` (journalled), and at the cap (max(the order-day cap, 10); a person's close never
+  runs the plan, so the 10 of control 6 is the floor, also on order day 0) one closing order above it (`-closecap-`, a note); a second one is
+  refused. The stop path keeps the positions (control 4).
 - The sleeve history (`sleeve_history`; ticket T-20261130-scorecard-sleeve-history): the report reads the whole history of each sleeve (the
   ledger in units since `LEDGER_FROM`, the events and the adjustments), its own P&L at each daily close (`sleeve_pnl_path`, the path of the
   stops of the run), and checks its stops on ONE basis with the run (`sleeve_stop_numbers`, the same function on the same inputs): the

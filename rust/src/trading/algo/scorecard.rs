@@ -247,6 +247,8 @@ pub fn dcf_scorecard(capital: f64, fills: &[UnitFill], targets: &[(String, Vec<S
     // from that rebalance on until the list is committed; SPY stays an information row).
     let (mut b, mut bench_ok, mut bcash) = (v0, true, 0.0f64);
     let (mut prev_v, mut prev_b) = (v0, v0);
+    // The cash share at the previous close: the share that earned the return of the day (gate cycle 2).
+    let mut prev_c = state.get(start.as_str()).map_or(1.0, |x| if x.2 > 0.0 { x.1 / x.2 } else { 0.0 });
     let (mut cum_ex, mut cum_scaled) = (0.0f64, 0.0f64);
     let (mut peak, mut dd, mut bpeak, mut bdd) = (v0, 0.0f64, v0, 0.0f64);
     for d in days.iter().filter(|d| **d >= start.as_str()) {
@@ -297,11 +299,12 @@ pub fn dcf_scorecard(capital: f64, fills: &[UnitFill], targets: &[(String, Vec<S
         let spy_r = spy0.and_then(|s0| spy.get(d).map(|x| x / s0 - 1.0));
         let spy_text = spy_r.map_or("not known".into(), |x| format!("{:+.2}%", x * 100.0));
         if *d != start.as_str() && bench_ok {
-            // The daily returns, linked geometrically from the scored start: the excess, and the excess scaled to the invested share of THAT day
-            // (the sleeve return less (1 - that day's cash share) x the benchmark return).
+            // The daily returns, linked geometrically from the scored start: the excess, and the excess scaled to the invested share at the
+            // PREVIOUS close, the share that earned the return of the day (the sleeve return less (1 - the cash share of the previous close) x
+            // the benchmark return).
             let (rs, rb) = (v / prev_v - 1.0, b / prev_b - 1.0);
             cum_ex = (1.0 + cum_ex) * (1.0 + rs - rb) - 1.0;
-            cum_scaled = (1.0 + cum_scaled) * (1.0 + rs - (1.0 - c) * rb) - 1.0;
+            cum_scaled = (1.0 + cum_scaled) * (1.0 + rs - (1.0 - prev_c) * rb) - 1.0;
         }
         if bench_ok {
             bpeak = bpeak.max(b);
@@ -310,7 +313,7 @@ pub fn dcf_scorecard(capital: f64, fills: &[UnitFill], targets: &[(String, Vec<S
         } else {
             lines.push(format!("    {d}: sleeve {v:.2} USD ({:+.2}%), cash part {:.1}%; no excess row (benchmark list missing); SPY total return {spy_text} (information)", (v / v0 - 1.0) * 100.0, c * 100.0));
         }
-        (prev_v, prev_b) = (v, b);
+        (prev_v, prev_b, prev_c) = (v, b, c);
     }
     lines.push(format!("    the largest fall of the sleeve {:.2}%", dd * 100.0));
     if bench_ok {
@@ -493,7 +496,7 @@ mod tests {
     }
 
     #[test]
-    fn the_scaled_row_uses_the_cash_share_of_that_day_and_a_benchmark_gap_is_counted() {
+    fn the_scaled_row_uses_the_cash_share_of_the_previous_close_and_a_benchmark_gap_is_counted() {
         // Invented: capital 10,000; 50 AAA bought at 100 on day 0 (half the sleeve; cash share 50%). AAA 100, 110, 99; BBB 50, 50, 55.
         let days = ["2027-03-22", "2027-03-23", "2027-03-24"];
         let (a, bb) = ([100.0, 110.0, 99.0], [50.0, 50.0, 55.0]);
@@ -509,10 +512,15 @@ mod tests {
         let bench = vec![("2027-03-22".to_string(), vec!["AAA".to_string(), "BBB".to_string()])];
         let l = dcf_scorecard(10_000.0, &fills, &targets, &bench, &prices, "2027-03-24");
         // Day 1: sleeve 5,000 + 5,500 = 10,500 (+5%), cash share 5,000 / 10,500; benchmark +5%. Day 2: sleeve 5,000 + 4,950 = 9,950; benchmark
-        // 10,450 (-0.476%). Scaled: (1 + 0.05 - (1 - c1) x 0.05) x (1 + rs2 - (1 - c2) x rb2) - 1, with c = the cash share of THAT day.
-        let (c1, c2) = (5_000.0 / 10_500.0, 5_000.0 / 9_950.0);
+        // 10,450 (-0.476%). Scaled: (1 + 0.05 - (1 - c0) x 0.05) x (1 + rs2 - (1 - c1) x rb2) - 1, with the cash share of the PREVIOUS close
+        // (c0 = 0.5 at the close of day 0, c1 = 5,000 / 10,500 at the close of day 1): the share that earned the return of the day.
+        let (c0, c1) = (0.5, 5_000.0 / 10_500.0);
         let (rs2, rb2) = (9_950.0 / 10_500.0 - 1.0, 10_450.0 / 10_500.0 - 1.0);
-        let want = ((1.0 + 0.05 - (1.0 - c1) * 0.05) * (1.0 + rs2 - (1.0 - c2) * rb2) - 1.0) * 100.0;
+        let want = ((1.0 + 0.05 - (1.0 - c0) * 0.05) * (1.0 + rs2 - (1.0 - c1) * rb2) - 1.0) * 100.0;
+        // The cash share of the end of the day gives another number (the test can see the difference).
+        let c2 = 5_000.0 / 9_950.0;
+        let other = ((1.0 + 0.05 - (1.0 - c1) * 0.05) * (1.0 + rs2 - (1.0 - c2) * rb2) - 1.0) * 100.0;
+        assert_ne!(format!("{want:+.2}"), format!("{other:+.2}"));
         let last = l.iter().find(|x| x.contains("2027-03-24: sleeve")).unwrap();
         assert!(last.contains(&format!("excess scaled to the invested share (linked daily, geometric) {want:+.2}%")), "{want:+.2} in {last}");
         // A benchmark name with no close at the rebalance: counted and treated as a gap (its part stays cash with no close at all).

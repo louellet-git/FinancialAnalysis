@@ -4800,7 +4800,7 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
         };
         // (Gate cycle 1, MAJ 2) A held name with no close on the date, or a failed price read, makes the stop NOT CHECKABLE: a BREACH (the next start is
         // refused), never a silent fill price.
-        if !h.unpriced.is_empty() {
+        if !h.unpriced.is_empty() && stop_checkable_on(d, date) {
             breaches.push(format!("sleeve {name}: STOP NOT CHECKABLE on {date}: no close for the held name(s) {}{}", h.unpriced.join(","), if d.price_errors.is_empty() { String::new() } else { format!(" (price reads that failed: {})", d.price_errors.join("; ")) }));
             continue;
         }
@@ -4988,6 +4988,18 @@ pub fn sleeve_history(d: &ReportData, e: &Envelope, name: &str, date: &str) -> O
     }
     let unpriced = held.iter().filter(|(sym, u)| **u != 0 && !closes.contains_key(&(sym.to_string(), date.to_string()))).map(|(sym, _)| sym.to_string()).collect();
     Some(SleeveHistory { start, start_capital, path, unpriced })
+}
+
+/// (Gate cycle 2, NEW-1) Is `date` a date on which a held name must have a close? Only a TRADING date (an NYSE session of the calendar: not a
+/// Saturday, a Sunday or a holiday), and today only after its daily bar exists (the SPY raw bar of today is in the prices). A failed price read
+/// (`price_errors`) keeps every trading date checkable, today included: the stop is then NOT CHECKABLE (fail closed).
+pub fn stop_checkable_on(d: &ReportData, date: &str) -> bool {
+    let Some(day) = crate::trading::calendar::parse_iso(date) else { return true };
+    if !crate::trading::calendar::is_session(day) {
+        return false;
+    }
+    let today = crate::market::alpaca::ny_day(d.now_secs).0;
+    date != today || !d.price_errors.is_empty() || d.prices.spy_raw.iter().any(|(x, _)| x == date)
 }
 
 /// The sleeve of a client order id of the envelope: `fa-<date>-<sleeve>-...`. The old id of step A (`fa-<date>-demo-...`) is the sleeve spy-a.
@@ -9805,6 +9817,36 @@ sleeve = "spy-a"
         d.price_errors.clear();
         d.prices.spy_raw = vec![("2026-09-18".into(), 700.0), ("2026-09-21".into(), 700.0)];
         assert!(evaluate_report(&d, "2026-09-21", &report_env(), None).breaches.iter().all(|b| !b.contains("NOT CHECKABLE")));
+    }
+
+    #[test]
+    fn a_weekend_a_holiday_and_today_before_its_bar_are_not_a_stop_not_checkable_breach() {
+        // Invented: spy-a buys 1 SPY on Wednesday 2026-11-25; Thursday 2026-11-26 is Thanksgiving; today is Monday 2026-11-30 at 12:00 New York.
+        let mut d = rep_data();
+        d.now_secs = (crate::trading::calendar::parse_iso("2026-11-30").unwrap() as i64) * 86_400 + 17 * 3_600;
+        d.orders = vec![ReportOrder { cid: "fa-2026-11-25-spy-a-demo-SPY-0001".into(), date: "2026-11-25".into(), submitted_secs: Some(d.now_secs - 5 * 86_400), ..rep_order(1, "SPY", Side::Buy, 1, 1, 700.0, 700.0, 0) }];
+        d.positions = vec![("SPY".into(), UNITS_PER_SHARE)];
+        // The closes of the trading dates; Friday 2026-11-27 has no close of SPY.
+        d.prices.spy_raw = vec![("2026-11-24".into(), 700.0), ("2026-11-25".into(), 700.0)];
+        let nc = |d: &ReportData, date: &str| evaluate_report(d, date, &report_env(), None).breaches.iter().any(|b| b.contains("STOP NOT CHECKABLE"));
+        for date in ["2026-11-26", "2026-11-28", "2026-11-29"] {
+            assert!(!nc(&d, date), "{date}: a holiday or a weekend is not a trading date");
+        }
+        assert!(!nc(&d, "2026-11-30"), "today before its bar: not checked yet");
+        assert!(nc(&d, "2026-11-27"), "a trading date with no close of a held name: a BREACH");
+        // Over the scan of the breach gate, only 2026-11-27 is NOT CHECKABLE.
+        let bad: Vec<String> = scan_dates(&d).into_iter().filter(|x| nc(&d, x)).collect();
+        assert_eq!(bad, vec!["2026-11-27".to_string()]);
+        // With the close of 2026-11-27, no date is NOT CHECKABLE; once today's bar exists, today is checked (and a missing close of today breaches).
+        d.prices.spy_raw.push(("2026-11-27".into(), 700.0));
+        assert!(scan_dates(&d).iter().all(|x| !nc(&d, x)));
+        assert!(!stop_checkable_on(&d, "2026-11-30"));
+        d.prices.spy_raw.push(("2026-11-30".into(), 700.0));
+        assert!(stop_checkable_on(&d, "2026-11-30") && !nc(&d, "2026-11-30"));
+        // A failed price read keeps today checkable (fail closed).
+        d.prices.spy_raw.pop();
+        d.price_errors = vec!["SPY (raw): HTTP 500".into()];
+        assert!(nc(&d, "2026-11-30") && !nc(&d, "2026-11-28"));
     }
 
     #[test]
