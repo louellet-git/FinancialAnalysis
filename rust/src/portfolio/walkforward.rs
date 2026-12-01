@@ -16,7 +16,7 @@
 //! The page (`render`) has the five parts of the hypothesis, P1 to P5, each with its value, then the reported figures.
 
 use super::cli::{check_options, opt, publish, refuse_existing, write_new};
-use super::harness::{self, Hypothesis};
+use super::harness::{self, sha256_hex, Hypothesis};
 use super::panel::Provenance;
 use super::risk;
 use super::trades::{check_fresh, load_bars, mark_return, Bar, Meta, Reason, HEAD_LINES, N_TRADE_COLUMNS};
@@ -566,7 +566,7 @@ pub fn render(inp: &PageInput) -> (String, Verdict) {
                 d.kurt,
                 d.sr0_daily * a,
                 d.prob,
-                d.sr_var_source,
+                if others.is_empty() { d.sr_var_source.clone() } else { "the variance of the weekly Sharpe ratios of the rules of the grid and of this path".to_string() },
                 others.len()
             );
         }
@@ -730,7 +730,10 @@ pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
             let res = harness::resolve(repo, &h)?;
             let counts = harness::count_runs(repo, &h, &res);
             let read = harness::oos_read(last, res.window_start);
-            let (clean, why) = harness::oos_clean(&h, &res.window_id, &counts.earlier_reads, &counts.exploratory_dates, true);
+            // the table of the panel is in the fit sample unless it is a cut table of the repository (MIN-B of the V5 validation)
+            let table = tf.meta.get("panel_table_sha256");
+            let in_sample = table.is_empty() || !cut_table_hashes(repo).iter().any(|x| x == table);
+            let (clean, why) = harness::oos_clean(&h, &res.window_id, &counts.earlier_reads, &counts.exploratory_dates, in_sample);
             let stamp = harness::utc_stamp(harness::now_secs());
             record = serde_json::json!({
                 "schema": 2, "status": "started", "kind": "trade-walkforward", "id": h.id, "strategy": strategy, "family": res.family, "parent": h.parent, "ancestors": res.chain,
@@ -849,6 +852,29 @@ pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
             publish(|| finish(serde_json::json!({ "status": "done", "results": results })), &body, &mut |t| print!("{t}"))
         }
     }
+}
+
+/// The SHA-256 of each cut table of the repository: a parameter table (`trading/hypotheses/data/*.toml`, `analysis/priors/*.toml`)
+/// whose `[meta]` command has `--cut` (fitted only on the fiscal years up to the cut). A panel built with one of them is not in the fit
+/// sample of the later years.
+pub fn cut_table_hashes(repo: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    for dir in ["trading/hypotheses/data", "analysis/priors"] {
+        let Ok(rd) = std::fs::read_dir(repo.join(dir)) else { continue };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.extension().and_then(|x| x.to_str()) != Some("toml") {
+                continue;
+            }
+            let Ok(bytes) = std::fs::read(&p) else { continue };
+            let text = String::from_utf8_lossy(&bytes);
+            let cut = text.lines().take(10).any(|l| l.trim_start().starts_with("command =") && l.contains("--cut "));
+            if cut {
+                out.push(sha256_hex(&bytes));
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -1263,5 +1289,21 @@ mod tests {
         assert!(e.contains("not committed"), "{e}");
         let _ = std::fs::remove_dir_all(dir);
         let _ = std::fs::remove_dir_all(dir2);
+    }
+}
+
+#[cfg(test)]
+mod cut_table_tests {
+    use super::*;
+
+    #[test]
+    fn the_cut_table_of_the_repository_is_found_and_the_all_years_table_is_not() {
+        // MIN-B of the V5 validation: a run on the cut-2016 table must not print "fitted on all years"
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let hashes = cut_table_hashes(&repo);
+        let cut = sha256_hex(&std::fs::read(repo.join("trading/hypotheses/data/process_priors_cut2016.toml")).unwrap());
+        let all = sha256_hex(&std::fs::read(repo.join("analysis/priors/process_priors_2026-11-19.toml")).unwrap());
+        assert!(hashes.contains(&cut), "the cut-2016 table is a cut table");
+        assert!(!hashes.contains(&all), "the table of all years is not");
     }
 }

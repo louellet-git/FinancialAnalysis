@@ -75,7 +75,7 @@ fa dcf premium-series --tickers-file FILE --start D1 --end D2 --out FILE [OPTION
   --jobs N        threads (default: all); the result does not depend on N";
 
 /// The header of the CSV: a fixed contract with the programs that read the file.
-pub const HEADER: &str = "friday,anchor,curve_source,curve_date,zero10,s1,n_value,n_list,ret_w,n_ret,s2_facts,s2_time,s2_rates,s2_premium,s2_growth,s2_residual,s2_nomodel,s2_change";
+pub const HEADER: &str = "friday,anchor,curve_source,curve_date,zero10,s1,n_value,n_list,ret_w,n_ret,s2_facts,s2_time,s2_rates,s2_premium,s2_growth,s2_residual,s2_nomodel,s2_change,nfp_not_positive,nfp_no_convergence";
 
 /// The header of the second CSV (`--per-ticker`): a fixed contract. Decimals. The parts are shares of the market value of the
 /// list at the previous anchor, so the rows of a week add to the s2_* columns of the main CSV.
@@ -178,6 +178,9 @@ pub struct Row {
     pub values: Vec<ValueRow>,
     /// With `Ctx::values`: the premium of the list without the name with the highest and the lowest value / price at s1.
     pub less: Option<(Option<f64>, Option<f64>)>,
+    /// The members with no fixed point of the equity weight at s1 (A-039): (equity not positive, no convergence). Above 0, the
+    /// premium of that week is flagged (rule G4 of the market gauge; `fa dcf implied` prints the same line).
+    pub nfp: Option<(usize, usize)>,
 }
 
 /// The two values of one ticker for one week: the value at the means at our premium and at s1.
@@ -229,7 +232,7 @@ impl Row {
     pub fn csv_line(&self) -> String {
         let s2: Vec<String> = (0..8).map(|k| f(self.s2.map(|a| a[k]))).collect();
         format!(
-            "{},{},{},{},{},{},{},{},{},{},{}",
+            "{},{},{},{},{},{},{},{},{},{},{},{},{}",
             self.friday,
             self.anchor,
             self.source.map_or("", |s| s.name()),
@@ -240,7 +243,9 @@ impl Row {
             self.n_list,
             f(self.ret),
             self.n_ret.map_or(String::new(), |n| n.to_string()),
-            s2.join(",")
+            s2.join(","),
+            self.nfp.map_or(String::new(), |n| n.0.to_string()),
+            self.nfp.map_or(String::new(), |n| n.1.to_string())
         )
     }
 }
@@ -331,6 +336,7 @@ pub fn week_row(ctx: &Ctx, friday: &str, prior: Option<&State>) -> R<(Row, State
         s1: mp.as_ref().filter(|m| m.found.bound == Bound::Exact && m.found.x.is_finite()).map(|m| m.found.x),
         n_value: mp.as_ref().map_or(0, |m| m.n),
         n_list: ctx.tickers.len(),
+        nfp: mp.as_ref().filter(|m| m.found.x.is_finite()).map(|m| m.no_fixed_point_at_solution),
         values,
         less,
         ..Default::default()

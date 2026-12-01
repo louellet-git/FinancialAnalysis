@@ -1,0 +1,16 @@
+---
+id: T-20261201-fundamental-followups
+title: Close three small follow-ups of the V5 validation and the market gauge
+area: engine
+status: in-progress
+owner: louellet-git
+requested_by: louellet-git
+head: fundamental
+story: V5
+order: 0.025
+branch: claude/fundamental-followups-1201
+created: 2026-12-01
+acceptance: The walk-forward page says "fitted on all years" only for a table that is not a cut table; its deflated Sharpe text names weekly Sharpe ratios of the rules; `fa dcf premium-series` writes the count of the members with no fixed point at s1 in two columns; tests pass.
+---
+From the validation of V5 by Quality and Risk (MIN-B, MIN-D; MIN-A is the panel code of Technology) and from the promise to
+Economics of 2026-11-30 (the solution flag of rule G4 as a column of the premium series).

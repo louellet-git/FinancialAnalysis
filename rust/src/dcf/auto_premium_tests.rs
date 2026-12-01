@@ -15,14 +15,14 @@ fn day(t: &str) -> i64 {
 
 #[test]
 fn the_header_is_the_contract_exactly() {
-    assert_eq!(HEADER, "friday,anchor,curve_source,curve_date,zero10,s1,n_value,n_list,ret_w,n_ret,s2_facts,s2_time,s2_rates,s2_premium,s2_growth,s2_residual,s2_nomodel,s2_change");
-    assert_eq!(HEADER.split(',').count(), 18);
+    assert_eq!(HEADER, "friday,anchor,curve_source,curve_date,zero10,s1,n_value,n_list,ret_w,n_ret,s2_facts,s2_time,s2_rates,s2_premium,s2_growth,s2_residual,s2_nomodel,s2_change,nfp_not_positive,nfp_no_convergence");
+    assert_eq!(HEADER.split(',').count(), 20);
     // a row has the same count of fields, and a missing value is an empty field
     let row = Row { friday: "2026-11-20".into(), anchor: "2026-11-20".into(), source: Some(CurveSource::Par), curve_date: "2026-11-19".into(), zero10: Some(0.049), s1: Some(0.0232), n_value: 97, n_list: 100, ..Default::default() };
-    assert_eq!(row.csv_line(), "2026-11-20,2026-11-20,par,2026-11-19,0.049,0.0232,97,100,,,,,,,,,,");
-    assert_eq!(row.csv_line().split(',').count(), 18);
-    let full = Row { ret: Some(-0.0856), n_ret: Some(95), s2: Some([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, -0.0856]), ..row };
-    assert_eq!(full.csv_line(), "2026-11-20,2026-11-20,par,2026-11-19,0.049,0.0232,97,100,-0.0856,95,0.1,0.2,0.3,0.4,0.5,0.6,0.7,-0.0856");
+    assert_eq!(row.csv_line(), "2026-11-20,2026-11-20,par,2026-11-19,0.049,0.0232,97,100,,,,,,,,,,,,");
+    assert_eq!(row.csv_line().split(',').count(), 20);
+    let full = Row { ret: Some(-0.0856), n_ret: Some(95), s2: Some([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, -0.0856]), nfp: Some((0, 1)), ..row };
+    assert_eq!(full.csv_line(), "2026-11-20,2026-11-20,par,2026-11-19,0.049,0.0232,97,100,-0.0856,95,0.1,0.2,0.3,0.4,0.5,0.6,0.7,-0.0856,0,1");
 }
 
 #[test]
@@ -228,7 +228,7 @@ fn the_per_ticker_rows_of_a_week_add_to_the_main_row() {
     let mut bare = w.clone();
     bare.per_ticker.clear();
     assert_eq!(w.csv_line(), bare.csv_line());
-    assert_eq!(w.csv_line().split(',').count(), 18);
+    assert_eq!(w.csv_line().split(',').count(), 20);
     let _ = std::fs::remove_dir_all(cache);
 }
 
