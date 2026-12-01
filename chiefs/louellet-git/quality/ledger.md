@@ -359,3 +359,4 @@
 | PR 390 matched benchmark c2 | 2026-12-01 | 49c2154; 4 mutants killed (no cost, no hold, GATE ew-scored, start+40 in shared fn); one GATE path; real numbers unchanged; weekly label + NOTE; MIN weekly branch untested | 1 agent (resumed) | PASS |
 | PR 402 sleeve v1 guard | 2026-12-01 | 3d5b163; guard placed right; wiring test cannot fail without the guard (no-cache also exits 2): fix needed; tag not pushed by me (refused route) | head only | NOT YET (1 fix) |
 | PR 402 sleeve v1 guard final | 2026-12-01 | d20f514; test asserts guard text via run(); mutant killed (author run) | head only | PASS |
+| S3 phase 1-2 points | 2026-12-01 | (a) fractional reject fallback moved to the same firing (no memory across containers), 6g amended; (b) targets_run.rs in tripwire accepted | head only | DECISION + STANDARDS |
