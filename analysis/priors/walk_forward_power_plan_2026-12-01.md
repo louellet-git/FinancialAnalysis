@@ -91,9 +91,11 @@ results of this plan.
    500 placebo runs pooled over 10 independent signal draws of that strength. The in-cut values stay reused (exact).
 2. **The size check.** V1 is the AND of conservative conditions, so its null pass share is near 1% (the code gate of
    M2 measured 1.9% at 1,000 seeds). With 200 simulations, a correct test can show a share below 1% by chance. Decision:
-   the check fails only if the binomial 95% interval of the observed share does not overlap 1% to 9%. The floor of 1%
-   stays.
+   the check fails (STOP) only if the binomial 95% interval of the observed share lies wholly outside 1% to 9%. Otherwise
+   the page prints the share and its interval and continues. The floor of 1% stays.
 3. **The real points.** The command reads the store with the public functions that `fa dcf walkforward` uses (the same
    rows and points), so `fa dcf walkforward` does not change in its logic. A test shows that the counts for each cut (with
    a model, with a 1-year return, with a 3-year return) equal the counts of the record page
-   (`analysis/priors/walkforward_record_2026-12-01.md`). The real P50 / price is read only for its persistence statistic.
+   (`analysis/priors/walkforward_record_2026-12-01.md`). No hand-made CSV of points. The page prints the store commit and
+   the code commit. The real P50 / price is read only for its persistence statistic; a test shows that this is its only
+   use.
