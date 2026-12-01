@@ -154,12 +154,14 @@ already (the cause of the placebo drag of the panel, T-20261201-matched-benchmar
 points that enter the statistic: for H and V1 at 3 years, the points with a 3-year return; for V2 at 1 year, the points
 with a 1-year return; for V3, the same points as V1. The group does not change from version 4. The first build of the
 version 5 harness (PR 382, bc3d7b5) permuted over all points of the cut; it is corrected to this group before the code
-gate.
+gate. For that reason the seed-7 row of the first build (-0.024, Newey-West t -2.24) differs from the version 4 value
+(-0.041, Newey-West t -2.76); with the group corrected, the seed-7 row must equal the version 4 value again, and the code
+gate checks it.
 
 **Frozen (Quality and Risk, 2026-12-01; chiefs/louellet-git/quality/RECORD.md, 6afed2f).** A test run of that first build
 on the real store reported its total line "FAIL on S, B and the V rows" (no V number); Technology disclosed it. So the
 design is frozen from now: any change to H, a critical value, the null or a statistic before the blind read makes the
-seen-cut table "not of record". The run of record prints this disclosure in its first lines.
+seen-cut table "not of record". The run of record prints this disclosure in its first lines, with "H passed in the test run: +0.0003, standard error 0.0010".
 
 The total is PASS only if S, P, H, B, V1, V2 and V3 pass. Reported on the page with no pass rule: V1, V2 and V3 with and
 without the years 2020 to 2022 (a reader must see whether one regime carries the result); the exit rows (step
