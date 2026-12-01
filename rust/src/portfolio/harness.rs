@@ -32,6 +32,9 @@ pub const BUILD_DIRTY: bool = match option_env!("FA_BUILD_DIRTY") {
 
 // ---- the hypothesis file ----
 
+/// The strategy name of the trade-level walk-forward (`fa portfolio walkforward`). A hypothesis file with it has no params.
+pub const WALKFORWARD: &str = "trade-walkforward";
+
 /// A registered hypothesis (`trading/hypotheses/<id>.toml`).
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -102,8 +105,8 @@ impl Hypothesis {
         if h.hypothesis.trim().is_empty() || h.universe.trim().is_empty() {
             return Err("hypothesis file: the text of the hypothesis and the universe are needed".into());
         }
-        if !["value-rank", "value-rank-weekly", "momentum"].contains(&h.strategy.as_str()) {
-            return Err(format!("hypothesis strategy '{}': value-rank, value-rank-weekly or momentum", h.strategy));
+        if !["value-rank", "value-rank-weekly", "momentum", WALKFORWARD].contains(&h.strategy.as_str()) {
+            return Err(format!("hypothesis strategy '{}': value-rank, value-rank-weekly, momentum or trade-walkforward", h.strategy));
         }
         if let Some(k) = h.params.keys().find(|k| !PARAMS.iter().any(|p| p.0 == k.as_str())) {
             return Err(format!("hypothesis params: unknown key '{k}' (known: paths, seed, table, rebalance, cost_bp, hold)"));

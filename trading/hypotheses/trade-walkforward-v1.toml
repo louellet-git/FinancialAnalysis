@@ -1,0 +1,77 @@
+# Registered before the first run (see README.md in this folder). Do not change this file after its first run: a change
+# is a new id. Author: the Head of Fundamental Research, 2026-11-30 (chain row V5, ticket T-20261121-trade-level-backtest).
+# The gate of Quality and Risk reads this file before the first run.
+id = "trade-walkforward-v1"
+family = "trade-walkforward"
+date = "2026-11-30"
+hypothesis = """
+The trade-level test of the automatic DCF model (owner words of 2026-11-21 in the ticket: "know if the stock is a buy or
+a short, and for how long or until what price point"). It asks one question: does a rule that buys a stock below a low
+quantile of its model value (or shorts it above a high quantile), and that is CHOSEN walk-forward from a grid fixed here,
+earn more than the same days in the equal weight of the list, after the cost?
+
+The panel (fa-panel v2 of `fa portfolio panel`, the weekly calendar: each Friday): for each ticker of the universe, the
+automatic model with the facts filed before that Friday, the curve and the beta of the day before, and the close of the
+day before; P10, P25, P50, P75, P90 and the mean a share. Paths 1000, seed 7, the table of the cut of 2016
+(trading/hypotheses/data/process_priors_cut2016.toml: fitted only on fiscal years filed before 2017, so the table does
+not see the years of the test).
+
+THE GRID (fixed here; 144 rules; no rule is added or removed after the first run):
+  side long:  entry_long_q in {P10, P25}  x target in {p50, mean, 0.15, 0.30} x stop in {none, 0.15, 0.30}
+              x max_weeks in {13, 26, 52}  = 72 rules
+  side short: entry_short_q in {P75, P90} x target in {p50, mean, 0.15, 0.30} x stop in {none, 0.15, 0.30}
+              x max_weeks in {13, 26, 52}  = 72 rules
+  For each rule: cost 10 basis points on each side (A-021); a short pays a borrow fee of 50 basis points a year (an
+  ASSUMPTION, general collateral: the store has no borrow-fee data). The entry is the OPEN of the first trading day after
+  the Friday; the exits are the first of the target, the stop (the adverse one if a day touches both) and the time limit
+  (the close). One trade at a time for each ticker and rule.
+
+THE WALK-FORWARD CHOICE: at each Friday t, the rule in use is the rule with the best mean trade return over ALL its
+trades with a signal before t: a trade that closed before t counts with its return after cost; a trade that is still
+open counts with its return marked to the close of the trading day before t (after the entry cost and the borrow fee to
+that day). Reason (change 2 of the read of Quality and Risk): a mean of the closed trades only favours the rules that
+close winners fast and leave losers open. A rule qualifies with at least 30 such trades (a convention, not measured);
+before a rule qualifies, no trade. The result is the
+trades of the chosen rule at each t. The in-sample best rule of the whole period is printed only with the label "chosen
+with later data, not a result".
+
+THE MEASURE: the excess of a trade = its return after cost less the return of the equal weight of the scored names of
+the same Friday over the same days (entry open to exit), with the sign of the side (a short is measured against a short of
+the equal weight).
+
+PASS (all of P1 to P5; written before the first run):
+  P1. The mean excess of the walk-forward trades is above 0 with a t of 2.0 or more: the mean of the calendar-month means
+      of the excess (by signal month), with Newey-West errors, 12 lags (the holds overlap up to 52 weeks).
+  P2. The placebo (the check of the harness and of the selection): the WHOLE procedure on the panel with the score
+      shuffled inside each Friday (`--shuffle 7`, one fixed seed): the same 144 rules, the same weekly choice among them,
+      the same measure. Its t of P1 is below 2.0 in size. A t of 2.0 or more in size: the harness or the selection is
+      wrong and the total is FAIL, whatever P1 says.
+  P3. The mean excess is above 0 in each half: signals of 2018-2021 and signals of 2022-2026.
+  P4. At least 200 walk-forward trades.
+  P5. SURVIVOR BIAS (change 1 of the read): until M1 gives the universe of each date with the companies that left, the
+      page prints SURVIVOR BIAS and the total cannot be PASS, whatever P1 to P4 say. Today's list flatters the longs and
+      hurts the shorts, because the failed companies are missing. The page then prints P1 to P4 and the total "NOT A
+      PASS: SURVIVOR BIAS".
+REPORTED, NO PASS RULE: the long and the short trades apart; the exits by reason; the table by year; the chosen rule at
+each quarter; the run time; the return for a year of capital; the worst 5% of the trades; the short trades again with a
+borrow fee of 300 basis points a year (change 4); the trial count, 144 rules + 22 prior variants = 166, and the deflated
+Sharpe ratio of the walk-forward path with that count (change 5). The short results are a backtest only: a paper short
+needs control 8 of docs/QUALITY-STANDARDS.md (a borrow cost and a maximum loss) and its own review.
+
+LIMITS, printed on the page: the universe is today's list (SURVIVOR BIAS until M1 gives the companies that left: a PASS
+here is "consistent with" an edge on survivors, never a proof); price returns (no dividend; a short pays none); daily bars
+(a stop or a target that the day range touches fills at its price). The years 2018 to 2026 were seen by the value-signal
+runs of the variant count below, so the run describes; only the paper record after a sleeve is a test.
+"""
+strategy = "trade-walkforward"
+universe = "trading/hypotheses/data/dcf_sleeve_universe.txt"
+# The forward window. The backtest years were seen (oos_prior_exposure), so a run on them is a report.
+oos_start = "2026-12-01"
+# Variants of the value signal before this file: the 22 of dcf-sleeve-paper-v1 (19 of a009-weekly-hold-v1 and
+# value-rank-sp500-v2, and 3 runs of the returns test). No trade-level run was made before this file (the paused branch
+# claude/trade-level-backtest ran no command). Read as "at least 22".
+prior_variants = 22
+oos_prior_exposure = true
+start = "2018-01-01"
+end = "2026-11-20"
+success = "P1 to P5 of the hypothesis text, all five (P5: no SURVIVOR BIAS). A FAIL of P2 makes the total FAIL. Each part is printed with its value. Design read of Quality and Risk on 1c64773: PASS WITH 5 CHANGES, all in this commit."
