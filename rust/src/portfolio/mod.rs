@@ -15,6 +15,7 @@ pub mod cli;
 pub mod harness;
 pub mod panel;
 pub mod risk;
+pub mod sleeve_report;
 pub mod strategies;
 pub mod trades;
 pub mod walkforward;
@@ -95,6 +96,11 @@ pub trait Strategy: Sync {
     /// facts that it used (empty if none). Used for the trade list only: it never changes a weight.
     fn signal(&self, _view: &View, _ticker: &str) -> Option<(f64, String)> {
         None
+    }
+    /// `true`: no trade on this date. The engine keeps each held position as it is (no sale, no purchase, no return to the
+    /// target weight, no cost) and does not ask for weights. A rule that refuses a date (the data check of the DCF sleeve) uses it.
+    fn keep_positions(&self, _view: &View) -> bool {
+        false
     }
 }
 
@@ -310,7 +316,9 @@ pub fn run_mode(prices: &Prices, universe: &[String], strat: &dyn Strategy, cfg:
     for &d in cal.iter().filter(|d| **d >= first) {
         if rdays.get(ri) == Some(&d) {
             ri += 1;
-            let w = strat.weights(&View::new(d, prices), universe)?;
+            let keep = strat.keep_positions(&View::new(d, prices));
+            // a date with no trade: the held names are the targets, and the hold branch below keeps their shares
+            let w = if keep { shares.keys().map(|t| (t.clone(), 1.0 / shares.len() as f64)).collect() } else { strat.weights(&View::new(d, prices), universe)? };
             check_weights(&w, prices)?;
             targets.push((d, w.clone()));
             let day_signals: Vec<Signal> = universe.iter().filter_map(|t| strat.signal(&View::new(d, prices), t).map(|(x, a)| (t.clone(), x, a))).collect();
@@ -333,7 +341,7 @@ pub fn run_mode(prices: &Prices, universe: &[String], strat: &dyn Strategy, cfg:
             let mut new_shares = BTreeMap::new();
             let mut target_sum = 0.0;
             let mut moves = Vec::new();
-            if hold {
+            if hold || keep {
                 // sales first: each held ticker that is not in the targets (or has no fresh close) is sold at this close
                 let mut sold = 0.0;
                 for (t, s) in &shares {
