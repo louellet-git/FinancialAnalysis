@@ -118,7 +118,10 @@ The design gate of Quality and Risk accepted version 5 with 8 conditions (2026-1
 1. Evidence: the 500-seed table (one row a seed: the mean rank correlation, the Newey-West t with 3 lags and with no lag,
    the plain t, the cluster t, the t's of V2 and V3), with its command, store commit and code commit, is committed in
    analysis/priors/walkforward_placebo_seeds_2026-12-01.csv and .md (Technology, branch claude/m2-walkforward, PR 382;
-   EVIDENCE_COMMIT); this paragraph cites it.
+   commit 6281090; command `fa dcf walkforward --cuts 2017..2023 ... --placebo-seeds 500 --placebo-csv`, store 7b43b81e,
+   code 08aaf7d with the change of 6281090; it holds no value of the real score); this paragraph cites it. The same file
+   gives the share of |t| of 2.0 or more under the placebo for the two-way cluster t (12.8%) and the Newey-West t of V2
+   (17.8%).
 2. The version 4 run stays in the record as "stopped at H (seed 7, Newey-West t -2.76)".
    The version 4 run computed V1 to V3 in memory only: its page printed "not read: H failed first" for V1, V2 and V3, and
    no version 4 V value was written to a file or to the text of PR 382 (Technology, 2026-12-01). The only V numbers in
