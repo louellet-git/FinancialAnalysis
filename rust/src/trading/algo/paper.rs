@@ -676,9 +676,9 @@ sleeve = "dcf-stocks"
 "#;
 
 /// Do the sleeve stop and the daily loss line use the OWN value of a sleeve (its capital plus the cash flows of its fills plus the mark of its
-/// positions)? The run: yes since G5 (`sleeve_pnl_path`). The report: not yet; Quality and Risk made the sleeve-history scorecard a condition
-/// (2026-12-01). Until this is true, a task of `dcf-stocks` is not admitted (the task goes in with the scorecard, in phase 3 of S3).
-pub const SLEEVE_OWN_VALUE_STOPS: bool = false;
+/// positions)? The run: yes since G5 (`sleeve_pnl_path`). The report: yes since S3 phase 3 (`sleeve_history`: the same path, the start capital
+/// of the sleeve, never today's equity). Only then is a task of `dcf-stocks` admitted (a condition of Quality and Risk, 2026-12-01).
+pub const SLEEVE_OWN_VALUE_STOPS: bool = true;
 
 pub fn sleeve_for(instrument: Instrument) -> &'static str {
     match instrument {
@@ -1204,7 +1204,7 @@ pub struct PnlStep {
     /// UTC seconds (the order of the steps of one date); 0 when not known.
     pub t: i64,
     pub symbol: String,
-    /// Signed quantity: a buy is positive.
+    /// Signed quantity in units (`UNITS_PER_SHARE` a share): a buy is positive.
     pub qty: i64,
     /// Shares for each unit.
     pub mult: i64,
@@ -1230,7 +1230,7 @@ pub fn sleeve_pnl_path(steps: &[PnlStep], closes: &std::collections::BTreeMap<(S
     let mut apply = |s: &PnlStep, cash: &mut f64, held: &mut std::collections::BTreeMap<String, (i64, i64)>, last: &mut std::collections::BTreeMap<String, f64>| {
         let c = s.cash.unwrap_or_else(|| {
             let p = closes.get(&(s.symbol.clone(), s.date.clone())).or(last.get(&s.symbol)).copied().unwrap_or(0.0);
-            -(s.qty as f64) * p * s.mult as f64
+            -(s.qty as f64 / UNITS_PER_SHARE as f64) * p * s.mult as f64
         });
         *cash += c;
         if s.kind != "fill" && s.date == today {
@@ -1251,7 +1251,7 @@ pub fn sleeve_pnl_path(steps: &[PnlStep], closes: &std::collections::BTreeMap<(S
                 last.insert(sym.clone(), *c);
             }
         }
-        let value: f64 = held.iter().map(|(sym, (q, m))| *q as f64 * last.get(sym).copied().unwrap_or(0.0) * *m as f64).sum();
+        let value: f64 = held.iter().map(|(sym, (q, m))| *q as f64 / UNITS_PER_SHARE as f64 * last.get(sym).copied().unwrap_or(0.0) * *m as f64).sum();
         out.push((day.clone(), cash + value));
     }
     // The prices before today (the steps of earlier dates that no day of `days` took are taken first).
@@ -1338,17 +1338,18 @@ pub fn read_sleeve_state(get: &mut dyn FnMut(&str) -> Result<Value, String>, sle
     let mut steps: Vec<PnlStep> = own
         .iter()
         .filter(|o| o.filled_qty > 0)
-        .map(|o| PnlStep { date: o.client_order_id.get(3..13).unwrap_or("").to_string(), t: o.submitted_ms.unwrap_or(0) / 1000, symbol: o.symbol.clone(), qty: o.side.sign() * o.filled_qty, mult: o.mult, cash: Some(o.cash_flow()), price: Some(o.filled_avg), kind: "fill" })
+        .map(|o| PnlStep { date: o.client_order_id.get(3..13).unwrap_or("").to_string(), t: o.submitted_ms.unwrap_or(0) / 1000, symbol: o.symbol.clone(), qty: o.side.sign() * o.filled_qty * UNITS_PER_SHARE, mult: o.mult, cash: Some(o.cash_flow()), price: Some(o.filled_avg), kind: "fill" })
         .collect();
     for o in &synthetic {
         let d = o.cid.get(3..13).unwrap_or("").to_string();
-        let qty = synth_whole(o)?;
+        let shares = synth_whole(o)?;
+        let qty = shares * UNITS_PER_SHARE;
         let step = if o.cid.starts_with("aj-") {
             PnlStep { date: d, t: i64::MAX, symbol: o.symbol.clone(), qty, mult: order_mult(&o.symbol), cash: None, price: None, kind: "adjustment" }
         } else if o.cid.ends_with("-shares") {
             // An exercise: the shares are bought at the strike.
             let strike = ledger.iter().filter(|x| x.cid == o.cid.trim_end_matches("-shares")).find_map(|x| option::parse_occ(&x.symbol)).map_or(0.0, |x| x.strike);
-            PnlStep { date: d, t: i64::MAX, symbol: o.symbol.clone(), qty, mult: 1, cash: Some(-(qty as f64) * strike), price: Some(strike), kind: "event" }
+            PnlStep { date: d, t: i64::MAX, symbol: o.symbol.clone(), qty, mult: 1, cash: Some(-(shares as f64) * strike), price: Some(strike), kind: "event" }
         } else {
             // The contract leaves the sleeve with no cash (an expiry; an exercise pays the strike in its share step).
             PnlStep { date: d, t: i64::MAX, symbol: o.symbol.clone(), qty, mult: order_mult(&o.symbol), cash: Some(0.0), price: None, kind: "event" }
@@ -4364,6 +4365,8 @@ pub struct ReportData {
     pub adjustments: Vec<Adjustment>,
     /// S3: the targets files of the sleeve dcf-stocks on origin/main: `(date, names)`.
     pub targets: Vec<(String, Vec<String>)>,
+    /// S3: the valid benchmark lists on origin/main: `(date, names)` (rule 6; `targets::parse_benchmark`).
+    pub benchmarks: Vec<(String, Vec<String>)>,
 }
 
 /// Days of orders and of equity history that the report reads: a task lives at most 92 days, and the breach gate looks at every date since the
@@ -4443,7 +4446,7 @@ pub fn fetch_report_data(get: &mut dyn FnMut(&str) -> Result<Value, String>, now
     // The option events of the whole history (expiry, exercise, assignment): the notices of control 6 e and the ledger.
     let events = read_option_events(get)?;
     let notices = events.iter().filter(|e| e.date.as_str() >= after.get(..10).unwrap_or("")).map(|e| e.date.clone()).collect();
-    Ok(ReportData { now_secs, equity: Some(account.equity), last_equity: num(&acct["last_equity"]).filter(|x| *x > 0.0), history, orders, positions, notices, prices: Default::default(), events, adjustments: vec![], targets: vec![] })
+    Ok(ReportData { now_secs, equity: Some(account.equity), last_equity: num(&acct["last_equity"]).filter(|x| *x > 0.0), history, orders, positions, notices, prices: Default::default(), events, adjustments: vec![], targets: vec![], benchmarks: vec![] })
 }
 
 /// The result of the report of one date.
@@ -4528,6 +4531,17 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
         let times: Vec<i64> = orders.iter().filter_map(|o| o.submitted_secs).collect();
         if let Some(w) = times.windows(e.caps.max_orders_per_minute + 1).find(|w| w[w.len() - 1] - w[0] < 60) {
             breaches.push(format!("sleeve {name}: more than {} orders inside 60 seconds (from {})", e.caps.max_orders_per_minute, crate::usage::format_utc(w[0])));
+        }
+        // 6 g: one order a name a day for dcf-stocks. The one exception (6 g amended): a fractional order that the broker rejected, then the whole-share
+        // order of the same name in the same firing; and the steps of a close (the market part, a person's close). These are not a breach.
+        if name == SLEEVE_DCF {
+            let mut per: std::collections::BTreeMap<&str, usize> = Default::default();
+            for o in orders.iter().filter(|o| !is_market_part_id(&o.cid) && !is_close_id(&o.cid, name) && !(o.status == "rejected" && o.qty_units % UNITS_PER_SHARE != 0)) {
+                *per.entry(o.symbol.as_str()).or_insert(0) += 1;
+            }
+            for (sym, n) in per.iter().filter(|(_, n)| **n > 1) {
+                breaches.push(format!("sleeve {name}: {n} orders for {sym} on {date}; one a name a day (6 g), except a rejected fractional order and its whole-share order"));
+            }
         }
         // The notices of the 7 days before the date: a close by a person after one is named in a note.
         let week_before = crate::trading::calendar::parse_iso(date).map(|d| crate::trading::calendar::iso(d - 7)).unwrap_or_default();
@@ -4656,6 +4670,25 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
             breaches.push(format!("the equity {c:.2} USD is {}% or more below the peak {peak:.2} USD (the sleeve stop)", e.stops.sleeve_drawdown_pct));
         }
     }
+    // The stops of each sleeve from its own history (the daily loss of 2% and the fall of 10% from the peak, of its start capital), the same path
+    // as the stops of the run. An account move without a sleeve move does not change them.
+    for name in KNOWN_SLEEVES {
+        let Some(h) = sleeve_history(d, e, name, date) else { continue };
+        let Some(cap) = h.start_capital else {
+            breaches.push(format!("sleeve {name}: its start capital is not known (no account equity in the broker history on or before {}; never today's equity)", h.start));
+            continue;
+        };
+        let Some(now) = h.path.iter().find(|(dd, _)| dd == date).map(|(_, x)| *x) else { continue };
+        let prev = h.path.iter().rfind(|(dd, _)| dd.as_str() < date).map_or(0.0, |(_, x)| *x);
+        let peak = h.path.iter().map(|(_, x)| *x).fold(0.0, f64::max);
+        lines.push(format!("  sleeve {name}: its own P&L {now:+.2} USD (the day {:+.2} USD; the peak {peak:.2} USD) of a start capital of {cap:.2} USD ({})", now - prev, h.start));
+        if prev - now > cap * e.stops.daily_loss_pct / 100.0 {
+            breaches.push(format!("sleeve {name}: the daily loss {:.2} USD is over {}% of its start capital {cap:.2} USD", prev - now, e.stops.daily_loss_pct));
+        }
+        if peak - now >= cap * e.stops.sleeve_drawdown_pct / 100.0 {
+            breaches.push(format!("sleeve {name}: its P&L {now:.2} USD is {:.2} USD below its peak {peak:.2} USD, at least {}% of its start capital (the sleeve stop)", peak - now, e.stops.sleeve_drawdown_pct));
+        }
+    }
     // Control 6 e: an exercise or assignment notice on this date (a notice with no date counts for today).
     if d.notices.iter().any(|n| n.as_str() == date) || (date == today && d.notices.iter().any(|n| n.is_empty())) {
         breaches.push(format!("an expiry, exercise or assignment notice on {date} (or one with no date)"));
@@ -4743,9 +4776,10 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
             continue;
         };
         started += 1;
-        let equity = d.history.iter().rfind(|(h, _)| h.as_str() <= start).map(|(_, x)| *x).or(d.equity);
+        // The start capital: the account equity of the broker history on or before the start, never today's equity.
+        let equity = d.history.iter().rfind(|(h, _)| h.as_str() <= start).map(|(_, x)| *x);
         let Some(equity) = equity else {
-            lines.push(format!("  scorecard {name}: the account equity at the start is not known"));
+            lines.push(format!("  scorecard {name}: the account equity at the start ({start}) is not in the broker history, so the start capital is not known (today's equity is never used)"));
             continue;
         };
         let costs = journal.map(|_| {
@@ -4760,8 +4794,67 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
         });
         lines.extend(scorecard::scorecard(name, equity * sl.capital_share_pct / 100.0, &fills, &d.prices, date, costs).lines);
     }
+    // S3: the scorecard of dcf-stocks (the build days, the forward test from the complete build, the benchmark lists of rule 6).
+    if !d.targets.is_empty() {
+        let fills: Vec<scorecard::UnitFill> = d.orders.iter().filter(|o| o.filled_units > 0 && o.date.as_str() <= date && known_sleeve_of(&o.cid) == Some(SLEEVE_DCF)).map(|o| (o.date.clone(), o.symbol.clone(), o.side.sign() * o.filled_units, o.filled_avg)).collect();
+        let share = e.sleeve.iter().find(|x| x.name == SLEEVE_DCF).map_or(0.0, |x| x.capital_share_pct);
+        let first = d.targets.iter().map(|(t, _)| t.as_str()).min().unwrap_or(date);
+        match d.history.iter().rfind(|(h, _)| h.as_str() <= first).map(|(_, x)| *x * share / 100.0) {
+            Some(cap) => {
+                started += usize::from(!fills.is_empty());
+                lines.extend(scorecard::dcf_scorecard(cap, &fills, &d.targets, &d.benchmarks, &d.prices, date));
+            }
+            None => lines.push(format!("  scorecard {SLEEVE_DCF}: the account equity at the first build ({first}) is not in the broker history, so the start capital is not known (today's equity is never used)")),
+        }
+    }
     lines.push(format!("  sleeves with a record so far: {started} (with many sleeves one false 'better than the benchmark' is likely; a read needs 120 days and 30 closed trades)"));
     Report { lines, breaches }
+}
+
+/// The history of one sleeve in the report (S3; ticket T-20261130-scorecard-sleeve-history): its own P&L at each daily close from its own fills,
+/// broker events and adjustments (the ledger in units since `LEDGER_FROM`), marked at the daily closes of `ReportData::prices` with
+/// `sleeve_pnl_path` (the path of the stops of the run), and its start capital: its capital share of the account equity on the day of its first
+/// fill (the broker history; never today's equity). `None` when the sleeve has no fill up to `date`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SleeveHistory {
+    pub start: String,
+    pub start_capital: Option<f64>,
+    /// `(date, P&L in USD)` at each daily close up to `date`.
+    pub path: Vec<(String, f64)>,
+}
+
+pub fn sleeve_history(d: &ReportData, e: &Envelope, name: &str, date: &str) -> Option<SleeveHistory> {
+    let mine: Vec<&ReportOrder> = d.orders.iter().filter(|o| o.filled_units > 0 && o.date.as_str() <= date && sleeve_of_cid(&o.cid, e).as_deref() == Some(name)).collect();
+    let start = mine.iter().map(|o| o.date.clone()).min()?;
+    let mut steps: Vec<PnlStep> = mine
+        .iter()
+        .map(|o| {
+            let units = o.side.sign() * o.filled_units;
+            PnlStep { date: o.date.clone(), t: o.submitted_secs.unwrap_or(0), symbol: o.symbol.clone(), qty: units, mult: order_mult(&o.symbol), cash: Some(-(units as f64) / UNITS_PER_SHARE as f64 * o.filled_avg * order_mult(&o.symbol) as f64), price: Some(o.filled_avg), kind: "fill" }
+        })
+        .collect();
+    let as_ledger: Vec<LedgerOrder> = d.orders.iter().filter_map(|o| Some(LedgerOrder { cid: o.cid.clone(), sleeve: known_sleeve_of(&o.cid)?, symbol: o.symbol.clone(), side: o.side, filled_units: o.filled_units })).collect();
+    if let Ok(led) = build_ledger(&as_ledger, &d.events, &d.adjustments) {
+        for x in led.iter().filter(|x| x.sleeve == name && !x.cid.starts_with("fa-") && x.cid.get(3..13).is_some_and(|t| t <= date)) {
+            let adj = x.cid.starts_with("aj-");
+            steps.push(PnlStep { date: x.cid[3..13].to_string(), t: i64::MAX, symbol: x.symbol.clone(), qty: x.side.sign() * x.filled_units, mult: order_mult(&x.symbol), cash: if adj { None } else { Some(0.0) }, price: None, kind: if adj { "adjustment" } else { "event" } });
+        }
+    }
+    let mut closes: std::collections::BTreeMap<(String, String), f64> = Default::default();
+    for (dd, c) in &d.prices.spy_raw {
+        closes.insert(("SPY".into(), dd.clone()), *c);
+    }
+    for (sym, dd, c) in d.prices.option_close.iter().chain(d.prices.stock_close.iter()) {
+        closes.insert((sym.clone(), dd.clone()), *c);
+    }
+    let mut days: Vec<String> = closes.keys().map(|(_, dd)| dd.clone()).chain(steps.iter().map(|s| s.date.clone())).filter(|dd| dd.as_str() >= start.as_str() && dd.as_str() <= date).collect();
+    days.sort();
+    days.dedup();
+    let after = format!("{date}~");
+    let (path, _, _, _) = sleeve_pnl_path(&steps, &closes, &days, &after);
+    let share = e.sleeve.iter().find(|x| x.name == name).map(|x| x.capital_share_pct)?;
+    let start_capital = d.history.iter().rfind(|(h, _)| h.as_str() <= start.as_str()).map(|(_, x)| *x * share / 100.0);
+    Some(SleeveHistory { start, start_capital, path })
 }
 
 /// The sleeve of a client order id of the envelope: `fa-<date>-<sleeve>-...`. The old id of step A (`fa-<date>-demo-...`) is the sleeve spy-a.
@@ -6021,13 +6114,12 @@ sleeve = "spy-a"
     }
 
     #[test]
-    fn the_committed_order_task_file_has_the_two_approved_entries() {
+    fn the_committed_order_task_file_has_the_three_approved_entries() {
         let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(ORDER_TASKS_FILE)).unwrap();
         let want = OrderTask { name: "paper-spy-step-a".into(), owner_word: "2026-11-30".into(), end: "2026-12-31".into(), strategy: "demo".into(), symbol: "SPY".into(), broker: "alpaca-paper".into(), latest_until: Some("15:55".into()), window_reason: None, flat_at_close: false, poll_secs: 5.0, instrument: "stock".into(), sleeve: "spy-a".into(), first_build_date: None };
         let b = OrderTask { name: "paper-spy-option-b".into(), instrument: "option".into(), sleeve: "spy-opt-b".into(), ..want.clone() };
         let c = OrderTask { name: "paper-dcf-stocks".into(), end: "2027-03-02".into(), strategy: STRATEGY_TARGETS.into(), symbol: String::new(), sleeve: SLEEVE_DCF.into(), ..want.clone() };
-        assert_eq!(parse_order_tasks(&text).unwrap(), vec![want, b]);
-        assert_eq!(parse_order_tasks(DCF_TASK_EXAMPLE).unwrap(), vec![c], "the example of the task of phase 3");
+        assert_eq!(parse_order_tasks(&text).unwrap(), vec![want, b, c]);
         assert!(parse_order_tasks("task = 5").is_err());
         assert!(parse_order_tasks("").unwrap().is_empty());
     }
@@ -7189,7 +7281,7 @@ sleeve = "spy-a"
         let env = parse_envelope(&envelope_text()).unwrap();
         let tasks = parse_order_tasks(&tasks_text()).unwrap();
         let names: Vec<&str> = tasks.iter().map(|t| t.name.as_str()).collect();
-        assert_eq!(names, ["paper-spy-step-a", "paper-spy-option-b"]);
+        assert_eq!(names, ["paper-spy-step-a", "paper-spy-option-b", "paper-dcf-stocks"]);
         for t in &tasks {
             admit(t, &env, "2026-11-30").unwrap_or_else(|e| panic!("{e}"));
         }
@@ -7197,7 +7289,7 @@ sleeve = "spy-a"
         let read = |p: &Path| std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(p.strip_prefix("/x").unwrap())).map_err(|e| e.to_string());
         admit_send(Path::new("/x"), Some("paper-spy-option-b"), "2026-11-30", &read).unwrap();
         let (lines, all) = admit_report(&envelope_text(), &tasks_text(), "2026-11-30").unwrap();
-        assert!(all && lines.len() == 3 && lines[1].contains("paper-spy-step-a") && lines[2].contains("paper-spy-option-b") && lines[2].ends_with("admitted"), "{lines:?}");
+        assert!(all && lines.len() == 4 && lines[3].contains("paper-dcf-stocks") && lines[3].ends_with("admitted"), "{lines:?}");
     }
 
     #[test]
@@ -7336,6 +7428,7 @@ sleeve = "spy-a"
             events: vec![],
             adjustments: vec![],
             targets: vec![],
+            benchmarks: vec![],
         }
     }
 
@@ -7548,7 +7641,7 @@ sleeve = "spy-a"
         }
         let mut d = rep_data();
         let day = |k: i64| crate::trading::calendar::iso(crate::trading::calendar::parse_iso("2026-09-21").unwrap() + k as i32);
-        d.prices = scorecard::Prices { spy_raw: vec![(day(0), 700.0)], spy_total: vec![(day(0), 700.0)], option_close: vec![(OSYM.to_string(), day(0), 10.0)] };
+        d.prices = scorecard::Prices { spy_raw: vec![(day(0), 700.0)], spy_total: vec![(day(0), 700.0)], option_close: vec![(OSYM.to_string(), day(0), 10.0)], stock_close: vec![] };
         let r = evaluate_report(&d, "2026-09-21", &e, None);
         assert_eq!(r.verdict(), "RISK PASS", "{:?}", r.breaches);
         let t = r.lines.join("\n");
@@ -8092,14 +8185,12 @@ sleeve = "spy-a"
     }
 
     #[test]
-    fn a_dcf_stocks_task_is_refused_while_the_sleeve_history_is_not_built_and_its_send_needs_the_first_build_date() {
+    fn a_dcf_stocks_task_is_admitted_with_the_sleeve_history_and_its_send_needs_the_first_build_date() {
         let env = parse_envelope(&envelope_text()).unwrap();
         let tasks = parse_order_tasks(&tasks_text()).unwrap();
-        assert!(tasks.iter().all(|t| t.sleeve != SLEEVE_DCF), "the task goes in with the scorecard (phase 3)");
-        let dcf = parse_order_tasks(DCF_TASK_EXAMPLE).unwrap().remove(0);
-        // While SLEEVE_OWN_VALUE_STOPS is false the task is refused; the other checks of the task are still made.
-        let e = admit(&dcf, &env, "2026-12-01").unwrap_err();
-        assert!(e.contains("sleeve dcf-stocks is blocked") && e.contains("SLEEVE_OWN_VALUE_STOPS"), "{e}");
+        let dcf = tasks.iter().find(|t| t.sleeve == SLEEVE_DCF).expect("the task is back with the scorecard (phase 3)").clone();
+        assert_eq!(dcf, parse_order_tasks(DCF_TASK_EXAMPLE).unwrap().remove(0));
+        admit(&dcf, &env, "2026-12-01").unwrap();
         // Another strategy on the sleeve, the strategy targets on another sleeve, or a symbol in the task: refused.
         for (t, want) in [
             (OrderTask { strategy: "demo".into(), ..dcf.clone() }, "the strategy targets runs the sleeve dcf-stocks only"),
@@ -9486,5 +9577,44 @@ sleeve = "spy-a"
         assert!(evaluate_report(&d3, "2027-03-22", &report_env(), None).breaches.iter().all(|b| !b.contains("has the type")), "a market part is allowed");
         d3.orders[0].qty_units = UNITS_PER_SHARE;
         assert!(evaluate_report(&d3, "2027-03-22", &report_env(), None).breaches.iter().any(|b| b.contains("has the type 'market'")));
+        // One order a name a day; the exception: a fractional order that the broker rejected and the whole-share order of the same name.
+        let mut d4 = d.clone();
+        d4.orders = vec![o(1, "2027-03-22", 60, "filled"), o(2, "2027-03-22", 120, "filled")];
+        assert!(evaluate_report(&d4, "2027-03-22", &report_env(), None).breaches.iter().any(|b| b.contains("2 orders for AAA")));
+        d4.orders[0].status = "rejected".into();
+        d4.orders[0].qty_units = 99_950;
+        assert!(evaluate_report(&d4, "2027-03-22", &report_env(), None).breaches.iter().all(|b| !b.contains("orders for AAA")), "the rejected fractional order and its whole-share order");
+    }
+
+    #[test]
+    fn an_account_move_without_a_sleeve_move_does_not_change_the_sleeve_numbers() {
+        // Invented: spy-a bought 1 SPY at 700 on 2026-09-18 (start capital: 15% of the equity of that day, 1,000,000). The SPY closes do not move.
+        let mut d = rep_data();
+        d.orders = vec![ReportOrder { cid: "fa-2026-09-18-spy-a-demo-SPY-0001".into(), date: "2026-09-18".into(), ..rep_order(1, "SPY", Side::Buy, 1, 1, 700.0, 700.0, -86_400 * 3) }];
+        d.positions = vec![("SPY".into(), UNITS_PER_SHARE)];
+        d.history = vec![("2026-09-17".into(), 1_000_000.0), ("2026-09-18".into(), 1_000_000.0)];
+        let flat: Vec<(String, f64)> = ["2026-09-18", "2026-09-21"].iter().map(|x| (x.to_string(), 700.0)).collect();
+        d.prices = scorecard::Prices { spy_raw: flat.clone(), spy_total: flat, ..Default::default() };
+        let sleeve_lines = |r: &Report| r.lines.iter().filter(|l| l.contains("sleeve spy-a: its own P&L") || l.contains("scorecard spy-a") || l.trim_start().starts_with("2026-09-")).cloned().collect::<Vec<_>>();
+        let a = evaluate_report(&d, "2026-09-21", &report_env(), None);
+        // The account falls 3% (another sleeve or a person): the numbers of spy-a do not change; today's equity is never its start capital.
+        let mut d2 = d.clone();
+        d2.equity = Some(970_000.0);
+        d2.last_equity = Some(1_000_000.0);
+        d2.history.push(("2026-09-21".into(), 970_000.0));
+        let b = evaluate_report(&d2, "2026-09-21", &report_env(), None);
+        assert!(!sleeve_lines(&a).is_empty());
+        assert_eq!(sleeve_lines(&a), sleeve_lines(&b));
+        assert!(a.lines.iter().any(|l| l.contains("sleeve spy-a: its own P&L +0.00 USD") && l.contains("start capital of 150000.00 USD")), "{:?}", a.lines);
+        assert!(b.breaches.iter().all(|x| !x.contains("sleeve spy-a")), "{:?}", b.breaches);
+        // A sleeve move does: SPY falls to 400 on the date: the daily loss of spy-a is 300 USD (below 2% of 150,000: no breach), and its line moves.
+        let mut d3 = d.clone();
+        d3.prices.spy_raw[1].1 = 400.0;
+        let c = evaluate_report(&d3, "2026-09-21", &report_env(), None);
+        assert!(c.lines.iter().any(|l| l.contains("sleeve spy-a: its own P&L -300.00 USD")), "{:?}", c.lines);
+        // No equity in the history on or before the start: the start capital is not known (a BREACH), never today's equity.
+        let mut d4 = d.clone();
+        d4.history = vec![];
+        assert!(evaluate_report(&d4, "2026-09-21", &report_env(), None).breaches.iter().any(|x| x.contains("start capital is not known")));
     }
 }

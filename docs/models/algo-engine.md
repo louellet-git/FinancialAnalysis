@@ -217,7 +217,7 @@ result is not evidence for a live result.
   `order_day_cap_per_name`, `order_day_cap_extra`, `order_day_cap_max`, `order_day_extra_market_days`). On other days no new order.
 - The size (6 g; `size_rule`, `target_qty`): a fractional quantity (4 decimals, rounded down) for a name with `fractionable = true`;
   whole shares (the nearest, rounded down when the nearest is above 5% of the sleeve) for a name that is not fractionable, whose flag
-  was not read (fail closed), or whose fractional order the broker rejected on an earlier order day. No 7.5% skip in the code.
+  was not read (fail closed), or after a fractional reject of the broker in the same firing (6 g amended). No 7.5% skip in the code.
   The rest stays cash; there is no second pass for leftover cash (A-118).
 - The plan of an order day (`plan`): sells first, then buys; one order a name; only names of the file are bought; a held name that is
   not in the file is sold in full.
@@ -234,11 +234,9 @@ result is not evidence for a live result.
   most 60 s, then refuses with the reason; it never skips. Across cloud containers the bound is the sleeve's own cash.
 - The request budget is 60 a minute for each sleeve (`max_requests_per_minute_per_sleeve`; 3 known sleeves x 60 = 180, inside the 200 of
   the account). An HTTP 429 is an API error of control 5 (3 in a row end the run). The default `--poll-secs` is 2 (30 a minute).
-- The order task `paper-dcf-stocks` (strategy `targets`) is NOT in `trading/algo/order-tasks.toml` yet: it goes in with the sleeve-history
-  scorecard (phase 3; a condition of Quality and Risk, 2026-12-01). Until then `SLEEVE_OWN_VALUE_STOPS` is false and `admit` refuses it.
-  Its text (`DCF_TASK_EXAMPLE` in `paper.rs`): `name = "paper-dcf-stocks"`, `owner_word = "2026-11-30"`, `end = "2027-03-02"`,
-  `strategy = "targets"`, `broker = "alpaca-paper"`, `latest_until = "15:55"`, `poll_secs = 5`, `instrument = "stock"`, `sleeve = "dcf-stocks"`.
-  `--send` of it is refused while `first_build_date` is not set.
+- The order task `paper-dcf-stocks` (strategy `targets`) is in `trading/algo/order-tasks.toml` since phase 3 (with the sleeve-history
+  scorecard, the condition of Quality and Risk); `SLEEVE_OWN_VALUE_STOPS` is true and `admit` admits it. `--send` of it is refused while
+  `first_build_date` is not set (a person sets it).
 - The quantity unit of the ledger (S3 phase 2): 1/10,000 of a share (`UNITS_PER_SHARE`, an integer; no float in the ledger). `parse_units`
   reads the broker's quantity texts exactly; more than 4 decimals are accepted only when the extra digits are zeros, else the read fails
   closed. The ledger (`LedgerOrder::filled_units`), the positions (`AcctPos::units`), the reconcile, the events, the adjustments and the
@@ -255,8 +253,10 @@ result is not evidence for a live result.
   (`cents_up`), a buy at most the ask (`cents_down`); a fractional quantity for a fractionable name, else whole shares. The quote checks:
   at most 10 s old, not crossed, a spread at most 1% of the mid (else the name is not traded that day). A buy: at most 5% of the sleeve
   capital, inside the sleeve's own cash (the marks: the last quote mid, else the last fill price) and the cash of the account. A fractional
-  reject of the broker (HTTP 403 or 422 that names a fraction) is a refusal of that order (`targets_reject`, with the rule); the next order
-  day sends whole shares for that name. A sell of the rule of a fractional position: a limit sell of all; after a rejected fractional sell,
+  reject of the broker (an HTTP 4xx whose reason names a fraction or the order type; any other reject is a plain refusal) is a refusal of
+  that order (`targets_reject`, with the rule); the whole-share order of that name follows AT ONCE, in the same firing, and the run sends
+  whole shares for all its remaining names that day (6 g amended: a new cloud container has no memory). Both orders count in the cap; this is
+  the only case where one name gets two orders in one day, and the report check does not call it a breach. A sell of the rule of a fractional position: a limit sell of all; after a rejected fractional sell,
   the whole shares with a limit sell and the part below one share with ONE market day order (`fa-<date>-dcf-stocks-mpart-...`) between
   09:35 and 15:55; a part that did not close is an ALERT at the end of the run. A name that cannot be traded at order time gets one ALERT
   line and no order. A stop keeps the positions (control 4) and cancels the open orders. A dry run sends nothing and writes the intents.
@@ -265,13 +265,31 @@ result is not evidence for a live result.
   before the date and the names the sleeve held before it (an upper bound of the names whose target is not the held position); on another
   day an order of the rule is a BREACH (a close by a person is not); cap reached is a note. Each buy is at most 5% of the sleeve capital (in
   units); a market order is a BREACH unless it is the sell of a part below one share with the `-mpart-` id.
-- Not built yet (phase 2 left): `fa algo close` for the sleeve dcf-stocks (its task is not in the file until phase 3; the close of a
-  fractional position by a person then uses the same steps); the stop path keeps the positions (control 4), so the 6 g close runs in the
-  sells of the rule only.
-- The scorecard start rule (item 7 of the brief): the build days are reported, not scored; the forward test and the benchmark start at
-  the close of the day the build is complete, or on market day 9 with "build incomplete". `fa dcf sleeve` does not print the list of the
-  eligible names, so the benchmark of rule 6 (the equal weight of all eligible names) is not available yet: the report gives SPY total
-  return and the line "benchmark list not available". This part of the report is not built yet (phase 3).
+- `fa algo close --order-task paper-dcf-stocks --symbol T | --all [--send [--after-kill]]` (`close_dcf`, `TargetsRun::with_person_close`): the
+  close path of the run: a limit sell of the held units at least at the bid (`-close-`); after a fractional-sell reject, the whole shares with
+  a limit sell and the part below one share with ONE market order (09:35 to 15:55). The G5 rules stay: only sells, at most the ledger, never
+  from a scheduled firing, a kill file only with `--after-kill` (journalled), and at the cap (the order-day cap, else 10) one closing order
+  above it (`-closecap-`, a note); a second one is refused. The stop path keeps the positions (control 4).
+- The sleeve history (`sleeve_history`; ticket T-20261130-scorecard-sleeve-history): the report reads the whole history of each sleeve (the
+  ledger in units since `LEDGER_FROM`, the events and the adjustments), its own P&L at each daily close (`sleeve_pnl_path`, the path of the
+  stops of the run), and checks its daily loss (2%) and its fall from its peak (10%) against its START capital: its capital share of the
+  account equity of the broker history on the day of its first fill, never today's equity (a missing value is a BREACH). An account move
+  without a sleeve move does not change these numbers. The account stops stay as before. The scorecard prints the largest fall of the
+  benchmark and the 1.5x test of the evaluation rule.
+- The benchmark list (rule 6): `trading/runs/dcf-sleeve-paper-v1/benchmark-<date>.csv` beside the targets file, read from origin/main:
+  `# written_by = <login>`, `# source_commit = 515ad217f0a8446a9114e0c63319a539137ec773`, then `rebalance_date,ticker`. It is the output of
+  `fa dcf sleeve --eligible-out` of that commit, written BEFORE `--exclude`, so it keeps a name that the choice skipped: its count equals the
+  sleeve's eligible count only on a date with no exclusion. Checked (`parse_benchmark`): the date of the targets, no duplicate, each name in
+  the universe, at most 1,000 names, each target name in it. `fa algo targets --benchmark-from FILE --written-by LOGIN --out FILE` makes it.
+  The targets come only from the engine of commit b6109ad (main refuses the v1 rule file since PR 402).
+- The scorecard of dcf-stocks (`scorecard::dcf_scorecard`): for each rebalance, its order day and the next 3 market days with the names not
+  filled and the cash share after each day. The first build is reported and NOT scored: the forward test and the benchmark start at the close
+  of the day the build is complete (each target name held), or after the 3 extra days with "build incomplete" and the names still open. Each
+  later rebalance IS scored: the benchmark rebalances at the close of the rebalance date. The benchmark is the equal weight of the names of
+  the list at the close, with the value of the sleeve at the start, marked at the daily closes (a name with no close keeps its last close; a
+  note says so). Each day: the cash part of the sleeve and two excess rows: the excess over the benchmark (the result) and the excess scaled to
+  the invested share (sleeve return less the invested share times the benchmark return: the stock choice without the cash drag). SPY total
+  return is information. Without a valid list for each rebalance: "benchmark list not available" and SPY only.
 
 ## Limits of use
 - No live order. A live order needs a new owner approval and a review.

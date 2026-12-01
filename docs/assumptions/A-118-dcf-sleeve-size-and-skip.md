@@ -6,7 +6,8 @@ Updated: 2026-12-01. Commit: set at the merge.
 - A name with `fractionable = true` (`GET /v2/assets/{symbol}` on the paper host): a fractional quantity in a limit day order,
   `weight x sleeve value / price`, rounded DOWN to 4 decimals.
 - A name that is not fractionable, whose flag cannot be read (fail closed), or whose fractional order the broker rejected on an
-  earlier order day: whole shares, the NEAREST whole number, rounded down when the nearest is above 5% of the sleeve.
+  earlier time of the same firing (6 g amended: the whole-share order follows at once, and the rest of that day is in whole shares): whole
+  shares, the NEAREST whole number, rounded down when the nearest is above 5% of the sleeve.
 - The rest of a name's weight stays cash. There is no second pass for leftover cash.
 - A name that is not tradable, or not fractionable with one share above 5% of the sleeve, is skipped when the LIST is made
   (`fa algo targets --check-assets`, then a rerun of `fa dcf sleeve --exclude`; rule 1(e) of the rule file: the next name enters).

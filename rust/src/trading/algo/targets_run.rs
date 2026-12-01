@@ -75,6 +75,10 @@ pub struct TargetsRun {
     /// The 6 g close of a fractional position after a rejected fractional limit sell: the steps still to send.
     pending_close: Vec<(String, CloseStep)>,
     sent_ms: VecDeque<i64>,
+    /// `fa algo close`: the names that a person closes, and `--after-kill`.
+    person: Option<(Vec<String>, bool)>,
+    done_today_close: BTreeSet<String>,
+    closecap_used: bool,
     /// 6 g amended: a fractional order of this firing was rejected as fractional: whole shares for all the remaining names of the day.
     whole_today: bool,
     /// The one exception to one order a name a day: the name whose fractional order was rejected gets its whole-share order at once.
@@ -116,6 +120,9 @@ impl TargetsRun {
             kill,
             pending_close: vec![],
             sent_ms: VecDeque::new(),
+            person: None,
+            done_today_close: BTreeSet::new(),
+            closecap_used: false,
             whole_today: false,
             fallback_names: BTreeSet::new(),
             fill_prices: BTreeMap::new(),
@@ -179,7 +186,7 @@ impl TargetsRun {
         let today = self.today.clone();
         let acct = self.get("/v2/account").and_then(|v| paper::parse_paper_account(&v)).map_err(|e| format!("account check failed (paper: no): {e}. No order was sent"))?;
         let last = acct.last_equity.ok_or("the account has no readable equity of the day before (last_equity): no start")?;
-        if let Some(why) = paper::account_loss_stop(&acct) {
+        if let Some(why) = paper::account_loss_stop(&acct).filter(|_| self.person.is_none()) {
             return Err(why);
         }
         self.capital = last * paper::SLEEVE_DCF_SHARE_PCT / 100.0;
@@ -215,6 +222,9 @@ impl TargetsRun {
                 if cid.contains(&format!("-{RULE_ID}-")) {
                     self.done_today.insert(ticker.clone());
                 }
+                if paper::is_close_cap_id(cid, paper::SLEEVE_DCF) {
+                    self.closecap_used = true;
+                }
             }
             if date >= self.tdate.as_str() && date < today.as_str() && o["status"] == "rejected" && paper::units_of(&o["qty"]).is_ok_and(|u| u % UNITS_PER_SHARE != 0) {
                 self.whole_names.insert(ticker);
@@ -242,6 +252,12 @@ impl TargetsRun {
             Some(k) => format!("an order day of the targets of {} (day {k} of {}): the cap is {} (2 x {} names + 4, at most {})", self.tdate, targets::EXTRA_ORDER_DAYS, self.cap, all_names.len(), targets::CAP_MAX),
             None => format!("not an order day of the targets of {}: no new order today (cancels, stop actions and fa algo close only)", self.tdate),
         };
+        if let Some((names, after_kill)) = self.person.clone() {
+            self.log(json!({"kind": "paper_close_start", "names": names, "after_kill": after_kill, "kill_file_present": self.kill_present(), "dry_run": !self.send}));
+            if self.kill_present() && !after_kill {
+                return Err("a kill file exists: a close by a person after a kill needs --after-kill".into());
+            }
+        }
         self.log(json!({"kind": "targets_start", "targets_date": self.tdate, "send": self.send, "order_day": self.order_day, "cap": self.cap, "orders_today": self.orders_today, "sleeve_capital": self.capital, "held": self.held.iter().map(|(s, u)| (s.clone(), paper::fmt_units(*u))).collect::<BTreeMap<_, _>>(), "whole_share_names": self.whole_names}));
         Ok(vec![line, format!("sleeve capital {:.2} USD (20% of last_equity), {} names held, {} names in the file; the names are read one a poll, in turn", self.capital, self.held.len(), self.targets.len())])
     }
@@ -253,14 +269,15 @@ impl TargetsRun {
         if self.stopped || self.failed.is_some() {
             return;
         }
-        if self.kill_present() {
+        if self.kill_present() && !self.after_kill() {
             self.stop("kill file");
             return;
         }
         if now_ms - self.last_account_ms >= paper::ACCOUNT_READ_EVERY_MS {
             self.last_account_ms = now_ms;
             if let Ok(a) = self.get("/v2/account").and_then(|v| paper::parse_paper_account(&v)) {
-                if let Some(why) = paper::account_loss_stop(&a) {
+                // A close by a person may run after the account stop.
+                if let Some(why) = paper::account_loss_stop(&a).filter(|_| self.person.is_none()) {
                     self.failed = Some(why);
                     return;
                 }
@@ -280,14 +297,60 @@ impl TargetsRun {
                 Err(e) => self.log(json!({"kind": "targets_note", "ticker": n, "note": format!("the quote is not readable: {e}")})),
             }
         }
-        if self.order_day.is_none() || !self.open.is_empty() {
+        if !self.open.is_empty() {
             return;
         }
         if let Some((n, step)) = self.pending_close.first().cloned() {
             self.close_step(&n, &step);
             return;
         }
+        if self.person.is_some() {
+            self.next_person_close();
+            return;
+        }
+        if self.order_day.is_none() {
+            return;
+        }
         self.next_order();
+    }
+
+    /// `fa algo close` of the sleeve dcf-stocks: a person closes `names` (one name, or all the held names). Each is a limit sell of the held units at
+    /// least at the bid (`-close-`); after a fractional-sell reject, the whole shares with a limit sell and the part below one share with ONE market
+    /// order (09:35 to 15:55). The G5 rules of a close stay: only sells, at most the ledger, the kill file only with `after_kill`, and at the cap one
+    /// closing order above it (`-closecap-`, a note in the report; a second one is refused).
+    pub fn with_person_close(mut self, names: Vec<String>, after_kill: bool) -> Self {
+        self.person = Some((names, after_kill));
+        self
+    }
+
+    fn after_kill(&self) -> bool {
+        self.person.as_ref().is_some_and(|p| p.1)
+    }
+
+    /// Is the close of the person over (each of its names sold, refused or with no position)?
+    pub fn person_close_done(&self) -> bool {
+        self.person.as_ref().is_some_and(|(names, _)| names.iter().all(|n| self.done_today_close.contains(n) || self.held.get(n).copied().unwrap_or(0) <= 0)) && self.open.is_empty() && self.pending_close.is_empty()
+    }
+
+    fn next_person_close(&mut self) {
+        let Some((names, _)) = self.person.clone() else { return };
+        let Some(n) = names.into_iter().find(|n| self.held.get(n).copied().unwrap_or(0) > 0 && !self.done_today_close.contains(n) && self.mid(n).is_some()) else { return };
+        let units = self.held.get(&n).copied().unwrap_or(0);
+        // The cap of a close: the cap of the order day, else the 10 of a day (G5); at the cap one closing order above it.
+        let cap = if self.order_day.is_some() { self.cap } else { paper::LIMITS.orders_per_day };
+        let segment = if self.orders_today + 2 > cap {
+            if self.closecap_used {
+                self.done_today_close.insert(n.clone());
+                self.log(json!({"kind": "targets_refused", "ticker": n, "reason": format!("{} orders today: the cap is {cap}; the one closing order above the cap of today was sent already, so a second one is refused", self.orders_today)}));
+                return;
+            }
+            self.closecap_used = true;
+            paper::CLOSE_CAP_ID
+        } else {
+            paper::CLOSE_ID
+        };
+        self.done_today_close.insert(n.clone());
+        self.send_order(&n, true, units, segment, "a close by a person (fa algo close): a limit sell of the held quantity at least at the bid");
     }
 
     /// The last known price of a name (its last quote mid, else its last fill price), for the sleeve's own cash.
@@ -372,7 +435,8 @@ impl TargetsRun {
             CloseStep::WholeLimit(q) | CloseStep::Limit(q) => {
                 let u = (*q * UNITS_PER_SHARE as f64).round() as i64;
                 self.pending_close.remove(0);
-                self.send_order(n, true, u, RULE_ID, "whole-share fallback: a limit sell of the whole shares at least at the bid (6 g)");
+                let seg = if self.person.is_some() { paper::CLOSE_ID } else { RULE_ID };
+                self.send_order(n, true, u, seg, "whole-share fallback: a limit sell of the whole shares at least at the bid (6 g)");
             }
             CloseStep::MarketPart(q) => {
                 if !targets::market_part_allowed(*q, tod, self.window.earliest, self.window.latest) {
@@ -402,10 +466,14 @@ impl TargetsRun {
         if let Some(why) = paper::window_refusal(&self.window, tod, side) {
             return refuse(self, why, false);
         }
-        if self.kill_present() {
+        let person = self.person.is_some();
+        if self.kill_present() && !self.after_kill() {
             return refuse(self, "a kill file exists".into(), false);
         }
-        if self.orders_today + 2 > self.cap {
+        if !sell && person {
+            return refuse(self, "a close by a person never buys".into(), true);
+        }
+        if !person && self.orders_today + 2 > self.cap {
             return refuse(self, format!("{} orders today: the cap of the order day is {} ({})", self.orders_today, self.cap, paper::CAP_REACHED_TEXT), false);
         }
         self.sent_ms.retain(|t| *t > self.now_ms - 60_000);
@@ -903,5 +971,65 @@ mod tests {
         assert!(buf.lines().iter().any(|v| v["kind"] == "targets_intent" && v["dry_run"] == true));
         assert!(is_fractional_reject("HTTP 422: {\"message\":\"fractional orders are not supported\"}"));
         assert!(!is_fractional_reject("HTTP 422: {\"message\":\"insufficient buying power\"}") && !is_fractional_reject("HTTP 500: fraction"));
+    }
+
+    #[test]
+    fn fa_algo_close_of_the_dcf_sleeve_sells_the_held_units_and_after_a_reject_the_whole_shares_and_one_market_part() {
+        let held = |b: &Rc<RefCell<Broker>>, q: &str| {
+            b.borrow_mut().orders.push(json!({"id": "x1", "client_order_id": "fa-2027-03-19-dcf-stocks-targets-OLD-0001", "symbol": "OLD", "side": "buy", "status": "filled", "qty": q, "filled_qty": q, "filled_avg_price": "100", "submitted_at": "2027-03-19T15:00:00Z"}));
+            b.borrow_mut().positions.push(("OLD".into(), q.into()));
+        };
+        // A person closes OLD (3.4567) on a day that is not an order day; the broker rejects the fractional limit sell.
+        let b = broker();
+        held(&b, "3.4567");
+        b.borrow_mut().reject_fractional = true;
+        let buf = Buf::default();
+        let mut r = TargetsRun::new(Box::new(Mock(b.clone())), true, Box::new(buf.clone()), 60, vec![], T, vec![]).with_person_close(vec!["OLD".into()], false);
+        r.start(ms("2027-03-29", 10, 0), &[], &BTreeSet::new()).unwrap();
+        assert!(r.order_day.is_none());
+        for k in 0..8 {
+            let t = ms("2027-03-29", 10, 0) + k * 5_000;
+            r.step(t, &mut quotes(t));
+        }
+        let p = posts(&b);
+        assert_eq!(p.iter().map(|o| (o["qty"].as_str().unwrap(), o["type"].as_str().unwrap(), o["side"].as_str().unwrap())).collect::<Vec<_>>(), vec![("3.4567", "limit", "sell"), ("3", "limit", "sell"), ("0.4567", "market", "sell")]);
+        assert!(p[0]["client_order_id"].as_str().unwrap().contains("-dcf-stocks-close-OLD-") && p[1]["client_order_id"].as_str().unwrap().contains("-dcf-stocks-close-OLD-") && p[2]["client_order_id"].as_str().unwrap().contains("-dcf-stocks-mpart-OLD-"));
+        assert!(r.person_close_done() && !r.held.contains_key("OLD"));
+        // A kill file refuses it without --after-kill; with it the close goes and the journal records the flag.
+        let dir = std::env::temp_dir().join(format!("fa-targets-close-kill-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let kill = dir.join("KILL");
+        std::fs::write(&kill, "x").unwrap();
+        let b = broker();
+        held(&b, "2");
+        assert!(TargetsRun::new(Box::new(Mock(b.clone())), true, Box::new(Buf::default()), 60, vec![], T, vec![kill.clone()]).with_person_close(vec!["OLD".into()], false).start(ms("2027-03-29", 10, 0), &[], &BTreeSet::new()).unwrap_err().contains("--after-kill"));
+        let buf = Buf::default();
+        let mut r = TargetsRun::new(Box::new(Mock(b.clone())), true, Box::new(buf.clone()), 60, vec![], T, vec![kill]).with_person_close(vec!["OLD".into()], true);
+        r.start(ms("2027-03-29", 10, 0), &[], &BTreeSet::new()).unwrap();
+        for k in 0..4 {
+            let t = ms("2027-03-29", 10, 0) + k * 5_000;
+            r.step(t, &mut quotes(t));
+        }
+        assert_eq!(posts(&b).len(), 1);
+        assert!(buf.lines().iter().any(|v| v["kind"] == "paper_close_start" && v["after_kill"] == true && v["kill_file_present"] == true));
+        // At the cap of the day (10 on a day that is not an order day): one closing order above the cap goes (`-closecap-`), a second one is refused.
+        let b = broker();
+        held(&b, "2");
+        b.borrow_mut().positions.push(("NEW".into(), "1".into()));
+        b.borrow_mut().orders.push(json!({"id": "x2", "client_order_id": "fa-2027-03-19-dcf-stocks-targets-NEW-0002", "symbol": "NEW", "side": "buy", "status": "filled", "qty": "1", "filled_qty": "1", "filled_avg_price": "100", "submitted_at": "2027-03-19T15:00:00Z"}));
+        for k in 1..=5 {
+            b.borrow_mut().orders.push(json!({"id": format!("c{k}"), "client_order_id": format!("fa-2027-03-29-dcf-stocks-close-ZZZ-{:04}", k + 10), "symbol": "ZZZ", "side": "sell", "status": "canceled", "qty": "1", "filled_qty": "0", "submitted_at": "2027-03-29T14:00:00Z"}));
+        }
+        let buf = Buf::default();
+        let mut r = TargetsRun::new(Box::new(Mock(b.clone())), true, Box::new(buf.clone()), 60, vec![], T, vec![]).with_person_close(vec!["OLD".into(), "NEW".into()], false);
+        r.start(ms("2027-03-29", 10, 0), &[], &BTreeSet::new()).unwrap();
+        for k in 0..10 {
+            let t = ms("2027-03-29", 10, 0) + k * 5_000;
+            r.step(t, &mut quotes(t));
+        }
+        let p = posts(&b);
+        assert_eq!(p.len(), 1, "one closing order above the cap");
+        assert!(p[0]["client_order_id"].as_str().unwrap().contains("-dcf-stocks-closecap-"));
+        assert!(buf.lines().iter().any(|v| v["kind"] == "targets_refused" && v["reason"].as_str().unwrap().contains("a second one is refused")));
     }
 }

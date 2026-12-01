@@ -293,7 +293,7 @@ pub fn target_qty(weight: f64, sleeve_value: f64, price: f64, rule: SizeRule) ->
 }
 
 /// The size rule of a name: fractional only when the asset flag says `fractionable = true` (read from `GET /v2/assets/{symbol}`; `None`: not
-/// readable, so whole shares) and no fractional order of the name was rejected on an earlier order day.
+/// readable, so whole shares) and no fractional order was rejected (in this firing: then whole shares for all the names of the day; or before, from the journals).
 pub fn size_rule(fractionable: Option<bool>, rejected_before: bool) -> SizeRule {
     if fractionable == Some(true) && !rejected_before {
         SizeRule::FractionalLimit
