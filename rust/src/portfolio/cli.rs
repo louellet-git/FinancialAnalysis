@@ -1,7 +1,7 @@
 //! The command `fa portfolio backtest`.
 
 use super::harness::{self, Hypothesis};
-use super::strategies::{load_vintages_with, EqualWeight, Momentum, Pick, Signal, ValueRank, Vintages, WeeklyValueRank};
+use super::strategies::{load_vintages_with, EqualWeight, Momentum, Pick, Signal, ValueRank, Vintages};
 use super::{perf_line, Config, Prices, Rebalance, Report};
 use crate::dcf::auto::{index_from_cache, DEFAULT_TABLE};
 use crate::dcf::auto_returns::{beta_add, beta_reset, beta_warning};
@@ -590,9 +590,8 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
                     let sectors = sector_map(&cache, &universe, sector_mode)?;
                     let s = ValueRank { years, series: raw, index, params, scored: Default::default(), signals: Default::default(), sectors, pick, panel: panel.as_ref().map(|pl| pl.scores.clone()), signal, shuffle };
                     let n = universe.len();
-                    // the matched benchmark: the same scores and filters and the same run_mode, all scored names with equal weight (not in a poison run)
-                    let matched = if poison.is_none() { Some(super::run_mode(prices, &universe, &s.all_names_twin(), cfg, hold)?) } else { None };
-                    let report = if weekly { super::run_mode(prices, &universe, &WeeklyValueRank { base: s, open: Default::default() }, cfg, hold)? } else { super::run_mode(prices, &universe, &s, cfg, hold)? };
+                    // the strategy and the matched benchmark (the same scores and filters, all scored names with equal weight; none in a poison run): one call, one cfg and one hold
+                    let (report, matched) = s.strategy_and_matched(weekly, poison.is_none(), prices, &universe, cfg, hold)?;
                     Ok((report, Some(n), universe, matched))
                 }
                 (x, _) => Err(format!("unknown strategy '{x}': value-rank, value-rank-weekly or momentum")),
@@ -759,7 +758,7 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
         if dirty {
             breaches.push("code_dirty");
         }
-        let gate = gate_line(&breaches, 100.0 * (report.fund.annual - ew_head.fund.annual), risk.as_ref().map(|k| 100.0 * k.drawdown.depth), risk.as_ref().map(|k| 100.0 * k.cvar95), n_trials, (dsr.as_ref().map(|d| d.prob), state.is_some()), &format!(" signal={} shuffle={} bench={}", signal.name(), shuffle.map_or("none".to_string(), |s| s.to_string()), if ew_matched.is_some() { "ew_matched" } else { "ew_whole_list" }));
+        let gate = gate_for_run(&breaches, &report, &benches, risk.as_ref().map(|k| 100.0 * k.drawdown.depth), risk.as_ref().map(|k| 100.0 * k.cvar95), n_trials, (dsr.as_ref().map(|d| d.prob), state.is_some()), signal.name(), shuffle);
         let level = |r: &Report| harness::perf_json(&r.fund);
         let results = serde_json::json!({
             "scope_label": harness::SCOPE_LABEL,
@@ -871,6 +870,16 @@ fn gate_line(breaches: &[&str], excess_pct_yr: f64, maxdd_pct: Option<f64>, cvar
     )
 }
 
+/// The GATE line of a run. The excess is against the headline line: `matched` if it exists, else the whole list. The last fields name
+/// the signal, the shuffle seed and the benchmark; value-rank-weekly has the label `weekly_ramp_not_in_bench=1` (item 14 of the model page).
+#[allow(clippy::too_many_arguments)]
+fn gate_for_run(breaches: &[&str], r: &Report, b: &Benches, maxdd_pct: Option<f64>, cvar95_pct_day: Option<f64>, trials: usize, psr_or_dsr: (Option<f64>, bool), signal: &str, shuffle: Option<u64>) -> String {
+    let head = b.matched.unwrap_or(b.whole);
+    let weekly = if b.matched.is_some() && r.strategy == "value-rank-weekly" { " weekly_ramp_not_in_bench=1" } else { "" };
+    let extra = format!(" signal={signal} shuffle={} bench={}{weekly}", shuffle.map_or("none".to_string(), |s| s.to_string()), if b.matched.is_some() { "ew_matched" } else { "ew_whole_list" });
+    gate_line(breaches, 100.0 * (r.fund.annual - head.fund.annual), maxdd_pct, cvar95_pct_day, trials, psr_or_dsr, &extra)
+}
+
 /// The warning for a short SPY price file: `index_from_cache` drops a file with fewer than 520 rows, and a run whose beta is
 /// then default (or taken from the trading file) can look like a look-ahead in a truncation test. None if the file is long enough.
 fn index_warning(spy_rows: usize, index_used: bool) -> Option<String> {
@@ -977,6 +986,9 @@ pub fn render(r: &Report, b: &Benches, cfg: &Config, args: &[String], info: &Inf
         day(ew.dates.first())
     );
     t.push('\n');
+    if b.matched.is_some() && r.strategy == "value-rank-weekly" {
+        let _ = writeln!(t, "NOTE: the weekly strategy starts with 3 of the scored names, fills over 13 weeks and sells each name after 91 days; ew-matched is fully invested in all scored names from the first day. The excess includes the ramp and the roll: it is not a measure of skill (model page, item 14).");
+    }
     t.push_str(LIMITS);
     t.push('\n');
     t
@@ -1090,6 +1102,36 @@ mod tests {
         assert!(ok.ends_with('\n') && ok.matches('\n').count() == 1);
         let named = super::gate_line(&[], -0.7, Some(-41.5), Some(-2.95), 1, (Some(0.985), false), " signal=fcf_yield shuffle=7 bench=ew_matched");
         assert!(named.ends_with("scope=today_members_price_returns signal=fcf_yield shuffle=7 bench=ew_matched\n") && named.matches('\n').count() == 1);
+    }
+
+    fn fixture_report(name: &str, annual: f64) -> super::Report {
+        let p = super::super::Perf { total: 0.0, annual, vol: 0.0, max_drawdown: 0.0 };
+        super::Report { strategy: name.into(), dates: vec![], nav: vec![], bench: vec![], rebalances: 1, turnover_total: 0.0, cost_total: 0.0, skipped: 0, stale_sales: 0, cash_days: 0, scored: vec![], targets: vec![], trades: vec![], invested: vec![], holdings: vec![], signals: vec![], fund: p, bench_perf: p }
+    }
+
+    #[test]
+    fn the_gate_excess_uses_the_matched_line_when_it_exists_and_the_whole_list_if_not() {
+        let (r, matched, scored, whole) = (fixture_report("value-rank", 0.15), fixture_report("m", 0.10), fixture_report("s", 0.12), fixture_report("w", 0.05));
+        let b = super::Benches { matched: Some(&matched), scored: Some(&scored), whole: &whole };
+        let g = super::gate_for_run(&[], &r, &b, None, None, 1, (None, false), "p50_ratio", None);
+        assert!(g.contains("excess_pct_yr=5.00 ") && g.ends_with(" signal=p50_ratio shuffle=none bench=ew_matched\n"), "{g}");
+        let b = super::Benches { matched: None, scored: None, whole: &whole };
+        let g = super::gate_for_run(&[], &r, &b, None, None, 1, (None, false), "p50_ratio", Some(7));
+        assert!(g.contains("excess_pct_yr=10.00 ") && g.ends_with(" shuffle=7 bench=ew_whole_list\n"), "{g}");
+    }
+
+    #[test]
+    fn only_the_weekly_strategy_has_the_ramp_label_on_the_gate_line_and_the_note() {
+        let (matched, whole) = (fixture_report("m", 0.10), fixture_report("w", 0.05));
+        let b = super::Benches { matched: Some(&matched), scored: None, whole: &whole };
+        let weekly = super::gate_for_run(&[], &fixture_report("value-rank-weekly", 0.15), &b, None, None, 1, (None, false), "p50_ratio", None);
+        assert!(weekly.ends_with(" bench=ew_matched weekly_ramp_not_in_bench=1\n"), "{weekly}");
+        let monthly = super::gate_for_run(&[], &fixture_report("value-rank", 0.15), &b, None, None, 1, (None, false), "p50_ratio", None);
+        assert!(!monthly.contains("weekly_ramp"), "{monthly}");
+        let cfg = super::Config { start: 0, end: 1, rebalance: super::Rebalance::Weekly, cost_bp: 10.0 };
+        let info = super::Info { n_tickers: 1, n_scored: None, late: 0, seconds: 0.0 };
+        let text = |name: &str| super::render(&fixture_report(name, 0.15), &b, &cfg, &[], &info);
+        assert!(text("value-rank-weekly").contains("NOTE: the weekly strategy") && !text("value-rank").contains("NOTE: the weekly strategy"));
     }
 
     #[test]

@@ -15,4 +15,4 @@ Cause found 2026-11-30 (placebo drag, question of the Head of Staff): the zero-c
 -1.75%/yr (50 seeds, sd 1.11). The benchmark held all 405 names scored at any date; the strategy can choose only among
 the names scored on each date (313 to 372). The date-matched equal weight gives 13.90%/yr against 15.75%: the model filters
 (P50 > 0, filing age, fresh close) cost about 1.85 points a year in 2018-2026. Against the matched line the placebo is
-+0.10 (standard error about 0.15).
++0.09 (standard error 0.16).

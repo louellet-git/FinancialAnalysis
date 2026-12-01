@@ -163,8 +163,8 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
 14. The date-matched equal-weight line `ew-matched` (ticket `T-20261201-matched-benchmark`). Cause: the placebo test of
     2026-11-30 (sp500 list, 405 scored, 0 bp, 50 seeds) lagged `ew-scored` by -1.75 %/yr (sd 1.11). A random pick should have
     excess 0. The old line held all 405 names that were scored on any date. The strategy can choose only among the names
-    scored on each date (313 to 372). Against the date-matched line, the same placebo gives +0.10 (standard error about
-    0.15). So the lag was a wrong benchmark, not a fault in the engine.
+    scored on each date (313 to 372). Against the date-matched line, the same placebo gives +0.09 (standard error
+    0.16). So the lag was a wrong benchmark, not a fault in the engine.
     - `ew-matched`: on each rebalance date, equal weight over all names that the strategy could choose on that date. These
       are the names scored on the date by the same filters (P50 > 0, filing age, fresh close). For `--signal` other than
       `p50_ratio`, they are the names with a value in that column. It runs through the same `run_mode` as the strategy (same
@@ -176,12 +176,18 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
       `excess_pct_yr` of the GATE line use `ew-matched`. The GATE line has the new last field `bench=ew_matched`. The run log has
       `results.equal_weight_matched`.
     - Momentum: the headline stays the whole list (`bench=ew_whole_list`). Momentum scores nearly every name, so the matched
-      and the whole-list lines are almost the same, and the code of the matched line needs the panel path of the value rank.
-    - `value-rank-weekly`: the matched line uses the same calendar and costs with the all-names rule, not the weekly hold
-      rule of A-009.
+      and the whole-list lines are almost the same, the twin is a ValueRank method; momentum has no score filter, so the whole list is its matched set.
+    - `value-rank-weekly` (the A-009 rule): the matched line is a fully invested equal weight of all scored names. The strategy
+      starts with 3 of 39 positions, fills over 13 weeks and leaves each name after 91 days. So the weekly excess includes the
+      ramp and the 13-week roll, which `ew-matched` does not have. The line is a fair benchmark for the choice of names only.
+      Until a weekly placebo against `ew-matched` is run, the weekly excess is not a measure of skill. Measured example (10 bp,
+      with `--hold`): +1.63% from 2018-01-01 against -0.15% from 2019-01-01. The GATE line of this strategy has the label
+      `weekly_ramp_not_in_bench=1`, and the text has a NOTE line under the headline.
     - Cost: without `--panel`, the run makes the model scores one more time for the matched line. Use `--panel`.
-    - Test: a strategy that holds all scored names with a random score has excess exactly 0 against `ew-matched`, with and
-      without costs (`strategies.rs`). A second test changes the scored set by date.
+    - Tests (`strategies.rs`, `cli.rs`): a fixture strategy with `Pick::All` and a random score has excess exactly 0 against
+      `ew-matched`, with and without costs (it checks the `run_mode` symmetry only). Only the second test, where the scored set
+      changes by date, covers the filter match. `matched_report` equals the twin run at 10 bp with `--hold`. The GATE excess
+      uses the matched line, and the weekly label is only on `value-rank-weekly`.
     - Real check (2026-12-01; sp500 list, 405 scored, store `/home/user/fa-data`, start 2018-01-01, panel v2, 0 bp): `ew-matched`
       +13.90% a year, `ew-scored` +15.75%, `ew-whole-list` +14.18%; cost of the model filters -1.85 %/yr. The real score: +15.15%
       a year, excess +1.25% against `ew-matched` (-0.60% against `ew-scored`). Placebo, seeds 101 to 150: mean excess +0.09%

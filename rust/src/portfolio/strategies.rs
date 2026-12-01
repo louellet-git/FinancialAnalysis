@@ -403,6 +403,19 @@ impl Strategy for ValueRank<'_> {
 }
 
 impl<'a> ValueRank<'a> {
+    /// The matched benchmark run: the all-names twin of `strat` through the same `run_mode`, with the same cost and hold mode as the strategy.
+    pub fn matched_report(prices: &super::Prices, universe: &[String], strat: &ValueRank, cfg: &super::Config, hold: bool) -> Result<super::Report, String> {
+        super::run_mode(prices, universe, &strat.all_names_twin(), cfg, hold)
+    }
+
+    /// The strategy run and, if `with_matched`, the matched run. Both use the same `cfg` and `hold` bindings, so one call site gives both.
+    /// `weekly`: the strategy is the A-009 rule on this scorer. The matched run comes first (it needs the scorer before the weekly rule takes it).
+    pub fn strategy_and_matched(self, weekly: bool, with_matched: bool, prices: &super::Prices, universe: &[String], cfg: &super::Config, hold: bool) -> Result<(super::Report, Option<super::Report>), String> {
+        let matched = if with_matched { Some(Self::matched_report(prices, universe, &self, cfg, hold)?) } else { None };
+        let report = if weekly { super::run_mode(prices, universe, &WeeklyValueRank { base: self, open: Default::default() }, cfg, hold)? } else { super::run_mode(prices, universe, &self, cfg, hold)? };
+        Ok((report, matched))
+    }
+
     /// The matched benchmark of this strategy: the same scores and filters (the same score function), all scored names with equal weight.
     pub fn all_names_twin(&self) -> ValueRank<'a> {
         ValueRank { years: self.years.clone(), series: self.series, index: self.index, params: { let p = &self.params; RetParams { table: p.table, fade: p.fade, rules: p.rules, curves: p.curves, index: p.index, lag: p.lag, paths: p.paths, seed: p.seed } }, scored: Default::default(), signals: Default::default(), sectors: None, pick: Pick::All, panel: self.panel.clone(), signal: self.signal, shuffle: None }
@@ -1366,6 +1379,43 @@ mod tests {
                 assert_eq!(twin.fund.annual, plain.fund.annual, "cost {cost_bp} hold {hold}");
             }
         }
+    }
+
+    #[test]
+    fn matched_report_is_the_twin_run_with_the_cost_and_the_hold_mode_of_the_strategy() {
+        use crate::portfolio::{run_mode, Config, Rebalance};
+        let series = run_series(None);
+        let (start, end) = (d("2020-03-02"), d("2021-06-30"));
+        let cut = d("2020-12-01");
+        let panel = full_panel(start, end, |k, day| k >= 2 || day < cut);
+        let cfg = Config { start, end, rebalance: Rebalance::Monthly, cost_bp: 10.0 };
+        with_panel_scorer(BTreeMap::new(), &series, Some(panel), None, Pick::Top, |s, prices| {
+            let got = ValueRank::matched_report(prices, &tickers(), &s, &cfg, true).unwrap();
+            let want = run_mode(prices, &tickers(), &s.all_names_twin(), &cfg, true).unwrap();
+            assert_eq!((&got.nav, &got.trades.len(), got.cost_total), (&want.nav, &want.trades.len(), want.cost_total));
+            // the controls: a run without the cost or without the hold mode is a different line, so the test can see a wrong call
+            let no_cost = run_mode(prices, &tickers(), &s.all_names_twin(), &Config { cost_bp: 0.0, ..cfg.clone() }, true).unwrap();
+            let no_hold = run_mode(prices, &tickers(), &s.all_names_twin(), &cfg, false).unwrap();
+            assert!(want.cost_total > 0.0 && got.nav != no_cost.nav && got.nav != no_hold.nav);
+        });
+    }
+
+    #[test]
+    fn strategy_and_matched_run_both_lines_with_the_same_cost_and_hold_mode() {
+        use crate::portfolio::{run_mode, Config, Rebalance};
+        let series = run_series(None);
+        let (start, end) = (d("2020-03-02"), d("2021-06-30"));
+        let cut = d("2020-12-01");
+        let panel = full_panel(start, end, |k, day| k >= 2 || day < cut);
+        let cfg = Config { start, end, rebalance: Rebalance::Monthly, cost_bp: 10.0 };
+        with_panel_scorer(BTreeMap::new(), &series, Some(panel), None, Pick::Top, |s, prices| {
+            let want_strategy = run_mode(prices, &tickers(), &s, &cfg, true).unwrap();
+            let want_matched = run_mode(prices, &tickers(), &s.all_names_twin(), &cfg, true).unwrap();
+            let same_cost = |a: &crate::portfolio::Report, b: &crate::portfolio::Report| (a.nav == b.nav) && a.cost_total == b.cost_total && a.trades.len() == b.trades.len();
+            let (got, matched) = s.strategy_and_matched(false, true, prices, &tickers(), &cfg, true).unwrap();
+            assert!(same_cost(&got, &want_strategy) && same_cost(matched.as_ref().unwrap(), &want_matched));
+            assert!(want_strategy.cost_total > 0.0 && want_strategy.nav != want_matched.nav);
+        });
     }
 
     #[test]
