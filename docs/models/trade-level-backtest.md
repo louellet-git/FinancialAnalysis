@@ -33,6 +33,8 @@ of survivors, not a proof (see Limits).
    short is measured against a short of the equal weight.
    The benchmark is date-matched: the equal weight of the names scored on the panel date of the trade (that Friday), over the
    same entry and exit days.
+   Two details of that benchmark: it leaves at the close of the exit day, also when the trade leaves inside the day at its
+   target or stop; and it includes the traded name itself (one name in about 500 of the equal weight).
 6. Walk-forward choice at each signal date `t`: the rule with the best mean return over ALL its trades with a signal before
    `t`. A trade with an exit before `t` counts with its return. A trade still open counts with its return marked to the
    close of the last trading day before `t`, after the entry cost and the borrow fee. A rule needs 30 trades (a convention).
@@ -41,8 +43,6 @@ of survivors, not a proof (see Limits).
 7. Page: P1 (the mean of the calendar-month means of the excess, over 0, t of 2.0 or more, Newey-West 12 lags), P2 (the
    same procedure on the placebo trades: |t| below 2.0), P3 (the mean excess above 0 in the signals before 2022 and from
    2022), P4 (200 trades or more), P5 (SURVIVOR BIAS: the total is "NOT A PASS: SURVIVOR BIAS" while the list is today's list).
-   Two details of that benchmark: it leaves at the close of the exit day, also when the trade leaves inside the day at its
-   target or stop; and it includes the traded name itself (one name in about 500 of the equal weight).
 
 ## Outputs
 - `--out` of `trades`: one row for each trade (rule, ticker, side, dates, prices, reason, days, return, equal-weight return,
