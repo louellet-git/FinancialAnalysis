@@ -2,7 +2,7 @@
 id: T-20261201-s3b-additions
 title: Add the factor exposure and the name concentration to the backtest report of the DCF sleeve (a description)
 area: trading
-status: in-progress
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
@@ -16,3 +16,9 @@ Asked by the Head of Staff on 2026-12-01 after reading the S3b report: how much 
 tilt (value, size) that an index fund gives at a lower cost, and how much of it comes from a few names. A description of
 the rule on survivors, no change to the rule, no new variant. The French files are used under the decision of Quality
 and Risk (the store copy; only aggregates with the citation; never a monthly series of the factors or of the sleeve).
+
+**Merged:** PR 401 (b977aa3), 2026-12-01, after the gate of Quality and Risk (PASS-WITH-NOTES on 6d5fedf; the fixes MIN-1
+to MIN-5 in 52eb891, PASS). Result (a description, in sample, on survivors): after the six factors an intercept of +0.66%
+a month remains (t 3.10 with 12 lags, 2.95 with 4); size +0.35 and momentum -0.31 are the large loadings; the 5 largest
+of 112 names give 38% of the arithmetic sum of the contributions (before the cost of the sleeve). The report also states
+that the backtest engine is the engine of main, not of v1 (the utilities). The page of record stays on store 48f0b33.
