@@ -176,7 +176,7 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
       `excess_pct_yr` of the GATE line use `ew-matched`. The GATE line has the new last field `bench=ew_matched`. The run log has
       `results.equal_weight_matched`.
     - Momentum: the headline stays the whole list (`bench=ew_whole_list`). Momentum scores nearly every name, so the matched
-      and the whole-list lines are almost the same, the twin is a ValueRank method; momentum has no score filter, so the whole list is its matched set.
+      and the whole-list lines are almost the same. The twin is a ValueRank method; momentum has no score filter, so the whole list is its matched set.
     - `value-rank-weekly` (the A-009 rule): the matched line is a fully invested equal weight of all scored names. The strategy
       starts with 3 of 39 positions, fills over 13 weeks and leaves each name after 91 days. So the weekly excess includes the
       ramp and the 13-week roll, which `ew-matched` does not have. The line is a fair benchmark for the choice of names only.
