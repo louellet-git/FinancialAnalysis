@@ -234,9 +234,11 @@ result is not evidence for a live result.
   most 60 s, then refuses with the reason; it never skips. Across cloud containers the bound is the sleeve's own cash.
 - The request budget is 60 a minute for each sleeve (`max_requests_per_minute_per_sleeve`; 3 known sleeves x 60 = 180, inside the 200 of
   the account). An HTTP 429 is an API error of control 5 (3 in a row end the run). The default `--poll-secs` is 2 (30 a minute).
-- The order task `paper-dcf-stocks` (strategy `targets`): admitted by `fa algo admit`; `--send` is refused while `first_build_date` is not
-  set. The run of the strategy `targets` (the loop over the names at the broker) is not built yet: `fa algo run --strategy targets` is
-  refused.
+- The order task `paper-dcf-stocks` (strategy `targets`) is NOT in `trading/algo/order-tasks.toml` yet: it goes in with the sleeve-history
+  scorecard (phase 3; a condition of Quality and Risk, 2026-12-01). Until then `SLEEVE_OWN_VALUE_STOPS` is false and `admit` refuses it.
+  Its text (`DCF_TASK_EXAMPLE` in `paper.rs`): `name = "paper-dcf-stocks"`, `owner_word = "2026-11-30"`, `end = "2027-03-02"`,
+  `strategy = "targets"`, `broker = "alpaca-paper"`, `latest_until = "15:55"`, `poll_secs = 5`, `instrument = "stock"`, `sleeve = "dcf-stocks"`.
+  `--send` of it is refused while `first_build_date` is not set.
 - The scorecard start rule (item 7 of the brief): the build days are reported, not scored; the forward test and the benchmark start at
   the close of the day the build is complete, or on market day 9 with "build incomplete". `fa dcf sleeve` does not print the list of the
   eligible names, so the benchmark of rule 6 (the equal weight of all eligible names) is not available yet: the report gives SPY total

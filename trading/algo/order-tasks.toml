@@ -29,16 +29,5 @@ poll_secs = 5
 instrument = "option"
 sleeve = "spy-opt-b"
 
-# S3: the DCF stock sleeve (trading/hypotheses/dcf-sleeve-paper-v1.toml; control 6 g). It trades toward the latest valid targets file
-# trading/runs/dcf-sleeve-paper-v1/targets-<date>.csv on origin/main. first_build_date is set by a person later: until then --send is refused.
-# The end date: a task lives at most 92 days (section 8, max_life_days of the envelope): 2026-11-30 + 92 days = 2027-03-02. A new review renews it.
-[[task]]
-name = "paper-dcf-stocks"
-owner_word = "2026-11-30"
-end = "2027-03-02"
-strategy = "targets"
-broker = "alpaca-paper"
-latest_until = "15:55"
-poll_secs = 5
-instrument = "stock"
-sleeve = "dcf-stocks"
+# S3: the task of the DCF stock sleeve (paper-dcf-stocks, strategy targets) goes in with the sleeve-history scorecard (phase 3 of S3; a condition
+# of Quality and Risk, 2026-12-01). Its text is DCF_TASK_EXAMPLE in rust/src/trading/algo/paper.rs and in docs/models/algo-engine.md.
