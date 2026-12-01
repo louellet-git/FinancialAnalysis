@@ -239,10 +239,39 @@ result is not evidence for a live result.
   Its text (`DCF_TASK_EXAMPLE` in `paper.rs`): `name = "paper-dcf-stocks"`, `owner_word = "2026-11-30"`, `end = "2027-03-02"`,
   `strategy = "targets"`, `broker = "alpaca-paper"`, `latest_until = "15:55"`, `poll_secs = 5`, `instrument = "stock"`, `sleeve = "dcf-stocks"`.
   `--send` of it is refused while `first_build_date` is not set.
+- The quantity unit of the ledger (S3 phase 2): 1/10,000 of a share (`UNITS_PER_SHARE`, an integer; no float in the ledger). `parse_units`
+  reads the broker's quantity texts exactly; more than 4 decimals are accepted only when the extra digits are zeros, else the read fails
+  closed. The ledger (`LedgerOrder::filled_units`), the positions (`AcctPos::units`), the reconcile, the events, the adjustments and the
+  report (`ReportOrder::filled_units`, the positions) count units. The runs of whole shares (spy-a, the option sleeve) convert their own
+  entries with `whole_shares`, which refuses a fraction (fail closed).
+- The run (`targets_run.rs`, `fa algo run --strategy targets --broker alpaca-paper --order-task NAME [--send]`): one process for the sleeve.
+  The start: the account check and the account daily loss stop, the calendar, the whole history (the ledger in units, the events, the
+  adjustments from origin/main, the reconcile), the orders of today (the cap count, the counter, the names done), the fractional rejects of
+  the earlier order days of the file (the journals of those days and the broker history), an open order of the sleeve refuses the start,
+  and `GET /v2/assets/{symbol}` for each name (counted; not readable: whole shares). The latest valid targets file comes from origin/main
+  (`remote_targets`). Each loop: the kill files, the account stop every 30 s, the open orders (a cancel after 30 s counts as an order), one
+  quote read in turn; then on an order day only, inside the cap (the order and its possible cancel), at most one new order: the plan of
+  phase 1 (sells first, one order a name a day, a held name not in the file sold in full), sized at the ask; a sell at least the bid
+  (`cents_up`), a buy at most the ask (`cents_down`); a fractional quantity for a fractionable name, else whole shares. The quote checks:
+  at most 10 s old, not crossed, a spread at most 1% of the mid (else the name is not traded that day). A buy: at most 5% of the sleeve
+  capital, inside the sleeve's own cash (the marks: the last quote mid, else the last fill price) and the cash of the account. A fractional
+  reject of the broker (HTTP 403 or 422 that names a fraction) is a refusal of that order (`targets_reject`, with the rule); the next order
+  day sends whole shares for that name. A sell of the rule of a fractional position: a limit sell of all; after a rejected fractional sell,
+  the whole shares with a limit sell and the part below one share with ONE market day order (`fa-<date>-dcf-stocks-mpart-...`) between
+  09:35 and 15:55; a part that did not close is an ALERT at the end of the run. A name that cannot be traded at order time gets one ALERT
+  line and no order. A stop keeps the positions (control 4) and cancels the open orders. A dry run sends nothing and writes the intents.
+  The order file tripwire (`source.rs`, `no_order_code_in_the_repo`) has two order files now: `paper.rs` and `targets_run.rs`.
+- The report (`dcf_cap_of_day`): for dcf-stocks the cap of a day is the 6 g formula on the names of the latest targets file on main on or
+  before the date and the names the sleeve held before it (an upper bound of the names whose target is not the held position); on another
+  day an order of the rule is a BREACH (a close by a person is not); cap reached is a note. Each buy is at most 5% of the sleeve capital (in
+  units); a market order is a BREACH unless it is the sell of a part below one share with the `-mpart-` id.
+- Not built yet (phase 2 left): `fa algo close` for the sleeve dcf-stocks (its task is not in the file until phase 3; the close of a
+  fractional position by a person then uses the same steps); the stop path keeps the positions (control 4), so the 6 g close runs in the
+  sells of the rule only.
 - The scorecard start rule (item 7 of the brief): the build days are reported, not scored; the forward test and the benchmark start at
   the close of the day the build is complete, or on market day 9 with "build incomplete". `fa dcf sleeve` does not print the list of the
   eligible names, so the benchmark of rule 6 (the equal weight of all eligible names) is not available yet: the report gives SPY total
-  return and the line "benchmark list not available". This part of the report is not built yet.
+  return and the line "benchmark list not available". This part of the report is not built yet (phase 3).
 
 ## Limits of use
 - No live order. A live order needs a new owner approval and a review.

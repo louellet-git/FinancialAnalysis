@@ -94,8 +94,16 @@ pub fn parse_opts(args: &[String]) -> Result<Opts, String> {
             return Err(format!("{f} is not allowed with --order-task: the approved task takes the default of this option"));
         }
     }
+    if o.strategy == paper::STRATEGY_TARGETS {
+        // S3: the sleeve dcf-stocks: only with its order task and the paper broker; the names come from the targets file, not from --symbol.
+        if o.order_task.is_none() || o.broker.as_deref() != Some("alpaca-paper") {
+            return Err(format!("--strategy targets needs --broker alpaca-paper and --order-task NAME (the task of the sleeve dcf-stocks)\n{USAGE}"));
+        }
+        o.symbol = String::new();
+        return Ok(o);
+    }
     if o.strategy != "demo" {
-        return Err(format!("--strategy demo is the only strategy that fa algo run runs so far (the run of the strategy targets of the sleeve dcf-stocks is not built yet: S3)\n{USAGE}"));
+        return Err(format!("--strategy demo or targets\n{USAGE}"));
     }
     if o.poll_secs <= 0.0 || requests_per_min(o.poll_secs, 1) > MAX_REQUESTS_PER_MIN {
         return Err(format!("--poll-secs {} gives {:.0} requests a minute; the limit is {MAX_REQUESTS_PER_MIN:.0} (the plan allows 200 for the whole account)", o.poll_secs, requests_per_min(o.poll_secs, 1)));
@@ -414,6 +422,7 @@ fn report_data(repo: &Path, now: i64) -> Result<paper::ReportData, String> {
     };
     let mut data = paper::fetch_report_data(&mut get, now)?;
     data.adjustments = read_remote_adjustments(&mut git_runner(repo.to_path_buf(), 60))?;
+    data.targets = remote_targets_all(&mut git_runner(repo.to_path_buf(), 60))?;
     // The prices of the scorecard (the data host, a read). A failure leaves them empty: the scorecard then says so; it is a measurement, not a limit.
     match report_prices(repo, &data, now) {
         Ok(p) => data.prices = p,
@@ -616,6 +625,98 @@ fn check_assets(repo: &Path, names: &[String], capital: Option<f64>) -> Result<(
     Ok((bad, exclude))
 }
 
+/// The latest targets file on origin/main on or before `today`: `(date, text)`. `Ok(None)`: no file. Any git error stops (fail closed).
+pub fn remote_targets(git: GitRun, today: &str) -> Result<Option<(String, String)>, String> {
+    let (code, _out) = git(&["fetch", "origin", "main"]).map_err(|e| format!("cannot read origin/main ({e}): fail closed"))?;
+    if code != 0 {
+        return Err(format!("cannot read origin/main (git fetch gave {code}): fail closed"));
+    }
+    let (code, list) = git(&["ls-tree", "--name-only", "origin/main", &format!("{}/", super::targets::TARGETS_DIR)]).map_err(|e| format!("cannot list the targets files ({e}): fail closed"))?;
+    if code != 0 {
+        return Err(format!("cannot list the targets files (git gave {code}): fail closed"));
+    }
+    let names: Vec<String> = list.lines().map(String::from).collect();
+    let Some(date) = super::targets::latest_targets_date(&names, today) else { return Ok(None) };
+    Ok(Some((date.clone(), remote_file_text(git, &super::targets::targets_path(&date))?)))
+}
+
+/// All targets files on origin/main (the report: the cap of an order day of dcf-stocks): `(date, names)`.
+fn remote_targets_all(git: GitRun) -> Result<Vec<(String, Vec<String>)>, String> {
+    let (code, list) = git(&["ls-tree", "--name-only", "origin/main", &format!("{}/", super::targets::TARGETS_DIR)]).map_err(|e| format!("cannot list the targets files ({e}): fail closed"))?;
+    if code != 0 {
+        return Err(format!("cannot list the targets files (git gave {code}): fail closed"));
+    }
+    let mut out = vec![];
+    for n in list.lines() {
+        let Some(date) = n.rsplit('/').next().and_then(|f| f.strip_prefix("targets-")).and_then(|f| f.strip_suffix(".csv")) else { continue };
+        let text = remote_file_text(git, &super::targets::targets_path(date))?;
+        let names = text.lines().filter(|l| !l.starts_with('#')).skip(1).filter_map(|l| l.split(',').nth(1).map(|t| t.trim().to_string())).collect();
+        out.push((date.to_string(), names));
+    }
+    Ok(out)
+}
+
+/// `fa algo run --strategy targets --order-task NAME [--send]`: the run of the sleeve dcf-stocks (`targets_run.rs`). The same gates as a run: the
+/// kill files, the send permission and the admission of the task before any key, the order lock, the breach gate; then the latest valid targets
+/// file from origin/main, the adjustments from origin/main, and the loop (one name a poll, in turn) until `--until`.
+fn run_targets(repo: &Path, o: &Opts) -> Result<i32, String> {
+    let today = ny_day(now_utc()).0;
+    check_kill_file(repo)?;
+    let mut git = git_runner(repo.to_path_buf(), 60);
+    check_remote_kill(&mut git)?;
+    let read_file = |p: &Path| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
+    let mode = plan_mode_with(o, repo, &paper::OrderEnv::from_process(), &today, || paper::admit_send(repo, o.order_task.as_deref(), &today, &read_file), || paper::PaperKeys::read(repo), |k| Box::new(paper::RealTransport::new(k)))?;
+    let tasks = paper::parse_order_tasks(&read_file(&repo.join(paper::ORDER_TASKS_FILE))?)?;
+    let task = tasks.iter().find(|t| Some(t.name.as_str()) == o.order_task.as_deref()).ok_or("the order task is not in the file")?.clone();
+    let send = matches!(mode, Some(paper::Mode::Send(..)));
+    let _order_lock = if send { Some(super::lock::acquire(&super::lock::lock_path(repo), std::time::Duration::from_secs(super::lock::LOCK_WAIT_SECS))?) } else { None };
+    if send {
+        breach_start_gate(repo, now_utc())?;
+    }
+    let (tdate, text) = remote_targets(&mut git, &today)?.ok_or("no targets file on origin/main: no order")?;
+    let universe = super::targets::parse_universe(&read_file(&repo.join(super::targets::UNIVERSE_FILE))?);
+    let targets = super::targets::parse_targets(&text, &tdate, &universe, task.first_build_date.as_deref())?;
+    let adjustments = read_remote_adjustments(&mut git)?;
+    let keys = Keys::read(repo).ok_or("no Alpaca data keys: the quotes are not readable")?;
+    let pk = paper::PaperKeys::read(repo).ok_or("no paper keys")?;
+    let mut secrets = vec![keys.id.clone(), keys.secret.clone()];
+    secrets.extend(pk.secrets());
+    let tr: Box<dyn paper::Transport> = if send { Box::new(paper::RealTransport::new(pk)) } else { Box::new(paper::GetOnly(Box::new(paper::RealTransport::new(pk)))) };
+    // The journal of the sleeve; the rejects of the earlier order days of this file come from the journals of those days on this machine.
+    let journal_file = paper::journal_path(&algo_dir(repo), &today, "targets", paper::SLEEVE_DCF);
+    std::fs::create_dir_all(journal_file.parent().unwrap_or(repo)).map_err(|e| format!("{}: {e}", journal_file.display()))?;
+    let mut prior = std::collections::BTreeSet::new();
+    for k in 0..=super::targets::EXTRA_ORDER_DAYS {
+        let d = crate::trading::calendar::parse_iso(&tdate).map(|x| crate::trading::calendar::iso(crate::trading::calendar::session_offset(x, k, true))).unwrap_or_default();
+        if d < today {
+            prior.extend(super::targets_run::TargetsRun::rejects_in_journal(&std::fs::read_to_string(paper::journal_path(&algo_dir(repo), &d, "targets", paper::SLEEVE_DCF)).unwrap_or_default()));
+        }
+    }
+    let sink: Box<dyn Write> = Box::new(paper::JournalTee::new(Box::new(std::fs::OpenOptions::new().create(true).append(true).open(&journal_file).map_err(|e| format!("{}: {e}", journal_file.display()))?), Box::new(std::io::stdout()), secrets));
+    let budget = (MAX_REQUESTS_PER_MIN as usize).saturating_sub(requests_per_min(o.poll_secs, 1).ceil() as usize);
+    let mut r = super::targets_run::TargetsRun::new(tr, send, sink, budget, targets, &tdate, vec![paper::kill_path(repo), algo_dir(repo).join("STOP")]);
+    for l in r.start(now_ms(), &adjustments, &prior)? {
+        println!("  {l}");
+    }
+    println!("  the names are read one a poll, in turn: each name about every {:.0} s", super::targets::name_read_interval_secs(o.poll_secs, r.held.len().max(1)));
+    let feed = feed_from_env();
+    let until = until_secs(&o.until)?;
+    let mut feeds: std::collections::BTreeMap<String, AlpacaQuotes> = Default::default();
+    loop {
+        let now = now_ms();
+        if ny_day(now.div_euclid(1000)).1 >= until || r.failed.is_some() {
+            break;
+        }
+        r.step(now, &mut |n: &str| feeds.entry(n.to_string()).or_insert_with(|| AlpacaQuotes::new(DataClient::new(Client::live(keys.clone())), n, &feed)).read());
+        std::thread::sleep(std::time::Duration::from_millis((o.poll_secs * 1000.0) as u64));
+    }
+    if let Some(why) = r.failed.clone() {
+        r.stop(&why);
+    }
+    r.finish();
+    Ok(0)
+}
+
 /// The options of `fa algo close`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CloseOpts {
@@ -753,6 +854,9 @@ fn close_inner(repo: &Path, o: &CloseOpts) -> Result<i32, String> {
 
 fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
     let o = parse_opts(args)?;
+    if o.strategy == paper::STRATEGY_TARGETS {
+        return run_targets(repo, &o);
+    }
     let today = ny_day(now_utc()).0;
     // The kill file, the mode and the machine checks come first: a refused run makes no request at all.
     check_kill_file(repo)?;
@@ -1453,5 +1557,24 @@ mod tests {
         assert!(read_remote_adjustments(&mut scripted(vec![Ok((1, "no network".into()))])).unwrap_err().contains("fail closed"));
         assert!(read_remote_adjustments(&mut scripted(vec![ok(), ok(), Ok((128, "fatal: path 'x' does not exist in 'origin/main'".into()))])).unwrap_err().contains("not on origin/main"));
         assert!(read_remote_adjustments(&mut scripted(vec![ok(), ok(), ok(), Ok((0, format!("{row}price = 1.0\n")))])).is_err(), "a bad row stops");
+    }
+
+    #[test]
+    fn the_strategy_targets_needs_its_task_and_reads_the_latest_targets_file_of_main() {
+        assert!(parse_opts(&args("--strategy targets")).unwrap_err().contains("--order-task"));
+        assert!(parse_opts(&args("--strategy targets --order-task paper-dcf-stocks")).unwrap_err().contains("--broker alpaca-paper"));
+        let o = parse_opts(&args("--strategy targets --broker alpaca-paper --order-task paper-dcf-stocks --poll-secs 5")).unwrap();
+        assert_eq!((o.strategy.as_str(), o.symbol.as_str()), ("targets", ""));
+        // The latest file on or before today on origin/main (git fetch, ls-tree, then the read of the file); any git error stops.
+        let text = "rebalance_date,ticker,rank,weight,written_by\n2027-03-22,AAA,1,0.05,louellet-git\n";
+        let ok = || Ok((0, String::new()));
+        let list = || Ok((0, "trading/runs/dcf-sleeve-paper-v1/targets-2026-12-02.csv\ntrading/runs/dcf-sleeve-paper-v1/targets-2027-03-22.csv\ntrading/runs/dcf-sleeve-paper-v1/data_checks.csv\n".to_string()));
+        let mut calls: Vec<String> = vec![];
+        let mut answers = vec![ok(), list(), ok(), ok(), ok(), Ok((0, text.to_string()))].into_iter();
+        let got = remote_targets(&mut |a: &[&str]| { calls.push(a.join(" ")); answers.next().unwrap() }, "2027-03-23").unwrap();
+        assert_eq!(got, Some(("2027-03-22".to_string(), text.to_string())));
+        assert!(calls.last().unwrap().ends_with("targets-2027-03-22.csv"));
+        assert_eq!(remote_targets(&mut scripted(vec![ok(), list()]), "2026-12-01").unwrap(), None, "no file on or before the date");
+        assert!(remote_targets(&mut scripted(vec![Ok((1, "no network".into()))]), "2027-03-23").unwrap_err().contains("fail closed"));
     }
 }
