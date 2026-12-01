@@ -621,6 +621,17 @@ pub fn check_pair(real: &TradesFile, placebo: &TradesFile) -> Result<(), String>
     Ok(())
 }
 
+/// The minimum of trades of a rule: `--min-trades`, else `MIN_TRADES` (30).
+pub fn min_trades_of(args: &[String]) -> Result<usize, String> {
+    opt(args, "--min-trades").map_or(Ok(MIN_TRADES), |v| v.parse().map_err(|_| "--min-trades: a whole number".to_string()))
+}
+
+/// The grid of the hypothesis `id` is the committed rules file of the convention; the headers of the trades files must hold its hash.
+pub fn registered_rules_check(repo: &Path, id: &str, headers: &[(&str, &str)]) -> Result<(), String> {
+    let proof = harness::prove_committed(repo, &rules_path(repo, id)).map_err(|e| format!("the registered rules file of the hypothesis (trading/hypotheses/data/{id}-rules.toml): {e}"))?;
+    check_registered_rules(&proof.sha256, &proof.path, headers)
+}
+
 /// The rules file of a hypothesis `<id>` is `trading/hypotheses/data/<id>-rules.toml`.
 pub fn rules_path(repo: &Path, id: &str) -> PathBuf {
     repo.join("trading").join("hypotheses").join("data").join(format!("{id}-rules.toml"))
@@ -644,7 +655,7 @@ pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
     refuse_existing(args, &["--out"])?;
     let trades_file = opt(args, "--trades").ok_or("--trades is needed")?;
     let out_file = opt(args, "--out").ok_or("--out is needed")?;
-    let min_trades: usize = opt(args, "--min-trades").map_or(Ok(MIN_TRADES), |v| v.parse().map_err(|_| "--min-trades: a whole number".to_string()))?;
+    let min_trades = min_trades_of(args)?;
     if min_trades == 0 {
         return Err("--min-trades: 1 or more".into());
     }
@@ -692,13 +703,11 @@ pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
             if !h.params.is_empty() {
                 return Err("a trade-walkforward hypothesis has no params (the grid is the rules file; the minimum is 30)".into());
             }
-            let rules_file = rules_path(repo, &h.id);
-            let rules_proof = harness::prove_committed(repo, &rules_file).map_err(|e| format!("the registered rules file of the hypothesis (trading/hypotheses/data/{}-rules.toml): {e}", h.id))?;
             let mut headers = vec![("--trades", tf.meta.get("rules_sha256"))];
             if let Some(p) = &placebo {
                 headers.push(("--placebo-trades", p.meta.get("rules_sha256")));
             }
-            check_registered_rules(&rules_proof.sha256, &rules_proof.path, &headers)?;
+            registered_rules_check(repo, &h.id, &headers)?;
             if min_trades != MIN_TRADES {
                 return Err(format!("--min-trades {min_trades}: a hypothesis run uses the minimum of the hypothesis, {MIN_TRADES}"));
             }
@@ -1204,5 +1213,55 @@ mod tests {
         assert!(e.contains("--placebo-trades") && e.contains("bb") && e.contains("aa") && e.contains("f.toml"), "{e}");
         let e = check_registered_rules("aa", "f.toml", &[("--trades", "cc")]).unwrap_err();
         assert!(e.contains("--trades") && e.contains("cc"), "{e}");
+    }
+
+    #[test]
+    fn the_default_minimum_is_30_trades() {
+        assert_eq!(min_trades_of(&[]), Ok(30));
+        assert_eq!(min_trades_of(&["--min-trades".to_string(), "5".to_string()]), Ok(5));
+        assert!(min_trades_of(&["--min-trades".to_string(), "x".to_string()]).is_err());
+        // rule 0 has n closed trades of +1% before the date 2021-01-01; rule 1 has none
+        let run = |n: usize| {
+            let mut tr: Vec<WfTrade> = (0..n).map(|k| t(0, "2020-01-03", "2020-01-10", 0.01 + k as f64 * 1e-9)).collect();
+            tr.push(t(1, "2021-01-01", "2021-01-08", 0.0));
+            walk_forward(&tr, &[FREE, FREE], min_trades_of(&[]).unwrap(), &no_mark())
+        };
+        assert_eq!(at(&run(29), "2021-01-01"), None, "29 trades: not chosen");
+        assert_eq!(at(&run(30), "2021-01-01"), Some(0), "30 trades: chosen");
+    }
+
+    /// A git repository in a scratch folder with the rules file of the id `hyp-x` committed (or not).
+    fn repo_with_rules(name: &str, commit: bool) -> (PathBuf, String) {
+        let dir = std::env::temp_dir().join(format!("fa-wf-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("trading/hypotheses/data")).unwrap();
+        let text = "[[rule]]\nside=\"long\"\nentry_long_q=\"P10\"\ntarget=\"p50\"\nmax_weeks=13\ncost_bp=10\n";
+        std::fs::write(dir.join("trading/hypotheses/data/hyp-x-rules.toml"), text).unwrap();
+        let git = |a: &[&str]| assert!(std::process::Command::new("git").arg("-C").arg(&dir).args(["-c", "user.name=t", "-c", "user.email=t@t"]).args(a).output().unwrap().status.success(), "{a:?}");
+        git(&["init", "-q"]);
+        if commit {
+            git(&["add", "."]);
+            git(&["commit", "-q", "-m", "x"]);
+        }
+        (dir, harness::sha256_hex(text.as_bytes()))
+    }
+
+    #[test]
+    fn the_command_path_reads_the_rules_file_of_the_hypothesis_id_and_refuses_another_hash() {
+        let (dir, sha) = repo_with_rules("ok", true);
+        // the file of the convention, from HEAD: the same hash passes for the trades and the placebo
+        assert_eq!(registered_rules_check(&dir, "hyp-x", &[("--trades", sha.as_str()), ("--placebo-trades", sha.as_str())]), Ok(()));
+        // another hash is refused, the message names both hashes
+        let e = registered_rules_check(&dir, "hyp-x", &[("--trades", sha.as_str()), ("--placebo-trades", "deadbeef")]).unwrap_err();
+        assert!(e.contains("deadbeef") && e.contains(&sha) && e.contains("trading/hypotheses/data/hyp-x-rules.toml"), "{e}");
+        // an id with no rules file under the convention is refused and the message names the path
+        let e = registered_rules_check(&dir, "hyp-y", &[("--trades", sha.as_str())]).unwrap_err();
+        assert!(e.contains("hyp-y-rules.toml"), "{e}");
+        // a rules file that is not committed is refused
+        let (dir2, sha2) = repo_with_rules("nocommit", false);
+        let e = registered_rules_check(&dir2, "hyp-x", &[("--trades", sha2.as_str())]).unwrap_err();
+        assert!(e.contains("not committed"), "{e}");
+        let _ = std::fs::remove_dir_all(dir);
+        let _ = std::fs::remove_dir_all(dir2);
     }
 }

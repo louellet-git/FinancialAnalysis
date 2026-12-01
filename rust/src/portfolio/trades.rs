@@ -472,7 +472,7 @@ pub struct RuleRun {
     pub trades: Vec<TradeRow>,
     /// The entry open is at or beyond the target already.
     pub no_room: usize,
-    /// The target value is not a price above 0 (the P50 or the mean of the row is 0 or less).
+    /// The target value is missing or not a price above 0 (the mean of the row is empty, or the P50 or the mean is 0 or less).
     pub no_target: usize,
     /// No exit before the data ends.
     pub unresolved: usize,
@@ -502,7 +502,7 @@ pub fn simulate_rule(rule: &Rule, data: &[TickerData], ew: &EwIndex) -> RuleRun 
                 Target::Mean => row.mean,
                 Target::Pct(x) => Some(if long { entry * (1.0 + x) } else { entry * (1.0 - x) }),
             };
-            let Some(target) = target else { continue };
+            let target = target.unwrap_or(f64::NAN);
             if !target.is_finite() || target <= 0.0 {
                 run.no_target += 1;
                 continue;
@@ -1046,6 +1046,7 @@ mod tests {
         r2.mean = None;
         let run = run_rule(&rule(Side::Long, Target::Mean, None, 13), vec![r2], bars.clone());
         assert!(run.trades.is_empty());
+        assert_eq!(run.no_target, 1, "a missing mean is counted in no_target");
         // a P50 of 0 or less is not a target price: counted, no trade
         let mut r3 = row("2020-01-03", 70.0);
         r3.p50 = -5.0;

@@ -31,6 +31,8 @@ of survivors, not a proof (see Limits).
 5. Excess: the return of the trade less the return of the equal weight of the scored names of the same panel day over the same
    days (mean of `close of the exit day / open of the entry day - 1`; names with both prices), with the sign of the side. A
    short is measured against a short of the equal weight.
+   The benchmark is date-matched: the equal weight of the names scored on the panel date of the trade (that Friday), over the
+   same entry and exit days.
 6. Walk-forward choice at each signal date `t`: the rule with the best mean return over ALL its trades with a signal before
    `t`. A trade with an exit before `t` counts with its return. A trade still open counts with its return marked to the
    close of the last trading day before `t`, after the entry cost and the borrow fee. A rule needs 30 trades (a convention).
