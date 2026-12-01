@@ -1152,7 +1152,7 @@ pub fn render(r: &Report) -> String {
     // a condition: the real value against the critical value, with the two 95th percentiles
     let cond = |k: usize| {
         let x = &e.stats[k];
-        format!("{} {} against {:.2} (cut {:.2}, persistent {:.2})", x.name, x.real.map_or("n/a".to_string(), |v| format!("{v:.3}")), x.crit, x.cut_q[2], x.pers_q[2])
+        format!("{} {} against {:.3} (cut {:.3}, persistent {:.3})", x.name, x.real.map_or("n/a".to_string(), |v| format!("{v:.3}")), x.crit, x.cut_q[2], x.pers_q[2])
     };
     let mut o = String::new();
     let _ = writeln!(o, "# Walk-forward test of the automatic model (M2, phase 1)");
@@ -1162,7 +1162,7 @@ pub fn render(r: &Report) -> String {
     } else {
         let _ = writeln!(o, "Survivorship: the universe is {} with the companies that left.", r.universe.label());
     }
-    let _ = writeln!(o, "DESIGN VERSION 5: third change after a seen result (version 5). Run 1 (design version 3) is the record. Version 4 changed H, the shuffle group and the return measure after run 1 (run 1 shuffled inside each filing date, which kept the timing; the excess return is the return less the equal weight of the scored names of the same cut over the same window); its run stopped at H (seed 7, Newey-West t -2.76). Version 5 changes the rule of H (the centre of {} placebo runs) and the critical value of each t condition (the larger of the 95th percentiles of the same statistic over {} placebo runs of the cut and {} persistent placebo runs; V3 with a paired swap null). The cuts below are \"design changed after a seen result; not blind\" and cannot make a PASS of record. The rows of run 1 and of version 4 are in the pass table.", e.runs, e.runs, e.runs);
+    let _ = writeln!(o, "DESIGN VERSION 5: third change after a seen result (version 5). Run 1 is the record of design version 3 (TOTAL FAIL); this run is the record of design version 5; both stay. Version 4 changed H, the shuffle group and the return measure after run 1 (run 1 shuffled inside each filing date, which kept the timing; the excess return is the return less the equal weight of the scored names of the same cut over the same window); its run stopped at H (seed 7, Newey-West t -2.76). Version 5 changes the rule of H (the centre of {} placebo runs) and the critical value of each t condition (the larger of the 95th percentiles of the same statistic over {} placebo runs of the cut and {} persistent placebo runs; V3 with a paired swap null). The cuts below are \"design changed after a seen result; not blind\" and cannot make a PASS of record. The rows of run 1 and of version 4 are in the pass table.", e.runs, e.runs, e.runs);
     let _ = writeln!(o, "Disclosure (2026-12-01): a test run of the first v5 build (commit bc3d7b5, with the wrong shuffle group: all points of the cut) on the seen cuts 2017-2023 reported its TOTAL line: FAIL on S, B and the V rows; no V value was reported. H passed in it (mean of the placebo means +0.0003, se 0.0010). The design was frozen after that (Quality and Risk, RECORD.md 6afed2f).");
     let first_year = r.inputs.iter().filter_map(|c| c.first_filing.as_deref()?.get(..4)?.parse::<i32>().ok()).min().map_or("n/a".to_string(), |y| y.to_string());
     let (c0, c1) = (r.cuts.first().copied().unwrap_or(0), r.cuts.last().copied().unwrap_or(0));
@@ -1232,6 +1232,12 @@ pub fn render(r: &Report) -> String {
     let _ = writeln!(o, "| V2 spread | the top quintile beats the equal weight in 60% of the cuts at 1 year, the mean excess is above 0, and its Newey-West t is above the 95th percentile of the same t over the placebo runs | {} | {} |", vres(format!("positive in {:.0}% of {} cuts, mean excess {}; {}", 100.0 * e.v2.share_positive, e.v2.per_cut.len(), pct(e.v2.mean_excess), cond(3))), vword(e.v2_pass()));
     let _ = writeln!(o, "| V3 rivals | P50 / price beats each rival: the mean paired difference is above 0 and its t is above the 95th percentile of the paired t over the placebo runs (swap null) | {} | {} |", vres(e.v3.iter().enumerate().map(|(k, v)| format!("{} {} ({}; {})", v.rival, f3(v.mean_diff), cond(4 + k), if beaten[k] { "beaten" } else { "not beaten" })).collect::<Vec<_>>().join("; ")), vword(e.v3_pass()));
     let _ = writeln!(o, "| TOTAL | S, P, H, B, V1, V2 and V3 all pass | {} | {} |", verdicts.iter().map(|(n, p)| format!("{n} {}", word(*p))).collect::<Vec<_>>().join(", "), total_word);
+    // the scope of the TOTAL (validation of the run of record, 2026-12-01): the seen cuts only, when no cut is blind
+    if !of_record {
+        let (first, last) = (r.cuts.iter().min().copied().unwrap_or(0), r.cuts.iter().max().copied().unwrap_or(0));
+        let _ = writeln!(o, "TOTAL of the seen cuts {first}-{last} only; no blind cut in this run; not blind (design changed after a seen result).");
+    }
+    let _ = writeln!(o, "The group rows of the design (index members and others, size, sector; the companies that left, by reason) come with the M1 universe, in a report page with no pass rule.");
     let _ = writeln!(o, "\nRun 1 (design version 3, the record), as that page printed it:");
     let _ = writeln!(o, "| part | run 1 result | run 1 verdict |");
     let _ = writeln!(o, "|---|---|---|");
@@ -1285,7 +1291,7 @@ pub fn render(r: &Report) -> String {
         let _ = writeln!(o, "| part | result | verdict |");
         let _ = writeln!(o, "|---|---|---|");
         let _ = writeln!(o, "| H | mean {:+.4}, standard error {:.4} | {} |", b.h.mean, b.h.se, word(b.h.pass));
-        let bc = |k: usize| format!("{} {} against {:.2}", b.stats[k].name, b.stats[k].real.map_or("n/a".to_string(), |v| format!("{v:.3}")), b.stats[k].crit);
+        let bc = |k: usize| format!("{} {} against {:.3}", b.stats[k].name, b.stats[k].real.map_or("n/a".to_string(), |v| format!("{v:.3}")), b.stats[k].crit);
         let _ = writeln!(o, "| V1 | {} | {} |", if bs { "not read".to_string() } else { format!("mean {}; {}; {}; {}", f3(b.v1.mean), bc(0), bc(1), bc(2)) }, if bs { "FAIL (not read)" } else { word(b.v1_pass()) });
         let _ = writeln!(o, "| V2 | {} | {} |", if bs { "not read".to_string() } else { format!("mean excess {}; {}", pct(b.v2.mean_excess), bc(3)) }, if bs { "FAIL (not read)" } else { word(b.v2_pass()) });
         let _ = writeln!(o, "| V3 | {} | {} |", if bs { "not read".to_string() } else { b.v3.iter().enumerate().map(|(k, v)| format!("{} {} ({}; {})", v.rival, f3(v.mean_diff), bc(4 + k), if bb[k] { "beaten" } else { "not beaten" })).collect::<Vec<_>>().join("; ") }, if bs { "FAIL (not read)" } else { word(b.v3_pass()) });
@@ -2069,6 +2075,10 @@ mod tests {
         assert!(lines[2].starts_with("SURVIVOR BIAS") && lines[2].contains("S = FAIL"));
         assert!(lines[3].starts_with("DESIGN VERSION 5: third change after a seen result (version 5)") && lines[4].starts_with("Disclosure (2026-12-01)") && lines[5].starts_with("Years of data") && lines[5].contains("Returns are price returns (no dividends)"));
         assert!(page.contains("| TOTAL |") && page.contains("TOTAL = FAIL: SURVIVOR BIAS"));
+        // the scope of the TOTAL and the group rows (validation of the run of record, 2026-12-01)
+        assert!(page.contains("TOTAL of the seen cuts 2016-2019 only; no blind cut in this run; not blind (design changed after a seen result)."));
+        assert!(page.contains("Run 1 is the record of design version 3 (TOTAL FAIL); this run is the record of design version 5; both stay."));
+        assert!(page.contains("come with the M1 universe, in a report page with no pass rule"));
         assert!(page.contains(", DESIGN. The pass rules") && page.contains("Token cost: 0") && page.contains("Variants of the family: 3"));
         assert!(page.contains("design changed after a seen result; not blind") && page.contains("DESIGN VERSION 5"));
         assert!(page.contains("| S | SURVIVOR BIAS (names of today) | FAIL |") && page.contains("| H | mean rank correlation +0.035, Newey-West t 2.59 | FAIL |") && page.contains("| TOTAL | S FAIL, P PASS, H FAIL, B FAIL, V1 FAIL, V2 FAIL, V3 PASS | FAIL |"), "the run 1 rows");
