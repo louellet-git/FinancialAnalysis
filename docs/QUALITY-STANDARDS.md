@@ -179,7 +179,8 @@ the algo strat explicitly states otherwise. Full steam."):
   16:00. On an early-close day each time moves with the close (the broker's calendar).
 - The position may stay open overnight, unless the hypothesis file says to be flat at the close; then the program
   closes it between 15:45 and 15:55. The daily stop marks the position at the last quote of the day.
-- The limits do not change with the window: 10 orders a day for each sleeve (a cancel counts), the size, the stops,
+- The limits do not change with the window: 10 orders a day for each sleeve (a cancel counts; the cap of 6g for a
+  stock sleeve on a rule calendar), the size, the stops,
   KILL and the end date of the task.
 - One session can be many firings. Firings never overlap. Each firing reads the open orders and the positions
   before its first order (control 5) and refuses to start while an order of the sleeve from an earlier firing is
@@ -210,7 +211,8 @@ the algo strat explicitly states otherwise. Full steam."):
    symbol. After a restart or a timeout, the code reads the open orders and the positions before it sends
    an order, and it does not send an order whose id exists. It does not retry an order with a new id.
    Three API errors in a row end the run.
-6. Caps: at most 10 orders a day for each sleeve, and one order at most 5% of the sleeve capital. These are
+6. Caps: at most 10 orders a day for each sleeve (6g gives the cap of a stock sleeve on a rule calendar), and one
+   order at most 5% of the sleeve capital. These are
    constants in the code, checked with control 3. Day orders only; no margin. A cancel or a replacement counts
    as an order. Options: the owner permits options on the Alpaca paper account, 1 contract, defined risk only,
    after the gate of step A (2026-11-25). Only these:
@@ -279,7 +281,35 @@ the algo strat explicitly states otherwise. Full steam."):
       fills), the option level of the paper account for spreads, the broker requirement for a spread and for an
       assignment, the exercise cut-off time and the automatic exercise rule at expiry. The close time of f is at
       least 24 hours before the cut-off.
-   Each of a to f has a test with a fixture (for f also: a reply with one leg filled, a closing order that does not
+   g. A stock sleeve on a rule calendar (dcf-stocks; decision of the Head of Quality and Risk, 2026-12-01). It
+      does not use the cap of 10 orders a day. In its place:
+      - On an order day the cap is 2 times the count of names whose target is not the held position, plus 4, and
+        at most 44. An order day is a rebalance date of a targets file on origin/main, the first-build day, or one
+        of the next 3 market days after it, for the names that did not fill (the same formula on those names). The
+        code reads the date from the targets file on origin/main, not from its own state.
+      - On all other days the sleeve sends no new order. It may cancel its own open orders and act on a stop of
+        control 4, and a person may use `fa algo close`.
+      - One order for each name each day (a cancel counts), one order at most 5% of the sleeve capital, and at most
+        6 orders a minute stay.
+      - The targets file holds no price and no broker id. The code refuses a file with more than 20 names, a
+        weight above 5%, a sum above 100%, a short, a name outside the universe file, or a date that is not a
+        rebalance date of the rule file.
+      - Fractional quantity: only in a limit day order, long only, for a name with `fractionable = true`, the
+        quantity rounded down to 4 decimals. A reject of a fractional order is a refusal of that order; the next
+        order day sends whole shares for that name. A name that is not fractionable gets whole shares, never
+        above 5% of the sleeve. A name whose one share is above 7.5% of the sleeve is skipped only under a dated
+        rule of the rule file, and the code logs the skip.
+      - Close of a fractional position (a stop, `fa algo close` or a sell of the rule): a limit sell of the held
+        quantity at least at the bid. If the broker rejects a fractional limit sell, the code sells the whole
+        shares with a limit sell, and the part below one share with one market day order between 09:35 and 15:55.
+        This is the only market order that the controls permit, and only for a part below one share in a close.
+        A part that does not close is an ALERT, and a person closes it.
+      - Control 0 adds the Alpaca rules for fractional orders (`docs/fractional-trading`, read 2026-12-01). The
+        page says that fractional limit day orders are possible, and its last note says that fractional shares
+        are traded with market orders only. The JOURNAL of the first build records which rule applies.
+   Each of a to g has a test with a fixture (for g: the cap on an order day and on another day, the date check of
+   the targets file, a fractional reject that becomes whole shares, the close of a fractional position after a
+   rejected fractional limit sell; for f also: a reply with one leg filled, a closing order that does not
    fill, a stale quote at the extrinsic trigger, an assignment notice). Control 0 adds the Alpaca terms for
    options (the options feed and the exercise cut-off time).
 7. Log: the code writes the intent before each call and the answer or the error after it, append only, with
