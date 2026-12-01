@@ -228,7 +228,9 @@ struct RuleParams {
 
 const USAGE: &str = "usage: fa dcf sleeve --rule trading/hypotheses/dcf-sleeve-paper-v1.toml --date YYYY-MM-DD [--cache DIR] [--out FILE] [--log FILE] [--exclude T1,T2] [--eligible-out FILE]\n\
   --eligible-out FILE: the names that pass rule 1 (a) to (e), the benchmark of rule 6 (rebalance_date,ticker; one ticker a\n\
-  line, in alphabetical order; no price; before --exclude and before the data check of rule 7, which the benchmark does not have)\n\
+  line, in alphabetical order; no price; before --exclude and before the data check of rule 7, which the benchmark does not have:\n\
+  the benchmark is computed, not traded, so it keeps a name that the choice skips; the count of eligible names on stderr is\n\
+  after --exclude, so it equals the count of this file only on a date with no --exclude)\n\
 exit 0: the list; exit 3: REFUSE (no trade on this date; the reason is on stderr and in the log); exit 2: an error";
 
 /// Rule 1 (a) to (e): a standard-template value above 0, a base revenue below the cut, a close and a dollar volume at
