@@ -16,5 +16,5 @@ rule id, with its own pinned commit in `PINNED`.
 
 *Evidence:* `pinned_refusal` and `PINNED` in `rust/src/dcf/sleeve.rs`; the tests
 `a_later_build_refuses_the_v1_rule_and_names_the_pinned_commit` and
-`the_command_with_the_v1_rule_file_exits_2_before_it_reads_the_cache` (`rust/src/dcf/sleeve_tests.rs`); the ticket
+`the_command_with_the_v1_rule_file_stops_at_the_guard_with_exit_2` (`rust/src/dcf/sleeve_tests.rs`); the ticket
 `PLANNING/board/T-20261201-sleeve-eligible-out.md`.

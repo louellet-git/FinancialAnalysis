@@ -329,7 +329,7 @@ pub(crate) fn csv_field(s: &str) -> String {
 }
 
 /// `Ok(true)`: the list; `Ok(false)`: REFUSE.
-fn run(repo: &Path, args: &[String]) -> R<bool> {
+pub(crate) fn run(repo: &Path, args: &[String]) -> R<bool> {
     let (mut rule, mut date, mut cache, mut out, mut log, mut exclude) = (None, None, repo.join("data").join("raw"), None, repo.join(LOG), Vec::<String>::new());
     let mut it = args.iter();
     while let Some(a) = it.next() {

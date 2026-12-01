@@ -192,7 +192,9 @@ fn a_later_build_refuses_the_v1_rule_and_names_the_pinned_commit() {
 }
 
 #[test]
-fn the_command_with_the_v1_rule_file_exits_2_before_it_reads_the_cache() {
+fn the_command_with_the_v1_rule_file_stops_at_the_guard_with_exit_2() {
+    // the cache path does not exist, so the test also needs the error text: without the guard, the run stops later
+    // with "no SPY series in the cache" (the mutant found by Quality and Risk)
     let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let dir = std::env::temp_dir().join(format!("fa_sleeve_pin_{}", std::process::id()));
     let out = dir.join("targets.csv");
@@ -201,6 +203,8 @@ fn the_command_with_the_v1_rule_file_exits_2_before_it_reads_the_cache() {
         .iter()
         .map(|s| s.to_string())
         .collect();
+    let err = run(&repo, &args).expect_err("the guard stops the run").to_string();
+    assert!(err.contains("pinned to the engine of commit b6109ad"), "{err}");
     assert_eq!(command(&repo, &args), 2);
     assert!(!out.exists(), "no target file");
 }
