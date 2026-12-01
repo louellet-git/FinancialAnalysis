@@ -144,7 +144,7 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | Q1 | The option pricer has no known fault | done 2026-11-30 (PR 334): the findings B1 to B4 are closed with tests; the leaderboard is old until its rerun (B9) | quant | - | S1b, S2, I1 |
 | S2 | Sleeve 2: one SPY option | admitted by code; first fill | quant | G3, G4, Q1 | - |
 | S3a | The fixed rule of the DCF stock sleeve | done 2026-11-30 (PR 314) | fundamental | - | S3b |
-| S3b | The backtest report of that rule | the report exists on the panel; no tuning | fundamental, technology | S3a, B2 | S3 |
+| S3b | The backtest report of that rule | done 2026-12-01 (PR 381, `analysis/priors/sleeve_backtest_2026-11-30.md`): a description in sample, not a test; excess +8.27% a year against the date-matched equal weight (an upper value, survivor bias), deflated Sharpe probability 0.757 (below 0.95) | fundamental, technology | S3a, B2 | S3 |
 | S3 | Sleeve 3: stocks from the DCF values (a forward test) | admitted by code; first fills | quant | S3b, G3, G4 | - |
 | I1 | The design page of the option insurer: the book (index, sectors, single companies, tenors as a ladder, strikes), its size at the design capital, and the loss with all equity lines hit together | done 2026-11-30 (PR 336, `docs/models/option-insurer-design.md`); its gate is open | quant | Q1 | I2, I4 |
 | I2 | The capital and reserving standards, the risk appetite | done 2026-11-30 (PR 327, `docs/QUALITY-STANDARDS.md` section 9); the owner sets the R floor before I5 | quality | I1, X1 | I3 |
