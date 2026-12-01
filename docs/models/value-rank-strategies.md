@@ -59,8 +59,9 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
    the count with a price file, the count scored, the store commit and the start. The run log has the same in
    `results.inputs`.
 10. The last line of stdout is a machine line for the gate:
-    `GATE: OK|BREACH breaches=<list|none> excess_pct_yr=<x> maxdd_pct=<x> cvar95_pct_day=<x> trials=<n> psr_or_dsr=<p> psr_or_dsr_kind=<psr|dsr> scope=today_members_price_returns`.
-    The excess is the annual return less the annual return of the equal-weight line on the scored names. BREACH means
+    `GATE: OK|BREACH breaches=<list|none> excess_pct_yr=<x> maxdd_pct=<x> cvar95_pct_day=<x> trials=<n> psr_or_dsr=<p> psr_or_dsr_kind=<psr|dsr> scope=today_members_price_returns signal=<name> shuffle=<seed|none> bench=<ew_matched|ew_whole_list>`.
+    The excess is the annual return less the annual return of the headline equal-weight line: `ew-matched` for value-rank
+    (item 15), the whole list for momentum (`bench=ew_whole_list`). Before 2026-12-01 it was against `ew-scored`. BREACH means
     that a check of the harness failed: `poison_failed` (a poison check), `oos_read` (a hypothesis run that ends on or
     after the start of its out-of-sample window), `registered_window_read` (an exploratory run that reads a registered
     window), or `code_dirty` (code with changes that are not committed). OK does not say that the result is good or
@@ -79,6 +80,10 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
     PPL, SO, SRE, WEC); BF-B came in. The current sp500 set is 405 scored (store 7b43b81e): +14.83% a year, excess
     -0.81% against the scored equal weight, maximum drawdown -41.6%. The effect of the class change alone is not
     measured: the runs before and after it also differ in the store commit.
+    Note (2026-12-01): each "excess" and "equal weight on the scored names" in this item is against `ew-scored` (all names
+    ever scored). Before the change of item 15, that was the headline excess. From that change, the headline is against the
+    date-matched line `ew-matched`. For the current sp500 set (405 scored, 0 bp, start 2018-01-01) `ew-matched` is 13.90%
+    a year against 15.75% for `ew-scored` (ticket `T-20261201-matched-benchmark`). Runs A and B against `ew-matched`: not measured.
 12. The signal panel (`panel.rs`, ticket `T-20261130-signal-panel`). The score of step 1 does not depend on the weights, the
     cost, the sector rule, the pick, the hold or the calendar of a variant. `fa portfolio panel --tickers-file F --start D
     --cache <store> --out FILE` computes it once for each ticker and each rebalance day of the three calendars (weekly,
@@ -146,7 +151,7 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
       A shuffled run is a PLACEBO: the rank has no information, so its excess return is noise. The first lines of the result
       say so. A placebo run that shows a large excess means that the harness is wrong (design, part H).
     - The run log (`results.inputs`, `config`), the inputs line and the GATE line name both options: the GATE line ends with
-      `signal=NAME shuffle=SEED` (`shuffle=none` without the option).
+      `signal=NAME shuffle=SEED bench=NAME` (`shuffle=none` without the option; `bench` is item 15).
     - Times (store 7b43b81e, 4 cores, start 2018-01-01): the sp500 list (405 scored) builds in 238 s (585 days, 202,433 rows);
       each backtest with the panel takes 2 s to 5 s. The sleeve universe (`trading/hypotheses/data/dcf_sleeve_universe.txt`, 805 scored)
       with `--paths 1000 --seed 7 --table analysis/priors/process_priors_2026-11-19.toml` builds in 482 s (340,052 rows). A
@@ -154,6 +159,79 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
     - The run with 4 signals is an exploration, not a hypothesis test. It has no registered hypothesis and no pass rule. The
       trial count is in the heading rule of item 8: an exploratory run has one trial, and its value is a PSR, not a DSR.
       Do not read the best of 4 signals as a finding.
+    - Note (2026-12-01): the excess of the exploration of panel v2 (4 signals, and the placebo) was against `ew-scored`, the
+      equal weight of all names ever scored. The headline is now `ew-matched` (item 15). The 4 signals against `ew-matched`:
+      not measured. For the placebo, see item 15.
+14. The report of the DCF sleeve (ticket `T-20261130-sleeve-backtest-report`, chain row S3b):
+    `fa portfolio backtest --strategy dcf-sleeve --panel FILE --start D`. Code: `rust/src/portfolio/sleeve_report.rs`. It runs
+    the rules 1 to 4, 6 and 7 of `trading/hypotheses/dcf-sleeve-paper-v1.toml`. The rules 5 and 8 are about paper orders and
+    do not apply. It changes nothing in the rule. It is a description of the rule, not a test: the rule and its cut at
+    30 billion US$ come from runs on 2017-2026 and the table is fitted on all years. The page says this in its first line.
+    - Method. The calendar is `sleeve`. On each date D the data cut is the trading day before D. A name is eligible with a
+      panel row (a model value), P50 above 0, `base_revenue` below 30 billion, a close on the cut day (the `close_day` of the
+      row), a close of 5 US$ or more, and `dollar_volume_med20` of 10 million US$ or more. The rank is P50 / close, the
+      highest first, a tie by ticker. The engine holds the first 20 names at 1/20, long only, and brings each name back to
+      1/20 on each trade date, with the cost of 10 bp on each traded value (from the rule file).
+    - Rule 7 uses the code of `fa dcf sleeve` (`dcf::sleeve`: `select_with_notes`, `check_ticker`, `check_facts`,
+      `log_rows`): the limits 0.1 to 1.25 for the price basis, 0.8 to 1.25 and 15 months for the share change, "not checked"
+      for a part with no data. A flagged name is skipped and the next name takes its place. More than 3 skips, more than 10
+      picks with the price basis not checked, or fewer than 20 names: REFUSE. On a REFUSE date the engine does not trade
+      (`Strategy::keep_positions`): the positions stay, the weights drift, no cost. The SEC facts and the prices come from
+      the cache with the data of the cut only. The close of the price file is taken back to the basis of the filed shares
+      with the split table (`as_traded`), as the share counts of the covers are as filed.
+    - The benchmark of rule 6: the equal weight of all eligible names (a to e, no data check) on the same dates with the
+      same cost. SPY: the close of the price file, so a price return (no dividends). The excess of the sleeve over the
+      benchmark measures the stock choice; the excess of SPY over the benchmark measures the size and the equal-weight tilt.
+    - Inputs. The panel must have the paths, the seed, the table and the tickers file of the rule file (1000 paths, seed 7,
+      `analysis/priors/process_priors_2026-11-19.toml`, `trading/hypotheses/data/dcf_sleeve_universe.txt`). A panel with other
+      inputs is refused with the name of the field (`check_use`). The options `--paths`, `--seed`, `--table`,
+      `--tickers-file`, `--cost-bp` and `--hypothesis` are not allowed with this strategy.
+    - No `--hypothesis`. The harness takes the file with the strategy `value-rank` and an out-of-sample window from
+      2026-12-01. It cannot run this rule, and the file is not changed. The page says: "a report of the rule
+      dcf-sleeve-paper-v1, not a run of the hypothesis". The command writes no run log.
+    - Output. The page: the first four lines (NOT BLIND, the universe, the price returns, the dollar volume note), the
+      return, volatility, maximum drawdown and risk outputs of the sleeve, the benchmark and SPY, the two excess figures, a
+      table by year, the turnover and the cost, the REFUSE dates, the skips by reason and the picks with a part not checked.
+      `--checks-out FILE`: the log of the data check of each date (the columns of the log of the paper sleeve, in another
+      file). `--names-out FILE`: the names held after each date. `--page FILE`, `--out FILE`: the page and the daily value.
+    - Limits. The names are today's names. The 20-day dollar volume of the panel needs 10 days with a volume (the live command
+      needs 20 rows). A held name with no fresh close on a REFUSE date is sold at its last close. Item 13 says the close is
+      adjusted for dividends, and `prices.meta.json` of the store says "splits" only. The page prints the second text for
+      the price line; the dollar volume line of the page keeps the warning of item 13. The report does not decide which is true.
+15. The date-matched equal-weight line `ew-matched` (ticket `T-20261201-matched-benchmark`). Cause: the placebo test of
+    2026-11-30 (sp500 list, 405 scored, 0 bp, 50 seeds) lagged `ew-scored` by -1.75 %/yr (sd 1.11). A random pick should have
+    excess 0. The old line held all 405 names that were scored on any date. The strategy can choose only among the names
+    scored on each date (313 to 372). Against the date-matched line, the same placebo gives +0.09 (standard error
+    0.16). So the lag was a wrong benchmark, not a fault in the engine.
+    - `ew-matched`: on each rebalance date, equal weight over all names that the strategy could choose on that date. These
+      are the names scored on the date by the same filters (P50 > 0, filing age, fresh close). For `--signal` other than
+      `p50_ratio`, they are the names with a value in that column. It runs through the same `run_mode` as the strategy (same
+      calendar, costs, hold mode and first position). The code is a pick rule, `Pick::All` (`all_equal`), on a copy of the
+      strategy (`ValueRank::all_names_twin`): the same score function, so no second copy of the filters. With fewer than
+      `MIN_SCORED` scored names it holds cash, as the strategy does.
+    - The text prints these lines: `ew-matched` (HEADLINE), `ew-scored (all names ever scored)`, `ew-whole-list`, and
+      "cost of the model filters: ew-matched minus ew-scored = X %/yr". The headline excess, the cost note and
+      `excess_pct_yr` of the GATE line use `ew-matched`. The GATE line has the new last field `bench=ew_matched`. The run log has
+      `results.equal_weight_matched`.
+    - Momentum: the headline stays the whole list (`bench=ew_whole_list`). Momentum scores nearly every name, so the matched
+      and the whole-list lines are almost the same. The twin is a ValueRank method; momentum has no score filter, so the whole list is its matched set.
+    - `value-rank-weekly` (the A-009 rule): the matched line is a fully invested equal weight of all scored names. The strategy
+      starts with 3 of 39 positions, fills over 13 weeks and leaves each name after 91 days. So the weekly excess includes the
+      ramp and the 13-week roll, which `ew-matched` does not have. The line is a fair benchmark for the choice of names only.
+      Until a weekly placebo against `ew-matched` is run, the weekly excess is not a measure of skill. Measured example (10 bp,
+      with `--hold`): +1.63% from 2018-01-01 against -0.15% from 2019-01-01. The GATE line of this strategy has the label
+      `weekly_ramp_not_in_bench=1`, and the text has a NOTE line under the headline.
+    - Cost: without `--panel`, the run makes the model scores one more time for the matched line. Use `--panel`.
+    - Tests (`strategies.rs`, `cli.rs`): a fixture strategy with `Pick::All` and a random score has excess exactly 0 against
+      `ew-matched`, with and without costs (it checks the `run_mode` symmetry only). Only the second test, where the scored set
+      changes by date, covers the filter match. `matched_report` equals the twin run at 10 bp with `--hold`. The GATE excess
+      uses the matched line, and the weekly label is only on `value-rank-weekly`.
+    - Real check (2026-12-01; sp500 list, 405 scored, store `/home/user/fa-data`, start 2018-01-01, panel v2, 0 bp): `ew-matched`
+      +13.90% a year, `ew-scored` +15.75%, `ew-whole-list` +14.18%; cost of the model filters -1.85 %/yr. The real score: +15.15%
+      a year, excess +1.25% against `ew-matched` (-0.60% against `ew-scored`). Placebo, seeds 101 to 150: mean excess +0.09%
+      (sd 1.11, standard error 0.16), so about 0 as expected. 43 of the 50 placebo runs are below the real +1.25%: the
+      real score is at about the 86th percentile of the placebo, near 1 sd above it, not a clear signal. At the default
+      10 bp: value-rank +14.83%, `ew-matched` +13.80%, excess +1.03%.
 
 ## Outputs
 Total and annual return, volatility, maximum drawdown, turnover and cost, against SPY and the equal-weight

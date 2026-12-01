@@ -23,3 +23,10 @@ GitHub, delete these 6 branches; each one is fully in `main` and no head uses it
 `claude/report-rust`, `claude/volatility-study`. GitHub did not delete them because they were merged inside a
 different pull request (the batch of 2026-11-20), not through their own pull request.
 The 9 branches that are not merged belong to the work of the heads. Keep them.
+
+Do not delete, 2026-12-01 (Head of Staff). Keep the branch `claude/sleeve-v1-eligible-out`. Its head, commit
+`515ad217f0a8446a9114e0c63319a539137ec773`, is the list build of the paper sleeve `dcf-sleeve-paper-v1` (the
+pinned engine b6109ad plus `--eligible-out`). It is not in `main` and it will not be merged. Quality and Risk
+accepted it as the source of the benchmark list. The git proxy of a cloud session refuses a tag push, so the
+owner makes the tag: `git fetch origin && git tag sleeve-v1-eligible-515ad21 515ad217f0a8446a9114e0c63319a539137ec773
+&& git push origin sleeve-v1-eligible-515ad21`. After the tag exists, the branch can go.

@@ -1,0 +1,111 @@
+NOT BLIND: the rule and its 30 billion cut were chosen on 2017-2026 runs; the table of the rule is fitted on all years; a description, not a test
+universe: names of today (survivor bias)
+the survivor bias works FOR the sleeve: cheap companies against the model fail more often, and the failed ones are not in today's list, so the excess of the sleeve is an upper value of unknown size until M1
+price returns (no dividends)
+dollar_volume_med20 is the close x the volume of the price file (adjusted for splits only, prices.meta.json): the 10 million US$ floor is in the dollars of each date
+a report of the rule dcf-sleeve-paper-v1, not a run of the hypothesis
+
+DCF SLEEVE BACKTEST (rule dcf-sleeve-paper-v1: rules 1 to 4, 6 and 7; the rules 5 and 8 are about paper orders)
+panel PANEL (sha256 933a1036fed1: the header holds the build time and the thread count, so a panel built again has another hash and the same results); rule file trading/hypotheses/dcf-sleeve-paper-v1.toml (paths 1000, seed 7, table analysis/priors/process_priors_2026-11-19.toml, tickers trading/hypotheses/data/dcf_sleeve_universe.txt); store 48f0b333; start 2018-01-01, end 2026-11-20
+sleeve: the 20 eligible names with the highest P50 / close, equal weight, long only, cost 10 bp on each traded value; benchmark: the equal weight of all eligible names on the same dates, same cost; SPY: the close of the price file
+first position: sleeve 2018-03-20, benchmark 2018-03-20; last day 2026-11-20
+
+RESULT (price returns, after the cost)
+sleeve       total +503.6%, annual +23.04%, volatility 27.3%, max drawdown -52.0%
+benchmark    total +230.3%, annual +14.77%, volatility 21.7%, max drawdown -39.4%
+SPY          total +154.6%, annual +11.38%, volatility 19.1%, max drawdown -34.1%
+excess annual return of the sleeve over the benchmark (the stock choice): +8.27%
+excess annual return of SPY over the benchmark (the size and the equal-weight tilt): -3.39%
+total return: sleeve +503.65%, benchmark +230.27%, SPY +154.59%
+SPY has the price return of the price file: the dividends of SPY are not in it, so the SPY line is below its total return
+monthly excess of the sleeve over the benchmark: mean +0.74% a month over 105 months, above 0 in 62; Newey-West t 2.35 (12 lags). In sample and not blind: no claim of an edge
+maximum drawdown: sleeve -52.00%, benchmark -39.37%, 1.5 x the benchmark -59.05% (QUALITY-STANDARDS section 8): the sleeve is within
+deflated Sharpe ratio, DSR (Bailey and Lopez de Prado 2014): Sharpe 0.90 a year (0.0565 a day, 2181 days, skew 0.49, kurtosis 15.56); trials 23 (at least 23: the 22 prior variants of the rule file and the 30 billion cut chosen on these years; the signal, the universe and the count of 20 names were choices too, so the true count is higher); SR0 (the best Sharpe of that many trials by chance) 0.66 a year; probability that the true Sharpe is above SR0: 0.757 [no other logged result: the variance of the estimate of this Sharpe ratio]. A probability below 0.95 means the result can come from the search.
+  convention: with no other logged result, SR0 uses the variance of the estimate of this Sharpe ratio as the variance of the trials (risk.rs)
+
+RISK OUTPUTS (daily returns, historical, no model)
+sleeve
+  max drawdown -52.0%: peak 2020-01-16, trough 2020-03-23, recovered 2020-06-08; worst day -12.00% (2020-03-09); worst 5 days -26.90% (ending 2020-03-12); CVaR 95 -3.78% and CVaR 99 -6.83% of 2181 daily returns
+  exposure mean 100.0% min 100.0%; largest weight at the rebalances mean 5.0% max 5.0%; effective N mean 20.0 min 20.0; trades 904, turnover 1.35 a year (one way)
+  stress windows: 2008-10 not in the run; 2020-03 -26.21%; 2022 +3.13%; 2026-11 -3.97%
+benchmark
+  max drawdown -39.4%: peak 2020-02-19, trough 2020-03-23, recovered 2020-08-12; worst day -12.24% (2020-03-16); worst 5 days -21.07% (ending 2020-03-12); CVaR 95 -3.16% and CVaR 99 -5.53% of 2181 daily returns
+  exposure mean 100.0% min 100.0%; largest weight at the rebalances mean 0.2% max 0.2%; effective N mean 474.9 min 409.0; trades 17385, turnover 0.37 a year (one way)
+  stress windows: 2008-10 not in the run; 2020-03 -17.99%; 2022 -11.77%; 2026-11 -5.97%
+SPY
+  max drawdown -34.1%: peak 2020-02-19, trough 2020-03-23, recovered 2020-08-18; worst day -10.94% (2020-03-16); worst 5 days -17.97% (ending 2020-03-12); CVaR 95 -2.89% and CVaR 99 -5.03% of 2181 daily returns
+  stress windows: 2008-10 not in the run; 2020-03 -13.00%; 2022 -19.48%; 2026-11 -8.72%
+
+BY YEAR (the return of the calendar year; the first and the last year can be partial; difference in percentage points)
+year      sleeve  benchmark       SPY   sleeve-bench      SPY-bench
+2018     -10.47%     -9.29%    -7.76%         -1.17%         +1.53%
+2019     +37.72%    +35.18%   +28.79%         +2.55%         -6.39%
+2020     +22.10%    +24.29%   +16.16%         -2.19%         -8.13%
+2021     +46.30%    +29.92%   +27.04%        +16.37%         -2.89%
+2022      +3.13%    -11.77%   -19.48%        +14.89%         -7.72%
+2023     +25.63%    +25.31%   +24.29%         +0.32%         -1.03%
+2024     +29.16%    +18.16%   +23.30%        +11.00%         +5.14%
+2025     +18.93%    +14.51%   +16.35%         +4.41%         +1.84%
+2026     +37.71%    +11.49%    +1.16%        +26.21%        -10.34%
+
+TURNOVER AND COST (one way: the sum of traded value / portfolio value / 2)
+sleeve: 36 rebalance dates, turnover 11.72 in total and 1.35 a year, cost 5.60% of the start value in total, 904 trades, 0 targets with no fresh close
+benchmark: 36 rebalance dates, turnover 3.20 in total and 0.37 a year, cost 1.14% of the start value in total, 17385 trades, 0 targets with no fresh close
+
+DATA CHECK (rule 7) on 36 sleeve dates
+REFUSE dates (no trade, the portfolio stays as it is): 0
+skips (a name skipped on a date): 53
+  by reason: price basis (float against close x shares): 47
+  by reason: share count since the last 10-K: 8
+picks with a part not checked (name and date pairs): price basis 149, share change 108; mean 4.1 picks a date with the price basis not checked, most 6
+eligible names a date (rule 1, a to e): mean 475, least 409, most 538
+
+BY DATE (date, eligible names, skips, picks with the price basis not checked, names held after the date, result)
+2018-03-20 cut 2018-03-19 eligible  412 skips 1 unchecked  5 held 20 trade
+2018-05-21 cut 2018-05-18 eligible  409 skips 2 unchecked  5 held 20 trade
+2018-08-20 cut 2018-08-17 eligible  418 skips 2 unchecked  3 held 20 trade
+2018-11-20 cut 2018-11-19 eligible  416 skips 3 unchecked  2 held 20 trade
+2019-03-20 cut 2019-03-19 eligible  425 skips 1 unchecked  3 held 20 trade
+2019-05-20 cut 2019-05-17 eligible  433 skips 1 unchecked  4 held 20 trade
+2019-08-20 cut 2019-08-19 eligible  431 skips 1 unchecked  2 held 20 trade
+2019-11-20 cut 2019-11-19 eligible  436 skips 1 unchecked  3 held 20 trade
+2020-03-20 cut 2020-03-19 eligible  453 skips 2 unchecked  4 held 20 trade
+2020-05-20 cut 2020-05-19 eligible  454 skips 2 unchecked  3 held 20 trade
+2020-08-20 cut 2020-08-19 eligible  454 skips 1 unchecked  3 held 20 trade
+2020-11-20 cut 2020-11-19 eligible  457 skips 1 unchecked  4 held 20 trade
+2021-03-22 cut 2021-03-19 eligible  476 skips 2 unchecked  6 held 20 trade
+2021-05-20 cut 2021-05-19 eligible  473 skips 2 unchecked  6 held 20 trade
+2021-08-20 cut 2021-08-19 eligible  465 skips 2 unchecked  6 held 20 trade
+2021-11-22 cut 2021-11-19 eligible  472 skips 2 unchecked  6 held 20 trade
+2022-03-21 cut 2022-03-18 eligible  491 skips 1 unchecked  3 held 20 trade
+2022-05-20 cut 2022-05-19 eligible  489 skips 1 unchecked  2 held 20 trade
+2022-08-22 cut 2022-08-19 eligible  484 skips 2 unchecked  5 held 20 trade
+2022-11-21 cut 2022-11-18 eligible  486 skips 2 unchecked  6 held 20 trade
+2023-03-20 cut 2023-03-17 eligible  474 skips 2 unchecked  3 held 20 trade
+2023-05-22 cut 2023-05-19 eligible  468 skips 2 unchecked  6 held 20 trade
+2023-08-21 cut 2023-08-18 eligible  474 skips 1 unchecked  6 held 20 trade
+2023-11-20 cut 2023-11-17 eligible  478 skips 1 unchecked  6 held 20 trade
+2024-03-20 cut 2024-03-19 eligible  485 skips 1 unchecked  5 held 20 trade
+2024-05-20 cut 2024-05-17 eligible  484 skips 1 unchecked  4 held 20 trade
+2024-08-20 cut 2024-08-19 eligible  492 skips 2 unchecked  5 held 20 trade
+2024-11-20 cut 2024-11-19 eligible  494 skips 3 unchecked  2 held 20 trade
+2025-03-20 cut 2025-03-19 eligible  515 skips 1 unchecked  4 held 20 trade
+2025-05-20 cut 2025-05-19 eligible  515 skips 1 unchecked  3 held 20 trade
+2025-08-20 cut 2025-08-19 eligible  520 skips 1 unchecked  3 held 20 trade
+2025-11-20 cut 2025-11-19 eligible  521 skips 1 unchecked  4 held 20 trade
+2026-03-20 cut 2026-03-19 eligible  535 skips 1 unchecked  4 held 20 trade
+2026-05-20 cut 2026-05-19 eligible  534 skips 1 unchecked  5 held 20 trade
+2026-08-20 cut 2026-08-19 eligible  537 skips 1 unchecked  4 held 20 trade
+2026-11-20 cut 2026-11-19 eligible  538 skips 1 unchecked  4 held 20 trade
+the names held after each date: the option --names-out; the data check of each date: --checks-out
+
+LIMITS
+- The rule and the 30 billion cut come from runs on 2017-2026 and the table is fitted on all years: the result is in sample. Only the paper record after the first order is a test.
+- The names are today's names (survivor bias): a company that failed or left the lists is not in the universe.
+- The price basis check reads the close of the price file with the splits taken out (as traded), the covers as filed; dividends are not in the closes.
+- The 20-day dollar volume of the panel needs 10 days with a volume (the live command needs 20 rows).
+- A refused date keeps the positions: the weights drift until the next trade. Cost: only the basis points on each traded value; no tax, no market impact.
+
+PLACEBO OF THE HARNESS (20 seeds: the P50 / close of the eligible names shuffled inside each date; same dates, cost, data check and benchmark)
+excess annual return over the benchmark: mean -1.21% (standard error +0.56%), standard deviation +2.49%, from -5.31% to +4.70%; the rule's excess +8.27% is above 20 of 20 seeds
+the placebo is NOT centred: a drag of -1.21% a year in this harness; read the excess of the rule against the placebo mean, not against 0

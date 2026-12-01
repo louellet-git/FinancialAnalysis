@@ -2,7 +2,7 @@
 id: T-20261130-fcf-low-side
 title: The low end of the free cash flow range - a spend draw with the mean of the charge (chain V2)
 area: engine
-status: in-progress
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
@@ -92,3 +92,5 @@ Reading: the like-for-like low tail is near the target (8% to 13%), so the miss 
 not the engine. The warning marks about 45% of the company-years and separates them only a little (half 0: 21.7%
 below P10 against 16.7% for the others): a deal year is hard to see from the history. So the warning says what is
 true (too high in a year with a large deal); it does not say that the other companies are at 10%.
+
+Closed 2026-12-01: chain row V2 done, PR 325 (f2810d1).

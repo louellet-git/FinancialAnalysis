@@ -196,3 +196,53 @@ on the expiry day), cycle 3 PASS-WITH-NOTES. 35 mutants killed over the cycles. 
 basis, spy-a 15%, spy-opt-b 5% with the debit inside 5% of the sleeve, dcf-stocks one benchmark and blocked until the
 stops use its own value, the trading window, the ALERT on the last 2 trading days) goes into force with the merge.
 Control 6f stays not in force. Open: the LATER ticket (sleeve history, sleeve daily loss and peak) before dcf-stocks.
+
+## G5: sleeves at the same time, PASS (2026-11-30)
+
+claude/quant-g5-sleeves at 9ddfce2 (PR 385). Risk review (Opus): 2 MAJ (sleeve peak reset per firing; account stop
+base) fixed. Code review (Opus, resumed): 13 of 14 mutants killed, the survivor (chain not followed at start) and the
+PATCH read-back fixed with tests. Decisions: account stop on the sum of the running sleeve capitals; fa algo close by
+a person (closecap order and its cancel may pass the cap, a note); adjustments.toml (only I merge; by_whom a GitHub
+login only); a notice does not block fa algo close; each reprice counts in the cap. Open: the person's dry run of fa
+algo close; the JOURNAL of the first day with two sleeves; no lock between the two processes (matters before a larger sleeve).
+
+## M2 version 5: design PASS, and a disclosure before the run of record (2026-12-01)
+
+Design v5 (claude/m2-design-v5 at 9cbade3): YES WITH 8 CONDITIONS, then PASS on the text. The critical value of each t
+comes from 500 placebo runs (the larger of the in-cut and the persistent placebo); the null of V3 is a paired swap; H
+checks the centre. I recomputed the evidence file (6281090) and all shares match.
+
+Disclosure of Technology (2026-12-01): a test run of the v5 harness (PR 382, bc3d7b5) on the real store reported the
+TOTAL line "FAIL on S, B and the V rows", with no V number. So the v5 V verdict on the seen cuts 2017 to 2023 is known
+before the run of record. Ruling: (1) the seen-cut table was already "not blind" and could not make a PASS of record;
+a known FAIL cannot bias the table toward a PASS unless the design changes, so (2) the design is frozen from now: any
+change to H, to a critical value, to the null or to a statistic before the blind read makes the seen-cut table "not of
+record" (condition 7), and the change needs a new design gate; (3) the run of record prints this disclosure in its first
+lines; (4) the blind table (the cuts before 2014 and the later years) is unaffected and stays decisive. The fixture
+tolerance of condition 8 (a property of synthetic data, not of the store) may change: see the ledger.
+
+## S3 dcf-stocks: decisions before the gate (2026-12-01)
+
+Asked by Quant Research. (1) Admission: SLEEVE_OWN_VALUE_STOPS turns true only with the sleeve-history scorecard in
+the S3 build (sleeve loss and peak from own fills and marks, with a test) AND the lock between the order processes (one
+process at a time; a test of two started together); each sleeve's cash check uses its own cash. (2) Cap 10 stays;
+spread 4; first_build_max_market_days = 8; the build days are reported, not scored; the forward test and the benchmark
+start at the close of the day the build is complete (or day 9, "build incomplete"). (3) Whole shares, rounded down;
+the skip of a name whose one share is above 7.5% of the sleeve only as a dated rule-file change by Fundamental Research;
+logged; no re-spread; the benchmark does not skip. Fractional orders: a separate gate. The targets file: from
+origin/main, no price, dated to a rule-file rebalance date, at most 20 names, weight at most 5%, sum at most 100%, long
+only, universe check. Label: a forward test on paper (S3b descriptive, V5 FAIL, M2 not run).
+
+S3 update (2026-12-01, later): points 2 and 3 replaced by control 6g (PR 398, 25bf017): order-day cap, fractional
+limit day orders, the close of a fractional part. The lock across containers (firings run in separate containers; no
+shared file system) is replaced by: the cash check of each sleeve on its own share (the bound), a local flock (60 s,
+then refuse), the same-sleeve "another process" check, and the account cash check as a refusal; the request rate per
+sleeve goes from 100 to 60 a minute (3 sleeves against the broker's 200). Later rebalances are scored with the fill lag
+reported. Whole-share names round down (nearest only at or below 5%); the scorecard prints the cash part and the
+excess on the invested share as a second row.
+
+Sleeve v1 engine (2026-12-01): main's `fa dcf sleeve` differs from the pinned v1 engine b6109ad since PR 333 (utilities
+have their own template; 10 to 12 fewer eligible names; one target differs on 2024-08-20). The order task keeps
+b6109ad. Required before the first order day of S3: main refuses the v1 rule file (test, trap entry). The rule 6
+benchmark list comes from 7451e59 (b6109ad + --eligible-out; the list is before --exclude), tagged so it stays
+reachable; it is not used for the targets.
