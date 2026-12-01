@@ -368,3 +368,4 @@
 | M2 power plan | 2026-12-01 | accepted as a description: after record verdict; grid fixed now; first-line label; C reuse checks; size check; v6 only on synthetic, both gates; code gate of walkforward-power | head only | DESIGN READ: ACCEPT WITH 7 CONDITIONS |
 | M2 power plan file | 2026-12-01 | d57d687; finer grid rule fixed (4 strengths, one cell); calibration compare defined; before any run | head only | ACCEPTED |
 | M2 run of record v5 | 2026-12-01 | d9cb0fe, store 5db94b04; all numbers reproduced; critical values recomputed; verdicts follow frozen rule; TOTAL FAIL validated; MIN-1 total line wording, MIN-2 which run is record; groups rows missing | 1 agent | PASS-WITH-NOTES |
+| M2 record text fixes | 2026-12-01 | 85fd6e1 (head 5a69275); TOTAL scope, record of each version, group line, 3 decimals; numbers unchanged | head only | PASS (merge allowed) |
