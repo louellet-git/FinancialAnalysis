@@ -349,3 +349,4 @@
 | PR 390 matched benchmark c1 | 2026-12-01 | 705587e, store 7b43b81; engine correct, all numbers + 50 placebo seeds reproduce; MAJ-1 CLI glue untested (mutants no-cost, no-hold, GATE on ew-scored survive); MAJ-2 weekly ramp/roll not in matched line (excess +1.63 vs -0.15 by start year); MIN-1..3 | 1 agent | NOT YET (2 MAJ) |
 | S3b PR 381 re-check | 2026-12-01 | 57d5fd8, store 48f0b33; page byte-identical; zero-cost placebo -0.41 se 0.56, arithmetic -0.11 se 0.48: drag = cost+compounding, harness centred; MIN-1 seed test, MIN-2 hash text, add zero-cost row | 1 agent | PASS-WITH-NOTES (block lifted) |
 | S3b PR 381 final | 2026-12-01 | 0495fcc; seed test, hashes named, zero-cost row, head commit, survivor words | head only | PASS (merge allowed) |
+| S3 dcf-stocks decisions | 2026-12-01 | admission with scorecard + process lock + own cash; cap/first build 8 days, build not scored; whole shares, skip as rule change; targets file rules | head only | DECISIONS |

@@ -220,3 +220,15 @@ change to H, to a critical value, to the null or to a statistic before the blind
 record" (condition 7), and the change needs a new design gate; (3) the run of record prints this disclosure in its first
 lines; (4) the blind table (the cuts before 2014 and the later years) is unaffected and stays decisive. The fixture
 tolerance of condition 8 (a property of synthetic data, not of the store) may change: see the ledger.
+
+## S3 dcf-stocks: decisions before the gate (2026-12-01)
+
+Asked by Quant Research. (1) Admission: SLEEVE_OWN_VALUE_STOPS turns true only with the sleeve-history scorecard in
+the S3 build (sleeve loss and peak from own fills and marks, with a test) AND the lock between the order processes (one
+process at a time; a test of two started together); each sleeve's cash check uses its own cash. (2) Cap 10 stays;
+spread 4; first_build_max_market_days = 8; the build days are reported, not scored; the forward test and the benchmark
+start at the close of the day the build is complete (or day 9, "build incomplete"). (3) Whole shares, rounded down;
+the skip of a name whose one share is above 7.5% of the sleeve only as a dated rule-file change by Fundamental Research;
+logged; no re-spread; the benchmark does not skip. Fractional orders: a separate gate. The targets file: from
+origin/main, no price, dated to a rule-file rebalance date, at most 20 names, weight at most 5%, sum at most 100%, long
+only, universe check. Label: a forward test on paper (S3b descriptive, V5 FAIL, M2 not run).
