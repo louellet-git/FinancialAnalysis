@@ -261,15 +261,24 @@ pub fn ratios(last: &YearData, close: f64, shares_latest: bool) -> Ratios {
     }
 }
 
-/// Permute the score values across the tickers with a seeded generator (Fisher-Yates). The tickers and their order stay; each
-/// gets the value of another (or the same) ticker. The stream depends on the seed and the day only.
-pub fn shuffle_scores(scored: &mut [(String, f64, String)], seed: u64, day: i64) {
+/// A seeded permutation of `0..n` (Fisher-Yates). Position `k` holds the index of the item that goes to place `k`. The stream
+/// depends on the seed and the day only. The one source of the shuffle of the score and of the trade placebo.
+pub fn shuffle_permutation(n: usize, seed: u64, day: i64) -> Vec<usize> {
     let mut rng = crate::ratemodels::rng::Rng::for_path(seed, day as u64);
-    for i in (1..scored.len()).rev() {
+    let mut p: Vec<usize> = (0..n).collect();
+    for i in (1..n).rev() {
         let j = (rng.next_u64() % (i as u64 + 1)) as usize;
-        let (a, b) = (scored[i].1, scored[j].1);
-        scored[i].1 = b;
-        scored[j].1 = a;
+        p.swap(i, j);
+    }
+    p
+}
+
+/// Permute the score values across the tickers with a seeded generator (`shuffle_permutation`). The tickers and their order stay;
+/// each gets the value of another (or the same) ticker. The stream depends on the seed and the day only.
+pub fn shuffle_scores(scored: &mut [(String, f64, String)], seed: u64, day: i64) {
+    let old: Vec<f64> = scored.iter().map(|s| s.1).collect();
+    for (k, src) in shuffle_permutation(scored.len(), seed, day).into_iter().enumerate() {
+        scored[k].1 = old[src];
     }
 }
 

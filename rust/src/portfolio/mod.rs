@@ -17,6 +17,8 @@ pub mod panel;
 pub mod risk;
 pub mod sleeve_report;
 pub mod strategies;
+pub mod trades;
+pub mod walkforward;
 
 use std::collections::BTreeMap;
 

@@ -17,3 +17,5 @@ src/main.rs
 src/portfolio/risk.rs
 src/portfolio/calibrate.rs
 src/portfolio/sleeve_report.rs
+src/portfolio/trades.rs
+src/portfolio/walkforward.rs

@@ -84,6 +84,10 @@ USAGE:
                                                   the value-rank scores, computed once; then fa portfolio backtest --panel FILE (fa portfolio --help)
   fa portfolio calibrate --start D [--block-weeks N] [--ranks-out F] [--entries-out F] [--stress-file F]
                                                   the weekly rule against the 13-week outcome: tests T2 to T4 (fa portfolio --help)
+  fa portfolio trades --panel F --rules F --out F [--summary F] [--borrow-bp N] [--shuffle SEED] [--cache DIR]
+                                                  the trade simulator: each rule of a grid on the panel, entry at the next open, target, stop, time (fa portfolio --help)
+  fa portfolio walkforward --trades F --out F [--placebo-trades F] [--hypothesis F] [--cache DIR]
+                                                  the walk-forward choice of the rule and the page P1 to P5 of the trade-level backtest (fa portfolio --help)
   fa trade fetch [--symbol S]... [--interval I]...  download the bars of the option bots (Yahoo) into the CSV cache
   fa trade backtest [--bot ID]... [--max-risk N] [--out FILE] [-v]   backtest the option bots (fa trade backtest --help)
   fa trade paper [BOT]... [--no-refresh] [--no-live]   forward paper trading (needs --no-live: the live chain is refused) (fa trade paper --help)
@@ -349,6 +353,10 @@ fn dispatch(fa: &Fa, args: &[String]) -> financial_analysis::Result<ExitCode> {
             Err(e) => Ok(usage_error(&e)),
         },
         Some("members") => match financial_analysis::market::members_cli::run(&fa.repo, &args[1..]) {
+            Ok(code) => Ok(ExitCode::from(code as u8)),
+            Err(e) => Ok(usage_error(&e)),
+        },
+        Some("universe") => match financial_analysis::market::universe_cli::run(&fa.repo, &args[1..]) {
             Ok(code) => Ok(ExitCode::from(code as u8)),
             Err(e) => Ok(usage_error(&e)),
         },

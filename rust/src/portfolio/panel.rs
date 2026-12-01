@@ -180,7 +180,7 @@ impl Provenance {
         }
     }
 
-    fn put(&self, h: &mut Header) {
+    pub(super) fn put(&self, h: &mut Header) {
         for (k, v) in [("code_key", &self.code_key), ("store", &self.store), ("store_dirty", &self.store_dirty), ("splits_sha256", &self.splits_sha256), ("splits_commit", &self.splits_commit)] {
             h.0.insert(k.to_string(), v.clone());
         }
@@ -908,9 +908,17 @@ mod tests {
     }
 
     /// The scorer: `ValueRank` and its helpers (`strategies.rs`), the panel code, the engine types (`mod.rs`) and the loaders (`cli.rs`;
-    /// the edges from `cli.rs` and `harness.rs` to the risk output, the calibration and the sleeve report are for the report and the run log, not for the score).
+    /// the edges from `cli.rs` and `harness.rs` to the risk output, the calibration, the sleeve report, the trade simulator and the
+    /// walk-forward are for the report and the run log, not for the score).
     const ROOTS: [&str; 4] = ["portfolio/strategies.rs", "portfolio/panel.rs", "portfolio/mod.rs", "portfolio/cli.rs"];
-    const SKIP: [(&str, &str); 4] = [("portfolio/cli.rs", "portfolio/risk.rs"), ("portfolio/cli.rs", "portfolio/calibrate.rs"), ("portfolio/harness.rs", "portfolio/risk.rs"), ("portfolio/cli.rs", "portfolio/sleeve_report.rs")];
+    const SKIP: [(&str, &str); 6] = [
+        ("portfolio/cli.rs", "portfolio/risk.rs"),
+        ("portfolio/cli.rs", "portfolio/calibrate.rs"),
+        ("portfolio/cli.rs", "portfolio/sleeve_report.rs"),
+        ("portfolio/cli.rs", "portfolio/trades.rs"),
+        ("portfolio/cli.rs", "portfolio/walkforward.rs"),
+        ("portfolio/harness.rs", "portfolio/risk.rs"),
+    ];
 
     fn exclude_list() -> Vec<String> {
         include_str!("../../score_key_exclude.txt").lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(str::to_string).collect()

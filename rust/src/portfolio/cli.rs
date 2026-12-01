@@ -123,13 +123,15 @@ pub fn read_tickers(text: &str) -> Vec<String> {
 
 pub fn run(repo: &Path, args: &[String]) -> u8 {
     let sub = args.first().map(String::as_str);
-    if !matches!(sub, Some("backtest" | "calibrate" | "panel")) || args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("{USAGE}\n\n{}\n\n{CALIBRATE_USAGE}\n\n{}", super::sleeve_report::USAGE, super::panel::USAGE);
-        return u8::from(!matches!(sub, Some("backtest" | "calibrate" | "panel")) && !args.is_empty());
+    if !matches!(sub, Some("backtest" | "calibrate" | "panel" | "trades" | "walkforward")) || args.iter().any(|a| a == "-h" || a == "--help") {
+        println!("{USAGE}\n\n{}\n\n{CALIBRATE_USAGE}\n\n{}\n\n{}\n\n{}", super::sleeve_report::USAGE, super::panel::USAGE, super::trades::USAGE, super::walkforward::USAGE);
+        return u8::from(!matches!(sub, Some("backtest" | "calibrate" | "panel" | "trades" | "walkforward")) && !args.is_empty());
     }
     let result = match sub {
         Some("calibrate") => calibrate(repo, &args[1..]),
         Some("panel") => super::panel::command(repo, &args[1..]),
+        Some("trades") => super::trades::command(repo, &args[1..]),
+        Some("walkforward") => super::walkforward::command(repo, &args[1..]),
         _ => backtest(repo, &args[1..]),
     };
     match result {
@@ -173,7 +175,7 @@ fn poison_days(args: &[String]) -> Result<Vec<(String, i64)>, String> {
 }
 
 /// The files that the command writes (`--trades`, `--out`, ...) must not exist: it does not replace a file. Runs before any work.
-fn refuse_existing(args: &[String], names: &[&str]) -> Result<(), String> {
+pub(super) fn refuse_existing(args: &[String], names: &[&str]) -> Result<(), String> {
     for name in names {
         if let Some(p) = opt(args, name) {
             if Path::new(p).exists() {
@@ -186,7 +188,7 @@ fn refuse_existing(args: &[String], names: &[&str]) -> Result<(), String> {
 
 /// Close the run log, and only then give the text to the writer. If the log cannot be closed, nothing is written: no result is
 /// visible that the log does not hold.
-fn publish(finish: impl FnOnce() -> Result<(), String>, text: &str, write: &mut dyn FnMut(&str)) -> Result<(), String> {
+pub(super) fn publish(finish: impl FnOnce() -> Result<(), String>, text: &str, write: &mut dyn FnMut(&str)) -> Result<(), String> {
     finish()?;
     write(text);
     Ok(())
@@ -374,6 +376,9 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
             let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
             if stem != h.id {
                 return Err(format!("the id '{}' of the hypothesis is not the file name '{stem}'", h.id));
+            }
+            if h.strategy == harness::WALKFORWARD {
+                return Err(format!("the hypothesis '{}' is for fa portfolio walkforward, not for fa portfolio backtest", h.id));
             }
             Some((h, proof))
         }

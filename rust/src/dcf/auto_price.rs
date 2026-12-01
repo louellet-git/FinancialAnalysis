@@ -46,6 +46,10 @@ pub struct TwoValues {
     pub n_sector: usize,
     /// P10, P25, P50, P75, P90 of the path model at our premium.
     pub band: Option<[f64; 5]>,
+    /// The paths of the band (for the words of the page).
+    pub paths: usize,
+    /// The model warns "large acquirer" (V2): the low end of the free cash flow range is too high in a year with a large deal.
+    pub large_acquirer: bool,
 }
 
 /// Where the price is between the two values.
@@ -99,13 +103,14 @@ pub fn two_values(ticker: &str, inputs: &[AutoInputs], market_of: &(dyn Fn(&str)
     }
     let n_sector = ratios.len();
     let sector_median = if n_sector >= 3 { Some(median(ratios)) } else { None };
-    let band = build(target.inp, cfg.table, cfg.fade, &target.market, &cfg.rules, BuildOptions::default())
-        .ok()
+    let built = build(target.inp, cfg.table, cfg.fade, &target.market, &cfg.rules, BuildOptions::default()).ok();
+    let large_acquirer = built.as_ref().is_some_and(|m| m.warnings.iter().any(|w| w.starts_with("large acquirer")));
+    let band = built
         .and_then(|m| PathsSpec::from_toml(&m.toml).ok())
         .and_then(|s| PathEngine::new(&s).ok())
         .and_then(|eng| eng.simulate_one_thread(paths, seed, &Mods::default(), false).ok())
         .map(|sim| sim.quantiles());
-    Ok(TwoValues { ticker: ticker.to_string(), sector, price, internal: point.value, premium_model: cfg.rules.erp.0, mtm, premium_list: mp.found, n_list: mp.n, sector_median, n_sector, band })
+    Ok(TwoValues { ticker: ticker.to_string(), sector, price, internal: point.value, premium_model: cfg.rules.erp.0, mtm, premium_list: mp.found, n_list: mp.n, sector_median, n_sector, band, paths, large_acquirer })
 }
 
 /// The facts and the versions that the page names.
@@ -125,6 +130,45 @@ pub struct PageMeta {
     pub balance: String,
     pub engine: String,
     pub store: String,
+    /// The close of the page is the newest row of the price file of the stock, and that row is older than the day of the run:
+    /// the page says why it is not on a newer close.
+    pub newest_close_old: bool,
+}
+
+/// The close label without the repeat: "close of D (last on or before D)" becomes "close of D".
+pub fn close_label(source: &str) -> String {
+    if let (Some(a), Some(b)) = (source.strip_prefix("close of ").and_then(|x| x.get(..10)), source.split("last on or before ").nth(1).and_then(|x| x.get(..10))) {
+        if a == b {
+            return format!("close of {a}");
+        }
+    }
+    source.to_string()
+}
+
+/// The Fama-French 12 sector in words.
+pub fn sector_words(code: &str) -> String {
+    let w = match code {
+        "NoDur" => "consumer non-durables",
+        "Durbl" => "consumer durables",
+        "Manuf" => "manufacturing",
+        "Enrgy" => "energy",
+        "Chems" => "chemicals",
+        "BusEq" => "business equipment",
+        "Telcm" => "telecommunications",
+        "Utils" => "utilities",
+        "Shops" => "shops (retail and wholesale)",
+        "Hlth" => "health care",
+        "Money" => "finance",
+        "Other" => "other",
+        _ => return code.to_string(),
+    };
+    format!("{w} ({code})")
+}
+
+/// "7% above" or "12% below": the price against a value.
+fn against(price: f64, value: f64) -> String {
+    let r = price / value - 1.0;
+    if r >= 0.0 { format!("{:.0}% above", r * 100.0) } else { format!("{:.0}% below", -r * 100.0) }
 }
 
 fn usd(x: f64) -> String {
@@ -137,13 +181,19 @@ pub fn page_text(v: &TwoValues, m: &PageMeta) -> String {
     let (answer, see) = match v.position() {
         Position::At { x, lower, higher } => {
             let place = if x < 0.0 {
-                format!("below both values (position {x:.2})")
+                format!("below both values**: {:.0}% of the gap between the two values below the lower value", -x * 100.0)
             } else if x <= 1.0 {
-                format!("between the two values (position {x:.2}: 0 is the {lower} value, 1 is the {higher} value)")
+                format!("between the two values**: {:.0}% of the way from the {lower} value to the {higher} value", x * 100.0)
             } else {
-                format!("above both values (position {x:.2})")
+                format!("above both values**: {:.0}% of the gap between the two values above the higher value", (x - 1.0) * 100.0)
             };
-            (format!("The price of {t} ({}) is **{place}**.", usd(v.price)), format!("the {lower} value is the lower one; the order depends on the market premium against {:.2}%", v.premium_model * 100.0))
+            let plain = match (x > 1.0, x < 0.0, v.mtm) {
+                (true, _, Some(m)) => format!("At this close the engine gives no reason to buy: the price is {} the value at the market's own premium and {} our internal value. A measurement, not a recommendation.", against(v.price, m), against(v.price, v.internal)),
+                (_, true, Some(m)) => format!("At this close the price is {} the value at the market's own premium and {} our internal value. A measurement, not a recommendation: the model is a screen, not a reviewed valuation.", against(v.price, m), against(v.price, v.internal)),
+                (_, _, Some(m)) => format!("At this close the price is {} the value at the market's own premium and {} our internal value. A measurement, not a recommendation.", against(v.price, m), against(v.price, v.internal)),
+                _ => "A measurement, not a recommendation.".to_string(),
+            };
+            (format!("The price of {t} ({}) is **{place}.\n\n{plain}", usd(v.price)), format!("the {lower} value is the lower one; the order depends on the market premium against {:.2}%", v.premium_model * 100.0))
         }
         Position::Narrow => (format!("The two values differ by less than {:.0}% of the price: **band too narrow** for a position.", NARROW * 100.0), "the two premiums are almost equal".to_string()),
         Position::None => (format!("The engine gives {t} no value at the market premium: no position."), "only the internal value has a number".to_string()),
@@ -151,7 +201,11 @@ pub fn page_text(v: &TwoValues, m: &PageMeta) -> String {
     let mtm = v.mtm.map_or("no value".to_string(), usd);
     let mut s = String::new();
     s.push_str(&format!("# Price Check: {t}\n\n"));
-    s.push_str(&format!("*Our internal value and the mark-to-market value of {t} against its {}, from the newest filing, rate and price.*\n\n", m.close));
+    let close = close_label(&m.close);
+    s.push_str(&format!("*Our internal value and the mark-to-market value of {t} against its {close}, from the newest filing, rate and price.*\n\n"));
+    if m.newest_close_old {
+        s.push_str(&format!("The page is on the {close}: the price file of the store has no newer row (the price source had no newer row when the store was last updated).\n\n"));
+    }
     s.push_str(&format!(
         "You asked for the price of {t}. The engine made one model from the newest data and gave its value two times: at our own equity risk premium, and at the premium at which the median {} stock (without {t}) is worth its price.\n\n",
         m.list
@@ -160,15 +214,35 @@ pub fn page_text(v: &TwoValues, m: &PageMeta) -> String {
     s.push_str(&format!("**Table 1: The two values and the price (a share).**\nSee: {see}.\n\n| | Premium | Value |\n|---|---:|---:|\n"));
     s.push_str(&format!("| Internal value | {:.2}% (ours) | {} |\n", v.premium_model * 100.0, usd(v.internal)));
     s.push_str(&format!("| Mark-to-market value | {}{:.2}% (the list, {} stocks) | {mtm} |\n", v.premium_list.sign(), v.premium_list.x * 100.0, v.n_list));
-    s.push_str(&format!("| Price, {} | | {} |\n\n", m.close, usd(v.price)));
+    s.push_str(&format!("| Price, {close} | | {} |\n\n", usd(v.price)));
+    s.push_str("The market premium comes from the closes of the list on that day, so it moves from day to day with the prices, on the same engine.\n\n");
     s.push_str(&format!("**Table 2: The stock against the median of the list, and the range of our model.**\nSee: 1.00 is the median {} stock at the market premium.\n\n| Measure | Number |\n|---|---:|\n", m.list));
     s.push_str(&format!("| Mark-to-market value / price | {} |\n", v.mtm.map_or("-".to_string(), |x| format!("{:.2}", x / v.price))));
-    s.push_str(&format!("| The same, median of its sector ({}, {} stocks; the SIC code of today, not point in time) | {} |\n", if v.sector.is_empty() { "no sector" } else { &v.sector }, v.n_sector, v.sector_median.map_or("-".to_string(), |x| format!("{x:.2}"))));
+    s.push_str(&format!("| The same, median of its sector ({}, {} stocks; the sector by the SIC code of today, not point in time) | {} |\n", if v.sector.is_empty() { "no sector".to_string() } else { sector_words(&v.sector) }, v.n_sector, v.sector_median.map_or("-".to_string(), |x| format!("{x:.2}"))));
     match v.band {
         Some(q) => s.push_str(&format!("| Our model, P10 / P50 / P90 (our premium) | {} / {} / {} |\n\n", usd(q[0]), usd(q[2]), usd(q[4]))),
         None => s.push_str("| Our model, P10 / P50 / P90 | no paths |\n\n"),
     }
-    s.push_str(&format!("**Limits.** The two values are the value at the means (each parameter at its mean); it is not the expected value. The P10 to P90 is the range of the paths of the engine, not a value. {} The mark-to-market value is a measurement: its premium comes from the prices of the list, and it never becomes an input of our value. This is the automatic model of the engine, not a reviewed valuation, and not a trade view.\n\n", if m.weight_fixed_point { "The weight of the equity in the cost of capital comes from the model's own equity value (A-039), so the close of the stock does not enter the two values." } else { "The close of the stock enters both values through the weight of the equity in the cost of capital." }));
+    if let (Some(m), Some(med)) = (v.mtm, v.sector_median) {
+        let r = m / v.price;
+        let (side, priced) = if r >= med { ("above", "lower") } else { ("below", "higher") };
+        s.push_str(&format!("A higher number is more value for each dollar of price. {t} ({r:.2}) is {side} the median of its sector ({med:.2}): against the model, {t} is priced {priced} than the median stock of its sector.\n\n"));
+    }
+    if let Some(q) = v.band {
+        let side = if v.internal >= q[2] { "above" } else { "below" };
+        s.push_str(&format!(
+            "**The internal value and the P50.** The internal value ({}) is the value of one path with each input at its mean. The P50 ({}) is the middle of {} simulated paths, where each path draws its own growth, margin and discount rate. The two differ because the value is not a straight-line function of the inputs: growth and margin compound over ten years and into the terminal value, so a draw below the mean and a draw above it do not move the value by the same amount. Here the internal value is {side} the P50.\n\n",
+            usd(v.internal),
+            usd(q[2]),
+            v.paths
+        ));
+        s.push_str(&format!("**Why the range is wide.** The P10 to P90 ({} to {}) is wide because each path draws its inputs and the value compounds them over ten years and a terminal value.", usd(q[0]), usd(q[4])));
+        if v.large_acquirer {
+            s.push_str(&format!(" The model also warns \"large acquirer\": {t} spent more than 5% of its revenue on acquisitions in a year of the last five. The model charges an average spend each year, but in a year with a large deal the real cash flow pays the whole deal, so the true low end can be lower than the P10."));
+        }
+        s.push_str("\n\n");
+    }
+    s.push_str(&format!("**Limits.** The P10 to P90 is the range of the paths of the engine, not a value. {} The mark-to-market value is a measurement: its premium comes from the prices of the list, and it never becomes an input of our value. This is the automatic model of the engine, not a reviewed valuation, and not a trade view.\n\n", if m.weight_fixed_point { "The weight of the equity in the cost of capital comes from the model's own equity value (A-039), so the close of the stock does not enter the two values." } else { "The close of the stock enters both values through the weight of the equity in the cost of capital." }));
     s.push_str(&format!(
         "Status: facts of the fiscal year to {} (filed {}), balance sheet {}; curve {}; engine {}, data store {}; no review of the model validator or the auditor.\n",
         m.fiscal_end, m.filed, m.balance, m.curve, m.engine, m.store
@@ -256,7 +330,12 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         balance: inp.and_then(|i| i.balance.as_ref()).map_or("-".into(), |b| format!("{} ({})", b.end, b.form)),
         engine: git_short(repo),
         store: git_short(&cache),
+        newest_close_old: false,
     };
+    // the close of the page is the newest row of the price file, and that row is older than the day of the run
+    let close_day = meta.close.strip_prefix("close of ").and_then(|x| x.get(..10)).map(str::to_string);
+    let last_row = std::fs::read_to_string(cache.join(&ticker).join("prices.meta.json")).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).and_then(|j| j["last_date"].as_str().map(str::to_string));
+    let meta = PageMeta { newest_close_old: close_day.is_some() && close_day == last_row && close_day.as_deref() < Some(crate::market::today_iso().as_str()), ..meta };
     let text = page_text(&v, &meta);
     print!("{text}");
     if let Some(path) = o.get("--out") {

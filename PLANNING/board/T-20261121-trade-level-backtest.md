@@ -2,12 +2,13 @@
 id: T-20261121-trade-level-backtest
 title: Trade-level backtest engine in Rust: DCF signals on many stocks and dates, buy or short, exit at a target or a time, walk-forward rule choice
 area: engine
-status: backlog
+status: in-progress
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
+story: V5
 order: 0.01
-branch: claude/trade-level-backtest
+branch: claude/trade-level-backtest-v5
 created: 2026-11-21
 acceptance: (1) A Rust signal panel gives, for each ticker and each week, the point-in-time DCF output (P10, P25, P50, P75, P90, mean, price, filing accession) from facts and prices known at that date only, computed once and cached; (2) a Rust trade simulator turns each signal into a long or a short trade, entered at the open of the next trading day, closed at a price target, a stop or a time limit, with costs and a short borrow fee, and writes a trade log; (3) a walk-forward run chooses the rule at each date from a grid fixed before the run, using only trades closed before that date, and its P&L is the reported expected return; (4) a grid of 500 rules over 2018-2026 runs in under one minute after the panel exists; (5) the truncation and k-tests of the earlier work pass for the panel.
 ---
@@ -52,3 +53,15 @@ walk-forward, written before any run), the run of record. No run of the new comm
 `cargo test --manifest-path rust/Cargo.toml --locked`, complete the tests of item 5 of the design, then the gate.
 
 **Board note (2026-11-21 about 20:50 UTC):** paused by the owner word "hold off on other work for now" (the week attribution is first); back to the backlog, with the work kept on its branch (see the status at the pause above).
+
+**Restart (2026-11-30, chain row V5).** B2 (PR 339) gave part (1), the signal panel; `fa-panel v2` of Technology adds
+P10, P25, P75, P90 and the mean a share (branch claude/panel-ratios-shuffle). This branch ports `trades.rs` and
+`walkforward.rs` of the paused branch onto that panel, completes the tests of design item 5, and adds the hypothesis
+file of the rule grid (written before any run; gate of Quality and Risk). The paused branch stays as it is.
+
+**Run of record (2026-12-01):** TOTAL FAIL (P1 t 0.51), report `analysis/priors/trade_walkforward_2026-12-01.md`;
+validation of Quality and Risk PASS-WITH-NOTES on the numbers (byte-identical page). Later points of that validation
+(code, not a block of the merge): MIN-A the panel sha256 includes the `splits_commit` header field, which differs between
+clones of the same store commit (hash the body, or record the rule); MIN-B `walkforward.rs` prints "fitted on all years of
+the cache" also for a cut-table run (read the table hash from the trades header); MIN-D the deflated Sharpe text in
+`risk.rs` says "daily" for weekly series.

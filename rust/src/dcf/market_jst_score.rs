@@ -458,6 +458,65 @@ pub struct Report {
     pub class: Option<Class>,
 }
 
+/// The state of one country at R1, with its reason. Never silent: each country of the file and of the design list gets one.
+pub fn country_states(conv: &Convention, absent: &[&str], names: &[String], v: &Variant) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for r in &conv.rows {
+        let design = COUNTRIES.contains(&r.country.as_str());
+        let r0 = if r.checked == 0 {
+            let m: Vec<&str> = r.missing.iter().copied().filter(|c| ["eq_tr", "eq_capgain", "eq_div_rtn"].contains(c)).collect();
+            if m.is_empty() { String::new() } else { format!("; R-0 checked 0 years, no value in any year of {}", m.join(", ")) }
+        } else {
+            String::new()
+        };
+        let state = if !design {
+            // the primary is the 15 countries of design section 2 (COUNTRIES); `run_with` takes no other
+            if r.country == "USA" {
+                "not in the design list (R0 item 11: the USA is not in the 15 by design)".to_string()
+            } else if r.missing.is_empty() {
+                "not in the design list (the 15 countries of design section 2)".to_string()
+            } else {
+                format!("not in the design list (the 15 countries of design section 2); missing input {} (no value in any year)", r.missing.join(", "))
+            }
+        } else if r.out {
+            format!("out by R-0: {} of {} checked years fail", r.failed, r.checked)
+        } else if let Some(es) = names.iter().position(|n| *n == r.country).map(|i| &v.entries[i]) {
+            let n = es.iter().filter(|e| e.covered()).count();
+            if n > 0 {
+                format!("in the primary: {n} covered pairs{r0}")
+            } else if !r.missing.is_empty() {
+                format!("no covered pair: missing input {} (no value in any year){r0}", r.missing.join(", "))
+            } else {
+                let why = if !es.iter().any(|e| e.inputs.is_some()) {
+                    "no index year has all predictor inputs (a segment, 11 years of D and cpi, or the long rate is short)"
+                } else if !es.iter().any(|e| e.outcome.is_some()) {
+                    "no index year has the 10 outcome years (eq_tr, bill_rate, cpi)"
+                } else {
+                    "R-7 removes every pair that has inputs and outcome"
+                };
+                format!("no covered pair: {why}{r0}")
+            }
+        } else {
+            "in the file but not in the primary list of this run (no entries)".to_string()
+        };
+        out.push((r.country.clone(), state));
+    }
+    out.extend(absent.iter().map(|c| (c.to_string(), "absent from the file".to_string())));
+    out
+}
+
+/// Code review, country level: each country of the file and each country of the design list has exactly one state.
+pub fn check_country_states(conv: &Convention, absent: &[&str], states: &[(String, String)]) -> R<()> {
+    let want = conv.rows.iter().map(|r| r.country.as_str()).chain(absent.iter().copied()).chain(COUNTRIES.iter().copied());
+    for c in want {
+        let k = states.iter().filter(|(n, s)| n == c && !s.is_empty()).count();
+        if k != 1 {
+            return Err(DcfError(format!("{c}: {k} country states, not exactly one")));
+        }
+    }
+    Ok(())
+}
+
 pub struct Variant {
     pub y0: i32,
     pub entries: Vec<Vec<Entry>>,
@@ -491,7 +550,17 @@ fn r1_body(conv: &Convention, stats: &ReadStats, absent: &[&str], v: &Variant, n
     let _ = writeln!(w, "1. R-0 convention check: |eq_tr - (eq_capgain + eq_div_rtn)| <= {CONVENTION_TOL}; a country leaves the primary above {:.0}% of its checked years.", CONVENTION_MAX_SHARE * 100.0);
     let _ = writeln!(w, "   Unit check: median |bill_rate| {:.6}, median |eq_tr| {:.6}; bill_rate scale {}.", conv.median_abs_bill, conv.median_abs_tr, conv.bill_scale);
     for r in &conv.rows {
-        let _ = writeln!(w, "   {:<12} checked {:>4}  failed {:>4}  {}", r.country, r.checked, r.failed, if r.out { "OUT of the primary" } else { "in" });
+        // "in" only for a country of the 15 that passes with at least one year checked; item 7 gives the final state
+        let verdict = if r.checked == 0 {
+            "no year checked (0 of 0)"
+        } else if r.out {
+            "OUT of the primary"
+        } else if !COUNTRIES.contains(&r.country.as_str()) {
+            "in (R-0 only)"
+        } else {
+            "in"
+        };
+        let _ = writeln!(w, "   {:<12} checked {:>4}  failed {:>4}  {verdict}", r.country, r.checked, r.failed);
     }
     let out: Vec<&str> = conv.rows.iter().filter(|r| r.out && COUNTRIES.contains(&r.country.as_str())).map(|r| r.country.as_str()).collect();
     let _ = writeln!(w, "2. Excluded countries (R-0): {}. Absent from the file: {}.", if out.is_empty() { "none".to_string() } else { out.join(", ") }, if absent.is_empty() { "none".to_string() } else { absent.join(", ") });
@@ -526,6 +595,14 @@ fn r1_body(conv: &Convention, stats: &ReadStats, absent: &[&str], v: &Variant, n
     }
     let _ = writeln!(w, "6. Size simulation: {} panels, K = {} bootstrap draws for each panel. Base seed {} (the data stream); panel i bootstraps with seed base + i.", cfg.sim_panels, cfg.sim_k, cfg.seed);
     let _ = writeln!(w, "   Simulation constants (conventions, not fitted to JST): AR(1) coefficient {SIM_RHO}, correlation of the innovations of premium and return {SIM_CORR_INNOVATIONS}, correlation between two countries {SIM_CORR_COUNTRIES}, burn-in {SIM_BURN_IN} years, size limit {SIM_SIZE_LIMIT}.");
+    let _ = writeln!(w, "7. State of each country of the file and of the design list (one state and one reason each; the USA and any country outside the 15 are named, not dropped):");
+    let states = country_states(conv, absent, names, v);
+    for (c, s) in &states {
+        let _ = writeln!(w, "   {c:<12} {s}");
+    }
+    if let Err(DcfError(m)) = check_country_states(conv, absent, &states) {
+        let _ = writeln!(w, "   COUNTRY ACCOUNTING FAILED: {m}");
+    }
     t
 }
 
@@ -553,6 +630,10 @@ pub fn run_with(mut j: Jst, stats: &ReadStats, cfg: &Config, r1_only: bool) -> R
     let _ = writeln!(w, "JST SCORE of the engine premium. Design analysis/macro/2026-11-21-jst-design.md (frozen). A measurement; no JST value is in the repo.");
     let _ = writeln!(w, "Bootstrap: circular blocks of {BLOCK} calendar years shared by all countries, K = {}, seed {}, PCG64 (repo nprandom). Phases {PHASES}.", cfg.reps, cfg.seed);
     t += &r1_body(&conv, stats, &absent, &prim, &names, &full, cfg);
+    let states = country_states(&conv, &absent, &names, &prim);
+    #[cfg(test)]
+    let states = test_seam::drop_state(states);
+    check_country_states(&conv, &absent, &states)?;
     check_accounting(&names, &prim.entries, &prim.engine, ENGINE)?;
     let mut pairs_csv = notice_comment();
     pairs_csv.push_str("country,year,premium_engine,premium_p1,premium_gordon,outcome,status\n");
@@ -735,6 +816,14 @@ pub mod test_seam {
     use super::Variant;
     use std::cell::Cell as StdCell;
     thread_local! { pub static SILENT_DROP: StdCell<bool> = const { StdCell::new(false) }; }
+    thread_local! { pub static DROP_STATE: StdCell<bool> = const { StdCell::new(false) }; }
+    /// Removes the first country state, so a test can show that `run_with` stops on the country accounting.
+    pub fn drop_state(mut s: Vec<(String, String)>) -> Vec<(String, String)> {
+        if DROP_STATE.with(StdCell::get) && !s.is_empty() {
+            s.remove(0);
+        }
+        s
+    }
     pub fn silent_drop(mut v: Variant) -> Variant {
         if SILENT_DROP.with(StdCell::get) {
             if let Some(c) = v.engine.iter_mut().flat_map(|r| r.iter_mut()).find(|c| c.is_some()) {

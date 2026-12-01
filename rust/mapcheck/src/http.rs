@@ -150,6 +150,34 @@ fn read_contact_file(path: &std::path::Path) -> Result<String, String> {
     Ok(value.to_string())
 }
 
+/// The host part of a URL (the text between `//` and the next `/`).
+fn host_of(url: &str) -> &str {
+    let rest = url.split_once("://").map(|x| x.1).unwrap_or(url);
+    rest.split('/').next().unwrap_or("")
+}
+
+fn same_host(a: &str, b: &str) -> bool {
+    host_of(a).eq_ignore_ascii_case(host_of(b))
+}
+
+/// The absolute URL of a `Location` header value, from the URL of the request.
+pub fn resolve_location(base: &str, location: &str) -> String {
+    if location.contains("://") {
+        return location.to_string();
+    }
+    let (scheme, rest) = base.split_once("://").unwrap_or(("https", base));
+    let host = rest.split('/').next().unwrap_or("");
+    if let Some(stripped) = location.strip_prefix("//") {
+        return format!("{scheme}://{stripped}");
+    }
+    if location.starts_with('/') {
+        return format!("{scheme}://{host}{location}");
+    }
+    let path = rest.split(['?', '#']).next().unwrap_or("");
+    let dir = path.rsplit_once('/').map(|x| x.0).unwrap_or(host);
+    format!("{scheme}://{dir}/{location}")
+}
+
 /// The time limit of one request when the caller gives none.
 pub const DEFAULT_TIMEOUT_SECONDS: u64 = 60;
 
@@ -158,6 +186,12 @@ pub struct Client {
     user_agent: String,
     delay: Duration,
     last: Option<Instant>,
+    /// The redirects that `get_with_headers` follows itself (each hop is paced and counted). 0: ureq follows them.
+    follow: u32,
+    /// The HTTP requests sent, each redirect hop included.
+    sent: u32,
+    /// The most requests that this client may send (hops included). `None`: no limit.
+    limit: Option<u32>,
     /// Session cookies (name, value). `None` for a client without a session.
     cookies: Option<Vec<(String, String)>>,
 }
@@ -234,6 +268,13 @@ impl Client {
                 }
                 r.send(text)
             }
+            ("PATCH", Some(text)) => {
+                let mut r = self.prepare(self.agent.patch(url)).header("Content-Type", "application/json");
+                for (name, value) in headers {
+                    r = r.header(*name, *value);
+                }
+                r.send(text)
+            }
             _ => return Err(HttpError::Transport(format!("method {method} with this body is not supported"))),
         };
         self.last = Some(Instant::now());
@@ -272,8 +313,21 @@ impl Client {
             user_agent: user_agent.to_string(),
             delay: Duration::from_secs_f64(delay_seconds.max(0.0)),
             last: None,
+            follow: if redirects.is_none() { 5 } else { 0 },
+            sent: 0,
+            limit: None,
             cookies: None,
         }
+    }
+
+    /// The HTTP requests sent by `get_with_headers`, each redirect hop included.
+    pub fn sent(&self) -> u32 {
+        self.sent
+    }
+
+    /// Set the most requests that this client may send (hops included).
+    pub fn set_limit(&mut self, limit: Option<u32>) {
+        self.limit = limit;
     }
 
     /// A client for SEC EDGAR. The SEC permits 10 requests in one second; the delay
@@ -290,13 +344,50 @@ impl Client {
     /// GET with more request headers (for example `Authorization`). The error text never has a header value.
     pub fn get_with_headers(&mut self, url: &str, headers: &[(&str, &str)]) -> Result<Vec<u8>, HttpError> {
         guard(url)?;
-        self.wait();
-        let mut request = self.prepare(self.agent.get(url));
-        for (name, value) in headers {
-            request = request.header(*name, *value);
+        if self.follow == 0 {
+            self.wait();
+            let mut request = self.prepare(self.agent.get(url));
+            for (name, value) in headers {
+                request = request.header(*name, *value);
+            }
+            let result = request.call();
+            return self.finish(result, url);
         }
-        let result = request.call();
-        self.finish(result, url)
+        // The client follows the redirects itself, so that each hop is paced like a request and counted.
+        let mut current = url.to_string();
+        let mut hops = 0;
+        loop {
+            if self.limit.is_some_and(|l| self.sent >= l) {
+                return Err(HttpError::Transport(format!("request cap of this run reached before {current}")));
+            }
+            self.wait();
+            self.sent += 1;
+            let mut request = self.prepare(self.agent.get(&current)).config().max_redirects(0).build();
+            if same_host(url, &current) {
+                for (name, value) in headers {
+                    request = request.header(*name, *value);
+                }
+            }
+            let result = request.call();
+            if let Ok(response) = &result {
+                let code = response.status().as_u16();
+                let location = response.headers().get("location").and_then(|v| v.to_str().ok()).map(str::to_string);
+                if (300..400).contains(&code) && code != 304 {
+                    if let Some(loc) = location {
+                        if hops >= self.follow {
+                            self.last = Some(Instant::now());
+                            return Err(HttpError::Transport(format!("{url}: too many redirects")));
+                        }
+                        hops += 1;
+                        self.last = Some(Instant::now());
+                        current = resolve_location(&current, &loc);
+                        guard(&current)?;
+                        continue;
+                    }
+                }
+            }
+            return self.finish(result, &current);
+        }
     }
 
     /// POST a form (`application/x-www-form-urlencoded`). Use it with `Client::session`.
@@ -381,6 +472,8 @@ impl Client {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+    use std::sync::Mutex;
+    static PROXY_LOCK: Mutex<()> = Mutex::new(());
 
     /// A new empty folder for one test.
     fn temp(name: &str) -> PathBuf {
@@ -402,7 +495,6 @@ mod tests {
         use std::net::TcpListener;
         use std::sync::atomic::{AtomicUsize, Ordering};
         use std::sync::{Arc, Mutex};
-        static PROXY_LOCK: Mutex<()> = Mutex::new(());
         let _g = PROXY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         // The client reads the proxy variable; a local address must not go through a proxy.
         let saved: Vec<(String, Option<String>)> = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"].iter().map(|k| (k.to_string(), std::env::var(k).ok())).collect();
@@ -455,6 +547,69 @@ mod tests {
         let text = seen.lock().unwrap().to_lowercase();
         assert!(text.starts_with("post /first") && text.contains("x-secret: abc123"), "{text}");
         assert!(text.contains("get /first?subscription-key=k3y") && !text.contains("/second"), "{text}");
+    }
+
+    #[test]
+    fn location_is_resolved() {
+        assert_eq!(resolve_location("https://a.org/x/y.json?q=1", "https://b.org/z"), "https://b.org/z");
+        assert_eq!(resolve_location("https://a.org/x/y.json", "/z"), "https://a.org/z");
+        assert_eq!(resolve_location("https://a.org/x/y.json", "z.json"), "https://a.org/x/z.json");
+        assert_eq!(resolve_location("https://a.org/x/y.json", "//c.org/z"), "https://c.org/z");
+        assert!(same_host("https://A.org/x", "https://a.org/y") && !same_host("https://a.org/x", "https://b.org/x"));
+    }
+
+    /// A local server with two redirects (no outside network): each hop is one paced, counted request, and the cap stops the chain.
+    #[test]
+    fn redirect_hops_are_paced_and_counted() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        let _g = PROXY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let saved: Vec<(String, Option<String>)> = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"].iter().map(|k| (k.to_string(), std::env::var(k).ok())).collect();
+        for (k, _) in &saved {
+            std::env::remove_var(k);
+        }
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            listener.set_nonblocking(true).unwrap();
+            let end = Instant::now() + Duration::from_millis(4000);
+            while Instant::now() < end {
+                if let Ok((mut c, _)) = listener.accept() {
+                    c.set_nonblocking(false).unwrap();
+                    let mut buf = [0u8; 4096];
+                    let n = c.read(&mut buf).unwrap_or(0);
+                    let first = String::from_utf8_lossy(&buf[..n]).lines().next().unwrap_or("").to_string();
+                    let reply = if first.contains(" /a ") {
+                        "HTTP/1.1 302 Found\r\nLocation: /b\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string()
+                    } else if first.contains(" /b ") {
+                        "HTTP/1.1 301 Moved\r\nLocation: /c\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string()
+                    } else {
+                        "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".to_string()
+                    };
+                    let _ = c.write_all(reply.as_bytes());
+                } else {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
+        });
+        let mut client = Client::new("test-agent", 0.2);
+        let t = Instant::now();
+        let body = client.get(&format!("http://127.0.0.1:{port}/a")).unwrap();
+        let elapsed = t.elapsed().as_secs_f64();
+        assert_eq!(body, b"ok");
+        assert_eq!(client.sent(), 3, "the request and two hops");
+        assert!(elapsed >= 0.35, "two pauses of 0.2 s between three requests: {elapsed}");
+        // A cap of 4 requests in total: the second chain gets only one more request.
+        client.set_limit(Some(4));
+        let e = client.get(&format!("http://127.0.0.1:{port}/a")).unwrap_err().to_string();
+        assert!(e.contains("request cap"), "{e}");
+        assert_eq!(client.sent(), 4);
+        server.join().unwrap();
+        for (k, v) in saved {
+            if let Some(v) = v {
+                std::env::set_var(k, v);
+            }
+        }
     }
 
     #[test]
