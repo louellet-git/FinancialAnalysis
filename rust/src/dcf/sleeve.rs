@@ -19,6 +19,22 @@ fn e<T>(m: impl Into<String>) -> R<T> {
 }
 
 pub const RULE_ID: &str = "dcf-sleeve-paper-v1";
+
+/// The rule files whose engine is the engine of an older commit (rule 2 of the rule file: a later engine is a new id).
+/// A build of a later commit refuses them, because its list is not the list of the rule: since PR 333 (b23fadc) the
+/// regulated utilities have the template `utility` and are not eligible here (docs/traps/2026-12-01-sleeve-v1-list-only-from-the-pinned-engine.md).
+pub const PINNED: &[(&str, &str)] = &[("dcf-sleeve-paper-v1", "b6109ad")];
+
+/// The refusal text for a rule id that is pinned to an older engine, or `None`.
+pub fn pinned_refusal(id: &str) -> Option<String> {
+    PINNED.iter().find(|p| p.0 == id).map(|(id, commit)| {
+        format!(
+            "the rule {id} is pinned to the engine of commit {commit} (rule 2: a later engine is a new id). This build is a later engine: \
+             since PR 333 the regulated utilities have the template utility and are not eligible, so its list is not the list of {id}. \
+             Build commit {commit} for the targets; the eligible list of rule 6 comes from commit 515ad21 (branch claude/sleeve-v1-eligible-out)"
+        )
+    })
+}
 pub const NAMES: usize = 20;
 pub const MAX_REVENUE: f64 = 30e9;
 pub const MIN_CLOSE: f64 = 5.0;
@@ -336,6 +352,9 @@ fn run(repo: &Path, args: &[String]) -> R<bool> {
     let r: RuleFile = toml::from_str(&text).map_err(|x| DcfError(format!("{rule}: {x}")))?;
     if r.id != RULE_ID {
         return e(format!("{rule}: id {} is not {RULE_ID} (this command has the numbers of {RULE_ID} only)", r.id));
+    }
+    if let Some(why) = pinned_refusal(&r.id) {
+        return e(format!("{rule}: {why}"));
     }
     let tickers: Vec<String> = std::fs::read_to_string(repo.join(&r.universe)).map_err(|x| DcfError(format!("{}: {x}", r.universe)))?.lines().map(|l| l.split('#').next().unwrap_or("").trim().to_string()).filter(|l| !l.is_empty()).collect();
     let index = index_from_cache(&cache).ok_or_else(|| DcfError("no SPY series in the cache".into()))?;
