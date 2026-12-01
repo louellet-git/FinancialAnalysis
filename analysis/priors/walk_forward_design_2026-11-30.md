@@ -114,6 +114,31 @@ and the H rule change: the statistics, the excess return, the 60% of V2, B, P an
 value of each t beside the t. The conditions of version 4 stay: run 1 and the version 4 run stay in the record; the seen
 cuts are "design changed after a seen result; not blind"; the blind table decides; the variant count goes up by one.
 
+The design gate of Quality and Risk accepted version 5 with 8 conditions (2026-12-01):
+1. Evidence: the 500-seed table (one row a seed: the mean rank correlation, the Newey-West t with 3 lags and with no lag,
+   the plain t, the cluster t, the t's of V2 and V3), with its command, store commit and code commit, is committed in
+   EVIDENCE_PATH; this paragraph cites it.
+2. The version 4 run stays in the record as "stopped at H (seed 7, Newey-West t -2.76)". V_RECORD
+3. Persistence. The placebo of the cut shuffles each cut alone, so its rank correlations are independent from cut to cut.
+   The real ones are not: P50 / price persists from year to year, and the 3-year windows of adjacent cuts overlap; with 6
+   points a Newey-West t cannot measure this. So a second placebo keeps the score path of each company: one permutation
+   of the company identities for all cuts (a name with no partner in a cut drops out of that cut). Each t condition uses
+   the LARGER of the two 95th percentiles, and the page prints both.
+4. The null of V3 is paired: in each placebo run, the P50 / price score and the rival score of each company are swapped
+   with probability 1/2 inside each cut, and the critical value is the 95th percentile of the paired t (under both
+   placebos, the larger). A shuffle of P50 / price alone would centre the paired t below 0 and make V3 too easy.
+5. H: the standard error is the standard deviation of the 500 seed means divided by the square root of 500. A uniform
+   permutation has an expected rank correlation of exactly 0, so H checks the shuffle code; a correct harness fails H in
+   about 5% of runs. The page prints the 5th, 50th and 95th percentile of each placebo statistic.
+6. The blind table (the cuts before 2014 and the later years) gets its own 500 placebo runs on its own cuts (seeds 1 to
+   500, fixed now); no critical value is carried over from the seen cuts.
+7. The first lines say "third change after a seen result (version 5)"; the variant count goes up by one. Version 5 is the
+   last change before the blind read: a later change to H or to a critical value makes the seen-cut table "not of record".
+8. A code gate before the run of record, with fixture tests: a planted score with a known positive rank correlation passes
+   V1; a random score passes V1 in 2% to 9% of 200 seeds; a score equal to the rival fails V3.
+The excess of version 4 (over the equal weight of all scored names of the same cut, over the same window) is date-matched
+already (the cause of the placebo drag of the panel, T-20261201-matched-benchmark).
+
 The total is PASS only if S, P, H, B, V1, V2 and V3 pass. Reported on the page with no pass rule: V1, V2 and V3 with and
 without the years 2020 to 2022 (a reader must see whether one regime carries the result); the exit rows (step
 7); the groups (index members, other, leavers; size; sector).
