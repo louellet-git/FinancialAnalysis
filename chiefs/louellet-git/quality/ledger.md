@@ -364,3 +364,4 @@
 | PR 401 factors section | 2026-12-01 | 6d5fedf; page reproduced on 48f0b33; regression recomputed independently (alpha 7.92%/yr t 3.10, R2 0.51); RF and units right; no monthly series; MIN-1 contributions residual 2.4, MIN-2 edge claim, MIN-3 bias wording, MIN-4 -99.99, MIN-5 lag untested; placebo -0.31 on 5db94b0 vs -1.21 on 48f0b33 | 1 agent | PASS-WITH-NOTES (fix first) |
 | M2 v5 test commit PR 382 | 2026-12-01 | 8ba49d3; V3 paired-swap null test + H-fail stop test (author mutants fail), hash text; freeze holds; run of record may go | head only | PASS |
 | PR 401 fixes | 2026-12-01 | 52eb891; MIN-1..5 and notes in | head only | PASS |
+| M2 result reached owner before validation | 2026-12-01 | disclosed by Technology; corrected by Head of Staff; rule: NOT VALIDATED prefix, no numbers to owner before verdict | head only | RECORD |

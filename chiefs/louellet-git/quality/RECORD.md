@@ -246,3 +246,10 @@ have their own template; 10 to 12 fewer eligible names; one target differs on 20
 b6109ad. Required before the first order day of S3: main refuses the v1 rule file (test, trap entry). The rule 6
 benchmark list comes from 7451e59 (b6109ad + --eligible-out; the list is before --exclude), tagged so it stays
 reachable; it is not used for the targets.
+
+M2 run of record (2026-12-01): the unvalidated result (TOTAL FAIL) reached the owner through the Head of Staff before
+my validation, with the line "Quality and Risk validates the numbers now". The Head of Staff then told the owner it is
+not validated and must not be used or quoted until my verdict. Rule agreed by Technology and the Head of Staff, accepted
+here: a result message sent before my verdict starts with "NOT VALIDATED, DO NOT PASS ON", and the Head of Staff reports
+only "run done, at validation" with no numbers until the verdict. To be written into section 6 of the standards with the
+next document change.
