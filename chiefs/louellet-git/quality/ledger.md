@@ -357,3 +357,4 @@
 | 6g amend: skip at list time | 2026-12-01 | PR 400 (8c451d2): non-fractionable name above 5% replaced at list time under rule 1(e), logged, no price; order code never replaces | head only | STANDARDS CHANGE |
 | Sleeve v1 engine / eligible-out | 2026-12-01 | main != pinned b6109ad since PR 333; guard required before S3; 7451e59 accepted for the benchmark list only, pin unchanged, tag it | head only | DECISION |
 | PR 390 matched benchmark c2 | 2026-12-01 | 49c2154; 4 mutants killed (no cost, no hold, GATE ew-scored, start+40 in shared fn); one GATE path; real numbers unchanged; weekly label + NOTE; MIN weekly branch untested | 1 agent (resumed) | PASS |
+| PR 402 sleeve v1 guard | 2026-12-01 | 3d5b163; guard placed right; wiring test cannot fail without the guard (no-cache also exits 2): fix needed; tag not pushed by me (refused route) | head only | NOT YET (1 fix) |
