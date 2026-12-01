@@ -1150,5 +1150,9 @@ mod placebo_tests {
         let mut s2 = c.clone();
         shuffle_candidates(&mut s2, 7, 20000);
         assert_eq!(s, s2);
+        // another seed gives another permutation (the seed is used)
+        let mut s8 = c.clone();
+        shuffle_candidates(&mut s8, 8, 20000);
+        assert_ne!(s.iter().map(|x| x.p50).collect::<Vec<_>>(), s8.iter().map(|x| x.p50).collect::<Vec<_>>(), "seeds 7 and 8 give different permutations");
     }
 }

@@ -17,8 +17,8 @@ makes no claim of an edge.
 | Item | Value |
 |---|---|
 | Command | `fa portfolio backtest --strategy dcf-sleeve --panel PANEL --start 2018-01-01 --cache STORE --checks-out F --names-out F --page F --out F` |
-| Panel | `fa portfolio panel --tickers-file trading/hypotheses/data/dcf_sleeve_universe.txt --start 2018-01-01 --table analysis/priors/process_priors_2026-11-19.toml --paths 1000 --seed 7`; 339,467 rows, 804 tickers with a standard-template model, 585 days; build 823 s on 4 threads. The header of the panel holds the build time and the thread count, so a panel built again has another hash (here a06ed9922ae5...) and gives the same results (the validator of Quality and Risk reproduced each number from its own build) |
-| Code | branch `claude/sleeve-backtest-report`, commit 703ef75 (main 82d749c merged) |
+| Panel | `fa portfolio panel --tickers-file trading/hypotheses/data/dcf_sleeve_universe.txt --start 2018-01-01 --table analysis/priors/process_priors_2026-11-19.toml --paths 1000 --seed 7`; 339,467 rows, 804 tickers with a standard-template model, 585 days; build 823 s on 4 threads. The header of the panel holds the build time and the thread count, so a panel built again has another hash (the page of record names 933a1036fed1; an earlier build had a06ed9922ae5 and a rebuild of the validator 7c904cbcd9f6) and gives the same results (the validator of Quality and Risk reproduced each number from its own build) |
+| Code | branch `claude/sleeve-backtest-report`, commit e524050 (the head of the run of record of the page; main 82d749c merged) |
 | Store | 48f0b333 |
 | Run time | 22 s (the panel is read; no model is run) |
 | Sleeve dates | 36 (the first trading day on or after the 20th of March, May, August and November; first 2018-03-20, last 2026-11-20) |
@@ -31,7 +31,7 @@ makes no claim of an edge.
 | Benchmark (all eligible names, equal weight) | +14.77% | +230.3% | 21.7% | -39.4% |
 | SPY (price only, no dividends) | +11.38% | +154.6% | 19.1% | -34.1% |
 
-The excess of the sleeve over the benchmark (the measure of the stock choice) is +8.27% a year. The excess of SPY over
+The excess of the sleeve over the benchmark (the measure of the stock choice) is +8.27% a year, an upper value: the survivor bias works for the sleeve (section 5). The excess of SPY over
 the benchmark is -3.39% a year (the size and the equal-weight tilt of the list of today).
 
 **By year** (calendar years; 2018 starts on 2018-03-20 and 2026 ends on 2026-11-20):
@@ -69,7 +69,11 @@ centred (2.2 standard errors below 0). The drag is the cost of a random portfoli
   the benchmark; at 10 basis points on each traded value that is about 0.69 points a year more cost;
 - volatility: 20 random names have a volatility of about 23.2% against 21.7% for the benchmark; the lower compound return
   of a more volatile portfolio is about (0.232^2 - 0.217^2) / 2 = 0.34 points a year.
-Together about 1.03 points a year, inside one standard error of the measured 1.21. The rule itself has a turnover of 1.35
+Together about 1.03 points a year, inside one standard error of the measured 1.21. The validator of Quality and Risk tested
+this directly: the same 20-seed placebo at a cost of 0 gives -0.41% a year (standard error 0.56; the estimate above was
+-0.34), and the ARITHMETIC mean excess at a cost of 0 is -0.11% (standard error 0.48). So the harness is centred, and the
+drag is cost plus compounding. The measured split: cost about 0.80 points a year, volatility about 0.27 points (22.9%
+against 21.7%); the same sum as the estimate (0.69 + 0.34). The rule itself has a turnover of 1.35
 a year and a volatility of 27.3%, and its +8.27% is after its own cost and volatility.
 
 ## 3. Risk and cost
