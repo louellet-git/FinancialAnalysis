@@ -19,8 +19,11 @@ pub const MAX_SPREAD_SHARE: f64 = 0.01;
 pub const RULE_ID: &str = "targets";
 
 /// Is an error text the broker's reject of a fractional order (HTTP 403 or 422 that names a fraction)? It is a refusal of that order.
+/// Is an error text the broker's reject of a fractional order (an HTTP 4xx whose reason names a fraction or the order type; 6 g amended)? Any
+/// other reject stays a plain refusal.
 pub fn is_fractional_reject(e: &str) -> bool {
-    (e.starts_with("HTTP 403") || e.starts_with("HTTP 422")) && e.to_lowercase().contains("fraction")
+    let low = e.to_lowercase();
+    e.strip_prefix("HTTP 4").is_some_and(|r| r.len() >= 2 && r.as_bytes()[..2].iter().all(u8::is_ascii_digit)) && (low.contains("fraction") || low.contains("order type") || low.contains("order_type"))
 }
 
 struct TOrd {
@@ -72,6 +75,10 @@ pub struct TargetsRun {
     /// The 6 g close of a fractional position after a rejected fractional limit sell: the steps still to send.
     pending_close: Vec<(String, CloseStep)>,
     sent_ms: VecDeque<i64>,
+    /// 6 g amended: a fractional order of this firing was rejected as fractional: whole shares for all the remaining names of the day.
+    whole_today: bool,
+    /// The one exception to one order a name a day: the name whose fractional order was rejected gets its whole-share order at once.
+    fallback_names: BTreeSet<String>,
     /// The last fill price of each name (the start reads the history; the run its own fills).
     fill_prices: BTreeMap<String, f64>,
     last_account_ms: i64,
@@ -109,6 +116,8 @@ impl TargetsRun {
             kill,
             pending_close: vec![],
             sent_ms: VecDeque::new(),
+            whole_today: false,
+            fallback_names: BTreeSet::new(),
             fill_prices: BTreeMap::new(),
             last_account_ms: 0,
             last_poll_ms: 0,
@@ -307,13 +316,23 @@ impl TargetsRun {
         Ok((b, a))
     }
 
+    /// The size rule of a name: after a fractional reject in this firing, whole shares for ALL the names of the day (6 g amended).
     fn rule_of(&self, n: &str) -> SizeRule {
-        targets::size_rule(self.facts.get(n).copied().flatten().map(|f| f.fractionable), self.whole_names.contains(n))
+        targets::size_rule(self.facts.get(n).copied().flatten().map(|f| f.fractionable), self.whole_today || self.whole_names.contains(n))
     }
 
     /// The plan of now (the names with a fresh quote), sells first; the first order that may go is sent. A buy waits while a sell of the plan is
     /// still to send.
     fn next_order(&mut self) {
+        let before = self.fallback_names.len();
+        self.next_order_once();
+        // A fractional reject: the whole-share order of the same name follows at once (the same firing, the same step).
+        if self.fallback_names.len() > before {
+            self.next_order_once();
+        }
+    }
+
+    fn next_order_once(&mut self) {
         let held: Vec<(String, f64)> = self.held.iter().map(|(s, u)| (s.clone(), *u as f64 / UNITS_PER_SHARE as f64)).collect();
         // The size is set at the ask (the limit of a buy), so that a buy never passes its weight or the 5% of one order.
         let price = |n: &str| self.mid(n).and_then(|_| self.quotes.get(n).map(|q| super::option::cents_down(q.2)));
@@ -449,7 +468,12 @@ impl TargetsRun {
             }
             Err(e) if is_fractional_reject(&e) => {
                 self.whole_names.insert(n.to_string());
-                self.log(json!({"kind": "targets_reject", "client_order_id": cid, "ticker": n, "rule": rule_text, "error": e, "note": "a fractional order rejected by the broker: a refusal of this order; the next order day sends whole shares for this name (6 g)"}));
+                self.whole_today = true;
+                self.log(json!({"kind": "targets_reject", "client_order_id": cid, "ticker": n, "rule": rule_text, "error": e, "note": "a fractional order rejected by the broker as fractional: a refusal of this order; its whole-share order follows at once, and the rest of the day is in whole shares (6 g amended)"}));
+                // The one exception to one order a name a day: this name's whole-share order follows in this firing (both count in the cap).
+                if !sell && self.fallback_names.insert(n.to_string()) {
+                    self.done_today.remove(n);
+                }
                 // A rejected fractional limit SELL of a fractional position: the 6 g close (whole shares with a limit, the part with one market order).
                 let held = self.held.get(n).copied().unwrap_or(0);
                 if sell && !market && held % UNITS_PER_SHARE != 0 {
@@ -752,27 +776,28 @@ mod tests {
     }
 
     #[test]
-    fn a_fractional_reject_is_a_refusal_and_the_next_order_day_sends_whole_shares() {
+    fn a_fractional_reject_is_followed_at_once_by_whole_shares_and_the_rest_of_the_day_is_whole() {
+        // A broker that rejects fractional orders: in ONE firing, AAA gets one reject and one whole-share order; BBB gets whole shares only.
         let b = broker();
         b.borrow_mut().reject_fractional = true;
         let buf = Buf::default();
-        let mut r = run(&b, vec![target("AAA", 0.05)], &buf);
+        let mut r = run(&b, vec![target("AAA", 0.05), target("BBB", 0.05)], &buf);
         r.start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap();
-        loop_for(&mut r, ms(T, 10, 0), 10);
-        assert_eq!(posts(&b).len(), 1, "the fractional buy is tried once");
+        loop_for(&mut r, ms(T, 10, 0), 20);
         assert!(r.failed.is_none(), "a reject is not an API error");
-        let rej = buf.lines().into_iter().find(|v| v["kind"] == "targets_reject").unwrap();
-        assert!(rej["rule"].as_str().unwrap().contains("fractional limit") && rej["note"].as_str().unwrap().contains("whole shares"));
-        // The next order day (from the journal of the earlier day): whole shares (1,000 / 100.05 = 9.99, the nearest 10, above 5%: rounded down to 9).
-        let prior = TargetsRun::rejects_in_journal(&String::from_utf8_lossy(&buf.0.borrow()));
-        assert_eq!(prior, BTreeSet::from(["AAA".to_string()]));
-        let buf2 = Buf::default();
-        let mut r2 = TargetsRun::new(Box::new(Mock(b.clone())), true, Box::new(buf2.clone()), 60, vec![target("AAA", 0.05)], T, vec![]);
-        r2.start(ms("2027-03-23", 10, 0), &[], &prior).unwrap();
-        loop_for(&mut r2, ms("2027-03-23", 10, 0), 10);
         let p = posts(&b);
-        assert_eq!((p.len(), p[1]["qty"].as_str()), (2, Some("9")));
-        assert!(buf2.lines().iter().any(|v| v["kind"] == "targets_intent" && v["rule"].as_str().unwrap().contains("whole shares")));
+        let of = |n: &str| p.iter().filter(|o| o["symbol"] == n).map(|o| o["qty"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        // 1,000 / 100.05 = 9.995: the fractional 9.9950 is rejected; whole shares: the nearest 10 is above 5% of the sleeve, so 9.
+        let (first, second) = if p[0]["symbol"] == "AAA" { ("AAA", "BBB") } else { ("BBB", "AAA") };
+        assert_eq!(of(first), vec!["9.9950", "9"], "one reject and one whole-share order at once");
+        assert_eq!(of(second), vec!["9"], "whole shares only for the others");
+        let rej = buf.lines().into_iter().find(|v| v["kind"] == "targets_reject").unwrap();
+        assert!(rej["rule"].as_str().unwrap().contains("fractional limit") && rej["note"].as_str().unwrap().contains("follows at once"));
+        // Both the reject and the whole-share order count in the cap.
+        assert_eq!(r.orders_today, 3);
+        // An order-type reason is a fractional reject too; another 4xx is a plain refusal.
+        assert!(is_fractional_reject("HTTP 422: {\"message\":\"order type not supported for this asset\"}"));
+        assert!(!is_fractional_reject("HTTP 403: {\"message\":\"insufficient buying power\"}"));
     }
 
     #[test]

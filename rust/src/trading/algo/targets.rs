@@ -397,6 +397,85 @@ pub fn check_list(names: &[String], facts: &mut dyn FnMut(&str) -> Result<AssetF
     (out, exclude)
 }
 
+/// The benchmark list of a rebalance (rule 6; Quality and Risk, 2026-12-01): `trading/runs/dcf-sleeve-paper-v1/benchmark-<date>.csv`, the output of
+/// `fa dcf sleeve --eligible-out` of the commit `BENCHMARK_SOURCE_COMMIT`, written before `--exclude` (so it keeps a name that the choice skipped).
+pub const BENCHMARK_HEADER: &str = "rebalance_date,ticker";
+pub const BENCHMARK_SOURCE_COMMIT: &str = "515ad217f0a8446a9114e0c63319a539137ec773";
+pub const MAX_BENCHMARK_NAMES: usize = 1000;
+
+pub fn benchmark_path(date: &str) -> String {
+    format!("{TARGETS_DIR}/benchmark-{date}.csv")
+}
+
+/// The names of a benchmark file of `date`, checked: the header lines `# written_by = <login>` and `# source_commit = <BENCHMARK_SOURCE_COMMIT>`,
+/// the CSV header, each row of the date, no duplicate, each name in the universe, at most 1,000 names, and each name of the targets in it (an
+/// excluded name may be in it and not in the targets). Any other line is refused.
+pub fn parse_benchmark(text: &str, date: &str, universe: &HashSet<String>, targets: &[Target]) -> Result<Vec<String>, String> {
+    let file = benchmark_path(date);
+    let bad = |why: String| format!("{file}: {why} (the benchmark list is refused: the report prints SPY only)");
+    let (mut by, mut commit) = (None, None);
+    let mut rows = text.lines().filter(|l| !l.trim().is_empty()).peekable();
+    while let Some(l) = rows.peek().filter(|l| l.trim_start().starts_with('#')) {
+        let (k, v) = l.trim_start().trim_start_matches('#').split_once('=').ok_or_else(|| bad(format!("the header line '{l}' is not '# key = value'")))?;
+        match k.trim() {
+            "written_by" => by = Some(v.trim().to_string()),
+            "source_commit" => commit = Some(v.trim().to_string()),
+            other => return Err(bad(format!("the header key '{other}' is not known"))),
+        }
+        rows.next();
+    }
+    if !by.as_deref().is_some_and(is_login) {
+        return Err(bad("written_by is missing or not a GitHub login".into()));
+    }
+    if commit.as_deref() != Some(BENCHMARK_SOURCE_COMMIT) {
+        return Err(bad(format!("source_commit is {commit:?}, not {BENCHMARK_SOURCE_COMMIT}")));
+    }
+    if rows.next().map(str::trim) != Some(BENCHMARK_HEADER) {
+        return Err(bad(format!("the CSV header is not '{BENCHMARK_HEADER}'")));
+    }
+    let mut names: Vec<String> = vec![];
+    for l in rows {
+        let f: Vec<&str> = l.split(',').map(str::trim).collect();
+        if f.len() != 2 || f[0] != date {
+            return Err(bad(format!("the row '{l}' is not '{date},<ticker>'")));
+        }
+        if !universe.contains(f[1]) {
+            return Err(bad(format!("{} is not in {UNIVERSE_FILE}", f[1])));
+        }
+        if names.iter().any(|n| n == f[1]) {
+            return Err(bad(format!("{} is in the list twice", f[1])));
+        }
+        names.push(f[1].to_string());
+    }
+    if names.is_empty() || names.len() > MAX_BENCHMARK_NAMES {
+        return Err(bad(format!("{} names (1 to {MAX_BENCHMARK_NAMES})", names.len())));
+    }
+    if let Some(t) = targets.iter().find(|t| !names.contains(&t.ticker)) {
+        return Err(bad(format!("the target {} is not in the benchmark list", t.ticker)));
+    }
+    Ok(names)
+}
+
+/// `fa algo targets --benchmark-from FILE`: the `--eligible-out` file to the benchmark form (the two header lines added).
+pub fn benchmark_from_eligible(text: &str, written_by: &str) -> Result<String, String> {
+    if !is_login(written_by) {
+        return Err(format!("--written-by '{written_by}' is not a GitHub login"));
+    }
+    let mut lines = text.lines().filter(|l| !l.trim().is_empty());
+    if lines.next().map(str::trim) != Some(BENCHMARK_HEADER) {
+        return Err(format!("the --eligible-out file starts with '{BENCHMARK_HEADER}'"));
+    }
+    let mut out = format!("# written_by = {written_by}\n# source_commit = {BENCHMARK_SOURCE_COMMIT}\n{BENCHMARK_HEADER}\n");
+    for l in lines {
+        if l.split(',').count() != 2 {
+            return Err(format!("the row '{l}' is not 'rebalance_date,ticker'"));
+        }
+        out.push_str(l.trim());
+        out.push('\n');
+    }
+    Ok(out)
+}
+
 /// One order of the plan of a day for one name.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlannedOrder {
@@ -644,5 +723,31 @@ mod tests {
         assert!(market_part_allowed(0.4567, 10 * 3600, open, last));
         assert!(!market_part_allowed(0.4567, 9 * 3600 + 34 * 60, open, last) && !market_part_allowed(0.4567, last, open, last));
         assert!(!market_part_allowed(1.0, 10 * 3600, open, last));
+    }
+
+    #[test]
+    fn the_benchmark_list_is_checked_and_made_from_the_eligible_list() {
+        let t = |x: &str| Target { rebalance_date: "2027-03-22".into(), ticker: x.into(), rank: 1, weight: 0.05, written_by: "louellet-git".into() };
+        let eligible = "rebalance_date,ticker\n2027-03-22,AAA\n2027-03-22,BBB\n2027-03-22,CCC\n";
+        let text = benchmark_from_eligible(eligible, "louellet-git").unwrap();
+        assert!(text.starts_with("# written_by = louellet-git\n# source_commit = 515ad217f0a8446a9114e0c63319a539137ec773\nrebalance_date,ticker\n"), "{text}");
+        // CCC was excluded from the choice: it is in the benchmark list and not in the targets.
+        assert_eq!(parse_benchmark(&text, "2027-03-22", &uni(), &[t("AAA"), t("BBB")]).unwrap(), vec!["AAA", "BBB", "CCC"]);
+        for (bad, want) in [
+            (text.replace("2027-03-22,BBB", "2027-03-22,AAA"), "twice"),
+            (text.replace("2027-03-22,CCC", "2027-03-22,ZZZ"), "not in"),
+            (text.replace("2027-03-22,CCC", "2027-03-19,CCC"), "is not '2027-03-22"),
+            (text.replace("515ad217f0a8446a9114e0c63319a539137ec773", "deadbeef"), "source_commit"),
+            (text.replace("# written_by = louellet-git\n", ""), "written_by"),
+            (text.replace("# written_by", "# close = 1\n# written_by"), "not known"),
+        ] {
+            let e = parse_benchmark(&bad, "2027-03-22", &uni(), &[t("AAA")]).unwrap_err();
+            assert!(e.contains(want), "{want}: {e}");
+        }
+        assert!(parse_benchmark(&text, "2027-03-22", &uni(), &[t("DDD")]).unwrap_err().contains("the target DDD is not in the benchmark list"));
+        let big: HashSet<String> = (0..1001).map(|k| format!("T{k}")).collect();
+        let many = benchmark_from_eligible(&format!("rebalance_date,ticker\n{}", (0..1001).map(|k| format!("2027-03-22,T{k}\n")).collect::<String>()), "louellet-git").unwrap();
+        assert!(parse_benchmark(&many, "2027-03-22", &big, &[]).unwrap_err().contains("1 to 1000"));
+        assert!(benchmark_from_eligible("a,b\n", "louellet-git").is_err());
     }
 }
