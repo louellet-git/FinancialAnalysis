@@ -23,11 +23,11 @@ Each share has its simulation count and a binomial 95% interval.
 |---|---|
 | Strengths | 0.00, 0.02, 0.03, 0.05, 0.08, 0.10, 0.15. After this grid, and only for the printed 80% strength: 4 more strengths, evenly spaced strictly between the two grid strengths that bracket 80% power of V1 (variant b, cell 340 x 7 only), 200 simulations each; the 80% strength is interpolated on these points. No other strength is added. If no pair of grid strengths brackets 80%, no strength is added and the page says "80% is not reached at 0.15" |
 | Simulations | 200 for each strength and each cell |
-| Size check | strength 0.00 first; its V1 pass share must be in 1% to 9% (condition 8 of the design); if it is outside, stop and report |
+| Size check | strength 0.00 first, cell 340 x 7 and the real points. The check fails only if the binomial 95% interval of the V1 pass share (200 simulations) does not overlap 1% to 9% (condition 8 of the design); then stop and report (amendment 2, section 7) |
 | Persistence of the signal | (a) new noise in each cut (a bound); (b) the noise of a company keeps the rank correlation of the real P50 / price of the same company between adjacent cuts, measured on the record points and printed. Variant (b) decides |
 | V2 | the realised mean Spearman correlation with the 1-year excess is printed for each strength |
 | V3 | the real values of each rival; the power for each rival; the realised correlation of each rival with the 3-year excess |
-| Critical values | the frozen rule: 500 in-cut and 500 persistent placebo runs. The in-cut values are reused (exact when no ties; the tie rule is printed). The persistent V1 values and the V3 swap values are checked on 10 simulations with their own 500 + 500 runs, at strength 0 and at the 80% strength. If a reused value is outside the spread of the new values, each strength gets its own critical values |
+| Critical values | the frozen rule: 500 in-cut and 500 persistent placebo runs. The in-cut values are reused (exact when no ties; the tie rule is printed). The persistent V1 values and the V3 swap values are NOT reused: each strength of each cell gets its own, from 500 + 500 placebo runs pooled over 10 independent signal draws of that strength (amendment 1, section 7). The run time is printed |
 
 ## 3. The cells
 
@@ -76,3 +76,24 @@ gates, not for this plan.
 Risk comes before its first run on the real points. Tests are written before the run: a planted strength is recovered
 inside its interval; strength 0 gives the null rate on a small synthetic set; the command reads the real P50 / price only
 for the persistence statistic.
+
+## 7. Amendments before any run on the real points (2026-12-01)
+
+The Head of Technology built the command and ran it on a synthetic demo only (400 names, 7 cuts: not a cell of this plan,
+not the real points). The demo showed two problems of the plan text and one open point. The amendments below are made
+before any run on the real points and before any cell of section 3. They are disclosed here; the demo numbers are not
+results of this plan.
+
+1. **Reuse of the critical values.** The check of section 2 compared a reused value with the spread of 10 new values. A
+   correct reused value is one more draw from the same distribution, so it falls inside the spread of 10 draws about 82% of
+   the time each, and 9 values together pass about 15% of the time. The rule would almost always switch. Decision: no
+   reuse for the persistent V1 values and the V3 swap values. Each strength of each cell gets its own values, from 500 +
+   500 placebo runs pooled over 10 independent signal draws of that strength. The in-cut values stay reused (exact).
+2. **The size check.** V1 is the AND of conservative conditions, so its null pass share is near 1% (the code gate of
+   M2 measured 1.9% at 1,000 seeds). With 200 simulations, a correct test can show a share below 1% by chance. Decision:
+   the check fails only if the binomial 95% interval of the observed share does not overlap 1% to 9%. The floor of 1%
+   stays.
+3. **The real points.** The command reads the store with the public functions that `fa dcf walkforward` uses (the same
+   rows and points), so `fa dcf walkforward` does not change in its logic. A test shows that the counts for each cut (with
+   a model, with a 1-year return, with a 3-year return) equal the counts of the record page
+   (`analysis/priors/walkforward_record_2026-12-01.md`). The real P50 / price is read only for its persistence statistic.
