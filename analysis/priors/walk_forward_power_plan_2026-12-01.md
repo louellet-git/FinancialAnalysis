@@ -123,3 +123,7 @@ results of this plan.
    - Rival correlation: the Spearman correlation of each rival with the 3-year excess return, the mean over the cuts; each
      rival has its own value (the V3 power is printed for each rival).
    The calibration is done once, before any power number is read, and is not changed after.
+   None of the four measures reads the real P50 / price: presence, rank persistence and the date factor use the companies
+   and their returns; the rival correlation uses the rivals and the returns. A test shows that the inputs of the panel are
+   the same with the real ratio and with the ratio set to NaN. The page prints, for each input: the definition, the
+   measured real value, its source cuts, the matched synthetic value, the input, and the default value that it replaces.
