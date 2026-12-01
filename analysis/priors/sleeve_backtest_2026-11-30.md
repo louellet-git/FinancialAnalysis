@@ -60,6 +60,18 @@ Sharpe ratio as the variance of the trials (a convention of risk.rs); the best S
 year; the probability that the true Sharpe is above it is 0.757. That is below 0.95: the result can come from the search
 that chose the rule.
 
+**Placebo of the harness** (printed by the command with `--placebo-seeds 20`; the gate of Quality and Risk asked for it):
+the same rule with P50 / close shuffled among the eligible names inside each date, seeds 1 to 20, the same dates, cost,
+data check and benchmark. The excess over the benchmark has a mean of -1.21% a year (standard error 0.56%, standard
+deviation 2.49%, from -5.31% to +4.70%). The rule's +8.27% is above all 20 seeds. The page says that the placebo is not
+centred (2.2 standard errors below 0). The drag is the cost of a random portfolio, not a fault of the harness:
+- turnover: a random set of 20 changes almost all names at each date: 3.8 a year one way (seeds 1 and 7) against 0.37 for
+  the benchmark; at 10 basis points on each traded value that is about 0.69 points a year more cost;
+- volatility: 20 random names have a volatility of about 23.2% against 21.7% for the benchmark; the lower compound return
+  of a more volatile portfolio is about (0.232^2 - 0.217^2) / 2 = 0.34 points a year.
+Together about 1.03 points a year, inside one standard error of the measured 1.21. The rule itself has a turnover of 1.35
+a year and a volatility of 27.3%, and its +8.27% is after its own cost and volatility.
+
 ## 3. Risk and cost
 
 - 20 names at 5% each; the sleeve has more risk than the benchmark: volatility 27.3% against 21.7%, worst day -12.0%

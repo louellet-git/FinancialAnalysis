@@ -1,49 +1,12 @@
-panel: PANEL (339467 rows, 804 tickers); 36 sleeve dates; no model is run
-2018-03-20: 412 eligible, 1 skips, trade
-2018-05-21: 409 eligible, 2 skips, trade
-2018-08-20: 418 eligible, 2 skips, trade
-2018-11-20: 416 eligible, 3 skips, trade
-2019-03-20: 425 eligible, 1 skips, trade
-2019-05-20: 433 eligible, 1 skips, trade
-2019-08-20: 431 eligible, 1 skips, trade
-2019-11-20: 436 eligible, 1 skips, trade
-2020-03-20: 453 eligible, 2 skips, trade
-2020-05-20: 454 eligible, 2 skips, trade
-2020-08-20: 454 eligible, 1 skips, trade
-2020-11-20: 457 eligible, 1 skips, trade
-2021-03-22: 476 eligible, 2 skips, trade
-2021-05-20: 473 eligible, 2 skips, trade
-2021-08-20: 465 eligible, 2 skips, trade
-2021-11-22: 472 eligible, 2 skips, trade
-2022-03-21: 491 eligible, 1 skips, trade
-2022-05-20: 489 eligible, 1 skips, trade
-2022-08-22: 484 eligible, 2 skips, trade
-2022-11-21: 486 eligible, 2 skips, trade
-2023-03-20: 474 eligible, 2 skips, trade
-2023-05-22: 468 eligible, 2 skips, trade
-2023-08-21: 474 eligible, 1 skips, trade
-2023-11-20: 478 eligible, 1 skips, trade
-2024-03-20: 485 eligible, 1 skips, trade
-2024-05-20: 484 eligible, 1 skips, trade
-2024-08-20: 492 eligible, 2 skips, trade
-2024-11-20: 494 eligible, 3 skips, trade
-2025-03-20: 515 eligible, 1 skips, trade
-2025-05-20: 515 eligible, 1 skips, trade
-2025-08-20: 520 eligible, 1 skips, trade
-2025-11-20: 521 eligible, 1 skips, trade
-2026-03-20: 535 eligible, 1 skips, trade
-2026-05-20: 534 eligible, 1 skips, trade
-2026-08-20: 537 eligible, 1 skips, trade
-2026-11-20: 538 eligible, 1 skips, trade
 NOT BLIND: the rule and its 30 billion cut were chosen on 2017-2026 runs; the table of the rule is fitted on all years; a description, not a test
 universe: names of today (survivor bias)
 the survivor bias works FOR the sleeve: cheap companies against the model fail more often, and the failed ones are not in today's list, so the excess of the sleeve is an upper value of unknown size until M1
 price returns (no dividends)
-dollar_volume_med20 uses the dividend-adjusted close: the 10 million US$ floor is stricter on old dates than it reads
+dollar_volume_med20 is the close x the volume of the price file (adjusted for splits only, prices.meta.json): the 10 million US$ floor is in the dollars of each date
 a report of the rule dcf-sleeve-paper-v1, not a run of the hypothesis
 
 DCF SLEEVE BACKTEST (rule dcf-sleeve-paper-v1: rules 1 to 4, 6 and 7; the rules 5 and 8 are about paper orders)
-panel PANEL (sha256 a06ed9922ae5); rule file trading/hypotheses/dcf-sleeve-paper-v1.toml (paths 1000, seed 7, table analysis/priors/process_priors_2026-11-19.toml, tickers trading/hypotheses/data/dcf_sleeve_universe.txt); store 48f0b333; start 2018-01-01, end 2026-11-20
+panel PANEL (sha256 933a1036fed1: the header holds the build time and the thread count, so a panel built again has another hash and the same results); rule file trading/hypotheses/dcf-sleeve-paper-v1.toml (paths 1000, seed 7, table analysis/priors/process_priors_2026-11-19.toml, tickers trading/hypotheses/data/dcf_sleeve_universe.txt); store 48f0b333; start 2018-01-01, end 2026-11-20
 sleeve: the 20 eligible names with the highest P50 / close, equal weight, long only, cost 10 bp on each traded value; benchmark: the equal weight of all eligible names on the same dates, same cost; SPY: the close of the price file
 first position: sleeve 2018-03-20, benchmark 2018-03-20; last day 2026-11-20
 
@@ -57,7 +20,8 @@ total return: sleeve +503.65%, benchmark +230.27%, SPY +154.59%
 SPY has the price return of the price file: the dividends of SPY are not in it, so the SPY line is below its total return
 monthly excess of the sleeve over the benchmark: mean +0.74% a month over 105 months, above 0 in 62; Newey-West t 2.35 (12 lags). In sample and not blind: no claim of an edge
 maximum drawdown: sleeve -52.00%, benchmark -39.37%, 1.5 x the benchmark -59.05% (QUALITY-STANDARDS section 8): the sleeve is within
-deflated Sharpe ratio, DSR (Bailey and Lopez de Prado 2014): Sharpe 0.90 a year (0.0565 a day, 2181 days, skew 0.49, kurtosis 15.56); trials 23 (the 22 prior variants of the rule file and the 30 billion cut chosen on these years); SR0 (the best Sharpe of that many trials by chance) 0.66 a year; probability that the true Sharpe is above SR0: 0.757 [no other logged result: the variance of the estimate of this Sharpe ratio]. A probability below 0.95 means the result can come from the search.
+deflated Sharpe ratio, DSR (Bailey and Lopez de Prado 2014): Sharpe 0.90 a year (0.0565 a day, 2181 days, skew 0.49, kurtosis 15.56); trials 23 (at least 23: the 22 prior variants of the rule file and the 30 billion cut chosen on these years; the signal, the universe and the count of 20 names were choices too, so the true count is higher); SR0 (the best Sharpe of that many trials by chance) 0.66 a year; probability that the true Sharpe is above SR0: 0.757 [no other logged result: the variance of the estimate of this Sharpe ratio]. A probability below 0.95 means the result can come from the search.
+  convention: with no other logged result, SR0 uses the variance of the estimate of this Sharpe ratio as the variance of the trials (risk.rs)
 
 RISK OUTPUTS (daily returns, historical, no model)
 sleeve
@@ -141,3 +105,7 @@ LIMITS
 - The price basis check reads the close of the price file with the splits taken out (as traded), the covers as filed; dividends are not in the closes.
 - The 20-day dollar volume of the panel needs 10 days with a volume (the live command needs 20 rows).
 - A refused date keeps the positions: the weights drift until the next trade. Cost: only the basis points on each traded value; no tax, no market impact.
+
+PLACEBO OF THE HARNESS (20 seeds: the P50 / close of the eligible names shuffled inside each date; same dates, cost, data check and benchmark)
+excess annual return over the benchmark: mean -1.21% (standard error +0.56%), standard deviation +2.49%, from -5.31% to +4.70%; the rule's excess +8.27% is above 20 of 20 seeds
+the placebo is NOT centred: a drag of -1.21% a year in this harness; read the excess of the rule against the placebo mean, not against 0
