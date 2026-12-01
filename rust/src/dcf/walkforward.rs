@@ -1724,6 +1724,30 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_v3_placebo_is_the_paired_swap_centred_at_zero_not_a_shuffle_of_the_score_alone() {
+        // MIN-1 of the code gate: a random score and a rival with a known positive rank correlation with the return. Under the
+        // paired swap (the design) the placebo difference of V3 is centred near 0. A placebo that shuffles the score alone would
+        // keep the rival's correlation on one side and be centred well below 0 (about minus the rival's correlation).
+        let cuts = cut_list(6);
+        let mut st = 777u64;
+        let mut pts = synth_pts(6, 80, 31, 0.0);
+        for p in pts.iter_mut() {
+            p.fcf_yield = p.r3.map(|r| r + 0.2 * lcg(&mut st));
+        }
+        let rows = placebo_rows(&pts, &cuts, 200, false);
+        let mean_fcf = rows.iter().map(|r| r.v3[0].0).sum::<f64>() / rows.len() as f64;
+        assert!(mean_fcf.abs() < 0.05, "the paired-swap placebo of V3 is centred: mean difference {mean_fcf}");
+        // the control: the score shuffled alone, the rival kept, is far below 0 on the same data
+        let shuffled = shuffled_points(&pts, &cuts, 1, &|p: &Pt| p.r3.is_some());
+        let alone = v3_with(&shuffled, &cuts, "fcf", &|p| p.fcf_yield, 3, None);
+        assert!(alone.mean_diff < -0.3, "control: a score-only shuffle is centred below 0 ({})", alone.mean_diff);
+        // the persistent placebo is centred too
+        let rows = placebo_rows(&pts, &cuts, 200, true);
+        let mean_p = rows.iter().map(|r| r.v3[0].0).sum::<f64>() / rows.len() as f64;
+        assert!(mean_p.abs() < 0.05, "the persistent paired-swap placebo of V3 is centred: {mean_p}");
+    }
+
     /// The fixture with missing 3-year returns: every third point of a cut has no 3-year return.
     fn pts_with_gaps() -> (Vec<Pt>, Vec<i32>) {
         let cuts = cut_list(6);
@@ -2059,6 +2083,21 @@ mod tests {
         let v1_line = page.lines().find(|l| l.starts_with("| V1 rank |")).unwrap();
         assert_eq!(stopped, v1_line.contains("not read: H failed first"));
         assert_eq!(stopped, !page.contains("- V1 (3-year return):"));
+        // MIN-2 of the code gate: with H forced to FAIL the page stops and prints no V row as a result; with H forced to PASS it does
+        let mut failed = report(&universe, poison.clone(), &inputs, &rows, &tables, &cuts);
+        failed.eval.h.pass = false;
+        let page = render(&failed);
+        assert!(page.contains("STOPPED AFTER H"), "an H FAIL stops the page");
+        for part in ["| V1 rank |", "| V2 spread |", "| V3 rivals |"] {
+            let line = page.lines().find(|l| l.starts_with(part)).unwrap();
+            assert!(line.contains("not read: H failed first") && line.ends_with("FAIL (not read) |"), "{part} after an H FAIL: {line}");
+        }
+        assert!(!page.contains("- V1 (3-year return):"), "no V detail row after an H FAIL");
+        let mut passed = report(&universe, poison.clone(), &inputs, &rows, &tables, &cuts);
+        passed.eval.h.pass = true;
+        let page = render(&passed);
+        assert!(!page.contains("STOPPED AFTER H"));
+        assert!(!page.lines().find(|l| l.starts_with("| V1 rank |")).unwrap().contains("not read"));
         // the hook: a universe with the companies that left prints no SURVIVOR BIAS and S passes
         let free = Free(inputs.iter().map(|c| c.ticker.clone()).collect());
         let page = render(&report(&free, poison.clone(), &inputs, &rows, &tables, &cuts));
