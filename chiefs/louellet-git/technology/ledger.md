@@ -42,3 +42,4 @@
 | signal panel (B2) | 2026-11-30 | 1 Sonnet rust-engineer agent (~159k); monthly backtest 63.7 s -> 1.95 s with the panel; same output | about 0.9% of the week | rust/src/portfolio/panel.rs; PR (this) |
 | panel v2 (ratios, quantiles, sleeve calendar, signal, shuffle) | 2026-11-30 | 1 Sonnet rust-engineer agent (~173k); sp500 panel 238 s; p50 excess -0.81%/yr, shuffles -2.2 to -3.7% | about 1.2% of the week | fa-panel v2; PR (this) |
 | M2 walkforward phase 1 | 2026-11-30 | 1 Sonnet valuation-quant agent (~245k); sp500 cuts 2017-2023, 219 s; S, H, B, V1, V2 FAIL; P, V3 PASS | about 1.8% of the week | fa dcf walkforward; PR (this) |
+| M2 run of record (design v5, frozen) | 2026-12-01 | orchestrator (no agent); 166 s, token cost 0; H PASS; V1, V2, V3 FAIL; TOTAL FAIL (survivor bias) | about 0.2% of the week | analysis/priors/walkforward_record_2026-12-01.md; PR 382 |
