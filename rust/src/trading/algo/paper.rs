@@ -561,7 +561,8 @@ pub fn known_sleeve_of(cid: &str) -> Option<&'static str> {
     if let Some(sl) = KNOWN_SLEEVES.iter().find(|sl| tail.starts_with(&format!("-{sl}-"))) {
         return Some(sl);
     }
-    STRATEGIES.iter().find_map(|st| {
+    // The old form of step A and step B (before the sleeves were in the id) is of the strategy demo only.
+    ["demo"].iter().find_map(|st| {
         let t = tail.strip_prefix(&format!("-{st}-"))?;
         SYMBOLS.iter().find_map(|u| if t.starts_with(&format!("{}-", option_tag(u))) { Some(SLEEVE_OPTION) } else if t.starts_with(&format!("{u}-")) { Some(SLEEVE_STOCK) } else { None })
     })
@@ -625,11 +626,13 @@ pub fn sleeve_share_pct(sleeve: &str) -> Option<f64> {
 }
 
 /// The strategies of the code. A task of another name is not admitted.
-pub const STRATEGIES: [&str; 1] = ["demo"];
+pub const STRATEGIES: [&str; 2] = ["demo", STRATEGY_TARGETS];
+/// S3: the strategy of the sleeve dcf-stocks: it trades toward the latest valid targets file (`targets.rs`).
+pub const STRATEGY_TARGETS: &str = "targets";
 
 /// Do the sleeve stop and the daily loss line use the OWN value of a sleeve (its capital plus the cash flows of its fills plus the mark of its
-/// positions)? Not yet: they use the account equity. Until this is true, a task of a sleeve that holds many positions (`dcf-stocks`) is not admitted.
-pub const SLEEVE_OWN_VALUE_STOPS: bool = false;
+/// positions)? Yes since G5 (the run: `sleeve_pnl_path`) and S3 (the report: the sleeve history). Only then is a task of `dcf-stocks` admitted.
+pub const SLEEVE_OWN_VALUE_STOPS: bool = true;
 
 pub fn sleeve_for(instrument: Instrument) -> &'static str {
     match instrument {
@@ -3673,6 +3676,8 @@ pub struct OrderTask {
     /// The last day of the permission (`YYYY-MM-DD`, included). A new review renews it.
     pub end: String,
     pub strategy: String,
+    /// The symbol of the task; empty for the sleeve dcf-stocks (the names of its targets file).
+    #[serde(default)]
     pub symbol: String,
     pub broker: String,
     /// The latest `--until` (`HH:MM`, New York). Without it the task gets the envelope time (the full session, 15:55).
@@ -3690,6 +3695,10 @@ pub struct OrderTask {
     pub instrument: String,
     /// The sleeve of the envelope (`spy-a`, `spy-opt-b`, ...). It is part of each client order id.
     pub sleeve: String,
+    /// S3: the first-build day of the sleeve dcf-stocks (a person sets it). A targets file of this date is valid (6 g), and `--send` of a
+    /// targets task is refused while it is not set.
+    #[serde(default)]
+    pub first_build_date: Option<String>,
 }
 
 impl OrderTask {
@@ -3730,6 +3739,9 @@ pub struct TaskRequest<'a> {
 /// `latest_until`). `today` is the New York date.
 pub fn check_order_task(req: &TaskRequest, tasks: &[OrderTask], today: &str) -> Result<(), String> {
     let t = tasks.iter().find(|t| t.name == req.name).ok_or_else(|| format!("--order-task {}: no such task in {ORDER_TASKS_FILE}", req.name))?;
+    if t.strategy == STRATEGY_TARGETS && t.first_build_date.is_none() {
+        return Err(format!("order task {}: first_build_date is not set: no --send of the sleeve {SLEEVE_DCF} until a person sets it in {ORDER_TASKS_FILE}", t.name));
+    }
     let date = |what: &str, v: &str| crate::trading::calendar::parse_iso(v).ok_or_else(|| format!("order task {}: {what} '{v}' is not a date", t.name));
     let (word, end, now) = (date("owner_word", &t.owner_word)?, date("end", &t.end)?, date("today", today)?);
     if now < word {
@@ -3775,9 +3787,10 @@ pub const MAX_OPEN_OPTION_POSITIONS: usize = 1;
 pub const MAX_TASK_LIFE_DAYS: i64 = 92;
 /// G5, the request budget: each sleeve's process makes at most this many requests a minute (data and trading together); the Alpaca plan allows
 /// `ACCOUNT_REQUESTS_PER_MIN` for the account, and `SLEEVES_AT_THE_SAME_TIME` sleeves run at the same time.
-pub const REQUESTS_PER_MIN_PER_SLEEVE: usize = 100;
+pub const REQUESTS_PER_MIN_PER_SLEEVE: usize = 60;
 pub const ACCOUNT_REQUESTS_PER_MIN: usize = 200;
-pub const SLEEVES_AT_THE_SAME_TIME: usize = 2;
+/// S3 (Quality and Risk, 2026-12-01): every known sleeve may run at the same time: 3 x 60 = 180, inside the 200 of the account.
+pub const SLEEVES_AT_THE_SAME_TIME: usize = KNOWN_SLEEVES.len();
 /// The trading window (docs/QUALITY-STANDARDS.md section 8, "Trading window"): the full session by default.
 pub const EARLIEST_NEW_YORK: &str = "09:35";
 pub const NO_NEW_POSITION_AFTER_NEW_YORK: &str = "15:45";
@@ -3865,6 +3878,12 @@ pub struct EnvSleeve {
     pub max_order_pct_of_dollar_volume_20d: Option<f64>,
     pub rebalance: Option<String>,
     pub rebalance_spread_max_market_days: Option<i64>,
+    /// Control 6 g (dcf-stocks): the cap of an order day and the order days.
+    pub order_day_cap_per_name: Option<i64>,
+    pub order_day_cap_extra: Option<i64>,
+    pub order_day_cap_max: Option<i64>,
+    pub order_day_extra_market_days: Option<i64>,
+    pub fraction_decimals: Option<i64>,
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -4015,7 +4034,19 @@ pub fn check_envelope_constants(e: &Envelope) -> Result<(), String> {
     known.sort_unstable();
     same("the sleeves of the envelope", names == known, format!("{names:?}"), format!("{known:?}"));
     if let Some(x) = e.sleeve.iter().find(|x| x.name == SLEEVE_DCF) {
+        use super::targets as tg;
         same("sleeve dcf-stocks capital_share_pct", f(x.capital_share_pct, SLEEVE_DCF_SHARE_PCT), x.capital_share_pct.to_string(), SLEEVE_DCF_SHARE_PCT.to_string());
+        // Control 6 g: the numbers of the targets code.
+        let int = |name: &str, v: Option<i64>, want: i64, same: &mut dyn FnMut(&str, bool, String, String)| same(name, v == Some(want), format!("{v:?}"), want.to_string());
+        int("sleeve dcf-stocks order_day_cap_per_name", x.order_day_cap_per_name, tg::CAP_PER_NAME as i64, &mut same);
+        int("sleeve dcf-stocks order_day_cap_extra", x.order_day_cap_extra, tg::CAP_EXTRA as i64, &mut same);
+        int("sleeve dcf-stocks order_day_cap_max", x.order_day_cap_max, tg::CAP_MAX as i64, &mut same);
+        int("sleeve dcf-stocks order_day_extra_market_days", x.order_day_extra_market_days, tg::EXTRA_ORDER_DAYS as i64, &mut same);
+        int("sleeve dcf-stocks rebalance_spread_max_market_days", x.rebalance_spread_max_market_days, tg::EXTRA_ORDER_DAYS as i64 + 1, &mut same);
+        int("sleeve dcf-stocks fraction_decimals", x.fraction_decimals, tg::FRACTION_DECIMALS as i64, &mut same);
+        int("sleeve dcf-stocks max_names", x.max_names, tg::MAX_NAMES as i64, &mut same);
+        int("sleeve dcf-stocks max_orders_per_name_per_day", x.max_orders_per_name_per_day, 1, &mut same);
+        same("sleeve dcf-stocks max_name_pct_at_rebalance", x.max_name_pct_at_rebalance.is_some_and(|v| f(v, tg::MAX_WEIGHT * 100.0)), format!("{:?}", x.max_name_pct_at_rebalance), (tg::MAX_WEIGHT * 100.0).to_string());
     }
     // The request budgets of the sleeves that run at the same time fit in the plan of the account.
     same("the request budgets of the sleeves together", REQUESTS_PER_MIN_PER_SLEEVE * SLEEVES_AT_THE_SAME_TIME <= ACCOUNT_REQUESTS_PER_MIN, (REQUESTS_PER_MIN_PER_SLEEVE * SLEEVES_AT_THE_SAME_TIME).to_string(), format!("at most {ACCOUNT_REQUESTS_PER_MIN}"));
@@ -4051,7 +4082,19 @@ pub fn admit(t: &OrderTask, e: &Envelope, today: &str) -> Result<(), String> {
             if !(sl.capital_share_pct > 0.0 && sl.capital_share_pct <= 100.0) {
                 no.push(format!("sleeve {} has the capital share {}, not in (0, 100]", sl.name, sl.capital_share_pct));
             }
+            if (t.strategy == STRATEGY_TARGETS) != (sl.name == SLEEVE_DCF) {
+                no.push(format!("strategy {} with sleeve {}: the strategy targets runs the sleeve {SLEEVE_DCF} only, and that sleeve runs no other strategy", t.strategy, sl.name));
+            }
             match t.instrument.as_str() {
+                // S3: the sleeve dcf-stocks trades the names of its targets files (6 g), inside its universe; the task names no symbol.
+                "stock" if sl.name == SLEEVE_DCF => {
+                    if sl.universe.is_none() || sl.max_names.is_none() {
+                        no.push(format!("sleeve {} has no universe or max_names", sl.name));
+                    }
+                    if !t.symbol.is_empty() {
+                        no.push(format!("task {}: the sleeve {SLEEVE_DCF} trades the names of its targets file; the task names no symbol ({})", t.name, t.symbol));
+                    }
+                }
                 "stock" => match (&sl.symbols, sl.max_qty) {
                     (Some(sym), Some(q)) if q >= 1 => {
                         if !sym.contains(&t.symbol) {
@@ -5805,11 +5848,12 @@ sleeve = "spy-a"
     }
 
     #[test]
-    fn the_committed_order_task_file_has_the_two_approved_entries() {
+    fn the_committed_order_task_file_has_the_three_approved_entries() {
         let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(ORDER_TASKS_FILE)).unwrap();
-        let want = OrderTask { name: "paper-spy-step-a".into(), owner_word: "2026-11-30".into(), end: "2026-12-31".into(), strategy: "demo".into(), symbol: "SPY".into(), broker: "alpaca-paper".into(), latest_until: Some("15:55".into()), window_reason: None, flat_at_close: false, poll_secs: 5.0, instrument: "stock".into(), sleeve: "spy-a".into() };
+        let want = OrderTask { name: "paper-spy-step-a".into(), owner_word: "2026-11-30".into(), end: "2026-12-31".into(), strategy: "demo".into(), symbol: "SPY".into(), broker: "alpaca-paper".into(), latest_until: Some("15:55".into()), window_reason: None, flat_at_close: false, poll_secs: 5.0, instrument: "stock".into(), sleeve: "spy-a".into(), first_build_date: None };
         let b = OrderTask { name: "paper-spy-option-b".into(), instrument: "option".into(), sleeve: "spy-opt-b".into(), ..want.clone() };
-        assert_eq!(parse_order_tasks(&text).unwrap(), vec![want, b]);
+        let c = OrderTask { name: "paper-dcf-stocks".into(), end: "2027-03-02".into(), strategy: STRATEGY_TARGETS.into(), symbol: String::new(), sleeve: SLEEVE_DCF.into(), ..want.clone() };
+        assert_eq!(parse_order_tasks(&text).unwrap(), vec![want, b, c]);
         assert!(parse_order_tasks("task = 5").is_err());
         assert!(parse_order_tasks("").unwrap().is_empty());
     }
@@ -6971,7 +7015,7 @@ sleeve = "spy-a"
         let env = parse_envelope(&envelope_text()).unwrap();
         let tasks = parse_order_tasks(&tasks_text()).unwrap();
         let names: Vec<&str> = tasks.iter().map(|t| t.name.as_str()).collect();
-        assert_eq!(names, ["paper-spy-step-a", "paper-spy-option-b"]);
+        assert_eq!(names, ["paper-spy-step-a", "paper-spy-option-b", "paper-dcf-stocks"]);
         for t in &tasks {
             admit(t, &env, "2026-11-30").unwrap_or_else(|e| panic!("{e}"));
         }
@@ -6979,7 +7023,7 @@ sleeve = "spy-a"
         let read = |p: &Path| std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(p.strip_prefix("/x").unwrap())).map_err(|e| e.to_string());
         admit_send(Path::new("/x"), Some("paper-spy-option-b"), "2026-11-30", &read).unwrap();
         let (lines, all) = admit_report(&envelope_text(), &tasks_text(), "2026-11-30").unwrap();
-        assert!(all && lines.len() == 3 && lines[1].contains("paper-spy-step-a") && lines[2].contains("paper-spy-option-b") && lines[2].ends_with("admitted"), "{lines:?}");
+        assert!(all && lines.len() == 4 && lines[1].contains("paper-spy-step-a") && lines[2].contains("paper-spy-option-b") && lines[3].contains("paper-dcf-stocks") && lines[3].ends_with("admitted"), "{lines:?}");
     }
 
     #[test]
@@ -6996,7 +7040,7 @@ sleeve = "spy-a"
         bad(OrderTask { symbol: "QQQ".into(), ..step_a.clone() }, "2026-11-30", "symbol QQQ");
         // The sleeve: unknown, a sleeve that is not built (its fields cannot be checked), and an instrument that the sleeve does not allow.
         bad(OrderTask { sleeve: "nope".into(), ..base.clone() }, "2026-11-30", "sleeve 'nope' is not in the envelope");
-        bad(OrderTask { sleeve: "dcf-stocks".into(), ..step_a.clone() }, "2026-11-30", "cannot check");
+        bad(OrderTask { sleeve: "dcf-stocks".into(), ..step_a.clone() }, "2026-11-30", "the strategy targets runs the sleeve dcf-stocks only");
         bad(OrderTask { sleeve: "dcf-stocks".into(), instrument: "option".into(), ..step_a.clone() }, "2026-11-30", "instrument option is not in the instruments");
         bad(OrderTask { sleeve: "spy-a".into(), ..base.clone() }, "2026-11-30", "instrument option is not in the instruments");
         bad(OrderTask { sleeve: "spy-opt-b".into(), ..step_a.clone() }, "2026-11-30", "instrument stock is not in the instruments");
@@ -7034,7 +7078,7 @@ sleeve = "spy-a"
             ("long_only = true              # control 8", "long_only = false             # control 8", "stock.long_only"),
             ("max_orders_per_day = 10", "max_orders_per_day = 11", "caps.max_orders_per_day"),
             ("max_orders_per_minute = 6", "max_orders_per_minute = 7", "caps.max_orders_per_minute"),
-            ("max_requests_per_minute_per_sleeve = 100", "max_requests_per_minute_per_sleeve = 120", "caps.max_requests_per_minute_per_sleeve"),
+            ("max_requests_per_minute_per_sleeve = 60 ", "max_requests_per_minute_per_sleeve = 70 ", "caps.max_requests_per_minute_per_sleeve"),
             ("max_order_pct_of_sleeve = 5.0", "max_order_pct_of_sleeve = 6.0", "caps.max_order_pct_of_sleeve"),
             ("margin = false", "margin = true", "caps.margin"),
             ("daily_loss_pct = 2.0", "daily_loss_pct = 3.0", "stops.daily_loss_pct"),
@@ -7858,15 +7902,27 @@ sleeve = "spy-a"
     }
 
     #[test]
-    fn a_dcf_stocks_task_is_blocked_until_the_stops_use_the_own_value_of_the_sleeve() {
+    fn a_dcf_stocks_task_of_the_strategy_targets_is_admitted_and_its_send_needs_the_first_build_date() {
+        assert!(SLEEVE_OWN_VALUE_STOPS, "the stops and the report use the own value of a sleeve (G5 and S3)");
         let env = parse_envelope(&envelope_text()).unwrap();
-        let t = OrderTask { name: "paper-dcf".into(), sleeve: "dcf-stocks".into(), ..parse_order_tasks(&tasks_text()).unwrap().remove(0) };
-        let e = admit(&t, &env, "2026-11-30").unwrap_err();
-        assert!(e.contains("NOT admitted") && e.contains("sleeve dcf-stocks is blocked") && e.contains("SLEEVE_OWN_VALUE_STOPS"), "{e}");
-        // The two committed tasks are still admitted.
-        for t in parse_order_tasks(&tasks_text()).unwrap() {
-            admit(&t, &env, "2026-11-30").unwrap();
+        let tasks = parse_order_tasks(&tasks_text()).unwrap();
+        let dcf = tasks.iter().find(|t| t.name == "paper-dcf-stocks").unwrap().clone();
+        admit(&dcf, &env, "2026-12-01").unwrap();
+        // Another strategy on the sleeve, the strategy targets on another sleeve, or a symbol in the task: refused.
+        for (t, want) in [
+            (OrderTask { strategy: "demo".into(), ..dcf.clone() }, "the strategy targets runs the sleeve dcf-stocks only"),
+            (OrderTask { sleeve: "spy-a".into(), ..dcf.clone() }, "the strategy targets runs the sleeve dcf-stocks only"),
+            (OrderTask { symbol: "SPY".into(), ..dcf.clone() }, "the task names no symbol"),
+            (OrderTask { end: "2027-03-31".into(), ..dcf.clone() }, "the envelope allows 92"),
+        ] {
+            let e = admit(&t, &env, "2026-12-01").unwrap_err();
+            assert!(e.contains(want), "{want}: {e}");
         }
+        // --send of the task is refused while first_build_date is not set; with it, the task check goes on.
+        let req = TaskRequest { name: "paper-dcf-stocks", strategy: "targets", symbol: "", broker: Some("alpaca-paper"), poll_secs: 5.0, until: "15:55", instrument: Instrument::Stock, sleeve: "dcf-stocks" };
+        assert!(check_order_task(&req, &tasks, "2026-12-01").unwrap_err().contains("first_build_date is not set"));
+        let with = vec![OrderTask { first_build_date: Some("2026-12-02".into()), ..dcf.clone() }];
+        assert!(check_order_task(&req, &with, "2026-12-01").is_ok());
     }
 
     // ---- the trading window (section 8, "Trading window")

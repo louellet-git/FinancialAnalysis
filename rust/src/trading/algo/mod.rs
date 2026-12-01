@@ -24,6 +24,7 @@ pub mod option;
 pub mod paper;
 pub mod scorecard;
 pub mod source;
+pub mod targets;
 
 /// Does a kill or stop file exist? Only a clean "not found" is no. Any other error (a permission or I/O error) counts as present: a stop
 /// that cannot be checked is a stop (fail closed). `Path::exists` would say no on an error.
