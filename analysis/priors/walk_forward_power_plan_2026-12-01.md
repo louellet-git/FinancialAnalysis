@@ -21,7 +21,7 @@ Each share has its simulation count and a binomial 95% interval.
 
 | Item | Value |
 |---|---|
-| Strengths | 0.00, 0.02, 0.03, 0.05, 0.08, 0.10, 0.15; then a finer grid near the strength with 80% power (the interpolation is printed with its grid) |
+| Strengths | 0.00, 0.02, 0.03, 0.05, 0.08, 0.10, 0.15. After this grid, and only for the printed 80% strength: 4 more strengths, evenly spaced strictly between the two grid strengths that bracket 80% power of V1 (variant b, cell 340 x 7 only), 200 simulations each; the 80% strength is interpolated on these points. No other strength is added. If no pair of grid strengths brackets 80%, no strength is added and the page says "80% is not reached at 0.15" |
 | Simulations | 200 for each strength and each cell |
 | Size check | strength 0.00 first; its V1 pass share must be in 1% to 9% (condition 8 of the design); if it is outside, stop and report |
 | Persistence of the signal | (a) new noise in each cut (a bound); (b) the noise of a company keeps the rank correlation of the real P50 / price of the same company between adjacent cuts, measured on the record points and printed. Variant (b) decides |
@@ -45,8 +45,11 @@ Cuts: 3, 7 and 11. All nine cells are run.
 
 The first XBRL cut is about 2014: the facts start in about 2009, and a cut needs 5 years of facts before its base year.
 
-**Calibration.** The cell 340 x 7 is read first. Its power must be inside the binomial interval of the power on the real
-points. If it is not, the page says so before the other cells are read.
+**Calibration.** The cell 340 x 7 is read first. Two powers are compared at each strength of the fixed grid, for variant
+(b): the power of the synthetic panel in cell 340 x 7, and the power of the synthetic signal on the real record points
+(section 1). If the two differ by more than their binomial 95% intervals allow (the intervals do not overlap), the page
+says so, with the strengths where they differ, before the other cells are read. The panel is not calibrated again after
+this result.
 
 **A cell that cannot be computed.** With 3 cuts and 3-year windows, the windows overlap and the cluster t has very few
 clusters. If a rule cannot be computed, or a placebo critical value is not finite, the cell reads "not computable". The rule
