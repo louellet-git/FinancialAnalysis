@@ -90,7 +90,11 @@ gives "not computable" for 3 cuts; no cell of 4 or 5 cuts was run. Cuts before 2
 10-K tables, about 1 to 2 weeks, and free prices back to those years; 2007 and 2008 only from the comparatives of
 survivors, so biased). After that, the blind table grows by one cut a year.
 
-So the choice for the owner is: build M1 and M3 on free sources and reach about 2,500 names x 11 cuts to see 1.2% a year
+**With the float route of section 3b (free, chosen by the Head of Staff), the 1-year test of 6 cuts sees the target of 1.2%
+a year at about 1,500 names a cut, and with a margin at 3,000.** The rest of this section is the 3-year route, kept for
+the record.
+
+So the choice for the owner was: build M1 and M3 on free sources and reach about 2,500 names x 11 cuts to see 1.2% a year
 (1,500 x 11 or 2,500 x 7 see 1.3% a year); or accept a larger target (2.0% or 2.6% a year) with a smaller free size; or
 have no answer from the backtest. The size floor of section 3 follows the size that the free sources reach and the target that the owner names.
 
@@ -137,22 +141,35 @@ blind table:
    the float dates 2011 to 2016, so 6 cuts of about 1,500 to 3,000 names. The 3-year window gives only the float dates 2011
    to 2014 (4 cuts that overlap), so it is printed but does not decide. The disclosure below on cut 2011 applies.
 4. **The survival before the point.** The proxy at t is printed in the 10-K filed after t (about 8 months later), so a
-   company that stops filing in those months has no point at t. Technology counts these companies for each cut; the page
-   prints the count.
+   company that stops filing in those months has no point at t. Measured (Technology, PR 427, a sample of 180 filers a
+   year, float dates 2009 to 2016; not yet validated): 83% to 93% of the living companies have a float at t; 5% to 17%
+   have no point. The page prints the count for each cut.
 5. **The last return of a company that left.** When a company stops filing before the end of its window, its last return
-   is not observed. Technology counts these points by exit reason. The test runs twice: a low bound (-100% for a failure
+   is not observed. Measured (same sample): no float at t + 1 year for 12.2% of the points (8.5% with a listing sign),
+   at t + 3 years for 29.7%. The 3-year exits with a listing sign: merger 61% (81% of them have the deal price in a
+   proxy or tender filing), Form 25 only 23%, Form 15 only 7%, failure 4%, revoked 4%. The test runs twice: a low bound (-100% for a failure
    exit, and the M5 evidence for a merger exit) and a high bound (the M5 evidence for every exit). V1 decides only if both
    runs give the same verdict; else the page prints "not decided: the exits decide".
 6. **The level bias of the proxy.** The float leaves out the shares of affiliates, so the proxy is below the real price by
    the affiliate share (more for small and controlled companies). The value / price signal is then too high for these
-   companies. Technology measures the ratio proxy / close on the years with real closes (2017 to 2023; a data check, no
-   signal), its spread and its change from one year to the next (the change is the error of the return). The page
-   prints both. The filings alone cannot correct the level (the non-affiliate share count needs the real price). If the
+   companies. Measured on the float dates 2017 to 2023, where real closes exist (Technology, PR 428; a data check, no
+   signal; not yet validated): proxy / close has a median of 0.986 (10th percentile 0.69, 90th 1.01); its change from
+   one year to the next (in logs) has a median of 0.000 (10th percentile -0.033, 90th +0.052), and 81% of the changes are
+   inside 5%. The Spearman of the proxy returns with the real returns is 0.94 (1 year) and 0.95 (3 years). So the return
+   is good; the level is low in a tail of small floats and affiliates, and stable. The decision runs on all points; a
+   second V1 line, on the points with a float at or above the median of their cut (known at t), is printed beside it as a
+   description, not a decision. The filings alone cannot correct the level (the non-affiliate share count needs the real price). If the
    spread is large, the gates decide a remedy before any blind point is computed; if none is found, the page states the
    bias as a limit of the signal.
-7. **The power.** V1 on 1-year windows with 6 cuts is a new cell: the power page has no cell of 1-year V1. One power run
-   on synthetic data (variant b; 1,500 and 3,000 names x 6 cuts, 1-year windows, the NW lag of a non-overlapping series)
-   gives the 80% strength. It is made before the gates close, and the size floor of item 3 of section 3 reads it.
+7. **The power.** Measured on synthetic data (Technology; not yet validated; the frozen V1 with 3 lags, 1-year windows
+   that do not overlap, 6 cuts, variant b, the rank persistence run at 0.05 and 0.3): V1 reaches 80% power at a strength
+   of 0.041 to 0.045 with 1,500 names a cut and 0.029 to 0.036 with 3,000 names. The target of 1.2% a year is a strength
+   of 0.045. So the free float table sees the target at about 1,500 names a cut, and with a margin at 3,000. The floor of
+   the float table is read from this cell when the owner names the target. Before the blind read, the exact form (1 lag,
+   the inputs matched on 1-year returns, about half a day of work) is run, and the floor is checked against it.
+8. **The blind read.** The blind read of the float table is made once, with the logged flag of `fa dcf walkforward`
+   (`--blind-read-of-record`, PR 426) under the version 6 design file, after both gates close. Until then, any look at
+   these cuts uses `--counts-only`.
 
 **Disclosure (2026-12-02).** To count the reach of the XBRL cuts, Technology ran `fa dcf walkforward --cuts 2009..2016`
 on the survivors and read the page with one search for the count rows. The search also showed three lines that are not
