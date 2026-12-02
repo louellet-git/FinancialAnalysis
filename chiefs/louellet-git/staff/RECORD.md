@@ -875,3 +875,14 @@ What I did with them (my reading is marked as mine):
   number of record). Chain row RF.
 - The portfolio: I gave the evaluation in the chat only. No holding, no amount and no account fact is in a
   file, a commit, a ticket or a message to a head (the repo is public).
+
+## 2026-12-02, 21:10 UTC: the Tiingo key
+
+He sent the Tiingo key as text in the chat. The value is not recorded here and I did not copy it into a
+file, a command or a message.
+
+- I opened the secure form; the key is now a network secret of environment "ALL ACCESS" (host
+  `api.tiingo.com`, header `Authorization`, prefix `Token`). One request to the test address gave HTTP 200.
+- I told him that a key in a chat is a leak by the rule of the skill `secrets-and-privacy`, and that the
+  owner of the key decides on a new one.
+- Technology has the task: one test of gone companies and old prices under the onboarding skill, no load.
