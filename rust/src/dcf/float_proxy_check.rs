@@ -23,7 +23,10 @@ fa dcf float-proxy check --tickers-file F [--tickers-file F2] [--cache DIR] [--j
   The check page: coverage of the float fact by year, the level of the proxy against the close (all, by float size), the 1-year and
   3-year returns, the filter test (errors removed and kept, good rows removed), the level bias of 2017 to 2023, and the days from
   the float date to the filing. The scale filter uses SEC facts only. A real error is |log(P / close)| > log 5.
-  --out FILE   one CSV line for each company-year (float date, float, proxies, flags, close)";
+fa dcf float-proxy level-rank --tickers-file F [--tickers-file F2] [--cache DIR] [--out FILE]
+  Level-bias test: the Spearman inside each float-date year 2017 to 2023 between P50 / proxy and P50 / close (P50 of the last 10-K
+  before the float date, walkforward cuts 2016 to 2022, seen cuts only), and the share of companies whose rank moves. No return.
+  --out FILE   (check) one CSV line for each company-year (float date, float, proxies, flags, close)";
 
 /// A real error: the proxy is more than this factor from the close.
 pub const ERROR_FACTOR: f64 = 5.0;
@@ -395,6 +398,9 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     tickers.retain(|t| seen.insert(t.clone()));
     if tickers.is_empty() {
         return Err(DcfError("no tickers: give names or --tickers-file".into()));
+    }
+    if sub == "level-rank" {
+        return super::float_level_rank::command_args(repo, &o, &tickers);
     }
     let data = load_all(&cache, &tickers, jobs_of(&o)?)?;
     match sub {
