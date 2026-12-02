@@ -295,6 +295,7 @@ result is not evidence for a live result.
     day 0 computes n again from the new holdings (the names already at their target drop out), so its cap can be below the orders of the
     day: it then refuses the next order (fail closed).
 - Gate cycle 3 of S3 (2026-12-01), before the first `--send`:
+  - Why a person's close of 12 names sends 9 plain closes and the one `-closecap-` order: each order needs room in the cap for itself and its possible cancel (an order goes only while orders_today + 2 <= cap). With 9 orders counted, a tenth plain close would need 11 places and is refused; the `-closecap-` order (with its cancel) is the one exception above the cap (control 4). The two names that are left are refused with a journal line and close on the next day.
   - The start restores the one closing order above the cap (`-closecap-`) from the broker orders of today, so a second `fa algo close` of the
     same day cannot send a second one (control 4).
   - At 6 orders a minute a person's close waits for the window: the name stays to do (`fa algo close --all` of 12 names sends 9 closes and
