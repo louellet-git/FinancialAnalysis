@@ -153,11 +153,10 @@ blind table:
    have no point. The page prints the count for each cut.
 5. **The last return of a company that left.** When a company stops filing before the end of its window, its last return
    is not observed. Measured (same sample): no float at t + 1 year for 12.2% of the points (8.5% with a listing sign),
-   at t + 3 years for 29.7% (21.5% with a listing sign); these shares are validated. The classes of the exits (merger,
-   failure and others) are NOT validated: the window anchors on the last filing of the list, so a late filing can drop a
-   real 8-K item 2.01 or 1.03. Technology corrects it and runs the classes again before they set the two bounds; "merger"
-   is an upper bound. The classes are used only after the fix of Technology is validated; then the two bounds are set
-   from them. Until then the float table cannot be read. The test runs twice: a low bound (-100% for a failure
+   at t + 3 years for 29.7% (21.5% with a listing sign); these shares are validated. The classes of the exits are validated after the fix of Technology (PR 427, Quality and
+   Risk PASS, 2026-12-02): of the listed 3-year exits, merger 100 of 142 (70.4%; an upper bound), Form 25 only 23 (16.2%),
+   failure 4 (2.8%), the rest other. These classes set the two bounds (known limits of the class rule: the acquirer also
+   files item 2.01, and an item filed before the last 10-K is not counted). The test runs twice: a low bound (-100% for a failure
    exit, and the M5 evidence for a merger exit) and a high bound (the M5 evidence for every exit). V1 decides only if both
    runs give the same verdict; else the page prints "not decided: the exits decide".
 6. **The level bias of the proxy.** The float leaves out the shares of affiliates, so the proxy is below the real price by
