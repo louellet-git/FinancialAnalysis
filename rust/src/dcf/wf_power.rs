@@ -72,7 +72,8 @@ fa dcf walkforward-power [--real-cuts Y1..Y2 --cache DIR [--tickers-file F]] [--
   --placebo-runs N     persistent placebo runs pooled for each strength, and in-cut runs once (default 500, the number of the design)
   --cal-sims N         simulations for the calibration of the strength (default 200)
   --seed N             a number added to the simulation seeds (default 0)
-  --out FILE           write the page to this file";
+  --out FILE           write the page to this file
+  --return-sd          with --real-cuts: print only the cross-section standard deviation of the 1-year and 3-year excess return of each cut, then stop";
 
 // ---------------------------------------------------------------------------------------------
 // Small functions with fixed answers
@@ -1066,6 +1067,32 @@ pub fn cut_counts(pts: &[Pt], cuts: &[i32]) -> Vec<(i32, usize, usize, usize)> {
     cuts.iter().map(|c| (*c, pts.iter().filter(|p| p.cut == *c).count(), pts.iter().filter(|p| p.cut == *c && p.r1.is_some()).count(), pts.iter().filter(|p| p.cut == *c && p.r3.is_some()).count())).collect()
 }
 
+/// The cross-section standard deviation (sample, n - 1) of the 1-year and the 3-year excess return of the points of each cut, and
+/// the mean over the cuts that have a value. The excess return is the return of the company less the equal-weight mean return of
+/// the points of the same cut over the same window (`x1`, `x3` of `fa dcf walkforward`). It reads no signal and no P50 / price.
+pub fn return_sd_table(pts: &[Pt], cuts: &[i32]) -> String {
+    let sd = |v: &[f64]| -> Option<f64> {
+        (v.len() >= 2).then(|| {
+            let m = v.iter().sum::<f64>() / v.len() as f64;
+            (v.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (v.len() - 1) as f64).sqrt()
+        })
+    };
+    let fmt = |x: Option<f64>| x.map_or("-".to_string(), |v| format!("{v:.4}"));
+    let mut o = String::from("Cross-section standard deviation of the excess return (sample, n - 1; excess over the equal-weight mean of the same cut and window)\n\n| Cut | n 1-year | SD 1-year | n 3-year | SD 3-year |\n|---|---|---|---|---|\n");
+    let (mut s1, mut s3) = (vec![], vec![]);
+    for c in cuts {
+        let r1: Vec<f64> = pts.iter().filter(|p| p.cut == *c).filter_map(|p| p.r1).collect();
+        let r3: Vec<f64> = pts.iter().filter(|p| p.cut == *c).filter_map(|p| p.r3).collect();
+        let (a, b) = (sd(&r1), sd(&r3));
+        s1.extend(a);
+        s3.extend(b);
+        o.push_str(&format!("| {c} | {} | {} | {} | {} |\n", r1.len(), fmt(a), r3.len(), fmt(b)));
+    }
+    let mean = |v: &[f64]| (!v.is_empty()).then(|| v.iter().sum::<f64>() / v.len() as f64);
+    o.push_str(&format!("| mean over the cuts with a value | | {} ({} cuts) | | {} ({} cuts) |\n", fmt(mean(&s1)), s1.len(), fmt(mean(&s3)), s3.len()));
+    o
+}
+
 /// The chain of `fa dcf walkforward` up to its points, with its public functions: `load_company`, `tables_of`, `compute`, `points` (the excess
 /// returns). The facts and the prices are read from the store; nothing is changed. `tickers_file`: the universe (`TodayList`), as the record run.
 pub fn real_points(repo: &Path, cache: &Path, tickers_file: Option<&str>, cuts: &[i32], limit: usize) -> R<RealSet> {
@@ -1413,7 +1440,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         return Ok(());
     }
     let t0 = std::time::Instant::now();
-    let flags = ["--panel-synth"];
+    let flags = ["--panel-synth", "--return-sd"];
     let known = ["--real-cuts", "--cache", "--tickers-file", "--limit", "--names", "--cuts", "--cuts-with-3y", "--source-note", "--factor-share", "--rank-persist", "--rho-p", "--window-years", "--cut-gap-years", "--presence", "--rival-rho", "--rival-rho-fcf", "--rival-rho-earn", "--rival-rho-book", "--sims", "--placebo-runs", "--cal-sims", "--seed", "--out"];
     let mut i = 0;
     while i < args.len() {
@@ -1451,6 +1478,11 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         }
         None => None,
     };
+    if args.iter().any(|a| a == "--return-sd") {
+        let r = real_set.as_ref().ok_or_else(|| DcfError("--return-sd needs --real-cuts".into()))?;
+        print!("Store commit: {}. Code commit: {}.\n\n{}", r.store_commit, r.code_commit, return_sd_table(&r.pts, &r.cuts));
+        return Ok(());
+    }
     let given_rho: Option<f64> = opt(args, "--rho-p").map(|v| v.parse().map_err(|_| DcfError(format!("bad --rho-p '{v}'")))).transpose()?;
     let measured = real_set.as_ref().and_then(|r| measure_rho_p(&r.pts, &r.cuts));
     let (rho_p, rho_src) = match (given_rho, measured) {
@@ -2120,5 +2152,17 @@ mod tests {
         // an option that is not matched is not refused (the refusal comes before the store is read, so a missing store is another error)
         let e = command_inner(Path::new("/nonexistent"), &s(&["--real-cuts", "2017..2023", "--sims", "5", "--cache", "/nonexistent"])).unwrap_err().to_string();
         assert!(!e.contains("refused"), "{e}");
+    }
+
+    /// t14: the standard deviation table, with fixed answers. Cut 2017: 1-year [0.1, 0.2, 0.3] gives 0.1; 3-year [0, 0.4] gives
+    /// 0.2828. Cut 2018: one 1-year value (no SD) and no 3-year value. The mean uses the cuts with a value only.
+    #[test]
+    fn t14_return_sd_table_fixed_answers() {
+        let p = |cut: i32, company: usize, r1: Option<f64>, r3: Option<f64>| Pt { cut, company, day: 0, ratio: f64::NAN, fcf_yield: None, earnings_yield: None, book_to_price: None, r1, r3 };
+        let pts = vec![p(2017, 0, Some(0.1), Some(0.0)), p(2017, 1, Some(0.2), Some(0.4)), p(2017, 2, Some(0.3), None), p(2018, 0, Some(0.5), None)];
+        let t = return_sd_table(&pts, &[2017, 2018]);
+        assert!(t.contains("| 2017 | 3 | 0.1000 | 2 | 0.2828 |"), "{t}");
+        assert!(t.contains("| 2018 | 1 | - | 0 | - |"), "{t}");
+        assert!(t.contains("| mean over the cuts with a value | | 0.1000 (1 cuts) | | 0.2828 (1 cuts) |"), "{t}");
     }
 }
