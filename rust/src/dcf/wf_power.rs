@@ -1523,6 +1523,8 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
 }
 
 #[cfg(test)]
+// A test function without its #[test] line is dead code: deny it, so such a test fails the build (the lost attribute of t9, 2026-12-01).
+#[deny(dead_code)]
 mod tests {
     use super::*;
 
