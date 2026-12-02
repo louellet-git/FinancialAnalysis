@@ -1,10 +1,21 @@
+Validation note (2026-12-02, Quality and Risk, PASS-WITH-NOTES on the numbers, VALIDATED; text added, numbers not regenerated; a validator ran the page again and every power row, critical value, 80% strength, calibration value and size check was byte-identical):
+- Reading: the M2 test of record (S&P 500, 7 cuts) had about 7.5% power to detect an effect of the measured size (a rank correlation of 0.03), and it reaches 80% power only at about 0.13. So it could not detect an effect of that size: its FAIL is not evidence that the model has no edge, nor that it has one. With about 1,500 to 2,500 names and 7 to 11 cuts, V1 alone reaches 80% at about 0.04 to 0.07 (a size scenario on inputs matched to survivors, not a forecast of M1 or M3).
+- MAJ-1: in the synthetic cells the rivals are drawn once for each panel, the printed rival Spearman is that of the first panel (cell 340 x 7: free cash flow yield 0.086 against a target of 0.007), and the calibration check covers V1 only. The V3 and V1+V2+V3 columns of the synthetic cells (for example 0.098 and 0.070) use one rival draw for each panel and are not calibrated against the real points: read them as rough. The real-points rows use the real rivals and are not affected.
+- MIN-1: the calibration check tests that the two Wilson 95% intervals (cell 340 x 7 and real points, V1, variant b) overlap; it is not "inside the binomial interval". The weakest point is strength 0.03: the cell runs high at 0.02 to 0.05, so the cell power is slightly high at weak strengths.
+- MIN-2: the factor_share row uses 6 cuts (not "6 cut pairs"); the rank_persist row uses the cuts 2017 to 2022 (not 2017 to 2023).
+- MIN-3: "weight a" is the weight of the normal score of the return rank in the synthetic signal `a z + sqrt(1 - a^2) e`, set so that the mean realised Spearman equals the strength (`docs/models/walkforward-power.md`, item 1).
+- The cells with 2,500 names are a size scenario only: their inputs are matched to S&P 500 survivors of 2017 to 2023, not to the M3 cuts (2001 to 2008 and 2014 to 2016, with the 2008 crash and a lower presence).
+- At strength 0 the rivals often win (V3 earnings yield 14% to 22%, book to price 38% to 47% in cell 340 x 7) because the rivals correlate negatively with the return, not because of a size error.
+- Real points: 2,388 in 7 cuts (the record counts); 2,018 of them have a 3-year return.
+- Paths: the store path and the output path of the command line were replaced by neutral text (also in the .log); nothing else in the run output was changed.
+
 A description of the power of the test, not a trial; no pass rule; not a variant; it does not change the record.
 
 Links: the plan `analysis/priors/walk_forward_power_plan_2026-12-01.md`; the record page `analysis/priors/walkforward_record_2026-12-01.md`; the design (version 5, frozen) `analysis/priors/walk_forward_design_2026-11-30.md`.
 
 # Power of the walk-forward test
 
-Command: `fa dcf walkforward-power --real-cuts 2017..2023 --cache /home/user/store-5db94b0 --tickers-file rust/mapcheck/universe/sp500.txt --panel-synth --names 340,1500,2500 --cuts 3,7,11 --source-note store 5db94b0 (the store commit of the run of record); code b9acb85 (main after PR 416); universe sp500.txt --out /tmp/claude-0/-home-user/93b82429-52bd-5ac2-b515-0ec814ae8eea/scratchpad/power/power_real_2026-12-02.md`.
+Command: `fa dcf walkforward-power --real-cuts 2017..2023 --cache <store at 5db94b0> --tickers-file rust/mapcheck/universe/sp500.txt --panel-synth --names 340,1500,2500 --cuts 3,7,11 --source-note store 5db94b0 (the store commit of the run of record); code b9acb85 (main after PR 416); universe sp500.txt --out walkforward_power_2026-12-02.md`.
 
 ## Inputs
 

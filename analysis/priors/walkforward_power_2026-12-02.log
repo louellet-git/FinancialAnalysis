@@ -4,7 +4,7 @@ Links: the plan `analysis/priors/walk_forward_power_plan_2026-12-01.md`; the rec
 
 # Power of the walk-forward test
 
-Command: `fa dcf walkforward-power --real-cuts 2017..2023 --cache /home/user/store-5db94b0 --tickers-file rust/mapcheck/universe/sp500.txt --panel-synth --names 340,1500,2500 --cuts 3,7,11 --source-note store 5db94b0 (the store commit of the run of record); code b9acb85 (main after PR 416); universe sp500.txt --out /tmp/claude-0/-home-user/93b82429-52bd-5ac2-b515-0ec814ae8eea/scratchpad/power/power_real_2026-12-02.md`.
+Command: `fa dcf walkforward-power --real-cuts 2017..2023 --cache <store at 5db94b0> --tickers-file rust/mapcheck/universe/sp500.txt --panel-synth --names 340,1500,2500 --cuts 3,7,11 --source-note store 5db94b0 (the store commit of the run of record); code b9acb85 (main after PR 416); universe sp500.txt --out walkforward_power_2026-12-02.md`.
 
 ## Inputs
 
