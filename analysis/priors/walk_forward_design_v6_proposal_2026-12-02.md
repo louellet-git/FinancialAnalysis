@@ -37,7 +37,7 @@ Power at the target 0.05 (variant b, Wilson 95% interval, 200 simulations), from
 
 | Candidate | Data | Power at 0.05 | 80% strength | Data cost |
 |---|---|---:|---:|---|
-| A. Version 5 as frozen (V1 + V2 + V3 all pass), 2,500 names x 11 cuts | M1 + M3 | 49.5% [42.6, 56.4] | 0.070 | M1 and M3 (below) |
+| A. Version 5 as frozen (V1 + V2 + V3 all pass), 2,500 names x 11 cuts | M1 + M3 | 49.5% [42.6, 56.4] | 0.070 | M1 and M3 (free; below) |
 | B. V1 alone decides (V2 and V3 on their own lines), 2,500 names x 11 cuts | M1 + M3 | 95.0% [91.0, 97.3] | 0.040 | M1 and M3 |
 | C. V1 alone decides, 1,500 names x 11 cuts | M1 + M3 | 84.5% [78.8, 88.9] | 0.047 | M1 and M3 |
 | D. V1 alone decides, the S&P 500 only (340 names x 11 cuts) | M3 only | 34.5% [28.3, 41.3] | 0.098 | M3 only |
@@ -48,11 +48,29 @@ information". Earnings yield and book to price correlate negatively with the ret
 passes even at strength 0 (71% and 98.5%): V3 is not a useful pass rule here. V2 (the top fifth at 1 year) alone has
 91.5% at 0.05; it measures the same edge as V1 with less power.
 
-Data cost: M1 is the universe of each date with the companies that left and their total returns. The free price sources
-of the store have no delisted companies, so M1 probably needs a bought data set (Technology compares the sources; the
-owner decides a purchase). M3 is the parser of the 2001 to 2008 filings (the EX-27 data has no cash flow), a large build.
-Without M1 the names stay the survivors of today (S FAIL); without M3 the blind cuts come only from the future, one a
-year, and 7 blind cuts with a 3-year return are about 10 years away.
+Data: no data is bought (the word of the owner, 2026-11-30: we find a way without a purchase). The free route:
+- **Names (M1, free).** The SEC filers with XBRL facts on each date, also the companies that left later; the free price
+  sources of the store, and the Tiingo free key when the owner adds it; the exit rule of M5 for a company whose last
+  prices are missing. The number of names with a model and a price in each cut is not yet measured: Technology measures
+  it on the free sources.
+- **Cuts (M3, free, a build).** The blind cuts before 2014 need the parser of the 2001 to 2008 filings (the EX-27 data
+  has no cash flow) and free prices back to those years. Without M3 the blind cuts come only from the future, one a year,
+  and 7 blind cuts with a 3-year return are about 10 years away.
+
+What each free size can see with V1 alone (variant b, 80% power; the money column uses the conversion of section 1):
+
+| Free size reached (names with a model and a price, blind cuts with a 3-year return) | 80% strength | About, a year (top fifth, gross) | Sees the target of 1.2% a year |
+|---|---:|---:|---|
+| 2,500 x 11 (cell B) | 0.040 | 0.9% | yes |
+| 1,500 x 11 (cell C) | 0.047 | 1.1% | yes |
+| 2,500 x 7 | 0.047 | 1.1% | yes |
+| 1,500 x 7 | 0.073 | 1.7% | no: the target that it sees is 1.7% a year |
+| 340 x 11 (the S&P 500 only) | 0.098 | 2.3% | no: 2.3% a year |
+| no M3 (future cuts only) | - | - | no answer for about 10 years |
+
+So the choice for the owner is: build M1 and M3 on free sources and reach at least 1,500 names x 11 cuts (or 2,500 x 7)
+to see 1.2% a year; or accept a larger target (1.7% or 2.3% a year) with a smaller free size; or have no answer from the
+backtest. The size floor of section 3 follows the size that the free sources reach and the target that the owner names.
 
 ## 3. The proposal
 
@@ -75,9 +93,9 @@ year, and 7 blind cuts with a 3-year return are about 10 years away.
    verdicts of record and is never judged again under version 6. Version 6 governs only the blind table. When both gates
    close, the freeze rule of version 5 applies to version 6.
 
-## 4. Without the bought data: the paper record cannot decide either
+## 4. Without M1 and M3: the paper record cannot decide either
 
-If M1 is not bought, the backtest cannot prove or reject the model at the target. The only other evidence is the paper
+If M1 and M3 are not built to the floor, the backtest cannot prove or reject the model at the target. The only other evidence is the paper
 record of the sleeve. Its excess over the benchmark has a tracking error of about 11% a year (the monthly excess of the
 S3b backtest: 0.74% a month with a Newey-West t of 2.35 over 105 months, so a standard deviation of about 3.2% a month).
 To see an edge with a t of 2, the record needs about (2 x 11% / edge)^2 years: about 480 years for 1% a year, 120 years
