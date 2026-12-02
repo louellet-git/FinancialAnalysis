@@ -1078,7 +1078,7 @@ pub fn return_sd_table(pts: &[Pt], cuts: &[i32]) -> String {
         })
     };
     let fmt = |x: Option<f64>| x.map_or("-".to_string(), |v| format!("{v:.4}"));
-    let mut o = String::from("Cross-section standard deviation of the excess return (sample, n - 1; excess over the equal-weight mean of the same cut and window)\n\n| Cut | n 1-year | SD 1-year | n 3-year | SD 3-year |\n|---|---|---|---|---|\n");
+    let mut o = String::from("Cross-section standard deviation of the excess return (sample, n - 1; excess over the equal-weight mean of the same cut and window)\n\n| Cut | n 1-year | SD 1-year | largest abs. 1-year | n 3-year | SD 3-year | largest abs. 3-year |\n|---|---|---|---|---|---|---|\n");
     let (mut s1, mut s3) = (vec![], vec![]);
     for c in cuts {
         let r1: Vec<f64> = pts.iter().filter(|p| p.cut == *c).filter_map(|p| p.r1).collect();
@@ -1086,10 +1086,11 @@ pub fn return_sd_table(pts: &[Pt], cuts: &[i32]) -> String {
         let (a, b) = (sd(&r1), sd(&r3));
         s1.extend(a);
         s3.extend(b);
-        o.push_str(&format!("| {c} | {} | {} | {} | {} |\n", r1.len(), fmt(a), r3.len(), fmt(b)));
+        let big = |v: &[f64]| v.iter().map(|x| x.abs()).fold(None, |m: Option<f64>, x| Some(m.map_or(x, |m| m.max(x))));
+        o.push_str(&format!("| {c} | {} | {} | {} | {} | {} | {} |\n", r1.len(), fmt(a), fmt(big(&r1)), r3.len(), fmt(b), fmt(big(&r3))));
     }
     let mean = |v: &[f64]| (!v.is_empty()).then(|| v.iter().sum::<f64>() / v.len() as f64);
-    o.push_str(&format!("| mean over the cuts with a value | | {} ({} cuts) | | {} ({} cuts) |\n", fmt(mean(&s1)), s1.len(), fmt(mean(&s3)), s3.len()));
+    o.push_str(&format!("| mean over the cuts with a value | | {} ({} cuts) | | | {} ({} cuts) | |\n", fmt(mean(&s1)), s1.len(), fmt(mean(&s3)), s3.len()));
     o
 }
 
@@ -2161,8 +2162,8 @@ mod tests {
         let p = |cut: i32, company: usize, r1: Option<f64>, r3: Option<f64>| Pt { cut, company, day: 0, ratio: f64::NAN, fcf_yield: None, earnings_yield: None, book_to_price: None, r1, r3 };
         let pts = vec![p(2017, 0, Some(0.1), Some(0.0)), p(2017, 1, Some(0.2), Some(0.4)), p(2017, 2, Some(0.3), None), p(2018, 0, Some(0.5), None)];
         let t = return_sd_table(&pts, &[2017, 2018]);
-        assert!(t.contains("| 2017 | 3 | 0.1000 | 2 | 0.2828 |"), "{t}");
-        assert!(t.contains("| 2018 | 1 | - | 0 | - |"), "{t}");
-        assert!(t.contains("| mean over the cuts with a value | | 0.1000 (1 cuts) | | 0.2828 (1 cuts) |"), "{t}");
+        assert!(t.contains("| 2017 | 3 | 0.1000 | 0.3000 | 2 | 0.2828 | 0.4000 |"), "{t}");
+        assert!(t.contains("| 2018 | 1 | - | 0.5000 | 0 | - | - |"), "{t}");
+        assert!(t.contains("| mean over the cuts with a value | | 0.1000 (1 cuts) | | | 0.2828 (1 cuts) | |"), "{t}");
     }
 }
