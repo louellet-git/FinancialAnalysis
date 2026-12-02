@@ -35,7 +35,7 @@ are the known values from the task. I did not time a build.
 | Civil date from days | `curve.rs:51`, `macro_test/data.rs:27`, `trading/calendar.rs:19`, `usage.rs:512` | same |
 | `add_days` | `dcf/backtest.rs:53`, `report/figs.rs:215`, `market/price_source.rs:136` | three return types |
 | Weekday and weekday lists | 9 `fn weekday*` in `curve.rs:93`, `futures/mod.rs:107`, `sync/calendar.rs:21`, `trading/calendar.rs:33`, `macro_test/data.rs:76`, `market/price_cache.rs:107`, `market/options_cli.rs:321`, `dcf/auto_premium_tests.rs:98` | |
-| Median | 8 copies: `dcf/assumptions.rs:206`, `auto_implied.rs:570`, `market_jst.rs:316`, `auto_attribute.rs:1123`, `fit.rs:302`, `trading/pricecheck.rs:428`, `market/option_arb.rs:219`, `mapcheck/src/summary.rs:9` | The semantics can differ (sort order, NaN, even count). |
+| Median | 8 copies when measured (7 in `rust/src`, plus `rust/mapcheck/src/summary.rs:9`); 9 on main after PR 427 (`market/universe_hole.rs:240`): `dcf/assumptions.rs:206`, `auto_implied.rs:570`, `market_jst.rs:316`, `auto_attribute.rs:1123`, `fit.rs:302`, `trading/pricecheck.rs:428`, `market/option_arb.rs:219`, `mapcheck/src/summary.rs:9` | The semantics can differ (sort order, NaN, even count). |
 | Mean | `dcf/stats.rs:45`, `trading/stats.rs:41`, `trading/pricecheck.rs:412`, `portfolio/calibrate.rs:365`, `billdiag.rs:99` | |
 | Option parser `opt(args, name)` | `dcf/walkforward.rs:1390`, `wf_power.rs:1399`, `calib_report.rs:29`, `auto_returns.rs:356`, `auto_pit.rs:976`, `portfolio/cli.rs:105`; `mapcheck/src/pre2009.rs:330` has `arg_value` | |
 | `git(dir, args)` | `dcf/walkforward.rs:1410`, `portfolio/harness.rs:253`, `board_check.rs:226`, `selftest.rs:468` | |
@@ -106,7 +106,21 @@ stays a commit because the dcf engine changed (PR 333). To keep a model version 
 since it adds a layer and may touch a number of record. I ask the Head of Staff to open that as its own ticket after
 the version 6 freeze.
 
-## 3. What I could not measure
+## 3. Conditions of the gate (Quality and Risk, 2026-12-02, PASS-WITH-CONDITIONS)
+
+1. Each stage is its own pull request and has its own code gate. A stage that changes behaviour is not a refactoring, and it stops.
+2. Stage 1: the key may leave out a file only if the import-walk test proves that no score path reads it. Add a test that changes a
+   left-out file and shows that the panel hash does not change, and a test that changes a kept file and shows that it changes. The new
+   key marks a panel that was built before stage 1 as old: it is not used again silently.
+3. Freeze and blind read: no stage touches `rust/src/dcf` (the engines, `walkforward.rs`, `wf_power.rs`, the panel) between the version 6
+   code gate and the blind read of record. Do those stages before the code gate or after the blind read.
+4. Trading code: no stage touches `rust/src/trading/algo` before the first build of the dcf-stocks sleeve and its extra days are done
+   (after 2026-12-09) and the first option position is closed (expiry about 2026-12-21). Stage 3b (the split of `paper.rs`) needs the
+   order-code tripwire to cover the new files first, and it is an order-code gate.
+5. Stage 2: each replaced copy keeps its own tests and gets a test of equal output on the old inputs. A date helper that differs in an
+   edge case (a weekend, a holiday, a two-digit year) is not "the same" until a test shows it.
+
+## 4. What I could not measure
 
 - Build and test times: I took the known values and ran no build (no `-j 2` run, no timing).
 - Which commits change the score itself: the key count is an upper bound. It uses the build.rs rule on the files of each
