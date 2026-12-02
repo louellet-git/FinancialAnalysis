@@ -728,7 +728,7 @@ fn run_targets(repo: &Path, o: &Opts) -> Result<i32, String> {
     let tasks = paper::parse_order_tasks(&read_file(&repo.join(paper::ORDER_TASKS_FILE))?)?;
     let task = tasks.iter().find(|t| Some(t.name.as_str()) == o.order_task.as_deref()).ok_or("the order task is not in the file")?.clone();
     let send = matches!(mode, Some(paper::Mode::Send(..)));
-    let _order_lock = if send { Some(super::lock::acquire(&super::lock::lock_path(repo), std::time::Duration::from_secs(super::lock::LOCK_WAIT_SECS))?) } else { None };
+    let _order_lock = if send { Some(super::lock::acquire_sleeve(repo, &task.sleeve)?) } else { None };
     if send {
         breach_start_gate(repo, now_utc())?;
     }
@@ -792,7 +792,7 @@ fn close_dcf(repo: &Path, o: &CloseOpts, t: &paper::OrderTask, git: GitRun) -> R
     if let Some(closed) = clock_gate(paper::PaperKeys::read(repo), now_utc(), |k| Box::new(paper::GetOnly(Box::new(paper::RealTransport::new(k)))))? {
         return Err(format!("{closed}: no close now"));
     }
-    let _order_lock = if o.send { Some(super::lock::acquire(&super::lock::lock_path(repo), std::time::Duration::from_secs(super::lock::LOCK_WAIT_SECS))?) } else { None };
+    let _order_lock = if o.send { Some(super::lock::acquire_sleeve(repo, paper::SLEEVE_DCF)?) } else { None };
     let tr: Box<dyn paper::Transport> = if o.send { Box::new(paper::RealTransport::new(pk)) } else { Box::new(paper::GetOnly(Box::new(paper::RealTransport::new(pk)))) };
     let journal_file = paper::journal_path(&algo_dir(repo), &today, "targets", paper::SLEEVE_DCF);
     std::fs::create_dir_all(journal_file.parent().unwrap_or(repo)).map_err(|e| format!("{}: {e}", journal_file.display()))?;
@@ -920,7 +920,7 @@ fn close_inner(repo: &Path, o: &CloseOpts) -> Result<i32, String> {
     }
     // A dry run reads with GET only (the transport refuses any other method) and sends nothing.
     // One order process at a time on this machine (S3): held to the end of the close.
-    let _order_lock = if o.send { Some(super::lock::acquire(&super::lock::lock_path(repo), std::time::Duration::from_secs(super::lock::LOCK_WAIT_SECS))?) } else { None };
+    let _order_lock = if o.send { Some(super::lock::acquire_sleeve(repo, &t.sleeve)?) } else { None };
     let mode = if o.send { paper::choose_mode(true, Some(paper_keys), |k| Box::new(paper::RealTransport::new(k)))? } else { paper::Mode::Send(Box::new(paper::GetOnly(Box::new(paper::RealTransport::new(paper_keys)))), secrets.clone()) };
     let date = today.clone();
     let order_file = paper::journal_path(&algo_dir(repo), &date, &t.strategy, &t.sleeve);
@@ -985,7 +985,7 @@ fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
     let read_file = |p: &Path| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
     let mode = plan_mode_with(&o, repo, &paper::OrderEnv::from_process(), &today, || paper::admit_send(repo, o.order_task.as_deref(), &today, &read_file), || paper::PaperKeys::read(repo), |k| Box::new(paper::RealTransport::new(k)))?;
     // One order process at a time on this machine (S3): a second one waits at most 60 s, then refuses. The lock is held to the end of the run.
-    let _order_lock = if matches!(mode, Some(paper::Mode::Send(..))) { Some(super::lock::acquire(&super::lock::lock_path(repo), std::time::Duration::from_secs(super::lock::LOCK_WAIT_SECS))?) } else { None };
+    let _order_lock = if matches!(mode, Some(paper::Mode::Send(..))) { Some(super::lock::acquire_sleeve(repo, paper::sleeve_for(o.instrument))?) } else { None };
     if matches!(mode, Some(paper::Mode::Send(..))) {
         breach_start_gate(repo, now_utc())?;
     }

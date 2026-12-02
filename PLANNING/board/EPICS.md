@@ -160,6 +160,7 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | V4 | The premium of our own model | done 2026-11-30 (PR 305): the premium stays at 4.41% | economics, fundamental | - | the level of each internal value |
 | V5 | The trade rules of the trade-level backtest | done 2026-12-01 (PR 388, `analysis/priors/trade_walkforward_2026-12-01.md`): total FAIL, no rule of the grid of 144 goes to a sleeve; the tools stay for the next hypothesis | fundamental | B2, V3 | E1.S1 |
 | V6 | A price page on the last close | done 2026-12-01 (PR 389, `analysis/IBM/price_2026-11-25.md`, with the plain-word template of `fa dcf price`); made again when the store has a newer close | fundamental | D3 | each later price request |
+| RF | A refactoring of the code base for the work that comes next (owner word 2026-12-02) | the plan page passed its gate (where the code costs us, the stages by value); each stage is merged with no change of a number of record | technology, quality | - | each later build |
 | R | The read of a sleeve | the record has the size that G4 names | quality | the sleeve | stop, continue, or the question of real money to the owner |
 | T1 | The blind score of the frozen forecasts | the fiscal 2026 reports are in the store | fundamental | time | "No trades until T1 passes" for any claim that the model is proven |
 

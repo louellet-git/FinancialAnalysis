@@ -14,7 +14,6 @@ use crate::recon::{self, Row};
 use crate::Fa;
 use std::fmt::Write as _;
 
-pub const BILL_URL: &str = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv";
 
 /// The bill tenors of the par curve and their columns in the Treasury bill-rate file.
 pub const BILL_NODES: [(&str, &str, i64); 6] = [
@@ -37,7 +36,8 @@ pub struct BillRates {
 pub fn parse_bill_rates(text: &str) -> Vec<BillRates> {
     let mut lines = text.trim_start_matches('\u{feff}').lines().filter(|l| !l.trim().is_empty());
     let Some(head) = lines.next() else { return Vec::new() };
-    let cols: Vec<String> = head.split(',').map(|c| c.trim().trim_matches('"').to_string()).collect();
+    // Upper case: the range file 2020-2023 has a lower-case header (`date,4 weeks bank discount,...`; read 2026-12-02).
+    let cols: Vec<String> = head.split(',').map(|c| c.trim().trim_matches('"').to_ascii_uppercase()).collect();
     let mut out = Vec::new();
     for line in lines {
         let f: Vec<&str> = line.split(',').collect();
@@ -65,17 +65,18 @@ pub fn load_bill_rates(cache: &std::path::Path, year: i64) -> Result<Vec<BillRat
     let path = cache.join("rates").join(format!("treasury_bill_rates_{year}.csv"));
     if let Ok(t) = std::fs::read_to_string(&path) {
         let v = parse_bill_rates(&t);
-        if !v.is_empty() {
+        if v.iter().any(|r| !r.rates.is_empty()) {
             return Ok(v);
         }
     }
-    let url = format!("{BILL_URL}/{year}/all?type=daily_treasury_bill_rates&field_tdr_date_value={year}&page&_format=csv");
+    let url = crate::rates::treasury_csv_url(crate::rates::TREASURY_BILLS, year);
     let mut client = mapcheck::http::Client::new("FinancialAnalysis fa (personal research)", 1.0);
     let body = client.get(&url).map_err(|e| e.to_string())?;
     let text = String::from_utf8(body).map_err(|_| "bill-rate file is not UTF-8")?;
+    let text = crate::rates::treasury_rows_of_year(&text, year);
     let v = parse_bill_rates(&text);
-    if v.is_empty() {
-        return Err("the bill-rate file has no rows".into());
+    if v.iter().all(|r| r.rates.is_empty()) {
+        return Err(format!("the bill-rate file has no rate of {year} ({url})"));
     }
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
@@ -211,6 +212,10 @@ pub fn run_bills(fa: &Fa, args: &[String]) -> Result<(), String> {
         println!("{:<72} {:>+7.1} {:>+7.1} {:>+7.1} {:>+7.1}", l.label, l.up_to_3m, l.m3_to_6m, l.over_6m, l.all);
     }
     print!("{node_text}");
+    // The bill file is not in the daily store update, so the page says how new it is (Quality and Risk, 2026-12-02).
+    if let Some(last) = table.as_ref().ok().and_then(|t| t.iter().map(|b| b.date).max()) {
+        println!("\nTreasury bill-rate file: newest row {} (rates/treasury_bill_rates_{}.csv; it is not in the daily store update).", curve::iso(last), curve::civil_from_days(day).0);
+    }
     match (&table, &bill_day) {
         (Err(e), _) => println!("\nThe Treasury bill-rate table could not be loaded: {e}"),
         (Ok(_), None) => println!("\nThe Treasury bill-rate table has no row for {}.", par.date),
@@ -236,6 +241,18 @@ mod tests {
         assert!((v[0].rates[0].1 - 0.0392).abs() < 1e-12 && (v[0].rates[0].2 - 0.0399).abs() < 1e-12);
         assert!((v[0].rates[1].1 - 0.0415).abs() < 1e-12 && (v[0].rates[1].2 - 0.0425).abs() < 1e-12);
         assert_eq!(v[1].rates.len(), 1); // the empty 13-week fields are skipped
+    }
+
+    /// The header of the range file 2020-2023 (read 2026-12-02) is in lower case.
+    #[test]
+    fn parses_the_lower_case_header_of_the_range_file() {
+        let t = "date,4 weeks bank discount,4 weeks coupon equivalent,8 weeks bank discount,8 weeks coupon equivalent\n01/02/2020,1.5,1.53,1.52,1.55\n";
+        let v = parse_bill_rates(t);
+        assert_eq!(v.len(), 1);
+        assert_eq!(v[0].rates.len(), 2);
+        assert_eq!(v[0].rates[0].0, "4 WEEKS");
+        assert!((v[0].rates[0].1 - 0.015).abs() < 1e-12 && (v[0].rates[0].2 - 0.0153).abs() < 1e-12);
+        assert_eq!(v[0].rates[1].0, "8 WEEKS");
     }
 
     /// The Treasury's own table is the proof of the bill conventions: a 4-week bank discount rate of

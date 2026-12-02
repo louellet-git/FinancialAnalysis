@@ -35,8 +35,14 @@ pub type Res<T> = Result<T, String>;
 pub const USER_AGENT: &str = crate::refdata::USER_AGENT;
 pub const DELAY_SECONDS: f64 = crate::refdata::DELAY_SECONDS;
 
-pub const TREASURY_CSV: &str = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/\
-daily-treasury-rates.csv/{year}/all?type={kind}&field_tdr_date_value={year}&page&_format=csv";
+/// The folder of the Treasury archive files. The page `.../interest-rates/TextView` (read 2026-12-02) gets its
+/// file list from `https://home.treasury.gov/api/rates/manifest.json`. The old address
+/// `daily-treasury-rates.csv/{year}/all?type=...` gives HTTP 404 since 2026-12-01.
+pub const TREASURY_ARCHIVE: &str = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives";
+/// The archive name of each curve (the manifest says: one file for each year from 2024, range files before).
+pub const TREASURY_NOMINAL: &str = "par-yield-curve-rates";
+pub const TREASURY_REAL: &str = "par-real-yield-curve-rates";
+pub const TREASURY_BILLS: &str = "bill-rates";
 pub const NYFED_URL: &str = "https://markets.newyorkfed.org/api/rates/{group}/{rate}/search.json?startDate={start}&endDate={end}";
 pub const BLS_URL: &str = "https://api.bls.gov/publicAPI/v1/timeseries/data/";
 pub const FRED_CSV: &str = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={series}&cosd={start}";
@@ -60,6 +66,48 @@ const FRED_REAL: [(&str, &str); 5] = [("5Y", "DFII5"), ("7Y", "DFII7"), ("10Y", 
 const FRED_CPI: [(&str, &str); 2] = [("headline", "CPIAUCNS"), ("core", "CPILFENS")];
 const NYFED_RATES: [(&str, &str); 5] =
     [("SOFR", "secured"), ("TGCR", "secured"), ("BGCR", "secured"), ("EFFR", "unsecured"), ("OBFR", "unsecured")];
+
+/// The address of the Treasury archive CSV file that holds `year`. From 2024 the manifest lists one file for each
+/// year. Earlier years are in range files (the manifest of 2026-12-02); the caller keeps the rows of one year with
+/// `treasury_rows_of_year`.
+pub fn treasury_csv_url(base: &str, year: i64) -> String {
+    let ranges: &[(i64, i64)] = match base {
+        TREASURY_NOMINAL => &[(1990, 1999), (2000, 2009), (2010, 2019), (2020, 2023)],
+        TREASURY_REAL => &[(2003, 2009), (2010, 2019), (2020, 2023)],
+        _ => &[(2002, 2009), (2010, 2019), (2020, 2023)],
+    };
+    let tail = match ranges.iter().find(|(a, b)| *a <= year && year <= *b) {
+        Some((a, b)) if year < 2024 => format!("{a}-{b}"),
+        _ => year.to_string(),
+    };
+    format!("{TREASURY_ARCHIVE}/{base}-{tail}.csv")
+}
+
+/// The header and the rows of one year of a Treasury CSV text. The date is `MM/DD/YYYY` in the files of one year and
+/// `M/D/YY` in the old range files (1990-1999, 2000-2009, 2010-2019; checked 2026-12-02): a two-digit year from 90 is
+/// 19xx, the other years are 20xx. Each kept row gets the date `MM/DD/YYYY`, as in the old cache files.
+pub fn treasury_rows_of_year(text: &str, year: i64) -> String {
+    let mut out = String::new();
+    for (i, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
+        if i == 0 {
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        }
+        let (first, rest) = line.split_once(',').unwrap_or((line, ""));
+        let parts: Vec<i64> = first.trim().trim_matches('"').split('/').filter_map(|p| p.trim().parse().ok()).collect();
+        if let [m, d, y] = parts[..] {
+            let y = if y < 100 && y >= 90 { 1900 + y } else if y < 100 { 2000 + y } else { y };
+            if y == year {
+                out.push_str(&format!("{m:02}/{d:02}/{y}"));
+                out.push(',');
+                out.push_str(rest);
+                out.push('\n');
+            }
+        }
+    }
+    out
+}
 
 pub fn treasury_first_year(real: bool) -> i64 {
     if real {
@@ -276,7 +324,7 @@ pub type CurveByDay = BTreeMap<i64, Tenors>;
 pub fn parse_treasury_csv(text: &str) -> Res<CurveByDay> {
     let mut lines = text.trim_start_matches('\u{feff}').lines();
     let header = split_csv_line(lines.next().unwrap_or(""));
-    if header.len() < 2 || header[0].trim() != "Date" {
+    if header.len() < 2 || !header[0].trim().eq_ignore_ascii_case("Date") {
         return Err(format!("not a Treasury rates CSV (header: {:?})", &header[..header.len().min(3)]));
     }
     let tenors: Vec<String> = header[1..].iter().map(|h| normalize_tenor(h)).collect::<Res<_>>()?;
@@ -324,9 +372,12 @@ impl Rates {
         if only {
             return Err(crate::cache_only::missing(&path, "fa sync --only rates"));
         }
-        let kind = if real { "daily_treasury_real_yield_curve" } else { "daily_treasury_yield_curve" };
-        let url = TREASURY_CSV.replace("{year}", &year.to_string()).replace("{kind}", kind);
-        let fetched = self.net.get(&url).and_then(|t| parse_treasury_csv(&t).map(|p| (t, p)));
+        let kind = if real { TREASURY_REAL } else { TREASURY_NOMINAL };
+        let url = treasury_csv_url(kind, year);
+        // A cut with no row of the year (a new year file with a header only) is an error, so it never replaces a good cache file.
+        let fetched = self.net.get(&url).map(|t| treasury_rows_of_year(&t, year)).and_then(|t| {
+            parse_treasury_csv(&t).and_then(|p| if p.is_empty() { Err(format!("no row of {year} in {url}")) } else { Ok((t, p)) })
+        });
         match fetched {
             Ok((t, parsed)) => {
                 write_cache(&path, &t)?;
