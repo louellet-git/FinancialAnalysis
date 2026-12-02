@@ -246,3 +246,26 @@ have their own template; 10 to 12 fewer eligible names; one target differs on 20
 b6109ad. Required before the first order day of S3: main refuses the v1 rule file (test, trap entry). The rule 6
 benchmark list comes from 7451e59 (b6109ad + --eligible-out; the list is before --exclude), tagged so it stays
 reachable; it is not used for the targets.
+
+M2 run of record (2026-12-01): the unvalidated result (TOTAL FAIL) reached the owner through the Head of Staff before
+my validation, with the line "Quality and Risk validates the numbers now". The Head of Staff then told the owner it is
+not validated and must not be used or quoted until my verdict. Rule agreed by Technology and the Head of Staff, accepted
+here: a result message sent before my verdict starts with "NOT VALIDATED, DO NOT PASS ON", and the Head of Staff reports
+only "run done, at validation" with no numbers until the verdict. To be written into section 6 of the standards with the
+next document change.
+
+M2 run of record, design version 5 (2026-12-01): VALIDATED, TOTAL FAIL on the seen cuts 2017-2023 (not blind). Store
+5db94b04, code 8ba49d3, page d9cb0fe. H PASS; V1 mean +0.030 (6 cuts), NW t 1.42 against 5.70, cluster t 0.85 against
+2.06; V2 and V3 FAIL; B 11 of 36; S survivor bias. Run 1 stays the record of version 3. The blind table (M3) decides.
+
+fa dcf price pages (2026-12-02): standing rule (option b) accepted. A page needs only a reproduction check by another
+session when the engine has no change in the price-command paths since the last commit passed by Quality and Risk (now
+fd3d3b5; a9b09f0 of PR 389 had no gate of mine and was read now: words and layout only). First line: "Made by the gated
+command fa dcf price; reproduced, not reviewed." PR 415 (IBM, 2026-11-30, store adb9582) reproduced: identical except the
+status line. Notes: "no reason to buy" is advice wording; the newest-close line depends on the run date.
+
+M2 power (2026-12-02): VALIDATED, PASS-WITH-NOTES. The test of record had about 7.5% power at the measured effect size
+(rank correlation 0.03) and 80% power only at about 0.13 (real points, variant b): its FAIL says nothing either way about
+an edge of that size. Size scenarios (inputs matched to S&P 500 survivors): V1 alone reaches 80% at 0.073 (1,500 x 7) and
+0.040 (2,500 x 11); V1+V2+V3 at 0.098 and 0.070 (rough: one rival draw per panel). The ticket rule starts a design
+version 6 proposal, both gates, synthetic power only, the blind table stays decisive.

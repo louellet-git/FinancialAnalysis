@@ -14,8 +14,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const GSW_URL: &str = "https://www.federalreserve.gov/data/yield-curve-tables/feds200628.csv";
 pub const SOURCE: &str = "Federal Reserve Board, GSW nominal Treasury yield curve (feds200628)";
-const TREASURY_CSV: &str = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/\
-daily-treasury-rates.csv/{year}/all?type=daily_treasury_yield_curve&field_tdr_date_value={year}&page&_format=csv";
 /// The Board updates the file each business day. A cached file is fresh for 12 hours.
 const MAX_AGE: Duration = Duration::from_secs(12 * 3600);
 const MAX_YEARS: u32 = 30;
@@ -358,8 +356,10 @@ pub fn check(repo: &Path, days: u32) -> Result<Vec<CheckResult>> {
     let mut table: BTreeMap<String, BTreeMap<i64, f64>> = BTreeMap::new();
     let year_of = |day: i64| dates::format(day)[..4].to_string();
     for year in [year_of(from), year_of(last)].iter().collect::<std::collections::BTreeSet<_>>() {
-        let bytes = crate::hostnet::get(&TREASURY_CSV.replace("{year}", year), &[], 0.2)?;
-        for (column, values) in parse_treasury_csv(&String::from_utf8_lossy(&bytes))? {
+        let y: i64 = year.parse().map_err(|_| format!("bad year {year}"))?;
+        let bytes = crate::hostnet::get(&crate::rates::treasury_csv_url(crate::rates::TREASURY_NOMINAL, y), &[], 0.2)?;
+        let text = crate::rates::treasury_rows_of_year(&String::from_utf8_lossy(&bytes), y);
+        for (column, values) in parse_treasury_csv(&text)? {
             table.entry(column).or_default().extend(values);
         }
     }
