@@ -129,41 +129,48 @@ public float (at the end of the second fiscal quarter) divided by the cover shar
 that left, for as long as they filed. On the survivors, its returns follow the real returns closely. Proposal for the
 blind table:
 
-1. **The point.** A point is a company at a float date t. The signal is the P50 a share of the model from the facts filed
-   before t (the last 10-K, about 4 months old for most companies) divided by the proxy price at t. The 1-year return is
-   the proxy price at the next float date over the proxy price at t; the 3-year return uses the float date 3 years later.
-   This is the timing of the classic value studies (data of the fiscal year, the portfolio some months later).
-2. **The date groups.** Companies with different fiscal years have different float dates. A cut is a calendar year of float
-   dates; the excess return of a point is its return less the equal weight of the points with a float date in the same
-   calendar month (the same window). The rank correlation of V1 is taken inside each cut, as frozen.
+1. **The point (corrected after the verdict of Quality and Risk, 2026-12-02).** The proxy of a float date t is public only
+   in the 10-K filed after t (about 237 days later), so it is never a price at decision time; it is an outcome, or old
+   public information. The decision date is the filing date f of a 10-K. The signal at f is the P50 a share of the model
+   from the facts filed by f, divided by the last proxy that is public at f (the float date t0 printed in that 10-K,
+   about 8 months before f). The return is from the next float date t1 (about 4 months after f) to the float date after
+   it, t2 (1 year), or 3 years after t1 (3 years). So the signal uses only what is public at f, and the return starts
+   after f. Only rank statistics use the proxy (V1 ranks inside each cut).
+2. **The date groups.** Companies with different fiscal years have different float dates. A cut is a calendar year of
+   start dates t1; the excess return of a point is its return less the equal weight of the points with a start date in
+   the same calendar month (the same window). The rank correlation of V1 is taken inside each cut, as frozen.
 3. **The 1-year window decides.** The 1-year windows of successive float dates do not overlap. The blind table is the
-   float dates whose window ends before the first window of the seen table (about 2018-02): with the 3-year history rule,
-   the float dates 2011 to 2016, so 6 cuts of about 1,500 to 3,000 names. The 3-year window gives only the float dates 2011
+   start dates t1 whose window ends before the first window of the seen table (about 2018-02): with the 3-year history
+   rule, the start dates 2011 to 2016, so 6 cuts of about 1,500 to 3,000 names. The 3-year window gives only the float dates 2011
    to 2014 (4 cuts that overlap), so it is printed but does not decide. The disclosure below on cut 2011 applies.
 4. **The survival before the point.** The proxy at t is printed in the 10-K filed after t (about 8 months later), so a
    company that stops filing in those months has no point at t. Measured (Technology, PR 427, a sample of 180 filers a
-   year, float dates 2009 to 2016; not yet validated): 83% to 93% of the living companies have a float at t; 5% to 17%
+   year, float dates 2009 to 2016; the shares validated by Quality and Risk): 83% to 93% of the living companies have a float at t; 5% to 17%
    have no point. The page prints the count for each cut.
 5. **The last return of a company that left.** When a company stops filing before the end of its window, its last return
    is not observed. Measured (same sample): no float at t + 1 year for 12.2% of the points (8.5% with a listing sign),
-   at t + 3 years for 29.7%. The 3-year exits with a listing sign: merger 61% (81% of them have the deal price in a
-   proxy or tender filing), Form 25 only 23%, Form 15 only 7%, failure 4%, revoked 4%. The test runs twice: a low bound (-100% for a failure
+   at t + 3 years for 29.7% (21.5% with a listing sign); these shares are validated. The classes of the exits (merger,
+   failure and others) are NOT validated: the window anchors on the last filing of the list, so a late filing can drop a
+   real 8-K item 2.01 or 1.03. Technology corrects it and runs the classes again before they set the two bounds; "merger"
+   is an upper bound. The test runs twice: a low bound (-100% for a failure
    exit, and the M5 evidence for a merger exit) and a high bound (the M5 evidence for every exit). V1 decides only if both
    runs give the same verdict; else the page prints "not decided: the exits decide".
 6. **The level bias of the proxy.** The float leaves out the shares of affiliates, so the proxy is below the real price by
    the affiliate share (more for small and controlled companies). The value / price signal is then too high for these
    companies. Measured on the float dates 2017 to 2023, where real closes exist (Technology, PR 428; a data check, no
-   signal; not yet validated): proxy / close has a median of 0.986 (10th percentile 0.69, 90th 1.01); its change from
+   signal; validated by Quality and Risk for these years only, not for 2008 to 2016 and not for the companies that left): proxy / close has a median of 0.986 (10th percentile 0.69, 90th 1.01); its change from
    one year to the next (in logs) has a median of 0.000 (10th percentile -0.033, 90th +0.052), and 81% of the changes are
-   inside 5%. The Spearman of the proxy returns with the real returns is 0.94 (1 year) and 0.95 (3 years). So the return
-   is good; the level is low in a tail of small floats and affiliates, and stable. The decision runs on all points; a
+   inside 5%. The Spearman of the proxy returns with the real returns is 0.94 (1 year) and 0.95 (3 years); this tests the
+   quality of the data (the float is shares x price), not information. So the return is good; the level is low in a tail of small floats and affiliates, and stable. The decision runs on all points; a
    second V1 line, on the points with a float at or above the median of their cut (known at t), is printed beside it as a
    description, not a decision. The filings alone cannot correct the level (the non-affiliate share count needs the real price). If the
    spread is large, the gates decide a remedy before any blind point is computed; if none is found, the page states the
    bias as a limit of the signal.
-7. **The power.** Measured on synthetic data (Technology; not yet validated; the frozen V1 with 3 lags, 1-year windows
-   that do not overlap, 6 cuts, variant b, the rank persistence run at 0.05 and 0.3): V1 reaches 80% power at a strength
-   of 0.041 to 0.045 with 1,500 names a cut and 0.029 to 0.036 with 3,000 names. The target of 1.2% a year is a strength
+7. **The power.** Measured on synthetic data (Technology; the frozen V1 with 3 lags, 1-year windows that do not overlap,
+   6 cuts, variant b, the rank persistence run at 0.05 and 0.3): V1 reaches 80% power at a strength of 0.041 to 0.045
+   with 1,500 names a cut (reproduced and validated by Quality and Risk as an upper bound: 3 lags keep the size and are
+   conservative) and 0.029 to 0.036 with 3,000 names (not reproduced). V1 only: the 1-year numbers of V2 and V3 are not
+   used. The target of 1.2% a year is a strength
    of 0.045. So the free float table sees the target at about 1,500 names a cut, and with a margin at 3,000. The floor of
    the float table is read from this cell when the owner names the target. Before the blind read, the exact form (1 lag,
    the inputs matched on 1-year returns, about half a day of work) is run, and the floor is checked against it.
