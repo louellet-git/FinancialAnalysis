@@ -761,3 +761,21 @@ fn treasury_range_file_with_two_digit_years() {
     let y2000 = parse_treasury_csv(&treasury_rows_of_year(text, 2000)).unwrap();
     assert_eq!(y2000.keys().copied().collect::<Vec<_>>(), vec![day("2000-01-03").unwrap()]);
 }
+
+/// A file with no row of the year (a new year file with a header only) is an error: the good cache file stays.
+/// The fixture `treasury_nominal_2030.csv` has the header only.
+#[test]
+fn treasury_file_without_a_row_of_the_year_keeps_the_cache() {
+    let good = "Date,\"1 Mo\",\"10 Yr\"\n12/02/2030,3.9,5.06\n";
+    let (mut r, log) = fixture_rates("header-only");
+    let path = std::env::temp_dir().join(format!("fa-rates-test-{}-header-only", std::process::id())).join("rates").join("treasury_nominal_2030.csv");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, good).unwrap();
+    let curves = r.load_treasury_curve(2030, false, true).unwrap();
+    assert!(log.borrow().iter().any(|u| u.ends_with("par-yield-curve-rates-2030.csv")));
+    assert_eq!(curves.keys().copied().collect::<Vec<_>>(), vec![day("2030-12-02").unwrap()]);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), good);
+    let (mut r, _) = fixture_rates("header-only-no-cache");
+    let e = r.load_treasury_curve(2030, false, true).unwrap_err();
+    assert!(e.contains("no row of 2030"), "{e}");
+}

@@ -36,7 +36,8 @@ pub struct BillRates {
 pub fn parse_bill_rates(text: &str) -> Vec<BillRates> {
     let mut lines = text.trim_start_matches('\u{feff}').lines().filter(|l| !l.trim().is_empty());
     let Some(head) = lines.next() else { return Vec::new() };
-    let cols: Vec<String> = head.split(',').map(|c| c.trim().trim_matches('"').to_string()).collect();
+    // Upper case: the range file 2020-2023 has a lower-case header (`date,4 weeks bank discount,...`; read 2026-12-02).
+    let cols: Vec<String> = head.split(',').map(|c| c.trim().trim_matches('"').to_ascii_uppercase()).collect();
     let mut out = Vec::new();
     for line in lines {
         let f: Vec<&str> = line.split(',').collect();
@@ -64,7 +65,7 @@ pub fn load_bill_rates(cache: &std::path::Path, year: i64) -> Result<Vec<BillRat
     let path = cache.join("rates").join(format!("treasury_bill_rates_{year}.csv"));
     if let Ok(t) = std::fs::read_to_string(&path) {
         let v = parse_bill_rates(&t);
-        if !v.is_empty() {
+        if v.iter().any(|r| !r.rates.is_empty()) {
             return Ok(v);
         }
     }
@@ -74,8 +75,8 @@ pub fn load_bill_rates(cache: &std::path::Path, year: i64) -> Result<Vec<BillRat
     let text = String::from_utf8(body).map_err(|_| "bill-rate file is not UTF-8")?;
     let text = crate::rates::treasury_rows_of_year(&text, year);
     let v = parse_bill_rates(&text);
-    if v.is_empty() {
-        return Err("the bill-rate file has no rows".into());
+    if v.iter().all(|r| r.rates.is_empty()) {
+        return Err(format!("the bill-rate file has no rate of {year} ({url})"));
     }
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
@@ -236,6 +237,18 @@ mod tests {
         assert!((v[0].rates[0].1 - 0.0392).abs() < 1e-12 && (v[0].rates[0].2 - 0.0399).abs() < 1e-12);
         assert!((v[0].rates[1].1 - 0.0415).abs() < 1e-12 && (v[0].rates[1].2 - 0.0425).abs() < 1e-12);
         assert_eq!(v[1].rates.len(), 1); // the empty 13-week fields are skipped
+    }
+
+    /// The header of the range file 2020-2023 (read 2026-12-02) is in lower case.
+    #[test]
+    fn parses_the_lower_case_header_of_the_range_file() {
+        let t = "date,4 weeks bank discount,4 weeks coupon equivalent,8 weeks bank discount,8 weeks coupon equivalent\n01/02/2020,1.5,1.53,1.52,1.55\n";
+        let v = parse_bill_rates(t);
+        assert_eq!(v.len(), 1);
+        assert_eq!(v[0].rates.len(), 2);
+        assert_eq!(v[0].rates[0].0, "4 WEEKS");
+        assert!((v[0].rates[0].1 - 0.015).abs() < 1e-12 && (v[0].rates[0].2 - 0.0153).abs() < 1e-12);
+        assert_eq!(v[0].rates[1].0, "8 WEEKS");
     }
 
     /// The Treasury's own table is the proof of the bill conventions: a 4-week bank discount rate of

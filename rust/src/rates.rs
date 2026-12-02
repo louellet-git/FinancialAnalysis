@@ -374,7 +374,10 @@ impl Rates {
         }
         let kind = if real { TREASURY_REAL } else { TREASURY_NOMINAL };
         let url = treasury_csv_url(kind, year);
-        let fetched = self.net.get(&url).map(|t| treasury_rows_of_year(&t, year)).and_then(|t| parse_treasury_csv(&t).map(|p| (t, p)));
+        // A cut with no row of the year (a new year file with a header only) is an error, so it never replaces a good cache file.
+        let fetched = self.net.get(&url).map(|t| treasury_rows_of_year(&t, year)).and_then(|t| {
+            parse_treasury_csv(&t).and_then(|p| if p.is_empty() { Err(format!("no row of {year} in {url}")) } else { Ok((t, p)) })
+        });
         match fetched {
             Ok((t, parsed)) => {
                 write_cache(&path, &t)?;
