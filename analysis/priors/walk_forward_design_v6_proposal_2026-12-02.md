@@ -90,8 +90,8 @@ gives "not computable" for 3 cuts; no cell of 4 or 5 cuts was run. Cuts before 2
 10-K tables, about 1 to 2 weeks, and free prices back to those years; 2007 and 2008 only from the comparatives of
 survivors, so biased). After that, the blind table grows by one cut a year.
 
-**With the float route of section 3b (free, chosen by the Head of Staff), the 1-year test of 6 cuts sees the target of 1.2%
-a year at about 1,500 names a cut, and with a margin at 3,000.** The rest of this section is the 3-year route, kept for
+**With the float route of section 3b (free, chosen by the Head of Staff), a 1-year test of 6 cuts sees the target of 1.2%
+a year at about 1,500 names a cut. The blind table has 5 cuts (section 3b, item 3); its power is read from a 5-cut cell.** The rest of this section is the 3-year route, kept for
 the record.
 
 So the choice for the owner was: build M1 and M3 on free sources and reach about 2,500 names x 11 cuts to see 1.2% a year
@@ -179,8 +179,7 @@ blind table:
    conservative) and 0.029 to 0.036 with 3,000 names (not reproduced). V1 only: the 1-year numbers of V2 and V3 are not
    used. These cells have 6 cuts; the blind table has 5 (item 3), so a 5-cut cell (1,500 and 3,000 names; synthetic data
    only) is run, and the floor is read from it. The target of 1.2% a year is a strength
-   of 0.045. So the free float table sees the target at about 1,500 names a cut, and with a margin at 3,000. The floor of
-   the float table is read from this cell when the owner names the target. Before the blind read, the exact form (1 lag,
+   of 0.045. The floor of the float table is read from the 5-cut cell below when the owner names the target. Before the blind read, the exact form (1 lag,
    the inputs matched on 1-year returns, about half a day of work) is run, and the floor is checked against it.
 8. **One return method.** Every return in the float table is a proxy return, for the companies that stayed and for those
    that left. The close enters only as a control row (the same V1 on the survivors with closes, printed, not a decision).
