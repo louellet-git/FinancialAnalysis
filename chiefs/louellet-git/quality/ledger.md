@@ -380,3 +380,4 @@
 | S3 dcf-stocks gate c3 | 2026-12-01 | 1d3a064; NEW-1/NEW-2 fixed, 10/10 new mutants killed; 5 small fixes before first --send (closecap restore, rate-limit drop, report person_cap, no-price fill journal, day0_ordered on POST) | 2 agents (resumed) | PASS-WITH-NOTES (fixes before send) |
 | PR 408 merged defect | 2026-12-01 | t9 lost its #[test] at 98b8f0f (disclosed by Technology); my head check missed it (filtered diff); rule: head checks of test commits confirm the tests via cargo test -- --list; fix in calib PR | head only | RECORD |
 | fa dcf price rule; PR 415 | 2026-12-02 | option b accepted (reproduction check under no-change rule, last passed fd3d3b5); a9b09f0 read (words only); PR 415 reproduced byte-equal but status line | head only | RULE + PASS |
+| S3 head check before first send | 2026-12-02 | d5f12d9 (fix 245133e); 5 fixes, each new test listed and run (276 trading::algo pass); run_evidence a measurement | head only | PASS |
