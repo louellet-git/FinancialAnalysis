@@ -75,7 +75,7 @@ What each free size can see with V1 alone (variant b, 80% power; the money colum
 | 340 x 11 (the S&P 500 only) | 0.098 | 2.6% | no: it sees 2.6% a year |
 | no M3 (future cuts only) | - | - | no answer for about 10 years |
 
-**The free size measured by Technology (2026-12-02, an estimate, about +/- 30%; not yet validated).** The limit is the
+**The free size measured by Technology (2026-12-02, an estimate, about +/- 30%; an estimate, not a validated count).** The limit is the
 prices, not the facts. The store has no price before 2016-11 for any name and no price for a company that left. So with
 the free sources in use today, the blind table has 0 points with a return. If free prices come (the Tiingo free key: about
 10 months for 5,000 names at 500 symbols a month; that its free plan has the companies that left is not tested, and one
@@ -124,7 +124,7 @@ have no answer from the backtest. The size floor of section 3 follows the size t
 
 ## 3b. Cuts on the float dates (the free price route)
 
-The Head of Staff chose a free price route (Technology, not yet validated): a price proxy from the cover of each 10-K, the
+The Head of Staff chose a free price route (Technology; validated by Quality and Risk with the limits of items 4 to 7): a price proxy from the cover of each 10-K, the
 public float (at the end of the second fiscal quarter) divided by the cover share count. It also covers the companies
 that left, for as long as they filed. On the survivors, its returns follow the real returns closely. Proposal for the
 blind table:
