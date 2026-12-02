@@ -1036,6 +1036,13 @@ pub fn render_calibration(c: &Calibration, real_cuts: &[i32]) -> String {
         };
         let _ = writeln!(o, "| {} | {} | {:.4} | {:.4} | {:.4} | {:+.4} | {} | cuts {cuts}: {} {unit} | {:.3} |", m.input.name(), m.input.definition(), m.real.value, m.synth, m.value, m.residual, result, m.real.n, m.default);
     }
+    // the known weakness of the date factor (condition of the short check of Quality and Risk, 2026-12-02)
+    if let Some(m) = c.items.iter().find(|m| matches!(m.input, Input::FactorShare)) {
+        let _ = writeln!(o, "\nDate factor: the filing months of one cut share most of their 3-year window, so this statistic is small even for a large factor; t11 recovers 0.232 for a true 0.3.");
+        if !m.matched {
+            let _ = writeln!(o, "The date factor is NOT identified: its statistic is not matched. The power below is a description at the closest input inside the range, not at a measured value.");
+        }
+    }
     o
 }
 
@@ -2071,6 +2078,10 @@ mod tests {
             assert!(page.contains(&format!("{:.3}", m.default)));
         }
         assert!(page.contains("cuts 2017 to 2022") && page.contains("Default replaced") && page.contains("Source cuts"));
+        // the weakness of the date factor is printed beside the calibration (short check of Quality and Risk, 2026-12-02)
+        assert!(page.contains("so this statistic is small even for a large factor; t11 recovers 0.232 for a true 0.3"));
+        let factor_matched = c.items.iter().find(|m| matches!(m.input, Input::FactorShare)).is_some_and(|m| m.matched);
+        assert_eq!(page.contains("The date factor is NOT identified"), !factor_matched);
         assert!(page.contains("seeds 1 to 5") && page.contains("at most 0.005"));
         // and the page of a run carries it
         let inp = Inputs { args: "x".into(), spec: c.spec.clone(), rho_p_source: "t".into(), source_note: None, sims: 1, runs: 1, real: None, real_note: None, calibration: Some((c, vec![2017, 2022])), seconds: 0.0 };
