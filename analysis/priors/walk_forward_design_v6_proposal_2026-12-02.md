@@ -182,7 +182,8 @@ blind table:
    of 0.045. The floor of the float table is read from the 5-cut cell below when the owner names the target. Before the blind read, the exact form (1 lag,
    the inputs matched on 1-year returns, about half a day of work) is run, and the floor is checked against it.
 8. **One return method.** Every return in the float table is a proxy return, for the companies that stayed and for those
-   that left. The close enters only as a control row (the same V1 on the survivors with closes, printed, not a decision).
+   that left. The close enters only as a control row (the same V1 on the survivors with closes, printed, not a decision). The
+   control row is computed only inside the logged blind read of record, never before it.
 9. **The blind read.** The blind read of the float table is made once, with the logged flag of `fa dcf walkforward`
    (`--blind-read-of-record`, PR 426) under the version 6 design file, after both gates close. Until then, any look at
    these cuts uses `--counts-only`.
