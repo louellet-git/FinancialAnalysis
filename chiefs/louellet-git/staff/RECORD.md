@@ -926,3 +926,13 @@ decisions; Quality and Risk gates each one, and he can change each one.
    the two other sleeves. In place of the person: the close window starts one full trading day earlier, and
    a second, separate close process runs on the last day. A named person with a tested close on that
    person's computer stays a condition before real money.
+
+## 2026-12-02, 23:12 UTC: the state of the algorithm
+
+His words: "How is the current algorithm?"
+
+- No new instruction. My reading (mine): he asks how the paper trading program does now.
+- My answer from the broker read: the SPY share sleeve ran on 2 days (2026-11-30 and the afternoon of
+  2026-12-02), 16 fills, 8 round trips of 1 share, +2.71 USD before fees, flat at each close. Its rule is the
+  demo rule, a test of the machine and not a strategy with an edge. The option sleeve sends its first order on
+  2026-12-03 and the stock sleeve builds on 2026-12-04.
