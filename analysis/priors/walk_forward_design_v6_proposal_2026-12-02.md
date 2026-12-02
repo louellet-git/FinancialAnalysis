@@ -16,12 +16,13 @@ Conversion of a rank correlation to money (an approximation: the factor 1.40 ass
 normal score has a mean z of 1.40, so the excess return of the top fifth over a year is about 1.40 x rho(1 year) x the
 cross-section standard deviation of the 1-year excess return. **Measured (condition 1 of the gate):** the standard deviation
 of the 1-year excess return of the record points is 0.317 (the mean over the 7 cuts 2017 to 2023: 0.22 to 0.41; store
-5db94b0; `fa dcf walkforward-power --return-sd`, Technology commit a5a6747; it reads no signal). The power page gives,
+5db94b0; `fa dcf walkforward-power --return-sd`, PR 425; validated by Quality and Risk, who reproduced it on 2026-12-02; it reads no signal). The power page gives,
 for each strength (the Spearman with the 3-year excess), the realised Spearman with the 1-year excess: it is 0.607 times the
 strength (0.0303 at 0.05, 0.0487 at 0.08; cell 2,500 x 11, variant b). So the edge a year is about 1.40 x 0.607 x 0.317 x
 strength = 0.269 x strength. The 3-year standard deviation is not used: it is 0.78 for 2017 to 2021 and 2.48 for 2022,
 where one point has an excess of +3,050% (AppLovin, APP, from 2023-02-28: a real move, not a split error, by the check of Technology), so it is too sensitive to
-a few points for this purpose.
+a few points for this purpose. Several of these tail names (APP among them) joined the S&P 500 after the cut, so the list
+of today selects them for their later rise; this is the survivor bias of S, and it widens the 3-year tail; M1 removes it.
 
 | Strength (Spearman with the 3-year excess) | About, a year (top fifth, gross) |
 |---:|---:|
