@@ -48,7 +48,7 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
   Economics. My decisions of 2026-11-26: World Bank gold series yes; IMF uranium read at each run, no copy.
 - T1: the middle is good with 6 years of data; the cash flow low end fails. The miner model is on main.
 - Waits for him (12-02, acts that a session cannot do): tag of 515ad21, two Alpaca secrets in `fa-data`, a Google account for the paper host, his GitHub plan and minutes.
-  "Handle what you can" (12-02): I set the target edge 1.2%, the new stop rules, R floor 8 (provisional). Row RF: the refactoring.
+  "Handle what you can" (12-02) changes no control (Quality ruling): target edge 1.2% is provisional; stop rules, backstop and R floor need his own yes. Row RF: the refactoring.
 - His priorities (2026-11-30): paper algo on live data, the full session by default (a cloud task, through the
   gate), the DCF engine, the data warehouse (Technology plan first). `fa-data` is private (his act, 2026-11-30).
 - "Full steam" (his word 2026-11-30): no work waits for the reset or for my caution; the gates and the

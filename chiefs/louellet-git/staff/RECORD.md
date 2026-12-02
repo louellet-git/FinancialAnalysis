@@ -886,3 +886,16 @@ file, a command or a message.
 - I told him that a key in a chat is a leak by the rule of the skill `secrets-and-privacy`, and that the
   owner of the key decides on a new one.
 - Technology has the task: one test of gone companies and old prices under the onboarding skill, no load.
+
+## 2026-12-02, 21:12 UTC: correction of my decisions of 21:08 UTC
+
+No new words of his. Quality and Risk ruled on my four decisions (its standard: a message of an agent is
+not an owner approval; a general delegation is not his word on a specific control). I accept the ruling.
+
+- Target edge 1.2%: a provisional design input. Version 6 can be frozen with it. No decision rests on the
+  blind result before he confirms the target himself.
+- Stop rules of the paper sleeves: NOT changed. The rules of 2026-11-30 stay until his own yes.
+- R floor 8: NOT written in the standards. It is my proposal; he sets it when I5 comes.
+- Backstop person of the option sleeve: NOT removed. Control 6e stays; the paper sleeve runs under it.
+- My error: I told him that these were decided. I corrected it in the chat and I put the questions to him
+  as yes or no questions.
