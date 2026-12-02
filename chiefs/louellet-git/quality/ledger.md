@@ -389,3 +389,4 @@
 | option candidates journal | 2026-12-02 | 0ab3b52; strike search code = G3 gate (option.rs:31-35, paper.rs:3125-3190, 3 tests run); tried_before journaled, test asserts 4 tried + chosen; dry-run cap ticket | head only | PASS |
 | per-sleeve lock proposal | 2026-12-02 | accepted: lock per sleeve (name from task), same-sleeve wait/refuse, different sleeves run; cash bound unchanged; head check of commit | head only | DECISION |
 | per-sleeve lock head check | 2026-12-02 | 334bd39; lock tests listed and run; sleeve from task/constant at 4 call sites; KNOWN_SLEEVES check | head only | PASS |
+| M2 power run | 2026-12-02 | ce911d5, store 5db94b04; byte-identical reproduction; real V1 80% at 0.127, power 7.5% at 0.03; MAJ-1 cell V3 one rival draw; MIN calibration wording, labels; validated reading for Luc; v6 proposal may start | 1 agent | PASS-WITH-NOTES (VALIDATED) |

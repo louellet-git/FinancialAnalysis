@@ -263,3 +263,9 @@ session when the engine has no change in the price-command paths since the last 
 fd3d3b5; a9b09f0 of PR 389 had no gate of mine and was read now: words and layout only). First line: "Made by the gated
 command fa dcf price; reproduced, not reviewed." PR 415 (IBM, 2026-11-30, store adb9582) reproduced: identical except the
 status line. Notes: "no reason to buy" is advice wording; the newest-close line depends on the run date.
+
+M2 power (2026-12-02): VALIDATED, PASS-WITH-NOTES. The test of record had about 7.5% power at the measured effect size
+(rank correlation 0.03) and 80% power only at about 0.13 (real points, variant b): its FAIL says nothing either way about
+an edge of that size. Size scenarios (inputs matched to S&P 500 survivors): V1 alone reaches 80% at 0.073 (1,500 x 7) and
+0.040 (2,500 x 11); V1+V2+V3 at 0.098 and 0.070 (rough: one rival draw per panel). The ticket rule starts a design
+version 6 proposal, both gates, synthetic power only, the blind table stays decisive.
