@@ -28,3 +28,17 @@ latest_until = "15:55"
 poll_secs = 5
 instrument = "option"
 sleeve = "spy-opt-b"
+
+# S3: the DCF stock sleeve (trading/hypotheses/dcf-sleeve-paper-v1.toml; control 6 g). It trades toward the latest valid targets file
+# trading/runs/dcf-sleeve-paper-v1/targets-<date>.csv on origin/main (the targets come from the engine of commit b6109ad). first_build_date is set
+# by a person later: until then --send is refused. The end date: a task lives at most 92 days (2026-11-30 + 92 days = 2027-03-02).
+[[task]]
+name = "paper-dcf-stocks"
+owner_word = "2026-11-30"
+end = "2027-03-02"
+strategy = "targets"
+broker = "alpaca-paper"
+latest_until = "15:55"
+poll_secs = 5
+instrument = "stock"
+sleeve = "dcf-stocks"

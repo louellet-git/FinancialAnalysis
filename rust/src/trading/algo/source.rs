@@ -569,14 +569,16 @@ mod tests {
 
     /// The one file that may hold order code: the paper broker.
     const ORDER_FILE: &str = "trading/algo/paper.rs";
+    /// The order files: `paper.rs`, and the run of the sleeve dcf-stocks (S3, new order code: the gate "Order code (paper only)"). Each has the
+    /// same rules.
+    const ORDER_FILES: [&str; 2] = [ORDER_FILE, "trading/algo/targets_run.rs"];
 
     /// The rules for the order file. It may have the orders path and the paper host constant, and nothing else:
     /// - the live host never appears (each match of the live host name must be the end of the paper host name);
     /// - the code before `#[cfg(test)]` reads no `APCA_` variable (the data keys, the base URL setting), has no trading base helper
     ///   and no JSON post helper;
     /// - each host in a string of that code (`https://` and a letter) is the paper host.
-    fn order_file_violations(w: &Words, raw: &str) -> Vec<String> {
-        let rel = ORDER_FILE;
+    fn order_file_violations(w: &Words, rel: &str, raw: &str) -> Vec<String> {
         let mut out = vec![];
         let low = squeeze(raw).to_lowercase();
         let mut from = 0;
@@ -613,8 +615,8 @@ mod tests {
 
     /// The problems of one file (the path under `src`, the text).
     fn violations(w: &Words, rel: &str, raw: &str) -> Vec<String> {
-        if rel == ORDER_FILE {
-            return order_file_violations(w, raw);
+        if ORDER_FILES.contains(&rel) {
+            return order_file_violations(w, rel, raw);
         }
         let sq = squeeze(raw);
         let mut out = vec![];
@@ -677,8 +679,11 @@ mod tests {
             assert!(!violations(&w, "trading/algo/planted.rs", text).is_empty(), "not caught: {text}");
         }
         // The order file: the real one is clean; a planted live host, a planted setting and a planted other host are caught.
+        for f in ORDER_FILES {
+            let real = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(f)).unwrap();
+            assert!(violations(&w, f, &real).is_empty(), "{f}: {:?}", violations(&w, f, &real));
+        }
         let real = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(ORDER_FILE)).unwrap();
-        assert!(violations(&w, ORDER_FILE, &real).is_empty(), "{:?}", violations(&w, ORDER_FILE, &real));
         let live = ["api", "alpaca", "markets"].join(".");
         let var = ["APCA", "API", "BASE", "URL"].join("_");
         let planted_order = [

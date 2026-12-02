@@ -7,8 +7,10 @@
 # Paper account only. No live order. A value here never widens a constant of the code: the code refuses to start
 # when the two differ (a test).
 
-version = 2
-date = "2026-11-30"
+version = 3
+date = "2026-12-01"
+# v3 (S3, Quality and Risk, 2026-12-01): 60 requests a minute for each sleeve (3 x 60 = 180), control 6 g for dcf-stocks (the order-day cap,
+# fractional limit orders, the targets and benchmark files), and the account daily loss stop on the sum of the 3 running sleeves (40%).
 # v2: three sleeves (owner question of 2026-11-30, 14:20 UTC; the plan of the Head of Staff). The account limits below
 # hold for every sleeve; a [[sleeve]] table can only narrow them, never widen them.
 
@@ -33,7 +35,7 @@ min_price_usd = 5.0
 [caps]                        # control 6
 max_orders_per_day = 10       # for each sleeve; a cancel or a replacement counts as an order
 max_orders_per_minute = 6
-max_requests_per_minute_per_sleeve = 100   # G5: the sleeves run at the same time; 200 a minute for the account (source: docs/DATA-SOURCES.md, "Request limit of the Trading API"), 2 sleeves x 100
+max_requests_per_minute_per_sleeve = 60    # S3: the 3 known sleeves run at the same time; 200 a minute for the account (source: docs/DATA-SOURCES.md, "Request limit of the Trading API"), 3 sleeves x 60 = 180
 max_order_pct_of_sleeve = 5.0
 margin = false
 
@@ -94,6 +96,14 @@ min_price_usd = 5.0
 min_median_dollar_volume_20d_usd = 10000000
 max_order_pct_of_dollar_volume_20d = 1.0
 rebalance = "dates of the rule file only (quarterly after the filings)"
-rebalance_spread_max_market_days = 4   # option A: the 10-a-day cap stays; sells first, then buys
+rebalance_spread_max_market_days = 4   # the order day and the next 3 market days (6 g); sells first, then buys
+# Control 6 g (Quality and Risk, 2026-12-01): this sleeve does not use the cap of 10 a day. On an order day the cap is
+# order_day_cap_per_name x the names whose target is not the held position + order_day_cap_extra, at most order_day_cap_max.
+# On other days no new order. The code constants (rust/src/trading/algo/targets.rs) must equal these.
+order_day_cap_per_name = 2
+order_day_cap_extra = 4
+order_day_cap_max = 44
+order_day_extra_market_days = 3
+fraction_decimals = 4         # 6 g: a fractional quantity (fractionable names only, limit day orders) is rounded down to 4 decimals
 benchmarks = ["equal weight of the same universe (same start capital, same days)"]
 report_also = ["SPY total return"]   # information, not a test
