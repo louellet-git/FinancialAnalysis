@@ -49,8 +49,11 @@ validated measures:
 | **Top-fifth target: 3.2 / 1.54 to 1.59** | **2.0% a year (gross)** | |
 | **Rank strength: 2.0 / 26.9** | **0.075** | the conversion above (0.269 x strength) |
 
-The ratio assumes that the expected return is linear in the normal score up to the top 4%; the Head of Staff's rough
-range was 1.2 to 1.7 times, and the measured 1.54 to 1.59 is inside it. The power asked at the target is 90% (room for
+As a range (ruling of Quality and Risk, 2026-12-02): the strength is 0.072 to 0.078 (from the ratio 1.54 to 1.59 and the
+cost 0.2 to 0.3); 0.075 is the value used. The step from the top fifth to the top 4% assumes that the expected return is
+linear in the normal score (an assumption; the Head of Staff's rough range was 1.2 to 1.7 times, and 1.54 to 1.59 is
+inside it). The drag and the volatilities come from the in-sample S3b backtest on survivors. The floor is read from the
+5-cut cell at 0.075 and 90% power, and checked at 0.072. The power asked at the target is 90% (room for
 the noise of the price proxy), on the 5-cut cell of section 3b. The test of record could see only an edge of about 3.4%
 a year.
 
@@ -132,7 +135,7 @@ have no answer from the backtest. The size floor of section 3 follows the size t
    return, both in every blind table) is a cell of the power page whose V1 80% strength is at or below the target
    strength. The floor is set from the power page and from the target of section 1 only. At the proposed target (1.2% a
    year, strength 0.045) the floor was 2,500 names x 11 cuts (80% at 0.040). For the float table, the floor is read from the
-   5-cut cell of section 3b at the target strength 0.075 and 90% power. A table below the floor prints "under the size floor; it does not decide", and
+   5-cut cell of section 3b at the target strength 0.075 and 90% power, checked at 0.072. A table below the floor prints "under the size floor; it does not decide", and
    no verdict line of V1 is printed as a decision.
 4. **No other change.** The statistics, the placebo rules, the critical values, condition 8 and the stop rule of H stay
    as frozen in version 5. The V1-alone TOTAL needs no new critical value. The fixture tests of condition 8 stay as in
