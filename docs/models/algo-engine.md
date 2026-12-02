@@ -229,9 +229,11 @@ result is not evidence for a live result.
 - The sleeve's own cash (all sleeves; `Facts::sleeve_cash`, `PaperHook::sleeve_own_cash`): a buy is refused above the sleeve's capital
   share of `last_equity` less its own positions at the mark less its own open buy orders, also when the account has cash. The cash of the
   account stays the second guard. Both are a refusal of the order, never a retry.
-- The lock (`lock.rs`): each order process (`fa algo run --send`, `fa algo close --send`) holds an exclusive lock on
-  `data/processed/algo/order.lock` while it runs (`File::try_lock`: `flock` on Unix, `LockFileEx` on Windows). A second process waits at
-  most 60 s, then refuses with the reason; it never skips. Across cloud containers the bound is the sleeve's own cash.
+- The lock (`lock.rs`): each order process (`fa algo run --send`, `fa algo close --send`) holds an exclusive lock on the file of its
+  sleeve, `data/processed/algo/order-<sleeve>.lock`, while it runs (`File::try_lock`: `flock` on Unix, `LockFileEx` on Windows). A second
+  process of the same sleeve waits at most 60 s, then refuses with the reason; it never skips. Two different sleeves run at the same time on
+  one host (Quality, 2026-12-02). The sleeve comes from the code (the instrument of the admitted task, or the dcf sleeve), never from a free
+  command-line value: a name that is not in `KNOWN_SLEEVES` is refused. Across cloud containers the bound is the sleeve's own cash.
 - The request budget is 60 a minute for each sleeve (`max_requests_per_minute_per_sleeve`; 3 known sleeves x 60 = 180, inside the 200 of
   the account). An HTTP 429 is an API error of control 5 (3 in a row end the run). The default `--poll-secs` is 2 (30 a minute).
 - The order task `paper-dcf-stocks` (strategy `targets`) is in `trading/algo/order-tasks.toml` since phase 3 (with the sleeve-history

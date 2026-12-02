@@ -838,3 +838,40 @@ What I did with them:
 - Fundamental Research got three points more for the M2 design: the full universe, a parameter table without
   the survivor bias, and how the value treats a company that can fail.
 - The hard gap that I named to Technology: free prices of companies that do not exist now.
+
+## 2026-12-02, 21:03 UTC: status
+
+His words: "Status update?"
+
+- No new instruction. I gave the status: the weekly limit stopped the work from 12-01 to the reset of 12-02
+  16:00 UTC; the paper account is flat and trades again; design version 6 of the model test passed its
+  gates and waits for his target edge.
+- Open with him on this date: the target edge (proposal 1.2% a year), the stop rules of the paper sleeves,
+  his GitHub plan and Actions minutes, the two Alpaca secrets in the store, a Google account for the
+  paper trader, the Tiingo key, the tag of commit 515ad21, the backstop person, the R floor, the laptop test.
+
+## 2026-12-02, 21:08 UTC: handle the owner items, a refactoring, his portfolio
+
+His words: "For the items for me please handle what you can from a holistic perspective. Please add in a
+refactoring of the code base to improve from a forward looking perspective. Please evaluate my current
+portfolio."
+
+What I did with them (my reading is marked as mine):
+
+- My reading of "handle what you can": he gives me the open owner items that need no act of a person and no
+  money. I decided, and he can change each one:
+  - the target edge of the model test (M2 design version 6): 1.2% a year gross, as proposed;
+  - the stop rules of the paper sleeves: the change that Quality and Risk proposed (no stop at 250 days for
+    "better not shown", no stop for an excess below 0 at 120 days; a stop at minus 2 standard errors or at a
+    control-4 stop);
+  - the R floor of the insurer: 8, provisional; he confirms it before a decision on real money;
+  - the backstop person of the option sleeve and the laptop test: I asked Quality and Risk for a rule that the
+    paper stage needs no named person; the test moves to the time before real money;
+  - the Tiingo key: not needed now (the SEC price proxy is the main route).
+- What stays with him, because a session cannot do it: the git tag of commit 515ad21, the two Alpaca secrets
+  in the settings of `fa-data`, a Google Cloud account for the paper host, and his GitHub plan with the
+  Actions minutes of this month.
+- The refactoring: routed to the Head of Technology (a plan page first, then stages with no change of a
+  number of record). Chain row RF.
+- The portfolio: I gave the evaluation in the chat only. No holding, no amount and no account fact is in a
+  file, a commit, a ticket or a message to a head (the repo is public).

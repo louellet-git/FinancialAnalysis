@@ -1722,6 +1722,9 @@ struct Chosen {
     oi_source: &'static str,
     days: i32,
     age_secs: i64,
+    /// The strikes tried before this one and why each failed (the debit cap of 6 b, the quote tests of 6 c), nearest first;
+    /// journaled with the chosen contract (Quality, 2026-12-02: the JOURNAL shows the candidates tried and the one chosen).
+    tried: Vec<String>,
 }
 
 pub struct PaperHook {
@@ -3192,7 +3195,7 @@ impl PaperHook {
                     continue;
                 }
                 let age = q.and_then(|q| q.quote_t).map_or(-1, |t| read_secs - t);
-                return Ok(Chosen { symbol: c.symbol.clone(), expiry: c.expiry.clone(), strike: c.strike, bid: eq.bid, ask: eq.ask, limit, oi: oi.unwrap_or(0.0), oi_source, days, age_secs: age });
+                return Ok(Chosen { symbol: c.symbol.clone(), expiry: c.expiry.clone(), strike: c.strike, bid: eq.bid, ask: eq.ask, limit, oi: oi.unwrap_or(0.0), oi_source, days, age_secs: age, tried: why.clone() });
             }
         }
         Err(vec![format!("no strike of the expiry {expiry} passes the debit cap of 6 b and the quote tests of 6 c ({tested} strikes tested, the nearest to {spot:.2} first)"), why.join(" | ")])
@@ -3213,7 +3216,7 @@ impl PaperHook {
             v
         })?;
         let strike = option::parse_occ(&sym).map_or(0.0, |x| x.strike);
-        Ok(Chosen { symbol: sym, expiry, strike, bid: eq.bid, ask: q.and_then(|q| q.ask).unwrap_or(0.0), limit: option::cents_up(eq.bid), oi: 0.0, oi_source: "not tested for a close", days: 0, age_secs: q.and_then(|q| q.quote_t).map_or(-1, |t| now - t) })
+        Ok(Chosen { symbol: sym, expiry, strike, bid: eq.bid, ask: q.and_then(|q| q.ask).unwrap_or(0.0), limit: option::cents_up(eq.bid), oi: 0.0, oi_source: "not tested for a close", days: 0, age_secs: q.and_then(|q| q.quote_t).map_or(-1, |t| now - t), tried: vec![] })
     }
 
     fn decision_option(&mut self, ctx: &DecisionCtx) {
@@ -3240,7 +3243,7 @@ impl PaperHook {
         match r {
             Ok(c) => {
                 println!("  OPTION {} (indicative feed): {} expiry {} ({} days) strike {:.2}, bid {:.2} ask {:.2}, limit {:.2}, max loss at entry {:.2} USD (limit x 100), open interest {:.0} from {}, quote age {} s", if ctx.side == Side::Buy { "to open" } else { "to close" }, c.symbol, c.expiry, c.days, c.strike, c.bid, c.ask, c.limit, c.limit * option::MULTIPLIER as f64, c.oi, c.oi_source, c.age_secs);
-                self.log_soft(json!({"kind": "paper_contract", "decision_id": ctx.id, "price_source": "indicative", "symbol": c.symbol, "expiry": c.expiry, "strike": c.strike, "bid": c.bid, "ask": c.ask, "limit": c.limit, "open_interest": c.oi, "open_interest_source": c.oi_source, "quote_age_secs": c.age_secs, "days_to_expiry": c.days}));
+                self.log_soft(json!({"kind": "paper_contract", "decision_id": ctx.id, "price_source": "indicative", "symbol": c.symbol, "expiry": c.expiry, "strike": c.strike, "bid": c.bid, "ask": c.ask, "limit": c.limit, "open_interest": c.oi, "open_interest_source": c.oi_source, "quote_age_secs": c.age_secs, "days_to_expiry": c.days, "tried_before": c.tried}));
                 t.symbol = c.symbol.clone();
                 t.limit = c.limit;
                 t.bid = c.bid;
@@ -8313,6 +8316,14 @@ sleeve = "spy-a"
         assert!((ranges[0].0 - 698.05).abs() < 1e-9 && (ranges[0].1 - 700.05 * 1.15).abs() < 1e-9, "{ranges:?}");
         assert_eq!(*r.quote_reqs.borrow(), vec![6], "one snapshot request for the candidates");
         drop(ranges);
+        // The JOURNAL shows the candidates tried before the chosen one, with the reason of each (Quality, 2026-12-02).
+        let line = r.buf.lines().into_iter().rfind(|v| v["kind"] == "paper_contract").unwrap();
+        let tried: Vec<String> = line["tried_before"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect();
+        assert_eq!(tried.len(), 4, "{tried:?}");
+        for (k, why) in [("00700000", "over 5% of the sleeve"), ("00701000", "over 5% of the sleeve"), ("00702000", "over 5% of the sleeve"), ("00704000", "below 500")] {
+            assert!(tried.iter().any(|t| t.contains(k) && t.contains(why)), "{k}: {tried:?}");
+        }
+        assert_eq!(line["symbol"], "SPY261012C00706000");
         // None passes: all strikes are over the cap or have a low open interest: no order.
         let none: Vec<_> = contracts.iter().filter(|c| !c.symbol.contains("C00706") && !c.symbol.contains("C00708")).cloned().collect();
         let w = oworld();
