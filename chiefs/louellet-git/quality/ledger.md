@@ -404,3 +404,4 @@
 | M2 v6 text | 2026-12-02 | fea03a7; conditions 1-5 in; design gate PASS on text; open: Luc's target + 5-cut floor check, exit-class fix validation; then merge and freeze | head only | PASS (text) |
 | PR 428 A fixes | 2026-12-02 | 7b0400d; Limits, header lines, A-205, MIN items in; rule-of-use wording corrected to allow use from the filing date (v6 signal at f) | head only | PASS (one wording fix) |
 | Head of Staff delegated items | 2026-12-02 | no control changed on a relayed general word; target 1.2% provisional; stop rules, R floor, 6e person: owner's own word needed (questions sent) | head only | RULING |
+| PR 427 exit-class fix | 2026-12-02 | 6040f9c; rule in both paths; mutant killed in both; tables recompute; 9/10 spot checks match; classes usable (merger upper bound); notes: acquirer 2.01, pre-10-K items, edge tests | 1 agent (resumed) | PASS |
