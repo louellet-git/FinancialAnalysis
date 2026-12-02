@@ -76,3 +76,22 @@ and the range of our model), the limits, one status line (the facts, the balance
 
 ## Review status
 Not reviewed. The design passed the read of the Head of Quality and Risk (2026-11-30).
+
+## The rule for a price page (Quality and Risk, standing rule of 2026-12-02)
+1. A page made by `fa dcf price` needs only a reproduction check when the engine commit has no change, since the last
+   commit that Quality and Risk passed for the price command (now fd3d3b5), in `rust/src/dcf/` (the `auto*.rs` files,
+   `cli.rs` and the engine files), the parameter table, `docs/assumptions/` or `financial_analysis/standard_variables.toml`.
+   The page states the engine commit, the store commit, the command and that last passed commit. If `git diff
+   <passed>..<engine>` on those paths is not empty, the page is not under this rule and goes to Quality and Risk.
+2. The first line of the page: "Made by the gated command fa dcf price; reproduced, not reviewed."
+3. A session or agent other than the author (another head, or the weekly sample of Quality and Risk) makes the
+   reproduction with the same command, store and engine commit. The two pages are equal, except the status line and the
+   line that reads the date of the run.
+4. The page is a measurement for the owner. It is not a reviewed valuation and not a trade signal. A report used for a
+   decision still needs the four-step review.
+
+Open points of the page code (for a later change, not a block): the sentence "At this close the engine gives no reason
+to buy" is advice wording; the code should write "the price is above both values of the model" (and keep "a
+measurement, not a recommendation"). The line about an old close reads the date of the run, so a reproduction on a
+later day can differ in that line. The page does not yet print the last passed commit; until it does, the author adds
+it by hand.
