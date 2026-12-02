@@ -1,60 +1,82 @@
 # Walk-Forward Test, Design Version 6: Proposal
 
-*Author: the Head of Fundamental Research (design owner of M2), 2026-12-02. A proposal for the two design gates (this
+*Author: the Head of Fundamental Research (design owner of M2), 2026-12-02. One page for the two design gates (this
 head and Quality and Risk). It changes nothing in the frozen design version 5 (`analysis/priors/walk_forward_design_2026-11-30.md`,
 e954025) until both gates pass it. The basis is the validated power page `analysis/priors/walkforward_power_2026-12-02.md`
-(PR 422, Quality and Risk PASS-WITH-NOTES). It uses the synthetic rows of that page only. No value of a seen cut
-(2017 to 2023) chooses anything here, and no new run was made for it.*
+(PR 422, Quality and Risk PASS-WITH-NOTES): its synthetic rows, variant b (the noise of a company persists from cut to cut,
+as the real P50 / price does). No new run was made, and no value of a seen cut (2017 to 2023) chooses anything here.*
 
-## 1. The facts from the power page
+## 1. The target: the smallest edge that changes a decision
 
-Variant b (the noise of a company persists from cut to cut, as the real P50 / price does) decides. The strength is the
-Spearman correlation of the signal with the 3-year excess return inside a cut. The 80% strength is the strength at which
-80% of the simulations pass.
+The decision of the owner: is a sleeve of the cheapest names by the model worth more than an index fund of the same
+list? The sleeve costs about 0.3% a year more (a turnover of 1.35 a year at 10 basis points on each traded value), and it
+carries a large tracking risk. So an edge below about 1% a year (gross) does not change the decision.
 
-| Table | V1 alone: 80% strength | V1 + V2 + V3: 80% strength |
-|---|---:|---:|
-| Real points (S&P 500, 7 cuts) | 0.127 | not reached at 0.15 |
-| 340 names x 11 cuts | 0.098 | not reached |
-| 1,500 names x 7 cuts | 0.073 | 0.098 |
-| 1,500 names x 11 cuts | 0.047 | 0.078 |
-| 2,500 names x 7 cuts | 0.047 | 0.071 |
-| 2,500 names x 11 cuts | 0.040 | 0.070 |
-| 3 cuts (any size) | not computable | not computable |
+Conversion of a rank correlation to money (a standard approximation, to be checked by the gates): the top fifth of a
+normal score has a mean z of 1.40, so the excess return of the top fifth is about 1.40 x rho x the cross-section standard
+deviation of the return. With a standard deviation of about 0.30 for a 1-year return and about 0.50 for a 3-year return:
 
-The size measured on the real points is about 0.03. No table that the data can give (at most about 2,500 names and 11
-cuts) sees 0.03 with 80% power, with any rule of version 5. Version 5 asks for V1, V2 and V3 together; that joint rule
-needs a strength of 0.07 or more even at the largest size.
+| Rank correlation with the 3-year excess (the strength of the page) | Top fifth, 3-year excess | About, a year |
+|---:|---:|---:|
+| 0.03 (the size measured on the real points) | 2.1% | 0.7% |
+| 0.04 | 2.8% | 0.9% |
+| 0.05 | 3.5% | 1.2% |
+| 0.13 (80% power of the test of record) | 9.1% | 3.0% |
 
-## 2. The proposal
+**Target strength: 0.05 (about 1.2% a year gross, 0.9% a year after the cost of the sleeve).** The owner can set another
+money edge; the table converts it. The test of record could see only an edge of about 3% a year.
 
-1. **V1 alone decides "the signal has information".** The TOTAL of the blind table is S, P, H, B and V1. With 1,500 to
-   2,500 names and 11 cuts, V1 sees 0.047 to 0.040 with 80% power.
-2. **V2 and V3 get their own verdict lines, outside the TOTAL.** V2 (the top quintile against the equal weight) and V3
-   (the signal against each simple rival) stay on the page with their frozen rules and their own PASS or FAIL. Each line
-   prints its power at the M1 size from the power page. A PASS of V3 is the claim "the model adds information over the
-   rival"; a FAIL of V3 with a PASS of V1 is the claim "the signal has information, and a simple ratio may carry it".
-3. **A floor of size for the blind table.** The blind table decides only when it has at least 1,500 names with a model in
-   each cut and at least 7 cuts with a 3-year return. A smaller blind table prints its result as "under the size floor;
-   it does not decide". So 3 cuts (2014 to 2016, which are not blind under version 5 anyway) can never decide.
+## 2. The candidates
+
+Power at the target 0.05 (variant b, Wilson 95% interval, 200 simulations), from the power page:
+
+| Candidate | Data | Power at 0.05 | 80% strength | Data cost |
+|---|---|---:|---:|---|
+| A. Version 5 as frozen (V1 + V2 + V3 all pass), 2,500 names x 11 cuts | M1 + M3 | 49.5% [42.6, 56.4] | 0.070 | M1 and M3 (below) |
+| B. V1 alone decides (V2 and V3 on their own lines), 2,500 names x 11 cuts | M1 + M3 | 95.0% [91.0, 97.3] | 0.040 | M1 and M3 |
+| C. V1 alone decides, 1,500 names x 11 cuts | M1 + M3 | 84.5% [78.8, 88.9] | 0.047 | M1 and M3 |
+| D. V1 alone decides, the S&P 500 only (340 names x 11 cuts) | M3 only | 34.5% [28.3, 41.3] | 0.098 | M3 only |
+
+Why A fails: the bottleneck is V3 against the free cash flow yield (52% at 0.05). The free cash flow yield correlates
+with the return at about the same small size as the signal, so "beats the rival" needs a much larger edge than "has
+information". Earnings yield and book to price correlate negatively with the return on these years, so V3 against them
+passes even at strength 0 (71% and 98.5%): V3 is not a useful pass rule here. V2 (the top fifth at 1 year) alone has
+91.5% at 0.05; it measures the same edge as V1 with less power.
+
+Data cost: M1 is the universe of each date with the companies that left and their total returns. The free price sources
+of the store have no delisted companies, so M1 probably needs a bought data set (Technology compares the sources; the
+owner decides a purchase). M3 is the parser of the 2001 to 2008 filings (the EX-27 data has no cash flow), a large build.
+Without M1 the names stay the survivors of today (S FAIL); without M3 the blind cuts come only from the future, one a
+year, and 7 blind cuts with a 3-year return are about 10 years away.
+
+## 3. The proposal
+
+1. **Candidate B.** V1 alone decides "the signal has information": the TOTAL of the blind table is S, P, H, B and V1.
+2. **V2 and V3 stay on the page** with their frozen rules and their own verdict lines, outside the TOTAL. V3 is the
+   claim "the model adds over the rival"; its line prints its power at the table size (rough, MAJ-1 of the power page).
+3. **A size floor.** The blind table decides only with at least 1,500 names with a model in each cut and at least 7 cuts
+   with a 3-year return. A smaller table prints "under the size floor; it does not decide".
 4. **No other change.** The statistics, the placebo rules, the critical values, condition 8 and the stop rule of H stay
-   as frozen in version 5. Version 6 makes no new trial on the seen cuts: the seen table keeps its verdicts of record.
+   as frozen in version 5. The seen table keeps its verdicts of record.
 
-## 3. What this means for the data work (M1 and M3)
+## 4. Without the bought data: the paper record cannot decide either
 
-The M1 universe (every listed company of each date, with the companies that left) and the M3 cuts are worth their cost
-only if the blind table reaches the size floor. With about 1,500 to 2,500 standard filers a cut and 7 to 11 blind cuts,
-version 6 sees a strength of 0.04 to 0.05 with 80% power. It does not see 0.03: if the true strength is near the measured
-0.03, the blind table will most likely fail V1 even with the full data, and that FAIL will not show that the signal has
-no information. The owner should know this before the data work is bought or built.
+If M1 is not bought, the backtest cannot prove or reject the model at the target. The only other evidence is the paper
+record of the sleeve. Its excess over the benchmark has a tracking error of about 11% a year (the monthly excess of the
+S3b backtest: 0.74% a month with a Newey-West t of 2.35 over 105 months, so a standard deviation of about 3.2% a month).
+To see an edge with a t of 2, the record needs about (2 x 11% / edge)^2 years: about 480 years for 1% a year, 120 years
+for 2% a year, and 19 years for 5% a year. **The paper record can only show a large edge (5% a year or more) within the
+working life of the owner.** It is a check of the process (the orders, the data checks, the costs), not a test of the
+model.
 
-## 4. What the gates must check
+## 5. What the gates must check
 
-- The table of section 1 equals the power page (variant b rows).
-- The removal of V2 and V3 from the TOTAL keeps condition 8 (the false pass rate of V1 alone is 1% to 9%; the code gate
-  of M2 measured 4.4% for the Newey-West condition, 3.6% for the cluster condition and 1.9% for the joint V1 at 1,000
-  seeds).
-- The size floor is set from the power page only, not from any seen result.
+- The power numbers of section 2 equal the power page (variant b rows, strength 0.050).
+- The money conversion of section 1 (the 1.40 factor and the two standard deviations are approximations; the gates may
+  ask for the measured standard deviation of the 1-year and 3-year excess returns of the record points, which reads no
+  signal).
+- Condition 8 for V1 alone (the code gate of M2 measured 1.9% for the joint V1 at 1,000 seeds).
+- The size floor and the target come from the power page and the decision of section 1 only, not from a seen result.
 - Limits: the cells with 1,500 and 2,500 names are matched to the S&P 500 survivors of 2017 to 2023, not to the M3 cuts
-  (with the 2008 crash and a lower presence); the V3 columns of the cells are rough (one rival draw for each panel;
-  MAJ-1 of the power page). So the power of V3 at the M1 size is printed as rough.
+  (with the 2008 crash and a lower presence); the V3 columns are rough. The tracking error of section 4 comes from an
+  in-sample backtest on survivors.
