@@ -398,3 +398,4 @@
 | PR 425 return SD | 2026-12-02 | 20737e7; t14 listed and run; reproduced on store 5db94b0: SD 1y mean 0.3168 (7 cuts), 3y 1.0604 (2022: 2.4758, max 30.51); reads no signal | head only | PASS |
 | PR 420/421 merged; option firings | 2026-12-02 | cecb0d2 (paper.rs 17 lines + ticket, as passed), b0afc2e (lock, as passed); option --send firings A/B/C from 2026-12-03; journal after first order or no order | head only | RECORD |
 | PR 426 counts-only; blind-cut disclosure | 2026-12-02 | B rows of cut 2011 and H line of 2009-2016 seen (no V); ruling: 2011 B seen; guard required: walkforward refuses blind cuts unless the declared blind read; counts-only needs an output test | head only | NOT YET (guard + test) |
+| PR 426 guard | 2026-12-02 | bb4969c; 5 guard/counts tests listed and run; mutant blind_cut=false killed by 4 tests; blind_read_log in repo (note: commit the log line to main after a blind read) | head only | PASS |
