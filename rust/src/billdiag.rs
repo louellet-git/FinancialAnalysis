@@ -212,6 +212,10 @@ pub fn run_bills(fa: &Fa, args: &[String]) -> Result<(), String> {
         println!("{:<72} {:>+7.1} {:>+7.1} {:>+7.1} {:>+7.1}", l.label, l.up_to_3m, l.m3_to_6m, l.over_6m, l.all);
     }
     print!("{node_text}");
+    // The bill file is not in the daily store update, so the page says how new it is (Quality and Risk, 2026-12-02).
+    if let Some(last) = table.as_ref().ok().and_then(|t| t.iter().map(|b| b.date).max()) {
+        println!("\nTreasury bill-rate file: newest row {} (rates/treasury_bill_rates_{}.csv; it is not in the daily store update).", curve::iso(last), curve::civil_from_days(day).0);
+    }
     match (&table, &bill_day) {
         (Err(e), _) => println!("\nThe Treasury bill-rate table could not be loaded: {e}"),
         (Ok(_), None) => println!("\nThe Treasury bill-rate table has no row for {}.", par.date),
