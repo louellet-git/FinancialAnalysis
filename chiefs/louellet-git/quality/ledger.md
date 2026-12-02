@@ -411,3 +411,4 @@
 | M2 v6 frozen file PR 439 | 2026-12-02 | 6b36772; FROZEN header, 3b governs, floor and margin, disclosures 1-2 in; design gate closed | head only | PASS |
 | v6 harness plan | 2026-12-02 | 3d58485; M1 data step (11k SEC requests, 0.9 GB private) accepted with client conditions; required adds: facts filed<=f, proxy of the 10-K at f, split-safe proxy returns, A-205 filter, P run, S test, guard/log key, first lines, determinism | head only | PLAN READ |
 | option close controls | 2026-12-02 | 1cc7eb1; 9/11 mutants killed; close-only can only sell held option (breach gate skip accepted); MIN 409 test, kill-file-in-wait test; doc fixes; 6e person text unchanged pending user | 1 agent | PASS-WITH-NOTES |
+| PR 441 merged check | 2026-12-02 | 0eaf825 on main: 284 algo tests pass; 409 race case (paper.rs:9872), kill during wait (9681), fresh submitted_at fixture present inside the close-only tests; close-only firing trig 11:35 weekdays | head only | CONFIRMED |
