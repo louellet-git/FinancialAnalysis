@@ -1,5 +1,5 @@
 //! `fa dcf float-proxy level-rank`: does the SEC cover price proxy, in place of the real close, change the RANKS of P50 / price
-//! inside a float-date year? A level check of the proxy (condition of Quality and Risk). It reads no change of a price over time and
+//! inside a float-date year? A level check of the proxy (condition of Quality and Risk). No return enters the page, and it
 //! computes no V, B or H statistic. The P50 comes from the walkforward machinery on the SEEN cuts only.
 
 use super::auto::*;
@@ -141,7 +141,7 @@ pub fn page(h: &Header, cols: &[(&str, Vec<YearResult>)], remedy: &[(&str, Vec<R
     let _ = writeln!(s, "Real close: the close on or before t, at most {CLOSE_GAP_DAYS} days before. A pair needs a P50, a filtered proxy and a close.");
     let _ = writeln!(s, "Signals: P50 / proxy and P50 / close. Spearman inside the year; the mean uses years with at least {MIN_YEAR_PAIRS} pairs.");
     let _ = writeln!(s, "Move: the difference of the two percentile ranks (0 to 100) of one company inside its year.");
-    let _ = writeln!(s, "This page is a level check. It reads no change of a price over time and gives no statistic of the walkforward test.");
+    let _ = writeln!(s, "This page is a level check. The shared walkforward compute also reads the later prices (the price changes after each filing); this command drops them, so no later price change enters the page. It gives no statistic of the walkforward test.");
     let _ = writeln!(s, "Threshold (version 6 proposal, commit afafcc4, set before this measurement; condition 2 of Quality and Risk): a mean Spearman of {THRESHOLD:.2} or more = the proxy signal stands; below = the two gates decide a remedy before the blind read. The main count is (ii-b).\n");
     for (name, rows) in cols {
         let _ = writeln!(s, "Count {name}");
@@ -190,7 +190,7 @@ pub fn page(h: &Header, cols: &[(&str, Vec<YearResult>)], remedy: &[(&str, Vec<R
     let _ = writeln!(s, "- Rule of use (Quality and Risk, 2026-12-02): the proxy of a float date t is public only from the filing of the 10-K that prints it (about 237 days after t); it is never the price at its own float date. This test is a level check of the data only.");
     let _ = writeln!(s, "- A high Spearman is partly built in: the float is shares x price, so the proxy follows the close by construction. The test shows the size of the data errors in the ranks, not information.");
     let _ = writeln!(s, "- The float excludes the shares of affiliates: the level of P/close is below 1 for small floats; only the ranks are tested.");
-    let _ = writeln!(s, "- The scale filter uses SEC facts only. The P50 itself reads the real price of its filing day (beta and the model price path).");
+    let _ = writeln!(s, "- The scale filter uses SEC facts only. The P50 is anchored at the first close on or after the filing day + 1, up to 7 days later (the price of the model path and its beta).");
     s
 }
 
