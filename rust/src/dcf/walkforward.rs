@@ -70,7 +70,8 @@ fa dcf walkforward --cuts Y1..Y2 --cache DIR [--tickers-file FILE] [--out PAGE] 
   --out PAGE         write the page to this file
   --limit N          the first N tickers only (a quick check)
   --placebo-seeds N  placebo runs for each placebo (seeds 1 to N; default 500, the number of the design; a smaller number is for a quick check)
-  --placebo-csv F    write one CSV row a seed and a placebo (kind cut or persistent: mean, t in four forms, V2 and V3 forms)";
+  --placebo-csv F    write one CSV row a seed and a placebo (kind cut or persistent: mean, t in four forms, V2 and V3 forms)
+  --counts-only      print the counts table only: no poison run, no B, H or V is computed or printed (for cuts that must stay unseen)";
 
 // ---------------------------------------------------------------------------------------------
 // The universe (the hook of ticket M1)
@@ -1137,6 +1138,35 @@ pub const RUN1_ROWS: [(&str, &str, &str); 8] = [
 ];
 
 /// The page.
+/// The counts of each cut (the table of the page). `--counts-only` prints this table and nothing of B, H or V.
+pub fn counts_table(cuts: &[i32], universe_list: &dyn UniverseSource, inputs: &[CompanyInput], rows_all: &[ObsRow], tables: &BTreeMap<i32, CutTable>) -> String {
+    let mut o = String::new();
+    let o = &mut o;
+    let _ = writeln!(o, "Counts for each base year (cut Y: the 10-K filings of Y + 1; the table uses the facts filed by 31 December of Y):");
+    let _ = writeln!(o, "| cut | blind | universe | table companies | 10-K filings | with a price | with a model | with 1-year return | with 3-year return | left (by reason) |");
+    let _ = writeln!(o, "|---|---|---|---|---|---|---|---|---|---|");
+    for cut in cuts {
+        let listed: BTreeSet<String> = universe_list.tickers_at(*cut).into_iter().collect();
+        let end = cut_end(*cut);
+        let universe = inputs.iter().filter(|c| listed.contains(&c.ticker) && c.first_filing.as_deref().is_some_and(|f| f <= end.as_str())).count();
+        let rows: Vec<&ObsRow> = rows_all.iter().filter(|x| x.cut == *cut).collect();
+        let valued: Vec<&Value> = rows.iter().filter_map(|x| x.value.as_ref()).collect();
+        let left = universe_list.leavers_after(*cut).map_or("not available until M1".to_string(), |l| l.iter().map(|(why, n)| format!("{why} {n}")).collect::<Vec<_>>().join(", "));
+        let _ = writeln!(
+            o,
+            "| {cut} | {} | {universe} | {} | {} | {} | {} | {} | {} | {left} |",
+            cut_label(*cut),
+            tables.get(cut).map_or(0, |t| t.companies),
+            rows.len(),
+            rows.iter().filter(|x| x.price.is_some()).count(),
+            valued.len(),
+            valued.iter().filter(|v| v.r1.is_some()).count(),
+            valued.iter().filter(|v| v.r3.is_some()).count()
+        );
+    }
+    std::mem::take(o)
+}
+
 pub fn render(r: &Report) -> String {
     let pts = points(r.rows, true);
     let raw_pts = points(r.rows, false);
@@ -1173,28 +1203,7 @@ pub fn render(r: &Report) -> String {
     let first_year = r.inputs.iter().filter_map(|c| c.first_filing.as_deref()?.get(..4)?.parse::<i32>().ok()).min().map_or("n/a".to_string(), |y| y.to_string());
     let (c0, c1) = (r.cuts.first().copied().unwrap_or(0), r.cuts.last().copied().unwrap_or(0));
     let _ = writeln!(o, "Years of data: facts filed from {first_year}; prices {}; cuts {c0} to {c1} (filings of {} to {}). Returns are price returns (no dividends): the store has no dividends.", r.price_range, c0 + 1, c1 + 1);
-    let _ = writeln!(o, "Counts for each base year (cut Y: the 10-K filings of Y + 1; the table uses the facts filed by 31 December of Y):");
-    let _ = writeln!(o, "| cut | blind | universe | table companies | 10-K filings | with a price | with a model | with 1-year return | with 3-year return | left (by reason) |");
-    let _ = writeln!(o, "|---|---|---|---|---|---|---|---|---|---|");
-    for cut in &r.cuts {
-        let listed: BTreeSet<String> = r.universe.tickers_at(*cut).into_iter().collect();
-        let end = cut_end(*cut);
-        let universe = r.inputs.iter().filter(|c| listed.contains(&c.ticker) && c.first_filing.as_deref().is_some_and(|f| f <= end.as_str())).count();
-        let rows: Vec<&ObsRow> = r.rows.iter().filter(|x| x.cut == *cut).collect();
-        let valued: Vec<&Value> = rows.iter().filter_map(|x| x.value.as_ref()).collect();
-        let left = r.universe.leavers_after(*cut).map_or("not available until M1".to_string(), |l| l.iter().map(|(why, n)| format!("{why} {n}")).collect::<Vec<_>>().join(", "));
-        let _ = writeln!(
-            o,
-            "| {cut} | {} | {universe} | {} | {} | {} | {} | {} | {} | {left} |",
-            cut_label(*cut),
-            r.tables.get(cut).map_or(0, |t| t.companies),
-            rows.len(),
-            rows.iter().filter(|x| x.price.is_some()).count(),
-            valued.len(),
-            valued.iter().filter(|v| v.r1.is_some()).count(),
-            valued.iter().filter(|v| v.r3.is_some()).count()
-        );
-    }
+    o.push_str(&counts_table(&r.cuts, r.universe, r.inputs, r.rows, r.tables));
     let _ = writeln!(o, "Share of the 10-K filings that the model can value, by class (all cuts). A class other than standard has no model in this test; the utility and the bank have their own models outside it. A miner has no template of its own: it is in the class standard.");
     let _ = writeln!(o, "| class | filings | valued | cannot value | share valued | main reason of the refusals |");
     let _ = writeln!(o, "|---|---|---|---|---|---|");
@@ -1398,12 +1407,20 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         return Ok(());
     }
     let known = ["--cuts", "--cache", "--tickers-file", "--out", "--limit", "--placebo-seeds", "--placebo-csv"];
+    let counts_only = args.iter().any(|a| a == "--counts-only");
     let mut i = 0;
     while i < args.len() {
+        if args[i] == "--counts-only" {
+            i += 1;
+            continue;
+        }
         if !known.contains(&args[i].as_str()) {
             return Err(DcfError(format!("unknown option '{}'", args[i])));
         }
         i += 2;
+    }
+    if counts_only && (opt(args, "--placebo-csv").is_some() || opt(args, "--placebo-seeds").is_some()) {
+        return Err(DcfError("--counts-only computes no placebo: --placebo-csv and --placebo-seeds are refused with it".into()));
     }
     let cuts = parse_cuts(opt(args, "--cuts").ok_or_else(|| DcfError("--cuts Y1..Y2 is required".into()))?)?;
     let cache: PathBuf = opt(args, "--cache").map(PathBuf::from).unwrap_or_else(|| repo.join("data").join("raw"));
@@ -1436,6 +1453,20 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     let run = Run { tables: &tables, rules: &rules, curves: curves.as_ref(), index: index.as_deref(), poison_prices: None };
     let rows = compute(&inputs, &prices, &run);
     let beta_line = beta_warning(index.is_none());
+    if counts_only {
+        // Counts only (a look at cuts that must stay unseen): no poison run, no points, no B, H or V is computed or printed.
+        let page = format!(
+            "# Walk-forward counts only (no B, H or V computed)\nStore commit: {}. Code commit: {}.\n{}",
+            git(&cache, &["rev-parse", "HEAD"]).unwrap_or_else(|| "not a git repository".into()),
+            git(repo, &["rev-parse", "HEAD"]).unwrap_or_else(|| "unknown".into()),
+            counts_table(&cuts, &universe, &inputs, &rows, &tables)
+        );
+        print!("{page}");
+        if let Some(path) = opt(args, "--out") {
+            std::fs::write(path, &page).map_err(|x| DcfError(format!("{path}: {x}")))?;
+        }
+        return Ok(());
+    }
 
     // part P: every fact filed after the date times 1,000 and every price after the date times 3
     let inputs_p: Vec<CompanyInput> = all.par_iter().filter_map(|t| load_company(&registry, &cache, t, &cuts, &splits, Some(POISON_FACTS)).map(|mut c| {
@@ -2123,5 +2154,17 @@ mod tests {
         // a poison run that moved a row fails the part P
         let moved = PoisonResult { rows: 5, tables: 2, differences: vec!["row A 2016 filed x".into()] };
         assert!(render(&report(&universe, moved, &inputs, &rows, &tables, &cuts)).contains("| FAIL |"));
+    }
+
+    /// `--counts-only` refuses the placebo options (it computes no placebo), before any store read.
+    #[test]
+    fn counts_only_refuses_the_placebo_options() {
+        let a = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        for extra in [["--placebo-csv", "x.csv"], ["--placebo-seeds", "5"]] {
+            let mut args = a(&["--cuts", "2009..2013", "--counts-only", "--cache", "/nonexistent"]);
+            args.extend(a(&extra));
+            let e = command_inner(Path::new("/nonexistent"), &args).unwrap_err().to_string();
+            assert!(e.contains("--counts-only computes no placebo"), "{e}");
+        }
     }
 }
