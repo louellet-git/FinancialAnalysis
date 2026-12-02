@@ -67,6 +67,20 @@ pub struct Header {
     pub seconds: f64,
 }
 
+/// The threshold of this test, set in the version 6 proposal before the measurement (Fundamental Research, commit afafcc4; condition 2
+/// of the gate of Quality and Risk): a mean Spearman of 0.95 or more = the proxy signal stands; below 0.95 = the two gates decide a
+/// remedy before the blind read.
+pub const THRESHOLD: f64 = 0.95;
+
+/// The verdict line of a mean against `THRESHOLD`.
+pub fn verdict(mean: f64) -> &'static str {
+    if mean >= THRESHOLD {
+        "AT OR ABOVE the threshold: the proxy signal stands"
+    } else {
+        "BELOW the threshold: the two gates decide a remedy before the blind read"
+    }
+}
+
 pub fn page(h: &Header, cols: &[(&str, Vec<YearResult>)]) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "SEC cover price proxy: level-bias test of the ranks of P50 / price\n");
@@ -80,7 +94,8 @@ pub fn page(h: &Header, cols: &[(&str, Vec<YearResult>)]) -> String {
     let _ = writeln!(s, "Real close: the close on or before t, at most {CLOSE_GAP_DAYS} days before. A pair needs a P50, a filtered proxy and a close.");
     let _ = writeln!(s, "Signals: P50 / proxy and P50 / close. Spearman inside the year; the mean uses years with at least {MIN_YEAR_PAIRS} pairs.");
     let _ = writeln!(s, "Move: the difference of the two percentile ranks (0 to 100) of one company inside its year.");
-    let _ = writeln!(s, "This page is a level check. It reads no change of a price over time and gives no statistic of the walkforward test.\n");
+    let _ = writeln!(s, "This page is a level check. It reads no change of a price over time and gives no statistic of the walkforward test.");
+    let _ = writeln!(s, "Threshold (version 6 proposal, commit afafcc4, set before this measurement; condition 2 of Quality and Risk): a mean Spearman of {THRESHOLD:.2} or more = the proxy signal stands; below = the two gates decide a remedy before the blind read. The main count is (ii-b).\n");
     for (name, rows) in cols {
         let _ = writeln!(s, "Count {name}");
         let _ = writeln!(s, "  year       n  Spearman  move>5  move>10");
@@ -93,7 +108,7 @@ pub fn page(h: &Header, cols: &[(&str, Vec<YearResult>)]) -> String {
         let (o5, o10) = (rows.iter().map(|r| r.over5).sum::<usize>(), rows.iter().map(|r| r.over10).sum::<usize>());
         match mean_rho(rows) {
             Some((m, y)) => {
-                let _ = writeln!(s, "  mean of the Spearman values over {y} years: {m:.4}");
+                let _ = writeln!(s, "  mean of the Spearman values over {y} years: {m:.4}: {}", verdict(m));
             }
             None => {
                 let _ = writeln!(s, "  mean of the Spearman values: n/a");
@@ -236,5 +251,14 @@ mod tests {
     #[test]
     fn the_cuts_are_seen_cuts() {
         assert!(CUTS.clone().all(|c| !blind_cut(c)));
+    }
+
+    /// The threshold of the version 6 proposal and the verdict line.
+    #[test]
+    fn threshold_and_verdict() {
+        assert_eq!(THRESHOLD, 0.95);
+        assert!(verdict(0.9493).starts_with("BELOW"));
+        assert!(verdict(0.95).starts_with("AT OR ABOVE"));
+        assert!(verdict(0.97).starts_with("AT OR ABOVE"));
     }
 }
