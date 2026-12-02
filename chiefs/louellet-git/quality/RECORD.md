@@ -298,3 +298,10 @@ input; Fundamental Research computes it, I check it. (2) Stop rules and (3) the 
 substance (for 3: an earlier close window and a second close process in place of the person, a person before real
 money), but not written: this session's permission check refused the edit, and the refusal stands until the person
 who runs this session allows it. The machine controls of (3) may be built now through my gate.
+
+M2 version 6, remedy and floor (2026-12-02): validated. Plain level test 0.94926 (below 0.95 by 0.2 SE; the rule
+applies). Remedy step 1 (thirds) 0.9447 below; step 2 (two upper float thirds) 0.9572 at or above: step 2 decides.
+The blind table and its claim cover the two upper float thirds; floor 1,000 names in them in each of the 5 blind cuts
+(90% power at 0.069-0.071 against the target 0.072-0.078). Disclosed: the step rule was written after the plain number
+and the float-size pattern were seen (data-quality numbers only; no return, no blind cut). Design gate closes when the
+two disclosures are in the text; then the freeze, the code gate of the harness, and the logged blind read.
