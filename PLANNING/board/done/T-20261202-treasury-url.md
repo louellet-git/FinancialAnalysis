@@ -2,12 +2,13 @@
 id: T-20261202-treasury-url
 title: Treasury daily yield-curve CSV gives HTTP 404 (the site moved); find the official new address and fix the loader
 area: data
-status: in-progress
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 1
 branch: claude/treasury-url
+merged: pull request 423
 created: 2026-12-02
 acceptance: "`fa sync --only rates --force` downloads the nominal and real Treasury par curves of 2026 again from an official Treasury address read on the Treasury site; fixture tests; DATA-SOURCES row updated; the store run of the next market day passes its Treasury check."
 ---
