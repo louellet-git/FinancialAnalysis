@@ -1,0 +1,293 @@
+# Walk-Forward Test, Design Version 6
+
+**FROZEN, 2026-12-02.** Both design gates passed (this head and Quality and Risk). Section 3b (the float table) governs the
+blind table; sections 2 and 3 are the 3-year route, kept for the record; where they differ, section 3b holds. The freeze
+rule of version 5 applies: a change before the blind read needs both design gates and makes the blind table "not of
+record". The blind read is made once, with `fa dcf walkforward --blind-read-of-record` (PR 426) under this file, after the
+code gate of the version 6 harness.
+
+
+*Author: the Head of Fundamental Research (design owner of M2), 2026-12-02. One page for the two design gates (this
+head and Quality and Risk). It changes nothing in the frozen design version 5 (`analysis/priors/walk_forward_design_2026-11-30.md`,
+e954025) until both gates pass it. The basis is the validated power page `analysis/priors/walkforward_power_2026-12-02.md`
+(PR 422, Quality and Risk PASS-WITH-NOTES): its synthetic rows, variant b (the noise of a company persists from cut to cut,
+as the real P50 / price does). No new run was made, and no value of a seen cut (2017 to 2023) chooses anything here.*
+
+## 1. The target: the smallest edge that changes a decision
+
+The decision of the owner: is a sleeve of the cheapest names by the model worth more than an index fund of the same
+list? The sleeve costs about 0.3% a year more (a turnover of 1.35 a year at 10 basis points on each traded value), and it
+carries a large tracking risk. So an edge below about 1% a year (gross) does not change the decision.
+
+Conversion of a rank correlation to money (an approximation: the factor 1.40 assumes normal scores): the top fifth of a
+normal score has a mean z of 1.40, so the excess return of the top fifth over a year is about 1.40 x rho(1 year) x the
+cross-section standard deviation of the 1-year excess return. **Measured (condition 1 of the gate):** the standard deviation
+of the 1-year excess return of the record points is 0.317 (the mean over the 7 cuts 2017 to 2023: 0.22 to 0.41; store
+5db94b0; `fa dcf walkforward-power --return-sd`, PR 425; validated by Quality and Risk, who reproduced it on 2026-12-02; it reads no signal). The power page gives,
+for each strength (the Spearman with the 3-year excess), the realised Spearman with the 1-year excess: it is 0.607 times the
+strength (0.0303 at 0.05, 0.0487 at 0.08; cell 2,500 x 11, variant b). So the edge a year is about 1.40 x 0.607 x 0.317 x
+strength = 0.269 x strength. The 3-year standard deviation is not used: it is 0.78 for 2017 to 2021 and 2.48 for 2022,
+where one point has an excess of +3,050% (AppLovin, APP, from 2023-02-28: a real move, not a split error, by the check of Technology), so it is too sensitive to
+a few points for this purpose. Several of these tail names (APP among them) joined the S&P 500 after the cut, so the list
+of today selects them for their later rise; this is the survivor bias of S, and it widens the 3-year tail; M1 removes it.
+
+| Strength (Spearman with the 3-year excess) | About, a year (top fifth, gross) |
+|---:|---:|
+| 0.03 (the size measured on the real points) | 0.8% |
+| 0.04 | 1.1% |
+| 0.045 | 1.2% |
+| 0.05 | 1.35% |
+| 0.127 (80% power of the test of record, real points) | 3.4% |
+
+**The target (decision of the Head of Staff, 2026-12-02 about 21:14 UTC, under the delegation of the owner: "Please take
+ownership of these decisions, think about them."; chiefs/louellet-git/staff/RECORD.md).** The target is a rule: the
+top-fifth edge at which the 20-name sleeve beats the equal-weight fund of its list by 1.5 points a year after its cost and
+its volatility drag. (An earlier value of 1.2% a year, set at about 21:08 UTC, is replaced.) The number, from the
+validated measures:
+
+| Step | Value | Source |
+|---|---:|---|
+| Volatility drag of the sleeve against the fund: (0.273^2 - 0.217^2) / 2 | 1.37 points a year | S3b report, section 2 (volatility 27.3% and 21.7%) |
+| Cost of the sleeve over the fund: 2 x (1.35 - 0.37) x 10 bp | about 0.2 points a year (0.3 as a round upper value) | S3b report (turnover 1.35 and 0.37 a year, one way) |
+| Arithmetic edge that the 20 names need: 1.5 + 0.3 + 1.37 | 3.2 points a year | |
+| Mean z of the top 20 of about 500 to 575 eligible names (the top 3.5% to 4%), normal scores | 2.16 to 2.23 | the eligible counts of the live command, 2024-2026 |
+| Mean z of the top fifth | 1.40 | |
+| Edge of the top 20 / edge of the top fifth | 1.54 to 1.59 | |
+| **Top-fifth target: 3.2 / 1.54 to 1.59** | **2.0% a year (gross)** | |
+| **Rank strength: 2.0 / 26.9** | **0.075** | the conversion above (0.269 x strength) |
+
+As a range (ruling of Quality and Risk, 2026-12-02): the strength is 0.072 to 0.078 (from the ratio 1.54 to 1.59 and the
+cost 0.2 to 0.3); 0.075 is the value used. The step from the top fifth to the top 4% assumes that the expected return is
+linear in the normal score (an assumption; the Head of Staff's rough range was 1.2 to 1.7 times, and 1.54 to 1.59 is
+inside it). The drag and the volatilities come from the in-sample S3b backtest on survivors. The floor is read from the
+5-cut cell at 0.075 and 90% power, and checked at 0.072. The power asked at the target is 90% (room for
+the noise of the price proxy), on the 5-cut cell of section 3b. The test of record could see only an edge of about 3.4%
+a year.
+
+**What a pass and a fail mean at this target.** A pass of V1 means that the signal has information about later returns;
+it does not measure the size of the edge, so it does not show that the sleeve beats the fund. A fail at 90% power means
+that an edge as large as the target is unlikely: if the top fifth had 2.0% a year, the test would pass in 9 of 10 cases,
+so a fail is evidence that the sleeve does not beat the fund by 1.5 points a year after its cost and drag.
+
+## 2. The candidates
+
+Power at the grid strength 0.05 (1.35% a year; variant b, Wilson 95% interval, 200 simulations), from the power page:
+
+| Candidate | Data | Power at 0.05 | 80% strength | Data cost |
+|---|---|---:|---:|---|
+| A. Version 5 as frozen (V1 + V2 + V3 all pass), 2,500 names x 11 cuts | M1 + M3 | 49.5% [42.6, 56.4] | 0.070 | M1 and M3 (free; below) |
+| B. V1 alone decides (V2 and V3 on their own lines), 2,500 names x 11 cuts | M1 + M3 | 95.0% [91.0, 97.3] | 0.040 | M1 and M3 |
+| C. V1 alone decides, 1,500 names x 11 cuts | M1 + M3 | 84.5% [78.8, 88.9] | 0.047 | M1 and M3 |
+| D. V1 alone decides, the S&P 500 only (340 names x 11 cuts) | M3 only | 34.5% [28.3, 41.3] | 0.098 | M3 only |
+
+Why A fails: the bottleneck is V3 against the free cash flow yield (52% at 0.05). The free cash flow yield correlates
+with the return at about the same small size as the signal, so "beats the rival" needs a much larger edge than "has
+information". Earnings yield and book to price correlate negatively with the return on these years, so V3 against them
+passes even at strength 0 (71% and 98.5%): V3 is not a useful pass rule here. V2 (the top fifth at 1 year) alone has
+91.5% at 0.05; it measures the same edge as V1 with less power.
+
+Data: no data is bought (the word of the owner, 2026-11-30: we find a way without a purchase). The free route:
+- **Names (M1, free).** The SEC filers with XBRL facts on each date, also the companies that left later; the free price
+  sources of the store, and the Tiingo free key when the owner adds it; the exit rule of M5 for a company whose last
+  prices are missing. The number of names with a model and a price in each cut is not yet measured: Technology measures
+  it on the free sources.
+- **Cuts (M3, free, a build).** The blind cuts before 2014 need the parser of the 2001 to 2008 filings (the EX-27 data
+  has no cash flow) and free prices back to those years. Without M3 the blind cuts come only from the future, one a year,
+  and 7 blind cuts with a 3-year return are about 10 years away.
+
+What each free size can see with V1 alone (variant b, 80% power; the money column uses the conversion of section 1):
+
+| Free size reached (names with a model and a price, blind cuts with a 3-year return) | 80% strength | About, a year (top fifth, gross) | Sees the target of 1.2% a year |
+|---|---:|---:|---|
+| 2,500 x 11 (cell B) | 0.040 | 1.1% | yes |
+| 1,500 x 11 (cell C) | 0.047 | 1.3% | nearly: it sees 1.3% a year |
+| 2,500 x 7 | 0.047 | 1.3% | nearly: it sees 1.3% a year |
+| 1,500 x 7 | 0.073 | 2.0% | no: it sees 2.0% a year |
+| 340 x 11 (the S&P 500 only) | 0.098 | 2.6% | no: it sees 2.6% a year |
+| no M3 (future cuts only) | - | - | no answer for about 10 years |
+
+**The free size measured by Technology (2026-12-02, an estimate, about +/- 30%; an estimate, not a validated count).** The limit is the
+prices, not the facts. The store has no price before 2016-11 for any name and no price for a company that left. So with
+the free sources in use today, the blind table has 0 points with a return. If free prices come (the Tiingo free key: about
+10 months for 5,000 names at 500 symbols a month; that its free plan has the companies that left is not tested, and one
+request tests it), the XBRL facts give blind cuts from 2010 (their 3-year returns end in 2013 to 2016). The model needs 3
+fiscal years with revenue filed by the cut (`Rules::min_years`; the "5 years" of the power plan, section 3, was a cautious
+reading, not a rule of the code). Measured on the survivors (Technology, `fa dcf walkforward --cuts 2009..2016`, counts
+only, no price, so no verdict value): companies with 3 years of facts are 18 (2009), 240 (2010), 364 to 408 (2011 to
+2013), against 442 in 2017. Estimated names with a model in the full universe: about 0 to 50 (2009), 600 to 900 (2010),
+1,500 to 2,000 (2011), 2,500 to 3,000 (2012), 2,800 to 3,300 (2013). So even with free prices, the free blind table has
+3 cuts with 1,500 names or more (2011 to 2013), or 4 with cut 2010. With 3-year windows that overlap, the power page
+gives "not computable" for 3 cuts; no cell of 4 or 5 cuts was run. Cuts before 2009 need M3 (2001 to 2006: a parser of the
+10-K tables, about 1 to 2 weeks, and free prices back to those years; 2007 and 2008 only from the comparatives of
+survivors, so biased). After that, the blind table grows by one cut a year.
+
+**With the float route of section 3b (free, chosen by the Head of Staff), a 1-year test of 6 cuts sees the target of 1.2%
+a year at about 1,500 names a cut. The blind table has 5 cuts (section 3b, item 3); its power is read from a 5-cut cell.** The rest of this section is the 3-year route, kept for
+the record.
+
+So the choice for the owner was: build M1 and M3 on free sources and reach about 2,500 names x 11 cuts to see 1.2% a year
+(1,500 x 11 or 2,500 x 7 see 1.3% a year); or accept a larger target (2.0% or 2.6% a year) with a smaller free size; or
+have no answer from the backtest. The size floor of section 3 follows the size that the free sources reach and the target that the owner names.
+
+## 3. The proposal
+
+1. **Candidate B.** V1 alone decides "the signal has information": the TOTAL of the blind table is S, P, H, B and V1.
+   What a V1 PASS means, in the first lines of the blind page and here: "the signal has information about later returns
+   (an equal-weight-excess rank correlation); it does not show that the model adds over a simple ratio (V3; power about
+   52% against the free cash flow yield at the target) and it is not a proof of a money edge (the cost and the tracking
+   risk)". The factor-exposure report row stays beside it.
+2. **V2 and V3 stay on the page** with their frozen rules and their own verdict lines, outside the TOTAL. V3 is the
+   claim "the model adds over the rival"; its line prints its power at the table size (rough, MAJ-1 of the power page).
+3. **A size floor.** The blind table decides only when its size (names with a model in each cut, and cuts with a 3-year
+   return, both in every blind table) is a cell of the power page whose V1 80% strength is at or below the target
+   strength. The floor is set from the power page and from the target of section 1 only. At the proposed target (1.2% a
+   year, strength 0.045) the floor was 2,500 names x 11 cuts (80% at 0.040). For the float table, the floor is read from the
+   5-cut cell of section 3b at the target strength 0.075 and 90% power, checked at 0.072. A table below the floor prints "under the size floor; it does not decide", and
+   no verdict line of V1 is printed as a decision.
+4. **No other change.** The statistics, the placebo rules, the critical values, condition 8 and the stop rule of H stay
+   as frozen in version 5. The V1-alone TOTAL needs no new critical value. The fixture tests of condition 8 stay as in
+   version 5: the joint V1 rate in 1% to 9% of 1,000 seeds, each V1 condition alone in 2% to 8%.
+5. **Version count and labels.** Version 6 is the fourth change after a seen result (the trigger was the power study, which
+   followed the seen FAIL). The count of variants goes up by one. The seen table (2017 to 2023) keeps its version 5
+   verdicts of record and is never judged again under version 6. Version 6 governs only the blind table. When both gates
+   close, the freeze rule of version 5 applies to version 6.
+
+## 3b. Cuts on the float dates (the free price route)
+
+The Head of Staff chose a free price route (Technology; validated by Quality and Risk with the limits of items 4 to 7): a price proxy from the cover of each 10-K, the
+public float (at the end of the second fiscal quarter) divided by the cover share count. It also covers the companies
+that left, for as long as they filed. On the survivors, its returns follow the real returns closely. Proposal for the
+blind table:
+
+1. **The point (corrected after the verdict of Quality and Risk, 2026-12-02).** The proxy of a float date t is public only
+   in the 10-K filed after t (about 237 days later), so it is never a price at decision time; it is an outcome, or old
+   public information. The decision date is the filing date f of a 10-K. The signal at f is the P50 a share of the model
+   from the facts filed by f, divided by the last proxy that is public at f (the float date t0 printed in that 10-K,
+   about 8 months before f). The return is from the next float date t1 (about 4 months after f) to the float date after
+   it, t2 (1 year), or 3 years after t1 (3 years). So the signal uses only what is public at f, and the return starts
+   after f. Only rank statistics use the proxy (V1 ranks inside each cut).
+2. **The date groups.** Companies with different fiscal years have different float dates. A cut is a calendar year of
+   start dates t1; the excess return of a point is its return less the equal weight of the points with a start date in
+   the same calendar month (the same window). A month group needs at least 30 points; a smaller group joins its calendar
+   quarter. The page prints the size of each group (most filers share the June float date; other months can be small). The rank correlation of V1 is taken inside each cut, as frozen.
+3. **The 1-year window decides.** The 1-year windows of successive float dates do not overlap. The blind table is the
+   start dates t1 whose 1-year window ends on or before 2016-12-31: the frozen design says that the years 2017 to 2026
+   were seen when the defaults were chosen, and a cut whose returns reach into the seen years is not blind (ruling of
+   Quality and Risk, 2026-12-01; condition 1 of the gate of 3b). With the 3-year history rule, the blind table is the
+   start dates 2011 to 2015: 5 cuts of about 1,500 to 3,000 names. A start date in 2016 (most December filers: 2016-06-30)
+   is not blind. The 3-year window gives only the float dates 2011
+   to 2014 (4 cuts that overlap), so it is printed but does not decide. The disclosure below on cut 2011 applies.
+4. **The survival before the point.** The proxy at t is printed in the 10-K filed after t (about 8 months later), so a
+   company that stops filing in those months has no point at t. Measured (Technology, PR 427, a sample of 180 filers a
+   year, float dates 2009 to 2016; the shares validated by Quality and Risk): 83% to 93% of the living companies have a float at t; 5% to 17%
+   have no point. The page prints the count for each cut.
+5. **The last return of a company that left.** When a company stops filing before the end of its window, its last return
+   is not observed. Measured (same sample): no float at t + 1 year for 12.2% of the points (8.5% with a listing sign),
+   at t + 3 years for 29.7% (21.5% with a listing sign); these shares are validated. The classes of the exits are validated after the fix of Technology (PR 427, Quality and
+   Risk PASS, 2026-12-02): of the listed 3-year exits, merger 100 of 142 (70.4%; an upper bound), Form 25 only 23 (16.2%),
+   failure 4 (2.8%), the rest other. These classes set the two bounds (known limits of the class rule: the acquirer also
+   files item 2.01, and an item filed before the last 10-K is not counted). The test runs twice: a low bound (-100% for a failure
+   exit, and the M5 evidence for a merger exit) and a high bound (the M5 evidence for every exit). V1 decides only if both
+   runs give the same verdict; else the page prints "not decided: the exits decide".
+6. **The level bias of the proxy.** The float leaves out the shares of affiliates, so the proxy is below the real price by
+   the affiliate share (more for small and controlled companies). The value / price signal is then too high for these
+   companies. Measured on the float dates 2017 to 2023, where real closes exist (Technology, PR 428; a data check, no
+   signal; validated by Quality and Risk for these years only, not for 2008 to 2016 and not for the companies that left): proxy / close has a median of 0.986 (10th percentile 0.69, 90th 1.01); its change from
+   one year to the next (in logs) has a median of 0.000 (10th percentile -0.033, 90th +0.052), and 81% of the changes are
+   inside 5%. The Spearman of the proxy returns with the real returns is 0.94 (1 year) and 0.95 (3 years); this tests the
+   quality of the data (the float is shares x price), not information. So the return is good; the level is low in a tail of small floats and affiliates, and stable. The decision runs on all points; a
+   second V1 line, on the points with a float at or above the median of their cut (known at t), is printed beside it as a
+   description, not a decision. The filings alone cannot correct the level (the non-affiliate share count needs the real
+   price). The test of the bias, fixed now, before any value is seen: on the float dates 2017 to 2023, where closes exist,
+   the Spearman inside each cut between the two signals P50 / proxy and P50 / close (no return is read). If its mean over
+   the cuts is 0.95 or more, the proxy signal stands. If it is below 0.95, the gates decide the remedy (for example V1
+   inside groups of float size) before the blind read.
+   **Result (Technology, 2026-12-02, after the threshold was fixed in this text at commit afafcc4; seen cuts only; no
+   return read; not yet validated):** the mean Spearman is 0.949 (0.937 to 0.963 by year); 27% of the companies move more
+   than 5 percentile points and 12% more than 10. 0.949 is below 0.95, so the rule applies and the gates decide the remedy.
+   Proposed remedy: V1 uses the rank of the signal inside groups of float size (thirds of the float at the decision date f,
+   inside each cut), and the placebo shuffles inside the same groups. The bias sits in the small floats, so a rank inside a
+   float group compares companies with a similar bias. The plain V1 line is printed beside it as a description.
+   **The test of the remedy (fixed here before its number is computed; accepted in principle by Quality and Risk,
+   2026-12-02).** The remedy must cure the measured problem. The steps, in this order, stop at the first that passes:
+   - Step 1, ranks inside float thirds: the same level test (the Spearman between P50 / proxy and P50 / close, float dates
+     2017 to 2023, seen cuts, no return) computed inside each float third of each cut; the mean over the thirds, then
+     the mean over the cuts. If it is 0.95 or more, V1 inside float thirds is the remedy.
+   - Step 2, the two upper float thirds only: the plain level test on the points of the two upper float thirds of each
+     cut (the bias sits in the small floats); the mean over the cuts. If it is 0.95 or more, V1 on the two upper thirds
+     (plain ranks) is the remedy, and the floor is read again for two thirds of the names.
+   - Step 3: if neither passes, the float table does not decide. Its V1 is printed as a description, and a decision needs
+     real prices (the Tiingo route).
+   The power of the chosen remedy is checked on the 5-cut cell before the freeze. No step reads a return or a blind cut.
+   **Result (Technology, 2026-12-02; float dates 2017 to 2023, seen cuts, no return; thirds by the float of the row; not
+   yet validated):** step 1 (inside each float third) has a mean of 0.9447, below 0.95, so it fails. Step 2 (plain ranks
+   on the two upper float thirds) has a mean of 0.9572 (by year 0.957, 0.940, 0.968, 0.970, 0.973, 0.941, 0.951), so it
+   passes; the cover count gives 0.9461 and 0.9590. The lower float third is the weak one (0.89 to 0.94). **So the remedy
+   is step 2: V1 on the points of the two upper float thirds of each cut (the float printed in the 10-K filed by f),
+   with plain ranks, and the placebo shuffles inside the same points.** The plain V1 on all points is printed as a
+   description, and so is V1 on the lower float third. The blind table and its claim cover only the two upper float
+   thirds of each cut (a selection by the float printed by f, known at the decision date). The floor is the count of
+   names in those two thirds, read again on the 5-cut cell with 1,000 and 2,000 names. **The step-2 power (Technology,
+   2026-12-02; synthetic; 5 cuts; V1 on 1-year windows; variant b; rank persistence 0.05 to 0.3; not yet validated):** at
+   0.075, V1 has 93.0% to 95.0% power with 1,000 names and 99.5% to 100% with 2,000; 90% power at 0.069 to 0.071 (1,000
+   names) and 0.045 to 0.053 (2,000). **So the floor of the blind table is 1,000 names in the two upper float thirds of
+   each of the 5 cuts** (about 1,500 listed names with a model before the selection): 90% power is reached below the low
+   end of the target range (0.072), with a margin of about one Monte Carlo error (+/-0.005 for a 90% line). V1 is a
+   conjunction, so its size is about 1% in every cell; the power is conservative against a 5% test. Validated by Quality
+   and Risk (PR 438, PASS-WITH-NOTES, 2026-12-02); step 2 decided by Quality and Risk on the validated level numbers (PR
+   436: plain 0.94926; step 1 0.9447; step 2 0.9572).
+   **Disclosure 1.** The step rule (commit 993f079, 21:42 UTC) was written after the plain level number and after the
+   float-size pattern of `fa dcf float-proxy check` (code 2bb24a7, run at 21:30 UTC) were seen. The threshold 0.95 was
+   earlier (commit afafcc4). So the choice of the two upper float thirds is a data-quality choice made after a look at
+   data-quality numbers. No return and no blind cut was seen, so it cannot bias the blind V1; but it is not a
+   pre-registered choice.
+   **Disclosure 2.** Step 2 passes by 0.007, with a sampling error of 0.005 to 0.007 (bootstrap: P(mean >= 0.95) 85% to
+   93%; the years 2018 and 2022 are below 0.95), on survivors, on seen cuts, with the proxy validated for 2017 to 2023
+   only. The plain mean 0.94926 is 0.0007 below 0.95 (about 0.2 standard errors); the data cannot tell it from 0.95, but
+   the rule is a hard line.
+7. **The power.** Measured on synthetic data (Technology; the frozen V1 with 3 lags, 1-year windows that do not overlap,
+   6 cuts, variant b, the rank persistence run at 0.05 and 0.3): V1 reaches 80% power at a strength of 0.041 to 0.045
+   with 1,500 names a cut (reproduced and validated by Quality and Risk as an upper bound: 3 lags keep the size and are
+   conservative) and 0.029 to 0.036 with 3,000 names (not reproduced). V1 only: the 1-year numbers of V2 and V3 are not
+   used. The 5-cut cell (Technology, 2026-12-02; synthetic; V1 with 3 lags; not yet validated): at the target strength
+   0.075, V1 has 97.5% to 99.5% power with 1,500 names and 99.5% to 100% with 3,000 (rank persistence 0.3 to 0.05); 90%
+   power at 0.049 to 0.059 (1,500 names) and 0.039 to 0.048 (3,000 names). This is the plain V1 on all points; the remedy
+   of item 6 (step 2) changes the points, and its own cell sets the floor (item 6). The target of 1.2% a year is a strength
+   of 0.045. The floor of the float table is read from the 5-cut cell below when the owner names the target. Before the blind read, the exact form (1 lag,
+   the inputs matched on 1-year returns, about half a day of work) is run, and the floor is checked against it.
+8. **One return method.** Every return in the float table is a proxy return, for the companies that stayed and for those
+   that left. The close enters only as a control row (the same V1 on the survivors with closes, printed, not a decision). The
+   control row is computed only inside the logged blind read of record, never before it.
+9. **The blind read.** The blind read of the float table is made once, with the logged flag of `fa dcf walkforward`
+   (`--blind-read-of-record`, PR 426) under the version 6 design file, after both gates close. Until then, any look at
+   these cuts uses `--counts-only`.
+
+**Disclosure (2026-12-02).** To count the reach of the XBRL cuts, Technology ran `fa dcf walkforward --cuts 2009..2016`
+on the survivors and read the page with one search for the count rows. The search also showed three lines that are not
+counts: the revenue band rows (B) of cut 2011 (T+1: 181 companies, 7.2% / 85.6% / 7.2%, FAIL; T+2: ok), the header of the
+valuation classes, and the H placebo line of the run (mean of the 500 placebo means -0.0030, PASS). No V1, V2 or V3 row
+was read; the page is deleted. H uses shuffled scores and carries no information of the signal. The B row of cut 2011 is
+seen: if cut 2011 is part of a blind table, its B row is marked "seen 2026-12-02" and B of that table is not blind. From
+now on, a look at cuts before 2017 uses an option that prints the counts only (`--counts-only`, enforced by the code).
+
+## 4. Without M1 and M3: the paper record cannot decide either
+
+If M1 and M3 are not built to the floor, the backtest cannot prove or reject the model at the target. The only other evidence is the paper
+record of the sleeve. Its excess over the benchmark has a tracking error of about 11% a year (the monthly excess of the
+S3b backtest: 0.74% a month with a Newey-West t of 2.35 over 105 months, so a standard deviation of about 3.2% a month).
+To see an edge with a t of 2, the record needs about (2 x 11% / edge)^2 years: about 480 years for 1% a year, 120 years
+for 2% a year, and 19 years for 5% a year. **The paper record can only show a large edge (5% a year or more) within the
+working life of the owner.** It is a check of the process (the orders, the data checks, the costs), not a test of the
+model.
+
+## 5. What the gates must check
+
+- The power numbers of section 2 equal the power page (variant b rows, strength 0.050).
+- The money conversion of section 1 (the 1.40 factor and the two standard deviations are approximations; the gates may
+  ask for the measured standard deviation of the 1-year and 3-year excess returns of the record points, which reads no
+  signal).
+- Condition 8 for V1 alone (the code gate of M2 measured 1.9% for the joint V1 at 1,000 seeds).
+- The size floor and the target come from the power page and the decision of section 1 only, not from a seen result.
+- Limits: the cells with 1,500 and 2,500 names are matched to the S&P 500 survivors of 2017 to 2023, not to the M3 cuts
+  (with the 2008 crash and a lower presence); the V3 columns are rough. The tracking error of section 4 comes from an
+  in-sample backtest on survivors.
