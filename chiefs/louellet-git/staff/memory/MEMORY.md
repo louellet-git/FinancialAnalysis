@@ -34,13 +34,14 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
   head; `list_events` on my session (kinds `rate_limit_event`), the weekly limit; `list_sessions`, their asks.
 
 ## 3. The weekly token limit (all his projects share it; the Scan Support heads run too)
-- Week 1 (to 2026-11-25): 99% on Mon 16:22 UTC; the limit stopped the heads for two days. A pace is necessary.
-- Cumulative cost at the reset (USD at list, `get_session`): Technology 674, Fundamental 408, Quality 285,
-  Quant 170, Economics 154, Staff 108; total about 1,800. Cost of this week = the new number less these.
-- Week 2: reset 2026-11-25 16:00 UTC, next 2026-12-02 16:00 UTC. His split: Financial Analysis 45%, Scan
-  Support 15%, ShredTree 30%. The agreed week is in `EPICS.md` (last section). 45% is about 850 USD of new
-  session cost (an estimate). Tell the heads once if FA is above 40% of that on Fri, 65% on Sun, 90% on Tue.
-  My own share is 4%: few turns, short answers. Do not wake an idle head for a notice: a wake costs tokens.
+- Week 2 (to 2026-12-02): FA cost 1,731 USD against about 850 (his 45%). The limit stopped the scheduled tasks
+  from 12-01 14:18 UTC and the heads by 23:30; the paper run lost 1.5 days. My share was 379 USD (22%), not 4%.
+- Cumulative cost at the reset of 2026-12-02 (USD at list, `get_session`): Technology 928, Fundamental 728,
+  Quality 588, Quant 443, Economics 356, Staff 487; total 3,530. Cost of this week = the new number less these.
+- Week 3: next reset 2026-12-09 16:00 UTC. His split: Financial Analysis 45%, Scan Support 15%, ShredTree 30%.
+  Guard (my decision 2026-12-02): at 85% of the account the heads start no new run; the trading firings go on.
+  My cost is the number of my turns: a head sends one message for one validated result, and I give him one
+  answer for several results. Do not wake an idle head for a notice.
 
 ## 4. Open now (2026-11-30)
 - URA and GLD in five layers (his word 2026-11-25; "All three layers this week"). Layers 1 and 2: the data
