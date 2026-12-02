@@ -1,4 +1,11 @@
-# Walk-Forward Test, Design Version 6: Proposal
+# Walk-Forward Test, Design Version 6
+
+**FROZEN, 2026-12-02.** Both design gates passed (this head and Quality and Risk). Section 3b (the float table) governs the
+blind table; sections 2 and 3 are the 3-year route, kept for the record; where they differ, section 3b holds. The freeze
+rule of version 5 applies: a change before the blind read needs both design gates and makes the blind table "not of
+record". The blind read is made once, with `fa dcf walkforward --blind-read-of-record` (PR 426) under this file, after the
+code gate of the version 6 harness.
+
 
 *Author: the Head of Fundamental Research (design owner of M2), 2026-12-02. One page for the two design gates (this
 head and Quality and Risk). It changes nothing in the frozen design version 5 (`analysis/priors/walk_forward_design_2026-11-30.md`,
@@ -225,7 +232,19 @@ blind table:
    0.075, V1 has 93.0% to 95.0% power with 1,000 names and 99.5% to 100% with 2,000; 90% power at 0.069 to 0.071 (1,000
    names) and 0.045 to 0.053 (2,000). **So the floor of the blind table is 1,000 names in the two upper float thirds of
    each of the 5 cuts** (about 1,500 listed names with a model before the selection): 90% power is reached below the low
-   end of the target range (0.072).
+   end of the target range (0.072), with a margin of about one Monte Carlo error (+/-0.005 for a 90% line). V1 is a
+   conjunction, so its size is about 1% in every cell; the power is conservative against a 5% test. Validated by Quality
+   and Risk (PR 438, PASS-WITH-NOTES, 2026-12-02); step 2 decided by Quality and Risk on the validated level numbers (PR
+   436: plain 0.94926; step 1 0.9447; step 2 0.9572).
+   **Disclosure 1.** The step rule (commit 993f079, 21:42 UTC) was written after the plain level number and after the
+   float-size pattern of `fa dcf float-proxy check` (code 2bb24a7, run at 21:30 UTC) were seen. The threshold 0.95 was
+   earlier (commit afafcc4). So the choice of the two upper float thirds is a data-quality choice made after a look at
+   data-quality numbers. No return and no blind cut was seen, so it cannot bias the blind V1; but it is not a
+   pre-registered choice.
+   **Disclosure 2.** Step 2 passes by 0.007, with a sampling error of 0.005 to 0.007 (bootstrap: P(mean >= 0.95) 85% to
+   93%; the years 2018 and 2022 are below 0.95), on survivors, on seen cuts, with the proxy validated for 2017 to 2023
+   only. The plain mean 0.94926 is 0.0007 below 0.95 (about 0.2 standard errors); the data cannot tell it from 0.95, but
+   the rule is a hard line.
 7. **The power.** Measured on synthetic data (Technology; the frozen V1 with 3 lags, 1-year windows that do not overlap,
    6 cuts, variant b, the rank persistence run at 0.05 and 0.3): V1 reaches 80% power at a strength of 0.041 to 0.045
    with 1,500 names a cut (reproduced and validated by Quality and Risk as an upper bound: 3 lags keep the size and are
