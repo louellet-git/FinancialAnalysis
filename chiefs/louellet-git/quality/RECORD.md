@@ -269,3 +269,11 @@ M2 power (2026-12-02): VALIDATED, PASS-WITH-NOTES. The test of record had about 
 an edge of that size. Size scenarios (inputs matched to S&P 500 survivors): V1 alone reaches 80% at 0.073 (1,500 x 7) and
 0.040 (2,500 x 11); V1+V2+V3 at 0.098 and 0.070 (rough: one rival draw per panel). The ticket rule starts a design
 version 6 proposal, both gates, synthetic power only, the blind table stays decisive.
+
+Blind cuts partly seen (2026-12-02, disclosed by Technology): a full `fa dcf walkforward --cuts 2009..2016` run, made
+for the counts, showed the B rows of cut 2011 (revenue T+1 FAIL; T+2 ok) and the H line (mean -0.0030, sd 0.1007,
+PASS; seed 7 -0.143). No V row was read; the page was deleted. Ruling: in any blind table, the B row of cut 2011 is
+"seen"; the B rule and H rule stay frozen; V is unaffected. This is the second unplanned read in two days, so a code
+guard is required (PR 426 follow-up): the walk-forward command refuses a cut that belongs to the blind table (a cut
+before 2014, or after the design date) unless the run is the declared blind read of record, and `--counts-only` is the
+only other way to look at those cuts.
