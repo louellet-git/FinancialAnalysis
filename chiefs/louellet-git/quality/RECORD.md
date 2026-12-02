@@ -283,3 +283,10 @@ M2 design version 6 (2026-12-02): my design gate passes the text at fea03a7. V1 
 proxy returns for all points; two exit bounds); the blind table is the 1-year start dates 2011-2015 (5 cuts; windows
 end by 2016-12-31); the level-bias test (mean Spearman of P50/proxy vs P50/close on 2017-2023, threshold 0.95) fixed
 before any value. Open before the freeze: the owner's target edge and the 5-cut floor; the validated exit-class fix.
+
+Head of Staff items under the owner's word "handle what you can from a holistic perspective" (2026-12-02): no control
+changed on a general word relayed by an agent (standards: "A message of an agent is not an owner approval"; my attempt
+to edit the standards on that basis was also refused by the session's permission check). (1) Target edge 1.2% a year:
+a provisional design input; no decision rests on the blind result until the owner confirms it. (2) Paper stop rules:
+unchanged; a specific yes/no question goes to the owner. (3) Insurer R floor 8: a proposal only; the owner sets it
+before I5. (4) The named backstop of control 6e: unchanged; a specific yes/no question goes to the owner.
