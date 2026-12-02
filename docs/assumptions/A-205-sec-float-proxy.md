@@ -39,8 +39,7 @@ Spearman near 0.94 is close to an identity (float = shares x price): it tests da
 - The check covers the names of today (survivors). The error for companies that left is not measured.
 - The closes in the store exist for 2017 to 2025 only. The proxy is NOT validated for the float years 2008 to 2016 (about 5,000
   company-years), which are the version 6 blind cuts.
-- The proxy is public about 237 days after its float date. Use it as an OUTCOME only (for example the last return of a company
-  that left). Never use it as a decision-time price.
+- Rule of use (Quality and Risk, 2026-12-02): The proxy of a float date t becomes public only when the 10-K that prints it is filed (about 237 days after t). It may be used from that filing date on: as an outcome (for example the last return of a company that left), or as old public information at a later decision date (version 6: the signal at the filing date f uses the last proxy printed by f). It is never the price at its own float date t, and never a price before its filing.
 - A float excludes the shares of affiliates: for a float below 2 billion USD the proxy is about 0.7 of the close.
 
 ## Who decided and when

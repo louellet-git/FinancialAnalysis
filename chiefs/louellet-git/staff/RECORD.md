@@ -838,3 +838,91 @@ What I did with them:
 - Fundamental Research got three points more for the M2 design: the full universe, a parameter table without
   the survivor bias, and how the value treats a company that can fail.
 - The hard gap that I named to Technology: free prices of companies that do not exist now.
+
+## 2026-12-02, 21:03 UTC: status
+
+His words: "Status update?"
+
+- No new instruction. I gave the status: the weekly limit stopped the work from 12-01 to the reset of 12-02
+  16:00 UTC; the paper account is flat and trades again; design version 6 of the model test passed its
+  gates and waits for his target edge.
+- Open with him on this date: the target edge (proposal 1.2% a year), the stop rules of the paper sleeves,
+  his GitHub plan and Actions minutes, the two Alpaca secrets in the store, a Google account for the
+  paper trader, the Tiingo key, the tag of commit 515ad21, the backstop person, the R floor, the laptop test.
+
+## 2026-12-02, 21:08 UTC: handle the owner items, a refactoring, his portfolio
+
+His words: "For the items for me please handle what you can from a holistic perspective. Please add in a
+refactoring of the code base to improve from a forward looking perspective. Please evaluate my current
+portfolio."
+
+What I did with them (my reading is marked as mine):
+
+- My reading of "handle what you can": he gives me the open owner items that need no act of a person and no
+  money. I decided, and he can change each one:
+  - the target edge of the model test (M2 design version 6): 1.2% a year gross, as proposed;
+  - the stop rules of the paper sleeves: the change that Quality and Risk proposed (no stop at 250 days for
+    "better not shown", no stop for an excess below 0 at 120 days; a stop at minus 2 standard errors or at a
+    control-4 stop);
+  - the R floor of the insurer: 8, provisional; he confirms it before a decision on real money;
+  - the backstop person of the option sleeve and the laptop test: I asked Quality and Risk for a rule that the
+    paper stage needs no named person; the test moves to the time before real money;
+  - the Tiingo key: not needed now (the SEC price proxy is the main route).
+- What stays with him, because a session cannot do it: the git tag of commit 515ad21, the two Alpaca secrets
+  in the settings of `fa-data`, a Google Cloud account for the paper host, and his GitHub plan with the
+  Actions minutes of this month.
+- The refactoring: routed to the Head of Technology (a plan page first, then stages with no change of a
+  number of record). Chain row RF.
+- The portfolio: I gave the evaluation in the chat only. No holding, no amount and no account fact is in a
+  file, a commit, a ticket or a message to a head (the repo is public).
+
+## 2026-12-02, 21:10 UTC: the Tiingo key
+
+He sent the Tiingo key as text in the chat. The value is not recorded here and I did not copy it into a
+file, a command or a message.
+
+- I opened the secure form; the key is now a network secret of environment "ALL ACCESS" (host
+  `api.tiingo.com`, header `Authorization`, prefix `Token`). One request to the test address gave HTTP 200.
+- I told him that a key in a chat is a leak by the rule of the skill `secrets-and-privacy`, and that the
+  owner of the key decides on a new one.
+- Technology has the task: one test of gone companies and old prices under the onboarding skill, no load.
+
+## 2026-12-02, 21:12 UTC: correction of my decisions of 21:08 UTC
+
+No new words of his. Quality and Risk ruled on my four decisions (its standard: a message of an agent is
+not an owner approval; a general delegation is not his word on a specific control). I accept the ruling.
+
+- Target edge 1.2%: a provisional design input. Version 6 can be frozen with it. No decision rests on the
+  blind result before he confirms the target himself.
+- Stop rules of the paper sleeves: NOT changed. The rules of 2026-11-30 stay until his own yes.
+- R floor 8: NOT written in the standards. It is my proposal; he sets it when I5 comes.
+- Backstop person of the option sleeve: NOT removed. Control 6e stays; the paper sleeve runs under it.
+- My error: I told him that these were decided. I corrected it in the chat and I put the questions to him
+  as yes or no questions.
+
+## 2026-12-02, 21:14 UTC: he gives me the three decisions
+
+His words: "Please take ownership of these decisions, think about them."
+
+"These decisions" are the three questions that I put to him at 21:12 UTC: the target edge of the model test,
+the stop rules of the paper sleeves, and the backstop person of the option sleeve. My reading (mine): this is
+his word on these three items, and he wants a decision with reasons, not my first recommendation again. My
+decisions; Quality and Risk gates each one, and he can change each one.
+
+1. Target edge: not 1.2%. The target is the edge at which the 20-name sleeve is better than the equal-weight
+   fund of its list by 1.5 points a year after its cost and its volatility drag. Reasons: (a) the sleeve has
+   a cost of about 0.3 points and a drag of about 1.4 points a year against that fund (volatility 27.3%
+   against 21.7%, turnover 1.35, from the validated backtest report), so 1.2% for the top fifth is about the
+   break-even point of the sleeve, not a reason to prefer it; (b) 1.2% is at the limit of what the free data
+   route can see in the best case, so a fail would again mean "the test cannot tell". My estimate of the
+   target is 2% to 2.5% a year for the top fifth; Fundamental Research calculates the number with the
+   validated measures, and the design needs 90% power at it.
+2. Stop rules: yes to the change that Quality and Risk proposed. Reasons: a paper record costs no money, so
+   a false stop only loses the record; the two rules stop a sleeve by noise; a paper record shows the
+   machine, not the edge. The safety read and control 4 stay. The live decision stays a separate step.
+3. Backstop person: no named person in the paper stage, and the close of the program is not the only
+   close. Reasons: a named person who cannot act at 14:30 New York on a work day is a control on paper
+   only; a miss costs no money, but an exercise puts 100 SPY shares in the shared paper account and breaks
+   the two other sleeves. In place of the person: the close window starts one full trading day earlier, and
+   a second, separate close process runs on the last day. A named person with a tested close on that
+   person's computer stays a condition before real money.

@@ -39,7 +39,7 @@ Record: `docs/assumptions/A-205-sec-float-proxy.md`.
 - The filter thresholds were set by the author before the measurement. They are not pre-registered.
 
 ## Rule of use
-The proxy is public about 237 days after its float date (when the 10-K is filed). Use it as an OUTCOME only, for example the last return of a company that left. Never use it as a decision-time price: not as the price in P50, and not as the price at a cut.
+The proxy of a float date t becomes public only when the 10-K that prints it is filed (about 237 days after t). It may be used from that filing date on: as an outcome (for example the last return of a company that left), or as old public information at a later decision date (version 6: the signal at the filing date f uses the last proxy printed by f). It is never the price at its own float date t, and never a price before its filing.
 
 ## Code and command
 | What | Path or command |

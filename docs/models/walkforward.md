@@ -90,6 +90,14 @@ The third change after a seen result. Only H and the critical values changed (de
 - V3 has a paired null: in each placebo run, inside each cut, the score and the rival of each company swap places with probability 1/2
   (the persistent placebo: one coin for each company for all cuts). The paired t of the swapped runs gives the critical value.
 - The blind table (cuts before 2014 and later years) has its own 500 placebo runs. It prints only when blind cuts exist.
+- The guard of the blind table (PR 426, 2026-12-02). Before any store read, `fa dcf walkforward` refuses a blind cut (a cut before
+  2014, or a cut scored after the design date). Two options let a blind cut pass the guard. `--counts-only` prints the counts table
+  only (no poison run, and no B, H or V row is computed). `--blind-read-of-record` is the one read of record. It writes a line in
+  `analysis/priors/blind_read_log.tsv` (date, cuts, git blob hash of the design file, code commit) before the store read, and it
+  refuses a second read of the same cuts under the same design file. `fa dcf walkforward-power --real-cuts` refuses blind cuts, and
+  no option lets them pass.
+- Rule for the blind read of record (Quality and Risk, 2026-12-02): the log is a file in the checkout. Make the read from a checkout of
+  main that holds every earlier line of the log. Put the new line on main in the same pull request as the page of the read.
 - The page prints the design merge commit (the merge of PR 394, e954025) and the file commit, the rows of run 1 and of the version 4 run, and "Variants of the
   family: 3". The placebo runs reuse the computed points: no model run (about 40 s for the sp500 list). `--placebo-seeds N` changes the
   number of runs (default 500; a smaller number is for a quick check); `--placebo-csv FILE` writes one row a seed and a placebo.
