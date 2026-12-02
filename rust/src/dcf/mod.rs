@@ -30,6 +30,8 @@ pub mod classic;
 pub mod cli;
 pub mod driver;
 pub mod excess_return;
+pub mod float_proxy;
+pub mod float_proxy_check;
 pub mod market;
 pub mod market_jst;
 pub mod market_jst_score;
