@@ -388,3 +388,4 @@
 | premium series on runner | 2026-12-02 | option (a): same output, not same hash; overlap SAME at each boundary + recompute 2019-01-04 and 2020-06-05 equal in 18 columns before new weeks | head only | DECISION |
 | option candidates journal | 2026-12-02 | 0ab3b52; strike search code = G3 gate (option.rs:31-35, paper.rs:3125-3190, 3 tests run); tried_before journaled, test asserts 4 tried + chosen; dry-run cap ticket | head only | PASS |
 | per-sleeve lock proposal | 2026-12-02 | accepted: lock per sleeve (name from task), same-sleeve wait/refuse, different sleeves run; cash bound unchanged; head check of commit | head only | DECISION |
+| per-sleeve lock head check | 2026-12-02 | 334bd39; lock tests listed and run; sleeve from task/constant at 4 call sites; KNOWN_SLEEVES check | head only | PASS |
