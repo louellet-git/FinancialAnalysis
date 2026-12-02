@@ -195,12 +195,21 @@ blind table:
    the Spearman inside each cut between the two signals P50 / proxy and P50 / close (no return is read). If its mean over
    the cuts is 0.95 or more, the proxy signal stands. If it is below 0.95, the gates decide the remedy (for example V1
    inside groups of float size) before the blind read.
+   **Result (Technology, 2026-12-02, after the threshold was fixed in this text at commit afafcc4; seen cuts only; no
+   return read; not yet validated):** the mean Spearman is 0.949 (0.937 to 0.963 by year); 27% of the companies move more
+   than 5 percentile points and 12% more than 10. 0.949 is below 0.95, so the rule applies and the gates decide the remedy.
+   Proposed remedy: V1 uses the rank of the signal inside groups of float size (thirds of the float at the decision date f,
+   inside each cut), and the placebo shuffles inside the same groups. The bias sits in the small floats, so a rank inside a
+   float group compares companies with a similar bias. The plain V1 line is printed beside it as a description.
 7. **The power.** Measured on synthetic data (Technology; the frozen V1 with 3 lags, 1-year windows that do not overlap,
    6 cuts, variant b, the rank persistence run at 0.05 and 0.3): V1 reaches 80% power at a strength of 0.041 to 0.045
    with 1,500 names a cut (reproduced and validated by Quality and Risk as an upper bound: 3 lags keep the size and are
    conservative) and 0.029 to 0.036 with 3,000 names (not reproduced). V1 only: the 1-year numbers of V2 and V3 are not
-   used. These cells have 6 cuts; the blind table has 5 (item 3), so a 5-cut cell (1,500 and 3,000 names; synthetic data
-   only) is run, and the floor is read from it. The target of 1.2% a year is a strength
+   used. The 5-cut cell (Technology, 2026-12-02; synthetic; V1 with 3 lags; not yet validated): at the target strength
+   0.075, V1 has 97.5% to 99.5% power with 1,500 names and 99.5% to 100% with 3,000 (rank persistence 0.3 to 0.05); 90%
+   power at 0.049 to 0.059 (1,500 names) and 0.039 to 0.048 (3,000 names). **So the floor is 1,500 names with a model in
+   each of the 5 blind cuts** (90% power at 0.059 or less, below the target range 0.072 to 0.078). If the remedy of item 6
+   changes V1, its power is checked on the same cell before the freeze. The target of 1.2% a year is a strength
    of 0.045. The floor of the float table is read from the 5-cut cell below when the owner names the target. Before the blind read, the exact form (1 lag,
    the inputs matched on 1-year returns, about half a day of work) is run, and the floor is checked against it.
 8. **One return method.** Every return in the float table is a proxy return, for the companies that stayed and for those
