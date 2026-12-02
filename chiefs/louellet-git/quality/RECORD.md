@@ -290,3 +290,11 @@ to edit the standards on that basis was also refused by the session's permission
 a provisional design input; no decision rests on the blind result until the owner confirms it. (2) Paper stop rules:
 unchanged; a specific yes/no question goes to the owner. (3) Insurer R floor 8: a proposal only; the owner sets it
 before I5. (4) The named backstop of control 6e: unchanged; a specific yes/no question goes to the owner.
+
+Follow-up (2026-12-02 21:15 UTC): the owner, through the Head of Staff, said "Please take ownership of these decisions,
+think about them". (1) The target edge is now set by the Head of Staff's rule (the sleeve beats the equal-weight fund by
+1.5 points a year after cost and drag; about 2% to 2.5%; 90% power on the 5-cut cell): accepted as the version 6 design
+input; Fundamental Research computes it, I check it. (2) Stop rules and (3) the paper-stage 6e person: agreed in
+substance (for 3: an earlier close window and a second close process in place of the person, a person before real
+money), but not written: this session's permission check refused the edit, and the refusal stands until the person
+who runs this session allows it. The machine controls of (3) may be built now through my gate.
