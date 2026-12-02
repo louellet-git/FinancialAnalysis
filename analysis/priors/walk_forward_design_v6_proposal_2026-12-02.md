@@ -218,7 +218,9 @@ blind table:
    passes; the cover count gives 0.9461 and 0.9590. The lower float third is the weak one (0.89 to 0.94). **So the remedy
    is step 2: V1 on the points of the two upper float thirds of each cut (the float printed in the 10-K filed by f),
    with plain ranks, and the placebo shuffles inside the same points.** The plain V1 on all points is printed as a
-   description. The floor is read again on the 5-cut cell with two thirds of the names (1,000 and 2,000).
+   description, and so is V1 on the lower float third. The blind table and its claim cover only the two upper float
+   thirds of each cut (a selection by the float printed by f, known at the decision date). The floor is the count of
+   names in those two thirds, read again on the 5-cut cell with 1,000 and 2,000 names.
 7. **The power.** Measured on synthetic data (Technology; the frozen V1 with 3 lags, 1-year windows that do not overlap,
    6 cuts, variant b, the rank persistence run at 0.05 and 0.3): V1 reaches 80% power at a strength of 0.041 to 0.045
    with 1,500 names a cut (reproduced and validated by Quality and Risk as an upper bound: 3 lags keep the size and are
