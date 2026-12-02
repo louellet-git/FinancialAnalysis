@@ -277,3 +277,9 @@ PASS; seed 7 -0.143). No V row was read; the page was deleted. Ruling: in any bl
 guard is required (PR 426 follow-up): the walk-forward command refuses a cut that belongs to the blind table (a cut
 before 2014, or after the design date) unless the run is the declared blind read of record, and `--counts-only` is the
 only other way to look at those cuts.
+
+M2 design version 6 (2026-12-02): my design gate passes the text at fea03a7. V1 alone decides the blind table
+(S, P, H, B, V1); the float route (SEC cover proxy; decision at the 10-K filing date; return from the next float date;
+proxy returns for all points; two exit bounds); the blind table is the 1-year start dates 2011-2015 (5 cuts; windows
+end by 2016-12-31); the level-bias test (mean Spearman of P50/proxy vs P50/close on 2017-2023, threshold 0.95) fixed
+before any value. Open before the freeze: the owner's target edge and the 5-cut floor; the validated exit-class fix.
