@@ -12,9 +12,12 @@ The decision of the owner: is a sleeve of the cheapest names by the model worth 
 list? The sleeve costs about 0.3% a year more (a turnover of 1.35 a year at 10 basis points on each traded value), and it
 carries a large tracking risk. So an edge below about 1% a year (gross) does not change the decision.
 
-Conversion of a rank correlation to money (a standard approximation, to be checked by the gates): the top fifth of a
+Conversion of a rank correlation to money (an approximation: the factor 1.40 assumes normal scores): the top fifth of a
 normal score has a mean z of 1.40, so the excess return of the top fifth is about 1.40 x rho x the cross-section standard
-deviation of the return. With a standard deviation of about 0.30 for a 1-year return and about 0.50 for a 3-year return:
+deviation of the return. The table below uses standard deviations of 0.30 for a 1-year and 0.50 for a 3-year excess
+return. **Condition 1 of the gate: these two values are replaced by the measured cross-section standard deviations of the
+1-year and the 3-year excess returns of the record points (the mean over the cuts; it reads no signal), and the table is
+computed again, before the PR.** Measured values: [to be filled].
 
 | Rank correlation with the 3-year excess (the strength of the page) | Top fifth, 3-year excess | About, a year |
 |---:|---:|---:|
@@ -23,8 +26,10 @@ deviation of the return. With a standard deviation of about 0.30 for a 1-year re
 | 0.05 | 3.5% | 1.2% |
 | 0.13 (80% power of the test of record) | 9.1% | 3.0% |
 
-**Target strength: 0.05 (about 1.2% a year gross, 0.9% a year after the cost of the sleeve).** The owner can set another
-money edge; the table converts it. The test of record could see only an edge of about 3% a year.
+**Proposed target strength: 0.05 (about 1.2% a year gross, 0.9% a year after the cost of the sleeve).** The target edge is
+the owner's word (condition 2 of the gate): Luc confirms the money edge, or names another, before both gates close. His
+answer is recorded here: [to be filled]. If he names another edge, the table converts it, and the candidate and the floor
+are read again from the power page only. The test of record could see only an edge of about 3% a year.
 
 ## 2. The candidates
 
@@ -52,12 +57,23 @@ year, and 7 blind cuts with a 3-year return are about 10 years away.
 ## 3. The proposal
 
 1. **Candidate B.** V1 alone decides "the signal has information": the TOTAL of the blind table is S, P, H, B and V1.
+   What a V1 PASS means, in the first lines of the blind page and here: "the signal has information about later returns
+   (an equal-weight-excess rank correlation); it does not show that the model adds over a simple ratio (V3; power about
+   52% against the free cash flow yield at the target) and it is not a proof of a money edge (the cost and the tracking
+   risk)". The factor-exposure report row stays beside it.
 2. **V2 and V3 stay on the page** with their frozen rules and their own verdict lines, outside the TOTAL. V3 is the
    claim "the model adds over the rival"; its line prints its power at the table size (rough, MAJ-1 of the power page).
 3. **A size floor.** The blind table decides only with at least 1,500 names with a model in each cut and at least 7 cuts
-   with a 3-year return. A smaller table prints "under the size floor; it does not decide".
+   with a 3-year return, both in every blind table. The floor is set from the power page (cell C reaches 84.5% at 0.05)
+   and from the target of section 1 only. A table below the floor prints "under the size floor; it does not decide", and
+   no verdict line of V1 is printed as a decision.
 4. **No other change.** The statistics, the placebo rules, the critical values, condition 8 and the stop rule of H stay
-   as frozen in version 5. The seen table keeps its verdicts of record.
+   as frozen in version 5. The V1-alone TOTAL needs no new critical value. The fixture tests of condition 8 stay as in
+   version 5: the joint V1 rate in 1% to 9% of 1,000 seeds, each V1 condition alone in 2% to 8%.
+5. **Version count and labels.** Version 6 is the fourth change after a seen result (the trigger was the power study, which
+   followed the seen FAIL). The count of variants goes up by one. The seen table (2017 to 2023) keeps its version 5
+   verdicts of record and is never judged again under version 6. Version 6 governs only the blind table. When both gates
+   close, the freeze rule of version 5 applies to version 6.
 
 ## 4. Without the bought data: the paper record cannot decide either
 
