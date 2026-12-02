@@ -72,6 +72,7 @@ fa dcf walkforward-power [--real-cuts Y1..Y2 --cache DIR [--tickers-file F]] [--
   --placebo-runs N     persistent placebo runs pooled for each strength, and in-cut runs once (default 500, the number of the design)
   --cal-sims N         simulations for the calibration of the strength (default 200)
   --seed N             a number added to the simulation seeds (default 0)
+  --strengths L        a strength grid for a synthetic-only run, a list (strength 0 is added first; refused with --real-cuts)
   --out FILE           write the page to this file
   --return-sd          with --real-cuts: print only the cross-section standard deviation of the 1-year and 3-year excess return of each cut, then stop";
 
@@ -1272,6 +1273,8 @@ fn render_variant(o: &mut String, v: &VariantResult, sims: usize) {
     }
     let _ = writeln!(o, "\nSimulations for each row: {}. Intervals: Wilson 95%.", sims);
     let _ = writeln!(o, "\n80% strength by linear interpolation between the grid points: V1 {}; V1+V2+V3 {}.", fmt_s(v.s80_v1), fmt_s(v.s80_all));
+    let c90 = |f: &dyn Fn(&PowerRow) -> Option<f64>| strength_at(&v.rows.iter().filter_map(|r| Some((r.strength, f(r)?))).collect::<Vec<_>>(), 0.9);
+    let _ = writeln!(o, "90% strength by linear interpolation between the grid points: V1 {}; V1+V2+V3 {}.", fmt_s(c90(&|r| r.p_v1())), fmt_s(c90(&|r| r.p_all())));
     if v.name.starts_with('b') && !v.fine.is_empty() {
         let (lo, hi) = v.bracket.unwrap_or((f64::NAN, f64::NAN));
         let _ = writeln!(o, "80% strength of V1 interpolated on the grid strengths {lo:.3} and {hi:.3} and the 4 strengths between them ({sims} simulations each; used only for this number): {}.", fmt_s(v.fine80_v1));
@@ -1339,6 +1342,8 @@ pub struct Inputs {
     pub calibration: Option<(Calibration, Vec<i32>)>,
     /// Total run time in seconds.
     pub seconds: f64,
+    /// The strength grid of this run (the plan grid `STRENGTHS`, or `--strengths` in a synthetic-only run).
+    pub strengths: Vec<f64>,
 }
 
 fn src(note: &Option<String>) -> String {
@@ -1354,7 +1359,7 @@ pub fn render(inp: &Inputs, real: Option<&CellResult>, cells: &[CellResult]) -> 
     let _ = writeln!(o, "- Simulations for each strength and cell: {}; placebo runs for each critical value: {} in-cut (reused, once for each variant) and {} persistent (own for each strength, pooled over {} signal draws).", inp.sims, inp.runs, inp.runs, DRAWS);
     let _ = writeln!(o, "- Size check: STOP only if the Wilson 95% interval of the strength-0 V1 pass share lies wholly outside 1% to 9%; otherwise the share and its interval are printed and the page continues.");
     let _ = writeln!(o, "- Amendments: the plan was amended before any run on the real points (plan section 7) after a demo on a synthetic panel that is not a cell of the plan. The demo is the cause of the amendments, not a result.");
-    let _ = writeln!(o, "- Strengths (Spearman with the 3-year excess return inside each cut): {:?}; then, in variant b of the cell 340 x 7 only, 4 strengths evenly spaced between the two grid strengths that bracket 80% power of V1 (used only for the 80% strength).", STRENGTHS);
+    let _ = writeln!(o, "- Strengths (Spearman with the 3-year excess return inside each cut): {:?}; then, in variant b of the cell 340 x 7 only, 4 strengths evenly spaced between the two grid strengths that bracket 80% power of V1 (used only for the 80% strength).", inp.strengths);
     let _ = writeln!(o, "- Variant a: new noise in each cut. Variant b: the noise of a company keeps the persistence {:.3} (Spearman between adjacent cuts; {}). Variant b decides.", inp.spec.rho_p, inp.rho_p_source);
     let sp = &inp.spec;
     let how = |k: &str| if inp.calibration.is_some() { "matched to the real points, see the calibration section".to_string() } else { format!("{k}; {}", src(&inp.source_note)) };
@@ -1442,7 +1447,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     }
     let t0 = std::time::Instant::now();
     let flags = ["--panel-synth", "--return-sd"];
-    let known = ["--real-cuts", "--cache", "--tickers-file", "--limit", "--names", "--cuts", "--cuts-with-3y", "--source-note", "--factor-share", "--rank-persist", "--rho-p", "--window-years", "--cut-gap-years", "--presence", "--rival-rho", "--rival-rho-fcf", "--rival-rho-earn", "--rival-rho-book", "--sims", "--placebo-runs", "--cal-sims", "--seed", "--out"];
+    let known = ["--real-cuts", "--cache", "--tickers-file", "--limit", "--names", "--cuts", "--cuts-with-3y", "--source-note", "--factor-share", "--rank-persist", "--rho-p", "--window-years", "--cut-gap-years", "--presence", "--rival-rho", "--rival-rho-fcf", "--rival-rho-earn", "--rival-rho-book", "--sims", "--placebo-runs", "--cal-sims", "--seed", "--out", "--strengths"];
     let mut i = 0;
     while i < args.len() {
         let a = args[i].as_str();
@@ -1457,6 +1462,9 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     let panel = args.iter().any(|a| a == "--panel-synth");
     let real_cuts_arg = opt(args, "--real-cuts");
     refuse_explicit_inputs(args)?;
+    if real_cuts_arg.is_some() && opt(args, "--strengths").is_some() {
+        return Err(DcfError("--strengths is refused with --real-cuts: the real run keeps the grid of the plan".into()));
+    }
     if !panel && real_cuts_arg.is_none() {
         return Err(DcfError("give --real-cuts Y1..Y2 or --panel-synth".into()));
     }
@@ -1496,8 +1504,23 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         (None, Some(m)) => (m, "measured on the real points: the mean Spearman of P50 / price for the same companies between adjacent cuts".to_string()),
         (None, None) => (0.7, "default for a test, not measured".to_string()),
     };
+    // --strengths: a grid for a synthetic-only run (the plan grid stays for the real points). Strength 0 is always first (the size check).
+    let strengths: Vec<f64> = match opt(args, "--strengths") {
+        None => STRENGTHS.to_vec(),
+        Some(v) => {
+            let mut g: Vec<f64> = v.split(',').map(|x| x.trim().parse::<f64>().map_err(|_| DcfError(format!("bad --strengths '{v}'")))).collect::<R<_>>()?;
+            if g.iter().any(|x| !(0.0..1.0).contains(x)) {
+                return Err(DcfError(format!("--strengths must be in [0, 1): '{v}'")));
+            }
+            g.retain(|x| *x != 0.0);
+            g.sort_by(|a, b| a.total_cmp(b));
+            g.dedup();
+            g.insert(0, 0.0);
+            g
+        }
+    };
     let cfg = Cfg {
-        strengths: STRENGTHS.to_vec(),
+        strengths: strengths.clone(),
         sims: num(args, "--sims", 200)?,
         runs: num(args, "--placebo-runs", 500)?,
         cal_sims: num(args, "--cal-sims", 200)?,
@@ -1548,6 +1571,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         cells.push(run_cell(&format!("{n} names x {c} cuts"), &pts, &cuts, &cfg, n == 340 && c == 7));
     }
     let inp = Inputs {
+        strengths: cfg.strengths.clone(),
         args: format!("fa dcf walkforward-power {}", args.join(" ")),
         spec,
         rho_p_source: rho_src,
@@ -1922,7 +1946,7 @@ mod tests {
         let (pts, cuts) = synth_panel(&sp, 1);
         let cell = run_cell("120 names x 3 cuts", &pts, &cuts, &small_cfg(10, 30), false);
         assert!(cell.variants.iter().all(|v| v.not_computable && !v.stop));
-        let inp = Inputs { args: "x".into(), spec: sp, rho_p_source: "t".into(), source_note: None, sims: 10, runs: 30, real: None, real_note: None, calibration: None, seconds: 0.0 };
+        let inp = Inputs { args: "x".into(), spec: sp, rho_p_source: "t".into(), source_note: None, sims: 10, runs: 30, real: None, real_note: None, calibration: None, seconds: 0.0, strengths: STRENGTHS.to_vec() };
         let page = render(&inp, None, &[cell]);
         assert!(page.contains("not computable"), "{page}");
         assert!(page.contains("a table of that size"));
@@ -1931,7 +1955,7 @@ mod tests {
     #[test]
     fn the_page_starts_with_the_fixed_line_and_the_links_and_the_points_file_round_trips() {
         let (pts, cuts) = panel(60, 3);
-        let inp = Inputs { args: "x".into(), spec: SynthSpec::test_default(60, 3), rho_p_source: "t".into(), source_note: Some("a note".into()), sims: 10, runs: 30, real: None, real_note: None, calibration: None, seconds: 0.0 };
+        let inp = Inputs { args: "x".into(), spec: SynthSpec::test_default(60, 3), rho_p_source: "t".into(), source_note: Some("a note".into()), sims: 10, runs: 30, real: None, real_note: None, calibration: None, seconds: 0.0, strengths: STRENGTHS.to_vec() };
         let page = render(&inp, None, &[]);
         assert_eq!(page.lines().next().unwrap(), "A description of the power of the test, not a trial; no pass rule; not a variant; it does not change the record.");
         assert!(page.contains(PLAN_FILE) && page.contains(RECORD_FILE) && page.contains("source: a note"));
@@ -2122,7 +2146,7 @@ mod tests {
         assert_eq!(page.contains("The date factor is NOT identified"), !factor_matched);
         assert!(page.contains("seeds 1 to 5") && page.contains("at most 0.005"));
         // and the page of a run carries it
-        let inp = Inputs { args: "x".into(), spec: c.spec.clone(), rho_p_source: "t".into(), source_note: None, sims: 1, runs: 1, real: None, real_note: None, calibration: Some((c, vec![2017, 2022])), seconds: 0.0 };
+        let inp = Inputs { args: "x".into(), spec: c.spec.clone(), rho_p_source: "t".into(), source_note: None, sims: 1, runs: 1, real: None, real_note: None, calibration: Some((c, vec![2017, 2022])), seconds: 0.0, strengths: STRENGTHS.to_vec() };
         assert!(render(&inp, None, &[]).contains("Calibration of the synthetic panel by matching"));
     }
 
@@ -2177,5 +2201,25 @@ mod tests {
     fn t15_blind_real_cuts_are_refused() {
         let e = command_inner(Path::new("/nonexistent"), &["--real-cuts", "2012..2018", "--cache", "/nonexistent", "--return-sd"].iter().map(|x| x.to_string()).collect::<Vec<_>>()).unwrap_err().to_string();
         assert!(e.contains("blind table") && e.contains("2012") && e.contains("2013") && !e.contains("2014,"), "{e}");
+    }
+
+    /// --strengths: refused with --real-cuts (before any store read); a bad value is refused.
+    #[test]
+    fn t16_strengths_option() {
+        let a = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let e = command_inner(Path::new("/nonexistent"), &a(&["--real-cuts", "2017..2023", "--cache", "/nonexistent", "--strengths", "0.05,0.06"])).unwrap_err().to_string();
+        assert!(e.contains("--strengths is refused with --real-cuts"), "{e}");
+        let e = command_inner(Path::new("/nonexistent"), &a(&["--panel-synth", "--strengths", "0.05,x"])).unwrap_err().to_string();
+        assert!(e.contains("bad --strengths"), "{e}");
+        let e = command_inner(Path::new("/nonexistent"), &a(&["--panel-synth", "--strengths", "1.5"])).unwrap_err().to_string();
+        assert!(e.contains("must be in [0, 1)"), "{e}");
+    }
+
+    /// The 90% line: interpolation at 0.9 on the same rows as the 80% line.
+    #[test]
+    fn t17_ninety_percent_strength() {
+        let rows = [(0.0, 0.05), (0.05, 0.6), (0.075, 0.85), (0.09, 0.95)];
+        assert!((strength_at(&rows, 0.9).unwrap() - 0.0825).abs() < 1e-12);
+        assert!((strength_at(&rows, 0.8).unwrap() - 0.07).abs() < 1e-12);
     }
 }
