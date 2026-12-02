@@ -182,3 +182,29 @@ fn an_old_10k_count_is_not_checked() {
     assert!(flags.is_empty(), "{flags:?}");
     assert!(notes.iter().any(|n| n.starts_with("share change not checked: the last 10-K cover count (2022-02-18)")), "{notes:?}");
 }
+
+#[test]
+fn a_later_build_refuses_the_v1_rule_and_names_the_pinned_commit() {
+    // asked by Quality and Risk on 2026-12-01: the list of v1 comes only from the engine of b6109ad
+    let why = pinned_refusal(RULE_ID).expect("v1 is pinned");
+    assert!(why.contains("b6109ad") && why.contains("515ad21") && why.contains("utility"), "{why}");
+    assert!(pinned_refusal("dcf-sleeve-paper-v2").is_none());
+}
+
+#[test]
+fn the_command_with_the_v1_rule_file_stops_at_the_guard_with_exit_2() {
+    // the cache path does not exist, so the test also needs the error text: without the guard, the run stops later
+    // with "no SPY series in the cache" (the mutant found by Quality and Risk)
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let dir = std::env::temp_dir().join(format!("fa_sleeve_pin_{}", std::process::id()));
+    let out = dir.join("targets.csv");
+    let rule = repo.join("trading/hypotheses/dcf-sleeve-paper-v1.toml");
+    let args: Vec<String> = ["--rule", rule.to_str().unwrap(), "--date", "2026-11-23", "--cache", dir.join("no_cache").to_str().unwrap(), "--out", out.to_str().unwrap(), "--log", dir.join("log.csv").to_str().unwrap()]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let err = run(&repo, &args).expect_err("the guard stops the run").to_string();
+    assert!(err.contains("pinned to the engine of commit b6109ad"), "{err}");
+    assert_eq!(command(&repo, &args), 2);
+    assert!(!out.exists(), "no target file");
+}

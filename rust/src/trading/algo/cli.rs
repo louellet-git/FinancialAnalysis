@@ -23,15 +23,17 @@ const USAGE: &str = "usage:
   fa algo admit <order-tasks.toml>
   fa algo report --date YYYY-MM-DD
   fa algo close --order-task NAME [--send [--after-kill]]
+  fa algo targets --from-sleeve-csv FILE --written-by LOGIN --out FILE [--check-assets [--sleeve-capital USD]] [--excluded T1,T2 [--excluded-by LOGIN] [--excluded-on DATE]]
   fa algo replay --strategy demo --date YYYY-MM-DD [--symbol SPY] [--max-pos N] [--max-loss USD] [--spread-share X] [--latency-ms N] [--fee F] [--until HH:MM]
 The simulator fills in memory. Without --broker the command sends no order. With --broker alpaca-paper it also makes LIMIT orders for the Alpaca PAPER account: 1 share (long only, day orders, the default --instrument stock), or with --instrument option 1 long SPY call to open (expiry nearest to 21 days inside 7 to 45 and not after the end of the task, strike nearest the money whose debit x 100 is at most 5% of the sleeve capital and which passes the quote tests, limit at the ask; the sell rule closes it with a limit at the bid; option prices are from the Alpaca indicative feed). `fa algo admit FILE` checks each task of FILE against trading/algo/envelope.toml (exit 0 all admitted, 1 any refused). `fa algo report --date D` reads the broker (GET only) and prints the risk report of that New York date; its last line is RISK PASS or RISK BREACH: <reasons>. A breach does not age: a breach of any date since the first order blocks each --send start until the file trading/algo/CLEARED-<date> of that date is on origin/main. At each --send start, and at each dry run with --order-task, the envelope is checked against the code (and the task against the envelope) before any key is read (the paper host, fixed in the code). With a paper broker a run does not start when the warm-up of the demo window cannot be read. Without --send that is a dry run: it prints and journals the order that it would send and makes no order request. --send needs ALPACA_PAPER_KEY_ID and ALPACA_PAPER_SECRET_KEY (only these). Run --send on the laptop or the order host: it needs the order host file outside the repo ($HOME/.config/fa/order-host, on Windows %APPDATA%\\fa\\order-host) whose first line is the host name of this machine; the refusal prints the one command that makes it. In a Claude Code or cloud session (a variable CLAUDECODE or CCR_*) --send is refused unless the command has --order-task NAME, the task is in trading/algo/order-tasks.toml, today is not after its end date, and --strategy, --symbol, --broker, --poll-secs and --until (at most its latest_until) are the approved ones. With --order-task each journal line is also printed to stdout with the prefix 'JOURNAL ', and a dry run reads the state at the broker with GET requests only. A file trading/algo/KILL in the repo folder (FA_REPO) stops every run at its start and at its next loop. At each start a --send run reads the state at the broker (the positions, our orders of today and their fills, the 1-month equity history) and a position that is not the net fill of our own orders refuses the start. Without the paper keys the start gate uses the New York hours rule (no request to the trading host; holidays are not known). A dry run reads the paper keys only for the clock call, when they are set; it never sends them anywhere else and never makes an order request. Each run first reads the Alpaca market clock and ends at once when the market is closed. Trading window (docs/QUALITY-STANDARDS.md section 8): by default the full session. No order before 09:35 New York, no order that opens or adds to a position from 15:45, nothing from 15:55; on an early-close day the last two times move with the close (15 and 5 minutes before it, from GET /v2/calendar, which each --send run reads at its start: it does not start without it). A task may have flat_at_close = true: the program then sells our position between 15:45 and 15:55 (limit at the bid). A task without latest_until gets 15:55; an earlier latest_until needs a window_reason. `fa algo close --order-task NAME --send` is a close by a person, by hand (never from a scheduled firing; --send never in a Claude Code or cloud session, and it needs the order host file): one SELL of the position of the sleeve of the task in its ledger (the stock: at most the sleeve's own shares; the option: a sell to close of the held call, or the shares that an exercise left in its ledger), never a buy, with a limit of at least the bid of a fresh quote that is not crossed, a day order with the client id fa-<date>-<sleeve>-close-<tag>-NNNN. It has the checks of a run (admission and the envelope before any key, the reconcile at the start, the journal of the sleeve) and may run after a sleeve stop, an account stop or an expiry, exercise or assignment notice; after a kill file only with --after-kill (the journal records it). It counts in the cap of the day; at the cap one closing order may still go (fa-<date>-<sleeve>-closecap-...; the report shows it as a note), a second one is refused. It waits for the fill (the order is cancelled after 30 s) and prints CLOSE FILLED, CLOSE NOT FILLED or CLOSE REFUSED: <reason>. Without --send it is a dry run (GET only) that prints what it would send. A manual close outside the program needs a row in trading/algo/adjustments.toml (read from origin/main; only Quality and Risk merges it).
 Stop a run: create the file data/processed/algo/STOP
 (in the repo folder; the run prints the full path). The loss stop is approximate: it checks each input, and the position closes at the next price.
-The rate guard: each sleeve's process makes at most 100 requests a minute (trading/algo/envelope.toml, caps.max_requests_per_minute_per_sleeve); the Trading API allows 200 a minute for the account (docs/DATA-SOURCES.md), so at most the two sleeves run at the same time.
+The rate guard: each sleeve's process makes at most 60 requests a minute (trading/algo/envelope.toml, caps.max_requests_per_minute_per_sleeve); the Trading API allows 200 a minute for the account (docs/DATA-SOURCES.md), so the 3 known sleeves can run at the same time (3 x 60 = 180). An HTTP 429 (too many requests) is an API error: 3 in a row end the run.
 A restart on the same day resets the max loss to 0. `fa algo` is outside the trading sleeves: a pipe test, no result is used for a decision.";
 
-/// The free Alpaca plan allows 200 requests a minute for the whole account; each sleeve's process has 100 (G5, the envelope).
-pub const DEFAULT_POLL_SECS: f64 = 1.0;
+/// The free Alpaca plan allows 200 requests a minute for the whole account; each sleeve's process has 60 (S3, the envelope). The default poll
+/// (2 s, 30 a minute) leaves half of it for the trading requests.
+pub const DEFAULT_POLL_SECS: f64 = 2.0;
 pub const MAX_REQUESTS_PER_MIN: f64 = paper::REQUESTS_PER_MIN_PER_SLEEVE as f64;
 
 #[derive(Debug, Clone)]
@@ -92,8 +94,16 @@ pub fn parse_opts(args: &[String]) -> Result<Opts, String> {
             return Err(format!("{f} is not allowed with --order-task: the approved task takes the default of this option"));
         }
     }
+    if o.strategy == paper::STRATEGY_TARGETS {
+        // S3: the sleeve dcf-stocks: only with its order task and the paper broker; the names come from the targets file, not from --symbol.
+        if o.order_task.is_none() || o.broker.as_deref() != Some("alpaca-paper") {
+            return Err(format!("--strategy targets needs --broker alpaca-paper and --order-task NAME (the task of the sleeve dcf-stocks)\n{USAGE}"));
+        }
+        o.symbol = String::new();
+        return Ok(o);
+    }
     if o.strategy != "demo" {
-        return Err(format!("--strategy demo is the only strategy so far\n{USAGE}"));
+        return Err(format!("--strategy demo or targets\n{USAGE}"));
     }
     if o.poll_secs <= 0.0 || requests_per_min(o.poll_secs, 1) > MAX_REQUESTS_PER_MIN {
         return Err(format!("--poll-secs {} gives {:.0} requests a minute; the limit is {MAX_REQUESTS_PER_MIN:.0} (the plan allows 200 for the whole account)", o.poll_secs, requests_per_min(o.poll_secs, 1)));
@@ -198,6 +208,7 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
         Some("admit") => admit_command(repo, &args[1..]),
         Some("report") => report_command(repo, &args[1..]),
         Some("close") => close_command(repo, &args[1..]),
+        Some("targets") => targets_command(repo, &args[1..]),
         Some("--help") | Some("-h") | Some("help") => {
             println!("{USAGE}");
             Ok(0)
@@ -224,7 +235,7 @@ pub fn plan_mode_with(o: &Opts, repo: &Path, env: &paper::OrderEnv, today: &str,
         return Ok(None);
     }
     if o.send {
-        let task = o.order_task.as_deref().map(|name| paper::TaskRequest { name, strategy: &o.strategy, symbol: &o.symbol, broker: o.broker.as_deref(), poll_secs: o.poll_secs, until: &o.until, instrument: o.instrument, sleeve: paper::sleeve_for(o.instrument) });
+        let task = o.order_task.as_deref().map(|name| paper::TaskRequest { name, strategy: &o.strategy, symbol: &o.symbol, broker: o.broker.as_deref(), poll_secs: o.poll_secs, until: &o.until, instrument: o.instrument, sleeve: if o.strategy == paper::STRATEGY_TARGETS { paper::SLEEVE_DCF } else { paper::sleeve_for(o.instrument) } });
         paper::check_send_permission(env, repo, task.as_ref(), |p| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display())), today)?;
         admit()?;
         return paper::choose_mode(true, keys(), make).map(Some);
@@ -411,17 +422,24 @@ fn report_data(repo: &Path, now: i64) -> Result<paper::ReportData, String> {
     };
     let mut data = paper::fetch_report_data(&mut get, now)?;
     data.adjustments = read_remote_adjustments(&mut git_runner(repo.to_path_buf(), 60))?;
-    // The prices of the scorecard (the data host, a read). A failure leaves them empty: the scorecard then says so; it is a measurement, not a limit.
+    data.targets = remote_targets_all(&mut git_runner(repo.to_path_buf(), 60))?;
+    data.benchmarks = remote_benchmarks(repo, &mut git_runner(repo.to_path_buf(), 60), &data.targets);
+    // The prices (the data host, a read). Each chunk is read on its own; a failed read is kept in `price_errors`: a sleeve that holds a name with
+    // no close is a BREACH "STOP NOT CHECKABLE" (gate cycle 1), never a silent fill price.
     match report_prices(repo, &data, now) {
-        Ok(p) => data.prices = p,
-        Err(e) => eprintln!("scorecard prices not read: {e}"),
+        Ok((p, errors)) => {
+            data.prices = p;
+            data.price_errors = errors;
+        }
+        Err(e) => data.price_errors = vec![e],
     }
     Ok(data)
 }
 
 /// SPY daily closes (raw, and adjusted for splits and dividends) and the daily closes of the option contracts of our orders, from the first order on.
-fn report_prices(repo: &Path, data: &paper::ReportData, now: i64) -> Result<super::scorecard::Prices, String> {
-    let Some(start) = data.orders.iter().filter(|o| o.filled_qty > 0).map(|o| o.date.clone()).min() else { return Ok(Default::default()) };
+fn report_prices(repo: &Path, data: &paper::ReportData, now: i64) -> Result<(super::scorecard::Prices, Vec<String>), String> {
+    let Some(start) = data.orders.iter().filter(|o| o.filled_units > 0).map(|o| o.date.clone()).min() else { return Ok(Default::default()) };
+    let mut errors = vec![];
     let keys = Keys::read(repo).ok_or("no Alpaca data keys")?;
     let client = Client::live(keys);
     let today = ny_day(now).0;
@@ -432,17 +450,44 @@ fn report_prices(repo: &Path, data: &paper::ReportData, now: i64) -> Result<supe
         let all = client.stock_bars(&q).map_err(|e| format!("{e:?}"))?;
         Ok(all.get("SPY").map(|v| v.iter().map(|b| (ny_day(b.utc).0, b.c)).collect()).unwrap_or_default())
     };
-    let (spy_raw, spy_total) = (series("raw")?, series("all")?);
+    let mut spy_or = |adj: &str| series(adj).unwrap_or_else(|e| {
+        errors.push(format!("SPY ({adj}): {e}"));
+        vec![]
+    });
+    let (spy_raw, spy_total) = (spy_or("raw"), spy_or("all"));
     let mut contracts: Vec<String> = data.orders.iter().filter(|o| o.filled_qty > 0 && super::option::parse_occ(&o.symbol).is_some()).map(|o| o.symbol.clone()).collect();
     contracts.sort();
     contracts.dedup();
     let mut option_close = vec![];
     if !contracts.is_empty() {
-        for (sym, bars) in client.option_bars(&contracts, &start, &today).map_err(|e| format!("{e:?}"))? {
-            option_close.extend(bars.iter().map(|b| (sym.clone(), ny_day(b.utc).0, b.c)));
+        match client.option_bars(&contracts, &start, &today) {
+            Ok(all) => {
+                for (sym, bars) in all {
+                    option_close.extend(bars.iter().map(|b| (sym.clone(), ny_day(b.utc).0, b.c)));
+                }
+            }
+            Err(e) => errors.push(format!("option bars: {e:?}")),
         }
     }
-    Ok(super::scorecard::Prices { spy_raw, spy_total, option_close })
+    // S3: the raw daily closes of the stock names of dcf-stocks and of its benchmark lists (in chunks of 100 names).
+    let mut names: Vec<String> = data.orders.iter().filter(|o| o.filled_units > 0 && paper::known_sleeve_of(&o.cid) == Some(paper::SLEEVE_DCF) && super::option::parse_occ(&o.symbol).is_none()).map(|o| o.symbol.clone()).collect();
+    names.extend(data.benchmarks.iter().flat_map(|(_, n)| n.iter().cloned()));
+    names.sort();
+    names.dedup();
+    let mut stock_close = vec![];
+    for chunk in names.chunks(100) {
+        let q = crate::market::alpaca::StockQuery { symbols: chunk, timeframe: "1Day", start: &start, to: &today, today: &today, adjustment: "raw", feed: &feed };
+        match client.stock_bars(&q) {
+            Ok(all) => {
+                for (sym, bars) in all {
+                    stock_close.extend(bars.iter().map(|b| (sym.clone(), ny_day(b.utc).0, b.c)));
+                }
+            }
+            // One failed chunk does not empty the others.
+            Err(e) => errors.push(format!("the daily closes of {}..{}: {e:?}", chunk.first().map_or("", |x| x.as_str()), chunk.last().map_or("", |x| x.as_str()))),
+        }
+    }
+    Ok((super::scorecard::Prices { spy_raw, spy_total, option_close, stock_close }, errors))
 }
 
 fn read_envelope(repo: &Path) -> Result<paper::Envelope, String> {
@@ -524,22 +569,286 @@ fn report_command(repo: &Path, args: &[String]) -> Result<i32, String> {
     }
 }
 
+const TARGETS_USAGE: &str = "usage: fa algo targets --from-sleeve-csv FILE --written-by LOGIN --out FILE [--check-assets [--sleeve-capital USD]] [--excluded T1,T2 [--excluded-by LOGIN] [--excluded-on DATE]]\n\
+       fa algo targets --benchmark-from ELIGIBLE_FILE --written-by LOGIN --out benchmark-<date>.csv  (the --eligible-out file of fa dcf sleeve of commit 515ad21)\n\
+the CSV of `fa dcf sleeve` to the targets file of the sleeve dcf-stocks (no price, no P50, no broker id; control 6 g). With --check-assets it reads,\n\
+for each name, GET /v2/assets/{symbol} on the paper host and the last daily close (GET only) and lists each name that is not tradable, or not\n\
+fractionable with one share above 5% of the sleeve (20% of last_equity, or --sleeve-capital), with the --exclude list for a rerun of fa dcf sleeve;\n\
+exit 3 and no file while such a name is in the list. --excluded records the --exclude list of the rerun in the header of the file (the names, who,\n\
+the date and the reason text; no number). The fractionable flag and the close are read at run time and never written. Exit 0: the file is written; 1: refused; 64: usage.";
+
+/// `fa algo targets`: the targets file from the CSV of `fa dcf sleeve` (`targets::from_sleeve_csv`), with the asset check (`targets::check_list`).
+fn targets_command(repo: &Path, args: &[String]) -> Result<i32, String> {
+    let (mut from, mut by, mut out, mut check, mut capital) = (None, None, None, false, None::<f64>);
+    let (mut excluded, mut excluded_by, mut excluded_on) = (None::<String>, None::<String>, None::<String>);
+    let mut bench: Option<String> = None;
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let mut val = || it.next().cloned().ok_or_else(|| format!("{a} needs a value\n{TARGETS_USAGE}"));
+        match a.as_str() {
+            "--from-sleeve-csv" => from = Some(val()?),
+            "--benchmark-from" => bench = Some(val()?),
+            "--written-by" => by = Some(val()?),
+            "--out" => out = Some(val()?),
+            "--check-assets" => check = true,
+            "--excluded" => excluded = Some(val()?),
+            "--excluded-by" => excluded_by = Some(val()?),
+            "--excluded-on" => excluded_on = Some(val()?),
+            "--sleeve-capital" => capital = Some(val()?.parse::<f64>().ok().filter(|x| x.is_finite() && *x > 0.0).ok_or("--sleeve-capital needs a positive number")?),
+            other => return Err(format!("unknown option {other}\n{TARGETS_USAGE}")),
+        }
+    }
+    // The benchmark list of rule 6: the --eligible-out file of `fa dcf sleeve` (commit 515ad21) to the committed form.
+    if let (Some(b), Some(by), Some(out)) = (&bench, &by, &out) {
+        let text = std::fs::read_to_string(b).map_err(|e| format!("{b}: {e}"))?;
+        let body = super::targets::benchmark_from_eligible(&text, by)?;
+        std::fs::write(out, &body).map_err(|e| format!("{out}: {e}"))?;
+        println!("wrote {out} ({} names; commit it to {} on main beside the targets file)", body.lines().filter(|l| !l.starts_with('#')).count().saturating_sub(1), super::targets::TARGETS_DIR);
+        return Ok(0);
+    }
+    let (Some(from), Some(by), Some(out)) = (from, by, out) else {
+        eprintln!("{TARGETS_USAGE}");
+        return Ok(64);
+    };
+    let text = std::fs::read_to_string(&from).map_err(|e| format!("{from}: {e}"))?;
+    // The --exclude list of this rebalance (the names that the asset check refused), recorded in the file (6 g).
+    let exclusion = excluded.map(|n| super::targets::Exclusion { names: n.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect(), by: excluded_by.clone().unwrap_or_else(|| by.clone()), on: excluded_on.clone().unwrap_or_else(|| ny_day(now_utc()).0) });
+    let body = super::targets::from_sleeve_csv(&text, &by, exclusion.as_ref())?;
+    let names: Vec<String> = body.lines().filter(|l| !l.starts_with('#')).skip(1).filter_map(|l| l.split(',').nth(1).map(String::from)).collect();
+    if check {
+        let (bad, exclude) = check_assets(repo, &names, capital)?;
+        if !bad.is_empty() {
+            for (n, why) in &bad {
+                println!("CANNOT TRADE {n}: {why}");
+            }
+            println!("rerun fa dcf sleeve with: --exclude {exclude}");
+            println!("no targets file is written while such a name is in the list");
+            return Ok(3);
+        }
+        println!("asset check: each of the {} names can be traded", names.len());
+    }
+    std::fs::write(&out, &body).map_err(|e| format!("{out}: {e}"))?;
+    println!("wrote {out} ({} names; commit it to {} on main)", names.len(), super::targets::TARGETS_DIR);
+    Ok(0)
+}
+
+/// The asset check of `fa algo targets --check-assets` (GET only: the paper host for the account and the assets, the data host for the closes). The
+/// reads are counted inside the 60 a minute of a sleeve; more is an error (fail closed).
+fn check_assets(repo: &Path, names: &[String], capital: Option<f64>) -> Result<(Vec<(String, String)>, String), String> {
+    let pk = paper::PaperKeys::read(repo).ok_or("--check-assets needs the paper keys (GET only)")?;
+    let keys = Keys::read(repo).ok_or("--check-assets needs the Alpaca data keys (the last close)")?;
+    let mut budget = paper::Budget::new(paper::REQUESTS_PER_MIN_PER_SLEEVE);
+    let mut t = paper::GetOnly(Box::new(paper::RealTransport::new(pk)));
+    let mut get = |path: &str| -> Result<serde_json::Value, String> {
+        if !budget.take(now_ms()) {
+            return Err("the request budget of the minute is used".into());
+        }
+        let r = t.send(paper::Method::Get, &paper::paper_url(path)?, None)?;
+        if !(200..300).contains(&r.status) {
+            return Err(format!("HTTP {}", r.status));
+        }
+        serde_json::from_str(&r.body).map_err(|_| "the reply is not JSON".to_string())
+    };
+    let sleeve = match capital {
+        Some(c) => c,
+        None => {
+            let a = get("/v2/account")?;
+            let last = a["last_equity"].as_str().and_then(|x| x.parse::<f64>().ok()).filter(|x| *x > 0.0).ok_or("the account has no last_equity")?;
+            last * paper::SLEEVE_DCF_SHARE_PCT / 100.0
+        }
+    };
+    let today = ny_day(now_utc()).0;
+    let start = crate::trading::calendar::parse_iso(&today).map(|d| crate::trading::calendar::iso(d - 10)).ok_or("bad date")?;
+    let feed = feed_from_env();
+    let q = crate::market::alpaca::StockQuery { symbols: names, timeframe: "1Day", start: &start, to: &today, today: &today, adjustment: "raw", feed: &feed };
+    let bars = Client::live(keys).stock_bars(&q).map_err(|e| format!("the daily closes: {e:?}"));
+    let mut facts = |n: &str| get(&format!("/v2/assets/{n}")).and_then(|v| super::targets::parse_asset(&v));
+    let mut close = |n: &str| bars.as_ref().map_err(|e| e.clone()).and_then(|b| b.get(n).and_then(|v| v.last()).map(|x| x.c).ok_or_else(|| format!("no daily close of {n}")));
+    let (bad, exclude) = super::targets::check_list(names, &mut facts, &mut close, sleeve);
+    println!("asset check: sleeve {sleeve:.2} USD (5% = {:.2} USD), {} names", sleeve * 0.05, names.len());
+    Ok((bad, exclude))
+}
+
+/// The latest targets file on origin/main on or before `today`: `(date, text)`. `Ok(None)`: no file. Any git error stops (fail closed).
+pub fn remote_targets(git: GitRun, today: &str) -> Result<Option<(String, String)>, String> {
+    let (code, _out) = git(&["fetch", "origin", "main"]).map_err(|e| format!("cannot read origin/main ({e}): fail closed"))?;
+    if code != 0 {
+        return Err(format!("cannot read origin/main (git fetch gave {code}): fail closed"));
+    }
+    let (code, list) = git(&["ls-tree", "--name-only", "origin/main", &format!("{}/", super::targets::TARGETS_DIR)]).map_err(|e| format!("cannot list the targets files ({e}): fail closed"))?;
+    if code != 0 {
+        return Err(format!("cannot list the targets files (git gave {code}): fail closed"));
+    }
+    let names: Vec<String> = list.lines().map(String::from).collect();
+    let Some(date) = super::targets::latest_targets_date(&names, today) else { return Ok(None) };
+    Ok(Some((date.clone(), remote_file_text(git, &super::targets::targets_path(&date))?)))
+}
+
+/// All targets files on origin/main (the report: the cap of an order day of dcf-stocks): `(date, names)`.
+fn remote_targets_all(git: GitRun) -> Result<Vec<(String, Vec<String>)>, String> {
+    let (code, list) = git(&["ls-tree", "--name-only", "origin/main", &format!("{}/", super::targets::TARGETS_DIR)]).map_err(|e| format!("cannot list the targets files ({e}): fail closed"))?;
+    if code != 0 {
+        return Err(format!("cannot list the targets files (git gave {code}): fail closed"));
+    }
+    let mut out = vec![];
+    for n in list.lines() {
+        let Some(date) = n.rsplit('/').next().and_then(|f| f.strip_prefix("targets-")).and_then(|f| f.strip_suffix(".csv")) else { continue };
+        let text = remote_file_text(git, &super::targets::targets_path(date))?;
+        let names = text.lines().filter(|l| !l.starts_with('#')).skip(1).filter_map(|l| l.split(',').nth(1).map(|t| t.trim().to_string())).collect();
+        out.push((date.to_string(), names));
+    }
+    Ok(out)
+}
+
+/// The valid benchmark lists on origin/main (one for each targets date). A file that is missing or not valid is left out (the scorecard then prints
+/// "benchmark list not available" and SPY only); the reason goes to stderr.
+fn remote_benchmarks(repo: &Path, git: GitRun, targets: &[(String, Vec<String>)]) -> Vec<(String, Vec<String>)> {
+    let universe = super::targets::parse_universe(&std::fs::read_to_string(repo.join(super::targets::UNIVERSE_FILE)).unwrap_or_default());
+    let mut out = vec![];
+    for (date, names) in targets {
+        let t: Vec<super::targets::Target> = names.iter().map(|n| super::targets::Target { rebalance_date: date.clone(), ticker: n.clone(), rank: 0, weight: 0.0, written_by: String::new() }).collect();
+        match remote_file_text(git, &super::targets::benchmark_path(date)).and_then(|text| super::targets::parse_benchmark(&text, date, &universe, &t)) {
+            Ok(b) => out.push((date.clone(), b)),
+            Err(e) => eprintln!("benchmark list of {date}: {e}"),
+        }
+    }
+    out
+}
+
+/// `fa algo run --strategy targets --order-task NAME [--send]`: the run of the sleeve dcf-stocks (`targets_run.rs`). The same gates as a run: the
+/// kill files, the send permission and the admission of the task before any key, the order lock, the breach gate; then the latest valid targets
+/// file from origin/main, the adjustments from origin/main, and the loop (one name a poll, in turn) until `--until`.
+fn run_targets(repo: &Path, o: &Opts) -> Result<i32, String> {
+    let today = ny_day(now_utc()).0;
+    check_kill_file(repo)?;
+    let mut git = git_runner(repo.to_path_buf(), 60);
+    check_remote_kill(&mut git)?;
+    let read_file = |p: &Path| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
+    let mode = plan_mode_with(o, repo, &paper::OrderEnv::from_process(), &today, || paper::admit_send(repo, o.order_task.as_deref(), &today, &read_file), || paper::PaperKeys::read(repo), |k| Box::new(paper::RealTransport::new(k)))?;
+    let tasks = paper::parse_order_tasks(&read_file(&repo.join(paper::ORDER_TASKS_FILE))?)?;
+    let task = tasks.iter().find(|t| Some(t.name.as_str()) == o.order_task.as_deref()).ok_or("the order task is not in the file")?.clone();
+    let send = matches!(mode, Some(paper::Mode::Send(..)));
+    let _order_lock = if send { Some(super::lock::acquire(&super::lock::lock_path(repo), std::time::Duration::from_secs(super::lock::LOCK_WAIT_SECS))?) } else { None };
+    if send {
+        breach_start_gate(repo, now_utc())?;
+    }
+    let (tdate, text) = remote_targets(&mut git, &today)?.ok_or("no targets file on origin/main: no order")?;
+    let universe = super::targets::parse_universe(&read_file(&repo.join(super::targets::UNIVERSE_FILE))?);
+    let targets = super::targets::parse_targets(&text, &tdate, &universe, task.first_build_date.as_deref())?;
+    let adjustments = read_remote_adjustments(&mut git)?;
+    let keys = Keys::read(repo).ok_or("no Alpaca data keys: the quotes are not readable")?;
+    let pk = paper::PaperKeys::read(repo).ok_or("no paper keys")?;
+    let mut secrets = vec![keys.id.clone(), keys.secret.clone()];
+    secrets.extend(pk.secrets());
+    let tr: Box<dyn paper::Transport> = if send { Box::new(paper::RealTransport::new(pk)) } else { Box::new(paper::GetOnly(Box::new(paper::RealTransport::new(pk)))) };
+    // The journal of the sleeve; the rejects of the earlier order days of this file come from the journals of those days on this machine.
+    let journal_file = paper::journal_path(&algo_dir(repo), &today, "targets", paper::SLEEVE_DCF);
+    std::fs::create_dir_all(journal_file.parent().unwrap_or(repo)).map_err(|e| format!("{}: {e}", journal_file.display()))?;
+    let mut prior = std::collections::BTreeSet::new();
+    for k in 0..=super::targets::EXTRA_ORDER_DAYS {
+        let d = crate::trading::calendar::parse_iso(&tdate).map(|x| crate::trading::calendar::iso(crate::trading::calendar::session_offset(x, k, true))).unwrap_or_default();
+        if d < today {
+            prior.extend(super::targets_run::TargetsRun::rejects_in_journal(&std::fs::read_to_string(paper::journal_path(&algo_dir(repo), &d, "targets", paper::SLEEVE_DCF)).unwrap_or_default()));
+        }
+    }
+    let sink: Box<dyn Write> = Box::new(paper::JournalTee::new(Box::new(std::fs::OpenOptions::new().create(true).append(true).open(&journal_file).map_err(|e| format!("{}: {e}", journal_file.display()))?), Box::new(std::io::stdout()), secrets));
+    let budget = (MAX_REQUESTS_PER_MIN as usize).saturating_sub(requests_per_min(o.poll_secs, 1).ceil() as usize);
+    let mut r = super::targets_run::TargetsRun::new(tr, send, sink, budget, targets, &tdate, vec![paper::kill_path(repo), algo_dir(repo).join("STOP")]).with_closes(daily_closes(keys.clone()));
+    for l in r.start(now_ms(), &adjustments, &prior)? {
+        println!("  {l}");
+    }
+    println!("  the names are read one a poll, in turn: each name about every {:.0} s", super::targets::name_read_interval_secs(o.poll_secs, r.held.len().max(1)));
+    let feed = feed_from_env();
+    let until = until_secs(&o.until)?;
+    let mut feeds: std::collections::BTreeMap<String, AlpacaQuotes> = Default::default();
+    loop {
+        let now = now_ms();
+        if ny_day(now.div_euclid(1000)).1 >= until || r.failed.is_some() {
+            break;
+        }
+        r.step(now, &mut |n: &str| feeds.entry(n.to_string()).or_insert_with(|| AlpacaQuotes::new(DataClient::new(Client::live(keys.clone())), n, &feed)).read());
+        std::thread::sleep(std::time::Duration::from_millis((o.poll_secs * 1000.0) as u64));
+    }
+    if let Some(why) = r.failed.clone() {
+        r.stop(&why);
+    }
+    r.finish();
+    Ok(0)
+}
+
+/// `fa algo close` of the sleeve dcf-stocks: the close path of the targets run (`TargetsRun::with_person_close`): one name (`--symbol`) or all
+/// (`--all`). It waits until each name is sold or refused, at most 3 minutes.
+fn close_dcf(repo: &Path, o: &CloseOpts, t: &paper::OrderTask, git: GitRun) -> Result<i32, String> {
+    let today = ny_day(now_utc()).0;
+    if o.symbol.is_some() == o.all {
+        return Err(format!("the sleeve dcf-stocks: --symbol T or --all (one of them)\n{CLOSE_USAGE}"));
+    }
+    let adjustments = read_remote_adjustments(git)?;
+    let tdate = remote_targets(git, &today)?.map(|(d, _)| d).unwrap_or_else(|| today.clone());
+    let keys = Keys::read(repo).ok_or("no Alpaca data keys: the quotes are not readable")?;
+    let pk = paper::PaperKeys::read(repo).ok_or("no paper keys (ALPACA_PAPER_KEY_ID, ALPACA_PAPER_SECRET_KEY)")?;
+    let mut secrets = vec![keys.id.clone(), keys.secret.clone()];
+    secrets.extend(pk.secrets());
+    if let Some(closed) = clock_gate(paper::PaperKeys::read(repo), now_utc(), |k| Box::new(paper::GetOnly(Box::new(paper::RealTransport::new(k)))))? {
+        return Err(format!("{closed}: no close now"));
+    }
+    let _order_lock = if o.send { Some(super::lock::acquire(&super::lock::lock_path(repo), std::time::Duration::from_secs(super::lock::LOCK_WAIT_SECS))?) } else { None };
+    let tr: Box<dyn paper::Transport> = if o.send { Box::new(paper::RealTransport::new(pk)) } else { Box::new(paper::GetOnly(Box::new(paper::RealTransport::new(pk)))) };
+    let journal_file = paper::journal_path(&algo_dir(repo), &today, "targets", paper::SLEEVE_DCF);
+    std::fs::create_dir_all(journal_file.parent().unwrap_or(repo)).map_err(|e| format!("{}: {e}", journal_file.display()))?;
+    let inner: Box<dyn Write> = if o.send { Box::new(std::fs::OpenOptions::new().create(true).append(true).open(&journal_file).map_err(|e| format!("{}: {e}", journal_file.display()))?) } else { Box::new(std::io::sink()) };
+    let sink: Box<dyn Write> = Box::new(paper::JournalTee::new(inner, Box::new(std::io::stdout()), secrets));
+    let mut r = super::targets_run::TargetsRun::new(tr, o.send, sink, (MAX_REQUESTS_PER_MIN as usize).saturating_sub(10), vec![], &tdate, vec![paper::kill_path(repo), algo_dir(repo).join("STOP")]).with_closes(daily_closes(keys.clone()));
+    // The names: the one of --symbol, or every name that the sleeve holds (known after the start, which reads the ledger).
+    let names = o.symbol.clone().into_iter().collect::<Vec<_>>();
+    r = r.with_person_close(names, o.after_kill);
+    for l in r.start(now_ms(), &adjustments, &Default::default())? {
+        println!("  {l}");
+    }
+    if o.all {
+        let all: Vec<String> = r.held.keys().cloned().collect();
+        r = r.with_person_close(all, o.after_kill);
+    }
+    println!("fa algo close of the sleeve dcf-stocks ({}): {} (task {})", if o.send { "SEND" } else { "DRY RUN, GET only" }, if o.all { "all its names".to_string() } else { o.symbol.clone().unwrap_or_default() }, t.name);
+    let feed = feed_from_env();
+    let mut feeds: std::collections::BTreeMap<String, AlpacaQuotes> = Default::default();
+    let end = now_ms() + 180_000;
+    while now_ms() < end && !r.person_close_done() && r.failed.is_none() {
+        r.step(now_ms(), &mut |n: &str| feeds.entry(n.to_string()).or_insert_with(|| AlpacaQuotes::new(DataClient::new(Client::live(keys.clone())), n, &feed)).read());
+        std::thread::sleep(std::time::Duration::from_millis(2_000));
+    }
+    r.finish();
+    let left: Vec<String> = r.held.iter().filter(|(n, u)| **u > 0 && (o.all || o.symbol.as_deref() == Some(n.as_str()))).map(|(n, u)| format!("{n} {}", paper::fmt_units(*u))).collect();
+    if left.is_empty() {
+        println!("CLOSE FILLED: the sleeve dcf-stocks holds none of the names of this close");
+        Ok(0)
+    } else {
+        println!("CLOSE NOT FILLED: still held: {} (the journal has the reasons; a part below one share that did not close is an ALERT)", left.join(", "));
+        Ok(1)
+    }
+}
+
 /// The options of `fa algo close`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CloseOpts {
     pub task: String,
     pub send: bool,
     pub after_kill: bool,
+    /// The sleeve dcf-stocks (S3): the name to close (`--symbol T`), or all its names (`--all`).
+    pub symbol: Option<String>,
+    pub all: bool,
 }
 
 pub fn parse_close_opts(args: &[String]) -> Result<CloseOpts, String> {
-    let mut o = CloseOpts { task: String::new(), send: false, after_kill: false };
+    let mut o = CloseOpts { task: String::new(), send: false, after_kill: false, symbol: None, all: false };
     let mut it = args.iter();
     while let Some(flag) = it.next() {
         match flag.as_str() {
             "--order-task" => o.task = it.next().cloned().ok_or("--order-task needs a value")?,
             "--send" => o.send = true,
             "--after-kill" => o.after_kill = true,
+            "--symbol" => o.symbol = Some(it.next().cloned().ok_or("--symbol needs a value")?.to_uppercase()),
+            "--all" => o.all = true,
             other => return Err(format!("unknown option {other}\n{CLOSE_USAGE}")),
         }
     }
@@ -552,7 +861,7 @@ pub fn parse_close_opts(args: &[String]) -> Result<CloseOpts, String> {
     Ok(o)
 }
 
-const CLOSE_USAGE: &str = "usage: fa algo close --order-task NAME [--send [--after-kill]]";
+const CLOSE_USAGE: &str = "usage: fa algo close --order-task NAME [--symbol T | --all] [--send [--after-kill]]  (--symbol or --all for the sleeve dcf-stocks)";
 
 /// The kill gate of `fa algo close`: a kill file (the STOP file of this machine, trading/algo/KILL of the checkout, or KILL on origin/main) refuses
 /// the close unless `--after-kill`. Without `--after-kill` a failed read of origin/main refuses (fail closed). `Ok(text)`: what the gate saw.
@@ -594,6 +903,9 @@ fn close_inner(repo: &Path, o: &CloseOpts) -> Result<i32, String> {
     let tasks = paper::parse_order_tasks(&read_file(&repo.join(paper::ORDER_TASKS_FILE))?)?;
     let t = tasks.iter().find(|t| t.name == o.task).ok_or_else(|| format!("--order-task {}: no such task in {}", o.task, paper::ORDER_TASKS_FILE))?.clone();
     paper::admit_send(repo, Some(&o.task), &today, &read_file)?;
+    if t.strategy == paper::STRATEGY_TARGETS {
+        return close_dcf(repo, o, &t, &mut git);
+    }
     let instrument = Instrument::parse(&t.instrument)?;
     if t.sleeve != paper::sleeve_for(instrument) {
         return Err(format!("task {}: the sleeve {} is not the sleeve of the instrument {} that this code closes", t.name, t.sleeve, t.instrument));
@@ -607,6 +919,8 @@ fn close_inner(repo: &Path, o: &CloseOpts) -> Result<i32, String> {
         return Err(format!("{closed}: no close now"));
     }
     // A dry run reads with GET only (the transport refuses any other method) and sends nothing.
+    // One order process at a time on this machine (S3): held to the end of the close.
+    let _order_lock = if o.send { Some(super::lock::acquire(&super::lock::lock_path(repo), std::time::Duration::from_secs(super::lock::LOCK_WAIT_SECS))?) } else { None };
     let mode = if o.send { paper::choose_mode(true, Some(paper_keys), |k| Box::new(paper::RealTransport::new(k)))? } else { paper::Mode::Send(Box::new(paper::GetOnly(Box::new(paper::RealTransport::new(paper_keys)))), secrets.clone()) };
     let date = today.clone();
     let order_file = paper::journal_path(&algo_dir(repo), &date, &t.strategy, &t.sleeve);
@@ -659,6 +973,9 @@ fn close_inner(repo: &Path, o: &CloseOpts) -> Result<i32, String> {
 
 fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
     let o = parse_opts(args)?;
+    if o.strategy == paper::STRATEGY_TARGETS {
+        return run_targets(repo, &o);
+    }
     let today = ny_day(now_utc()).0;
     // The kill file, the mode and the machine checks come first: a refused run makes no request at all.
     check_kill_file(repo)?;
@@ -667,6 +984,8 @@ fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
     }
     let read_file = |p: &Path| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
     let mode = plan_mode_with(&o, repo, &paper::OrderEnv::from_process(), &today, || paper::admit_send(repo, o.order_task.as_deref(), &today, &read_file), || paper::PaperKeys::read(repo), |k| Box::new(paper::RealTransport::new(k)))?;
+    // One order process at a time on this machine (S3): a second one waits at most 60 s, then refuses. The lock is held to the end of the run.
+    let _order_lock = if matches!(mode, Some(paper::Mode::Send(..))) { Some(super::lock::acquire(&super::lock::lock_path(repo), std::time::Duration::from_secs(super::lock::LOCK_WAIT_SECS))?) } else { None };
     if matches!(mode, Some(paper::Mode::Send(..))) {
         breach_start_gate(repo, now_utc())?;
     }
@@ -863,9 +1182,10 @@ mod tests {
 
     #[test]
     fn poll_rate_is_limited() {
-        assert!((requests_per_min(DEFAULT_POLL_SECS, 1) - 60.0).abs() < 1e-9);
+        assert!((requests_per_min(DEFAULT_POLL_SECS, 1) - 30.0).abs() < 1e-9);
         assert!(parse_opts(&args("--strategy demo")).is_ok());
-        assert!(parse_opts(&args("--strategy demo --poll-secs 0.75")).is_ok()); // 80 a minute, inside the 100 of one sleeve (G5)
+        assert!(parse_opts(&args("--strategy demo --poll-secs 1")).is_ok()); // 60 a minute: the whole 60 of one sleeve (S3)
+        assert!(parse_opts(&args("--strategy demo --poll-secs 0.75")).unwrap_err().contains("80 requests"));
         assert!(parse_opts(&args("--strategy demo --poll-secs 0.5")).unwrap_err().contains("120 requests"));
         let e = parse_opts(&args("--strategy demo --poll-secs 0.4")).unwrap_err();
         assert!(e.contains("150 requests"), "{e}");
@@ -1319,7 +1639,9 @@ mod tests {
         assert!(paper::check_close_permission(&host_env("close-laptop", Some("box-1\n"), &["PATH"]), repo, true).is_ok());
         assert!(paper::check_close_permission(&host_env("close-nofile", None, &["PATH"]), repo, true).unwrap_err().contains("order host file"));
         // The options.
-        assert_eq!(parse_close_opts(&args("--order-task paper-spy-step-a --send --after-kill")).unwrap(), CloseOpts { task: "paper-spy-step-a".into(), send: true, after_kill: true });
+        assert_eq!(parse_close_opts(&args("--order-task paper-spy-step-a --send --after-kill")).unwrap(), CloseOpts { task: "paper-spy-step-a".into(), send: true, after_kill: true, symbol: None, all: false });
+        assert_eq!(parse_close_opts(&args("--order-task paper-dcf-stocks --symbol aaa")).unwrap().symbol.as_deref(), Some("AAA"));
+        assert!(parse_close_opts(&args("--order-task paper-dcf-stocks --all")).unwrap().all);
         assert!(parse_close_opts(&args("--send")).unwrap_err().contains("needs --order-task"));
         assert!(parse_close_opts(&args("--order-task x --after-kill")).unwrap_err().contains("goes with --send"));
         assert!(parse_close_opts(&args("--order-task x --buy")).is_err());
@@ -1357,4 +1679,43 @@ mod tests {
         assert!(read_remote_adjustments(&mut scripted(vec![ok(), ok(), Ok((128, "fatal: path 'x' does not exist in 'origin/main'".into()))])).unwrap_err().contains("not on origin/main"));
         assert!(read_remote_adjustments(&mut scripted(vec![ok(), ok(), ok(), Ok((0, format!("{row}price = 1.0\n")))])).is_err(), "a bad row stops");
     }
+
+    #[test]
+    fn the_strategy_targets_needs_its_task_and_reads_the_latest_targets_file_of_main() {
+        assert!(parse_opts(&args("--strategy targets")).unwrap_err().contains("--order-task"));
+        assert!(parse_opts(&args("--strategy targets --order-task paper-dcf-stocks")).unwrap_err().contains("--broker alpaca-paper"));
+        let o = parse_opts(&args("--strategy targets --broker alpaca-paper --order-task paper-dcf-stocks --poll-secs 5")).unwrap();
+        assert_eq!((o.strategy.as_str(), o.symbol.as_str()), ("targets", ""));
+        // The latest file on or before today on origin/main (git fetch, ls-tree, then the read of the file); any git error stops.
+        let text = "rebalance_date,ticker,rank,weight,written_by\n2027-03-22,AAA,1,0.05,louellet-git\n";
+        let ok = || Ok((0, String::new()));
+        let list = || Ok((0, "trading/runs/dcf-sleeve-paper-v1/targets-2026-12-02.csv\ntrading/runs/dcf-sleeve-paper-v1/targets-2027-03-22.csv\ntrading/runs/dcf-sleeve-paper-v1/data_checks.csv\n".to_string()));
+        let mut calls: Vec<String> = vec![];
+        let mut answers = vec![ok(), list(), ok(), ok(), ok(), Ok((0, text.to_string()))].into_iter();
+        let got = remote_targets(&mut |a: &[&str]| { calls.push(a.join(" ")); answers.next().unwrap() }, "2027-03-23").unwrap();
+        assert_eq!(got, Some(("2027-03-22".to_string(), text.to_string())));
+        assert!(calls.last().unwrap().ends_with("targets-2027-03-22.csv"));
+        assert_eq!(remote_targets(&mut scripted(vec![ok(), list()]), "2026-12-01").unwrap(), None, "no file on or before the date");
+        assert!(remote_targets(&mut scripted(vec![Ok((1, "no network".into()))]), "2027-03-23").unwrap_err().contains("fail closed"));
+    }
+
+    #[test]
+    fn the_send_of_the_dcf_task_goes_through_plan_mode_with_and_its_sleeve() {
+        // A repo with the task of the sleeve dcf-stocks and its first_build_date; the laptop with the order host file. Before the fix the request had
+        // the sleeve of the instrument (spy-a) and was always refused.
+        let dir = std::env::temp_dir().join(format!("fa-cli-dcf-repo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("trading/algo")).unwrap();
+        std::fs::write(dir.join(paper::ORDER_TASKS_FILE), format!("{}first_build_date = \"2026-12-02\"\n", paper::DCF_TASK_EXAMPLE)).unwrap();
+        let env = host_env("dcf-send", Some("box-1\n"), &["PATH"]);
+        let o = opts("--strategy targets --broker alpaca-paper --order-task paper-dcf-stocks --poll-secs 5 --send");
+        let count = std::rc::Rc::new(std::cell::Cell::new(0));
+        let m = plan_mode_with(&o, &dir, &env, "2026-12-01", || Ok(()), || Some(paper::PaperKeys::new("k-1234", "s-1234")), make(&count));
+        assert!(matches!(m, Ok(Some(paper::Mode::Send(..)))), "{:?}", m.err());
+        // Without first_build_date it stays refused.
+        std::fs::write(dir.join(paper::ORDER_TASKS_FILE), paper::DCF_TASK_EXAMPLE).unwrap();
+        let e = plan_mode_with(&o, &dir, &env, "2026-12-01", || Ok(()), || Some(paper::PaperKeys::new("k-1234", "s-1234")), make(&count)).err().unwrap();
+        assert!(e.contains("first_build_date is not set"), "{e}");
+    }
 }
+

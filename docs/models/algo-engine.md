@@ -147,7 +147,7 @@ With a paper broker the simulator position follows the broker. When an order of 
 - The envelope `trading/algo/envelope.toml` (Quality and Risk owns it) holds the limits as data. `admit(task, envelope)` in `paper.rs` refuses a task with a field outside the envelope, an `end` in the past, or an `end` more than
   92 days after its `owner_word`. At each `--send` the run checks, after the session and entry guards and before any key is read: the envelope parses, each limit equals the constant of the code (`check_envelope_constants`;
   the envelope never widens a constant), and the named task is admitted. `cargo test` admits each task of `order-tasks.toml`, so a pull request with a task outside the envelope fails.
-  `fa algo admit FILE` prints the result for each task: exit 0 all admitted, 1 any refused or no task in the file, 64 usage. The files of the envelope and of the tasks refuse an unknown key (`deny_unknown_fields`: for example `max_qty = 50` or `live = true`); `admit` also refuses an `owner_word` after today, a strategy that is not `demo`, and any task of the sleeve `dcf-stocks` (constant `SLEEVE_OWN_VALUE_STOPS` = false: the sleeve stop and the daily loss line use the account equity, not the own value of the sleeve). With `--order-task` the admission also runs in a dry run, before any key is read.
+  `fa algo admit FILE` prints the result for each task: exit 0 all admitted, 1 any refused or no task in the file, 64 usage. The files of the envelope and of the tasks refuse an unknown key (`deny_unknown_fields`: for example `max_qty = 50` or `live = true`); `admit` also refuses an `owner_word` after today, a strategy of no sleeve of the code (`demo` for spy-a and spy-opt-b, `targets` for dcf-stocks only), and a task of `dcf-stocks` while `SLEEVE_OWN_VALUE_STOPS` is false (it is true since S3: the run and the report stop each sleeve on its own value). With `--order-task` the admission also runs in a dry run, before any key is read.
 - `fa algo report --date D` reads the broker with GET only and writes no file. It prints the orders, fills, refusals and errors of that New York date against the envelope and the stops, and, when the journal of the day is on the machine, the simulator fill
   next to the broker fill and the spread paid against the decision mid. The last line is exactly `RISK PASS` or `RISK BREACH: <reasons>`. A report that cannot be made is a BREACH. Reasons: more than 10 orders in a day or 6 in 60 s;
   an order that is not a limit and day order, of another symbol, a put, over 1 share or 1 contract, or over 5% of the sleeve; a short; a daily loss over 2%; the equity 10% below the peak; an exercise or assignment notice; and (for today) a position that no order of ours made.
@@ -161,7 +161,7 @@ does not run it: `admit` refuses a task for a sleeve whose fields it cannot chec
 - Each task of `order-tasks.toml` has a `sleeve`. `admit` checks the task against the account limits and the limits of its sleeve (the instrument, the symbols and the quantity, or the underlyings). `--order-task` also
   pins the sleeve to the `--instrument`.
 - The client order id carries the sleeve: `fa-<date>-<sleeve>-<strategy>-<tag>-NNNN`. The old id of step A (`fa-<date>-demo-SPY-NNNN`) is read as the sleeve `spy-a`, so today's orders still count.
-- The capital of every percent limit is the SLEEVE capital: the capital share of the sleeve times the account equity (decision of Quality and Risk, 2026-11-30, gate G3). The 5% cap of one order, the 10% and 15% position limits, the gross exposure and the 2% daily loss stop use it; the report uses it for the 5% cap too. So `spy-a` has 15% (one SPY share is inside 5% of it), and a 1,000,000 USD account gives the option sleeve 50,000 USD and a cap of 2,500 USD for a debit. Two limits stay at the account: the sleeve stop (10% from the peak of the account equity: the broker has no equity history for a sleeve) and the daily loss and the peak lines of the report. The gross exposure is that of the whole account.
+- The capital of every percent limit is the SLEEVE capital: the capital share of the sleeve times the account equity (decision of Quality and Risk, 2026-11-30, gate G3). The 5% cap of one order, the 10% and 15% position limits, the gross exposure and the 2% daily loss stop use it; the report uses it for the 5% cap too. So `spy-a` has 15% (one SPY share is inside 5% of it), and a 1,000,000 USD account gives the option sleeve 50,000 USD and a cap of 2,500 USD for a debit. Since S3 the sleeve stops of the run AND of the report use the sleeve's own value (`sleeve_stop_numbers`: its start capital plus its own P&L; 2% of its value at the previous close; 10% of its own peak value). The account stops stay on the account (the daily loss on the sum of the capitals of the 3 running sleeves, 40%; 10% from the peak of the account equity). The gross exposure is that of the whole account.
 - `fa algo report` groups the orders by the sleeve of their id and checks the caps, the order types and the sleeve limits for each sleeve. It prints a scorecard for each sleeve (`scorecard.rs`): the value of each day,
   the return since the sleeve start, the SPY total return over the same days with the same start capital, the difference, the largest fall from a peak, and the costs (the spread paid, from the journal if it is on the
   machine). The sleeve starts at its first fill; its start capital is its share of the account equity of that day. SPY prices come from the Alpaca daily bars (raw for the position, adjusted for dividends for the benchmark);
@@ -178,8 +178,8 @@ The sleeves `spy-a` and `spy-opt-b` run in firings at the same time on the one p
 - Opposite orders. Before each send the run reads the open orders of all sleeves. An order opposite to an open order of another sleeve in the same symbol is not sent: it waits (a `paper_wait` journal line; the run goes on). If the broker still refuses it as a possible wash trade (HTTP 403, "wash trade"), it is a refusal of that order, not an API error, and it does not count toward the 3 errors.
 - The other-process check. An open order of another known sleeve is expected. An open order with no known prefix stops the sleeve's run (each sleeve reads it, so all stop). An open order or an order of today of the sleeve itself that this process did not send stops it (two processes of one sleeve). At the start, an open order of the sleeve itself (an earlier firing) refuses the start.
 - By sleeve: the open-order check, the cap of 10 orders a day (an order goes only when it and its possible cancel fit; the stock orders of `spy-a` no longer count in the cap of `spy-opt-b`), the size, the daily loss stop (2% of the sleeve capital, from the sleeve's own fills and marks) and the sleeve stop: a fall of 10% of the sleeve capital from the peak of the sleeve P&L (the cash flows of all its fills, events and adjustments plus its position at the mark: the broker mark of a stock, the bid of a call, also at the start). The peak (M1 of the risk review of G5) is rebuilt at each start from the broker history that the start reads: the sleeve's own fills in time order, the held quantity marked at each daily close (daily bars of the data host); the peak is the largest of those values, 0, the local file `paper-sleeve-<sleeve>-pnl-peak.json` and the P&L now. A failed read of the closes refuses the start (fail closed), and so does a start with fills and no source of the closes (the default of `PaperHook::new`; `fa algo run` and `fa algo close` set the source). The run writes the file when the peak rises and at the finish; the peak never goes to the data store. A sleeve stop stops that sleeve only.
-- On the sum (the account): the gross exposure and the cash (as before), the account daily loss stop (M2 of the risk review: its base is the SUM of the capitals of the sleeves that run, 15% + 5% = 20% of `last_equity`, so the stop is a loss of more than 2% of that sum, 0.4% of `last_equity`; `RUNNING_SHARE_PCT`; the report uses the same base; the start refuses when `last_equity` is not readable; each run reads the account every 30 s and before each order) and the account stop (10% below the peak of the account equity, at the start). The account stops, KILL and a BREACH stop all sleeves.
-- The request budget is in the envelope: `caps.max_requests_per_minute_per_sleeve = 100` (constant `REQUESTS_PER_MIN_PER_SLEEVE`); 2 sleeves x 100 stay inside the 200 a minute of the account (source: `docs/DATA-SOURCES.md`, "Request limit of the Trading API"). Each process checks its own share (`--poll-secs` and the budget of the trading requests). The reads of the option feed (the contract list, each chunk of snapshots, the quote of a close and the bid at the start), the read of the daily closes and the calls at a stop count in it; a call at a stop does not wait for it.
+- On the sum (the account): the gross exposure and the cash (as before), the account daily loss stop (M2 of the risk review: its base is the SUM of the capitals of the sleeves that run, 15% + 5% + 20% = 40% of `last_equity` since S3 (spy-a, spy-opt-b and dcf-stocks), so the stop is a loss of more than 2% of that sum, 0.8% of `last_equity`; `RUNNING_SHARE_PCT`; the report uses the same base; the start refuses when `last_equity` is not readable; each run reads the account every 30 s and before each order) and the account stop (10% below the peak of the account equity, at the start). The account stops, KILL and a BREACH stop all sleeves.
+- The request budget is in the envelope: `caps.max_requests_per_minute_per_sleeve` (60 since S3; constant `REQUESTS_PER_MIN_PER_SLEEVE`); the known sleeves together stay inside the 200 a minute of the account (source: `docs/DATA-SOURCES.md`, "Request limit of the Trading API"). Each process checks its own share (`--poll-secs` and the budget of the trading requests). The reads of the option feed (the contract list, each chunk of snapshots, the quote of a close and the bid at the start), the read of the daily closes and the calls at a stop count in it; a call at a stop does not wait for it.
 - A stop keeps the sleeve's own position (its ledger), not the broker total of all sleeves; the journal line has both (`position_kept_qty`, `broker_total_qty`).
 - Local files: the simulator files of a day carry the sleeve (`demo-<sleeve>-inputs.jsonl`, `demo-<sleeve>-journal.jsonl`, `demo-<sleeve>-summary.json`, and the replay files); the order journal was already one for each sleeve. The STOP file stays one: it stops every sleeve on that machine.
 - 6 e by the program (decision of Quality and Risk, 2026-11-30): on the last trading day before the expiry from 14:30 New York (30 minutes before the deadline; on an early close the deadline is one hour before the close, so from 11:30 for a 13:00 close), also after the deadline of 15:00, and at any time of the expiry day, the option sleeve sells its call to close by itself, whatever the signal, with ONE working day order: a limit of at least the bid, no cancel after 30 s, so the cap is not spent. At most every 5 minutes its limit follows the bid by a replacement (`PATCH /v2/orders/{id}`, a new client id of the sleeve's prefix). Each replacement counts as an order in the cap (section 8 control 6: "a cancel or a replacement counts as an order"), and it goes only when 2 orders of the cap are free (itself and one for a person's close); else the program holds its last order at its limit. A PATCH that fails or has no clear reply (for example a timeout) is followed by a read of the replacement by its new client id, as after a failed POST: if it exists it is adopted and tracked, and the same id is never sent again; if the broker has none, the old order works on at its old limit and the journal has the failed reprice; any other answer stops the run (the state of the order is not known).
@@ -194,6 +194,155 @@ The sleeves `spy-a` and `spy-opt-b` run in firings at the same time on the one p
 - The cap: it counts in the day cap of the sleeve. At the cap it may still send ONE closing order (`fa-<date>-<sleeve>-closecap-<tag>-NNNN`); a second one that day is refused. The report shows "closing order above the cap by a person" as a note, not a BREACH (the order and its cancel are not counted against the cap; two such orders are a BREACH).
 - The end: it reads the order every 2 s, cancels it after 30 s (the cancel counts as an order), and prints the final status (`CLOSE FILLED`, `CLOSE NOT FILLED`, or `CLOSE REFUSED: <reason>`; exit 0 only when filled, or for a dry run that would send). An order still open at the exit is cancelled.
 
+## S3: the sleeve dcf-stocks (control 6 g; `rust/src/trading/algo/targets.rs`, `lock.rs`)
+The sleeve `dcf-stocks` is a forward test on paper of the rule `trading/hypotheses/dcf-sleeve-paper-v1.toml`, not a proven edge:
+the S3b result is a description on today's survivors, the test V5 failed in total, and the M2 run of record is not done. A paper
+result is not evidence for a live result.
+- The targets file (`targets.rs`: `parse_targets`, `parse_exclusion`, `from_sleeve_csv`): `trading/runs/dcf-sleeve-paper-v1/targets-<date>.csv`,
+  committed and read from origin/main. Columns `rebalance_date,ticker,rank,weight,written_by`; no price, no P50 and no broker id. The
+  date must be a rebalance date of rule 4 (the first NYSE session on or after the 20th of March, May, August and November) or the
+  `first_build_date` of the order task. Refused: more than 20 names, a weight above 5%, a sum above 100%, a negative weight, a
+  duplicate, a name outside `trading/hypotheses/data/dcf_sleeve_universe.txt`. An optional header block records the `--exclude`
+  list of the rebalance (`# excluded_names`, `# excluded_by`, `# excluded_on`, `# excluded_reason = envelope: one share above 5% of
+  the sleeve, not fractionable`); each field is checked, and an excluded name must not be in the targets.
+- `fa algo targets --from-sleeve-csv FILE --written-by LOGIN --out FILE [--check-assets [--sleeve-capital USD]] [--excluded T1,T2]`
+  makes the file from the CSV of `fa dcf sleeve`. With `--check-assets` it reads, for each name, `GET /v2/assets/{symbol}` on the paper
+  host and the last daily close (GET only, inside the 60 a minute, fail closed), and lists each name that is not tradable, or not
+  fractionable with one share above 5% of the sleeve, with the `--exclude` list for a rerun of `fa dcf sleeve`; it exits 3 and writes
+  no file while such a name is in the list. The flag and the close are never written to a committed file. The skip happens when the
+  list is made; the order code never picks a replacement: a name that fails at order time gets no order and an ALERT line (`plan`).
+- Order days and the cap (6 g; `order_day`, `order_day_cap`): an order day is the date of a targets file on origin/main or one of the
+  next 3 market days (for the names that did not fill). The cap of an order day is 2 x the names whose target is not the held
+  position + 4, at most 44 (the constants `CAP_PER_NAME`, `CAP_EXTRA`, `CAP_MAX`, `EXTRA_ORDER_DAYS`, compared with the envelope keys
+  `order_day_cap_per_name`, `order_day_cap_extra`, `order_day_cap_max`, `order_day_extra_market_days`). On other days no new order.
+- The size (6 g; `size_rule`, `target_qty`): a fractional quantity (4 decimals, rounded down) for a name with `fractionable = true`;
+  whole shares (the nearest, rounded down when the nearest is above 5% of the sleeve) for a name that is not fractionable, whose flag
+  was not read (fail closed), or after a fractional reject of the broker in the same firing (6 g amended). No 7.5% skip in the code.
+  The rest stays cash; there is no second pass for leftover cash (A-118).
+- The plan of an order day (`plan`): sells first, then buys; one order a name; only names of the file are bought; a held name that is
+  not in the file is sold in full.
+- The close of a fractional position (`close_steps`, `market_part_allowed`): a limit sell of the held quantity at least at the bid;
+  after a rejected fractional limit sell, the whole shares with a limit sell and the part below one share with ONE market day order
+  between 09:35 and 15:55 (the only market order of the controls). The journal says which rule applied.
+- The poll of the names (`name_read_interval_secs`): 20 names read at each poll of 5 s would be 240 requests a minute, above the 60 of a
+  sleeve, so the run reads one name at each poll, in turn (each name every 100 s).
+- The sleeve's own cash (all sleeves; `Facts::sleeve_cash`, `PaperHook::sleeve_own_cash`): a buy is refused above the sleeve's capital
+  share of `last_equity` less its own positions at the mark less its own open buy orders, also when the account has cash. The cash of the
+  account stays the second guard. Both are a refusal of the order, never a retry.
+- The lock (`lock.rs`): each order process (`fa algo run --send`, `fa algo close --send`) holds an exclusive lock on
+  `data/processed/algo/order.lock` while it runs (`File::try_lock`: `flock` on Unix, `LockFileEx` on Windows). A second process waits at
+  most 60 s, then refuses with the reason; it never skips. Across cloud containers the bound is the sleeve's own cash.
+- The request budget is 60 a minute for each sleeve (`max_requests_per_minute_per_sleeve`; 3 known sleeves x 60 = 180, inside the 200 of
+  the account). An HTTP 429 is an API error of control 5 (3 in a row end the run). The default `--poll-secs` is 2 (30 a minute).
+- The order task `paper-dcf-stocks` (strategy `targets`) is in `trading/algo/order-tasks.toml` since phase 3 (with the sleeve-history
+  scorecard, the condition of Quality and Risk); `SLEEVE_OWN_VALUE_STOPS` is true and `admit` admits it. `--send` of it is refused while
+  `first_build_date` is not set (a person sets it).
+- The quantity unit of the ledger (S3 phase 2): 1/10,000 of a share (`UNITS_PER_SHARE`, an integer; no float in the ledger). `parse_units`
+  reads the broker's quantity texts exactly; more than 4 decimals are accepted only when the extra digits are zeros, else the read fails
+  closed. The ledger (`LedgerOrder::filled_units`), the positions (`AcctPos::units`), the reconcile, the events, the adjustments and the
+  report (`ReportOrder::filled_units`, the positions) count units. The runs of whole shares (spy-a, the option sleeve) convert their own
+  entries with `whole_shares`, which refuses a fraction (fail closed).
+- The run (`targets_run.rs`, `fa algo run --strategy targets --broker alpaca-paper --order-task NAME [--send]`): one process for the sleeve.
+  The start: the account check and the account daily loss stop, the calendar, the whole history (the ledger in units, the events, the
+  adjustments from origin/main, the reconcile), the orders of today (the cap count, the counter, the names done), the fractional rejects of
+  the earlier order days of the file (the journals of those days and the broker history), an open order of the sleeve refuses the start,
+  and `GET /v2/assets/{symbol}` for each name (counted; not readable: whole shares). The latest valid targets file comes from origin/main
+  (`remote_targets`). Each loop: the kill files, the account stop every 30 s, the open orders (a cancel after 30 s counts as an order), one
+  quote read in turn; then on an order day only, inside the cap (the order and its possible cancel), at most one new order: the plan of
+  phase 1 (sells first, one order a name a day, a held name not in the file sold in full), sized at the ask; a sell at least the bid
+  (`cents_up`), a buy at most the ask (`cents_down`); a fractional quantity for a fractionable name, else whole shares. The quote checks:
+  at most 10 s old, not crossed, a spread at most 1% of the mid (else the name is not traded that day). A buy: at most 5% of the sleeve
+  capital, inside the sleeve's own cash (the marks: the last quote mid, else the last fill price) and the cash of the account. A fractional
+  reject of the broker (an HTTP 4xx whose reason names a fraction or the order type; any other reject is a plain refusal) is a refusal of
+  that order (`targets_reject`, with the rule); the whole-share order of that name follows AT ONCE, in the same firing, and the run sends
+  whole shares for all its remaining names that day (6 g amended: a new cloud container has no memory). Both orders count in the cap; this is
+  the only case where one name gets two orders in one day, and the report check does not call it a breach. A sell of the rule of a fractional position: a limit sell of all; after a rejected fractional sell,
+  the whole shares with a limit sell and the part below one share with ONE market day order (`fa-<date>-dcf-stocks-mpart-...`) between
+  09:35 and 15:55; a part that did not close is an ALERT at the end of the run. A name that cannot be traded at order time gets one ALERT
+  line and no order. A stop keeps the positions (control 4) and cancels the open orders. A dry run sends nothing and writes the intents.
+  The order file tripwire (`source.rs`, `no_order_code_in_the_repo`) has two order files now: `paper.rs` and `targets_run.rs`.
+- The report (`dcf_cap_of_day`): for dcf-stocks the cap of a day is the 6 g formula on n, the names whose target is not the held
+  position. The run counts the names of its plan (the targets file against the sleeve's units held); the report counts the names that got
+  an order of the rule that day (the run sends one order a name only for the names of its plan); on another day an order of the rule is a BREACH (a close by a person is not); cap reached is a
+  note. On the 3 extra market days the run and the report take only the names that did not fill on the order day, with the remaining
+  quantity of the plan of the order day, rebuilt from the broker orders of that day (`dcf_remaining`). Each buy is at most 5% of the sleeve capital (in
+  units); a market order is a BREACH unless it is the sell of a part below one share with the `-mpart-` id.
+- Gate cycle 1 of S3 (2026-12-01): the run checks the dcf-stocks sleeve stops (2% of the value at the previous close, 10% from the own peak
+  value; `sleeve_stop_numbers`) at the start and at each step, the peak rebuilt from the history (`TargetsRun::sleeve_stop_now`). The cap n
+  is exact (names whose target is not the held position), the same in the run and the report: 20 names with 18 at the target give 2 x 2 + 4 = 8.
+  The market part of a close is permitted only in a full close of a name that leaves the targets or in a person's close; a rejected
+  fractional TRIM sends the whole shares of the sell quantity only. A buy of the sleeve uses its own cash: capital plus the cash flows of
+  its fills (not the marked positions). Each broker call of the run journals its intent and its answer or error (`targets_call`, control
+  7). An asset flag that cannot be read gives whole shares; when that gives 0 shares, an ALERT line. A held name with no close, or a
+  failed price read in the report (each chunk of prices is read alone), makes the sleeve stop "STOP NOT CHECKABLE": a BREACH, and the
+  next start is refused. The targets file starts with `# source_commit = b6109ad44a13b1830e88ce14ac1d17a25451db93` (`TARGETS_SOURCE_COMMIT`;
+  `fa algo targets` writes it; another commit is refused), and a `#` line after the CSV header is refused. The steps of a person's close
+  count in the cap; the `-closecap-` exception is ONE closing order and its cancel. A close part that does not close after a send, a
+  cancel, a reject or a quote refusal is an ALERT. The `--send` of the task `paper-dcf-stocks` takes the sleeve from the task.
+- Gate cycle 2 of S3 (2026-12-01):
+  - The report checks "STOP NOT CHECKABLE" only on a TRADING date (an NYSE session of the calendar: not a Saturday, a Sunday or a holiday), and
+    today only after its daily bar exists (the SPY bar of today is in the prices); a failed price read keeps every trading date checkable,
+    today included (`stop_checkable_on`).
+  - The cap of a person's close is max(the order-day cap, 10), with the one `-closecap-` order (and its cancel) on top.
+  - A target name with NO order of the rule on the order day (no fresh quote, a refusal, the cap, a missed firing) is never retried on the extra
+    days (6 g: the extra days take only the remaining quantity of the orders of the order day; no new sizing). At the end of the order day and
+    of each extra day, each such name that is not at its target (in the plan at the last mark; a name with no mark too) gets an ALERT. The
+    scorecard counts a target name that is not held as not bought, so "build incomplete" counts it.
+  - A fill with no fill price and no mark is never priced at 0: the position follows the broker, the run stops (fail closed) and an ALERT says so.
+  - The scaled excess row uses the cash share at the previous close (the share that earned the return of the day).
+  - Notes: the run's peak is intraday (the marks at each stop check, every 30 s) and the report's peak is at the daily closes, so the run is
+    the stricter one. The marks are read one name a poll, in turn, so a mark can be about 100 s old (20 names at 5 s). A restart on order
+    day 0 computes n again from the new holdings (the names already at their target drop out), so its cap can be below the orders of the
+    day: it then refuses the next order (fail closed).
+- Gate cycle 3 of S3 (2026-12-01), before the first `--send`:
+  - Why a person's close of 12 names sends 9 plain closes and the one `-closecap-` order: each order needs room in the cap for itself and its possible cancel (an order goes only while orders_today + 2 <= cap). With 9 orders counted, a tenth plain close would need 11 places and is refused; the `-closecap-` order (with its cancel) is the one exception above the cap (control 4). The two names that are left are refused with a journal line and close on the next day.
+  - The start restores the one closing order above the cap (`-closecap-`) from the broker orders of today, so a second `fa algo close` of the
+    same day cannot send a second one (control 4).
+  - At 6 orders a minute a person's close waits for the window: the name stays to do (`fa algo close --all` of 12 names sends 9 closes and
+    the one `-closecap-` order; the 2 names above the cap are refused with a journal line).
+  - The report applies the cap of the run's close (`dcf_person_cap`: max(the order-day cap, 10), ONE function for the run and the report) to a
+    day with a close by a person; the orders of the rule alone stay inside the cap of the order day.
+  - A fill with no fill price and no mark writes its `targets_fill` line (price null) and removes a position of 0 before the run stops.
+  - A name counts as ordered on the order day only when the broker accepted its order (a successful POST; at the start, an order of the rule of
+    the order day that is not `rejected`). A dry run counts the order that it would send.
+- Run evidence (Head of Staff, 2026-12-02; the weekly limit refused whole firings on 12-01 and 12-02): for each market day since the start of a
+  sleeve, the report prints "run" when the broker has an order of the sleeve on that day, else "no run or no signal (not distinguishable from
+  the broker)" (`run_evidence`), and the scorecard line counts the days with neither an order nor a fill as "no evidence of a run", apart from
+  the scored days. A firing refused by the platform leaves no broker trace, so the run log of the firings (the transcripts) is the source for
+  "no run"; the report cannot prove a run on a day with no order.
+- `fa algo close --order-task paper-dcf-stocks --symbol T | --all [--send [--after-kill]]` (`close_dcf`, `TargetsRun::with_person_close`): the
+  close path of the run: a limit sell of the held units at least at the bid (`-close-`); after a fractional-sell reject, the whole shares with
+  a limit sell and the part below one share with ONE market order (09:35 to 15:55). The G5 rules stay: only sells, at most the ledger, never
+  from a scheduled firing, a kill file only with `--after-kill` (journalled), and at the cap (max(the order-day cap, 10); a person's close never
+  runs the plan, so the 10 of control 6 is the floor, also on order day 0) one closing order above it (`-closecap-`, a note); a second one is
+  refused. The stop path keeps the positions (control 4).
+- The sleeve history (`sleeve_history`; ticket T-20261130-scorecard-sleeve-history): the report reads the whole history of each sleeve (the
+  ledger in units since `LEDGER_FROM`, the events and the adjustments), its own P&L at each daily close (`sleeve_pnl_path`, the path of the
+  stops of the run), and checks its stops on ONE basis with the run (`sleeve_stop_numbers`, the same function on the same inputs): the
+  sleeve's own value is its start capital plus its own P&L (its ledger and its marks); the daily loss is against its value at the previous
+  close (2%); the drawdown is against its own peak value (10%). The start capital (its capital share of the account equity of the broker
+  history on the day of its first fill, never today's equity; a missing value is a BREACH, and no start in the run) counts only from the
+  first-fill day. The run reads the account history of 4 months for it. The equity at the start of a run is no longer a basis of the sleeve
+  stops (the account stop stays on the sum of the running capitals). An account move without a sleeve move does not change these numbers. The account stops stay as before. The scorecard prints the largest fall of the
+  benchmark and the 1.5x test of the evaluation rule.
+- The benchmark list (rule 6): `trading/runs/dcf-sleeve-paper-v1/benchmark-<date>.csv` beside the targets file, read from origin/main:
+  `# written_by = <login>`, `# source_commit = 515ad217f0a8446a9114e0c63319a539137ec773`, then `rebalance_date,ticker`. It is the output of
+  `fa dcf sleeve --eligible-out` of that commit, written BEFORE `--exclude`, so it keeps a name that the choice skipped: its count equals the
+  sleeve's eligible count only on a date with no exclusion. Checked (`parse_benchmark`): the date of the targets, no duplicate, each name in
+  the universe, at most 1,000 names, each target name in it. `fa algo targets --benchmark-from FILE --written-by LOGIN --out FILE` makes it.
+  The targets come only from the engine of commit b6109ad (main refuses the v1 rule file since PR 402).
+- The scorecard of dcf-stocks (`scorecard::dcf_scorecard`): for each rebalance, its order day and the next 3 market days with the names not
+  filled and the cash share after each day. The first build is reported and NOT scored: the forward test and the benchmark start at the close
+  of the day the build is complete (each target name held), or anyway after the 3 extra market days, with the line "build incomplete: N
+  names not bought" and the cash share; it never waits on a name (an ALERTed name included). The benchmark keeps all its names. Each
+  later rebalance IS scored: the benchmark rebalances at the close of the rebalance date. The benchmark is the equal weight of the names of
+  the list at the close, with the value of the sleeve at the start, marked at the daily closes (a name with no close keeps its last close; a
+  note says so). Each day: the cash part of the sleeve and two excess rows, both linked daily (geometric) from the scored start: the excess over the
+  benchmark (the daily sleeve return less the daily benchmark return; the result) and the excess scaled to the invested share (the daily
+  sleeve return less the invested share of the day before times the daily benchmark return: the stock choice without the cash drag). SPY
+  total return is an information row. A rebalance with no valid list: "benchmark list missing for rebalance D", and no excess row from that
+  rebalance on until the list is committed (no switch to SPY).
+
 ## Limits of use
 - No live order. A live order needs a new owner approval and a review.
 - A paper result is not evidence for a live result. A paper fill has no queue, no market impact, no regulatory fee and no depth.
@@ -205,7 +354,7 @@ The sleeves `spy-a` and `spy-opt-b` run in firings at the same time on the one p
 ## Known items kept open
 - The warm-up uses the last-trade closes of the one-minute bars, and the live input is the mid of the quote: a change of basis. The first decision can therefore come at the first live quote (a jump between the last bar close and the mid looks like a move). Quality and Risk holds this open for after G3. No fix now.
 - A restart on the same day resets the simulator max loss to 0 (the broker day loss stop reads the fills from the broker).
-- The report's daily loss and the account peak use the account equity (the broker has no equity history for a sleeve); the run has the sleeve's own daily loss and sleeve stop, and its peak is rebuilt from the broker history at each start. The report uses the account values until the ticket `T-20261130-scorecard-sleeve-history` gives each sleeve its own value (before `dcf-stocks` starts).
+- The report and the run stop each sleeve on its own value since S3 (ticket T-20261130-scorecard-sleeve-history); a held name with no close in the report is "STOP NOT CHECKABLE", a BREACH.
 - The fields of the option events (`activity_type`, `date`, `symbol`, `qty`) are from the Alpaca documentation; no real expiry or exercise of this account has been read yet. An event that does not have them stops the start (fail closed). On paper the events come "at the start of the following day" (facts note, key OT).
 - The gross check adds the positions of the whole account and compares the sum with 100% of the SLEEVE capital. So it can refuse an entry of `spy-opt-b` when other sleeves hold positions. Quality and Risk accepts this (it is stricter, not looser).
 

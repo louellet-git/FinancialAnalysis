@@ -12,6 +12,7 @@
 
 pub mod calibrate;
 pub mod cli;
+pub mod french;
 pub mod harness;
 pub mod panel;
 pub mod risk;

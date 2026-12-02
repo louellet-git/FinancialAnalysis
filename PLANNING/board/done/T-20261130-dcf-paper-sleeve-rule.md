@@ -36,3 +36,11 @@ to `trading/runs/dcf-sleeve-paper-v1/data_checks.csv` with the reason "envelope:
 fractionable"; the log line and the targets file hold no price and no broker field. A fractionable name is held at 1/20 with a fractional limit day order. The order task runs the command
 above with a binary built from b6109ad (rule 2) and commits the targets; this head compares the first list with its own
 run before the first order.
+
+**Decision of the rule owner (this head), 2026-12-02, asked by the Head of Quant Research after the merge of S3 (PR 417),
+before any list for either date is made.** The first build of the sleeve is on 2026-12-04, not 2026-12-03 (the first
+trading day after the admission). The reason is operational only: the list of 12-04 has the 12-03 close, the
+confirmation of this head and the merge of the date by Quality and Risk. No list, value or price of 12-03 or 12-04 is
+known when this is decided, so the shift carries no information. It is one time only: the next rebalance dates stay those
+of rule 4 (the first trading day on or after 20 March, May, August and November; the next is 2027-03-22). The data cut of
+the first build is 2026-12-03. Commands: targets with the b6109ad binary; the eligible list of rule 6 with 515ad21.

@@ -75,6 +75,9 @@ this directly: the same 20-seed placebo at a cost of 0 gives -0.41% a year (stan
 drag is cost plus compounding. The measured split: cost about 0.80 points a year, volatility about 0.27 points (22.9%
 against 21.7%); the same sum as the estimate (0.69 + 0.34). The rule itself has a turnover of 1.35
 a year and a volatility of 27.3%, and its +8.27% is after its own cost and volatility.
+The placebo reading depends on the store. On store 5db94b0 (closes to 2026-11-25) the validator of Quality and Risk got
+sleeve +23.16%, benchmark +14.99%, excess +8.17%, and a 20-seed placebo mean of -0.31% a year (centred), against -1.21%
+(not centred) on 48f0b33. Store 48f0b33 stays the page of record.
 
 ## 3. Risk and cost
 
@@ -107,7 +110,13 @@ shared). The split correction of the closes is in the backtest only; the live co
 4. **The liquidity floor.** The prices of the store are adjusted for splits only (prices.meta.json), so the close x the
    volume is the traded dollars of each date, and the 10 million US$ floor is in the dollars of each date (no inflation
    change). The 20-day volume of the panel needs 10 days with a volume (the live command needs 20).
-5. **Concentration.** Three years give most of the excess; the 2026 row is a partial year.
+5. **Concentration.** Three years give most of the excess; the 2026 row is a partial year. Section 7 gives the names.
+6. **The engine is not the engine of v1.** Rule 2 fixes the engine of the commit of the rule file (b6109ad). The panel of
+   this run uses the engine of main. Since PR 333 (b23fadc) main gives the regulated utilities the template `utility`,
+   and only the template `standard` is eligible. So the backtest has no utilities, and v1 has them. Found on 2026-12-01
+   with the live command: on 2024-08-20, 2025-11-20, 2026-08-20 and 2026-11-23 main has 10 to 12 fewer eligible names
+   than b6109ad, and on 2024-08-20 one of the 20 names differs (b6109ad: UGI; main: BJ). The other three dates have the
+   same 20 names. The effect on the numbers of this report is not measured; the benchmark of the backtest has no utilities either.
 
 ## 6. What it does
 
@@ -115,3 +124,64 @@ It shows that the rule can be run as written on each past date: 20 names on each
 on old filings, and no date was refused. It gives the size of the risk of 20 names (a drawdown of -52% in 2020). It does
 not admit the sleeve and it does not replace the T1 test ("No trades until T1 passes" stays for any claim that the
 model is proven). The sleeve goes to paper only through the order task and the evaluation rule of Quality and Risk.
+
+## 7. Factor exposure and contributions by name (added 2026-12-01)
+
+*Asked by the Head of Staff after reading this report (ticket `T-20261201-s3b-additions`): how much of the excess is a
+factor tilt that an index fund gives at a lower cost, and how much comes from a few names. The page of this run:
+`analysis/priors/sleeve_backtest_2026-12-01_factors_page.txt`. Command: the command of section 1 with
+`--placebo-seeds 20 --factors DIR`, on a panel built again (sha256 0147cbade673) with the code of the branch
+`claude/s3b-additions`. All the numbers of sections 2 to 4 are the same on this page. This section is a description,
+not a pass rule.*
+
+**Factor exposure.** The monthly excess of the sleeve over the benchmark, on the five factors of Fama and French and
+the momentum factor, with an intercept. Ordinary least squares; Newey-West standard errors with 12 lags. 103 months,
+2018-03 to 2026-09 (the factor files stop at 2026-09; the run has 105 months of excess).
+
+| Term | Value | t |
+|---|---:|---:|
+| Intercept (alpha) | +0.66% a month (+7.92% a year, times 12) | 3.10 (2.95 with 4 lags) |
+| Mkt-RF (market, relative to the benchmark; not a beta) | +0.109 | 0.90 |
+| SMB (small minus big) | +0.352 | 3.42 |
+| HML (value) | +0.183 | 1.49 |
+| RMW (profitability) | +0.076 | 0.46 |
+| CMA (low investment) | +0.362 | 1.86 |
+| Mom (momentum) | -0.314 | -4.87 |
+
+The six factors explain 51% of the variance of the monthly excess (R-squared 0.510).
+
+What this shows:
+- **Size.** The sleeve holds smaller companies than the benchmark (SMB +0.35, t 3.42). The 30 billion US$ revenue cut
+  and a ratio to the price may push to smaller names; this is not tested.
+- **Against momentum.** The sleeve holds names after a fall of the price (Mom -0.31, t -4.87). A value against the price
+  is high when the price fell. This tilt cost the sleeve in the months when momentum was strong.
+- **Value and low investment.** Both loadings are positive (HML +0.18, CMA +0.36) but neither has a t above 2.
+- **The intercept stays.** After the six factors, +0.66% a month remains (t 3.10 with 12 lags; the t depends on the
+  lags: 2.95 with 4 lags). In this run, the size tilt does not explain the excess, and the momentum tilt works against
+  it. This is a description of the run, not a claim of an edge.
+
+Read the intercept with the limits of section 5. The survivor bias (section 5, item 2) is in the excess before the
+factors: the sleeve and the benchmark both hold only the companies of today's list. The factors take the part of the bias
+that moves with them, and the intercept keeps the rest. So the intercept is not a clean measure of skill, and the size
+and the sign of the bias in it are unknown. In sample and not blind: no claim of an edge.
+
+**Contributions by name.** The contribution of a name in one period is its weight at the start of the period times its
+price return less the benchmark return in that period. A period runs from one rebalance date to the next. The sum of the
+periods is ARITHMETIC: it is not the compounded excess of section 2. The contributions use price returns, so they are
+before the cost of the sleeve (the benchmark return is after its own cost).
+
+| Item | Value |
+|---|---|
+| Names held in the run | 112 |
+| Sum of all contributions (before the cost of the sleeve) | +90.70% |
+| The same periods from the NAV (after the cost of the sleeve) | +88.28% |
+| Difference | +2.42 points: the cost of the sleeve trades. Check: a turnover of 1.35 a year one way is about 2.7 a year of traded value; at 10 basis points over 8.7 years that is about 2.3 points |
+| The 5 largest | CZR +10.85%, PBF +8.30%, OVV +5.70%, BJ +5.12%, FANG +4.36%; together +34.33%, 38% of the sum |
+| The sum without the 5 largest | +56.37% |
+| The 5 smallest | ADT -6.45%, CPB -3.91%, VTRS -3.37%, VIRT -3.03%, CAG -3.00% |
+| Periods that start in 2026 (29 names) | sum +14.08%; OSCR +3.81% and CROX +3.50% give 52% of it |
+
+What this shows: five names give 38% of the arithmetic sum, and the sum stays positive without them (+56.37%). So the
+excess does not come from one or two names. Three of the five largest are energy names (PBF, OVV, FANG). In 2026, two
+names give half of the sum. The 2026 row of section 2 (+26.21 points) is a different measure: it is compounded, and it
+starts on 2026-01-01, inside the period that starts on 2025-11-20.
