@@ -83,15 +83,27 @@ pub fn treasury_csv_url(base: &str, year: i64) -> String {
     format!("{TREASURY_ARCHIVE}/{base}-{tail}.csv")
 }
 
-/// The header and the rows of one year of a Treasury CSV text (the date is `MM/DD/YYYY` in the first column).
+/// The header and the rows of one year of a Treasury CSV text. The date is `MM/DD/YYYY` in the files of one year and
+/// `M/D/YY` in the old range files (1990-1999, 2000-2009, 2010-2019; checked 2026-12-02): a two-digit year from 90 is
+/// 19xx, the other years are 20xx. Each kept row gets the date `MM/DD/YYYY`, as in the old cache files.
 pub fn treasury_rows_of_year(text: &str, year: i64) -> String {
-    let suffix = format!("/{year}");
     let mut out = String::new();
-    for (i, line) in text.lines().enumerate() {
-        let first = line.split(',').next().unwrap_or("").trim_matches('"');
-        if i == 0 || first.ends_with(&suffix) {
+    for (i, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
+        if i == 0 {
             out.push_str(line);
             out.push('\n');
+            continue;
+        }
+        let (first, rest) = line.split_once(',').unwrap_or((line, ""));
+        let parts: Vec<i64> = first.trim().trim_matches('"').split('/').filter_map(|p| p.trim().parse().ok()).collect();
+        if let [m, d, y] = parts[..] {
+            let y = if y < 100 && y >= 90 { 1900 + y } else if y < 100 { 2000 + y } else { y };
+            if y == year {
+                out.push_str(&format!("{m:02}/{d:02}/{y}"));
+                out.push(',');
+                out.push_str(rest);
+                out.push('\n');
+            }
         }
     }
     out

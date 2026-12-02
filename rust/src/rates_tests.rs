@@ -749,3 +749,15 @@ fn treasury_range_file_with_a_lower_case_header() {
     assert_eq!(curves.len(), 2);
     assert_eq!(curves[&day("2020-01-02").unwrap()]["5Y"], -0.0005);
 }
+
+/// The old range files have dates like `1/3/00` and no empty-column padding (checked 2026-12-02).
+#[test]
+fn treasury_range_file_with_two_digit_years() {
+    let text = "Date,3 Mo,6 Mo,1 Yr,2 Yr,3 Yr,5 Yr,7 Yr,10 Yr,20 Yr,30 Yr\n12/29/99,5.3,5.6,5.9,6.2,6.2,6.3,6.4,6.4,6.6,6.5\n1/3/00,5.48,5.81,6.09,6.38,6.42,6.5,6.65,6.58,6.94,6.61\n";
+    let nineties = treasury_rows_of_year(text, 1999);
+    assert!(nineties.contains("12/29/1999,5.3"), "{nineties}");
+    let curves = parse_treasury_csv(&nineties).unwrap();
+    assert_eq!(curves.len(), 1);
+    let y2000 = parse_treasury_csv(&treasury_rows_of_year(text, 2000)).unwrap();
+    assert_eq!(y2000.keys().copied().collect::<Vec<_>>(), vec![day("2000-01-03").unwrap()]);
+}
