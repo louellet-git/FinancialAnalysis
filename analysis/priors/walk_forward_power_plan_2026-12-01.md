@@ -108,3 +108,30 @@ results of this plan.
 5. **The seeds of the pooled runs (same date, MAJ-2 of the same code gate).** The 500 pooled placebo runs of a strength
    are 50 runs for each of the 10 signal draws. Each draw has its own seed range, so the 500 runs are 500 distinct
    permutations (not 50 permutations used 10 times).
+6. **The calibration values of section 4 (same date, before any run on the real points).** The code gate of PR 408
+   found that only the signal persistence was measured; the other inputs of the synthetic panel were defaults. Decision:
+   each input is set by matching a statistic, computed by the code in the same way on the record points (the V1 sample,
+   the 3-year excess returns) and on the synthetic panel of cell 340 x 7. A one-dimensional search sets each input so that
+   the synthetic statistic equals the real one; the page prints the real value, the matched synthetic value and the input.
+   The inputs are not the raw statistics, because the 3-year windows overlap and the statistic is not the parameter.
+   - Presence: the mean over adjacent cut pairs of the share of the companies with a model in cut c that also have a model
+     in cut c + 1.
+   - Rank persistence: the mean Spearman correlation of the 3-year excess return of the same companies between adjacent
+     cuts (the overlap of the windows is part of the statistic on both sides).
+   - Date factor: the share of the variance of the 3-year excess return inside a cut that the means of the filing-month
+     groups explain (between-group variance / total), the mean over the cuts.
+   - Rival correlation: the Spearman correlation of each rival with the 3-year excess return, the mean over the cuts; each
+     rival has its own value (the V3 power is printed for each rival).
+   The calibration is done once, before any power number is read, and is not changed after.
+   None of the four measures reads the real P50 / price: presence, rank persistence and the date factor use the companies
+   and their returns; the rival correlation uses the rivals and the returns. A test shows that the inputs of the panel are
+   the same with the real ratio and with the ratio set to NaN. The page prints, for each input: the definition, the
+   measured real value, its source cuts, the matched synthetic value, the input, and the default value that it replaces.
+   The search (fixed now): the four inputs interact, so the search runs in a fixed order (presence, date factor, rank
+   persistence, then the rival correlation of each rival), each input with the others held, and then one second pass in
+   the same order. Each synthetic statistic is the mean over 20 synthetic panels with the fixed seeds 1 to 20, so the
+   search is deterministic. Each input is searched by bisection inside its range (presence 0.50 to 1.00; date factor 0
+   to 0.90; rank persistence 0 to 0.95; rival correlation -0.20 to 0.20). A match is accepted when the absolute residual
+   (synthetic statistic less real statistic) is at most 0.005. The page prints the final residual of each match. If a
+   statistic cannot be matched inside the range (no bracket, or the residual stays above 0.005), the page says "not
+   matched" with the closest synthetic value, and the input stays at the closest point inside its range.

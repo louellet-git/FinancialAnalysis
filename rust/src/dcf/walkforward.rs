@@ -694,7 +694,13 @@ fn swap_coin(seed: u64, rival: usize, p: &Pt, persistent: bool) -> bool {
 /// cuts), else the placebo of the cut (a shuffle inside each cut). V1 and V2 read the shuffled score. V3 reads the paired null: the
 /// score and the rival swapped with probability 1/2 (no shuffle). Only the seed changes between runs; the models are not run again.
 pub fn placebo_rows(pts: &[Pt], cuts: &[i32], runs: usize, persistent: bool) -> Vec<PlaceboRow> {
-    (1..=runs as u64)
+    placebo_rows_from(pts, cuts, 1, runs, persistent)
+}
+
+/// The placebo rows for the seeds `first_seed` to `first_seed + runs - 1` (`placebo_rows` is the case `first_seed` = 1). A second caller
+/// that pools runs over several sets of points uses distinct seed ranges, so that no two runs share a permutation or a swap coin.
+pub fn placebo_rows_from(pts: &[Pt], cuts: &[i32], first_seed: u64, runs: usize, persistent: bool) -> Vec<PlaceboRow> {
+    (first_seed..first_seed + runs as u64)
         .into_par_iter()
         .map(|seed| {
             // the shuffle group is the sample of each statistic: the 3-year points for H and V1, the 1-year points for V2
@@ -768,7 +774,7 @@ fn quantiles(x: &[f64]) -> [f64; 3] {
     }
 }
 
-fn stat_row(name: &str, real: Option<f64>, cut: &[PlaceboRow], pers: &[PlaceboRow], get: RunStat, condition: bool) -> StatRow {
+pub fn stat_row(name: &str, real: Option<f64>, cut: &[PlaceboRow], pers: &[PlaceboRow], get: RunStat, condition: bool) -> StatRow {
     let col = |rows: &[PlaceboRow]| rows.iter().filter_map(get).filter(|v| v.is_finite()).collect::<Vec<f64>>();
     let (cut_q, pers_q) = (quantiles(&col(cut)), quantiles(&col(pers)));
     let crit = if cut_q[2].is_nan() || pers_q[2].is_nan() { f64::NAN } else { cut_q[2].max(pers_q[2]) };
@@ -1354,7 +1360,7 @@ pub fn parse_cuts(text: &str) -> R<Vec<i32>> {
     Ok((a..=b).collect())
 }
 
-fn git(dir: &Path, args: &[&str]) -> Option<String> {
+pub fn git(dir: &Path, args: &[&str]) -> Option<String> {
     let o = std::process::Command::new("git").arg("-C").arg(dir).args(args).output().ok()?;
     o.status.success().then(|| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|s| !s.is_empty())
 }
@@ -1370,7 +1376,7 @@ pub fn design_commit(repo: &Path) -> String {
     }
 }
 
-fn price_file(cache: &Path, ticker: &str) -> Option<Vec<(String, f64)>> {
+pub fn price_file(cache: &Path, ticker: &str) -> Option<Vec<(String, f64)>> {
     let pr = crate::market::prices::read_cache(&crate::market::prices::cache_path(cache, ticker)).ok()?;
     Some(pr.into_iter().map(|x| (x.date, x.close)).collect())
 }
