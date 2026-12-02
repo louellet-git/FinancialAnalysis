@@ -117,6 +117,42 @@ have no answer from the backtest. The size floor of section 3 follows the size t
    verdicts of record and is never judged again under version 6. Version 6 governs only the blind table. When both gates
    close, the freeze rule of version 5 applies to version 6.
 
+## 3b. Cuts on the float dates (the free price route)
+
+The Head of Staff chose a free price route (Technology, not yet validated): a price proxy from the cover of each 10-K, the
+public float (at the end of the second fiscal quarter) divided by the cover share count. It also covers the companies
+that left, for as long as they filed. On the survivors, its returns follow the real returns closely. Proposal for the
+blind table:
+
+1. **The point.** A point is a company at a float date t. The signal is the P50 a share of the model from the facts filed
+   before t (the last 10-K, about 4 months old for most companies) divided by the proxy price at t. The 1-year return is
+   the proxy price at the next float date over the proxy price at t; the 3-year return uses the float date 3 years later.
+   This is the timing of the classic value studies (data of the fiscal year, the portfolio some months later).
+2. **The date groups.** Companies with different fiscal years have different float dates. A cut is a calendar year of float
+   dates; the excess return of a point is its return less the equal weight of the points with a float date in the same
+   calendar month (the same window). The rank correlation of V1 is taken inside each cut, as frozen.
+3. **The 1-year window decides.** The 1-year windows of successive float dates do not overlap. The blind table is the
+   float dates whose window ends before the first window of the seen table (about 2018-02): with the 3-year history rule,
+   the float dates 2011 to 2016, so 6 cuts of about 1,500 to 3,000 names. The 3-year window gives only the float dates 2011
+   to 2014 (4 cuts that overlap), so it is printed but does not decide. The disclosure below on cut 2011 applies.
+4. **The survival before the point.** The proxy at t is printed in the 10-K filed after t (about 8 months later), so a
+   company that stops filing in those months has no point at t. Technology counts these companies for each cut; the page
+   prints the count.
+5. **The last return of a company that left.** When a company stops filing before the end of its window, its last return
+   is not observed. Technology counts these points by exit reason. The test runs twice: a low bound (-100% for a failure
+   exit, and the M5 evidence for a merger exit) and a high bound (the M5 evidence for every exit). V1 decides only if both
+   runs give the same verdict; else the page prints "not decided: the exits decide".
+6. **The level bias of the proxy.** The float leaves out the shares of affiliates, so the proxy is below the real price by
+   the affiliate share (more for small and controlled companies). The value / price signal is then too high for these
+   companies. Technology measures the ratio proxy / close on the years with real closes (2017 to 2023; a data check, no
+   signal), its spread and its change from one year to the next (the change is the error of the return). The page
+   prints both. The filings alone cannot correct the level (the non-affiliate share count needs the real price). If the
+   spread is large, the gates decide a remedy before any blind point is computed; if none is found, the page states the
+   bias as a limit of the signal.
+7. **The power.** V1 on 1-year windows with 6 cuts is a new cell: the power page has no cell of 1-year V1. One power run
+   on synthetic data (variant b; 1,500 and 3,000 names x 6 cuts, 1-year windows, the NW lag of a non-overlapping series)
+   gives the 80% strength. It is made before the gates close, and the size floor of item 3 of section 3 reads it.
+
 **Disclosure (2026-12-02).** To count the reach of the XBRL cuts, Technology ran `fa dcf walkforward --cuts 2009..2016`
 on the survivors and read the page with one search for the count rows. The search also showed three lines that are not
 counts: the revenue band rows (B) of cut 2011 (T+1: 181 companies, 7.2% / 85.6% / 7.2%, FAIL; T+2: ok), the header of the
