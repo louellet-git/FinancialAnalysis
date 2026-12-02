@@ -35,7 +35,7 @@ of today selects them for their later rise; this is the survivor bias of S, and 
 **Proposed target: 1.2% a year gross (about 0.9% a year after the cost of the sleeve), a strength of 0.045.** Section 2
 reads the power at the grid strength 0.05 (1.35% a year), the nearest grid point above it. The target edge is
 the owner's word (condition 2 of the gate): Luc confirms the money edge, or names another, before both gates close. His
-answer is recorded here: [to be filled]. If he names another edge, the table converts it, and the candidate and the floor
+answer is recorded here: 1.2% a year gross, set by the Head of Staff on 2026-12-02 (about 21:08 UTC) under the delegation of the owner ("For the items for me please handle what you can from a holistic perspective", chiefs/louellet-git/staff/RECORD.md); the owner can change it. If he names another edge, the table converts it, and the candidate and the floor
 are read again from the power page only. The test of record could see only an edge of about 3.4% a year.
 
 ## 2. The candidates
