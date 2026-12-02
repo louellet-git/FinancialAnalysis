@@ -13,27 +13,33 @@ list? The sleeve costs about 0.3% a year more (a turnover of 1.35 a year at 10 b
 carries a large tracking risk. So an edge below about 1% a year (gross) does not change the decision.
 
 Conversion of a rank correlation to money (an approximation: the factor 1.40 assumes normal scores): the top fifth of a
-normal score has a mean z of 1.40, so the excess return of the top fifth is about 1.40 x rho x the cross-section standard
-deviation of the return. The table below uses standard deviations of 0.30 for a 1-year and 0.50 for a 3-year excess
-return. **Condition 1 of the gate: these two values are replaced by the measured cross-section standard deviations of the
-1-year and the 3-year excess returns of the record points (the mean over the cuts; it reads no signal), and the table is
-computed again, before the PR.** Measured values: [to be filled].
+normal score has a mean z of 1.40, so the excess return of the top fifth over a year is about 1.40 x rho(1 year) x the
+cross-section standard deviation of the 1-year excess return. **Measured (condition 1 of the gate):** the standard deviation
+of the 1-year excess return of the record points is 0.317 (the mean over the 7 cuts 2017 to 2023: 0.22 to 0.41; store
+5db94b0; `fa dcf walkforward-power --return-sd`, Technology commit a5a6747; it reads no signal). The power page gives,
+for each strength (the Spearman with the 3-year excess), the realised Spearman with the 1-year excess: it is 0.607 times the
+strength (0.0303 at 0.05, 0.0487 at 0.08; cell 2,500 x 11, variant b). So the edge a year is about 1.40 x 0.607 x 0.317 x
+strength = 0.269 x strength. The 3-year standard deviation is not used: it is 0.78 for 2017 to 2021 and 2.48 for 2022,
+where one point has an excess of +3,050% (a real stock or a split error, not yet identified), so it is too sensitive to
+a few points for this purpose.
 
-| Rank correlation with the 3-year excess (the strength of the page) | Top fifth, 3-year excess | About, a year |
-|---:|---:|---:|
-| 0.03 (the size measured on the real points) | 2.1% | 0.7% |
-| 0.04 | 2.8% | 0.9% |
-| 0.05 | 3.5% | 1.2% |
-| 0.13 (80% power of the test of record) | 9.1% | 3.0% |
+| Strength (Spearman with the 3-year excess) | About, a year (top fifth, gross) |
+|---:|---:|
+| 0.03 (the size measured on the real points) | 0.8% |
+| 0.04 | 1.1% |
+| 0.045 | 1.2% |
+| 0.05 | 1.35% |
+| 0.127 (80% power of the test of record, real points) | 3.4% |
 
-**Proposed target strength: 0.05 (about 1.2% a year gross, 0.9% a year after the cost of the sleeve).** The target edge is
+**Proposed target: 1.2% a year gross (about 0.9% a year after the cost of the sleeve), a strength of 0.045.** Section 2
+reads the power at the grid strength 0.05 (1.35% a year), the nearest grid point above it. The target edge is
 the owner's word (condition 2 of the gate): Luc confirms the money edge, or names another, before both gates close. His
 answer is recorded here: [to be filled]. If he names another edge, the table converts it, and the candidate and the floor
-are read again from the power page only. The test of record could see only an edge of about 3% a year.
+are read again from the power page only. The test of record could see only an edge of about 3.4% a year.
 
 ## 2. The candidates
 
-Power at the target 0.05 (variant b, Wilson 95% interval, 200 simulations), from the power page:
+Power at the grid strength 0.05 (1.35% a year; variant b, Wilson 95% interval, 200 simulations), from the power page:
 
 | Candidate | Data | Power at 0.05 | 80% strength | Data cost |
 |---|---|---:|---:|---|
@@ -61,16 +67,16 @@ What each free size can see with V1 alone (variant b, 80% power; the money colum
 
 | Free size reached (names with a model and a price, blind cuts with a 3-year return) | 80% strength | About, a year (top fifth, gross) | Sees the target of 1.2% a year |
 |---|---:|---:|---|
-| 2,500 x 11 (cell B) | 0.040 | 0.9% | yes |
-| 1,500 x 11 (cell C) | 0.047 | 1.1% | yes |
-| 2,500 x 7 | 0.047 | 1.1% | yes |
-| 1,500 x 7 | 0.073 | 1.7% | no: the target that it sees is 1.7% a year |
-| 340 x 11 (the S&P 500 only) | 0.098 | 2.3% | no: 2.3% a year |
+| 2,500 x 11 (cell B) | 0.040 | 1.1% | yes |
+| 1,500 x 11 (cell C) | 0.047 | 1.3% | nearly: it sees 1.3% a year |
+| 2,500 x 7 | 0.047 | 1.3% | nearly: it sees 1.3% a year |
+| 1,500 x 7 | 0.073 | 2.0% | no: it sees 2.0% a year |
+| 340 x 11 (the S&P 500 only) | 0.098 | 2.6% | no: it sees 2.6% a year |
 | no M3 (future cuts only) | - | - | no answer for about 10 years |
 
-So the choice for the owner is: build M1 and M3 on free sources and reach at least 1,500 names x 11 cuts (or 2,500 x 7)
-to see 1.2% a year; or accept a larger target (1.7% or 2.3% a year) with a smaller free size; or have no answer from the
-backtest. The size floor of section 3 follows the size that the free sources reach and the target that the owner names.
+So the choice for the owner is: build M1 and M3 on free sources and reach about 2,500 names x 11 cuts to see 1.2% a year
+(1,500 x 11 or 2,500 x 7 see 1.3% a year); or accept a larger target (2.0% or 2.6% a year) with a smaller free size; or
+have no answer from the backtest. The size floor of section 3 follows the size that the free sources reach and the target that the owner names.
 
 ## 3. The proposal
 
@@ -81,9 +87,12 @@ backtest. The size floor of section 3 follows the size that the free sources rea
    risk)". The factor-exposure report row stays beside it.
 2. **V2 and V3 stay on the page** with their frozen rules and their own verdict lines, outside the TOTAL. V3 is the
    claim "the model adds over the rival"; its line prints its power at the table size (rough, MAJ-1 of the power page).
-3. **A size floor.** The blind table decides only with at least 1,500 names with a model in each cut and at least 7 cuts
-   with a 3-year return, both in every blind table. The floor is set from the power page (cell C reaches 84.5% at 0.05)
-   and from the target of section 1 only. A table below the floor prints "under the size floor; it does not decide", and
+3. **A size floor.** The blind table decides only when its size (names with a model in each cut, and cuts with a 3-year
+   return, both in every blind table) is a cell of the power page whose V1 80% strength is at or below the target
+   strength. The floor is set from the power page and from the target of section 1 only. At the proposed target (1.2% a
+   year, strength 0.045) the floor is 2,500 names x 11 cuts (80% at 0.040); at 1.35% a year (strength 0.05) it is 1,500
+   names x 11 cuts or 2,500 names x 7 cuts (80% at 0.047; cell C reaches 84.5% at 0.05). The final floor is written when
+   the owner names the target. A table below the floor prints "under the size floor; it does not decide", and
    no verdict line of V1 is printed as a decision.
 4. **No other change.** The statistics, the placebo rules, the critical values, condition 8 and the stop rule of H stay
    as frozen in version 5. The V1-alone TOTAL needs no new critical value. The fixture tests of condition 8 stay as in
