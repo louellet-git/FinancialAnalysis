@@ -29,7 +29,7 @@ USAGE:
         at t + 1 and t + 3 years, by exit reason. No request (reads the cache of `fetch`). --rows: one CSV row for each company.
   fa universe peek --cik N --acc 0001234567-12-000001 --doc NAME.htm [--dir DIR]
         ONE request: one filing document (cached in DIR/filings); prints the lines with a price per share. For a small sample.
-  fa universe facts --cut-years 2011..2015 --store DIR [--dir DIR] [--index-years A..B] [--max-requests N | --all] [--plan-only]
+  fa universe facts --cut-years 2011..2015 --store DIR [--dir DIR] [--index-years A..B] [--max-requests N | --all] [--plan-only | --index-only]
         the company facts and the filing lists, by CIK, of every 10-K filer (10-K, 10-K405, 10-KT) of the index files of the
         cut years (one year before to one year after) that the store has no facts for by ticker: DIR/_cik/<CIK10>/. Paced SEC
         client, resumable (a file or its 404 record is not asked again), a block (429, 403) waits once, the second stops.

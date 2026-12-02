@@ -7,6 +7,8 @@
 //!   `https://data.sec.gov/api/xbrl/companyfacts/CIK##########.json`
 //!   `https://data.sec.gov/submissions/CIK##########.json` (and the older pages of `filings.files` that reach 2009 to 2020)
 //! into `<store>/_cik/<CIK10>/company_facts.json.gz` and `submissions.json.gz` (older pages: `submissions-NNN.json.gz`).
+//! The filing list is asked only for a CIK whose facts hold a 10-K float fact that gives a start year of the cut years: a
+//! company with no facts (404) or no float fact can give no point, so its exit forms are not needed.
 //! An HTTP 404 on a file is a real "no such file" and is recorded (`company_facts.404.json`, `submissions.404.json`).
 //! The run is resumable: a file that is there (or its 404 record) is not asked again. Pace: the SEC client, at most about
 //! 4 requests a second. A block (HTTP 429 or 403) waits and tries once more; the second block of the run stops it. Two
@@ -167,17 +169,24 @@ fn has_done(a: &Path, b: &Path) -> bool {
     a.is_file() || b.is_file()
 }
 
-/// The requests that the run plans for the CIKs to fetch: the facts file and the filing list that are not there, and the
-/// older pages that the filing lists on disk name and that are not there. Pages of a list not yet fetched are unknown.
-pub fn planned_for(store: &Path, ciks: &[u64]) -> usize {
+/// Does the facts file on disk give a point in the cut years (a 10-K float fact with t1 in a start year)?
+pub fn gives_points(store: &Path, cik: u64, first: i32, last: i32) -> bool {
+    let Some(t) = read_gz_or_text(&facts_path(store, cik)) else { return false };
+    float_rows(&t).is_ok_and(|r| !cut_rows(cik, &r, first, last).is_empty())
+}
+
+/// The requests that the run plans for the CIKs to fetch: the facts files that are not there (sure), the filing lists of the
+/// facts on disk that give a point and are not there, and the older pages that the lists on disk name. The lists of facts
+/// not yet fetched are unknown until the facts are there.
+pub fn planned_for(store: &Path, ciks: &[u64], first: i32, last: i32) -> usize {
     let mut n = 0;
     for &c in ciks {
         if !has_done(&facts_path(store, c), &facts_none_path(store, c)) {
             n += 1;
-        }
-        if !has_done(&subs_path(store, c), &subs_none_path(store, c)) {
+        } else if gives_points(store, c, first, last) && !has_done(&subs_path(store, c), &subs_none_path(store, c)) {
             n += 1;
-        } else if let Some(t) = read_gz_or_text(&subs_path(store, c)) {
+        }
+        if let Some(t) = read_gz_or_text(&subs_path(store, c)) {
             n += needed_pages(&t).iter().enumerate().filter(|(i, _)| !page_path(store, c, i + 1).is_file()).count();
         }
     }
@@ -307,7 +316,7 @@ impl<'a, F: Fetcher> Runner<'a, F> {
     }
 
     /// Fetch what is missing for each CIK. A file that is there (or its 404 record) is not asked again.
-    pub fn run(&mut self, store: &Path, ciks: &[u64]) -> Result<(), String> {
+    pub fn run(&mut self, store: &Path, ciks: &[u64], first: i32, last: i32) -> Result<(), String> {
         for &c in ciks {
             if !has_done(&facts_path(store, c), &facts_none_path(store, c)) {
                 let url = facts_url(c);
@@ -324,7 +333,7 @@ impl<'a, F: Fetcher> Runner<'a, F> {
                     Answer::Stop => return Ok(()),
                 }
             }
-            if !has_done(&subs_path(store, c), &subs_none_path(store, c)) {
+            if !has_done(&subs_path(store, c), &subs_none_path(store, c)) && gives_points(store, c, first, last) {
                 let url = subs_url(c);
                 match self.ask(&url) {
                     Answer::Body(b) => {
@@ -466,6 +475,7 @@ struct Args {
     max: usize,
     all: bool,
     plan_only: bool,
+    index_only: bool,
 }
 
 fn range(s: &str, name: &str) -> Result<(i32, i32), String> {
@@ -478,7 +488,7 @@ fn range(s: &str, name: &str) -> Result<(i32, i32), String> {
 }
 
 fn parse_args(rest: &[String]) -> Result<Args, String> {
-    let mut a = Args { first: 2011, last: 2015, store: None, dir: None, index_years: None, out: None, max: super::universe_cli::DEFAULT_MAX_REQUESTS, all: false, plan_only: false };
+    let mut a = Args { first: 2011, last: 2015, store: None, dir: None, index_years: None, out: None, max: super::universe_cli::DEFAULT_MAX_REQUESTS, all: false, plan_only: false, index_only: false };
     let mut it = rest.iter();
     while let Some(x) = it.next() {
         let mut val = |n: &str| it.next().cloned().ok_or(format!("{n} needs a value"));
@@ -491,6 +501,7 @@ fn parse_args(rest: &[String]) -> Result<Args, String> {
             "--max-requests" => a.max = val("--max-requests")?.parse().map_err(|e| format!("--max-requests: {e}"))?,
             "--all" => a.all = true,
             "--plan-only" => a.plan_only = true,
+            "--index-only" => a.index_only = true,
             o => return Err(format!("unknown option '{o}'; see fa universe --help")),
         }
     }
@@ -531,11 +542,11 @@ fn facts(dir: &Path, store: &Path, years: &[i32], a: &Args) -> Result<i32, Strin
     }
     let (cand, nq, map, todo) = split_candidates(dir, store, years);
     let planned_index = index_fetch.as_ref().map_or(0, |v| v.len());
-    let planned = planned_index + planned_for(store, &todo);
+    let planned = planned_index + if a.index_only { 0 } else { planned_for(store, &todo, a.first, a.last) };
     println!("index files {}..{}: {nq} cached, {planned_index} to fetch", years[0], years[years.len() - 1]);
     println!("candidate CIKs (a 10-K, 10-K405 or 10-KT in the cached index files): {}{}", cand.len(), if planned_index > 0 { " (more after the missing index files)" } else { "" });
     println!("in the store by ticker (company facts, not asked again): {}", cand.iter().filter(|c| map.contains_key(c)).count());
-    println!("CIKs to fetch: {} (facts and filing list for each; older list pages of 2009 to 2020 add more, known after each list)", todo.len());
+    println!("CIKs to fetch: {} (the facts of each; the filing list of each that has a 10-K float fact for the cut years, and its older list pages of 2009 to 2020, are known after the facts)", todo.len());
     check_cap(planned, a.max, a.all)?;
     if a.plan_only {
         return Ok(0);
@@ -548,6 +559,10 @@ fn facts(dir: &Path, store: &Path, years: &[i32], a: &Args) -> Result<i32, Strin
             let b = client.get(&url).map_err(|e| format!("{e:?}"))?;
             save(&index_path(dir, y, q), &b)?;
         }
+    }
+    if a.index_only {
+        println!("index files fetched: {planned_index}");
+        return Ok(0);
     }
     // The index files may have been missing: take the candidates again.
     let (cand, _, _, todo) = split_candidates(dir, store, years);
@@ -562,7 +577,7 @@ fn facts(dir: &Path, store: &Path, years: &[i32], a: &Args) -> Result<i32, Strin
     let max = (!a.all).then_some(a.max);
     let mut runner = Runner::new(&mut client, max, Duration::from_secs(BACKOFF_SECONDS));
     println!("candidates {}; to fetch {}; start", cand.len(), todo.len());
-    runner.run(store, &todo)?;
+    runner.run(store, &todo, a.first, a.last)?;
     let s = runner.stats.clone();
     println!(
         "universe facts: {} requests made; facts {} ok, {} none (404); lists {} ok, {} none (404); older pages {}; blocked {}; other failures {}",
@@ -677,29 +692,37 @@ mod tests {
         assert_eq!(cik_of_head("{\"x\":1"), None);
     }
 
+    /// A facts text with one 10-K float fact that gives the start year 2012.
+    fn facts_with_float() -> Vec<u8> {
+        br#"{"cik":1,"facts":{"dei":{"EntityPublicFloat":{"units":{"USD":[{"end":"2011-06-30","val":5.0,"form":"10-K","filed":"2011-09-01"}]}}}}}"#.to_vec()
+    }
+    const LIST: &str = "{\"filings\":{\"files\":[]}}";
+
     #[test]
     fn a_cached_file_is_not_asked_again_and_a_404_is_recorded() {
         let store = temp("cache");
-        let mut f = Fake::new(Ok(b"{\"filings\":{\"files\":[]}}".to_vec()));
-        f.answers.push(Ok(b"{\"cik\":1}".to_vec())); // facts of 1
-        f.answers.push(Ok(b"{\"filings\":{\"files\":[]}}".to_vec())); // list of 1
-        f.answers.push(Err(404)); // facts of 2: no XBRL facts
+        let mut f = Fake::new(Ok(LIST.as_bytes().to_vec()));
+        f.answers.push(Ok(facts_with_float())); // facts of 1
+        f.answers.push(Ok(LIST.as_bytes().to_vec())); // list of 1
+        f.answers.push(Err(404)); // facts of 2: no XBRL facts, so no list is asked
+        f.answers.push(Ok(br#"{"cik":3,"facts":{"us-gaap":{}}}"#.to_vec())); // facts of 3: no float fact, no list
         let mut r = Runner::new(&mut f, None, Duration::ZERO);
-        r.run(&store, &[1, 2]).unwrap();
+        r.run(&store, &[1, 2, 3], 2011, 2015).unwrap();
         let s = r.stats.clone();
-        assert_eq!((s.made, s.facts_ok, s.facts_404, s.subs_ok), (4, 1, 1, 2));
+        assert_eq!((s.made, s.facts_ok, s.facts_404, s.subs_ok), (4, 2, 1, 1));
         assert!(facts_path(&store, 1).is_file() && facts_none_path(&store, 2).is_file() && !facts_path(&store, 2).is_file());
+        assert!(!subs_path(&store, 2).exists() && !subs_path(&store, 3).exists());
         let rec = std::fs::read_to_string(facts_none_path(&store, 2)).unwrap();
         assert!(rec.contains("\"status\":404") && rec.contains("CIK0000000002.json"));
         // The facts file is gzip and holds the answer.
-        assert_eq!(read_gz_or_text(&facts_path(&store, 1)).unwrap(), "{\"cik\":1}");
+        assert_eq!(read_gz_or_text(&facts_path(&store, 1)).unwrap().as_bytes(), &facts_with_float()[..]);
         // A second run asks nothing.
         let mut g = Fake::new(Ok(Vec::new()));
         let mut r2 = Runner::new(&mut g, None, Duration::ZERO);
-        r2.run(&store, &[1, 2]).unwrap();
+        r2.run(&store, &[1, 2, 3], 2011, 2015).unwrap();
         assert!(g.log.is_empty());
-        assert_eq!(planned_for(&store, &[1, 2]), 0);
-        assert_eq!(planned_for(&store, &[3]), 2);
+        assert_eq!(planned_for(&store, &[1, 2, 3], 2011, 2015), 0);
+        assert_eq!(planned_for(&store, &[4], 2011, 2015), 1);
     }
 
     #[test]
@@ -710,8 +733,9 @@ mod tests {
         assert_eq!(p[0].0, "CIK0000000009-submissions-001.json");
         let store = temp("pages");
         let mut f = Fake::new(Ok(subs.as_bytes().to_vec()));
+        f.answers.push(Ok(facts_with_float()));
         let mut r = Runner::new(&mut f, None, Duration::ZERO);
-        r.run(&store, &[9]).unwrap();
+        r.run(&store, &[9], 2011, 2015).unwrap();
         assert_eq!(f.log.len(), 3); // facts, list, one page
         assert!(f.log[2].ends_with("/submissions/CIK0000000009-submissions-001.json"));
         assert!(page_path(&store, 9, 1).is_file());
@@ -723,7 +747,7 @@ mod tests {
             let store = temp("block");
             let mut f = Fake::new(Err(code));
             let mut r = Runner::new(&mut f, None, Duration::ZERO);
-            r.run(&store, &[1, 2, 3]).unwrap();
+            r.run(&store, &[1, 2, 3], 2011, 2015).unwrap();
             assert_eq!(r.stats.blocked, 2);
             assert!(r.stats.stopped.is_some());
             assert_eq!(f.log.len(), 2, "no retry storm: the first try and one more");
@@ -731,10 +755,11 @@ mod tests {
         }
         // One block, then good answers: the run goes on.
         let store = temp("block1");
-        let mut f = Fake::new(Ok(b"{\"filings\":{}}".to_vec()));
+        let mut f = Fake::new(Ok(LIST.as_bytes().to_vec()));
         f.answers.push(Err(429));
+        f.answers.push(Ok(facts_with_float()));
         let mut r = Runner::new(&mut f, None, Duration::ZERO);
-        r.run(&store, &[1]).unwrap();
+        r.run(&store, &[1], 2011, 2015).unwrap();
         assert!(r.stats.stopped.is_none());
         assert_eq!((r.stats.blocked, r.stats.facts_ok, r.stats.subs_ok, r.stats.made), (1, 1, 1, 3));
     }
@@ -744,9 +769,10 @@ mod tests {
         let store = temp("fail");
         let mut f = Fake::new(Err(0));
         let mut r = Runner::new(&mut f, None, Duration::ZERO);
-        r.run(&store, &[1, 2, 3]).unwrap();
+        r.run(&store, &[1, 2, 3], 2011, 2015).unwrap();
+        let st = r.stats.clone();
         assert_eq!(f.log.len(), 2);
-        assert!(r.stats.stopped.is_some());
+        assert!(st.stopped.is_some());
         // A failure, then a good answer, then a failure: no stop.
         let store = temp("fail2");
         let mut f = Fake::new(Ok(b"{}".to_vec()));
@@ -754,16 +780,17 @@ mod tests {
         f.answers.push(Ok(b"{}".to_vec()));
         f.answers.push(Err(500));
         let mut r = Runner::new(&mut f, None, Duration::ZERO);
-        r.run(&store, &[1, 2]).unwrap();
+        r.run(&store, &[1, 2, 3], 2011, 2015).unwrap();
         assert!(r.stats.stopped.is_none());
-        assert_eq!(r.stats.errors, 2);
+        assert_eq!((r.stats.errors, r.stats.made), (2, 3));
         // The cap.
         let store = temp("cap");
         let mut f = Fake::new(Ok(b"{}".to_vec()));
-        let mut r = Runner::new(&mut f, Some(3), Duration::ZERO);
-        r.run(&store, &[1, 2, 3]).unwrap();
-        assert_eq!(f.log.len(), 3);
-        assert!(r.stats.stopped.unwrap().contains("cap"));
+        let mut r = Runner::new(&mut f, Some(2), Duration::ZERO);
+        r.run(&store, &[1, 2, 3], 2011, 2015).unwrap();
+        let st = r.stats.clone();
+        assert_eq!(f.log.len(), 2);
+        assert!(st.stopped.unwrap().contains("cap"));
     }
 
     fn facts_text() -> String {
