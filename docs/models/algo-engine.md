@@ -294,6 +294,21 @@ result is not evidence for a live result.
     the stricter one. The marks are read one name a poll, in turn, so a mark can be about 100 s old (20 names at 5 s). A restart on order
     day 0 computes n again from the new holdings (the names already at their target drop out), so its cap can be below the orders of the
     day: it then refuses the next order (fail closed).
+- Gate cycle 3 of S3 (2026-12-01), before the first `--send`:
+  - The start restores the one closing order above the cap (`-closecap-`) from the broker orders of today, so a second `fa algo close` of the
+    same day cannot send a second one (control 4).
+  - At 6 orders a minute a person's close waits for the window: the name stays to do (`fa algo close --all` of 12 names sends 9 closes and
+    the one `-closecap-` order; the 2 names above the cap are refused with a journal line).
+  - The report applies the cap of the run's close (`dcf_person_cap`: max(the order-day cap, 10), ONE function for the run and the report) to a
+    day with a close by a person; the orders of the rule alone stay inside the cap of the order day.
+  - A fill with no fill price and no mark writes its `targets_fill` line (price null) and removes a position of 0 before the run stops.
+  - A name counts as ordered on the order day only when the broker accepted its order (a successful POST; at the start, an order of the rule of
+    the order day that is not `rejected`). A dry run counts the order that it would send.
+- Run evidence (Head of Staff, 2026-12-02; the weekly limit refused whole firings on 12-01 and 12-02): for each market day since the start of a
+  sleeve, the report prints "run" when the broker has an order of the sleeve on that day, else "no run or no signal (not distinguishable from
+  the broker)" (`run_evidence`), and the scorecard line counts the days with neither an order nor a fill as "no evidence of a run", apart from
+  the scored days. A firing refused by the platform leaves no broker trace, so the run log of the firings (the transcripts) is the source for
+  "no run"; the report cannot prove a run on a day with no order.
 - `fa algo close --order-task paper-dcf-stocks --symbol T | --all [--send [--after-kill]]` (`close_dcf`, `TargetsRun::with_person_close`): the
   close path of the run: a limit sell of the held units at least at the bid (`-close-`); after a fractional-sell reject, the whole shares with
   a limit sell and the part below one share with ONE market order (09:35 to 15:55). The G5 rules stay: only sells, at most the ledger, never

@@ -621,6 +621,13 @@ pub fn dcf_cap_of_day(d: &ReportData, date: &str) -> Result<usize, String> {
     Ok(super::targets::order_day_cap(n))
 }
 
+/// The cap of a day with a close by a person in dcf-stocks (control 6; gate cycle 2 NEW-2 and cycle 3 item 3): max(the order-day cap of 6 g, the
+/// 10 of a day). A person's close never runs the plan, so the cap of the rule can be 0 (another day) or small (an extra day with few names). The
+/// ONE function of the run (`TargetsRun::person_cap`) and of the report; the one closing order above it (`-closecap-`, and its cancel) is on top.
+pub fn dcf_person_cap(order_day_cap: Option<usize>) -> usize {
+    order_day_cap.unwrap_or(0).max(LIMITS.orders_per_day)
+}
+
 /// Is this the id of an order of the rule of dcf-stocks (`fa-<date>-dcf-stocks-targets-...`)?
 pub fn is_dcf_rule_id(cid: &str) -> bool {
     id_tail(cid).is_some_and(|t| t.starts_with(&format!("-{SLEEVE_DCF}-targets-")))
@@ -4625,16 +4632,30 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
         let counted = orders.len() + cancels - above_n;
         // The cap of the day: 10 for each sleeve; for dcf-stocks control 6 g (the order-day formula, and no new order on another day).
         let cap = if name == SLEEVE_DCF {
-            match dcf_cap_of_day(d, date) {
-                Ok(c) => c,
+            let rule_cap = match dcf_cap_of_day(d, date) {
+                Ok(c) => Some(c),
                 Err(why) => {
                     // Not an order day: an order of the rule is a BREACH (a close by a person is not one of them).
                     let rule_orders: Vec<&&ReportOrder> = orders.iter().filter(|o| !is_close_id(&o.cid, name)).collect();
                     if !rule_orders.is_empty() {
                         breaches.push(format!("sleeve {name}: {} order(s) on {date}, which is not an order day of 6 g ({why})", rule_orders.len()));
                     }
-                    0
+                    None
                 }
+            };
+            // A day with a close by a person: the cap of the run's close (`dcf_person_cap`) for all the orders of the day, and the orders of the
+            // rule alone stay inside the cap of the rule.
+            if orders.iter().any(|o| is_close_id(&o.cid, name)) {
+                if let Some(rc) = rule_cap {
+                    let rule: Vec<&&ReportOrder> = orders.iter().filter(|o| !is_close_id(&o.cid, name)).collect();
+                    let rule_n = rule.len() + rule.iter().filter(|o| o.status == "canceled").count();
+                    if rc > 0 && rule_n > rc {
+                        breaches.push(format!("sleeve {name}: {rule_n} orders and cancels of the rule on {date}, the cap of the order day is {rc}"));
+                    }
+                }
+                dcf_person_cap(rule_cap)
+            } else {
+                rule_cap.unwrap_or(0)
             }
         } else {
             e.caps.max_orders_per_day
@@ -4934,6 +4955,14 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
         }
     }
     lines.push(format!("  sleeves with a record so far: {started} (with many sleeves one false 'better than the benchmark' is likely; a read needs 120 days and 30 closed trades)"));
+    // The market days with no evidence of a run (12-01: the platform refused whole firings): a measurement, never a BREACH.
+    for name in KNOWN_SLEEVES {
+        if let Some((days, none)) = run_evidence(d, e, name, date) {
+            lines.push(format!("  run evidence {name} (an order of the sleeve on the day; a firing refused by the platform leaves no broker trace, so the run log of the firings is the source for 'no run'):"));
+            lines.extend(days.into_iter().map(|(dd, run)| format!("    {dd}: {}", if run { "run" } else { "no run or no signal (not distinguishable from the broker)" })));
+            lines.push(format!("  scorecard {name}: {none} market day(s) with no evidence of a run (no order and no fill), counted apart from the scored days"));
+        }
+    }
     Report { lines, breaches }
 }
 
@@ -5000,6 +5029,21 @@ pub fn stop_checkable_on(d: &ReportData, date: &str) -> bool {
     }
     let today = crate::market::alpaca::ny_day(d.now_secs).0;
     date != today || !d.price_errors.is_empty() || d.prices.spy_raw.iter().any(|(x, _)| x == date)
+}
+
+/// The market days (NYSE sessions) from the sleeve start (its first fill) up to `date`, each with `true` when the broker has an order of the sleeve
+/// on that day (any status; a fill is an order), and the count of the days with neither an order nor a fill. The broker cannot tell a firing
+/// that ran and sent nothing from a firing that never ran (the platform refused it): both are "no run or no signal". `None` before the start.
+pub fn run_evidence(d: &ReportData, e: &Envelope, name: &str, date: &str) -> Option<(Vec<(String, bool)>, usize)> {
+    let mine: Vec<&ReportOrder> = d.orders.iter().filter(|o| o.date.as_str() <= date && sleeve_of_cid(&o.cid, e).as_deref() == Some(name)).collect();
+    let start = mine.iter().filter(|o| o.filled_units > 0).map(|o| o.date.as_str()).min()?;
+    let (a, b) = (crate::trading::calendar::parse_iso(start)?, crate::trading::calendar::parse_iso(date)?);
+    let days: Vec<(String, bool)> = (a..=b).filter(|x| crate::trading::calendar::is_session(*x)).map(crate::trading::calendar::iso).map(|dd| {
+        let run = mine.iter().any(|o| o.date == dd);
+        (dd, run)
+    }).collect();
+    let none = days.iter().filter(|(_, r)| !r).count();
+    Some((days, none))
 }
 
 /// The sleeve of a client order id of the envelope: `fa-<date>-<sleeve>-...`. The old id of step A (`fa-<date>-demo-...`) is the sleeve spy-a.
@@ -9696,6 +9740,39 @@ sleeve = "spy-a"
     }
 
     #[test]
+    fn the_report_applies_the_cap_of_a_persons_close_of_the_run_on_an_order_day() {
+        // Invented: the targets of 2027-03-22; on the extra day 2027-03-23 one name is left (the cap of the rule is 2 x 1 + 4 = 6). The rule buys
+        // BBB once, and a person closes 7 names (`fa algo close --all`): 8 orders, inside max(6, 10) = 10 of the run (`dcf_person_cap`).
+        let on = |n: usize, sym: &str, date: &str, t: i64, status: &str| ReportOrder { cid: format!("fa-{date}-dcf-stocks-targets-{sym}-{n:04}"), date: date.into(), status: status.into(), ..rep_order(n, sym, Side::Buy, 1, 0, 0.0, 100.0, t) };
+        let mut d = rep_data();
+        d.now_secs = ny_ms("2027-03-23", 16, 30) / 1000;
+        d.targets = vec![("2027-03-22".into(), (0..20).map(|k| format!("T{k}")).collect())];
+        d.history.push(("2027-03-22".into(), 1_000_000.0));
+        let mut fill = on(1, "AAA", "2027-03-22", 120, "filled");
+        fill.filled_units = UNITS_PER_SHARE;
+        d.orders = vec![fill, on(2, "BBB", "2027-03-22", 240, "canceled"), on(3, "BBB", "2027-03-23", 86_400, "canceled")];
+        assert_eq!(dcf_cap_of_day(&d, "2027-03-23"), Ok(6));
+        let close = |n: usize, sym: &str| ReportOrder { cid: format!("fa-2027-03-23-dcf-stocks-close-{sym}-{n:04}"), date: "2027-03-23".into(), side: Side::Sell, ..on(n, sym, "2027-03-23", 86_400 + 120 * n as i64, "filled") };
+        let base = d.orders.clone();
+        d.orders = base.clone();
+        d.orders.extend((4..11).map(|k| close(k, &format!("C{k}"))));
+        let caps = |d: &ReportData| evaluate_report(d, "2027-03-23", &report_env(), None).breaches.into_iter().filter(|b| b.contains("the cap is") || b.contains("the cap of the order day")).collect::<Vec<_>>();
+        assert!(caps(&d).is_empty(), "{:?}", caps(&d));
+        assert_eq!(dcf_person_cap(Some(6)), 10);
+        assert_eq!(dcf_person_cap(None), 10);
+        assert_eq!(dcf_person_cap(Some(44)), 44);
+        // Above the cap of the person's close: a BREACH (10 closes + the rule order and its cancel = 12 > 10).
+        d.orders = base.clone();
+        d.orders.extend((4..14).map(|k| close(k, &format!("C{k}"))));
+        assert!(caps(&d).iter().any(|b| b.contains("the cap is 10")), "{:?}", caps(&d));
+        // The orders of the rule alone stay inside the cap of the rule (6), also on a day with a close.
+        d.orders = base;
+        d.orders.extend((20..24).map(|k| on(k, "BBB", "2027-03-23", 86_400 + 60 * k as i64, "canceled")));
+        d.orders.push(close(30, "C30"));
+        assert!(caps(&d).iter().any(|b| b.contains("the cap of the order day is 6")), "{:?}", caps(&d));
+    }
+
+    #[test]
     fn the_report_uses_the_6g_cap_for_dcf_stocks_and_no_new_order_on_another_day() {
         // Invented: a targets file of 2027-03-22. 6 g: n = the names whose target is not the held position: on the order day, the names with an order
         // of the rule (gate cycle 1). AAA, BBB and CCC got orders: the cap is 2 x 3 + 4 = 10.
@@ -9847,6 +9924,24 @@ sleeve = "spy-a"
         d.prices.spy_raw.pop();
         d.price_errors = vec!["SPY (raw): HTTP 500".into()];
         assert!(nc(&d, "2026-11-30") && !nc(&d, "2026-11-28"));
+    }
+
+    #[test]
+    fn a_market_day_with_no_order_is_no_run_or_no_signal_and_counted_apart() {
+        // Invented: spy-a buys 1 SPY on Monday 2026-11-23 and sells it on Wednesday 2026-11-25; Tuesday 2026-11-24 has no order (a firing refused by
+        // the platform looks the same); Thursday 2026-11-26 is a holiday; Friday 2026-11-27 has no order.
+        let mut d = rep_data();
+        d.now_secs = (crate::trading::calendar::parse_iso("2026-11-27").unwrap() as i64) * 86_400 + 22 * 3_600;
+        let o = |n: usize, date: &str, side: Side| ReportOrder { cid: format!("fa-{date}-spy-a-demo-SPY-{n:04}"), date: date.into(), ..rep_order(n, "SPY", side, 1, 1, 700.0, 700.0, 0) };
+        d.orders = vec![o(1, "2026-11-23", Side::Buy), o(2, "2026-11-25", Side::Sell)];
+        let (days, none) = run_evidence(&d, &report_env(), "spy-a", "2026-11-27").unwrap();
+        assert_eq!(days, vec![("2026-11-23".to_string(), true), ("2026-11-24".to_string(), false), ("2026-11-25".to_string(), true), ("2026-11-27".to_string(), false)]);
+        assert_eq!(none, 2);
+        assert!(run_evidence(&d, &report_env(), "spy-opt-b", "2026-11-27").is_none(), "no start, no line");
+        let t = evaluate_report(&d, "2026-11-27", &report_env(), None).lines.join("\n");
+        assert!(t.contains("2026-11-24: no run or no signal (not distinguishable from the broker)") && t.contains("2026-11-25: run"), "{t}");
+        assert!(t.contains("scorecard spy-a: 2 market day(s) with no evidence of a run (no order and no fill), counted apart from the scored days"), "{t}");
+        assert!(!t.contains("2026-11-26:"), "a holiday is not a market day");
     }
 
     #[test]
