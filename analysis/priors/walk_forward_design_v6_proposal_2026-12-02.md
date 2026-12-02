@@ -78,12 +78,16 @@ What each free size can see with V1 alone (variant b, 80% power; the money colum
 prices, not the facts. The store has no price before 2016-11 for any name and no price for a company that left. So with
 the free sources in use today, the blind table has 0 points with a return. If free prices come (the Tiingo free key: about
 10 months for 5,000 names at 500 symbols a month; that its free plan has the companies that left is not tested, and one
-request tests it), the XBRL facts give the cuts 2009 to 2013 (blind: their 3-year returns end in 2012 to 2016) with about
-350, 1,200 and three times 3,000 names with a model. The cuts before 2009 need M3 (2001 to 2006: a parser of the 10-K
-tables, about 1 to 2 weeks; 2007 and 2008 from the comparatives of survivors only, so biased). Open point for the gates:
-Technology also wrote that a cut needs 5 years of facts before its base year (so the first XBRL cut is about 2014); the
-two statements must agree before a 5-cut table is used. The power page has no 5-cut cell; a run of one cell takes about
-12 minutes and is made only if the price test passes.
+request tests it), the XBRL facts give blind cuts from 2010 (their 3-year returns end in 2013 to 2016). The model needs 3
+fiscal years with revenue filed by the cut (`Rules::min_years`; the "5 years" of the power plan, section 3, was a cautious
+reading, not a rule of the code). Measured on the survivors (Technology, `fa dcf walkforward --cuts 2009..2016`, counts
+only, no price, so no verdict value): companies with 3 years of facts are 18 (2009), 240 (2010), 364 to 408 (2011 to
+2013), against 442 in 2017. Estimated names with a model in the full universe: about 0 to 50 (2009), 600 to 900 (2010),
+1,500 to 2,000 (2011), 2,500 to 3,000 (2012), 2,800 to 3,300 (2013). So even with free prices, the free blind table has
+3 cuts with 1,500 names or more (2011 to 2013), or 4 with cut 2010. With 3-year windows that overlap, the power page
+gives "not computable" for 3 cuts; no cell of 4 or 5 cuts was run. Cuts before 2009 need M3 (2001 to 2006: a parser of the
+10-K tables, about 1 to 2 weeks, and free prices back to those years; 2007 and 2008 only from the comparatives of
+survivors, so biased). After that, the blind table grows by one cut a year.
 
 So the choice for the owner is: build M1 and M3 on free sources and reach about 2,500 names x 11 cuts to see 1.2% a year
 (1,500 x 11 or 2,500 x 7 see 1.3% a year); or accept a larger target (2.0% or 2.6% a year) with a smaller free size; or
