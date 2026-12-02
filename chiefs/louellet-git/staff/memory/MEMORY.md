@@ -40,8 +40,7 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
   Quality 588, Quant 443, Economics 356, Staff 487; total 3,530. Cost of this week = the new number less these.
 - Week 3: next reset 2026-12-09 16:00 UTC. His split: Financial Analysis 45%, Scan Support 15%, ShredTree 30%.
   Guard (my decision 2026-12-02): at 85% of the account the heads start no new run; the trading firings go on.
-  My cost is the number of my turns: a head sends one message for one validated result, and I give him one
-  answer for several results. Do not wake an idle head for a notice.
+  My cost is my turns: one message from a head for one validated result; no wake of an idle head for a notice.
 
 ## 4. Open now (2026-11-30)
 - URA and GLD in five layers (his word 2026-11-25; "All three layers this week"). Layers 1 and 2: the data
