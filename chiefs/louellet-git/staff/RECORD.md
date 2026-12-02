@@ -899,3 +899,30 @@ not an owner approval; a general delegation is not his word on a specific contro
 - Backstop person of the option sleeve: NOT removed. Control 6e stays; the paper sleeve runs under it.
 - My error: I told him that these were decided. I corrected it in the chat and I put the questions to him
   as yes or no questions.
+
+## 2026-12-02, 21:14 UTC: he gives me the three decisions
+
+His words: "Please take ownership of these decisions, think about them."
+
+"These decisions" are the three questions that I put to him at 21:12 UTC: the target edge of the model test,
+the stop rules of the paper sleeves, and the backstop person of the option sleeve. My reading (mine): this is
+his word on these three items, and he wants a decision with reasons, not my first recommendation again. My
+decisions; Quality and Risk gates each one, and he can change each one.
+
+1. Target edge: not 1.2%. The target is the edge at which the 20-name sleeve is better than the equal-weight
+   fund of its list by 1.5 points a year after its cost and its volatility drag. Reasons: (a) the sleeve has
+   a cost of about 0.3 points and a drag of about 1.4 points a year against that fund (volatility 27.3%
+   against 21.7%, turnover 1.35, from the validated backtest report), so 1.2% for the top fifth is about the
+   break-even point of the sleeve, not a reason to prefer it; (b) 1.2% is at the limit of what the free data
+   route can see in the best case, so a fail would again mean "the test cannot tell". My estimate of the
+   target is 2% to 2.5% a year for the top fifth; Fundamental Research calculates the number with the
+   validated measures, and the design needs 90% power at it.
+2. Stop rules: yes to the change that Quality and Risk proposed. Reasons: a paper record costs no money, so
+   a false stop only loses the record; the two rules stop a sleeve by noise; a paper record shows the
+   machine, not the edge. The safety read and control 4 stay. The live decision stays a separate step.
+3. Backstop person: no named person in the paper stage, and the close of the program is not the only
+   close. Reasons: a named person who cannot act at 14:30 New York on a work day is a control on paper
+   only; a miss costs no money, but an exercise puts 100 SPY shares in the shared paper account and breaks
+   the two other sleeves. In place of the person: the close window starts one full trading day earlier, and
+   a second, separate close process runs on the last day. A named person with a tested close on that
+   person's computer stays a condition before real money.
