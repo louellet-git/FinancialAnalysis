@@ -201,6 +201,17 @@ blind table:
    Proposed remedy: V1 uses the rank of the signal inside groups of float size (thirds of the float at the decision date f,
    inside each cut), and the placebo shuffles inside the same groups. The bias sits in the small floats, so a rank inside a
    float group compares companies with a similar bias. The plain V1 line is printed beside it as a description.
+   **The test of the remedy (fixed here before its number is computed; accepted in principle by Quality and Risk,
+   2026-12-02).** The remedy must cure the measured problem. The steps, in this order, stop at the first that passes:
+   - Step 1, ranks inside float thirds: the same level test (the Spearman between P50 / proxy and P50 / close, float dates
+     2017 to 2023, seen cuts, no return) computed inside each float third of each cut; the mean over the thirds, then
+     the mean over the cuts. If it is 0.95 or more, V1 inside float thirds is the remedy.
+   - Step 2, the two upper float thirds only: the plain level test on the points of the two upper float thirds of each
+     cut (the bias sits in the small floats); the mean over the cuts. If it is 0.95 or more, V1 on the two upper thirds
+     (plain ranks) is the remedy, and the floor is read again for two thirds of the names.
+   - Step 3: if neither passes, the float table does not decide. Its V1 is printed as a description, and a decision needs
+     real prices (the Tiingo route).
+   The power of the chosen remedy is checked on the 5-cut cell before the freeze. No step reads a return or a blind cut.
 7. **The power.** Measured on synthetic data (Technology; the frozen V1 with 3 lags, 1-year windows that do not overlap,
    6 cuts, variant b, the rank persistence run at 0.05 and 0.3): V1 reaches 80% power at a strength of 0.041 to 0.045
    with 1,500 names a cut (reproduced and validated by Quality and Risk as an upper bound: 3 lags keep the size and are
