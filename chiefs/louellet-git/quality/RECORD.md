@@ -257,3 +257,9 @@ next document change.
 M2 run of record, design version 5 (2026-12-01): VALIDATED, TOTAL FAIL on the seen cuts 2017-2023 (not blind). Store
 5db94b04, code 8ba49d3, page d9cb0fe. H PASS; V1 mean +0.030 (6 cuts), NW t 1.42 against 5.70, cluster t 0.85 against
 2.06; V2 and V3 FAIL; B 11 of 36; S survivor bias. Run 1 stays the record of version 3. The blind table (M3) decides.
+
+fa dcf price pages (2026-12-02): standing rule (option b) accepted. A page needs only a reproduction check by another
+session when the engine has no change in the price-command paths since the last commit passed by Quality and Risk (now
+fd3d3b5; a9b09f0 of PR 389 had no gate of mine and was read now: words and layout only). First line: "Made by the gated
+command fa dcf price; reproduced, not reviewed." PR 415 (IBM, 2026-11-30, store adb9582) reproduced: identical except the
+status line. Notes: "no reason to buy" is advice wording; the newest-close line depends on the run date.

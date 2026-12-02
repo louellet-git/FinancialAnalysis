@@ -379,3 +379,4 @@
 | M2 power plan amend 6 final | 2026-12-01 | 6f9d77a PR 411; search order + 2nd pass, 20 seeds, ranges, tol 0.005, residuals, not-matched rule | head only | PASS |
 | S3 dcf-stocks gate c3 | 2026-12-01 | 1d3a064; NEW-1/NEW-2 fixed, 10/10 new mutants killed; 5 small fixes before first --send (closecap restore, rate-limit drop, report person_cap, no-price fill journal, day0_ordered on POST) | 2 agents (resumed) | PASS-WITH-NOTES (fixes before send) |
 | PR 408 merged defect | 2026-12-01 | t9 lost its #[test] at 98b8f0f (disclosed by Technology); my head check missed it (filtered diff); rule: head checks of test commits confirm the tests via cargo test -- --list; fix in calib PR | head only | RECORD |
+| fa dcf price rule; PR 415 | 2026-12-02 | option b accepted (reproduction check under no-change rule, last passed fd3d3b5); a9b09f0 read (words only); PR 415 reproduced byte-equal but status line | head only | RULE + PASS |
