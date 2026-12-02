@@ -24,6 +24,11 @@ USAGE:
         sample of filers. Cached in DIR (default data/local/_universe, never the store); a file that is there is not asked again.
         It prints the planned request count first. Above the cap (default 400) it refuses, unless --all is given.
         DIR must be outside the repo or in an ignored folder; data/raw and tracked folders are refused.
+  fa universe hole [--dir DIR] [--years 2009,...,2016] [--per-year 180] [--rows FILE]
+        the return hole: for the sample of filers of each year, the float date t of the 10-K cover, and the share with no float
+        at t + 1 and t + 3 years, by exit reason. No request (reads the cache of `fetch`). --rows: one CSV row for each company.
+  fa universe peek --cik N --acc 0001234567-12-000001 --doc NAME.htm [--dir DIR]
+        ONE request: one filing document (cached in DIR/filings); prints the lines with a price per share. For a small sample.
   fa universe coverage [--dir DIR] [--cache STORE] [--years ...]
         counts by year, now/not now, what the store has, and the exit forms of the sample. No request.";
 
@@ -91,6 +96,12 @@ pub struct Filings {
     pub last: String,
     pub list: Vec<(String, String, String)>, // form, date, items
     pub exchanges: Vec<String>,
+    /// Parallel to `list`: period of report, accession number, primary document name (empty if absent).
+    pub report: Vec<String>,
+    pub acc: Vec<String>,
+    pub doc: Vec<String>,
+    /// True when the filing list has older pages (`filings.files`), so `recent` may not reach back far.
+    pub has_older: bool,
 }
 
 pub fn parse_submissions(text: &str) -> Result<Filings, String> {
@@ -104,7 +115,9 @@ pub fn parse_submissions(text: &str) -> Result<Filings, String> {
     }
     let last = list.iter().map(|x| x.1.clone()).max().unwrap_or_default();
     let exchanges = v["exchanges"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
-    Ok(Filings { last, list, exchanges })
+    let strs = |k: &str| -> Vec<String> { col(k).iter().map(|x| x.as_str().unwrap_or("").to_string()).collect() };
+    let has_older = v["filings"]["files"].as_array().is_some_and(|a| !a.is_empty());
+    Ok(Filings { last, list, exchanges, report: strs("reportDate"), acc: strs("accessionNumber"), doc: strs("primaryDocument"), has_older })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -162,7 +175,7 @@ fn read_index(path: &Path) -> Option<String> {
     }
 }
 
-fn index_path(dir: &Path, y: i32, q: u32) -> PathBuf {
+pub(super) fn index_path(dir: &Path, y: i32, q: u32) -> PathBuf {
     dir.join("full-index").join(format!("{y}_QTR{q}_form.gz"))
 }
 
@@ -180,11 +193,11 @@ pub fn year_filers(dir: &Path, y: i32) -> Option<(BTreeSet<u64>, BTreeSet<u64>, 
     (n > 0).then_some((k, q, n))
 }
 
-fn sub_path(dir: &Path, cik: u64) -> PathBuf {
+pub(super) fn sub_path(dir: &Path, cik: u64) -> PathBuf {
     dir.join("submissions").join(format!("CIK{cik:010}.json"))
 }
 
-fn save(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(super) fn save(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if let Some(d) = path.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
@@ -271,6 +284,12 @@ pub fn check_cap(planned: usize, max: usize, all: bool) -> Result<(), String> {
         return Err(format!("{planned} requests are planned and the cap is {max}: refused. Use --all to run all, or --max-requests N"));
     }
     Ok(())
+}
+
+/// The 10-K and 10-Q filers of a year (the M1 set) from the cached index files.
+pub fn filers_of_year_for_hole(dir: &Path, y: i32) -> Option<BTreeSet<u64>> {
+    let (k, q, _) = year_filers(dir, y)?;
+    Some(k.intersection(&q).copied().collect())
 }
 
 fn fetch(dir: &Path, years: &[i32], per_year: usize, max: usize, all: bool) -> Result<i32, String> {
@@ -416,6 +435,7 @@ pub fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
     }
     let (mut dir, mut cache, mut years, mut per) = (None, repo.join("data").join("raw"), DEFAULT_YEARS.to_vec(), 50usize);
     let (mut max, mut all) = (DEFAULT_MAX_REQUESTS, false);
+    let (mut rows, mut cik, mut acc, mut docn): (Option<PathBuf>, Option<String>, Option<String>, Option<String>) = (None, None, None, None);
     let mut it = rest.iter();
     while let Some(a) = it.next() {
         let mut val = |n: &str| it.next().cloned().ok_or(format!("{n} needs a value"));
@@ -425,6 +445,10 @@ pub fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
             "--years" => years = val("--years")?.split(',').map(|y| y.trim().parse::<i32>().map_err(|e| format!("--years: {e}"))).collect::<Result<_, _>>()?,
             "--max-requests" => max = val("--max-requests")?.parse().map_err(|e| format!("--max-requests: {e}"))?,
             "--all" => all = true,
+            "--rows" => rows = Some(PathBuf::from(val("--rows")?)),
+            "--cik" => cik = Some(val("--cik")?),
+            "--acc" => acc = Some(val("--acc")?),
+            "--doc" => docn = Some(val("--doc")?),
             "--per-year" => per = val("--per-year")?.parse().map_err(|e| format!("--per-year: {e}"))?,
             o => return Err(format!("unknown option '{o}'; see fa universe --help")),
         }
@@ -433,6 +457,8 @@ pub fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
     match cmd {
         "fetch" => fetch(&dir, &years, per, max, all),
         "coverage" => coverage(&dir, &cache, &years, per),
+        "hole" => super::universe_hole::run_hole(&dir, &years, per, rows.as_deref()),
+        "peek" => super::universe_hole::run_peek(&dir, cik.as_deref(), acc.as_deref(), docn.as_deref()),
         o => Err(format!("unknown universe command '{o}'; see fa universe --help")),
     }
 }
@@ -484,7 +510,7 @@ mod tests {
 
     fn filings(rows: &[(&str, &str, &str)]) -> Filings {
         let list: Vec<_> = rows.iter().map(|r| (r.0.to_string(), r.1.to_string(), r.2.to_string())).collect();
-        Filings { last: list.iter().map(|x| x.1.clone()).max().unwrap(), list, exchanges: vec![] }
+        Filings { last: list.iter().map(|x| x.1.clone()).max().unwrap(), list, ..Default::default() }
     }
 
     #[test]
