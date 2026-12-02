@@ -4,7 +4,7 @@
 //! return is not observed. `hole` counts these company-years in a sample of filers and the exit reason from the filing list.
 //! No price, no signal, no model run. `peek` reads one filing document (one request) for the sample of "what a filing gives".
 
-use super::universe_cli::{filers_of_year_for_hole, listed_sign, parse_exchange, parse_submissions, sample, sub_path, Exit, Filings};
+use super::universe_cli::{exit_item_in_window, filers_of_year_for_hole, listed_sign, parse_exchange, parse_submissions, sample, sub_path, Exit, Filings};
 use crate::trading::calendar::{civil_from_days, days_from_civil, iso, parse_iso, Date};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -107,14 +107,13 @@ fn window(tk: &[Tenk], t0: Date, k: i32) -> Win {
 }
 
 /// The exit reason after the last 10-K (filed on `since`). The forms: 8-K item 2.01 (the latest one), 8-K item 1.03
-/// (the latest), Form 25 / 25-NSE (the first), Form 15 (the first), all filed on or after `since`; 2.01 and 1.03 within
-/// 400 days of the last filing of the list (the rule of `exit_of`).
+/// (the latest), Form 25 / 25-NSE (the first), Form 15 (the first), all filed on or after `since`; 2.01 and 1.03 also within
+/// 3 years of `since` (`exit_item_in_window`, the rule of `exit_of`). A late filing does not move the window.
 pub fn exit_after(f: &Filings, since: Date) -> ExitInfo {
-    let last = parse_iso(&f.last);
     let still_filing = f.last.as_str() >= STILL_FILING;
     let revoked = f.list.iter().any(|(form, dt, _)| form == "REVOKED" && parse_iso(dt).is_some_and(|x| x >= since));
     let rows: Vec<(usize, &str, Date, &str)> = f.list.iter().enumerate().filter_map(|(i, (form, d, it))| parse_iso(d).filter(|x| *x >= since).map(|x| (i, form.as_str(), x, it.as_str()))).collect();
-    let item = |want: &str| rows.iter().filter(|(_, form, d, it)| form.starts_with("8-K") && it.split(',').any(|x| x.trim() == want) && last.is_some_and(|l| l - d <= 400)).max_by_key(|r| r.2);
+    let item = |want: &str| rows.iter().filter(|(_, form, d, it)| form.starts_with("8-K") && it.split(',').any(|x| x.trim() == want) && exit_item_in_window(*d, since)).max_by_key(|r| r.2);
     let first = |pred: &dyn Fn(&str) -> bool| rows.iter().filter(|(_, form, _, _)| pred(form)).min_by_key(|r| r.2);
     if let Some(r) = item("2.01") {
         ExitInfo { kind: Exit::Acquired, date: Some(r.2), idx: Some(r.0), still_filing, revoked }
@@ -359,7 +358,7 @@ pub fn run_hole(dir: &Path, years: &[i32], per: usize, rows_file: Option<&Path>)
     }
     println!("(months run from the last float date, the period of report minus 6 months, to the exit form; the 10-K itself is filed about 9 months after the float date. 'still files' = the filing list has a filing on or after {STILL_FILING}: a company that stopped the 10-K and did not leave.)");
     if let Some(p) = rows_file {
-        let mut s = String::from("year,cik,class,t0,last_float,last_filed,w1,w3,exit,exit_date,exit_acc,exit_doc,now,sign,still_filing\n");
+        let mut s = String::from("year,cik,class,t0,last_float,last_filed,w1,w3,exit,exit_date,exit_acc,exit_doc,now,sign,still_filing,later_10k\n");
         let wn = |w: Option<Win>| match w {
             Some(Win::Has) => "has",
             Some(Win::Left) => "left",
@@ -370,8 +369,8 @@ pub fn run_hole(dir: &Path, years: &[i32], per: usize, rows_file: Option<&Path>)
             let e = r.p.exit.as_ref();
             let (acc, doc) = e.and_then(|e| e.idx).map(|i| (r.f.acc.get(i).cloned().unwrap_or_default(), r.f.doc.get(i).cloned().unwrap_or_default())).unwrap_or_default();
             s.push_str(&format!(
-                "{},{},{:?},{},{},{},{},{},{},{},{},{},{},{},{}\n",
-                r.year, r.cik, r.p.cls, d(r.p.t0), d(r.p.last_float), d(r.p.last_filed), wn(r.p.w1), wn(r.p.w3), e.map(reason).unwrap_or(""), d(e.and_then(|e| e.date)), acc, doc, r.now, r.sign, e.is_some_and(|e| e.still_filing)
+                "{},{},{:?},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
+                r.year, r.cik, r.p.cls, d(r.p.t0), d(r.p.last_float), d(r.p.last_filed), wn(r.p.w1), wn(r.p.w3), e.map(reason).unwrap_or(""), d(e.and_then(|e| e.date)), acc, doc, r.now, r.sign, e.is_some_and(|e| e.still_filing), tenks(&r.f).iter().any(|t| t.float > days_from_civil(r.year, 12, 31))
             ));
         }
         std::fs::write(p, s).map_err(|e| format!("{}: {e}", p.display()))?;
@@ -482,6 +481,12 @@ mod tests {
         assert_eq!(exit_after(&f, day("2012-03-01")).kind, Exit::NoExitForm);
         let g = list(&[("10-K", "2012-03-01", "2011-12-31", ""), ("15-15D", "2012-07-01", "", "")], false);
         assert_eq!(exit_after(&g, day("2012-03-01")).kind, Exit::Deregistered);
+        // A late filing does not move the window (B1).
+        let l = list(&[("10-K", "2010-03-01", "2009-12-31", ""), ("8-K", "2010-09-01", "", "2.01"), ("S-8 POS", "2013-05-01", "", ""), ("25", "2016-01-10", "", "")], false);
+        assert_eq!(exit_after(&l, day("2010-03-01")).kind, Exit::Acquired);
+        let r = list(&[("10-K", "2010-03-01", "2009-12-31", ""), ("8-K", "2010-09-01", "", "1.03"), ("REVOKED", "2016-01-10", "", "")], false);
+        let e = exit_after(&r, day("2010-03-01"));
+        assert_eq!((e.kind, e.revoked), (Exit::Failed, true));
     }
 
     #[test]

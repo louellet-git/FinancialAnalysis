@@ -133,7 +133,16 @@ pub enum Exit {
 /// Form 25 / 25-NSE (delisting), Form 15 (deregistration). A Form 25 followed by a year of filings is a move to a
 /// different market (or a voluntary delisting), counted as NoExitForm for the "exit" and named by `moved_market`.
 pub fn exit_of(f: &Filings) -> Exit {
-    let near = |d: &str| d.len() == 10 && f.last.len() == 10 && crate::trading::calendar::parse_iso(d).zip(crate::trading::calendar::parse_iso(&f.last)).is_some_and(|(a, b)| b - a <= 400);
+    use crate::trading::calendar::parse_iso;
+    // The window of the items 2.01 and 1.03 starts at the last 10-K (the exit comes after it) and is `EXIT_ITEM_DAYS` long.
+    // A late filing (S-8 POS, Form 25 of the buyer, a revocation) does not move it. A list with no 10-K: the old rule, 400 days before the last filing.
+    let last_10k = f.list.iter().filter(|(form, _, _)| form.starts_with("10-K") && !form.contains('/') && !form.starts_with("10-KSB")).filter_map(|x| parse_iso(&x.1)).max();
+    let last = parse_iso(&f.last);
+    let near = |d: &str| match (parse_iso(d), last_10k, last) {
+        (Some(a), Some(k), _) => exit_item_in_window(a, k),
+        (Some(a), None, Some(l)) => l - a <= 400,
+        _ => false,
+    };
     let has_item = |i: &str| f.list.iter().any(|(form, d, it)| form.starts_with("8-K") && it.split(',').any(|x| x.trim() == i) && near(d));
     if has_item("2.01") {
         Exit::Acquired
@@ -146,6 +155,14 @@ pub fn exit_of(f: &Filings) -> Exit {
     } else {
         Exit::NoExitForm
     }
+}
+
+/// The window of an exit item (8-K 2.01 or 1.03): filed on or after the last 10-K and within 3 years of it. The exit of a
+/// company comes after its last 10-K; the limit keeps an unrelated item of a company that lived on for years out.
+pub const EXIT_ITEM_DAYS: i32 = 1096;
+
+pub fn exit_item_in_window(filed: crate::trading::calendar::Date, last_10k: crate::trading::calendar::Date) -> bool {
+    filed >= last_10k && filed - last_10k <= EXIT_ITEM_DAYS
 }
 
 /// A sign that the class was listed on an exchange: a Form 8-A12B, 25, 25-NSE or 15-12B.
@@ -526,6 +543,13 @@ mod tests {
         let old = filings(&[("8-K", "2005-01-01", "2.01"), ("10-K", "2015-03-01", "")]);
         assert_eq!(exit_of(&old), Exit::NoExitForm);
         assert!(listed_sign(&acq) && !listed_sign(&old));
+        // A late filing does not move the window: a 2.01 then an S-8 POS and a Form 25 years later is a merger; a 1.03 then REVOKED is a failure.
+        let late = filings(&[("10-K", "2010-03-01", ""), ("8-K", "2010-09-01", "2.01,9.01"), ("S-8 POS", "2013-05-01", ""), ("25", "2016-01-10", "")]);
+        assert_eq!(exit_of(&late), Exit::Acquired);
+        let rev = filings(&[("10-K", "2010-03-01", ""), ("8-K", "2010-09-01", "1.03"), ("REVOKED", "2016-01-10", "")]);
+        assert_eq!(exit_of(&rev), Exit::Failed);
+        // An item more than 3 years after the last 10-K is not the exit.
+        assert_eq!(exit_of(&filings(&[("10-K", "2010-03-01", ""), ("8-K", "2014-03-02", "2.01"), ("25", "2014-04-01", "")])), Exit::Delisted);
     }
 
     #[test]
