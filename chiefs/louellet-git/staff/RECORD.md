@@ -838,3 +838,14 @@ What I did with them:
 - Fundamental Research got three points more for the M2 design: the full universe, a parameter table without
   the survivor bias, and how the value treats a company that can fail.
 - The hard gap that I named to Technology: free prices of companies that do not exist now.
+
+## 2026-12-02, 21:03 UTC: status
+
+His words: "Status update?"
+
+- No new instruction. I gave the status: the weekly limit stopped the work from 12-01 to the reset of 12-02
+  16:00 UTC; the paper account is flat and trades again; design version 6 of the model test passed its
+  gates and waits for his target edge.
+- Open with him on this date: the target edge (proposal 1.2% a year), the stop rules of the paper sleeves,
+  his GitHub plan and Actions minutes, the two Alpaca secrets in the store, a Google account for the
+  paper trader, the Tiingo key, the tag of commit 515ad21, the backstop person, the R floor, the laptop test.
