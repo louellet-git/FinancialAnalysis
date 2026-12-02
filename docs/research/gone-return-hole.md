@@ -29,6 +29,9 @@ why did the company leave, and what does a filing give for the last price?
 7. **What a filing gives.** `fa universe peek` read 18 filings (one request each): the 8-K of the exit form.
    The forms in the list (DEFM14A, S-4, SC 14D9) were counted from the list without a request.
 
+The rows of the sample (one a company and a cut year, public SEC filing data, no price) are in `docs/research/gone-return-hole_rows.csv`,
+the output of `fa universe hole`; each table of this page can be computed again from it.
+
 Code: `rust/src/market/universe_hole.rs` (`fa universe hole`, `fa universe peek`), 5 fixture tests with fixed answers. The raw
 files are in `data/local/_universe/` (git-ignored, not the store).
 
