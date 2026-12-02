@@ -60,6 +60,53 @@ pub fn mean_rho(rows: &[YearResult]) -> Option<(f64, usize)> {
     (!v.is_empty()).then(|| (v.iter().sum::<f64>() / v.len() as f64, v.len()))
 }
 
+/// The remedy test of the version 6 proposal (Fundamental Research, commit 993f079, item 6; the order fixed before the numbers).
+/// Step 1: the Spearman of P50/proxy against P50/close inside each third of float size of the year, the mean over the thirds.
+/// Step 2: the same Spearman on the points of the two upper float thirds (plain ranks). The float is the float fact of the row
+/// (the float at t). Thirds by rank of the float: the lower third is the first n/3 points (integer division), the middle third up
+/// to 2n/3, the upper third the rest.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RemedyYear {
+    pub year: i32,
+    pub n: usize,
+    /// Spearman inside the lower, middle and upper float third (None: fewer than `MIN_YEAR_PAIRS` points in the third).
+    pub thirds: [Option<f64>; 3],
+    /// The points of the two upper thirds and their Spearman.
+    pub upper_n: usize,
+    pub upper: Option<f64>,
+}
+
+impl RemedyYear {
+    /// Step 1 of one year: the mean of the three thirds, when all three have a value.
+    pub fn step1(&self) -> Option<f64> {
+        let v: Vec<f64> = self.thirds.iter().flatten().copied().collect();
+        (v.len() == 3).then(|| v.iter().sum::<f64>() / 3.0)
+    }
+}
+
+/// `pairs`: (P50, proxy price, close, float) of one year.
+pub fn remedy_year(year: i32, pairs: &[(f64, f64, f64, f64)]) -> RemedyYear {
+    let mut v: Vec<&(f64, f64, f64, f64)> = pairs.iter().collect();
+    v.sort_by(|a, b| a.3.total_cmp(&b.3));
+    let n = v.len();
+    let rho = |x: &[&(f64, f64, f64, f64)]| -> Option<f64> {
+        if x.len() < MIN_YEAR_PAIRS {
+            return None;
+        }
+        let a: Vec<f64> = x.iter().map(|p| p.0 / p.1).collect();
+        let b: Vec<f64> = x.iter().map(|p| p.0 / p.2).collect();
+        spearman(&a, &b)
+    };
+    let (c1, c2) = (n / 3, 2 * n / 3);
+    RemedyYear { year, n, thirds: [rho(&v[..c1]), rho(&v[c1..c2]), rho(&v[c2..])], upper_n: n - c1, upper: rho(&v[c1..]) }
+}
+
+/// The mean over the years of a value (the years that have it), and the number of those years.
+pub fn mean_of(v: &[Option<f64>]) -> Option<(f64, usize)> {
+    let x: Vec<f64> = v.iter().flatten().copied().collect();
+    (!x.is_empty()).then(|| (x.iter().sum::<f64>() / x.len() as f64, x.len()))
+}
+
 pub struct Header {
     pub store_commit: String,
     pub code_commit: String,
@@ -81,7 +128,7 @@ pub fn verdict(mean: f64) -> &'static str {
     }
 }
 
-pub fn page(h: &Header, cols: &[(&str, Vec<YearResult>)]) -> String {
+pub fn page(h: &Header, cols: &[(&str, Vec<YearResult>)], remedy: &[(&str, Vec<RemedyYear>)]) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "SEC cover price proxy: level-bias test of the ranks of P50 / price\n");
     let _ = writeln!(s, "Store commit: {}", h.store_commit);
@@ -116,6 +163,25 @@ pub fn page(h: &Header, cols: &[(&str, Vec<YearResult>)]) -> String {
         }
         if n > 0 {
             let _ = writeln!(s, "  all years together: n {n}, rank move > 5 points {:.1}%, > 10 points {:.1}%\n", 100.0 * o5 as f64 / n as f64, 100.0 * o10 as f64 / n as f64);
+        }
+    }
+    let _ = writeln!(s, "Remedy test (version 6 proposal, commit 993f079, item 6; the order was fixed before these numbers). Step 1: the Spearman inside each float third of the year, the mean over the thirds, then over the years; {THRESHOLD:.2} or more = step 1 passes (the design then ranks inside the thirds). Step 2 (read if step 1 is below): the plain Spearman on the two upper float thirds, the mean over the years; {THRESHOLD:.2} or more = step 2 passes (the design then ranks the points of the two upper thirds). Step 3: below both = the float table does not decide. The float is the float fact of the row (the float at t).\n");
+    for (name, rows) in remedy {
+        let _ = writeln!(s, "Count {name}");
+        let _ = writeln!(s, "  year       n   lower  middle   upper  step 1   n up  step 2");
+        let f = |x: Option<f64>| x.map_or("     n/a".to_string(), |v| format!("{v:8.4}"));
+        for r in rows {
+            let _ = writeln!(s, "  {}  {:>6}{}{}{}{}  {:>5}{}", r.year, r.n, f(r.thirds[0]), f(r.thirds[1]), f(r.thirds[2]), f(r.step1()), r.upper_n, f(r.upper));
+        }
+        let s1: Vec<Option<f64>> = rows.iter().map(|r| r.step1()).collect();
+        let s2: Vec<Option<f64>> = rows.iter().map(|r| r.upper).collect();
+        match mean_of(&s1) {
+            Some((m, y)) => { let _ = writeln!(s, "  step 1, mean over {y} years: {m:.4}: {}", if m >= THRESHOLD { "AT OR ABOVE the threshold: step 1 passes" } else { "BELOW the threshold: read step 2" }); }
+            None => { let _ = writeln!(s, "  step 1: n/a"); }
+        }
+        match mean_of(&s2) {
+            Some((m, y)) => { let _ = writeln!(s, "  step 2, mean over {y} years: {m:.4}: {}\n", if m >= THRESHOLD { "AT OR ABOVE the threshold" } else { "BELOW the threshold" }); }
+            None => { let _ = writeln!(s, "  step 2: n/a\n"); }
         }
     }
     let _ = writeln!(s, "Limits:");
@@ -153,7 +219,7 @@ pub fn run(repo: &Path, cache: &Path, tickers: &[String], out: Option<&str>) -> 
         }
     }
     // the float rows and the closes
-    let mut pairs: Vec<BTreeMap<i32, Vec<(f64, f64, f64)>>> = vec![BTreeMap::new(); COLUMNS.len()];
+    let mut pairs: Vec<BTreeMap<i32, Vec<(f64, f64, f64, f64)>>> = vec![BTreeMap::new(); COLUMNS.len()];
     let loaded: Vec<_> = tickers.par_iter().filter_map(|t| load_rows(cache, t, &splits).map(|(r, p)| (t.clone(), r, p))).collect();
     for (t, frows, closes) in &loaded {
         let Some(list) = p50.get(t.as_str()) else { continue };
@@ -165,19 +231,21 @@ pub fn run(repo: &Path, cache: &Path, tickers: &[String], out: Option<&str>) -> 
             let (Some(p), Some(close)) = (pick_p50(list, fr.day()), close_on_or_before(closes, fr.day(), CLOSE_GAP_DAYS)) else { continue };
             for (ci, (k, _)) in COLUMNS.iter().enumerate() {
                 if let (false, Some(px)) = (fr.flagged(*k), fr.proxy[*k].as_ref()) {
-                    pairs[ci].entry(year).or_default().push((p, px.price, close));
+                    pairs[ci].entry(year).or_default().push((p, px.price, close, fr.float));
                 }
             }
         }
     }
-    let cols: Vec<(&str, Vec<YearResult>)> = COLUMNS.iter().enumerate().map(|(ci, (_, name))| (*name, YEARS.map(|y| year_result(y, pairs[ci].get(&y).map_or(&[][..], |v| v.as_slice()))).collect())).collect();
+    let three = |v: &[(f64, f64, f64, f64)]| v.iter().map(|p| (p.0, p.1, p.2)).collect::<Vec<_>>();
+    let cols: Vec<(&str, Vec<YearResult>)> = COLUMNS.iter().enumerate().map(|(ci, (_, name))| (*name, YEARS.map(|y| year_result(y, &three(pairs[ci].get(&y).map_or(&[][..], |v| v.as_slice())))).collect())).collect();
+    let remedy: Vec<(&str, Vec<RemedyYear>)> = COLUMNS.iter().enumerate().map(|(ci, (_, name))| (*name, YEARS.map(|y| remedy_year(y, pairs[ci].get(&y).map_or(&[][..], |v| v.as_slice()))).collect())).collect();
     let h = Header {
         store_commit: git(cache, &["rev-parse", "HEAD"]).unwrap_or_else(|| "not a git repository".into()),
         code_commit: format!("{} ({})", git(repo, &["rev-parse", "HEAD"]).unwrap_or_else(|| "unknown".into()), if git(repo, &["status", "--porcelain"]).is_some() { "uncommitted changes" } else { "clean" }),
         tickers: tickers.len(),
         seconds: t0.elapsed().as_secs_f64(),
     };
-    let text = page(&h, &cols);
+    let text = page(&h, &cols, &remedy);
     print!("{text}");
     if let Some(f) = out {
         std::fs::write(f, &text).map_err(|x| DcfError(format!("{f}: {x}")))?;
@@ -241,7 +309,10 @@ mod tests {
     fn the_page_holds_no_return_and_no_v_b_h_line() {
         let h = Header { store_commit: "abc".into(), code_commit: "def".into(), tickers: 3, seconds: 1.0 };
         let rows: Vec<YearResult> = YEARS.map(|y| YearResult { year: y, n: 30, rho: Some(0.9), over5: 3, over10: 1 }).collect();
-        let p = page(&h, &[("(ii-b)", rows)]).to_lowercase();
+        let pairs: Vec<(f64, f64, f64, f64)> = (1..=90).map(|i| (100.0, 10.0 + i as f64, 10.0 + i as f64, i as f64)).collect();
+        let remedy: Vec<RemedyYear> = YEARS.map(|y| remedy_year(y, &pairs)).collect();
+        let p = page(&h, &[("(ii-b)", rows)], &[("(ii-b)", remedy)]).to_lowercase();
+        assert!(p.contains("step 1, mean over 7 years: 1.0000") && p.contains("step 2, mean over 7 years: 1.0000"), "{p}");
         for bad in ["return", "v1", "v2", "v3", "b1", "b2", "h1", "newey", "placebo", "excess"] {
             assert!(!p.contains(bad), "the page holds '{bad}'");
         }
@@ -260,5 +331,27 @@ mod tests {
         assert!(verdict(0.9493).starts_with("BELOW"));
         assert!(verdict(0.95).starts_with("AT OR ABOVE"));
         assert!(verdict(0.97).starts_with("AT OR ABOVE"));
+    }
+
+    /// The remedy test on a fixed set: thirds by float, the mean of the thirds, the two upper thirds.
+    #[test]
+    fn remedy_thirds_and_upper() {
+        // 60 points: float 1..60. In the lower third (float 1..20) the proxy reverses the order; in the two upper thirds it is exact.
+        let pairs: Vec<(f64, f64, f64, f64)> = (1..=60).map(|i| {
+            let f = i as f64;
+            let close = 10.0 + f;
+            let proxy = if i <= 20 { 100.0 - f } else { close };
+            (100.0, proxy, close, f)
+        }).collect();
+        let r = remedy_year(2020, &pairs);
+        assert_eq!((r.n, r.upper_n), (60, 40));
+        assert!((r.thirds[0].unwrap() + 1.0).abs() < 1e-12, "{r:?}");
+        assert!((r.thirds[1].unwrap() - 1.0).abs() < 1e-12 && (r.thirds[2].unwrap() - 1.0).abs() < 1e-12);
+        assert!((r.step1().unwrap() - 1.0 / 3.0).abs() < 1e-12);
+        assert!((r.upper.unwrap() - 1.0).abs() < 1e-12);
+        // a third with fewer than MIN_YEAR_PAIRS points has no value, so step 1 of that year is n/a
+        let small = remedy_year(2021, &pairs[..45]);
+        assert!(small.thirds[0].is_none() && small.step1().is_none());
+        assert_eq!(mean_of(&[Some(0.9), None, Some(1.0)]), Some((0.95, 2)));
     }
 }
