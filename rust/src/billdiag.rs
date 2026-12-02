@@ -14,7 +14,6 @@ use crate::recon::{self, Row};
 use crate::Fa;
 use std::fmt::Write as _;
 
-pub const BILL_URL: &str = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv";
 
 /// The bill tenors of the par curve and their columns in the Treasury bill-rate file.
 pub const BILL_NODES: [(&str, &str, i64); 6] = [
@@ -69,10 +68,11 @@ pub fn load_bill_rates(cache: &std::path::Path, year: i64) -> Result<Vec<BillRat
             return Ok(v);
         }
     }
-    let url = format!("{BILL_URL}/{year}/all?type=daily_treasury_bill_rates&field_tdr_date_value={year}&page&_format=csv");
+    let url = crate::rates::treasury_csv_url(crate::rates::TREASURY_BILLS, year);
     let mut client = mapcheck::http::Client::new("FinancialAnalysis fa (personal research)", 1.0);
     let body = client.get(&url).map_err(|e| e.to_string())?;
     let text = String::from_utf8(body).map_err(|_| "bill-rate file is not UTF-8")?;
+    let text = crate::rates::treasury_rows_of_year(&text, year);
     let v = parse_bill_rates(&text);
     if v.is_empty() {
         return Err("the bill-rate file has no rows".into());

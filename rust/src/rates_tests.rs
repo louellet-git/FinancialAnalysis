@@ -41,9 +41,9 @@ impl FixtureNet {
 impl Net for FixtureNet {
     fn get(&mut self, url: &str) -> Res<String> {
         self.log.borrow_mut().push(url.to_string());
-        if url.contains("daily-treasury-rates") {
-            let kind = if url.contains("real_yield") { "real" } else { "nominal" };
-            let year = url.split("csv/").nth(1).and_then(|r| r.split('/').next()).unwrap_or("");
+        if url.contains("daily-treasury-rate-archives") {
+            let kind = if url.contains("par-real-yield") { "real" } else { "nominal" };
+            let year = url.strip_suffix(".csv").map(|u| &u[u.len() - 4..]).unwrap_or("");
             let p = fixture_dir().join(format!("treasury_{kind}_{year}.csv"));
             return std::fs::read_to_string(&p).map_err(|_| format!("HTTP 404 for {url}"));
         }
@@ -391,7 +391,7 @@ fn a_new_day_year_end_falls_back_to_the_last_day_of_the_year_before() {
     assert_eq!((o.date.as_str(), o.value), ("2026-01-02", 0.0419));
     let o = r.treasury_yield("10Y", day("2026-01-01"), false).unwrap();
     assert_eq!((o.date.as_str(), o.value), ("2025-12-31", 0.0418));
-    assert_eq!(log.borrow().iter().filter(|u| u.contains("/2026/")).count(), 1, "the cache serves the second call");
+    assert_eq!(log.borrow().iter().filter(|u| u.contains("-2026.csv")).count(), 1, "the cache serves the second call");
 }
 
 #[test]
@@ -711,4 +711,41 @@ fn nyfed_warns_when_the_value_is_not_of_the_date() {
     // A date that is in the data has no note.
     let o = r.nyfed_rate("SOFR", day("2025-01-13")).unwrap();
     assert_eq!(o.note, "");
+}
+
+#[test]
+fn treasury_archive_addresses() {
+    let a = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives";
+    assert_eq!(treasury_csv_url(TREASURY_NOMINAL, 2026), format!("{a}/par-yield-curve-rates-2026.csv"));
+    assert_eq!(treasury_csv_url(TREASURY_NOMINAL, 2024), format!("{a}/par-yield-curve-rates-2024.csv"));
+    assert_eq!(treasury_csv_url(TREASURY_NOMINAL, 2023), format!("{a}/par-yield-curve-rates-2020-2023.csv"));
+    assert_eq!(treasury_csv_url(TREASURY_NOMINAL, 1995), format!("{a}/par-yield-curve-rates-1990-1999.csv"));
+    assert_eq!(treasury_csv_url(TREASURY_REAL, 2003), format!("{a}/par-real-yield-curve-rates-2003-2009.csv"));
+    assert_eq!(treasury_csv_url(TREASURY_REAL, 2026), format!("{a}/par-real-yield-curve-rates-2026.csv"));
+    assert_eq!(treasury_csv_url(TREASURY_BILLS, 2015), format!("{a}/bill-rates-2010-2019.csv"));
+}
+
+/// A real sample of `par-yield-curve-rates-2026.csv` (read 2026-12-02), cut to three rows, and a range file with two years.
+#[test]
+fn treasury_archive_rows_of_one_year() {
+    let head = "Date,\"1 Mo\",\"1.5 Month\",\"2 Mo\",\"3 Mo\",\"4 Mo\",\"6 Mo\",\"1 Yr\",\"2 Yr\",\"3 Yr\",\"5 Yr\",\"7 Yr\",\"10 Yr\",\"20 Yr\",\"30 Yr\"";
+    let text = format!(
+        "{head}\n12/01/2026,4.30,4.32,4.30,4.32,4.41,4.52,4.69,4.84,4.85,4.89,4.96,5.06,5.46,5.41\n11/30/2026,4.28,4.29,4.31,4.32,4.40,4.50,4.64,4.74,4.74,4.76,4.83,4.93,5.35,5.31\n"
+    );
+    let curves = parse_treasury_csv(&treasury_rows_of_year(&text, 2026)).unwrap();
+    assert_eq!(curves.len(), 2);
+    assert_eq!(curves.keys().next_back().copied(), day("2026-12-01"));
+    let range = "Date,\"1 Mo\",\"10 Yr\"\n01/02/2023,4.0,3.7\n12/30/2022,4.1,3.9\n";
+    let only = treasury_rows_of_year(range, 2022);
+    assert_eq!(only.lines().count(), 2);
+    assert!(only.contains("12/30/2022") && !only.contains("2023"));
+}
+
+/// The range files of the real curve (2003-2023) have a lower case header (`date,5 yr,...`), checked 2026-12-02.
+#[test]
+fn treasury_range_file_with_a_lower_case_header() {
+    let text = "date,5 yr,7 yr,10 yr,20 yr,30 yr\n01/02/2020,-0.05,0.01,0.08,0.32,0.5\n01/03/2020,-0.1,-0.05,0.03,0.26,0.45\n";
+    let curves = parse_treasury_csv(&treasury_rows_of_year(text, 2020)).unwrap();
+    assert_eq!(curves.len(), 2);
+    assert_eq!(curves[&day("2020-01-02").unwrap()]["5Y"], -0.0005);
 }
