@@ -220,16 +220,20 @@ blind table:
    with plain ranks, and the placebo shuffles inside the same points.** The plain V1 on all points is printed as a
    description, and so is V1 on the lower float third. The blind table and its claim cover only the two upper float
    thirds of each cut (a selection by the float printed by f, known at the decision date). The floor is the count of
-   names in those two thirds, read again on the 5-cut cell with 1,000 and 2,000 names.
+   names in those two thirds, read again on the 5-cut cell with 1,000 and 2,000 names. **The step-2 power (Technology,
+   2026-12-02; synthetic; 5 cuts; V1 on 1-year windows; variant b; rank persistence 0.05 to 0.3; not yet validated):** at
+   0.075, V1 has 93.0% to 95.0% power with 1,000 names and 99.5% to 100% with 2,000; 90% power at 0.069 to 0.071 (1,000
+   names) and 0.045 to 0.053 (2,000). **So the floor of the blind table is 1,000 names in the two upper float thirds of
+   each of the 5 cuts** (about 1,500 listed names with a model before the selection): 90% power is reached below the low
+   end of the target range (0.072).
 7. **The power.** Measured on synthetic data (Technology; the frozen V1 with 3 lags, 1-year windows that do not overlap,
    6 cuts, variant b, the rank persistence run at 0.05 and 0.3): V1 reaches 80% power at a strength of 0.041 to 0.045
    with 1,500 names a cut (reproduced and validated by Quality and Risk as an upper bound: 3 lags keep the size and are
    conservative) and 0.029 to 0.036 with 3,000 names (not reproduced). V1 only: the 1-year numbers of V2 and V3 are not
    used. The 5-cut cell (Technology, 2026-12-02; synthetic; V1 with 3 lags; not yet validated): at the target strength
    0.075, V1 has 97.5% to 99.5% power with 1,500 names and 99.5% to 100% with 3,000 (rank persistence 0.3 to 0.05); 90%
-   power at 0.049 to 0.059 (1,500 names) and 0.039 to 0.048 (3,000 names). **So the floor is 1,500 names with a model in
-   each of the 5 blind cuts** (90% power at 0.059 or less, below the target range 0.072 to 0.078). If the remedy of item 6
-   changes V1, its power is checked on the same cell before the freeze. The target of 1.2% a year is a strength
+   power at 0.049 to 0.059 (1,500 names) and 0.039 to 0.048 (3,000 names). This is the plain V1 on all points; the remedy
+   of item 6 (step 2) changes the points, and its own cell sets the floor (item 6). The target of 1.2% a year is a strength
    of 0.045. The floor of the float table is read from the 5-cut cell below when the owner names the target. Before the blind read, the exact form (1 lag,
    the inputs matched on 1-year returns, about half a day of work) is run, and the floor is checked against it.
 8. **One return method.** Every return in the float table is a proxy return, for the companies that stayed and for those
