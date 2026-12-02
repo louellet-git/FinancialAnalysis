@@ -20,7 +20,7 @@ of the 1-year excess return of the record points is 0.317 (the mean over the 7 c
 for each strength (the Spearman with the 3-year excess), the realised Spearman with the 1-year excess: it is 0.607 times the
 strength (0.0303 at 0.05, 0.0487 at 0.08; cell 2,500 x 11, variant b). So the edge a year is about 1.40 x 0.607 x 0.317 x
 strength = 0.269 x strength. The 3-year standard deviation is not used: it is 0.78 for 2017 to 2021 and 2.48 for 2022,
-where one point has an excess of +3,050% (a real stock or a split error, not yet identified), so it is too sensitive to
+where one point has an excess of +3,050% (AppLovin, APP, from 2023-02-28: a real move, not a split error, by the check of Technology), so it is too sensitive to
 a few points for this purpose.
 
 | Strength (Spearman with the 3-year excess) | About, a year (top fifth, gross) |
