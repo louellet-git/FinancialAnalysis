@@ -117,6 +117,14 @@ have no answer from the backtest. The size floor of section 3 follows the size t
    verdicts of record and is never judged again under version 6. Version 6 governs only the blind table. When both gates
    close, the freeze rule of version 5 applies to version 6.
 
+**Disclosure (2026-12-02).** To count the reach of the XBRL cuts, Technology ran `fa dcf walkforward --cuts 2009..2016`
+on the survivors and read the page with one search for the count rows. The search also showed three lines that are not
+counts: the revenue band rows (B) of cut 2011 (T+1: 181 companies, 7.2% / 85.6% / 7.2%, FAIL; T+2: ok), the header of the
+valuation classes, and the H placebo line of the run (mean of the 500 placebo means -0.0030, PASS). No V1, V2 or V3 row
+was read; the page is deleted. H uses shuffled scores and carries no information of the signal. The B row of cut 2011 is
+seen: if cut 2011 is part of a blind table, its B row is marked "seen 2026-12-02" and B of that table is not blind. From
+now on, a look at cuts before 2017 uses an option that prints the counts only (`--counts-only`, enforced by the code).
+
 ## 4. Without M1 and M3: the paper record cannot decide either
 
 If M1 and M3 are not built to the floor, the backtest cannot prove or reject the model at the target. The only other evidence is the paper
