@@ -7362,8 +7362,11 @@ sleeve = "spy-a"
         /// A PATCH times out: `Some(true)` after the broker made the replacement, `Some(false)` before.
         patch_timeout: Option<bool>,
         /// A POST with this client id loses a race: another process sent a sell with this id a moment before, so the broker keeps that order and
-        /// refuses this one (HTTP 422).
+        /// refuses this one (HTTP `race_status`: 422, or 409).
         race_cid: Option<String>,
+        race_status: u16,
+        /// The `submitted_at` of each order of the mock (a takeover test sets a fresh time so the 5-minute reprice rule is tested).
+        submitted_at: String,
     }
 
     /// The weekdays from 2026-09-01 to 2027-03-31 with the close 16:00 and no holiday (an invented calendar for the fixtures).
@@ -7376,7 +7379,7 @@ sleeve = "spy-a"
         let filled = o.status == "filled";
         json!({"id": o.id, "client_order_id": o.cid, "status": o.status, "symbol": w.reply_symbol.unwrap_or(&o.symbol), "asset_class": "us_option", "position_intent": if o.side == "buy" { "buy_to_open" } else { "sell_to_close" },
                "side": o.side, "qty": o.qty.to_string(), "type": "limit", "time_in_force": "day", "limit_price": o.limit,
-               "filled_qty": if filled { o.qty.to_string() } else { "0".into() }, "filled_avg_price": if filled { json!(o.avg.clone().unwrap_or(o.limit.clone())) } else { Value::Null }, "submitted_at": "2026-09-21T14:13:20Z", "account_number": ACCOUNT_NUMBER})
+               "filled_qty": if filled { o.qty.to_string() } else { "0".into() }, "filled_avg_price": if filled { json!(o.avg.clone().unwrap_or(o.limit.clone())) } else { Value::Null }, "submitted_at": w.submitted_at, "account_number": ACCOUNT_NUMBER})
         .to_string()
     }
 
@@ -7429,7 +7432,7 @@ sleeve = "spy-a"
                         let n = w.orders.len() + 1;
                         let other = OOrd { id: format!("ord-{n}"), cid: rc, symbol: b["symbol"].as_str().unwrap().into(), side: "sell".into(), qty: 1, limit: b["limit_price"].as_str().unwrap().into(), status: "accepted".into(), avg: None };
                         w.orders.push(other);
-                        return Ok(Reply { status: 422, body: "{\"code\":40010001,\"message\":\"client_order_id must be unique\"}".into() });
+                        return Ok(Reply { status: w.race_status, body: "{\"code\":40010001,\"message\":\"client_order_id must be unique\"}".into() });
                     }
                     // The broker refuses a client id that it knows (HTTP 422): two processes that make the same id cannot both send it.
                     if w.orders.iter().any(|o| Some(o.cid.as_str()) == b["client_order_id"].as_str()) {
@@ -7516,7 +7519,7 @@ sleeve = "spy-a"
     }
 
     fn oworld() -> Rc<RefCell<OWorld>> {
-        Rc::new(RefCell::new(OWorld { pos: 0, avg_entry: 0.0, extra_positions: vec![], cash: 100_000.0, equity: 1_000_000.0, orders: vec![], notices: vec![], reply_symbol: None, calendar: Some(plain_calendar()), hold: false, patch_timeout: None, race_cid: None }))
+        Rc::new(RefCell::new(OWorld { pos: 0, avg_entry: 0.0, extra_positions: vec![], cash: 100_000.0, equity: 1_000_000.0, orders: vec![], notices: vec![], reply_symbol: None, calendar: Some(plain_calendar()), hold: false, patch_timeout: None, race_cid: None, race_status: 422, submitted_at: "2026-09-21T14:13:20Z".into() }))
     }
 
     fn orig_with(name: &str, contracts: Vec<crate::market::alpaca::ContractInfo>, quotes: Vec<crate::market::alpaca::ChainItem>, w: Rc<RefCell<OWorld>>, start: bool) -> (ORig, Result<Vec<String>, String>) {
@@ -9675,6 +9678,25 @@ sleeve = "spy-a"
         let sent = r.buf.lines().iter().find(|v| v["kind"] == "paper_order").and_then(|v| v["t_ms"].as_i64()).unwrap_or(0);
         assert!(sent >= ny_ms("2026-10-08", 14, 30), "not before 14:30 of T-1");
         assert!(r.log.borrow().len() - gets < 40, "no request loop while it waits: {}", r.log.borrow().len() - gets);
+        // A kill file written during the wait ends the run at once: Refused, no order, and no more sleep.
+        let (mut r, s) = orig_at("co-kill-wait", &held_world(), true, ny_ms("2026-10-08", 11, 35));
+        s.unwrap();
+        let t = Rc::new(std::cell::Cell::new(ny_ms("2026-10-08", 11, 35)));
+        set_now(&r, t.get(), 12.0);
+        let (t1, t2, stop, sleeps) = (t.clone(), t.clone(), r.dir.join("STOP"), Rc::new(std::cell::Cell::new(0u32)));
+        let (sl1, sl2) = (sleeps.clone(), sleeps.clone());
+        let mut now = move || t1.get();
+        let mut sleep = move |ms: u64| {
+            sl1.set(sl1.get() + 1);
+            t2.set(t2.get() + ms as i64);
+            if sl1.get() == 10 {
+                std::fs::write(&stop, "stop").unwrap();
+            }
+        };
+        let end = r.h.close_only_run(&mut now, &mut sleep, 5_000, 15 * 3600 + 55 * 60);
+        assert!(matches!(&end, CloseOnlyEnd::Refused(t) if t.contains("kill file")), "{end:?}");
+        assert_eq!(sl2.get(), 10, "no sleep after the kill file");
+        assert!(oposts(&r).is_empty());
         // The window opens after the end time of the run: the run ends at once.
         let (mut r, s) = orig_at("co-not-due-until", &held_world(), true, ny_ms("2026-10-08", 11, 35));
         s.unwrap();
@@ -9790,6 +9812,7 @@ sleeve = "spy-a"
         // (b) The main loop sends first; the close-only run starts with that order open (no refusal at the start), takes it over, reprices it, and sees the fill.
         let w = held_world();
         w.borrow_mut().hold = true;
+        w.borrow_mut().submitted_at = crate::usage::format_utc(t0 / 1000);
         let (mut m, s) = orig_at("2p-b-main", &w, false, t0);
         s.unwrap();
         set_now(&m, t0, 12.0);
@@ -9802,9 +9825,14 @@ sleeve = "spy-a"
         assert!(c.h.close_only_tick(t0 + 3_000).is_none());
         assert!(oposts(&c).is_empty(), "no second close");
         assert!(c.h.tracked.iter().any(|t| t.open() && t.working && t.client_order_id == FIXED_ID), "the open close is followed");
-        // The bid falls: the close-only run reprices the order it follows (one replacement; a new client id of the sleeve).
+        // The bid falls: within 5 minutes of the order's submit time no reprice; after them the close-only run reprices the order it follows (one
+        // replacement; a new client id of the sleeve).
         set_now(&c, t0 + 10_000, 11.5);
         assert!(c.h.close_only_tick(t0 + 10_000).is_none());
+        assert!(c.log.borrow().iter().all(|q| q.method != Method::Patch), "no reprice before 5 minutes: {}", c.buf.text());
+        let t5 = t0 + 5 * 60_000 + 1_000;
+        set_now(&c, t5, 11.5);
+        assert!(c.h.close_only_tick(t5).is_none());
         let patches: Vec<Req> = c.log.borrow().iter().filter(|q| q.method == Method::Patch).cloned().collect();
         assert_eq!(patches.len(), 1, "{}", c.buf.text());
         let b: Value = serde_json::from_str(patches[0].body.as_deref().unwrap()).unwrap();
@@ -9816,8 +9844,8 @@ sleeve = "spy-a"
             x.orders.iter_mut().find(|o| o.status == "accepted").unwrap().status = "filled".into();
             x.pos = 0;
         }
-        set_now(&c, t0 + 14_000, 11.5);
-        let end = c.h.close_only_tick(t0 + 14_000);
+        set_now(&c, t5 + 4_000, 11.5);
+        let end = c.h.close_only_tick(t5 + 4_000);
         assert!(matches!(end, Some(CloseOnlyEnd::Filled(_))), "{end:?}: {}", c.buf.text());
 
         // (c) A race: both pass the reads, the other process sends the id a moment before this one. The broker refuses the duplicate: "another process
@@ -9840,6 +9868,19 @@ sleeve = "spy-a"
         assert_eq!(oposts(&m).len(), 1, "no second POST while the other close is open");
         assert!(m.h.stop_request().is_none());
         assert_eq!(m.h.orders_today, before + 1, "the next read of the orders of the sleeve counts the order of the other process");
+
+        // (d) The same race when the broker answers 409 (not 422): the same read-back by client id, the same result.
+        let w = held_world();
+        w.borrow_mut().hold = true;
+        w.borrow_mut().race_cid = Some(FIXED_ID.into());
+        w.borrow_mut().race_status = 409;
+        let (mut m, s) = orig_at("2p-d-main", &w, false, t0);
+        s.unwrap();
+        let before = m.h.orders_today;
+        set_now(&m, t0, 12.0);
+        m.h.poll(&inp(t0, 700.0, 700.1));
+        assert_eq!((oposts(&m).len(), m.h.api_errors, m.h.stop_request(), m.h.orders_today), (1, 0, None, before), "409: {}", m.buf.text());
+        assert!(m.buf.text().contains("another process sent the close of the day"), "{}", m.buf.text());
     }
 
     #[test]
