@@ -382,3 +382,4 @@
 | fa dcf price rule; PR 415 | 2026-12-02 | option b accepted (reproduction check under no-change rule, last passed fd3d3b5); a9b09f0 read (words only); PR 415 reproduced byte-equal but status line | head only | RULE + PASS |
 | S3 head check before first send | 2026-12-02 | d5f12d9 (fix 245133e); 5 fixes, each new test listed and run (276 trading::algo pass); run_evidence a measurement | head only | PASS |
 | PR 416 power calibration | 2026-12-02 | 1464f0a; t9 restored + deny(dead_code) (mutant: attribute removed -> build error, checked); 30+1 wf_power tests listed and run; t11 recovery, t12 no real ratio, t13 refusal; weak date-factor identification to state | head only | PASS |
+| S3 merged PR 417; first build date | 2026-12-02 | first_build_date 2026-12-04 accepted (admission = my merge of the date PR after the 12-03 list); sequence: list PR, date PR, dry run journal, my answer, sends; 12-04 journal before 12-07 | head only | DECISION |
