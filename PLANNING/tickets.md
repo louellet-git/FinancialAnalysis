@@ -31,6 +31,11 @@ The validators, the red-team corpus and the coverage validator are on the board
 - **Mixture distribution for `g_consulting`.** Source: `analysis/IBM/DRIVER-REVIEW.md`.
 - **Non-stationary E/V** with a Harris-Pringle relever as debt increases.
   Source: `analysis/IBM/DRIVER-REVIEW.md`.
+- **M2 power page, render.** Fix the page text of `fa dcf walkforward-power` for later runs (QA notes of
+  2026-12-02, in the note at the top of `analysis/priors/walkforward_power_2026-12-02.md`): average the rival
+  Spearman over the panels or say that one draw is used (MAJ-1); "the two Wilson intervals overlap" (MIN-1); the source
+  columns of factor_share and rank_persist (MIN-2); define "weight a" (MIN-3); label the cells with 2,500 names "size
+  only"; one line on the rival wins at strength 0; no local path in the command line.
 
 ## Importer
 
