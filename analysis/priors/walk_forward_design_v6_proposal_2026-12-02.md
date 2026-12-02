@@ -32,11 +32,32 @@ of today selects them for their later rise; this is the survivor bias of S, and 
 | 0.05 | 1.35% |
 | 0.127 (80% power of the test of record, real points) | 3.4% |
 
-**Proposed target: 1.2% a year gross (about 0.9% a year after the cost of the sleeve), a strength of 0.045.** Section 2
-reads the power at the grid strength 0.05 (1.35% a year), the nearest grid point above it. The target edge is
-the owner's word (condition 2 of the gate): Luc confirms the money edge, or names another, before both gates close. His
-answer is recorded here: 1.2% a year gross, set by the Head of Staff on 2026-12-02 (about 21:08 UTC) under the delegation of the owner ("For the items for me please handle what you can from a holistic perspective", chiefs/louellet-git/staff/RECORD.md); the owner can change it. If he names another edge, the table converts it, and the candidate and the floor
-are read again from the power page only. The test of record could see only an edge of about 3.4% a year.
+**The target (decision of the Head of Staff, 2026-12-02 about 21:14 UTC, under the delegation of the owner: "Please take
+ownership of these decisions, think about them."; chiefs/louellet-git/staff/RECORD.md).** The target is a rule: the
+top-fifth edge at which the 20-name sleeve beats the equal-weight fund of its list by 1.5 points a year after its cost and
+its volatility drag. (An earlier value of 1.2% a year, set at about 21:08 UTC, is replaced.) The number, from the
+validated measures:
+
+| Step | Value | Source |
+|---|---:|---|
+| Volatility drag of the sleeve against the fund: (0.273^2 - 0.217^2) / 2 | 1.37 points a year | S3b report, section 2 (volatility 27.3% and 21.7%) |
+| Cost of the sleeve over the fund: 2 x (1.35 - 0.37) x 10 bp | about 0.2 points a year (0.3 as a round upper value) | S3b report (turnover 1.35 and 0.37 a year, one way) |
+| Arithmetic edge that the 20 names need: 1.5 + 0.3 + 1.37 | 3.2 points a year | |
+| Mean z of the top 20 of about 500 to 575 eligible names (the top 3.5% to 4%), normal scores | 2.16 to 2.23 | the eligible counts of the live command, 2024-2026 |
+| Mean z of the top fifth | 1.40 | |
+| Edge of the top 20 / edge of the top fifth | 1.54 to 1.59 | |
+| **Top-fifth target: 3.2 / 1.54 to 1.59** | **2.0% a year (gross)** | |
+| **Rank strength: 2.0 / 26.9** | **0.075** | the conversion above (0.269 x strength) |
+
+The ratio assumes that the expected return is linear in the normal score up to the top 4%; the Head of Staff's rough
+range was 1.2 to 1.7 times, and the measured 1.54 to 1.59 is inside it. The power asked at the target is 90% (room for
+the noise of the price proxy), on the 5-cut cell of section 3b. The test of record could see only an edge of about 3.4%
+a year.
+
+**What a pass and a fail mean at this target.** A pass of V1 means that the signal has information about later returns;
+it does not measure the size of the edge, so it does not show that the sleeve beats the fund. A fail at 90% power means
+that an edge as large as the target is unlikely: if the top fifth had 2.0% a year, the test would pass in 9 of 10 cases,
+so a fail is evidence that the sleeve does not beat the fund by 1.5 points a year after its cost and drag.
 
 ## 2. The candidates
 
@@ -110,9 +131,8 @@ have no answer from the backtest. The size floor of section 3 follows the size t
 3. **A size floor.** The blind table decides only when its size (names with a model in each cut, and cuts with a 3-year
    return, both in every blind table) is a cell of the power page whose V1 80% strength is at or below the target
    strength. The floor is set from the power page and from the target of section 1 only. At the proposed target (1.2% a
-   year, strength 0.045) the floor is 2,500 names x 11 cuts (80% at 0.040); at 1.35% a year (strength 0.05) it is 1,500
-   names x 11 cuts or 2,500 names x 7 cuts (80% at 0.047; cell C reaches 84.5% at 0.05). The final floor is written when
-   the owner names the target. A table below the floor prints "under the size floor; it does not decide", and
+   year, strength 0.045) the floor was 2,500 names x 11 cuts (80% at 0.040). For the float table, the floor is read from the
+   5-cut cell of section 3b at the target strength 0.075 and 90% power. A table below the floor prints "under the size floor; it does not decide", and
    no verdict line of V1 is printed as a decision.
 4. **No other change.** The statistics, the placebo rules, the critical values, condition 8 and the stop rule of H stay
    as frozen in version 5. The V1-alone TOTAL needs no new critical value. The fixture tests of condition 8 stay as in
