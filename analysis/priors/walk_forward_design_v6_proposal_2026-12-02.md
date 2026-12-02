@@ -138,10 +138,14 @@ blind table:
    after f. Only rank statistics use the proxy (V1 ranks inside each cut).
 2. **The date groups.** Companies with different fiscal years have different float dates. A cut is a calendar year of
    start dates t1; the excess return of a point is its return less the equal weight of the points with a start date in
-   the same calendar month (the same window). The rank correlation of V1 is taken inside each cut, as frozen.
+   the same calendar month (the same window). A month group needs at least 30 points; a smaller group joins its calendar
+   quarter. The page prints the size of each group (most filers share the June float date; other months can be small). The rank correlation of V1 is taken inside each cut, as frozen.
 3. **The 1-year window decides.** The 1-year windows of successive float dates do not overlap. The blind table is the
-   start dates t1 whose window ends before the first window of the seen table (about 2018-02): with the 3-year history
-   rule, the start dates 2011 to 2016, so 6 cuts of about 1,500 to 3,000 names. The 3-year window gives only the float dates 2011
+   start dates t1 whose 1-year window ends on or before 2016-12-31: the frozen design says that the years 2017 to 2026
+   were seen when the defaults were chosen, and a cut whose returns reach into the seen years is not blind (ruling of
+   Quality and Risk, 2026-12-01; condition 1 of the gate of 3b). With the 3-year history rule, the blind table is the
+   start dates 2011 to 2015: 5 cuts of about 1,500 to 3,000 names. A start date in 2016 (most December filers: 2016-06-30)
+   is not blind. The 3-year window gives only the float dates 2011
    to 2014 (4 cuts that overlap), so it is printed but does not decide. The disclosure below on cut 2011 applies.
 4. **The survival before the point.** The proxy at t is printed in the 10-K filed after t (about 8 months later), so a
    company that stops filing in those months has no point at t. Measured (Technology, PR 427, a sample of 180 filers a
@@ -152,7 +156,8 @@ blind table:
    at t + 3 years for 29.7% (21.5% with a listing sign); these shares are validated. The classes of the exits (merger,
    failure and others) are NOT validated: the window anchors on the last filing of the list, so a late filing can drop a
    real 8-K item 2.01 or 1.03. Technology corrects it and runs the classes again before they set the two bounds; "merger"
-   is an upper bound. The test runs twice: a low bound (-100% for a failure
+   is an upper bound. The classes are used only after the fix of Technology is validated; then the two bounds are set
+   from them. Until then the float table cannot be read. The test runs twice: a low bound (-100% for a failure
    exit, and the M5 evidence for a merger exit) and a high bound (the M5 evidence for every exit). V1 decides only if both
    runs give the same verdict; else the page prints "not decided: the exits decide".
 6. **The level bias of the proxy.** The float leaves out the shares of affiliates, so the proxy is below the real price by
@@ -163,18 +168,23 @@ blind table:
    inside 5%. The Spearman of the proxy returns with the real returns is 0.94 (1 year) and 0.95 (3 years); this tests the
    quality of the data (the float is shares x price), not information. So the return is good; the level is low in a tail of small floats and affiliates, and stable. The decision runs on all points; a
    second V1 line, on the points with a float at or above the median of their cut (known at t), is printed beside it as a
-   description, not a decision. The filings alone cannot correct the level (the non-affiliate share count needs the real price). If the
-   spread is large, the gates decide a remedy before any blind point is computed; if none is found, the page states the
-   bias as a limit of the signal.
+   description, not a decision. The filings alone cannot correct the level (the non-affiliate share count needs the real
+   price). The test of the bias, fixed now, before any value is seen: on the float dates 2017 to 2023, where closes exist,
+   the Spearman inside each cut between the two signals P50 / proxy and P50 / close (no return is read). If its mean over
+   the cuts is 0.95 or more, the proxy signal stands. If it is below 0.95, the gates decide the remedy (for example V1
+   inside groups of float size) before the blind read.
 7. **The power.** Measured on synthetic data (Technology; the frozen V1 with 3 lags, 1-year windows that do not overlap,
    6 cuts, variant b, the rank persistence run at 0.05 and 0.3): V1 reaches 80% power at a strength of 0.041 to 0.045
    with 1,500 names a cut (reproduced and validated by Quality and Risk as an upper bound: 3 lags keep the size and are
    conservative) and 0.029 to 0.036 with 3,000 names (not reproduced). V1 only: the 1-year numbers of V2 and V3 are not
-   used. The target of 1.2% a year is a strength
+   used. These cells have 6 cuts; the blind table has 5 (item 3), so a 5-cut cell (1,500 and 3,000 names; synthetic data
+   only) is run, and the floor is read from it. The target of 1.2% a year is a strength
    of 0.045. So the free float table sees the target at about 1,500 names a cut, and with a margin at 3,000. The floor of
    the float table is read from this cell when the owner names the target. Before the blind read, the exact form (1 lag,
    the inputs matched on 1-year returns, about half a day of work) is run, and the floor is checked against it.
-8. **The blind read.** The blind read of the float table is made once, with the logged flag of `fa dcf walkforward`
+8. **One return method.** Every return in the float table is a proxy return, for the companies that stayed and for those
+   that left. The close enters only as a control row (the same V1 on the survivors with closes, printed, not a decision).
+9. **The blind read.** The blind read of the float table is made once, with the logged flag of `fa dcf walkforward`
    (`--blind-read-of-record`, PR 426) under the version 6 design file, after both gates close. Until then, any look at
    these cuts uses `--counts-only`.
 
