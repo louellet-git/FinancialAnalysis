@@ -212,6 +212,13 @@ blind table:
    - Step 3: if neither passes, the float table does not decide. Its V1 is printed as a description, and a decision needs
      real prices (the Tiingo route).
    The power of the chosen remedy is checked on the 5-cut cell before the freeze. No step reads a return or a blind cut.
+   **Result (Technology, 2026-12-02; float dates 2017 to 2023, seen cuts, no return; thirds by the float of the row; not
+   yet validated):** step 1 (inside each float third) has a mean of 0.9447, below 0.95, so it fails. Step 2 (plain ranks
+   on the two upper float thirds) has a mean of 0.9572 (by year 0.957, 0.940, 0.968, 0.970, 0.973, 0.941, 0.951), so it
+   passes; the cover count gives 0.9461 and 0.9590. The lower float third is the weak one (0.89 to 0.94). **So the remedy
+   is step 2: V1 on the points of the two upper float thirds of each cut (the float printed in the 10-K filed by f),
+   with plain ranks, and the placebo shuffles inside the same points.** The plain V1 on all points is printed as a
+   description. The floor is read again on the 5-cut cell with two thirds of the names (1,000 and 2,000).
 7. **The power.** Measured on synthetic data (Technology; the frozen V1 with 3 lags, 1-year windows that do not overlap,
    6 cuts, variant b, the rank persistence run at 0.05 and 0.3): V1 reaches 80% power at a strength of 0.041 to 0.045
    with 1,500 names a cut (reproduced and validated by Quality and Risk as an upper bound: 3 lags keep the size and are
