@@ -130,6 +130,10 @@ the automatic model against the later returns), until the walk-forward test M2 r
   the overlap.
 - A paper sleeve that uses the signal is "a forward test, not blind" (section 8, sleeve dcf-stocks).
 
+**A result before its validation** (Quality and Risk, 2026-12-01, after an unvalidated M2 result reached the owner): a
+message that carries a result of a run that needs a validation of this head starts with "NOT VALIDATED, DO NOT PASS ON"
+until the verdict, and the Head of Staff reports only "run done, at validation", with no number, to the owner.
+
 **The market gauge (the list premium series).** Proposed by Fundamental Research after the list premium of
 2026-11-20 moved from 2.83% to 3.07% to 3.19% through engine changes in one day:
 - G1. Each list premium carries the engine commit, the store commit, the table, the list file, and the count of
@@ -358,6 +362,15 @@ so this rule makes the comparison honest and stops what does not work):
    the backtest of the same rule out of sample with costs (section 4, the Backtest row); a live cost estimate from
    the paper fills against the quote; the live pilot limits of
    `chiefs/louellet-git/quality/proposal-sleeve-limits.md`; and controls 0 to 8 for the live host.
+6. What a record of this size can show (Quality and Risk, 2026-12-02, after the M2 power work; it changes no read of
+   point 3). With a tracking error TE (the yearly standard deviation of the daily excess return, measured from the
+   record itself and printed by the report), the smallest yearly excess that gives a t of 2 after T years is about
+   2 x TE / sqrt(T). For the stock sleeve (TE about 11% a year, from the in-sample S3b backtest) that is about 22% a year
+   after 1 year and 13% after 3 years; an excess of 5% a year needs about 19 years and 1% about 480 years. So a read of
+   1 to 3 years can show that the machine works (the orders follow the rule, the controls act, the costs and fills are
+   as written), and it can stop a sleeve that is clearly bad; it cannot support a claim of an edge of a size that a
+   real signal can have. The report prints TE and the smallest detectable excess beside each read, and no page turns
+   a paper read into a question of real money (point 4 keeps its conditions).
 5. The scorecard code (`fa algo report`) gets one code gate for the return and benchmark calculation; after that it
    runs with no gate.
 No live order. A live order needs a new owner approval and a review of the same weight as this one. A
