@@ -365,7 +365,7 @@ mod tests {
 
     #[test]
     fn rule_price_jump() {
-        // a spike that reverses: 50, 50000x? no: 50, 800, 52 (raw prices in range so only the neighbour rule fires)
+        // a spike that reverses: 50, 800, 52. The prices are inside the raw range, so only the neighbour rule fires
         let mut rows = vec![row("2019-06-30", 5e9, 1e8, 50.0), row("2020-06-30", 8e10, 1e8, 800.0), row("2021-06-30", 5.2e9, 1e8, 52.0), row("2022-06-30", 6e9, 1e8, 60.0)];
         apply_flags(&mut rows);
         assert!(flags(&rows[1]).contains(&"price_jump"));

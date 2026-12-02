@@ -235,7 +235,11 @@ pub fn page(by_ticker: &[Vec<Checked>], n_requested: usize) -> String {
     let _ = writeln!(s, "SEC cover price proxy: check against the closes of the store\n");
     let _ = writeln!(s, "Tickers asked {n_requested}, with a float fact in a 10-K {}; company-years {}.", by_ticker.len(), all.len());
     let _ = writeln!(s, "Proxy P = float / (share count x splits after the date of the count); real = close on or before the float date (at most {CLOSE_GAP_DAYS} days).");
-    let _ = writeln!(s, "A real error: |log(P / real)| > log {ERROR_FACTOR}. The scale filter uses SEC facts only.\n");
+    let _ = writeln!(s, "A real error: |log(P / real)| > log {ERROR_FACTOR}. The scale filter uses SEC facts only.");
+    let _ = writeln!(s, "The filter thresholds were set by the author before the measurement. They are not pre-registered.");
+    let _ = writeln!(s, "Limit 1: the check covers the names of today (survivors). The error for companies that left is not measured.");
+    let _ = writeln!(s, "Limit 2: the closes in the store exist for 2017 to 2025 only. The proxy is NOT validated for the float years 2008 to 2016.");
+    let _ = writeln!(s, "Use: the proxy is public about 237 days after its float date. Use it as an outcome only, never as a price at a decision date.\n");
 
     // coverage
     let _ = writeln!(s, "1. Coverage of the float fact, by float year");
