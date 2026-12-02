@@ -1474,6 +1474,11 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     };
     let real_set = match real_cuts_arg {
         Some(c) => {
+            // The guard of the blind table: the real points read the returns, so a blind cut is refused here (no option opens it).
+            let blind: Vec<i32> = super::walkforward::parse_cuts(c)?.into_iter().filter(|y| blind_cut(*y)).collect();
+            if !blind.is_empty() {
+                return Err(DcfError(format!("the cuts {blind:?} belong to the blind table: `fa dcf walkforward-power` reads the returns of its real cuts and refuses them (use `fa dcf walkforward --counts-only` for their counts)")));
+            }
             let cache = opt(args, "--cache").map(std::path::PathBuf::from).unwrap_or_else(|| repo.join("data").join("raw"));
             Some(real_points(repo, &cache, opt(args, "--tickers-file"), &super::walkforward::parse_cuts(c)?, num(args, "--limit", 0)?)?)
         }
@@ -2165,5 +2170,12 @@ mod tests {
         assert!(t.contains("| 2017 | 3 | 0.1000 | 0.3000 | 2 | 0.2828 | 0.4000 |"), "{t}");
         assert!(t.contains("| 2018 | 1 | - | 0.5000 | 0 | - | - |"), "{t}");
         assert!(t.contains("| mean over the cuts with a value | | 0.1000 (1 cuts) | | | 0.2828 (1 cuts) | |"), "{t}");
+    }
+
+    /// The guard of the blind table: a blind real cut is refused before any store read.
+    #[test]
+    fn t15_blind_real_cuts_are_refused() {
+        let e = command_inner(Path::new("/nonexistent"), &["--real-cuts", "2012..2018", "--cache", "/nonexistent", "--return-sd"].iter().map(|x| x.to_string()).collect::<Vec<_>>()).unwrap_err().to_string();
+        assert!(e.contains("blind table") && e.contains("2012") && e.contains("2013") && !e.contains("2014,"), "{e}");
     }
 }
