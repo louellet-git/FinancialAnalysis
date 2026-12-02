@@ -39,6 +39,39 @@ type R<T> = Result<T, DcfError>;
 pub const DESIGN_FILE: &str = "analysis/priors/walk_forward_design_2026-11-30.md";
 /// A cut whose scored filings are all before this date was seen when the defaults were chosen ("not blind").
 pub const DESIGN_DATE: &str = "2026-11-30";
+/// The log of the blind read of record (one line for each read: date, cuts, git blob hash of the design file, code commit). A second read of
+/// the same cuts under the same design file is refused (Quality and Risk, 2026-12-02).
+pub const BLIND_READ_LOG: &str = "analysis/priors/blind_read_log.tsv";
+
+#[cfg(test)]
+thread_local! {
+    /// The number of calls of `evaluate` in this test thread (a test shows that `--counts-only` never calls it).
+    pub static EVAL_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Write the line of the blind read of record of `cuts`, or refuse when the log has a read of the same cuts under the same design file.
+/// It runs before any store read, so a run that fails later still counts as the read.
+pub fn record_blind_read(repo: &Path, cuts: &[i32]) -> R<()> {
+    let design = git(repo, &["hash-object", &repo.join(DESIGN_FILE).to_string_lossy()])
+        .ok_or_else(|| DcfError(format!("the design file {DESIGN_FILE} cannot be hashed: no blind read without it")))?;
+    let key = cuts.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(",");
+    let log = repo.join(BLIND_READ_LOG);
+    let text = std::fs::read_to_string(&log).unwrap_or_default();
+    if let Some(line) = text.lines().find(|l| {
+        let f: Vec<&str> = l.split('\t').collect();
+        f.len() >= 3 && f[1] == key && f[2] == design
+    }) {
+        return Err(DcfError(format!("the blind read of record of the cuts {key} under this design file was made before ({}: {line}); a second read is refused", log.display())));
+    }
+    if let Some(dir) = log.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| DcfError(format!("{}: {e}", dir.display())))?;
+    }
+    let code = git(repo, &["rev-parse", "HEAD"]).unwrap_or_else(|| "unknown".into());
+    let head = if text.is_empty() { "date\tcuts\tdesign file blob\tcode commit\n" } else { "" };
+    let line = format!("{head}{}\t{key}\t{design}\t{code}\n", mapcheck::dates::format(mapcheck::dates::today()));
+    use std::io::Write as _;
+    std::fs::OpenOptions::new().create(true).append(true).open(&log).and_then(|mut f| f.write_all(line.as_bytes())).map_err(|e| DcfError(format!("{}: {e}", log.display())))
+}
 /// Paths of the value model of each observation (as `fa dcf returns`) and of the band model (as `fa dcf pit`).
 pub const VALUE_PATHS: usize = 1000;
 pub const BAND_PATHS: usize = 2000;
@@ -71,7 +104,10 @@ fa dcf walkforward --cuts Y1..Y2 --cache DIR [--tickers-file FILE] [--out PAGE] 
   --limit N          the first N tickers only (a quick check)
   --placebo-seeds N  placebo runs for each placebo (seeds 1 to N; default 500, the number of the design; a smaller number is for a quick check)
   --placebo-csv F    write one CSV row a seed and a placebo (kind cut or persistent: mean, t in four forms, V2 and V3 forms)
-  --counts-only      print the counts table only: no poison run, no B, H or V is computed or printed (for cuts that must stay unseen)";
+  --counts-only      print the counts table only: no poison run, no B, H or V is computed or printed (for cuts that must stay unseen)
+  --blind-read-of-record  the one read of record of the blind table: logged in analysis/priors/blind_read_log.tsv, refused a second time
+                     for the same cuts and design file. Without it or --counts-only, a blind cut (before 2014, or scored after the
+                     design date) is refused before any store read";
 
 // ---------------------------------------------------------------------------------------------
 // The universe (the hook of ticket M1)
@@ -839,6 +875,8 @@ impl Evaluation {
 /// Evaluate the cuts: the real statistics on `pts`, the two placebos of `runs` runs each, the critical values, H. The cost is the placebo
 /// runs only (no model run).
 pub fn evaluate(pts: &[Pt], cuts: &[i32], runs: usize) -> Evaluation {
+    #[cfg(test)]
+    EVAL_CALLS.with(|c| c.set(c.get() + 1));
     let cv3 = cut_vecs(pts, cuts, &|p| Some(p.ratio), &|p| p.r3);
     let (r1, r2) = (v1(&cv3, 3), v2(pts, cuts, 1));
     let r3: Vec<V3> = rivals().iter().map(|(n, f)| v3(pts, cuts, n, f, 3)).collect();
@@ -1410,7 +1448,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     let counts_only = args.iter().any(|a| a == "--counts-only");
     let mut i = 0;
     while i < args.len() {
-        if args[i] == "--counts-only" {
+        if args[i] == "--counts-only" || args[i] == "--blind-read-of-record" {
             i += 1;
             continue;
         }
@@ -1423,6 +1461,24 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         return Err(DcfError("--counts-only computes no placebo: --placebo-csv and --placebo-seeds are refused with it".into()));
     }
     let cuts = parse_cuts(opt(args, "--cuts").ok_or_else(|| DcfError("--cuts Y1..Y2 is required".into()))?)?;
+    // The guard of the blind table (Quality and Risk, 2026-12-02): before any store read, a blind cut needs --counts-only or the one
+    // declared read of record.
+    let blind_in: Vec<i32> = cuts.iter().copied().filter(|c| blind_cut(*c)).collect();
+    let of_record = args.iter().any(|a| a == "--blind-read-of-record");
+    if of_record && counts_only {
+        return Err(DcfError("--blind-read-of-record and --counts-only exclude each other".into()));
+    }
+    if of_record && blind_in.is_empty() {
+        return Err(DcfError("--blind-read-of-record needs a cut of the blind table (before 2014, or scored after the design date)".into()));
+    }
+    if !blind_in.is_empty() && !counts_only && !of_record {
+        return Err(DcfError(format!(
+            "the cuts {blind_in:?} belong to the blind table (a cut before 2014, or a cut scored after the design date {DESIGN_DATE}): give --counts-only to see the counts only, or --blind-read-of-record for the one read of record (it is logged in {BLIND_READ_LOG} and refused a second time)"
+        )));
+    }
+    if of_record {
+        record_blind_read(repo, &cuts)?;
+    }
     let cache: PathBuf = opt(args, "--cache").map(PathBuf::from).unwrap_or_else(|| repo.join("data").join("raw"));
     let limit: usize = opt(args, "--limit").map_or(Ok(0), |v| v.parse().map_err(|_| DcfError(format!("bad --limit '{v}'"))))?;
     let (name, mut tickers) = match opt(args, "--tickers-file") {
@@ -2166,5 +2222,74 @@ mod tests {
             let e = command_inner(Path::new("/nonexistent"), &args).unwrap_err().to_string();
             assert!(e.contains("--counts-only computes no placebo"), "{e}");
         }
+    }
+
+    fn a(v: &[&str]) -> Vec<String> {
+        v.iter().map(|x| x.to_string()).collect()
+    }
+
+    /// The guard: a blind cut with neither --counts-only nor --blind-read-of-record is refused before any store read.
+    #[test]
+    fn a_blind_cut_without_the_flag_is_refused_before_the_store() {
+        for cuts in ["2010", "2009..2013", "2012..2018"] {
+            let e = command_inner(Path::new("/nonexistent"), &a(&["--cuts", cuts, "--cache", "/nonexistent"])).unwrap_err().to_string();
+            assert!(e.contains("belong to the blind table"), "{cuts}: {e}");
+        }
+        // a seen cut passes the guard (and then fails on the missing store, which shows that the guard came first above)
+        let e = command_inner(Path::new("/nonexistent"), &a(&["--cuts", "2017", "--cache", "/nonexistent"])).unwrap_err().to_string();
+        assert!(!e.contains("blind table"), "{e}");
+        let e = command_inner(Path::new("/nonexistent"), &a(&["--cuts", "2017", "--blind-read-of-record"])).unwrap_err().to_string();
+        assert!(e.contains("needs a cut of the blind table"), "{e}");
+        let e = command_inner(Path::new("/nonexistent"), &a(&["--cuts", "2010", "--counts-only", "--blind-read-of-record"])).unwrap_err().to_string();
+        assert!(e.contains("exclude each other"), "{e}");
+    }
+
+    /// --counts-only on a blind cut runs the real command on an empty store: it passes the guard, it never calls `evaluate`, and the page
+    /// has no B, H or V line.
+    #[test]
+    fn counts_only_on_a_blind_cut_calls_no_evaluation_and_prints_no_b_h_or_v() {
+        let dir = std::env::temp_dir().join(format!("fa-wf-counts-only-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("_corporate")).unwrap();
+        std::fs::write(dir.join("_corporate").join("splits.csv"), "ticker,ex_date,old_rate,new_rate,factor,kind,sec_check,source,status,ex_date_estimated\n").unwrap();
+        let tickers = dir.join("tickers.txt");
+        std::fs::write(&tickers, "# none\n").unwrap();
+        let out = dir.join("page.md");
+        let before = EVAL_CALLS.with(|c| c.get());
+        command_inner(&dir, &a(&["--cuts", "2010..2011", "--cache", &dir.to_string_lossy(), "--tickers-file", &tickers.to_string_lossy(), "--counts-only", "--out", &out.to_string_lossy()])).unwrap();
+        assert_eq!(EVAL_CALLS.with(|c| c.get()), before, "--counts-only called evaluate");
+        let page = std::fs::read_to_string(&out).unwrap();
+        assert!(page.contains("| 2010 | blind |") && page.contains("| 2011 | blind |"), "{page}");
+        for word in ["V1", "V2", "V3", "placebo", "poison", "Pass table", "| B ", "H placebo", "TOTAL"] {
+            assert!(!page.contains(word), "the counts-only page has '{word}':\n{page}");
+        }
+        // the counter works: one direct call of evaluate moves it
+        let _ = evaluate(&[], &[2010], 2);
+        assert_eq!(EVAL_CALLS.with(|c| c.get()), before + 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// --blind-read-of-record is logged before any store read, and a second read of the same cuts under the same design file is refused.
+    #[test]
+    fn the_blind_read_of_record_is_refused_a_second_time() {
+        let repo = std::env::temp_dir().join(format!("fa-wf-blind-read-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&repo);
+        std::fs::create_dir_all(repo.join("analysis/priors")).unwrap();
+        std::fs::write(repo.join(DESIGN_FILE), "design text\n").unwrap();
+        let args = a(&["--cuts", "2009..2013", "--cache", "/nonexistent", "--blind-read-of-record"]);
+        // the first read passes the guard and is logged; it then fails on the missing store
+        let e = command_inner(&repo, &args).unwrap_err().to_string();
+        assert!(!e.contains("second read"), "{e}");
+        let log = std::fs::read_to_string(repo.join(BLIND_READ_LOG)).unwrap();
+        assert_eq!(log.lines().count(), 2, "{log}");
+        assert!(log.lines().nth(1).unwrap().contains("\t2009,2010,2011,2012,2013\t"), "{log}");
+        // the second read is refused
+        let e = command_inner(&repo, &args).unwrap_err().to_string();
+        assert!(e.contains("a second read is refused"), "{e}");
+        // other cuts, or a changed design file, are a new read
+        assert!(!command_inner(&repo, &a(&["--cuts", "2010..2013", "--cache", "/nonexistent", "--blind-read-of-record"])).unwrap_err().to_string().contains("second read"));
+        std::fs::write(repo.join(DESIGN_FILE), "design text, changed\n").unwrap();
+        assert!(!command_inner(&repo, &args).unwrap_err().to_string().contains("second read"));
+        let _ = std::fs::remove_dir_all(&repo);
     }
 }
