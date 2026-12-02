@@ -395,3 +395,4 @@
 | PR 423 condition | 2026-12-02 | 2026 archive files daily (12/01 row); store check 3b a08e8817 par curve vs weekday before SPY close; note: add real and bills | head only | PASS |
 | G4 sleeve reads vs power | 2026-12-02 | 2 x TE / sqrt(T): 1y 22%, 3y 13% for TE 11%; standards point 6 (what a record can show) + section 6 NOT VALIDATED rule; behaviour of reads unchanged (owner word); proposal to owner on the stop rules | head only | STANDARDS CHANGE |
 | M2 v6 cond 1 | 2026-12-02 | 1b06bec; 1-year route (0.269 x strength) accepted; floor rule by target; SD 0.317 to be reproduced; +3050% 3-year point in 2022 cut: data-quality check (V2 and means, not V1) | head only | ACCEPTED |
+| PR 425 return SD | 2026-12-02 | 20737e7; t14 listed and run; reproduced on store 5db94b0: SD 1y mean 0.3168 (7 cuts), 3y 1.0604 (2022: 2.4758, max 30.51); reads no signal | head only | PASS |
