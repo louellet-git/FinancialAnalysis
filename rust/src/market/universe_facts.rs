@@ -477,6 +477,7 @@ struct Args {
     all: bool,
     plan_only: bool,
     index_only: bool,
+    from_store: bool,
 }
 
 fn range(s: &str, name: &str) -> Result<(i32, i32), String> {
@@ -489,7 +490,7 @@ fn range(s: &str, name: &str) -> Result<(i32, i32), String> {
 }
 
 fn parse_args(rest: &[String]) -> Result<Args, String> {
-    let mut a = Args { first: 2011, last: 2015, store: None, dir: None, index_years: None, out: None, max: super::universe_cli::DEFAULT_MAX_REQUESTS, all: false, plan_only: false, index_only: false };
+    let mut a = Args { first: 2011, last: 2015, store: None, dir: None, index_years: None, out: None, max: super::universe_cli::DEFAULT_MAX_REQUESTS, all: false, plan_only: false, index_only: false, from_store: false };
     let mut it = rest.iter();
     while let Some(x) = it.next() {
         let mut val = |n: &str| it.next().cloned().ok_or(format!("{n} needs a value"));
@@ -503,6 +504,7 @@ fn parse_args(rest: &[String]) -> Result<Args, String> {
             "--all" => a.all = true,
             "--plan-only" => a.plan_only = true,
             "--index-only" => a.index_only = true,
+            "--from-store" => a.from_store = true,
             o => return Err(format!("unknown option '{o}'; see fa universe --help")),
         }
     }
@@ -525,6 +527,15 @@ pub fn run(repo: &Path, cmd: &str, rest: &[String]) -> Result<i32, String> {
         "cuts" => cuts(&dir, &store, &years, &a),
         o => Err(format!("unknown universe command '{o}'")),
     }
+}
+
+/// The CIKs of the store itself: the ticker folders (`map`) and the `_cik` folders (one folder for each CIK). No index file is read.
+pub fn store_ciks(store: &Path, map: &BTreeMap<u64, PathBuf>) -> BTreeSet<u64> {
+    let mut set: BTreeSet<u64> = map.keys().copied().collect();
+    if let Ok(rd) = std::fs::read_dir(store.join("_cik")) {
+        set.extend(rd.flatten().filter_map(|e| e.file_name().to_string_lossy().parse::<u64>().ok()));
+    }
+    set
 }
 
 fn split_candidates(dir: &Path, store: &Path, years: &[i32]) -> (BTreeSet<u64>, usize, BTreeMap<u64, PathBuf>, Vec<u64>) {
@@ -598,7 +609,13 @@ fn facts(dir: &Path, store: &Path, years: &[i32], a: &Args) -> Result<i32, Strin
 
 fn cuts(dir: &Path, store: &Path, years: &[i32], a: &Args) -> Result<i32, String> {
     let (cand, nq, map, _) = split_candidates(dir, store, years);
-    println!("index files {}..{}: {nq} cached; candidate CIKs {}", years[0], years[years.len() - 1], cand.len());
+    // `--from-store`: the candidates are the CIKs of the store (ticker folders and `_cik` folders), not the index files.
+    let cand = if a.from_store { store_ciks(store, &map) } else { cand };
+    if a.from_store {
+        println!("candidate CIKs: the store itself (no index file read): {} ({} ticker folders, {} `_cik` folders)", cand.len(), cand.iter().filter(|c| map.contains_key(c)).count(), cand.iter().filter(|c| !map.contains_key(c)).count());
+    } else {
+        println!("index files {}..{}: {nq} cached; candidate CIKs {}", years[0], years[years.len() - 1], cand.len());
+    }
     let (mut rows, mut with_facts, mut none, mut missing, mut bad) = (Vec::new(), 0, 0, 0, 0);
     let mut from_store = 0;
     for &c in &cand {
@@ -635,7 +652,8 @@ fn cuts(dir: &Path, store: &Path, years: &[i32], a: &Args) -> Result<i32, String
         let v: Vec<&CutRow> = rows.iter().filter(|r| r.start_year == y).collect();
         let ciks: BTreeSet<u64> = v.iter().map(|r| r.cik).collect();
         let fiscal = v.iter().filter(|r| r.t1_rule == "t0_plus_1y").count();
-        println!("start year {y}: {} CIKs, {} rows ({} by the fiscal calendar, the company left)", ciks.len(), v.len(), fiscal);
+        let by_ticker = ciks.iter().filter(|c| map.contains_key(c)).count();
+        println!("start year {y}: {} CIKs ({} from ticker folders, {} from `_cik` folders), {} rows ({} by the fiscal calendar, the company left)", ciks.len(), by_ticker, ciks.len() - by_ticker, v.len(), fiscal);
     }
     if let Some(out) = &a.out {
         let head = "# Candidate list BEFORE the universe rule (listed, standard template, the M1 rule): the harness applies that rule later and prints its counts per cut.\n# Public filer ids, filing dates, float dates and the float value only; no price, no return.\n# t1 = the first float date after f in the facts of the company (t1_rule next_float); else t0 + 1 year (t1_rule t0_plus_1y, the company left).\n";
@@ -829,5 +847,28 @@ mod tests {
     fn the_cap_refuses_a_big_plan_unless_all() {
         assert!(check_cap(11_000, 400, false).is_err());
         assert!(check_cap(11_000, 400, true).is_ok());
+    }
+
+    #[test]
+    fn from_store_takes_ticker_folders_and_cik_folders_and_splits_the_origin() {
+        let store = temp("fromstore");
+        // a ticker folder for CIK 5 (a gzip head with the cik), two `_cik` folders (7 and 9), a stray name that is not a CIK
+        let gz = |p: &Path, t: &str| {
+            use std::io::Write as _;
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+            e.write_all(t.as_bytes()).unwrap();
+            std::fs::write(p, e.finish().unwrap()).unwrap();
+        };
+        gz(&store.join("AAA").join("company_facts.json.gz"), "{\"cik\":5,\"facts\":{}}");
+        std::fs::create_dir_all(cik_dir(&store, 7)).unwrap();
+        std::fs::create_dir_all(cik_dir(&store, 9)).unwrap();
+        std::fs::create_dir_all(store.join("_cik").join("RECORD_DIR")).unwrap();
+        std::fs::write(store.join("_cik").join("RECORD.json"), "{}").unwrap();
+        let map = store_cik_map(&store);
+        assert_eq!(store_ciks(&store, &map).into_iter().collect::<Vec<_>>(), [5, 7, 9]);
+        assert_eq!(parse_args(&["--from-store".to_string()]).unwrap().from_store, true);
+        assert!(!parse_args(&[]).unwrap().from_store);
+        let _ = std::fs::remove_dir_all(&store);
     }
 }

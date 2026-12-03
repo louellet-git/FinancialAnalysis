@@ -380,7 +380,12 @@ fn reason_lines() -> Vec<Left> {
 pub fn render_counts(counts: &[CutCounts], head: &str) -> String {
     let mut o = String::new();
     let _ = writeln!(o, "# Version 6 float table: counts only");
-    let _ = writeln!(o, "Design: `{DESIGN_V6}` (version 6, the fourth change after a seen result). The start years are blind: this page has counts only. The code computes no price move, no signal statistic and no rank statistic.");
+    let seen = super::wf_seen::is_seen(counts);
+    if seen {
+        let _ = writeln!(o, "Design: `{DESIGN_V6}` (version 6, the fourth change after a seen result). {}", super::wf_seen::SEEN_INTRO);
+    } else {
+        let _ = writeln!(o, "Design: `{DESIGN_V6}` (version 6, the fourth change after a seen result). The start years are blind: this page has counts only. The code computes no price move, no signal statistic and no rank statistic.");
+    }
     o.push_str(head);
     let _ = writeln!(o, "\nThe universe rule. A point leaves at the first rule that it fails, in this order:");
     let _ = writeln!(o, "- (a) a listing sign: a ticker folder in the store (a ticker now), an exchange in the filing list now, or a Form 8-A12B, 25, 25-NSE or 15-12B in the filing list. Then the facts: a facts file with a us-gaap part, and a 10-K observation at f.");
@@ -419,12 +424,16 @@ pub fn render_counts(counts: &[CutCounts], head: &str) -> String {
     row(&mut o, "with a proxy (all four rules)", &|c| c.with_proxy.to_string());
     row(&mut o, "in the two upper float thirds", &|c| c.upper.to_string());
     let fl = floor_line(&counts.iter().map(|c| c.upper).collect::<Vec<_>>());
-    row(&mut o, &format!("size floor ({FLOOR_NAMES} names in each cut)"), &|c| {
-        let i = counts.iter().position(|x| x.year == c.year).unwrap_or(0);
-        if fl.at_or_above[i] { "at or above the floor".into() } else { "under the floor".into() }
-    });
+    if !seen {
+        row(&mut o, &format!("size floor ({FLOOR_NAMES} names in each cut)"), &|c| {
+            let i = counts.iter().position(|x| x.year == c.year).unwrap_or(0);
+            if fl.at_or_above[i] { "at or above the floor".into() } else { "under the floor".into() }
+        });
+    }
     let _ = writeln!(o);
-    if fl.decides {
+    if seen {
+        let _ = writeln!(o, "{}", super::wf_seen::SEEN_FLOOR_LINE);
+    } else if fl.decides {
         let _ = writeln!(o, "Floor line: each of the {FLOOR_CUTS} cuts has {FLOOR_NAMES} names or more in the two upper float thirds.");
     } else {
         let _ = writeln!(o, "Floor line: {UNDER_FLOOR}.");
@@ -553,7 +562,7 @@ pub fn run_v6(repo: &Path, args: &[String]) -> R<()> {
     let of_record = args.iter().any(|a| a == "--blind-read-of-record");
     let mut i = 0;
     while i < args.len() {
-        if ["--version6", "--counts-only", "--blind-read-of-record"].contains(&args[i].as_str()) {
+        if ["--version6", "--counts-only", "--blind-read-of-record", "--seen-persistence"].contains(&args[i].as_str()) {
             i += 1;
             continue;
         }
@@ -573,6 +582,10 @@ pub fn run_v6(repo: &Path, args: &[String]) -> R<()> {
     let text = std::fs::read_to_string(&path).map_err(|e| DcfError(format!("{}: {e}", path.display())))?;
     let rows = parse_candidates(&text)?;
     let points = first_f_per_cik(&rows);
+    let seen_persistence = args.iter().any(|a| a == "--seen-persistence");
+    if seen_persistence {
+        super::wf_seen::check_seen_list(&points)?; // a blind start year is refused before any store read
+    }
     let cache: PathBuf = opt(args, "--cache").map(PathBuf::from).unwrap_or_else(|| repo.join("data").join("raw"));
     let t_start = std::time::Instant::now();
 
@@ -616,7 +629,11 @@ pub fn run_v6(repo: &Path, args: &[String]) -> R<()> {
         git(repo, &["rev-parse", "HEAD"]).unwrap_or_else(|| "unknown".into()),
         t_start.elapsed().as_secs_f64()
     );
-    let page = render_counts(&counts, &head);
+    let mut page = render_counts(&counts, &head);
+    if super::wf_seen::is_seen(&counts) {
+        let pers = if seen_persistence { Some(super::wf_seen::persistence(&points, &results, |c| meta.get(&c).map(|m| &m.rows[..]))?) } else { None };
+        page.push_str(&super::wf_seen::render_section(&counts, pers.as_ref()));
+    }
     print!("{page}");
     if let Some(out) = opt(args, "--out") {
         std::fs::write(out, &page).map_err(|e| DcfError(format!("{out}: {e}")))?;
@@ -864,7 +881,8 @@ mod tests {
         assert!(page.contains("| left: (a) no listing sign | 2 |"), "{page}");
         // CIK 1 has the sign and the facts; it reaches a later rule (the revenue fixture is not a full company)
         assert!(page.contains("| left: no facts file in the store | 0 |"), "{page}");
-        assert!(page.contains(UNDER_FLOOR), "{page}");
+        // the fixture list has the start year 2018: a seen page, with no size floor line
+        assert!(page.contains(super::super::wf_seen::SEEN_FLOOR_LINE), "{page}");
         for w in FORBIDDEN {
             assert!(!page.contains(w), "the page has '{w}':\n{page}");
         }

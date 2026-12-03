@@ -1,0 +1,45 @@
+# Version 6 float table: counts only
+Design: `analysis/priors/walk_forward_design_v6_2026-12-02.md` (version 6, the fourth change after a seen result). The start years are blind: this page has counts only. The code computes no price move, no signal statistic and no rank statistic.
+Run time: 1 s.
+
+The universe rule. A point leaves at the first rule that it fails, in this order:
+- (a) a listing sign: a ticker folder in the store (a ticker now), an exchange in the filing list now, or a Form 8-A12B, 25, 25-NSE or 15-12B in the filing list. Then the facts: a facts file with a us-gaap part, and a 10-K observation at f.
+- (b) the standard template (the class rules of the automatic model): a bank, an insurer, a utility, a real estate company, a fund or another class leaves.
+- (c) a model at f: the facts filed by f, the table of the year before f, the model of the automatic path.
+- (d) a proxy at t0 (the float date printed in the 10-K of f) that passes the scale filter of A-205.
+- The two upper float thirds: the points with a proxy, sorted by the float at t0, without the first n / 3 (integer division).
+
+| line | 2011 | 2012 | 2013 | 2014 | 2015 |
+|---|---|---|---|---|---|
+| candidates (one point for each CIK) | 8 | 11 | 14 | 17 | 20 |
+| left: (a) no listing sign | 1 | 1 | 1 | 1 | 1 |
+| left: no facts file in the store | 0 | 0 | 0 | 0 | 0 |
+| left: facts with no us-gaap part | 0 | 0 | 0 | 0 | 0 |
+| left: no 10-K observation at f (amendment, or filing lag outside 0 to 400 days) | 0 | 0 | 0 | 0 | 0 |
+| left: (b) class bank | 1 | 1 | 1 | 1 | 1 |
+| left: (b) class insurer | 0 | 0 | 0 | 0 | 0 |
+| left: (b) class utility | 0 | 0 | 0 | 0 | 0 |
+| left: (b) class real estate | 0 | 0 | 0 | 0 | 0 |
+| left: (b) class fund | 0 | 0 | 0 | 0 | 0 |
+| left: (b) class other | 0 | 0 | 0 | 0 | 0 |
+| left: (c) the model refuses the company | 2 | 2 | 2 | 2 | 2 |
+| &nbsp;&nbsp;of which: history too short | 1 | 1 | 1 | 1 | 1 |
+| &nbsp;&nbsp;of which: no fixed point of the equity weight: the model equity is not positive | 1 | 1 | 1 | 1 | 1 |
+| left: (c) the model value is not above 0 | 0 | 0 | 0 | 0 | 0 |
+| left: (d) no share count for the float date | 1 | 1 | 1 | 1 | 1 |
+| left: (d) scale flag (float_huge, float_units or price_range) | 0 | 0 | 0 | 0 | 0 |
+| left: (d) scale flag price_jump only | 0 | 0 | 0 | 0 | 0 |
+| equity-weight refusals in the lower / middle / upper float third of the cut | 0 / 1 / 0 | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 |
+| equity-weight refusals that give a value with the price one third higher (a check, it decides nothing) | 0 | 0 | 0 | 0 | 0 |
+| with a model (rules a to c) | 4 | 7 | 10 | 13 | 16 |
+| with a proxy (all four rules) | 3 | 6 | 9 | 12 | 15 |
+| in the two upper float thirds | 2 | 4 | 6 | 8 | 10 |
+| size floor (1000 names in each cut) | under the floor | under the floor | under the floor | under the floor | under the floor |
+
+Floor line: under the size floor; it does not decide.
+
+Limits:
+- A ticker folder of the store counts as a listing now; the exchange file of the SEC is not in the store, so a company that is on an exchange now and has no ticker folder is known by the exchange field of its filing list only.
+- The filing lists hold the recent filings and the older pages of 2009 to 2020. A listing form before 2009 may be missing.
+- The scale filter on the decision side reads only the rows filed on or before f (A-205 amendment, 2026-12-03): price_jump compares the proxy of t0 with the earlier float date only (its one-neighbour form). The rule (c) refusals are a selection: the lines "of which" say which companies the model removes, by the reason of its refusal.
+- The table of parameters of each cut is estimated from the facts filed by 31 December of the year before f, for all the companies of the candidate list that pass the listing rule and have facts.
