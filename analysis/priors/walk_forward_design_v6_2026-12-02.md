@@ -717,4 +717,22 @@ must be able to answer it.
    only. The validated read goes to the Head of Staff first, before any other reader.
 5. **Cost.** The cap of 250 USD stays (about 42 USD used since 11:35 UTC).
 
+**The check, in detail (conditions of the gate of Quality and Risk, written before the draw).**
+- The seed is 17. The draw is 100 points without replacement from the group of item 2, in the seen list
+  v6_cut_ciks_seen_2026-12-03.csv. If the group has fewer than 100 points, all are taken, and the line is 80% of them.
+- "Names an exchange" means the common equity, not any security. The 10-K at f names an exchange in
+  dei:SecurityExchangeName for a class whose dei:Security12bTitle names common stock, ordinary shares or a class of shares
+  (Class A and similar). Classes named as notes, debentures, preferred shares, depositary shares of preferred shares,
+  warrants, rights or units do not count. If the tag is missing, the point counts as "not named". The page prints the
+  title text of each point, so that Quality and Risk can check each decision.
+- The page states the decision with the Wilson 95% interval of the share, and this sentence: "The check is on filers of
+  2021 to 2023; the rule applies to the cuts 2012 to 2015."
+- The fetch is about 100 paced 10-K requests by Technology, into the store, pushed before Quality and Risk reproduces
+  the check.
+- With rule 1 adopted, item 3 also covers the seen calibration: the rank persistence (and its cell) and the usable share
+  of amendment 4 are measured again under rule 1 before the new count of the power cell, because the population changes.
+  The order is: the counts, the seen calibration and the share, the count of the power cell, the N run and the K-panel
+  run, each gated again.
+
+
 **Log key.** The key of the blind read is the blob of this file after this amendment.
