@@ -613,3 +613,27 @@ log key of the blind read is the blob of this file after this amendment.
    and drops no check. No new study, variant or description beside these steps. If the three sessions (Technology,
    Fundamental Research, Quality and Risk) use more than 250 USD more before the blind read is validated, the Head of
    Staff pauses the work until the weekly reset of 2026-12-09.
+
+## The count of the power cell (amendment 4, item 1; written 2026-12-03 before the N run; holds only after gate G-A)
+
+**Inputs (Technology, PR 444 at dff6933; counts and seen data only; to be validated by Quality and Risk at gate G-A).**
+- Two upper float thirds of the blind cuts under the final rule (amendments 5 and 6), 2012 / 2013 / 2014 / 2015:
+  634 / 773 / 713 / 694. Each cut is under the floor of 1,282 names.
+- The share of amendment 4, seen start years 2017 to 2023: 0.9190 / 0.8834 / 0.8938 / 0.9288 / 0.9190 / 0.9267 /
+  0.9326 as printed by Technology; the lowest is 0.8834 (2018).
+- The seen rank persistence under the final rule: 0.003; the matched input is 0.000, so the reading rule of item 1 of the
+  decision of the Head of Staff reads the cell at 0.05.
+- The check of the 001- sign (2019 to 2023): the 001- branch agrees with the exchange name in 89% of its points, so it
+  disagrees in about 11%, above the line of 10%. Of the 000- points, 42% (95% interval 32.8% to 51.8%) name an exchange on
+  their own 10-K at f. By amendment 6 these are findings of scope; the rule stays.
+
+**The count.** The smallest blind count changed (from 1,282 to 634), so by the recount rule the base of item 1 of
+amendment 4 is the new smallest count: floor(634 x 0.8834) = floor(560.08) = **560 names per cut, 4 cuts**. The N run
+and the K-panel run of amendment 2 use 560 x 4, variant b, the input of rank persistence of the 0.05 cell.
+
+**What applies.** The floor fails. By the decision of the Head of Staff on amendment 6 (item 3), item 3 of the decision
+of 03:09 UTC applies as written, with no new remedy: the 90% stays, the test runs, and a fail is stated at the strength
+s90 that has 90% power in the mean curve of the K-panel run, with the fixed fail sentence. The page also prints "under
+the size floor" as a fact of size. If the strength grid of the K-panel run does not reach 90% power, it is extended in
+steps of 0.01 until one strength reaches 90% (fixed now); s90 is interpolated between the two strengths that bracket
+90%. No other change.
