@@ -954,3 +954,16 @@ His words: "What's the mathematical description?"
 - My answer: power(theta) = P(T > c | edge = theta), where T is the test statistic and c is the critical value,
   with P(T > c | no edge) = alpha. In design version 6 the power has no closed formula; it is the pass share of
   1,000 simulated panels (926 of 1,000 at a rank strength of 0.075), with a Wilson 95% interval.
+
+## 2026-12-03, 03:48 UTC: how to find alpha at scale
+
+His words: "Ok, so once backtesting is done, and we're able to deploy new algo trading engines efficiently, how do we
+handle identifying alpha on an efficient scale?"
+
+- No new instruction. A question on the method after the backtest and the engines are ready.
+- My answer: the limit is the false discovery, not the engine. Five parts: an entry gate before any run (reason,
+  target edge, power, cost); one harness with one trial count for all families; a blind part that is read one
+  time; many weak signals that are independent (information ratio = skill x square root of the number of
+  independent bets); the paper stage checks the machine and the cost, not the edge.
+- My decision (system decision, mine): chain row A1, the idea queue, after M6 and stage 1 of the refactoring. No
+  head starts it now.
