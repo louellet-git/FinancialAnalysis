@@ -781,9 +781,9 @@ fn the_logged_read_needs_n_on_the_grid_and_equal_to_record_n() {
     assert!(wf_float::check_record_n(1_000, Some(1_000)).is_ok());
     assert!(wf_float::check_record_n(1_000, Some(2_000)).unwrap_err().to_string().contains("differs from RECORD_N 2000"));
     assert!(wf_float::check_record_n(1_000, None).unwrap_err().to_string().contains("RECORD_N is not set"));
-    // the constant is not set until the N run is done; the real read is then refused before the log, whatever N is
-    assert_eq!(RECORD_N, None);
-    assert_eq!(RECORD_S90, None);
+    // the record values of G-C: N = 5,000 of the N run, s90 = 0.083 (3 decimals) of the K-panel run at 790 x 4
+    assert_eq!(RECORD_N, Some(5_000));
+    assert_eq!(RECORD_S90, Some(S90::At(0.083)));
     assert!(wf_float::check_record_s90(Some(S90::At(0.082))).is_ok());
     assert!(wf_float::check_record_s90(None).unwrap_err().to_string().contains("RECORD_S90 is not set"));
     let repo = repo_with_design("record-n", "design v6 text\n");
@@ -792,7 +792,7 @@ fn the_logged_read_needs_n_on_the_grid_and_equal_to_record_n() {
     std::fs::write(&list, format!("start_year,cik,f,t0,t1,t1_rule,float_t0\n{rows}")).unwrap();
     let run = |n: &str| wf_float::run_v6(&repo, &a(&["--version6", "--blind-read-of-record", "--placebo-runs", n, "--cache", "/nonexistent", "--cuts-file", &list.to_string_lossy()])).unwrap_err().to_string();
     assert!(run("501").contains("not on the grid"));
-    assert!(run("1000").contains("RECORD_N is not set"));
+    assert!(run("1000").contains("--placebo-runs 1000 differs from RECORD_N 5000"));
     assert!(!repo.join(wf::BLIND_READ_LOG).exists(), "a refused read wrote the log");
     // a cuts file with the wrong years is refused before the log, with N on the grid and RECORD_N set in the policy
     let policy = wf_float::ReadPolicy { strict: true, record_n: Some(1_000), record_s90: Some(S90::At(0.082)) };
@@ -1118,7 +1118,7 @@ fn selected_points(year: i32, n: usize, first_cik: u64) -> Vec<HPoint> {
 /// Item I(5) and the power n: the n of V1 of each blind cut is printed next to the floor row; under `POWER_N` the fixed sentence follows.
 #[test]
 fn the_page_prints_the_n_of_v1_of_each_blind_cut_and_the_sentence_only_under_the_power_n() {
-    let sentence = "The power was computed for n = 560; the read has n = ";
+    let sentence = "The power was computed for n = 790; the read has n = ";
     let make = |n2012: usize| {
         let mut v = selected_points(2012, n2012, 1);
         for (k, y) in [2013, 2014, 2015].iter().enumerate() {
@@ -1134,14 +1134,14 @@ fn the_page_prints_the_n_of_v1_of_each_blind_cut_and_the_sentence_only_under_the
     let at = page_with(&FLOOR_OK, vec![], (true, true), universe_of([4; 4]), true, Some(make(POWER_N)));
     assert!(at.contains("n of V1 (selected points with a return)"), "{at}");
     assert!(at.contains(&format!("| 2012 | 1411 | at or above the floor | {POWER_N} |")), "{at}");
-    assert!(!at.contains(sentence) && !at.contains("The power was computed"), "n = 560 prints nothing:\n{at}");
+    assert!(!at.contains(sentence) && !at.contains("The power was computed"), "n = 790 prints nothing:\n{at}");
     let under = page_with(&FLOOR_OK, vec![], (true, true), universe_of([4; 4]), true, Some(make(POWER_N - 1)));
     assert!(under.contains(&format!("| 2012 | 1411 | at or above the floor | {} |", POWER_N - 1)), "{under}");
     assert_eq!(under.matches(sentence).count(), 1, "{under}");
-    assert!(under.contains("Cut 2012: n of V1 559. The power was computed for n = 560; the read has n = 559.\n"), "{under}");
+    assert!(under.contains("Cut 2012: n of V1 789. The power was computed for n = 790; the read has n = 789.\n"), "{under}");
     assert!(!under.contains("The n of V1 of this cut is under the power n"), "{under}");
-    assert_eq!(POWER_N, 560);
-    assert_eq!(under_power_sentence(1), "The power was computed for n = 560; the read has n = 1.");
+    assert_eq!(POWER_N, 790);
+    assert_eq!(under_power_sentence(1), "The power was computed for n = 790; the read has n = 1.");
 }
 
 #[test]

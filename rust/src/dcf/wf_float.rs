@@ -44,9 +44,10 @@ pub const DESIGN_V6: &str = "analysis/priors/walk_forward_design_v6_2026-12-02.m
 /// smallest count is 1,282; amendment 2 (2026-12-03) reads the power of record as the mean over 10 panels at the counts after F7
 /// (smallest 1,282).
 pub const FLOOR_NAMES: usize = 1282;
-/// The n of V1 of a blind cut that the power claim needs: amendment 4 item 1 with the recount rule: floor(634 x 0.8834) = 560
-/// (the smallest blind count 634 after amendments 5 and 6, times the lowest seen-year share; design file, "The count of the power cell", PR 460).
-pub const POWER_N: usize = 560;
+/// The n of V1 of a blind cut that the power claim needs: amendment 4 item 1 with the recount rule: floor(878 x 0.9000) = 790
+/// (the smallest blind two-upper-thirds count 878 after amendment 7, times the lowest seen-year share; design file, "The count of the power
+/// cell" and amendment 7, PR 472). Before amendment 7 it was floor(634 x 0.8834) = 560.
+pub const POWER_N: usize = 790;
 /// The cuts of the blind table (start years; amendment 1).
 pub const BLIND_CUTS: [i32; 4] = [2012, 2013, 2014, 2015];
 /// The number of cuts of the blind table.

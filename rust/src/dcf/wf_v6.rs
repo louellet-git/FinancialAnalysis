@@ -68,10 +68,10 @@ pub const POISON_ROWS: f64 = 40.0;
 pub const N_NOTE: &str = "N from the N run of amendment 2";
 /// The N of the N run (amendment 2): set after the N run, by the orchestrator. The logged read is refused while it is `None`, and when
 /// `--placebo-runs` differs from it.
-pub const RECORD_N: Option<usize> = None;
+pub const RECORD_N: Option<usize> = Some(5_000);
 /// The s90 of the K-panel run (amendment 2 and "The count of the power cell", item 5): the strength with 90% power in the mean curve, set
 /// after the K-panel run, by the orchestrator. The logged read is refused while it is `None`.
-pub const RECORD_S90: Option<S90> = None;
+pub const RECORD_S90: Option<S90> = Some(S90::At(0.083));
 
 /// The cap of the s90 grid (design, "The count of the power cell", item 4): no strength up to this one reaches 90% mean power.
 pub const S90_CAP: f64 = 0.20;
