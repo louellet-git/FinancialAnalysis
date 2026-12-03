@@ -241,10 +241,18 @@ the algo strat explicitly states otherwise. Full steam."):
         an early close, before its deadline) on the trading day before the last trading day before the expiry, and
         the report of a date has a BREACH line when the sleeve holds an option at the end of a day inside its close
         window. (2) A separate close-only firing (`fa algo run ... --close-only`) runs on each trading day; it can
-        only sell the held option to close. This rule takes effect when the close-only firing has passed its first
-        clean run (the smoke test of ticket T-20261202-option-close-early) and Quality and Risk has read it. A
-        position that is still open at the deadline is an ALERT, and a person closes it; the paper-stage rule does
-        not remove this duty, it removes the need to name the person before the start.
+        only sell the held option to close. Its schedule is not in the repo: it is the cloud scheduled task "Quant
+        paper order task: option close-only firing 11:35-15:55 (paper-spy-option-b)", weekdays at 11:35 New York.
+        When the rule takes effect: after the first clean run. A clean run is one close-only firing on the paper
+        account that holds an option call and ends with CLOSE FILLED before the deadline, with no BREACH, no error
+        exit and a RISK PASS; a run with no option held does not count. Quality and Risk writes the date of that
+        run as a dated line here and in the ticket T-20261202-option-close-early. Until that line exists, the named
+        person stays.
+        The backstop if the program fails: the ALERT of this control stays (on the last two trading days before the
+        expiry, in each loop while a position is open; the report of a firing puts each ALERT line first). On an
+        ALERT, a person closes the position (`fa algo close`). The paper-stage rule removes only the need to name
+        that person before the start.
+        Date of the first clean run: (not yet).
       The program may close the single long option of a at any time of the
       session, also after that deadline and on the expiry day, with a limit sell of the held quantity at least at the
       bid, on a fresh, uncrossed quote that has a bid; for the close before the deadline it keeps one working day
