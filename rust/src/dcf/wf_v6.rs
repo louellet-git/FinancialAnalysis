@@ -71,7 +71,19 @@ pub const N_NOTE: &str = "N from the N run of amendment 2";
 pub const RECORD_N: Option<usize> = None;
 /// The s90 of the K-panel run (amendment 2 and "The count of the power cell", item 5): the strength with 90% power in the mean curve, set
 /// after the K-panel run, by the orchestrator. The logged read is refused while it is `None`.
-pub const RECORD_S90: Option<f64> = None;
+pub const RECORD_S90: Option<S90> = None;
+
+/// The cap of the s90 grid (design, "The count of the power cell", item 4): no strength up to this one reaches 90% mean power.
+pub const S90_CAP: f64 = 0.20;
+
+/// The record of the s90: found on the grid, or above the cap (then the fail sentence uses the cap with "at least").
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum S90 {
+    /// The strength where the mean curve crosses 90%.
+    At(f64),
+    /// No strength up to `S90_CAP` reaches 90%.
+    AboveCap,
+}
 
 // ---------------------------------------------------------------------------------------------
 // The exits (3b item 5)
@@ -536,15 +548,23 @@ pub fn under_power_sentence(n: usize) -> String {
 }
 
 /// The fixed sentence for a V1 fail (decision item 3, with item 5 of "The count of the power cell"). The words are those of the design text
-/// ("26.9 x s90 percent" stays as the formula in the words); the numbers are computed from s90: E = 26.9 x s90 (1 decimal), the sleeve
-/// advantage from 1.54 x E - 0.3 - 1.37 to 1.59 x E - 0.2 - 1.37 (1 decimal each, from the rounded E), s90 with 3 decimals.
-pub fn v1_fail_sentence(s90: Option<f64>) -> String {
-    let Some(s) = s90 else {
+/// ("26.9 x s90 percent" stays as the formula in the words); the numbers are computed from s90 UNROUNDED: E = 26.9 x s90 (printed to 1 decimal),
+/// the sleeve advantage from 1.54 x E - 0.3 - 1.37 to 1.59 x E - 0.2 - 1.37 (1 decimal each, from E before rounding), s90 with 3 decimals.
+/// Above the cap: s90 is 0.20 with the words "at least" (item 4).
+pub fn v1_fail_sentence(s90: Option<S90>) -> String {
+    let Some(rec) = s90 else {
         return "V1 failed. s90 is not recorded, so the fixed fail sentence has no numbers.".to_string();
     };
-    let e = (26.9 * s * 10.0).round() / 10.0;
+    let (s, above) = match rec {
+        S90::At(s) => (s, false),
+        S90::AboveCap => (S90_CAP, true),
+    };
+    let e = 26.9 * s;
     let lo = 1.54 * e - 0.3 - 1.37;
     let hi = 1.59 * e - 0.2 - 1.37;
+    if above {
+        return format!("V1 failed. If the top fifth had an edge of 26.9 x s90 percent a year or more (s90 is above {S90_CAP:.2}; at s90 = {s:.3}: at least {e:.1}% a year, a sleeve advantage of at least about {lo:.1} to {hi:.1} points a year after cost and drag), the test would have passed in 9 of 10 cases; so an edge of that size is unlikely.");
+    }
     format!("V1 failed. If the top fifth had an edge of 26.9 x s90 percent a year or more (at s90 = {s:.3}: about {e:.1}% a year, a sleeve advantage of about {lo:.1} to {hi:.1} points a year after cost and drag), the test would have passed in 9 of 10 cases; so an edge of that size is unlikely.")
 }
 
@@ -613,7 +633,7 @@ pub struct PageIn<'a> {
     pub args: &'a str,
     pub counts: &'a [wf_float::CutCounts],
     /// `RECORD_S90`: the s90 of the K-panel run, for the fixed fail sentence.
-    pub s90: Option<f64>,
+    pub s90: Option<S90>,
     pub universe: &'a [UniverseRow],
     /// The candidate file is tracked by git and unchanged against HEAD (S line 1).
     pub list_committed: bool,
@@ -819,7 +839,7 @@ pub struct Ctx<'a> {
     pub env: &'a ModelEnv<'a>,
     pub counts: &'a [CutCounts],
     /// `RECORD_S90` (or the fixture policy value).
-    pub s90: Option<f64>,
+    pub s90: Option<S90>,
     pub head: &'a str,
     /// The candidate file is tracked by git and unchanged against HEAD.
     pub list_committed: bool,

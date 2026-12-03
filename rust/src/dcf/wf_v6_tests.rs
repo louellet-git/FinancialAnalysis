@@ -348,11 +348,11 @@ fn universe_of(no_ticker: [usize; 4]) -> Vec<UniverseRow> {
 /// The page of a fixture read: 6 cuts of synthetic points (the cut years 2012 to 2017 stand for the 4 blind cuts and others), the counts of
 /// the floor given. `h`: the pass of H in the low and the high run; `universe`; `list_committed`.
 fn page_with(uppers: &[(i32, usize)], other_blobs: Vec<String>, h: (bool, bool), universe: Vec<UniverseRow>, list_committed: bool, points: Option<Vec<HPoint>>) -> String {
-    page_full(uppers, other_blobs, h, universe, list_committed, points, Some(0.082), &|_, _| {})
+    page_full(uppers, other_blobs, h, universe, list_committed, points, Some(S90::At(0.082)), &|_, _| {})
 }
 
 /// A page with V1 forced: `v1_pass` true gives a V1 PASS in both runs, false a V1 FAIL in both runs (the means and the statistics are set).
-fn page_v1(uppers: &[(i32, usize)], v1_pass: bool, s90: Option<f64>) -> String {
+fn page_v1(uppers: &[(i32, usize)], v1_pass: bool, s90: Option<S90>) -> String {
     page_full(uppers, vec![], (true, true), universe_of([4; 4]), true, None, s90, &|l, h| {
         for e in [l, h] {
             e.v1.mean = if v1_pass { 0.5 } else { -0.5 };
@@ -365,7 +365,7 @@ fn page_v1(uppers: &[(i32, usize)], v1_pass: bool, s90: Option<f64>) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn page_full(uppers: &[(i32, usize)], other_blobs: Vec<String>, h: (bool, bool), universe: Vec<UniverseRow>, list_committed: bool, points: Option<Vec<HPoint>>, s90: Option<f64>, tweak: &dyn Fn(&mut wf::Evaluation, &mut wf::Evaluation)) -> String {
+fn page_full(uppers: &[(i32, usize)], other_blobs: Vec<String>, h: (bool, bool), universe: Vec<UniverseRow>, list_committed: bool, points: Option<Vec<HPoint>>, s90: Option<S90>, tweak: &dyn Fn(&mut wf::Evaluation, &mut wf::Evaluation)) -> String {
     let v = points.unwrap_or_else(|| synth_hpoints(4, 90, 3, 1.0));
     let cuts = [2012, 2013, 2014, 2015];
     let (mut low, mut high) = (eval_v1(&v, Bound::Low, &cuts, 30), eval_v1(&v, Bound::High, &cuts, 30));
@@ -389,7 +389,7 @@ fn the_page_under_the_floor_prints_the_v1_verdict_and_the_floor_as_a_fact_of_siz
     let under = [(2011, 463), (2012, 1411), (2013, 1433), (2014, 1281), (2015, 1500)];
     let at = [(2011, 463), (2012, 1411), (2013, 1433), (2014, 1282), (2015, 1500)];
     // V1 PASS under the floor: the verdict is printed and the TOTAL is decided by S, P, H, B and V1
-    let page = page_v1(&under, true, Some(0.082));
+    let page = page_v1(&under, true, Some(S90::At(0.082)));
     // the counts block at the end of the page keeps its own floor line (it reads no verdict); the read part has no "does not decide"
     let read_part = |p: &str| p.split("\n---\n").next().unwrap().to_string();
     assert!(page.contains(UNDER_FLOOR_FACT) && !read_part(&page).contains("it does not decide"), "{page}");
@@ -398,10 +398,10 @@ fn the_page_under_the_floor_prints_the_v1_verdict_and_the_floor_as_a_fact_of_siz
     assert!(page.contains("| S PASS, P PASS, H PASS, B PASS, V1 PASS | PASS |") || page.contains("S PASS, P PASS, H PASS, B PASS, V1 PASS | PASS |"), "{page}");
     // the TOTAL line is the same as for a table at the floor
     let line = |p: &str, k: &str| p.lines().find(|l| l.starts_with(k)).unwrap().to_string();
-    assert_eq!(line(&page, "| TOTAL"), line(&page_v1(&at, true, Some(0.082)), "| TOTAL"));
-    assert_eq!(line(&page, "| V1 rank"), line(&page_v1(&at, true, Some(0.082)), "| V1 rank"));
+    assert_eq!(line(&page, "| TOTAL"), line(&page_v1(&at, true, Some(S90::At(0.082))), "| TOTAL"));
+    assert_eq!(line(&page, "| V1 rank"), line(&page_v1(&at, true, Some(S90::At(0.082))), "| V1 rank"));
     // V1 FAIL under the floor: FAIL, not "under the size floor"
-    let fail = page_v1(&under, false, Some(0.082));
+    let fail = page_v1(&under, false, Some(S90::At(0.082)));
     assert!(fail.contains("V1 FAIL | FAIL |"), "{fail}");
     let page = page_for(&under, vec![]);
     // the B row of cut 2011: the label, and it is not counted (2 ok cells of 2)
@@ -784,7 +784,7 @@ fn the_logged_read_needs_n_on_the_grid_and_equal_to_record_n() {
     // the constant is not set until the N run is done; the real read is then refused before the log, whatever N is
     assert_eq!(RECORD_N, None);
     assert_eq!(RECORD_S90, None);
-    assert!(wf_float::check_record_s90(Some(0.082)).is_ok());
+    assert!(wf_float::check_record_s90(Some(S90::At(0.082))).is_ok());
     assert!(wf_float::check_record_s90(None).unwrap_err().to_string().contains("RECORD_S90 is not set"));
     let repo = repo_with_design("record-n", "design v6 text\n");
     let list = repo.join("years.csv");
@@ -795,7 +795,7 @@ fn the_logged_read_needs_n_on_the_grid_and_equal_to_record_n() {
     assert!(run("1000").contains("RECORD_N is not set"));
     assert!(!repo.join(wf::BLIND_READ_LOG).exists(), "a refused read wrote the log");
     // a cuts file with the wrong years is refused before the log, with N on the grid and RECORD_N set in the policy
-    let policy = wf_float::ReadPolicy { strict: true, record_n: Some(1_000), record_s90: Some(0.082) };
+    let policy = wf_float::ReadPolicy { strict: true, record_n: Some(1_000), record_s90: Some(S90::At(0.082)) };
     let e = wf_float::run_v6_with(&repo, &a(&["--version6", "--blind-read-of-record", "--placebo-runs", "1000", "--cache", "/nonexistent", "--cuts-file", &tiny_list(&repo).to_string_lossy()]), policy).unwrap_err().to_string();
     assert!(e.contains("exactly the start years"), "{e}");
     assert!(!repo.join(wf::BLIND_READ_LOG).exists());
@@ -1219,28 +1219,55 @@ fn a_float_row_filed_after_t2_does_not_change_the_return() {
 fn the_fail_sentence_is_fixed_and_its_numbers_come_from_s90() {
     // FR's check: s90 = 0.082 gives E = 2.2 and a sleeve advantage of 1.7 to 1.9 points
     assert_eq!(
-        v1_fail_sentence(Some(0.082)),
+        v1_fail_sentence(Some(S90::At(0.082))),
         "V1 failed. If the top fifth had an edge of 26.9 x s90 percent a year or more (at s90 = 0.082: about 2.2% a year, a sleeve advantage of about 1.7 to 1.9 points a year after cost and drag), the test would have passed in 9 of 10 cases; so an edge of that size is unlikely."
     );
     // another value: s90 = 0.1 gives E = 2.7 (26.9 x 0.1 = 2.69), 1.54 x 2.7 - 1.67 = 2.488, 1.59 x 2.7 - 1.57 = 2.723
-    let t = v1_fail_sentence(Some(0.1));
+    let t = v1_fail_sentence(Some(S90::At(0.1)));
     assert!(t.contains("(at s90 = 0.100: about 2.7% a year, a sleeve advantage of about 2.5 to 2.7 points a year"), "{t}");
     // s90 with 3 decimals
-    assert!(v1_fail_sentence(Some(0.0824)).contains("at s90 = 0.082:"));
+    assert!(v1_fail_sentence(Some(S90::At(0.0824))).contains("at s90 = 0.082:"));
     // not recorded: no numbers
     assert!(!v1_fail_sentence(None).contains("26.9"));
 }
 
+/// Design, "The count of the power cell", item 5: the sleeve range uses E before rounding.
+#[test]
+fn the_fail_sentence_uses_e_before_rounding_for_the_sleeve_range() {
+    // 26.9 x 0.070 = 1.883: E 1.9; 1.54 x 1.883 - 1.67 = 1.230; 1.59 x 1.883 - 1.57 = 1.424. From the rounded E (1.9) the range would be 1.3 to 1.4.
+    let t = v1_fail_sentence(Some(S90::At(0.070)));
+    assert!(t.contains("(at s90 = 0.070: about 1.9% a year, a sleeve advantage of about 1.2 to 1.4 points a year"), "{t}");
+    // 26.9 x 0.082 = 2.2058: E 2.2; 1.727 and 1.937: 1.7 to 1.9 (the example of the design)
+    let t = v1_fail_sentence(Some(S90::At(0.082)));
+    assert!(t.contains("about 2.2% a year, a sleeve advantage of about 1.7 to 1.9 points"), "{t}");
+}
+
+/// Design, "The count of the power cell", item 4: above the cap the sentence uses 0.20 with "at least".
+#[test]
+fn the_fail_sentence_above_the_cap_uses_the_cap_with_at_least() {
+    // E = 26.9 x 0.20 = 5.38 (5.4); 1.54 x 5.38 - 1.67 = 6.6152 (6.6); 1.59 x 5.38 - 1.57 = 6.9842 (7.0)
+    assert_eq!(
+        v1_fail_sentence(Some(S90::AboveCap)),
+        "V1 failed. If the top fifth had an edge of 26.9 x s90 percent a year or more (s90 is above 0.20; at s90 = 0.200: at least 5.4% a year, a sleeve advantage of at least about 6.6 to 7.0 points a year after cost and drag), the test would have passed in 9 of 10 cases; so an edge of that size is unlikely."
+    );
+    // a found s90 has no "at least" and no "above"
+    let t = v1_fail_sentence(Some(S90::At(0.2)));
+    assert!(!t.contains("at least") && !t.contains("above"), "{t}");
+    // the page carries it
+    let page = page_v1(&FLOOR_OK, false, Some(S90::AboveCap));
+    assert!(page.contains("s90 is above 0.20"), "{page}");
+}
+
 #[test]
 fn the_page_prints_the_fail_sentence_only_when_v1_was_read_and_failed() {
-    let fixed = v1_fail_sentence(Some(0.082));
-    let fail = page_v1(&FLOOR_OK, false, Some(0.082));
+    let fixed = v1_fail_sentence(Some(S90::At(0.082)));
+    let fail = page_v1(&FLOOR_OK, false, Some(S90::At(0.082)));
     assert_eq!(fail.matches(&fixed).count(), 1, "{fail}");
     // the sentence follows the TOTAL line
     assert!(fail.contains(&format!("V1 FAIL | FAIL |\n\n{fixed}\n")), "{fail}");
     // under the floor too (the same rule)
-    assert_eq!(page_v1(&[(2012, 1000), (2013, 1000), (2014, 1000), (2015, 1000)], false, Some(0.082)).matches(&fixed).count(), 1);
+    assert_eq!(page_v1(&[(2012, 1000), (2013, 1000), (2014, 1000), (2015, 1000)], false, Some(S90::At(0.082))).matches(&fixed).count(), 1);
     // V1 pass: no sentence; H failed first (V1 not read): no sentence
-    assert!(!page_v1(&FLOOR_OK, true, Some(0.082)).contains("V1 failed."));
+    assert!(!page_v1(&FLOOR_OK, true, Some(S90::At(0.082))).contains("V1 failed."));
     assert!(!page_with(&FLOOR_OK, vec![], (false, false), universe_of([4; 4]), true, None).contains("V1 failed."));
 }

@@ -219,6 +219,20 @@ pub fn latest_listing_form<'a>(f: &'a Filings, date: &str) -> Option<&'a str> {
     v.last().map(|(form, _)| *form)
 }
 
+/// The tie that the order of the file decides: an 8-A12B and a 25, 25-NSE or 15-12B with the SAME filing date, and that date is the latest
+/// date of a listing form on or before `date` (a count only: the rule of `latest_listing_form` is not changed by it).
+pub fn listing_form_tie(f: &Filings, date: &str) -> bool {
+    let forms: Vec<(&str, &str)> = f
+        .list
+        .iter()
+        .filter(|(form, d, _)| !d.is_empty() && d.as_str() <= date && matches!(form.as_str(), "8-A12B" | "25" | "25-NSE" | "15-12B"))
+        .map(|(form, d, _)| (form.as_str(), d.as_str()))
+        .collect();
+    let Some(last) = forms.iter().map(|(_, d)| *d).max() else { return false };
+    let at = |pred: &dyn Fn(&str) -> bool| forms.iter().any(|(form, d)| *d == last && pred(form));
+    at(&|x| x == "8-A12B") && at(&|x| x != "8-A12B")
+}
+
 /// Which 10-K gives the file number for a company with no listing form.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TenK<'a> {

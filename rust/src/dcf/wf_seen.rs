@@ -304,7 +304,12 @@ mod tests {
             })
             .collect();
         let page = render_counts(&counts, "Run time: 1 s.\n");
-        assert_eq!(page, include_str!("wf_seen_blind_golden.txt"), "the blind counts page changed");
+        // G-A4 (2026-12-03): one row is new, the tie of dates of an 8-A12B and an end form (a count; the fixture has no filing list, so 0 in each cut). Without it the page is the recorded page.
+        let tie = page.lines().filter(|l| l.starts_with("| points where an 8-A12B and a 25, 25-NSE or 15-12B have the same filing date")).collect::<Vec<_>>();
+        assert_eq!(tie.len(), 1);
+        assert!(tie[0].ends_with("| 0 | 0 | 0 | 0 | 0 |"), "{}", tie[0]);
+        let without: String = page.lines().filter(|l| !l.starts_with("| points where an 8-A12B and a 25, 25-NSE or 15-12B have the same filing date")).map(|l| format!("{l}\n")).collect();
+        assert_eq!(without, include_str!("wf_seen_blind_golden.txt"), "the blind counts page changed");
         assert!(!page.contains("SEEN"));
     }
 
@@ -329,7 +334,7 @@ mod tests {
         v.push(PointResult { left: Some(Left::ModelRefused), float: 20.0, why: Some("history too short".into()), cured_by_price: false, table_check: None, listing: Default::default() });
         let c = tally(2018, &v);
         // 10 candidates, one equity-weight refusal: 10.0%; the other refusal is not counted
-        assert_eq!(ew_shares(&[c.clone()]), vec![(2018, 1, 10)]);
+        assert_eq!(ew_shares(std::slice::from_ref(&c)), vec![(2018, 1, 10)]);
         let page = render_section(&[c], None);
         assert!(page.contains("| 2018 | 10 | 1 (1 / 0 / 0) | 10.0% |"), "{page}");
     }
@@ -354,7 +359,7 @@ mod tests {
 
     #[test]
     fn the_return_of_a_point_is_t1_to_t2_and_a_blind_start_year_is_refused() {
-        let rows = vec![row("2017-06-30", 1e7, 10.0), row("2018-06-29", 1e7, 12.0), row("2019-06-28", 2e7, 6.0)];
+        let rows = [row("2017-06-30", 1e7, 10.0), row("2018-06-29", 1e7, 12.0), row("2019-06-28", 2e7, 6.0)];
         let by = |c: u64| if c == 1 { Some(&rows[..]) } else { None };
         let pts = vec![point(2017, 1, "2017-06-30", 1.0), point(2018, 1, "2018-06-29", 1.0), point(2017, 2, "2017-06-30", 1.0)];
         let (v, splits) = return_points(&pts, &[0, 1, 2], &by).unwrap();
@@ -363,7 +368,7 @@ mod tests {
         assert_eq!(v.len(), 1);
         assert!((v[0].r - 0.2).abs() < 1e-12 && v[0].year == 2017 && v[0].month == 6);
         // a point with a float date before 2017 is refused, and no return is computed
-        let rows_old = vec![row("2015-06-30", 1e7, 10.0), row("2016-06-30", 1e7, 12.0)];
+        let rows_old = [row("2015-06-30", 1e7, 10.0), row("2016-06-30", 1e7, 12.0)];
         let by_old = |_: u64| Some(&rows_old[..]);
         let old = vec![point(2015, 1, "2015-06-30", 1.0)];
         assert!(return_points(&old, &[0], &by_old).is_err());

@@ -63,7 +63,7 @@ pub fn draw(points: &[Point], seed: u64, k: usize) -> [Vec<Point>; 2] {
     let mut sorted = points.to_vec();
     sorted.sort_by(|a, b| (a.cik, &a.f, &a.accession).cmp(&(b.cik, &b.f, &b.accession)));
     let mut out = [Vec::new(), Vec::new()];
-    for g in 0..2 {
+    for (g, slot) in out.iter_mut().enumerate() {
         let mut v: Vec<Point> = sorted.iter().filter(|p| group_of(p) == g).cloned().collect();
         let mut rng = Pcg64::new(seed);
         for i in (1..v.len()).rev() {
@@ -71,7 +71,7 @@ pub fn draw(points: &[Point], seed: u64, k: usize) -> [Vec<Point>; 2] {
             v.swap(i, j);
         }
         v.truncate(k);
-        out[g] = v;
+        *slot = v;
     }
     out
 }
@@ -151,7 +151,7 @@ pub fn tabulate(store: &Path, drawn: &[Vec<Point>; 2]) -> Table {
 
 pub fn page(t: &Table, seed: u64, k: usize, requests: usize, date: &str) -> String {
     let mut s = format!("# Exchange named on the 10-K cover, by file number prefix\n\nseed {seed}; K {k} for each group; requests {requests}; date {date}; points without a document {}.\n\n", t.missing);
-    s.push_str("| file number | exchange named | none | n | share with an exchange | Wilson 95% |\n|---|---:|---:|---:|---:|---|\n");
+    s.push_str("| file number | exchange named | none | n | share with an exchange | Wilson 95% interval |\n|---|---:|---:|---:|---:|---|\n");
     for (g, name) in [(1usize, "001-"), (0, "000- or none")] {
         let (a, b) = (t.cells[g][0], t.cells[g][1]);
         let n = a + b;
@@ -335,6 +335,8 @@ mod tests {
         assert!(g.log.is_empty());
         let text = page(&t, 7, 2, 4, "2026-12-03");
         assert!(text.contains("| 001- | 2 | 0 | 2 | 100.0% |") && text.contains("seed 7"));
+        // the page names the interval method
+        assert!(text.contains("| Wilson 95% interval |"), "{text}");
         let _ = std::fs::remove_dir_all(&store);
     }
 

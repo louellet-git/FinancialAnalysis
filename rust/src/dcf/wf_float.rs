@@ -24,7 +24,7 @@ use super::float_proxy::{self, FloatRow};
 use super::walkforward::{class_of, company_of_facts, git, opt, tables_of, CompanyInput, CutTable, SEED, VALUE_PATHS};
 use crate::portfolio::strategies::ratios;
 use super::DcfError;
-use crate::market::universe_cli::{latest_listing_form, tenk_file_number, FILE_NO_SECTION_12, listed_at, listed_sign, listing_at, more_than_one_class, tenk_index, ListedAt, parse_submissions, Branch, Filings, TenK, LISTED};
+use crate::market::universe_cli::{latest_listing_form, listing_form_tie, tenk_file_number, FILE_NO_SECTION_12, listed_at, listed_sign, listing_at, more_than_one_class, tenk_index, ListedAt, parse_submissions, Branch, Filings, TenK, LISTED};
 use crate::market::universe_facts::{facts_path, page_path, store_cik_map, subs_path};
 use mapcheck::facts::CompanyFacts;
 use mapcheck::registry::Registry;
@@ -408,6 +408,8 @@ pub struct ListingInfo {
     pub nf_exchange_001: bool,
     /// Delisted at f by a Form 25 or 25-NSE (not a 15-12B) while the 10-K of f has a file number that starts "001-" (a delisting of one class only).
     pub delisted_one_class: bool,
+    /// An 8-A12B and a 25, 25-NSE or 15-12B with the same filing date, that date being the latest of a listing form on or before f (the order of the file decides).
+    pub listing_tie: bool,
 }
 
 /// The exchanges of the self-check of the 001- convention.
@@ -433,6 +435,7 @@ pub fn listing_info(p: &Point, m: Option<&Meta>) -> ListingInfo {
         OldGroup::Other
     };
     info.more_than_one_class = more_than_one_class(f, &p.f);
+    info.listing_tie = listing_form_tie(f, &p.f);
     info.delisted_one_class = branch == Branch::Delisted
         && matches!(latest_listing_form(f, &p.f), Some("25" | "25-NSE"))
         && tenk_file_number(f, TenK::At(&p.f)).is_some_and(|n| n.starts_with(FILE_NO_SECTION_12));
@@ -457,6 +460,8 @@ pub struct ListingCounts {
     pub old_left: usize,
     pub old_groups: [usize; 4],
     pub more_than_one_class: usize,
+    /// The points with a tie of dates between an 8-A12B and an end form as the latest listing forms on or before f.
+    pub listing_tie: usize,
     pub cut_differs: usize,
     pub nf_exchange: usize,
     pub nf_exchange_001: usize,
@@ -574,6 +579,7 @@ pub fn tally(year: i32, results: &[PointResult]) -> CutCounts {
             OldGroup::Other => {}
         }
         listing.more_than_one_class += usize::from(l.more_than_one_class);
+        listing.listing_tie += usize::from(l.listing_tie);
         listing.cut_differs += usize::from(l.cut_differs);
         listing.nf_exchange += usize::from(l.nf_exchange);
         listing.nf_exchange_001 += usize::from(l.nf_exchange_001);
@@ -632,6 +638,7 @@ pub fn render_counts(counts: &[CutCounts], head: &str) -> String {
     row(&mut o, "&nbsp;&nbsp;of which: delisted at f by a Form 25 or 25-NSE (not a 15-12B) while the 10-K of f has a 001- number (a delisting of one class only), in the lower / middle / upper float third of the cut", &|c| format!("{} / {} / {}", c.listing.delisted_one_class_by_third[0], c.listing.delisted_one_class_by_third[1], c.listing.delisted_one_class_by_third[2]));
     row(&mut o, "left: no filing list in the store (CIK in the exception file)", &|c| c.listing.no_list.to_string());
     row(&mut o, "points with an 8-A12B/A or a second 8-A12B on or before f", &|c| c.listing.more_than_one_class.to_string());
+    row(&mut o, "points where an 8-A12B and a 25, 25-NSE or 15-12B have the same filing date as the latest listing form on or before f (the tie that the order of the file decides; the rule is not changed)", &|c| c.listing.listing_tie.to_string());
     row(&mut o, "points whose cut from t1 (year of t1 minus 1) differs from the cut of f (year of f minus 1)", &|c| c.listing.cut_differs.to_string());
     row(&mut o, "self-check of the 001- convention (a count, it decides nothing): points with no listing form on or before f and an exchange of today in NYSE / Nasdaq / NYSE American; of these, with a 001- number", &|c| format!("{}; {}", c.listing.nf_exchange, c.listing.nf_exchange_001));
     row(&mut o, "old rule (undated), for comparison: left (a) no listing sign (a ticker folder, an exchange now, or a listing form of any date)", &|c| c.listing.old_left.to_string());
@@ -796,6 +803,26 @@ pub fn check_filing_lists(ciks: &[u64], exceptions: &BTreeSet<u64>, has_list: im
     }
     let first: Vec<String> = missing.iter().take(10).map(|c| c.to_string()).collect();
     Err(DcfError(format!("{} candidate CIKs have no filing list in the store and are not in {NO_FILING_LIST_EXCEPTIONS}; first {}: {}", missing.len(), first.len(), first.join(", "))))
+}
+
+/// The older pages that the filing list of a CIK names (`filings.files`, the numbering of `pages_of(subs, true)`: page `k` is the file
+/// `submissions-00k.json.gz`) and that the store does not hold as a readable text file, as page numbers. A CIK with no list: none (the
+/// check of the lists refuses it). `read_filings` skips such a page; the run does not.
+pub fn unreadable_pages(store: &Path, cik: u64) -> Vec<usize> {
+    let Some(text) = mapcheck::run::read_bytes(&subs_path(store, cik)).ok().and_then(|b| String::from_utf8(b).ok()) else { return Vec::new() };
+    let named = crate::market::universe_facts::pages_of(&text, true).len();
+    (1..=named).filter(|k| mapcheck::run::read_bytes(&page_path(store, cik, *k)).ok().and_then(|b| String::from_utf8(b).ok()).is_none()).collect()
+}
+
+/// Each page that a filing list names must be in the store and readable: a CIK with a missing or unreadable page that is not in the exception
+/// file refuses the run (counts or read), before any count. The message names the count of the CIKs and the first 10.
+pub fn check_filing_pages(ciks: &[u64], exceptions: &BTreeSet<u64>, bad_pages: impl Fn(u64) -> Vec<usize>) -> R<()> {
+    let bad: Vec<u64> = ciks.iter().copied().filter(|c| !exceptions.contains(c) && !bad_pages(*c).is_empty()).collect();
+    if bad.is_empty() {
+        return Ok(());
+    }
+    let first: Vec<String> = bad.iter().take(10).map(|c| c.to_string()).collect();
+    Err(DcfError(format!("{} candidate CIKs have a page of the filing list (`filings.files`) that is missing or unreadable in the store and are not in {NO_FILING_LIST_EXCEPTIONS}; first {}: {}", bad.len(), first.len(), first.join(", "))))
 }
 
 /// The header of the file of the points with no listing form (`--no-form-points`).
@@ -1055,7 +1082,7 @@ pub struct ReadPolicy {
     pub strict: bool,
     pub record_n: Option<usize>,
     /// The s90 of the K-panel run (the strength with 90% power). The strict read is refused while it is `None`.
-    pub record_s90: Option<f64>,
+    pub record_s90: Option<super::wf_v6::S90>,
 }
 
 /// The start years of the cuts file of the logged read: the cut 2011 (a description) and the four blind cuts.
@@ -1088,7 +1115,7 @@ pub fn check_record_n(n: usize, record_n: Option<usize>) -> R<()> {
 }
 
 /// The logged read needs the s90 of the K-panel run for the fixed fail sentence: refused when `RECORD_S90` is not set.
-pub fn check_record_s90(record_s90: Option<f64>) -> R<()> {
+pub fn check_record_s90(record_s90: Option<super::wf_v6::S90>) -> R<()> {
     match record_s90 {
         None => Err(DcfError("--blind-read-of-record is refused: RECORD_S90 is not set (the K-panel run of amendment 2 is not done)".into())),
         Some(_) => Ok(()),
@@ -1185,7 +1212,9 @@ pub fn run_v6_with(repo: &Path, args: &[String], policy: ReadPolicy) -> R<()> {
     let t_start = std::time::Instant::now();
     // The dated rule reads the filing list of each candidate CIK: a CIK with no list in the store refuses the run, unless the exception file names it.
     let all_ciks: Vec<u64> = points.iter().map(|p| p.cik).collect::<BTreeSet<_>>().into_iter().collect();
-    check_filing_lists(&all_ciks, &read_exceptions(repo)?, |c| read_filings(&cache, c).is_some())?;
+    let exceptions = read_exceptions(repo)?;
+    check_filing_lists(&all_ciks, &exceptions, |c| read_filings(&cache, c).is_some())?;
+    check_filing_pages(&all_ciks, &exceptions, |c| unreadable_pages(&cache, c))?;
 
     let registry = Registry::embedded().map_err(DcfError)?;
     let splits = crate::market::splits::load_splits(&cache).map_err(DcfError)?;
@@ -1589,6 +1618,37 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(&store);
     }
 
+    /// The tie count: an 8-A12B and an end form with the same date that is the latest listing-form date on or before f. Fixed counts, one case each.
+    #[test]
+    fn the_counts_page_counts_the_date_tie_of_an_8a12b_and_an_end_form() {
+        let store = temp("tie");
+        // 1: 8-A12B and 25 on 2014-05-01 (tie, the latest date); 2: 8-A12B and 15-12B on 2014-05-01 (tie); 3: 8-A12B 2014-05-01, 25 2013-01-01 (no tie);
+        // 4: tie on 2014-05-01 but a later 25 on 2014-09-01 on or before f (the tie is not the latest date: no); 5: tie on 2016-01-01, after f (not seen: no);
+        // 6: two end forms on one date and no 8-A12B (no); 7: tie of 8-A12B and 25-NSE (tie)
+        subs_with(&store, 1, &[("10-K", "2015-03-01", "001-1"), ("8-A12B", "2014-05-01", "001-1"), ("25", "2014-05-01", "001-1")]);
+        subs_with(&store, 2, &[("10-K", "2015-03-01", "001-2"), ("25", "2013-01-01", "001-2"), ("8-A12B", "2014-05-01", "001-2"), ("15-12B", "2014-05-01", "001-2")]);
+        subs_with(&store, 3, &[("10-K", "2015-03-01", "001-3"), ("8-A12B", "2014-05-01", "001-3"), ("25", "2013-01-01", "001-3")]);
+        subs_with(&store, 4, &[("10-K", "2015-03-01", "001-4"), ("8-A12B", "2014-05-01", "001-4"), ("25", "2014-05-01", "001-4"), ("25", "2014-09-01", "001-4")]);
+        subs_with(&store, 5, &[("10-K", "2015-03-01", "001-5"), ("8-A12B", "2016-01-01", "001-5"), ("25", "2016-01-01", "001-5")]);
+        subs_with(&store, 6, &[("10-K", "2015-03-01", "001-6"), ("25", "2014-05-01", "001-6"), ("15-12B", "2014-05-01", "001-6")]);
+        subs_with(&store, 7, &[("10-K", "2015-03-01", "001-7"), ("8-A12B", "2014-05-01", "001-7"), ("25-NSE", "2014-05-01", "001-7")]);
+        let info = |cik: u64| {
+            let meta = Meta { filings: read_filings(&store, cik), old_listed: true, listed_now: false, rows: Vec::new(), company: None, prices: Vec::new() };
+            listing_info(&point_at(2014, cik, "2015-03-01", "2015-06-30"), Some(&meta))
+        };
+        let ties: Vec<bool> = (1..=7).map(|c| info(c).listing_tie).collect();
+        assert_eq!(ties, [true, true, false, false, false, false, true]);
+        let pr = |float: f64, listing: ListingInfo| PointResult { left: None, float, why: None, cured_by_price: false, table_check: None, listing };
+        let results: Vec<PointResult> = (1..=7).map(|c| pr(c as f64, info(c))).collect();
+        let counts = tally(2014, &results);
+        assert_eq!(counts.listing.listing_tie, 3);
+        let page = render_counts(&[counts], "");
+        assert!(page.contains("have the same filing date as the latest listing form on or before f (the tie that the order of the file decides; the rule is not changed) | 3 |"), "{page}");
+        // the rule is not changed: the tie of the file order decides (the LAST of the file wins): case 1 ends with the 25, case 7 with the 25-NSE
+        assert_eq!((info(1).branch, info(7).branch), (Branch::Delisted, Branch::Delisted));
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
     #[test]
     fn a_candidate_cik_with_no_filing_list_refuses_the_run_unless_it_is_in_the_exception_file() {
         let has = |c: u64| c == 1;
@@ -1609,6 +1669,36 @@ pub(crate) mod tests {
         std::fs::write(repo.join(NO_FILING_LIST_EXCEPTIONS), "# note\ncik,reason\n2,no list at the SEC\n 3 ,x\n").unwrap();
         assert_eq!(read_exceptions(&repo).unwrap().into_iter().collect::<Vec<_>>(), [2, 3]);
         let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    /// A page that `filings.files` names and the store lacks (or cannot read) refuses the run, unless the CIK is in the exception file.
+    #[test]
+    fn a_missing_or_unreadable_page_of_the_filing_list_refuses_the_run_unless_excepted() {
+        let store = temp("pages-check");
+        // the list names an outside page first and an inside page second: `pages_of(subs, true)` numbers the inside page 1 and the outside page 2
+        let files = r#"{"name":"CIK0000000009-submissions-002.json","filingFrom":"1996-01-01","filingTo":"1999-01-01"},{"name":"CIK0000000009-submissions-001.json","filingFrom":"2009-01-01","filingTo":"2011-01-01"}"#;
+        let subs = format!(r#"{{"exchanges":[],"filings":{{"recent":{{"form":["10-K"],"filingDate":["2012-03-01"],"items":[""]}},"files":[{files}]}}}}"#);
+        gz(&subs_path(&store, 9), &subs);
+        assert_eq!(unreadable_pages(&store, 9), [1, 2]);
+        gz(&page_path(&store, 9, 1), r#"{"form":["10-Q"],"filingDate":["2010-05-01"],"items":[""]}"#);
+        assert_eq!(unreadable_pages(&store, 9), [2]);
+        // an unreadable page (not text) counts as missing
+        std::fs::write(page_path(&store, 9, 2), [0xffu8, 0xfe, 0x00]).unwrap();
+        assert_eq!(unreadable_pages(&store, 9), [2]);
+        gz(&page_path(&store, 9, 2), r#"{"form":["8-A12B"],"filingDate":["1998-02-01"],"items":[""]}"#);
+        assert!(unreadable_pages(&store, 9).is_empty());
+        // a CIK with no list has no named page (the check of the lists refuses it)
+        assert!(unreadable_pages(&store, 10).is_empty());
+        let _ = std::fs::remove_dir_all(&store);
+        // the check: 12 bad CIKs name the count and the first 10; an exception passes; a good CIK passes
+        let ciks: Vec<u64> = (1..=13).collect();
+        let bad = |c: u64| if c <= 12 { vec![2] } else { Vec::new() };
+        let e = check_filing_pages(&ciks, &BTreeSet::new(), bad).unwrap_err().to_string();
+        assert!(e.starts_with("12 candidate CIKs have a page") && e.contains("first 10: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10") && !e.contains("11,"), "{e}");
+        let ex: BTreeSet<u64> = (1..=12).collect();
+        assert!(check_filing_pages(&ciks, &ex, bad).is_ok());
+        let ex: BTreeSet<u64> = (2..=12).collect();
+        assert!(check_filing_pages(&ciks, &ex, bad).unwrap_err().to_string().starts_with("1 candidate CIKs"));
     }
 
     /// `--no-form-points`: the row of a point with no listing form by f and a 10-K entry at f.
@@ -1642,6 +1732,25 @@ pub(crate) mod tests {
             let e = run(extra, 2019);
             assert!(!e.contains("a blind list") && e.contains("no filing list in the store"), "{e}");
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The run itself refuses a missing page of a listed filing list, before any count (the repo has no exception file here).
+    #[test]
+    fn the_run_refuses_a_missing_page_of_the_filing_list_before_any_count() {
+        let dir = temp("run-missing-page");
+        let store = dir.join("store");
+        let list = dir.join("cuts.csv");
+        std::fs::write(&list, "start_year,cik,f,t0,t1,t1_rule,float_t0\n2019,5,2019-03-01,2018-06-30,2019-06-30,next_float,100\n").unwrap();
+        let files = r#"{"name":"CIK0000000005-submissions-001.json","filingFrom":"2009-01-01","filingTo":"2011-01-01"}"#;
+        gz(&subs_path(&store, 5), &format!(r#"{{"exchanges":[],"filings":{{"recent":{{"form":["10-K"],"filingDate":["2019-03-01"],"items":[""]}},"files":[{files}]}}}}"#));
+        let args = a(&["--version6", "--counts-only", "--cache", &store.to_string_lossy(), "--cuts-file", &list.to_string_lossy()]);
+        let e = run_v6(&dir, &args).unwrap_err().to_string();
+        assert!(e.contains("1 candidate CIKs have a page of the filing list"), "{e}");
+        // the page is there: this refusal is gone (the run goes on and stops later, or ends)
+        gz(&page_path(&store, 5, 1), r#"{"form":["10-Q"],"filingDate":["2010-05-01"],"items":[""]}"#);
+        let e = run_v6(&dir, &args).err().map(|x| x.to_string()).unwrap_or_default();
+        assert!(!e.contains("have a page of the filing list"), "{e}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1941,7 +2050,8 @@ pub(crate) mod tests {
             state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
             ((state >> 33) as f64 / (1u64 << 31) as f64) - 0.5
         };
-        let mut rows: Vec<(&str, &str, bool, i32, f64, &str, String, String)> = Vec::new();
+        type FactRow<'a> = (&'a str, &'a str, bool, i32, f64, &'a str, String, String);
+        let mut rows: Vec<FactRow> = Vec::new();
         let mut emit = |y: i32, rev: f64, ocf: f64, debt: f64, form: &'static str, filed: String, accn: String| {
             let all = [
                 ("Revenues", "USD", true, rev),
