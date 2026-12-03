@@ -1,12 +1,12 @@
-Status: NOT VALIDATED (Quality and Risk gate G-A). Code: d32f7ac (branch claude/v6-harness). Store: the filing lists of every candidate, fetched 2026-12-03 (docs/DATA-SOURCES.md).
+Status: NOT VALIDATED (Quality and Risk gate G-A). The counts are the same as the first run of this page (code d32f7ac, the same files before the store commit); only the store and code lines, the run time and the limit line on the filing lists differ.
 Command: `fa dcf walkforward --version6 --counts-only --seen-persistence --no-form-points <file> --cache <store> --cuts-file analysis/priors/v6_cut_ciks_seen_2026-12-03.csv`.
 
 # Version 6 float table: counts only
 Design: `analysis/priors/walk_forward_design_v6_2026-12-02.md` (version 6, the fourth change after a seen result). The start years are SEEN years (design 3b item 3: the years 2017 to 2026 were seen), not blind. The size floor is a rule of the blind table and is not applied here.
 The check "the 2012 table" did not run: no point of start year 2012.
 Candidate list: `analysis/priors/v6_cut_ciks_seen_2026-12-03.csv`, 34362 rows, 33653 points after the first-f rule, 6570 CIKs, 1767 survivors in the store.
-Store commit: 54967b1b6f953c374c187b0bc16ae985c52d3b82. Code commit: d32f7ac38ebdcb973af4ec0b1231b3800b4045ca.
-Run time: 245 s.
+Store commit: 773b91e2f39bcd17af930a7c7533537bcb3d730f. Code commit: dff693342cc167eed068f0aaef8e673e89085ce4.
+Run time: 489 s.
 
 The universe rule. A point leaves at the first rule that it fails, in this order:
 - (a) listed at f (amendments 5 and 6): of the forms 8-A12B, 25, 25-NSE and 15-12B filed on or before f, the latest must be an 8-A12B (an 8-A12B/A is neither a start nor an end). With no such form, the 10-K of f must have a file number that starts 001-. No ticker folder and no exchange of today is read. Then the facts: a facts file with a us-gaap part, and a 10-K observation at f.
@@ -75,7 +75,7 @@ Floor line: not applied (seen start years; the size floor is a rule of the blind
 Limits:
 - Most companies that were listed before electronic filing (about 1996), many of them old and large NYSE and Nasdaq companies, have no 8-A12B on EDGAR; under the form branch they are out whether they later died or survived, and the 001- branch keeps only those whose 10-K has a 001- file number. The blind table is therefore not a test of the companies that the rule drops. This is a limit of scope, not a bias.
 - The filing list gives the form type only, not the class of the security: any 8-A12B counts, and a 25, 25-NSE or 15-12B ends the listing whatever its class. Two forms of one date keep the order of the file.
-- The filing lists hold every page of the SEC list of each candidate (back to 1994). A listing form filed before EDGAR (about 1996) is not in them; such a company is decided by the 001- branch. (This line is corrected after the run: the run printed an older text that said the pages reach 2009 to 2020 only, which was false for this store.)
+- The filing lists hold every page of the SEC list of each candidate (back to 1994). A listing form filed before EDGAR (about 1996) is not in them; such a company is decided by the 001- branch.
 - The scale filter on the decision side reads only the rows filed on or before f (A-205 amendment, 2026-12-03): price_jump compares the proxy of t0 with the earlier float date only (its one-neighbour form). The rule (c) refusals are a selection: the lines "of which" say which companies the model removes, by the reason of its refusal.
 - The table of parameters of each cut is estimated from the facts filed by 31 December of the year before f, for all the companies of the candidate list that pass the listing rule and have facts.
 

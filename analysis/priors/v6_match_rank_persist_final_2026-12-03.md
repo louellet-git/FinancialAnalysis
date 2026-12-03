@@ -1,4 +1,4 @@
-Status: NOT VALIDATED (Quality and Risk gate G-A). Code: d32f7ac (branch claude/v6-harness). Store: the filing lists of every candidate, fetched 2026-12-03 (docs/DATA-SOURCES.md).
+Status: NOT VALIDATED (Quality and Risk gate G-A). Code: d32f7ac (branch claude/v6-harness; the later commits do not change this code path). Store: fa-data 773b91e (the filing lists of every candidate and the 200 sampled 10-K documents, docs/DATA-SOURCES.md).
 
 # Match of the rank persistence (version 6, amendment 1)
 
