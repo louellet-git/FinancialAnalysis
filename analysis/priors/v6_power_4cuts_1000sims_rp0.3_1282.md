@@ -1,5 +1,7 @@
 Status: NOT VALIDATED. Recount after the F7 fix (the smallest blind count 1,283 -> 1,282). Binary: release build of 05116ef, the binary of the validated cells. The command of record with only --names 1000,1283 changed to 1000,1282 (and the --source-note text). The 1,000-name cell is identical to the earlier page.
 
+Noise of the critical value (Quality and Risk, 2026-12-03): one name changes the V1 Newey-West critical value of variant b (the persistent 95th percentile from 500 placebo runs) from 5.255 (1,283 names) to 6.368 (1,282 names); the in-cut value is 5.119 against 4.489. The power of variant b moves from 90.7% / 92.6% to 85.0% / 87.3% at 0.072 / 0.075, and that of variant a from 90.4% / 91.9% to 96.1% / 97.1%. The Wilson intervals cover the 1,000 simulations only, not the noise of the panel and of the critical value. This single-panel cell and the 1,283 cell are noise and are not read (amendment 2 of the design, PR 454).
+
 A description of the power of the test, not a trial; no pass rule; not a variant; it does not change the record.
 
 Links: the plan `analysis/priors/walk_forward_power_plan_2026-12-01.md`; the record page `analysis/priors/walkforward_record_2026-12-01.md`; the design (version 5, frozen) `analysis/priors/walk_forward_design_2026-11-30.md`.
