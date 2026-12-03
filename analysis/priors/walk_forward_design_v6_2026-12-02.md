@@ -450,3 +450,27 @@ and Risk checked that the numbers reproduce, not that the measure was precise en
 count (one random stream for all names), so a single panel with a stable critical value would still depend on that one
 panel; hence the mean over K panels. The log
 key of the blind read is the blob of this file after this amendment.
+
+## Amendment 3 (2026-12-03, before the blind read; two points that the text did not decide, found at the harness code gate)
+
+**(a) The two bounds for every exit class.** Section 3b, item 5 named the bounds for a failure and a merger only. The
+full rule, for the last return of a point whose company left before the end of its window:
+
+| Exit class | Low bound | High bound | Source |
+|---|---|---|---|
+| Merger | the deal price, when a proxy or tender filing gives it; else -100% | the deal price, when a filing gives it; else the M5 table value | the filing; the M5 table |
+| Form 25 only (delisting) | -100% | the M5 table value | the M5 table |
+| Failure (8-K item 1.03, revoked) | -100% | the M5 table value | the M5 table |
+| Other (move, liquidation, voluntary deregistration, going private) | -100% | the M5 table value (0%) | the M5 table |
+
+The low bound takes the worst case for every class whose last price is not in a filing. The two bounds exist so that the
+verdict is robust: V1 decides only if both runs give the same verdict (section 3b, item 5).
+
+**(b) The S condition (survivorship) of the blind table.** S passes only when both hold for each blind cut:
+1. the candidate list of the cut is the SEC filer list of that date, by CIK, committed before any blind computation (it
+   is not a list of the tickers of today);
+2. at least 10% of the candidates of the cut have no ticker today (a list of survivors would have 0%).
+The 10% line is fixed here before the share is computed. The page prints the share for each cut.
+
+**Disclosure.** Both points were found at the harness code gate (2026-12-03) because the code had to choose a value;
+they are fixed here before any blind read. The log key of the blind read is the blob of this file after this amendment.
