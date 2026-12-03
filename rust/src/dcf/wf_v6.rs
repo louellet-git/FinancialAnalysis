@@ -66,6 +66,9 @@ pub const NOT_DECIDED: &str = "not decided: the exits decide";
 /// (A row with a raw price above 25,000 is flagged `price_range` and is no neighbour.)
 pub const POISON_ROWS: f64 = 40.0;
 pub const N_NOTE: &str = "N from the N run of amendment 2";
+/// The N of the N run (amendment 2): set after the N run, by the orchestrator. The logged read is refused while it is `None`, and when
+/// `--placebo-runs` differs from it.
+pub const RECORD_N: Option<usize> = None;
 
 // ---------------------------------------------------------------------------------------------
 // The exits (3b item 5)
@@ -390,9 +393,13 @@ pub fn poison_rows_after(rows: &[FloatRow], f: &str, factor: f64) -> Vec<FloatRo
     rows.iter()
         .map(|r| {
             let mut x = r.clone();
-            if x.filed.as_str() > f {
+            let later_row = x.filed.as_str() > f;
+            if later_row {
                 x.float *= factor;
-                for p in x.proxy.iter_mut().flatten() {
+            }
+            // a count filed after f is poisoned too, also in a row that was filed on or before f (G2)
+            for p in x.proxy.iter_mut().flatten() {
+                if later_row || p.filed.as_str() > f {
                     p.price *= factor;
                     p.raw *= factor;
                 }
@@ -404,7 +411,7 @@ pub fn poison_rows_after(rows: &[FloatRow], f: &str, factor: f64) -> Vec<FloatRo
 
 /// The rows of a company filed on or before `f` (the truncation).
 pub fn truncate_rows_at(rows: &[FloatRow], f: &str) -> Vec<FloatRow> {
-    rows.iter().filter(|r| r.filed.as_str() <= f).cloned().collect()
+    super::float_proxy::known_at(rows, f)
 }
 
 /// Part P: the two runs give the same decisions, reasons and signals (bit for bit). `a`: the clean run, `b`: the run with the poison or
@@ -493,7 +500,7 @@ pub fn total_v6(p: &Parts) -> (String, String) {
 // The first lines of the page (design: section 3 item 5, disclosures, amendments 1 and 2)
 // ---------------------------------------------------------------------------------------------
 
-pub fn first_lines_v6() -> String {
+pub fn first_lines_v6(counts: &[CutCounts]) -> String {
     let mut o = String::new();
     let _ = writeln!(o, "DESIGN VERSION 6: the fourth change after a seen result (versions 3, 4 and 5 came before it). The trigger was the power study, which followed the seen FAIL. The count of variants of the family is 4 (design version 3 run 1, version 4, version 5, and this version 6; the count goes up by one). Version 6 governs only the blind table; the seen table (2017 to 2023) keeps its version 5 verdicts of record and is never judged again under version 6.");
     let _ = writeln!(o, "The table: the float table of the free price route (design 3b). The price is a proxy: the public float of the 10-K cover divided by the cover share count; it is public only in the 10-K filed after its float date, so the signal at the decision date f uses the last proxy that is public at f (the float date t0 printed in that 10-K), and the return starts at the next float date t1, after f. Every return is a proxy return. The close is the control row only.");
@@ -502,7 +509,12 @@ pub fn first_lines_v6() -> String {
     let _ = writeln!(o, "What a V1 PASS means: the signal has information about later returns (an equal-weight-excess rank correlation); it does not show that the model adds over a simple ratio (V3; power about 52% against the free cash flow yield at the target) and it is not a proof of a money edge (the cost and the tracking risk). A V1 pass shows information, not size.");
     let _ = writeln!(o, "Disclosure 1 (design 3b item 6). The step rule (commit 993f079, 21:42 UTC) was written after the plain level number and after the float-size pattern of `fa dcf float-proxy check` (code 2bb24a7, run at 21:30 UTC) were seen. The threshold 0.95 was earlier (commit afafcc4). So the choice of the two upper float thirds is a data-quality choice made after a look at data-quality numbers. No return and no blind cut was seen, so it cannot bias the blind V1; but it is not a pre-registered choice.");
     let _ = writeln!(o, "Disclosure 2 (design 3b item 6). Step 2 passes by 0.007, with a sampling error of 0.005 to 0.007 (bootstrap: P(mean >= 0.95) 85% to 93%; the years 2018 and 2022 are below 0.95), on survivors, on seen cuts, with the proxy validated for 2017 to 2023 only. The plain mean 0.94926 is 0.0007 below 0.95 (about 0.2 standard errors); the data cannot tell it from 0.95, but the rule is a hard line.");
-    let _ = writeln!(o, "The model refuses 2% to 17% of the candidates of a cut, mostly companies whose projected cash flow value is negative; the share depends on the table of the cut; the claim covers only the companies the model values.");
+    let share = |n: usize, c: &CutCounts| format!("{:.1} %", 100.0 * n as f64 / c.candidates.max(1) as f64);
+    let by_cut: Vec<String> = counts
+        .iter()
+        .map(|c| format!("{}: {} refused by rule (c) (equity-weight refusals alone: {})", c.year, share(c.left.get(&wf_float::Left::ModelRefused).copied().unwrap_or(0), c), share(c.ew_by_third.iter().sum(), c)))
+        .collect();
+    let _ = writeln!(o, "Rule (c) refuses companies, as a share of the candidates of the cut (counted, by start year): {}. The share depends on the table of the cut; the claim covers only the companies the model values.", by_cut.join("; "));
     let _ = writeln!(o, "The floor is {FLOOR_NAMES} names in the two upper float thirds of EACH of the 4 blind cuts (start years 2012 to 2015). The rule text of amendment 1 says 1,288; the counted minimum after the fixes of Quality and Risk was 1,283, and 1,282 after the F7 fix (amendment 2). A cut under the floor does not decide.");
     let _ = writeln!(o, "The single-panel power cells at 1,283 and 1,282 names are noise and are not read; the power of record is the mean over 10 panels (amendment 2).");
     o
@@ -628,7 +640,7 @@ fn cond(e: &Evaluation, k: usize) -> String {
 pub fn render_v6(i: &PageIn) -> String {
     let mut o = String::new();
     let _ = writeln!(o, "# Version 6 float table: the blind read of record");
-    o.push_str(&first_lines_v6());
+    o.push_str(&first_lines_v6(i.counts));
     o.push_str(i.head);
     // the key of the read: the blob of the design file of version 6
     let _ = writeln!(o, "Design file: `{}`. LOG KEY of this read: design file blob {}.", i.design_file, i.key.blob);
@@ -685,7 +697,7 @@ pub fn render_v6(i: &PageIn) -> String {
     let _ = writeln!(o, "|---|---|---|---|");
     let un = i.universe.iter().map(|u| format!("{}: {} candidates, {} not a ticker now ({:.1}%), {} with no price file", u.year, u.candidates, u.no_ticker, 100.0 * no_ticker_share(u), u.no_price_file)).collect::<Vec<_>>().join("; ");
     let _ = writeln!(o, "| S survivorship | the candidate list is the committed file of `--cuts-file` (tracked by git, unchanged against HEAD), and in each blind cut at least 10% of the candidates have no ticker folder in the store today (amendment 3 b) | list committed: {}; {un} | {} |", if i.list_committed { "yes" } else { "NO" }, word(parts.s));
-    let _ = writeln!(o, "| P point in time | the poison run (facts filed after f times {}, proxy rows filed after f times {}) and the truncation run (proxy rows filed after f dropped) give the same points, reasons and signals | {} points and {} tables compared in the poison run, {} differences{}; truncation: {} differences | {} |", wf::POISON_FACTS, POISON_ROWS, i.poison.rows, i.poison.tables, i.poison.differences.len(), i.poison.differences.first().map_or(String::new(), |d| format!(" (first: {d})")), i.trunc.len(), word(parts.p));
+    let _ = writeln!(o, "| P point in time | the poison run (facts filed after f times {}, proxy rows and share counts filed after f times {}) and the truncation run (proxy rows and share counts filed after f dropped) give the same points, reasons and signals | {} points and {} tables compared in the poison run, {} differences{}; truncation: {} differences | {} |", wf::POISON_FACTS, POISON_ROWS, i.poison.rows, i.poison.tables, i.poison.differences.len(), i.poison.differences.first().map_or(String::new(), |d| format!(" (first: {d})")), i.trunc.len(), word(parts.p));
     let h = |e: &Evaluation| format!("mean {:+.4}, standard error {:.4}", e.h.mean, e.h.se);
     let _ = writeln!(o, "| H placebo | the mean of the placebo means is inside 2 standard errors of 0, in the low run and in the high run | low: {}; high: {} | {} |", h(i.low), h(i.high), parts.h.word());
     let bcells: Vec<String> = i.bands.iter().filter(|c| c.cut == SEEN_B_CUT).map(|c| format!("{} T+{}", c.series, c.horizon)).collect();
@@ -763,6 +775,7 @@ pub fn render_v6(i: &PageIn) -> String {
     let _ = writeln!(o, "- The exits are two bounds, not a measure: V1 decides only when both bounds agree. The exit classes have known limits (the acquirer also files item 2.01; an item filed before the last 10-K is not counted).");
     let _ = writeln!(o, "- The cuts are start years; the 1-year windows of successive float dates do not overlap. The Newey-West lags are 3, as in the power cell.");
     let _ = writeln!(o, "- The model uses the default beta in all years (`run_model` gives no market index), so the beta is the same in the seen and the blind years. The refusal for \"no fixed point of the equity weight\" (the share for each cut is in the counts below) reads no price after f and no fact filed after f (test `the_fixed_point_reads_no_price_or_fact_filed_after_f`).");
+    let _ = writeln!(o, "- The F7 fallback can take a count kind with a price spike as the neighbour; this is a conservative choice (it flags more, not less).");
     let _ = writeln!(o, "\n---\n");
     o.push_str(&wf_float::render_counts(i.counts, ""));
     o
@@ -837,11 +850,11 @@ fn sig_of(p: &Point, r: &PointResult, s: &Option<Signal>) -> Sig {
     Sig { cik: p.cik, start_year: p.start_year, left: r.left, why: r.why.clone(), signal: s.clone() }
 }
 
-/// Part P on the real run: the facts filed after f times 1,000 (the loader with the poison), the proxy rows filed after f times 3.
+/// Part P on the real run: the facts filed after f times 1,000 (the loader with the poison), the proxy rows and the share counts filed after f times 40 (`POISON_ROWS`).
 fn poison_run(c: &Ctx) -> PoisonResult {
     bump();
     let ciks: Vec<u64> = c.points.iter().map(|p| p.cik).collect::<BTreeSet<_>>().into_iter().collect();
-    let loaded: Vec<(u64, Loaded)> = ciks.par_iter().map(|k| (*k, wf_float::load(c.registry, c.cache, *k, c.survivors, c.cuts, c.splits, wf_float::LoadHow { poison: Some(wf::POISON_FACTS), keep_prices: false, truncate_at: None }))).collect();
+    let loaded: Vec<(u64, Loaded)> = ciks.par_iter().map(|k| (*k, wf_float::load(c.registry, c.cache, *k, c.survivors, c.cuts, c.splits, wf_float::LoadHow { poison: Some(wf::POISON_FACTS), keep_prices: false, truncate_at: None, dates: None }))).collect();
     let mut inputs_p: Vec<CompanyInput> = Vec::new();
     let mut idx: BTreeMap<u64, Option<usize>> = BTreeMap::new();
     for (cik, l) in loaded {
@@ -859,7 +872,7 @@ fn poison_run(c: &Ctx) -> PoisonResult {
         .points
         .par_iter()
         .map(|p| {
-            let m = c.meta.get(&p.cik).map(|m| Meta { listed: m.listed, rows: poison_rows_after(&m.rows, &p.f, POISON_ROWS), company: idx.get(&p.cik).copied().flatten(), prices: Vec::new() });
+            let m = c.meta.get(&p.cik).map(|m| Meta { filings: m.filings.clone(), old_listed: m.old_listed, listed_now: m.listed_now, rows: poison_rows_after(&m.rows, &p.f, POISON_ROWS), company: idx.get(&p.cik).copied().flatten(), prices: Vec::new() });
             let (left, why, sig) = wf_float::outcome_full(p, m.as_ref(), &inputs_p, &env_p, &p.f);
             Sig { cik: p.cik, start_year: p.start_year, left, why, signal: sig }
         })
@@ -877,9 +890,9 @@ fn truncation_run(c: &Ctx) -> Vec<String> {
         .points
         .par_iter()
         .map(|p| {
-            let l = wf_float::load(c.registry, c.cache, p.cik, c.survivors, c.cuts, c.splits, wf_float::LoadHow { poison: None, keep_prices: false, truncate_at: Some(&p.f) });
+            let l = wf_float::load(c.registry, c.cache, p.cik, c.survivors, c.cuts, c.splits, wf_float::LoadHow { poison: None, keep_prices: false, truncate_at: Some(&p.f), dates: None });
             let inputs: Vec<CompanyInput> = l.company.into_iter().collect();
-            let m = Meta { listed: l.listed, rows: l.rows, company: if inputs.is_empty() { None } else { Some(0) }, prices: Vec::new() };
+            let m = Meta { filings: l.filings, old_listed: l.old_listed, listed_now: l.listed_now, rows: l.rows, company: if inputs.is_empty() { None } else { Some(0) }, prices: Vec::new() };
             let (left, why, signal) = wf_float::outcome_full(p, Some(&m), &inputs, c.env, &p.f);
             Sig { cik: p.cik, start_year: p.start_year, left, why, signal }
         })

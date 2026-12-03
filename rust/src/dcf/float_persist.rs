@@ -196,6 +196,11 @@ pub struct GroupStats {
     pub quarter_groups: usize,
 }
 
+/// The calendar quarter (0 to 3) of a month (1 to 12). A month 0 (not possible from a date) falls in quarter 0: no underflow.
+fn quarter_of(month: u32) -> u32 {
+    month.saturating_sub(1) / 3
+}
+
 /// The excess return of each point (same order as `pts`): r less the mean r of its group. The group is the calendar month of its
 /// year (year-month); a month with fewer than `min` points uses its calendar quarter of the same year (all points of the quarter).
 pub fn excess(pts: &[Pt], min: usize) -> (Vec<f64>, GroupStats) {
@@ -205,7 +210,7 @@ pub fn excess(pts: &[Pt], min: usize) -> (Vec<f64>, GroupStats) {
         let m = month.entry((p.year, p.month)).or_default();
         m.0 += p.r;
         m.1 += 1;
-        let q = quarter.entry((p.year, (p.month - 1) / 3)).or_default();
+        let q = quarter.entry((p.year, quarter_of(p.month))).or_default();
         q.0 += p.r;
         q.1 += 1;
     }
@@ -218,7 +223,7 @@ pub fn excess(pts: &[Pt], min: usize) -> (Vec<f64>, GroupStats) {
         } else {
             g.small_groups += 1;
             g.small_points += n;
-            q_used.insert((k.0, (k.1 - 1) / 3));
+            q_used.insert((k.0, quarter_of(k.1)));
         }
     }
     g.quarter_groups = q_used.len();
@@ -226,7 +231,7 @@ pub fn excess(pts: &[Pt], min: usize) -> (Vec<f64>, GroupStats) {
         .iter()
         .map(|p| {
             let (s, n) = month[&(p.year, p.month)];
-            let (s, n) = if n >= min { (s, n) } else { quarter[&(p.year, (p.month - 1) / 3)] };
+            let (s, n) = if n >= min { (s, n) } else { quarter[&(p.year, quarter_of(p.month))] };
             p.r - s / n as f64
         })
         .collect();
@@ -404,7 +409,7 @@ mod tests {
     }
 
     fn row(end: &str, float: f64, shares: f64, price: f64) -> FloatRow {
-        let p = Proxy { shares, date: end.into(), raw: price, price, flags: vec![] };
+        let p = Proxy { shares, date: end.into(), filed: end.into(), raw: price, price, flags: vec![] };
         FloatRow { ticker: "T".into(), end: end.into(), filed: end.into(), form: "10-K".into(), float, float_flags: vec![], proxy: [Some(p.clone()), None, Some(p)] }
     }
 
@@ -428,6 +433,28 @@ mod tests {
         assert_eq!((p.len(), f), (1, 0));
         assert_eq!(p[0].year, 2017);
         assert!((p[0].r - 0.1).abs() < 1e-12);
+    }
+
+    /// QA part 2, item 5: a month group of exactly `MIN_MONTH_POINTS` - 1 = 29 points joins its quarter; one of exactly 30 stays.
+    #[test]
+    fn a_month_group_of_29_points_joins_the_quarter_and_one_of_30_stays() {
+        assert_eq!(MIN_MONTH_POINTS, 30);
+        // February has 31 points (r = 0, stays); March has `n` points (r = 2)
+        let build = |n: usize| -> Vec<Pt> {
+            let mut v: Vec<Pt> = (0..31).map(|i| pt(&format!("F{i}"), 2020, 2, 0.0)).collect();
+            v.extend((0..n).map(|i| pt(&format!("M{i}"), 2020, 3, 2.0)));
+            v
+        };
+        let (ex, g) = excess(&build(29), MIN_MONTH_POINTS);
+        assert_eq!((g.kept_groups, g.small_groups, g.small_points, g.quarter_groups), (1, 1, 29, 1));
+        let q = 58.0 / 60.0; // the quarter: 31 points of 0 and 29 of 2
+        assert!(ex[0].abs() < 1e-12, "the February points keep their own month: {ex:?}");
+        assert!((ex[31] - (2.0 - q)).abs() < 1e-12, "{ex:?}");
+        let (ex, g) = excess(&build(30), MIN_MONTH_POINTS);
+        assert_eq!((g.kept_groups, g.small_groups, g.small_points, g.quarter_groups), (2, 0, 0, 0));
+        assert!(ex.iter().all(|x| x.abs() < 1e-12), "{ex:?}");
+        // a month 0 does not underflow
+        assert_eq!(excess(&[pt("z", 2020, 0, 1.0)], MIN_MONTH_POINTS).0, vec![0.0]);
     }
 
     #[test]

@@ -2675,7 +2675,7 @@ mod tests {
     #[test]
     fn t15_blind_real_cuts_are_refused() {
         let e = command_inner(Path::new("/nonexistent"), &["--real-cuts", "2012..2018", "--cache", "/nonexistent", "--return-sd"].iter().map(|x| x.to_string()).collect::<Vec<_>>()).unwrap_err().to_string();
-        assert!(e.contains("blind table") && e.contains("2012") && e.contains("2013") && !e.contains("2014,"), "{e}");
+        assert!(e.contains("blind table") && e.contains("2012") && e.contains("2013") && e.contains("2014") && !e.contains("2015"), "{e}");
     }
 
     /// --strengths: refused with --real-cuts (before any store read); a bad value is refused.

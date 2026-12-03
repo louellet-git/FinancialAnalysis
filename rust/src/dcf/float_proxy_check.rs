@@ -501,7 +501,7 @@ mod tests {
     }
 
     fn chk(ticker: &str, end: &str, price: f64, real: f64, flagged: bool) -> Checked {
-        let p = Proxy { shares: 1.0, date: end.into(), raw: price, price, flags: if flagged { vec!["price_jump"] } else { vec![] } };
+        let p = Proxy { shares: 1.0, date: end.into(), filed: end.into(), raw: price, price, flags: if flagged { vec!["price_jump"] } else { vec![] } };
         Checked { row: FloatRow { ticker: ticker.into(), end: end.into(), filed: end.into(), form: "10-K".into(), float: 1e9, float_flags: vec![], proxy: [Some(p), None, None] }, real: Some(real) }
     }
 

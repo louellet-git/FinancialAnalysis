@@ -3,7 +3,7 @@ Design: `analysis/priors/walk_forward_design_v6_2026-12-02.md` (version 6, the f
 Run time: 1 s.
 
 The universe rule. A point leaves at the first rule that it fails, in this order:
-- (a) a listing sign: a ticker folder in the store (a ticker now), an exchange in the filing list now, or a Form 8-A12B, 25, 25-NSE or 15-12B in the filing list. Then the facts: a facts file with a us-gaap part, and a 10-K observation at f.
+- (a) listed at f (amendments 5 and 6): of the forms 8-A12B, 25, 25-NSE and 15-12B filed on or before f, the latest must be an 8-A12B (an 8-A12B/A is neither a start nor an end). With no such form, the 10-K of f must have a file number that starts 001-. No ticker folder and no exchange of today is read. Then the facts: a facts file with a us-gaap part, and a 10-K observation at f.
 - (b) the standard template (the class rules of the automatic model): a bank, an insurer, a utility, a real estate company, a fund or another class leaves.
 - (c) a model at f: the facts filed by f, the table of the year before f, the model of the automatic path.
 - (d) a proxy at t0 (the float date printed in the 10-K of f) that passes the scale filter of A-205.
@@ -12,7 +12,23 @@ The universe rule. A point leaves at the first rule that it fails, in this order
 | line | 2011 | 2012 | 2013 | 2014 | 2015 |
 |---|---|---|---|---|---|
 | candidates (one point for each CIK) | 8 | 11 | 14 | 17 | 20 |
-| left: (a) no listing sign | 1 | 1 | 1 | 1 | 1 |
+| candidate CIKs with a filing list in the store | 0 of 8 | 0 of 11 | 0 of 14 | 0 of 17 | 0 of 20 |
+| listed at f by the dated rule | 0 | 0 | 0 | 0 | 0 |
+| &nbsp;&nbsp;of which: kept by the form branch (the latest of 8-A12B, 25, 25-NSE, 15-12B filed on or before f is an 8-A12B) | 0 | 0 | 0 | 0 | 0 |
+| &nbsp;&nbsp;of which: kept by the 001- branch (no such form on or before f; the 10-K of f has a file number that starts 001-) | 0 | 0 | 0 | 0 | 0 |
+| left: no listing form on or before f (and the 10-K of f has a 000- number, another one, or none) | 0 | 0 | 0 | 0 | 0 |
+| &nbsp;&nbsp;of which: the 001- branch drops, in the lower / middle / upper float third of the cut | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| left: delisted at f (the latest listing form on or before f is a 25, 25-NSE or 15-12B) | 0 | 0 | 0 | 0 | 0 |
+| left: no filing list in the store (CIK in the exception file) | 8 | 11 | 14 | 17 | 20 |
+| points with an 8-A12B/A or a second 8-A12B on or before f | 0 | 0 | 0 | 0 | 0 |
+| points whose cut from t1 (year of t1 minus 1) differs from the cut of f (year of f minus 1) | 0 | 0 | 0 | 0 | 0 |
+| self-check of the 001- convention (a count, it decides nothing): points with no listing form on or before f and an exchange of today in NYSE / Nasdaq / NYSE American; of these, with a 001- number | 0; 0 | 0; 0 | 0; 0 | 0; 0 | 0; 0 |
+| old rule (undated), for comparison: left (a) no listing sign (a ticker folder, an exchange now, or a listing form of any date) | 8 | 11 | 14 | 17 | 20 |
+| old rule (undated), for comparison: listing evidence dated on or before f | 0 | 0 | 0 | 0 | 0 |
+| old rule (undated), for comparison: listed now only (no listing form by f) | 0 | 0 | 0 | 0 | 0 |
+| old rule (undated), for comparison: an 8-A12B after f only | 0 | 0 | 0 | 0 | 0 |
+| old rule (undated), for comparison: a Form 25 or 15-12B after f only | 0 | 0 | 0 | 0 | 0 |
+| left: (a) not listed at f (the dated listing rule: the three rows above) | 1 | 1 | 1 | 1 | 1 |
 | left: no facts file in the store | 0 | 0 | 0 | 0 | 0 |
 | left: facts with no us-gaap part | 0 | 0 | 0 | 0 | 0 |
 | left: no 10-K observation at f (amendment, or filing lag outside 0 to 400 days) | 0 | 0 | 0 | 0 | 0 |
@@ -44,7 +60,8 @@ The universe rule. A point leaves at the first rule that it fails, in this order
 Floor line: under the size floor; it does not decide.
 
 Limits:
-- A ticker folder of the store counts as a listing now; the exchange file of the SEC is not in the store, so a company that is on an exchange now and has no ticker folder is known by the exchange field of its filing list only.
+- Most companies that were listed before electronic filing (about 1996), many of them old and large NYSE and Nasdaq companies, have no 8-A12B on EDGAR; under the form branch they are out whether they later died or survived, and the 001- branch keeps only those whose 10-K has a 001- file number. The blind table is therefore not a test of the companies that the rule drops. This is a limit of scope, not a bias.
+- The filing list gives the form type only, not the class of the security: any 8-A12B counts, and a 25, 25-NSE or 15-12B ends the listing whatever its class. Two forms of one date keep the order of the file.
 - The filing lists hold the recent filings and the older pages of 2009 to 2020. A listing form before 2009 may be missing.
 - The scale filter on the decision side reads only the rows filed on or before f (A-205 amendment, 2026-12-03): price_jump compares the proxy of t0 with the earlier float date only (its one-neighbour form). The rule (c) refusals are a selection: the lines "of which" say which companies the model removes, by the reason of its refusal.
 - The table of parameters of each cut is estimated from the facts filed by 31 December of the year before f, for all the companies of the candidate list that pass the listing rule and have facts.

@@ -131,7 +131,7 @@ fa dcf walkforward --cuts Y1..Y2 --cache DIR [--tickers-file FILE] [--out PAGE] 
                      V1 on the two upper float thirds with both exit bounds, S, P, H, B, the TOTAL. N (the placebo runs for the critical
                      values) is required and has no default. Any other use of --version6 is refused
   --blind-read-of-record  the one read of record of the blind table: logged in analysis/priors/blind_read_log.tsv, refused a second time
-                     for the same cuts and design file. Without it or --counts-only, a blind cut (before 2014, or scored after the
+                     for the same cuts and design file. Without it or --counts-only, a blind cut (2014 or before, or scored after the
                      design date) is refused before any store read";
 
 // ---------------------------------------------------------------------------------------------
@@ -1173,10 +1173,35 @@ pub fn not_blind(cut: i32) -> bool {
     format!("{}-12-31", cut + 1).as_str() < DESIGN_DATE
 }
 
-/// A cut of the blind table: the years before 2014 (M3) and the years scored after the date of the design. Under version 4 the seen
+/// A cut of the blind table: the cuts that score a blind start year of version 6 (2012 to 2015; before this guard, "before 2014", M3) and the years scored after the date of the design. Under version 4 the seen
 /// cuts are "design changed after a seen result; not blind" and cannot make a PASS of record.
 pub fn blind_cut(cut: i32) -> bool {
-    cut < 2014 || format!("{}-01-01", cut + 1).as_str() > DESIGN_DATE
+    cut < *BLIND_YEARS.end() || format!("{}-01-01", cut + 1).as_str() > DESIGN_DATE
+}
+
+/// The blind start years of version 6 (design 3b; the table of a start year Y is the cut Y - 1, so the table cuts 2011 to 2014 feed them).
+/// A scored base year or start year in this range is blind. The ONE definition for `blind_cut`, `guard_scored_years` and the version 6 harness.
+pub const BLIND_YEARS: std::ops::RangeInclusive<i32> = 2012..=2015;
+
+/// The blind years inside the scored range `[lo, hi]` (a bound that is `None` is open).
+pub fn blind_years_in(lo: Option<i32>, hi: Option<i32>) -> Vec<i32> {
+    BLIND_YEARS.filter(|y| lo.is_none_or(|l| *y >= l) && hi.is_none_or(|h| *y <= h)).collect()
+}
+
+/// The shared guard of the blind years: a command that scores base years from `lo` to `hi` is refused when the range holds a blind year.
+/// It runs before any store read.
+pub fn guard_scored_years(command: &str, lo: Option<i32>, hi: Option<i32>) -> Result<(), DcfError> {
+    let hit = blind_years_in(lo, hi);
+    if hit.is_empty() {
+        return Ok(());
+    }
+    Err(DcfError(format!(
+        "{command}: the scored base years {}..{} hold the blind years {hit:?} (the blind start years of version 6 are {}..={}): refused before any read. Use `fa dcf walkforward --version6 --counts-only` for counts.",
+        lo.map_or("open".to_string(), |y| y.to_string()),
+        hi.map_or("open".to_string(), |y| y.to_string()),
+        BLIND_YEARS.start(),
+        BLIND_YEARS.end()
+    )))
 }
 
 /// The label of a cut on the page.
@@ -1509,11 +1534,11 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         return Err(DcfError("--blind-read-of-record and --counts-only exclude each other".into()));
     }
     if of_record && blind_in.is_empty() {
-        return Err(DcfError("--blind-read-of-record needs a cut of the blind table (before 2014, or scored after the design date)".into()));
+        return Err(DcfError("--blind-read-of-record needs a cut of the blind table (2014 or before, or scored after the design date)".into()));
     }
     if !blind_in.is_empty() && !counts_only && !of_record {
         return Err(DcfError(format!(
-            "the cuts {blind_in:?} belong to the blind table (a cut before 2014, or a cut scored after the design date {DESIGN_DATE}): give --counts-only to see the counts only, or --blind-read-of-record for the one read of record (it is logged in {BLIND_READ_LOG} and refused a second time)"
+            "the cuts {blind_in:?} belong to the blind table (a cut of 2014 or before, or a cut scored after the design date {DESIGN_DATE}): give --counts-only to see the counts only, or --blind-read-of-record for the one read of record (it is logged in {BLIND_READ_LOG} and refused a second time)"
         )));
     }
     if of_record {
@@ -1699,6 +1724,63 @@ mod tests {
         assert_eq!(o.iter().map(|x| x.filed.as_str()).collect::<Vec<_>>(), ["2021-01-01", ]);
         // the vintage of the 10-K of 2021-01-01 has the first value of FY2019
         assert_eq!(o[0].years.iter().find(|y| y.end == "2019-12-31").unwrap().revenue, Some(140.0));
+    }
+
+    /// G1: a filing after f, at f+1 or f+40 days (a 10-K/A of the same year, or the 10-K of the next year), is not in the observation of f.
+    #[test]
+    fn a_filing_one_or_forty_days_after_f_does_not_enter_the_observation_of_f() {
+        let reg = registry();
+        for (later, label) in [("2019-02-21", "f+1"), ("2019-03-31", "f+40")] {
+            for (extra, what) in [((2018, 777.0, later, "10-K/A"), "10-K/A of the same year"), ((2019, 888.0, later, "10-K"), "10-K of the next year")] {
+                let f = facts(&[(2016, 110.0, "2017-02-20", "10-K"), (2017, 120.0, "2018-02-20", "10-K"), (2018, 130.0, "2019-02-20", "10-K"), extra]);
+                for poison in [None, Some(POISON_FACTS)] {
+                    let o = observations_of(&reg, "X", &f, 2018, &[], "", poison);
+                    let at_f = o.iter().find(|x| x.filed == "2019-02-20").unwrap_or_else(|| panic!("{label} {what}: no observation of f"));
+                    let last = at_f.years.last().unwrap();
+                    assert_eq!((last.end.as_str(), last.revenue), ("2018-12-31", Some(130.0)), "{label} {what} {poison:?}");
+                    assert!(at_f.years.iter().all(|y| y.end.as_str() <= "2018-12-31"), "{label} {what}: a year after f is in the vintage");
+                }
+            }
+        }
+    }
+
+    /// G4: the one guard of the blind years. The table cuts 2011 to 2014 feed the blind start years 2012 to 2015 (cut 2014: start year 2015).
+    #[test]
+    fn the_shared_guard_of_the_blind_years_has_fixed_answers() {
+        assert_eq!(blind_years_in(Some(2013), None), [2013, 2014, 2015]);
+        assert_eq!(blind_years_in(None, Some(2012)), [2012]);
+        assert!(blind_years_in(Some(2016), None).is_empty() && blind_years_in(None, Some(2011)).is_empty() && blind_years_in(Some(2016), Some(2018)).is_empty());
+        assert!(guard_scored_years("x", Some(2015), Some(2015)).is_err());
+        assert!(guard_scored_years("x", Some(2016), None).is_ok());
+        let e = guard_scored_years("fa dcf pit", Some(2013), None).unwrap_err().to_string();
+        assert!(e.contains("[2013, 2014, 2015]") && e.contains("fa dcf pit"), "{e}");
+        // the table cuts: 2014 was "not blind" before this guard; the cut 2015 scores the start year 2016, which is not a blind year
+        assert!(blind_cut(2011) && blind_cut(2013) && blind_cut(2014) && !blind_cut(2015) && !blind_cut(2020));
+    }
+
+    /// QA part 2, item 1: V1 passes only when all four conditions hold; each one fails alone, the other three pass.
+    #[test]
+    fn v1_pass_needs_each_of_its_four_conditions() {
+        let sr = |real: f64| StatRow { name: "x".into(), real: Some(real), cut_q: [0.0; 3], pers_q: [0.0; 3], crit: 1.0, condition: true };
+        let eval = |mean: f64, above: [bool; 3]| {
+            let st = |b: bool| sr(if b { 2.0 } else { 0.5 });
+            Evaluation {
+                cuts: vec![2017],
+                runs: 2,
+                h: HResult { runs: 2, mean: 0.0, sd: 0.0, se: 0.0, pass: true, seed7: None },
+                v1: V1 { per_cut: vec![], mean, nw: None, cluster: None },
+                v2: V2 { per_cut: vec![], share_positive: 0.0, mean_excess: 0.0, nw: None },
+                v3: vec![],
+                stats: vec![st(above[0]), st(above[1]), st(above[2])],
+                cut_rows: vec![],
+                pers_rows: vec![],
+            }
+        };
+        assert!(eval(0.1, [true, true, true]).v1_pass());
+        assert!(!eval(-0.1, [true, true, true]).v1_pass(), "the mean is not above 0");
+        assert!(!eval(0.1, [false, true, true]).v1_pass(), "the mean is not above its critical value");
+        assert!(!eval(0.1, [true, false, true]).v1_pass(), "the Newey-West t is not above its critical value");
+        assert!(!eval(0.1, [true, true, false]).v1_pass(), "the cluster t is not above its critical value");
     }
 
     #[test]

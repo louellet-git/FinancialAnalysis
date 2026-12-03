@@ -54,6 +54,9 @@ pub struct Proxy {
     pub shares: f64,
     /// The date of the count (`YYYY-MM-DD`).
     pub date: String,
+    /// The filing date of the count (`YYYY-MM-DD`): the filing that gave the count. A decision at f reads the count only when this date
+    /// is on or before f (`known_at`; A-205 amendment 2, finding G2 of the point-in-time review).
+    pub filed: String,
     /// float / shares, as filed (no split).
     pub raw: f64,
     /// float / (shares x splits after the date of the count): the basis of the price files.
@@ -134,6 +137,7 @@ pub fn rows_from_facts(ticker: &str, facts: &Value, splits: &[Split], prices_las
         let accn = f["accn"].as_str().unwrap_or("");
         let mut vals: Vec<f64> = vec![];
         let mut cdate = String::new();
+        let mut cfiled = String::new();
         for c in cover.iter().filter(|c| c["accn"].as_str() == Some(accn) && !accn.is_empty()) {
             if let Some(x) = positive(c) {
                 if !vals.contains(&x) {
@@ -141,18 +145,19 @@ pub fn rows_from_facts(ticker: &str, facts: &Value, splits: &[Split], prices_las
                 }
                 if cdate.is_empty() {
                     cdate = c["end"].as_str().unwrap_or("").to_string();
+                    cfiled = c["filed"].as_str().unwrap_or("").to_string();
                 }
             }
         }
-        let count_i = (!vals.is_empty() && mapcheck::dates::parse(&cdate).is_some()).then(|| (vals.iter().sum::<f64>(), cdate));
+        let count_i = (!vals.is_empty() && mapcheck::dates::parse(&cdate).is_some()).then(|| (vals.iter().sum::<f64>(), cdate, cfiled));
         // (ii-a): the nearest `end`.
         let count_a = nearest(outstanding.values().copied(), fday);
         // (ii-b): the nearest `end`; the shortest period when two tie.
         let count_b = nearest(weighted.values().copied(), fday);
-        let make = |c: Option<(f64, String)>| {
-            c.map(|(shares, date)| {
+        let make = |c: Option<(f64, String, String)>| {
+            c.map(|(shares, date, filed)| {
                 let factor = split_factor(splits, ticker, &date, prices_last);
-                Proxy { shares, raw: float / shares, price: float / (shares * factor), date, flags: vec![] }
+                Proxy { shares, raw: float / shares, price: float / (shares * factor), date, filed, flags: vec![] }
             })
         };
         rows.push(FloatRow {
@@ -170,7 +175,7 @@ pub fn rows_from_facts(ticker: &str, facts: &Value, splits: &[Split], prices_las
 }
 
 /// The value with the `end` nearest to `fday` (at most `SHARE_WINDOW_DAYS`); a tie goes to the earlier `end`, then to the shorter period.
-fn nearest<'a>(list: impl Iterator<Item = &'a Value>, fday: i64) -> Option<(f64, String)> {
+fn nearest<'a>(list: impl Iterator<Item = &'a Value>, fday: i64) -> Option<(f64, String, String)> {
     let mut best: Option<(i64, i64, i64, &Value)> = None;
     for v in list {
         let Some(end) = day_of(v, "end") else { continue };
@@ -184,7 +189,25 @@ fn nearest<'a>(list: impl Iterator<Item = &'a Value>, fday: i64) -> Option<(f64,
             best = Some((dist, end, len, v));
         }
     }
-    best.map(|(_, _, _, v)| (v["val"].as_f64().unwrap(), v["end"].as_str().unwrap().to_string()))
+    best.map(|(_, _, _, v)| (v["val"].as_f64().unwrap(), v["end"].as_str().unwrap().to_string(), v["filed"].as_str().unwrap_or("").to_string()))
+}
+
+/// What a decision at `f` knows of the rows of one company: the rows filed on or before `f`, and in each of them only the share counts
+/// that were filed on or before `f` (a count with a later or unknown filing date is dropped, not replaced). The scale flags are NOT set
+/// again here: call `apply_flags` on the result. The one place of this rule (decision side `proxy_at`, and the truncation of part P).
+pub fn known_at(rows: &[FloatRow], f: &str) -> Vec<FloatRow> {
+    rows.iter()
+        .filter(|r| r.filed.as_str() <= f)
+        .map(|r| {
+            let mut x = r.clone();
+            for p in x.proxy.iter_mut() {
+                if p.as_ref().is_some_and(|c| c.filed.is_empty() || c.filed.as_str() > f) {
+                    *p = None;
+                }
+            }
+            x
+        })
+        .collect()
 }
 
 /// Set the scale flags of the rows of one company (sorted by float date). SEC facts only.
@@ -339,7 +362,7 @@ mod tests {
     }
 
     fn row(end: &str, float: f64, shares: f64, price: f64) -> FloatRow {
-        let p = Proxy { shares, date: end.into(), raw: float / shares, price, flags: vec![] };
+        let p = Proxy { shares, date: end.into(), filed: end.into(), raw: float / shares, price, flags: vec![] };
         FloatRow { ticker: "T".into(), end: end.into(), filed: end.into(), form: "10-K".into(), float, float_flags: vec![], proxy: [Some(p), None, None] }
     }
     fn flags(r: &FloatRow) -> Vec<&'static str> {
@@ -405,7 +428,7 @@ mod tests {
         // and no later row is public. The price of the row is 6000 times the earlier one. Before the fix only the kinds (i) and (ii-a) were
         // flagged; (ii-b) had no neighbour of its own kind and stayed clean, and the point took its price.
         let mk = |end: &str, float: f64, shares: f64, kinds: [bool; 3]| {
-            let p = |on: bool| on.then(|| Proxy { shares, date: end.into(), raw: float / shares, price: float / shares, flags: vec![] });
+            let p = |on: bool| on.then(|| Proxy { shares, date: end.into(), filed: end.into(), raw: float / shares, price: float / shares, flags: vec![] });
             FloatRow { ticker: "T".into(), end: end.into(), filed: end.into(), form: "10-K".into(), float, float_flags: vec![], proxy: [p(kinds[0]), p(kinds[1]), p(kinds[2])] }
         };
         let mut rows = vec![mk("2014-06-30", 5e7, 2.8e7, [true, true, false]), mk("2015-06-30", 2.4e10, 2.4e6, [true, true, true])];
@@ -423,7 +446,7 @@ mod tests {
     #[test]
     fn price_jump_between_two_different_counts_and_with_no_clean_neighbour_of_the_same_kind() {
         let mk = |end: &str, float: f64, shares: [Option<f64>; 3]| {
-            let p = |s: Option<f64>| s.map(|s| Proxy { shares: s, date: end.into(), raw: float / s, price: float / s, flags: vec![] });
+            let p = |s: Option<f64>| s.map(|s| Proxy { shares: s, date: end.into(), filed: end.into(), raw: float / s, price: float / s, flags: vec![] });
             FloatRow { ticker: "T".into(), end: end.into(), filed: end.into(), form: "10-K".into(), float, float_flags: vec![], proxy: [p(shares[0]), p(shares[1]), p(shares[2])] }
         };
         // (a) the earlier row has the kind (i) only, the row has the kind (ii-b) only: a jump between two different kinds

@@ -19,7 +19,7 @@ fn approx(x: f64, y: f64) -> bool {
 
 /// A float row with a proxy (the cover count and the weighted count the same); `raw` is twice the price, so a code that reads `raw` fails.
 fn frow(end: &str, filed: &str, shares: f64, price: f64) -> FloatRow {
-    let p = Proxy { shares, date: end.into(), raw: 2.0 * price, price, flags: vec![] };
+    let p = Proxy { shares, date: end.into(), filed: end.into(), raw: 2.0 * price, price, flags: vec![] };
     FloatRow { ticker: "T".into(), end: end.into(), filed: filed.into(), form: "10-K".into(), float: shares * price, float_flags: vec![], proxy: [Some(p.clone()), None, Some(p)] }
 }
 
@@ -334,7 +334,7 @@ fn the_total_reads_s_p_h_b_and_v1_and_not_v2_or_v3() {
 }
 
 fn counts_of(uppers: &[(i32, usize)]) -> Vec<CutCounts> {
-    uppers.iter().map(|(y, n)| CutCounts { year: *y, candidates: *n, left: BTreeMap::new(), with_model: *n, with_proxy: *n, upper: *n, refusals: BTreeMap::new(), ew_by_third: [0; 3], ew_cured: 0, tab_run: false, tab: [0; 3] }).collect()
+    uppers.iter().map(|(y, n)| CutCounts { year: *y, candidates: *n, left: BTreeMap::new(), with_model: *n, with_proxy: *n, upper: *n, refusals: BTreeMap::new(), ew_by_third: [0; 3], ew_cured: 0, tab_run: false, tab: [0; 3], listing: Default::default() }).collect()
 }
 
 fn cell(cut: i32, ok: bool) -> BandCell {
@@ -396,7 +396,12 @@ fn the_page_at_the_floor_prints_the_v1_row_as_a_verdict_and_a_new_key_is_loud() 
 
 #[test]
 fn the_first_lines_hold_the_design_items() {
-    let t = first_lines_v6();
+    let mut counts = counts_of(&[(2012, 1000), (2013, 2000)]);
+    counts[0].left.insert(Left::ModelRefused, 150);
+    counts[0].ew_by_third = [30, 30, 30];
+    counts[1].left.insert(Left::ModelRefused, 340);
+    counts[1].ew_by_third = [100, 20, 0];
+    let t = first_lines_v6(&counts);
     for needle in [
         "DESIGN VERSION 6: the fourth change after a seen result",
         "The count of variants of the family is 4",
@@ -405,14 +410,17 @@ fn the_first_lines_hold_the_design_items() {
         "Disclosure 2",
         "the two upper float thirds of each cut",
         "A V1 pass shows information, not size",
-        "The model refuses 2% to 17% of the candidates of a cut, mostly companies whose projected cash flow value is negative; the share depends on the table of the cut; the claim covers only the companies the model values",
+        "2012: 15.0 % refused by rule (c) (equity-weight refusals alone: 9.0 %); 2013: 17.0 % refused by rule (c) (equity-weight refusals alone: 6.0 %). The share depends on the table of the cut",
         "The single-panel power cells at 1,283 and 1,282 names are noise and are not read; the power of record is the mean over 10 panels (amendment 2)",
         "The rule text of amendment 1 says 1,288",
     ] {
         assert!(t.contains(needle), "the first lines miss '{needle}':\n{t}");
     }
     // the same lines head the page
-    assert!(page_for(&[(2012, 1411), (2013, 1433), (2014, 1337), (2015, 1282)], vec![]).contains(&t));
+    let uppers = [(2012, 1411), (2013, 1433), (2014, 1337), (2015, 1282)];
+    assert!(page_for(&uppers, vec![]).contains(&first_lines_v6(&counts_of(&uppers))));
+    // the F7 sentence is in the limits of the read page
+    assert!(page_for(&uppers, vec![]).contains("The F7 fallback can take a count kind with a price spike as the neighbour; this is a conservative choice (it flags more, not less)."));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -488,7 +496,7 @@ fn signal_with(ch: &Chain, rows: &[FloatRow], cut_f: &str) -> (Option<Left>, Opt
     let rules = Rules::default();
     let rules_no_price = Rules { equity_weight_one: true, ..Rules::default() };
     let env = ModelEnv { tables: &ch.tables, rules: &rules, rules_no_price: &rules_no_price, curves: None };
-    let meta = Meta { listed: true, rows: rows.to_vec(), company: Some(ch.inputs.len() - 1), prices: Vec::new() };
+    let meta = Meta { filings: Some(wf_float::tests::listed_filings()), old_listed: true, listed_now: false, rows: rows.to_vec(), company: Some(ch.inputs.len() - 1), prices: Vec::new() };
     let (left, _, sig) = wf_float::outcome_full(&fixture_point(), Some(&meta), &ch.inputs, &env, cut_f);
     (left, sig)
 }
@@ -540,6 +548,26 @@ fn the_whole_chain_is_point_in_time_the_signal_uses_what_is_public_at_f_and_the_
     assert_ne!(return_of(&late, "2017-06-30", 1), return_of(&rows, "2017-06-30", 1));
     let _ = std::fs::remove_dir_all(&ch.dir);
     let _ = std::fs::remove_dir_all(&ch_poison.dir);
+}
+
+/// G2: part P and the truncation run reach the share counts. A count filed after f, in a row that was filed on or before f, is poisoned by
+/// the poison run and dropped by the truncation run, and neither changes the decision at f; a leak (f read as later) sees it.
+#[test]
+fn a_share_count_filed_after_f_in_an_earlier_row_is_poisoned_and_truncated_and_moves_nothing_at_f() {
+    let mut r = frow("2016-06-30", "2017-02-20", 1e8, 30.0);
+    r.proxy = [None, Some(Proxy { shares: 1e8, date: "2016-06-30".into(), filed: "2017-08-01".into(), raw: 33.0, price: 33.0, flags: vec![] }), None];
+    let rows = [r];
+    let (f, t0) = ("2017-02-20", "2016-06-30");
+    let poisoned = poison_rows_after(&rows, f, POISON_ROWS);
+    assert!(approx(poisoned[0].proxy[1].as_ref().unwrap().price, 33.0 * POISON_ROWS));
+    let truncated = truncate_rows_at(&rows, f);
+    assert!(truncated[0].proxy[1].is_none() && truncated.len() == 1);
+    for (name, rs) in [("clean", &rows[..]), ("poisoned", &poisoned[..]), ("truncated", &truncated[..])] {
+        assert_eq!(wf_float::proxy_at(rs, t0, f), wf_float::ProxyState::NoCount, "{name}");
+    }
+    // the check can fail: a run that reads up to the filing day of the count sees the count, and its poison moves the price
+    assert_eq!(wf_float::proxy_at(&rows, t0, "2017-08-01"), wf_float::ProxyState::Clean(33.0));
+    assert_eq!(wf_float::proxy_at(&poisoned, t0, "2017-08-01"), wf_float::ProxyState::Clean(33.0 * POISON_ROWS));
 }
 
 #[test]
@@ -615,6 +643,11 @@ fn repo_with_design(name: &str, v6_text: &str) -> PathBuf {
     repo
 }
 
+/// The logged read with the fixture policy (a tiny store: the cuts file, N and RECORD_N rules of the real read do not apply).
+fn fx(repo: &Path, args: &[String]) -> Result<(), super::DcfError> {
+    wf_float::run_v6_with(repo, args, wf_float::ReadPolicy { strict: false, record_n: None })
+}
+
 fn blob_of(repo: &Path, file: &str) -> String {
     wf::git(repo, &["hash-object", &repo.join(file).to_string_lossy()]).unwrap()
 }
@@ -631,7 +664,7 @@ fn the_blind_read_is_logged_with_the_v6_design_blob_refused_a_second_time_and_an
     let list = tiny_list(&repo);
     let args = a(&["--version6", "--blind-read-of-record", "--placebo-runs", "5", "--cache", "/nonexistent", "--cuts-file", &list.to_string_lossy()]);
     // the first read passes the guard and is logged (it then fails on the missing store)
-    let e = wf_float::run_v6(&repo, &args).unwrap_err().to_string();
+    let e = fx(&repo, &args).unwrap_err().to_string();
     assert!(!e.contains("second read"), "{e}");
     let log = std::fs::read_to_string(repo.join(wf::BLIND_READ_LOG)).unwrap();
     assert_eq!(log.lines().count(), 2, "{log}");
@@ -640,13 +673,13 @@ fn the_blind_read_is_logged_with_the_v6_design_blob_refused_a_second_time_and_an
     assert_eq!(line[2], blob_of(&repo, wf_float::DESIGN_V6), "the key is the blob of the version 6 design file");
     assert_ne!(line[2], blob_of(&repo, wf::DESIGN_FILE));
     // the second read is refused, also after the version 5 file was edited (it is not the key)
-    assert!(wf_float::run_v6(&repo, &args).unwrap_err().to_string().contains("a second read is refused"));
+    assert!(fx(&repo, &args).unwrap_err().to_string().contains("a second read is refused"));
     std::fs::write(repo.join(wf::DESIGN_FILE), "design version 5 text, edited\n").unwrap();
-    assert!(wf_float::run_v6(&repo, &args).unwrap_err().to_string().contains("a second read is refused"));
+    assert!(fx(&repo, &args).unwrap_err().to_string().contains("a second read is refused"));
     // an edit of the version 6 design file is a new key: a new read, and the guard says which earlier blobs the log holds
     let old = blob_of(&repo, wf_float::DESIGN_V6);
     std::fs::write(repo.join(wf_float::DESIGN_V6), "design v6 text, edited\n").unwrap();
-    assert!(!wf_float::run_v6(&repo, &args).unwrap_err().to_string().contains("second read"));
+    assert!(!fx(&repo, &args).unwrap_err().to_string().contains("second read"));
     let key = wf::record_blind_read_for(&repo, wf_float::DESIGN_V6, &[2020]).unwrap();
     assert!(key.other_blobs.is_empty());
     let key2 = wf::record_blind_read_for(&repo, wf_float::DESIGN_V6, &[2013, 2014]);
@@ -683,12 +716,59 @@ fn the_read_needs_n_and_the_blind_list_and_is_refused_before_the_store_and_befor
     // a seen start year in the list: the blind read is refused (version 6 never judges the seen years), before the log
     let seen = repo.join("seen.csv");
     std::fs::write(&seen, "start_year,cik,f,t0,t1,t1_rule,float_t0\n2018,1,2018-02-20,2017-06-30,2018-06-30,next_float,100\n").unwrap();
-    let e = wf_float::run_v6(&repo, &a(&["--version6", "--blind-read-of-record", "--placebo-runs", "5", "--cache", "/nonexistent", "--cuts-file", &seen.to_string_lossy()])).unwrap_err().to_string();
+    let e = fx(&repo, &a(&["--version6", "--blind-read-of-record", "--placebo-runs", "5", "--cache", "/nonexistent", "--cuts-file", &seen.to_string_lossy()])).unwrap_err().to_string();
     assert!(e.contains("blind start years only"), "{e}");
     assert!(!repo.join(wf::BLIND_READ_LOG).exists());
     // neither flag: refused
     let e = wf_float::run_v6(&repo, &a(&["--version6", "--cache", "/nonexistent", "--cuts-file", &list.to_string_lossy()])).unwrap_err().to_string();
     assert!(e.contains(wf_float::REFUSAL), "{e}");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// QA part 2, item 3: the logged read takes exactly the start years 2011 to 2015.
+#[test]
+fn the_logged_read_takes_exactly_the_years_2011_to_2015() {
+    assert!(wf_float::check_read_years(&[2011, 2012, 2013, 2014, 2015]).is_ok());
+    assert!(wf_float::check_read_years(&[2015, 2011, 2012, 2012, 2013, 2014]).is_ok(), "order and repeats do not matter");
+    assert!(wf_float::check_read_years(&[2012, 2013, 2014, 2015]).is_err(), "a subset");
+    assert!(wf_float::check_read_years(&[2011, 2012, 2013, 2014]).is_err(), "a subset");
+    assert!(wf_float::check_read_years(&[2010, 2011, 2012, 2013, 2014, 2015]).is_err(), "a superset");
+    assert!(wf_float::check_read_years(&[2011, 2012, 2013, 2014, 2015, 2016]).is_err(), "a set with 2016");
+    assert!(wf_float::check_read_years(&[2012, 2013, 2014, 2015, 2016]).is_err(), "a set with 2016");
+    assert!(wf_float::check_read_years(&[]).is_err());
+}
+
+/// QA part 2, item 4: `--placebo-runs` is on the grid and is the N of the N run.
+#[test]
+fn the_logged_read_needs_n_on_the_grid_and_equal_to_record_n() {
+    for n in [500, 1_000, 2_000, 3_000, 5_000] {
+        assert!(wf_float::check_n_on_grid(n).is_ok(), "{n}");
+    }
+    for n in [0, 2, 499, 501, 1_500, 5_001, 10_000] {
+        assert!(wf_float::check_n_on_grid(n).is_err(), "{n}");
+    }
+    assert!(wf_float::check_record_n(1_000, Some(1_000)).is_ok());
+    assert!(wf_float::check_record_n(1_000, Some(2_000)).unwrap_err().to_string().contains("differs from RECORD_N 2000"));
+    assert!(wf_float::check_record_n(1_000, None).unwrap_err().to_string().contains("RECORD_N is not set"));
+    // the constant is not set until the N run is done; the real read is then refused before the log, whatever N is
+    assert_eq!(RECORD_N, None);
+    let repo = repo_with_design("record-n", "design v6 text\n");
+    let list = repo.join("years.csv");
+    let rows: String = [2011, 2012, 2013, 2014, 2015].iter().map(|y| format!("{y},1,{y}-02-20,{}-06-30,{y}-06-30,next_float,100\n", y - 1)).collect();
+    std::fs::write(&list, format!("start_year,cik,f,t0,t1,t1_rule,float_t0\n{rows}")).unwrap();
+    let run = |n: &str| wf_float::run_v6(&repo, &a(&["--version6", "--blind-read-of-record", "--placebo-runs", n, "--cache", "/nonexistent", "--cuts-file", &list.to_string_lossy()])).unwrap_err().to_string();
+    assert!(run("501").contains("not on the grid"));
+    assert!(run("1000").contains("RECORD_N is not set"));
+    assert!(!repo.join(wf::BLIND_READ_LOG).exists(), "a refused read wrote the log");
+    // a cuts file with the wrong years is refused before the log, with N on the grid and RECORD_N set in the policy
+    let policy = wf_float::ReadPolicy { strict: true, record_n: Some(1_000) };
+    let e = wf_float::run_v6_with(&repo, &a(&["--version6", "--blind-read-of-record", "--placebo-runs", "1000", "--cache", "/nonexistent", "--cuts-file", &tiny_list(&repo).to_string_lossy()]), policy).unwrap_err().to_string();
+    assert!(e.contains("exactly the start years"), "{e}");
+    assert!(!repo.join(wf::BLIND_READ_LOG).exists());
+    // the right years and N pass the guards: the read is logged and then fails on the missing store
+    let e = wf_float::run_v6_with(&repo, &a(&["--version6", "--blind-read-of-record", "--placebo-runs", "1000", "--cache", "/nonexistent", "--cuts-file", &list.to_string_lossy()]), policy).unwrap_err().to_string();
+    assert!(!e.contains("exactly the start years") && !e.contains("RECORD_N") && !e.contains("grid"), "{e}");
+    assert!(repo.join(wf::BLIND_READ_LOG).exists());
     let _ = std::fs::remove_dir_all(&repo);
 }
 
@@ -768,7 +848,7 @@ fn counts_only_on_the_fixture_store_computes_nothing_of_b_h_p_or_v() {
     let out = dir.join("page.md");
     let (e0, h0) = (wf::EVAL_CALLS.with(|c| c.get()), HARNESS_CALLS.with(|c| c.get()));
     let args = a(&["--version6", "--counts-only", "--cache", &dir.to_string_lossy(), "--cuts-file", &list.to_string_lossy(), "--out", &out.to_string_lossy()]);
-    wf_float::run_v6(&repo, &args).unwrap();
+    fx(&repo, &args).unwrap();
     assert_eq!(wf::EVAL_CALLS.with(|c| c.get()), e0, "the counts path called evaluate");
     assert_eq!(HARNESS_CALLS.with(|c| c.get()), h0, "the counts path called a statistic of the harness");
     assert!(!repo.join(wf::BLIND_READ_LOG).exists(), "the counts path wrote the log");
@@ -798,14 +878,14 @@ fn the_blind_read_on_a_fixture_store_gives_a_page_and_the_same_bytes_twice() {
         let repo = repo_with_design(name, "design v6 text\n");
         let out = repo.join("page.md");
         let args = a(&["--version6", "--blind-read-of-record", "--placebo-runs", "20", "--cache", &dir.to_string_lossy(), "--cuts-file", &list.to_string_lossy(), "--out", &out.to_string_lossy()]);
-        wf_float::run_v6(&repo, &args).unwrap();
+        fx(&repo, &args).unwrap();
         let log = std::fs::read_to_string(repo.join(wf::BLIND_READ_LOG)).unwrap();
         assert_eq!(log.lines().count(), 2, "{log}");
         assert_eq!(log.lines().nth(1).unwrap().split('\t').nth(2).unwrap(), blob_of(&repo, wf_float::DESIGN_V6));
         // a second read in the same repo is refused, before the store: no page file is written and the log line count is unchanged
         let out2 = repo.join("page2.md");
         let args2 = a(&["--version6", "--blind-read-of-record", "--placebo-runs", "20", "--cache", &dir.to_string_lossy(), "--cuts-file", &list.to_string_lossy(), "--out", &out2.to_string_lossy()]);
-        assert!(wf_float::run_v6(&repo, &args2).unwrap_err().to_string().contains("a second read is refused"));
+        assert!(fx(&repo, &args2).unwrap_err().to_string().contains("a second read is refused"));
         assert!(!out2.exists(), "a refused second read wrote a page file");
         assert_eq!(std::fs::read_to_string(repo.join(wf::BLIND_READ_LOG)).unwrap().lines().count(), 2, "a refused second read changed the log");
         let page = std::fs::read_to_string(&out).unwrap();
@@ -847,7 +927,7 @@ fn the_placebo_is_seeded_two_evaluations_of_the_same_points_are_the_same() {
 /// A row with one cover count. `float` and `shares` are set directly; the raw price is float / shares.
 fn arow(end: &str, float: f64, shares: f64) -> FloatRow {
     let raw = float / shares;
-    let p = Proxy { shares, date: end.into(), raw, price: raw, flags: vec![] };
+    let p = Proxy { shares, date: end.into(), filed: end.into(), raw, price: raw, flags: vec![] };
     FloatRow { ticker: "T".into(), end: end.into(), filed: end.into(), form: "10-K".into(), float, float_flags: vec![], proxy: [Some(p), None, None] }
 }
 

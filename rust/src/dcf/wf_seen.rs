@@ -277,7 +277,7 @@ mod tests {
     use std::path::Path;
 
     fn pr(left: Option<Left>, float: f64) -> PointResult {
-        PointResult { left, float, why: None, cured_by_price: false, table_check: None }
+        PointResult { left, float, why: None, cured_by_price: false, table_check: None, listing: Default::default() }
     }
 
     fn point(year: i32, cik: u64, t1: &str, float: f64) -> Point {
@@ -285,15 +285,15 @@ mod tests {
     }
 
     fn row(end: &str, shares: f64, price: f64) -> FloatRow {
-        let p = Proxy { shares, date: end.into(), raw: price, price, flags: vec![] };
+        let p = Proxy { shares, date: end.into(), filed: end.into(), raw: price, price, flags: vec![] };
         FloatRow { ticker: "T".into(), end: end.into(), filed: end.into(), form: "10-K".into(), float: shares * price, float_flags: vec![], proxy: [Some(p.clone()), None, Some(p)] }
     }
 
-    /// The blind counts page is the same bytes after the change. The page of the fixture was recorded with the code before the change
+    /// The blind counts page is the same bytes (re-recorded on 2026-12-03 for the dated listing rule: the listing rows, the old-rule rows and the limits lines are new). The page of the fixture was recorded with the code before the change
     /// (version 6 counts, `render_counts` of commit 303b905: b7ebe89 and the four check lines of the 2012 table), for the years 2011 to 2015.
     #[test]
     fn the_blind_counts_page_is_byte_identical_to_the_recorded_page() {
-        let r = |left: Option<Left>, float: f64, why: Option<&str>| PointResult { left, float, why: why.map(str::to_string), cured_by_price: false, table_check: None };
+        let r = |left: Option<Left>, float: f64, why: Option<&str>| PointResult { left, float, why: why.map(str::to_string), cured_by_price: false, table_check: None, listing: Default::default() };
         let ew = Some("no fixed point of the equity weight: the model equity is not positive");
         let counts: Vec<CutCounts> = (2011..=2015)
             .map(|y| {
@@ -325,8 +325,8 @@ mod tests {
     fn the_ew_share_is_the_refusals_over_the_candidates() {
         let ew = Some("no fixed point of the equity weight: x");
         let mut v: Vec<PointResult> = (0..8).map(|i| pr(None, i as f64)).collect();
-        v.push(PointResult { left: Some(Left::ModelRefused), float: 0.5, why: ew.map(str::to_string), cured_by_price: false, table_check: None });
-        v.push(PointResult { left: Some(Left::ModelRefused), float: 20.0, why: Some("history too short".into()), cured_by_price: false, table_check: None });
+        v.push(PointResult { left: Some(Left::ModelRefused), float: 0.5, why: ew.map(str::to_string), cured_by_price: false, table_check: None, listing: Default::default() });
+        v.push(PointResult { left: Some(Left::ModelRefused), float: 20.0, why: Some("history too short".into()), cured_by_price: false, table_check: None, listing: Default::default() });
         let c = tally(2018, &v);
         // 10 candidates, one equity-weight refusal: 10.0%; the other refusal is not counted
         assert_eq!(ew_shares(&[c.clone()]), vec![(2018, 1, 10)]);
