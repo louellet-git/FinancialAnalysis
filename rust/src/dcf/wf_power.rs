@@ -72,6 +72,7 @@ fa dcf walkforward-power [--real-cuts Y1..Y2 --cache DIR [--tickers-file F]] [--
   --placebo-runs N     persistent placebo runs pooled for each strength, and in-cut runs once (default 500, the number of the design)
   --cal-sims N         simulations for the calibration of the strength (default 200)
   --seed N             a number added to the simulation seeds (default 0)
+  --match-rank-persist X  the match of the rank-persistence input to a real value X of the version 6 statistic (synthetic only; print and stop)
   --strengths L        a strength grid for a synthetic-only run, a list (strength 0 is added first; refused with --real-cuts)
   --out FILE           write the page to this file
   --return-sd          with --real-cuts: print only the cross-section standard deviation of the 1-year and 3-year excess return of each cut, then stop";
@@ -824,6 +825,60 @@ pub fn stat_rank(pts: &[Pt], cuts: &[i32]) -> Stat {
     mean_stat(&v)
 }
 
+/// The rank persistence of the version 6 float table (amendment 1 of the v6 design; `fa dcf float-proxy persistence`): the return less
+/// the equal-weight mean of its start-month group (a month with fewer than `GROUP_MIN` points joins its calendar quarter), then the
+/// mean Spearman of the same companies between adjacent cuts. The same steps as the real measure, on the return slot of V1.
+pub const GROUP_MIN: usize = 30;
+
+pub fn stat_rank_grouped(pts: &[Pt], cuts: &[i32]) -> Stat {
+    let mut excess = pts.to_vec();
+    for c in cuts {
+        let idx: Vec<usize> = (0..pts.len()).filter(|i| pts[*i].cut == *c && pts[*i].r3.is_some()).collect();
+        let month = |i: usize| month_key(pts[i].day);
+        let mut size: HashMap<String, usize> = HashMap::new();
+        for &i in &idx {
+            *size.entry(month(i)).or_insert(0) += 1;
+        }
+        // the group of a point: its month, or its calendar quarter when the month is small
+        let group = |i: usize| -> String {
+            let m = month(i);
+            if size.get(&m).copied().unwrap_or(0) >= GROUP_MIN {
+                return m;
+            }
+            let q = m.get(5..7).and_then(|x| x.parse::<u32>().ok()).map_or(0, |mo| (mo - 1) / 3 + 1);
+            format!("{}-Q{q}", m.get(..4).unwrap_or(""))
+        };
+        let mut sum: HashMap<String, (f64, usize)> = HashMap::new();
+        for &i in &idx {
+            let e = sum.entry(group(i)).or_insert((0.0, 0));
+            e.0 += pts[i].r3.unwrap_or(0.0);
+            e.1 += 1;
+        }
+        for &i in &idx {
+            let (t, n) = sum[&group(i)];
+            excess[i].r3 = pts[i].r3.map(|r| r - t / n as f64);
+        }
+    }
+    stat_rank(&excess, cuts)
+}
+
+/// The match of the rank-persistence input to a real value of `stat_rank_grouped` (the fixed search of amendment 6 of the power plan:
+/// bisection on [0, 0.95], the mean over `MATCH_PANELS` panels with the seeds 1 to 20). Returns (input, matched synthetic value).
+pub fn match_rank_persist(real: f64, spec: &SynthSpec, mc: &MatchCfg) -> (f64, f64) {
+    let sp = SynthSpec { names: mc.names, cuts: mc.cuts, with_3y: mc.with_3y.min(mc.cuts), ..spec.clone() };
+    let f = |x: f64| {
+        let s = SynthSpec { rank_persist: x, ..sp.clone() };
+        let v: Vec<f64> = (1..=mc.panels as u64).into_par_iter().map(|seed| {
+            let (pts, cuts) = synth_core(&s, seed);
+            stat_rank_grouped(&pts, &cuts).value
+        }).collect();
+        let v: Vec<f64> = v.into_iter().filter(|x| x.is_finite()).collect();
+        if v.is_empty() { f64::NAN } else { v.iter().sum::<f64>() / v.len() as f64 }
+    };
+    let x = bisect(&f, 0.0, 0.95, real, MATCH_TOL);
+    (x, f(x))
+}
+
 /// Statistic 3, date factor: inside each cut (points with a 3-year return, at least 10), between-month variance / total variance of the
 /// 3-year excess return, with the groups of `month_key`; the mean over the cuts.
 pub fn stat_factor(pts: &[Pt], cuts: &[i32]) -> Stat {
@@ -1447,7 +1502,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     }
     let t0 = std::time::Instant::now();
     let flags = ["--panel-synth", "--return-sd"];
-    let known = ["--real-cuts", "--cache", "--tickers-file", "--limit", "--names", "--cuts", "--cuts-with-3y", "--source-note", "--factor-share", "--rank-persist", "--rho-p", "--window-years", "--cut-gap-years", "--presence", "--rival-rho", "--rival-rho-fcf", "--rival-rho-earn", "--rival-rho-book", "--sims", "--placebo-runs", "--cal-sims", "--seed", "--out", "--strengths"];
+    let known = ["--real-cuts", "--cache", "--tickers-file", "--limit", "--names", "--cuts", "--cuts-with-3y", "--source-note", "--factor-share", "--rank-persist", "--rho-p", "--window-years", "--cut-gap-years", "--presence", "--rival-rho", "--rival-rho-fcf", "--rival-rho-earn", "--rival-rho-book", "--sims", "--placebo-runs", "--cal-sims", "--seed", "--out", "--strengths", "--match-rank-persist"];
     let mut i = 0;
     while i < args.len() {
         let a = args[i].as_str();
@@ -1544,6 +1599,28 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         spec = c.spec.clone();
         (c, r.cuts.clone())
     });
+    // --match-rank-persist X: the match of the rank-persistence input to a real value X of the version 6 statistic, on the first cell
+    // of --names and --cuts (synthetic only); print and stop. No power run.
+    if let Some(v) = opt(args, "--match-rank-persist") {
+        if real_cuts_arg.is_some() {
+            return Err(DcfError("--match-rank-persist is for a synthetic run (the real value comes from `fa dcf float-proxy persistence`)".into()));
+        }
+        let real: f64 = v.parse().map_err(|_| DcfError(format!("bad --match-rank-persist '{v}'")))?;
+        let names = list(args, "--names", &[400])?[0];
+        let cuts = list(args, "--cuts", &[7])?[0];
+        let with3y = with3y_l.as_ref().map_or(cuts, |w| w[0]);
+        let mc = MatchCfg { names, cuts, with_3y: with3y, panels: MATCH_PANELS };
+        let (input, synth) = match_rank_persist(real, &spec, &mc);
+        let page = format!(
+            "# Match of the rank persistence (version 6, amendment 1)\n\nCommand: `fa dcf walkforward-power {}`.\n\nStatistic: the Spearman of the excess return (less the equal-weight mean of the start-month group; a month under {GROUP_MIN} points joins its quarter) of the same companies between adjacent cuts, the mean over the pairs; synthetic: the mean over {} panels (seeds 1 to {}) of {} names x {} cuts, window {:.1} years, cuts {:.1} years apart; search: bisection on [0, 0.95], tolerance {MATCH_TOL}.\n\n| | value |\n|---|---|\n| real value (given; `fa dcf float-proxy persistence`) | {real:.4} |\n| matched synthetic value | {synth:.4} |\n| rank-persistence input | {input:.4} |\n| residual (synthetic less real) | {:+.4} |\n| matched (absolute residual at most {MATCH_TOL}) | {} |\n",
+            args.join(" "), mc.panels, mc.panels, names, cuts, spec.window_years, spec.gap_years, synth - real, if (synth - real).abs() <= MATCH_TOL { "yes" } else { "NO" }
+        );
+        print!("{page}");
+        if let Some(f) = opt(args, "--out") {
+            std::fs::write(f, &page).map_err(|x| DcfError(format!("{f}: {x}")))?;
+        }
+        return Ok(());
+    }
     let mut cells_spec: Vec<(usize, usize, usize)> = Vec::new();
     if panel {
         for n in &names {
@@ -2221,5 +2298,23 @@ mod tests {
         let rows = [(0.0, 0.05), (0.05, 0.6), (0.075, 0.85), (0.09, 0.95)];
         assert!((strength_at(&rows, 0.9).unwrap() - 0.0825).abs() < 1e-12);
         assert!((strength_at(&rows, 0.8).unwrap() - 0.07).abs() < 1e-12);
+    }
+
+    /// The grouped statistic removes a common month mean, and the match finds an input whose synthetic value is within the tolerance.
+    #[test]
+    fn t18_rank_persist_grouped_and_matched() {
+        // two cuts, 40 companies in one month: returns of cut 2 = returns of cut 1 + a constant: Spearman 1 after the group mean
+        let mut pts = Vec::new();
+        for c in 0..40usize {
+            pts.push(Pt { cut: 2017, company: c, day: 17_350, ratio: 0.0, fcf_yield: None, earnings_yield: None, book_to_price: None, r1: None, r3: Some(c as f64) });
+            pts.push(Pt { cut: 2018, company: c, day: 17_715, ratio: 0.0, fcf_yield: None, earnings_yield: None, book_to_price: None, r1: None, r3: Some(c as f64 + 100.0) });
+        }
+        assert!((stat_rank_grouped(&pts, &[2017, 2018]).value - 1.0).abs() < 1e-12);
+        // the match on a small synthetic cell lands within the tolerance of a reachable target
+        let spec = SynthSpec { window_years: 1.0, gap_years: 1.0, ..SynthSpec::test_default(0, 0) };
+        let mc = MatchCfg { names: 300, cuts: 4, with_3y: 4, panels: 4 };
+        let (input, synth) = match_rank_persist(0.15, &spec, &mc);
+        assert!((0.0..=0.95).contains(&input));
+        assert!((synth - 0.15).abs() <= MATCH_TOL, "{input} {synth}");
     }
 }
