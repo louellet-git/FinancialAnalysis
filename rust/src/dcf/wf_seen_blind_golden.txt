@@ -31,6 +31,10 @@ The universe rule. A point leaves at the first rule that it fails, in this order
 | left: (d) scale flag price_jump only | 0 | 0 | 0 | 0 | 0 |
 | equity-weight refusals in the lower / middle / upper float third of the cut | 0 / 1 / 0 | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 |
 | equity-weight refusals that give a value with the price one third higher (a check, it decides nothing) | 0 | 0 | 0 | 0 | 0 |
+| equity-weight refusals as a share of the candidates | 12.5 % (1 of 8) | 9.1 % (1 of 11) | 7.1 % (1 of 14) | 5.9 % (1 of 17) | 5.0 % (1 of 20) |
+| check: the 2012 table (the equity-weight refusals run again with the parameter table that start year 2012 uses; a count, it decides nothing): give a value, or a value not above 0 | - | - | - | - | - |
+| check: the 2012 table: refused for the equity weight again | - | - | - | - | - |
+| check: the 2012 table: refused for another reason | - | - | - | - | - |
 | with a model (rules a to c) | 4 | 7 | 10 | 13 | 16 |
 | with a proxy (all four rules) | 3 | 6 | 9 | 12 | 15 |
 | in the two upper float thirds | 2 | 4 | 6 | 8 | 10 |
