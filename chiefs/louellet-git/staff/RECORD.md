@@ -945,3 +945,12 @@ His words: "What is power meant as?"
 - My answer: power is the probability that the test gives a pass when the model has a real edge of the stated
   size. 92.6% power at 2.0% a year: of 100 worlds with that edge, the test gives a pass in about 93.
 - Note for my reports (mine): define a statistical term at its first use, in one line.
+
+## 2026-12-03, 03:46 UTC: the mathematical description of power
+
+His words: "What's the mathematical description?"
+
+- No new instruction. He asks for the formula behind the word "power" of the entry before this one.
+- My answer: power(theta) = P(T > c | edge = theta), where T is the test statistic and c is the critical value,
+  with P(T > c | no edge) = alpha. In design version 6 the power has no closed formula; it is the pass share of
+  1,000 simulated panels (926 of 1,000 at a rank strength of 0.075), with a Wilson 95% interval.
