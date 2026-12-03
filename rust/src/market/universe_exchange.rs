@@ -181,34 +181,85 @@ pub fn classes_of(html: &str) -> Vec<Class> {
     out
 }
 
-/// The common-equity rule of the check of amendment 7 (design v6, "The check, in detail"): a title counts if it names common stock,
-/// ordinary shares or a class of shares (Class A and similar), and that name comes before any word of a class that does not count (notes,
-/// debentures, preferred shares, depositary shares of preferred shares, warrants, rights, units). The words are read as whole words, without
-/// case. So "Common Stock and associated Preferred Stock Purchase Rights" counts (common stock first), "Units, each consisting of one Class A
-/// ordinary share and one warrant" does not (units first), and "Depositary Shares, each representing a 1/1000th interest in a share of
-/// Series A Preferred Stock" does not (no common name). A title with neither kind of word does not count.
+/// The title of a class, normalised for the title test (design v6, amendment 7, "The exact test of a title", item 1): HTML entities
+/// decoded, a no-break space as a space, lower case, one space between words.
+pub fn normalise_title(title: &str) -> String {
+    let mut out = String::new();
+    let mut rest = title;
+    while let Some(i) = rest.find('&') {
+        out.push_str(&rest[..i]);
+        let tail = &rest[i..];
+        let decoded = tail.find(';').filter(|&e| e <= 10).and_then(|e| {
+            let name = &tail[1..e];
+            let ch = match name {
+                "amp" => Some('&'),
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                "nbsp" => Some(' '),
+                _ if name.starts_with("#x") || name.starts_with("#X") => u32::from_str_radix(&name[2..], 16).ok().and_then(char::from_u32),
+                _ if name.starts_with('#') => name[1..].parse::<u32>().ok().and_then(char::from_u32),
+                _ => None,
+            };
+            ch.map(|c| (c, e + 1))
+        });
+        match decoded {
+            Some((c, len)) => {
+                out.push(c);
+                rest = &tail[len..];
+            }
+            None => {
+                out.push('&');
+                rest = &tail[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out.replace('\u{a0}', " ").to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The first security word of a title (item 2): `Some(true)` an equity word, `Some(false)` "depositary", `None` another word or no word.
+/// Words match only as whole words or their plurals; "ordinary share(s)", "capital stock" and "beneficial interest" as whole-word phrases.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum First {
+    Equity,
+    Depositary,
+    Other,
+    NoWord,
+}
+
+fn first_word(norm: &str) -> First {
+    let w: Vec<&str> = norm.split(|c: char| !c.is_alphanumeric()).filter(|x| !x.is_empty()).collect();
+    for i in 0..w.len() {
+        let next = w.get(i + 1).copied().unwrap_or("");
+        let found = match w[i] {
+            "common" | "share" | "shares" | "stock" => Some(First::Equity),
+            "ordinary" if matches!(next, "share" | "shares") => Some(First::Equity),
+            "capital" if next == "stock" => Some(First::Equity),
+            "beneficial" if next == "interest" => Some(First::Equity),
+            "depositary" => Some(First::Depositary),
+            "note" | "notes" | "debenture" | "debentures" | "bond" | "bonds" | "preferred" | "preference" | "warrant" | "warrants" | "right"
+            | "rights" | "unit" | "units" => Some(First::Other),
+            _ => None,
+        };
+        if let Some(f) = found {
+            return f;
+        }
+    }
+    First::NoWord
+}
+
+/// The title test of the check of amendment 7 (design v6, "The exact test of a title", items 1 to 5): the first security word decides. An
+/// equity word first: the title counts, unless it contains "common stock purchase" or "ordinary share purchase". "depositary" first: it counts
+/// only if it contains "ordinary share" or "common" and not "preferred" or "preference". Any other first word, or none: it does not count.
+/// A known limit (the design): a company name that is one of the other words ("preferred bank common stock") is decided wrongly.
 pub fn is_common_equity(title: &str) -> bool {
-    let words: Vec<String> = title.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).map(|w| w.to_ascii_lowercase()).collect();
-    let share = |w: &str| matches!(w, "share" | "shares" | "stock");
-    let equity_at = (0..words.len()).find(|&i| {
-        let w = words[i].as_str();
-        let next = words.get(i + 1).map(String::as_str).unwrap_or("");
-        let after = words.get(i + 2).map(String::as_str).unwrap_or("");
-        w == "common" && share(next)
-            || w == "ordinary" && share(next)
-            // Class A Shares, Class B Common Stock, Class A ordinary shares (the class letter, then a share word within two words)
-            || w == "class" && (share(after) || share(words.get(i + 3).map(String::as_str).unwrap_or("")) && matches!(after, "common" | "ordinary" | "capital"))
-    });
-    let other_at = words.iter().position(|w| {
-        matches!(
-            w.as_str(),
-            "note" | "notes" | "debenture" | "debentures" | "preferred" | "preference" | "warrant" | "warrants" | "right" | "rights" | "unit" | "units"
-        )
-    });
-    match (equity_at, other_at) {
-        (Some(e), Some(o)) => e < o,
-        (Some(_), None) => true,
-        _ => false,
+    let t = normalise_title(title);
+    match first_word(&t) {
+        First::Equity => !t.contains("common stock purchase") && !t.contains("ordinary share purchase"),
+        First::Depositary => (t.contains("ordinary share") || t.contains("common")) && !t.contains("preferred") && !t.contains("preference"),
+        First::Other | First::NoWord => false,
     }
 }
 
@@ -312,7 +363,7 @@ pub fn page_common_equity(rows: &[CheckRow], seed: u64, k: usize, requests: usiz
         s.push_str(&format!("| {n} | {named} | {} | {:.1}% | {:.1}% to {:.1}% | {line} | {rule} |\n", n - named, 100.0 * named as f64 / n as f64, 100.0 * lo, 100.0 * hi));
     }
     s.push_str(&format!("\n{CHECK_SENTENCE}\n\n"));
-    s.push_str("## Each point\n\nA class counts if its title names common stock, ordinary shares or a class of shares before any word of notes, debentures, preferred, warrants, rights or units (`is_common_equity`). \"(no title)\": an exchange with no title in its context; \"-\": no exchange or NONE.\n\n");
+    s.push_str("## Each point\n\nA class counts by the title test of the design (amendment 7, \"The exact test of a title\"; `is_common_equity`): the first security word decides (an equity word: common, ordinary share, capital stock, beneficial interest, share(s), stock; unless \"common stock purchase\" or \"ordinary share purchase\"; \"depositary\": only with \"ordinary share\" or \"common\" and without \"preferred\" or \"preference\"; any other word or none: no). \"(no title)\": an exchange with no title in its context; \"-\": no exchange or NONE.\n\n");
     s.push_str("| CIK | f | accession | classes: title [exchange] (counts: c) | common equity named |\n|---|---|---|---|---|\n");
     for r in rows {
         let p = &r.point;
@@ -517,33 +568,42 @@ mod tests {
 
     #[test]
     fn the_common_equity_rule_counts_common_stock_and_not_notes_or_a_missing_tag() {
+        // the fixed-answer tests of the design text (amendment 7, "The exact test of a title")
         for t in [
-            "Common Stock",
-            "Common Stock, $0.01 par value per share",
-            "Class A Common Stock",
-            "Class A Shares",
-            "Class B ordinary shares, par value $0.0001",
-            "Ordinary Shares",
-            "American Depositary Shares, each representing one ordinary share",
-            "Common Stock and associated Preferred Stock Purchase Rights",
-            "Common shares of beneficial interest",
+            "$1.00 par value common stock",
+            "common, $1.00 par value",
+            "class a common",
+            "evergy, inc. common stock",
+            "american depositary shares, each representing two ordinary shares",
+            "common stock and associated preferred stock purchase rights",
+            "community bancorp common stock",
+            "united rentals, inc. common stock",
         ] {
             assert!(is_common_equity(t), "{t}");
         }
         for t in [
-            "5.25% Notes due 2030",
-            "Floating Rate Senior Notes due 2026",
-            "7.00% Debentures due 2029",
-            "Depositary Shares, each representing a 1/1000th interest in a share of 6.50% Series A Preferred Stock",
-            "Series B Preferred Stock",
-            "Warrants to purchase Class A common stock",
-            "Rights",
-            "Units, each consisting of one Class A ordinary share and one-third of one redeemable warrant",
-            "Shares of beneficial interest",
-            "",
+            "common stock purchase warrants",
+            "warrants to purchase common stock",
+            "units, each consisting of one share of class a common stock and one-half of one warrant",
+            "depositary shares, each representing 1/1000th of a share of 6.0% series a preferred stock",
+            "5.25% senior notes due 2030",
+            "none",
         ] {
             assert!(!is_common_equity(t), "{t}");
         }
+        // more: case, entities, no-break space, plurals and whole words, the other words
+        for t in ["Common Stock, $0.01 par value per share", "Class&#160;A Common&nbsp;Stock", "Class A Shares", "Ordinary Shares, nominal value", "Shares of beneficial interest", "Capital Stock", "Common Units"] {
+            assert!(is_common_equity(t), "{t}");
+        }
+        for t in ["Series B Preferred Stock", "Rights", "7.00% Debentures due 2029", "4.5% Bonds due 2031", "Preference Shares", "Floating Rate Senior Notes due 2026", "", "N/A", "Guarantee"] {
+            assert!(!is_common_equity(t), "{t}");
+        }
+        // the depositary rule: "common" with "preferred" does not count
+        assert!(!is_common_equity("depositary shares, each representing 1/40th of a share of preferred stock convertible into common stock"));
+        assert!(is_common_equity("depositary shares representing common shares"));
+        // the known limit of the design: a company name that is one of the other words
+        assert!(!is_common_equity("preferred bank common stock"));
+        assert_eq!(normalise_title("  Class&#x41;&amp;B\u{a0}Common   STOCK "), "classa&b common stock");
         let cls = |t: &str, e: Option<&str>| Class { title: t.to_string(), exchange: e.map(str::to_string) };
         // a cover with only notes on an exchange: not named; common stock on an exchange: named; no tag: not named
         assert!(!names_common_equity(&[cls("5.25% Notes due 2030", Some("NYSE"))]));
