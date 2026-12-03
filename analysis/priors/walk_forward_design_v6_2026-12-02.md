@@ -305,7 +305,13 @@ floor; it does not decide", as a description. The floor stays 1,000 names in the
 persistences, the same form as the 5-cut cell) at 1,000 names and at 1,288 names (the smallest of the four cuts). If 90%
 power is reached at a strength of 0.072 or less (the low end of the target range) with 1,000 names, the amendment stands
 with the floor of 1,000. If not, the floor rises to the smallest count at which 90% power is reached at 0.072 or less;
-if 1,288 names do not reach it, the 4-cut table does not decide and the page says so.
+if 1,288 names do not reach it, the 4-cut table does not decide and the page says so. The cell keeps the frozen V1 form (3 Newey-West
+lags in the statistic and in the placebo). With 4 cut points, the critical values come from the placebo, so the size
+stays controlled, and the power is what the cell measures; the page says so.
+
+**The counts of the floor check.** The floor is checked on the counts printed again after the fix of the decision-side
+price_jump filter (A-205: on the decision side, only the earlier neighbour row; no row filed after f). The page also
+prints the model refusals split by reason (counts only), because a refusal rate of about 40% is a selection.
 
 **Disclosure.** The cut set changed after the counts of the harness were seen (counts only; no return, no outcome, no
 verdict row). The log key of the blind read is the blob of this file after this amendment.
