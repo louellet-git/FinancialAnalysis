@@ -105,6 +105,8 @@ fa dcf walkforward --cuts Y1..Y2 --cache DIR [--tickers-file FILE] [--out PAGE] 
   --placebo-seeds N  placebo runs for each placebo (seeds 1 to N; default 500, the number of the design; a smaller number is for a quick check)
   --placebo-csv F    write one CSV row a seed and a placebo (kind cut or persistent: mean, t in four forms, V2 and V3 forms)
   --counts-only      print the counts table only: no poison run, no B, H or V is computed or printed (for cuts that must stay unseen)
+  --version6 --counts-only --cuts-file F   the float table of design version 6: the counts of each start year only (universe rule, model, proxy, the two
+                     upper float thirds, the size floor line). Without --counts-only it is refused (the harness is not built past the counts)
   --blind-read-of-record  the one read of record of the blind table: logged in analysis/priors/blind_read_log.tsv, refused a second time
                      for the same cuts and design file. Without it or --counts-only, a blind cut (before 2014, or scored after the
                      design date) is refused before any store read";
@@ -256,20 +258,32 @@ pub fn observations_of(registry: &Registry, ticker: &str, facts: &CompanyFacts, 
 /// The inputs of one company from the store (`None`: no facts file).
 pub fn load_company(registry: &Registry, cache: &Path, ticker: &str, cuts: &[i32], splits: &[crate::market::splits::Split], poison: Option<f64>) -> Option<CompanyInput> {
     let facts = mapcheck::run::read_facts(&mapcheck::run::facts_path(cache, ticker)?).ok()?;
+    Some(company_of_facts(registry, cache, ticker, &facts, cuts, splits, poison))
+}
+
+/// The inputs of a company from a facts file that is not in a ticker folder (version 6: a company that left has no ticker; the store keeps
+/// its facts in `_cik/<CIK10>/company_facts.json.gz`). `name` stands for the ticker (it keys the splits, so a name with no split row gets none).
+pub fn load_company_file(registry: &Registry, cache: &Path, name: &str, file: &Path, cuts: &[i32], splits: &[crate::market::splits::Split], poison: Option<f64>) -> Option<CompanyInput> {
+    let facts = mapcheck::run::read_facts(file).ok()?;
+    Some(company_of_facts(registry, cache, name, &facts, cuts, splits, poison))
+}
+
+/// The inputs of a company from its facts (the body of `load_company`, shared with `load_company_file`).
+pub fn company_of_facts(registry: &Registry, cache: &Path, ticker: &str, facts: &CompanyFacts, cuts: &[i32], splits: &[crate::market::splits::Split], poison: Option<f64>) -> CompanyInput {
     let mut c = CompanyInput { ticker: ticker.to_string(), first_filing: facts.annual_filing_dates().first().cloned(), ..Default::default() };
     if !facts.has_us_gaap() {
         c.no_gaap = true;
-        return Some(c);
+        return c;
     }
     let to = super::share_basis::to_for(cache, ticker, splits);
     for cut in cuts {
-        if let Some(p) = panel_at(registry, ticker, &facts, *cut, poison) {
+        if let Some(p) = panel_at(registry, ticker, facts, *cut, poison) {
             c.panels.insert(*cut, p);
         }
-        c.obs.extend(observations_of(registry, ticker, &facts, *cut, splits, &to, poison));
+        c.obs.extend(observations_of(registry, ticker, facts, *cut, splits, &to, poison));
     }
-    c.final_years = years_of_facts(registry, ticker, &facts, splits, &to);
-    Some(c)
+    c.final_years = years_of_facts(registry, ticker, facts, splits, &to);
+    c
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1387,7 +1401,7 @@ fn render_placebo(o: &mut String, e: &Evaluation, stopped: bool, title: &str) {
 // The command
 // ---------------------------------------------------------------------------------------------
 
-fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
+pub fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str)
 }
 
@@ -1443,6 +1457,9 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     if args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{USAGE}");
         return Ok(());
+    }
+    if args.iter().any(|a| a == "--version6") {
+        return super::wf_float::run_v6(repo, args);
     }
     let known = ["--cuts", "--cache", "--tickers-file", "--out", "--limit", "--placebo-seeds", "--placebo-csv"];
     let counts_only = args.iter().any(|a| a == "--counts-only");

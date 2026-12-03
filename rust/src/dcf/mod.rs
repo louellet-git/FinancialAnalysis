@@ -50,6 +50,7 @@ pub mod sleeve;
 pub mod stats;
 pub mod verdict;
 pub mod walkforward;
+pub mod wf_float;
 pub mod wf_power;
 pub mod wf_stats;
 mod ziggurat_tables;

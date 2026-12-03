@@ -1,0 +1,820 @@
+//! The float table of design version 6, part H2a: the universe rule and the COUNTS (ticket `T-20261202-v6-harness`; design
+//! `analysis/priors/walk_forward_design_v6_2026-12-02.md`, sections 3 and 3b).
+//!
+//! `fa dcf walkforward --version6 --counts-only --cache STORE --cuts-file FILE` reads the candidate list (one point for each CIK and
+//! start year: the first decision date f), applies the universe rule and prints the counts of each start year. It computes no price
+//! move, no signal statistic and no rank statistic: the start years 2011 to 2015 are blind. A model must run to know "with a model", but
+//! its value is not kept or printed. Without `--counts-only` the version 6 path is refused: the harness is not built past the counts.
+//!
+//! The universe rule (one point leaves at the first rule that it fails):
+//! * (a) a listing sign: a ticker folder in the store (a survivor: a ticker now), an exchange in the filing list now, or a Form 8-A12B,
+//!   25, 25-NSE or 15-12B in the filing list (`universe_cli::listed_sign`, the M1 rule);
+//! * the facts: a facts file with a us-gaap part, and a 10-K observation at f (`walkforward::observations_of`);
+//! * (b) the standard template (the frozen class rules: a bank, an insurer, a utility, a real estate company, a fund or another class leaves);
+//! * (c) a model at f: the facts filed by f, the table of the year before f (the frozen `tables_of`), the frozen `model_dist`;
+//! * (d) a proxy at t0 that passes the scale filter of A-205 (`float_proxy::rows_from_facts` with `apply_flags`).
+//!
+//! The price of the model is the proxy of t0 (public at f). A point with no clean proxy runs the model with the equity weight 1: the
+//! count of (c) does not depend on a price.
+
+use super::auto::Rules;
+use super::auto_returns::{model_dist, RetParams};
+use super::float_proxy::{self, FloatRow};
+use super::walkforward::{class_of, company_of_facts, git, load_company, opt, tables_of, CompanyInput, CutTable, SEED, VALUE_PATHS};
+use super::DcfError;
+use crate::market::universe_cli::{listed_sign, parse_submissions, Filings, LISTED};
+use crate::market::universe_facts::{facts_path, needed_pages, page_path, store_cik_map, subs_path};
+use mapcheck::registry::Registry;
+use rayon::prelude::*;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write;
+use std::path::{Path, PathBuf};
+
+type R<T> = Result<T, DcfError>;
+
+/// The design file of version 6.
+pub const DESIGN_V6: &str = "analysis/priors/walk_forward_design_v6_2026-12-02.md";
+/// The size floor: this many names in the two upper float thirds of EACH of the cuts (design 3b item 6).
+pub const FLOOR_NAMES: usize = 1000;
+/// The number of cuts of the blind table (start years 2011 to 2015).
+pub const FLOOR_CUTS: usize = 5;
+pub const UNDER_FLOOR: &str = "under the size floor; it does not decide";
+pub const REFUSAL: &str = "the v6 harness is not built past the counts; code gate pending";
+
+// ---------------------------------------------------------------------------------------------
+// The candidate list
+// ---------------------------------------------------------------------------------------------
+
+/// One row of the candidate list: a CIK, its decision date f (the 10-K filing date), the float date t0 printed in that 10-K, the start t1.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Point {
+    pub start_year: i32,
+    pub cik: u64,
+    pub f: String,
+    pub t0: String,
+    pub t1: String,
+    pub t1_rule: String,
+    pub float_t0: f64,
+}
+
+/// The rows of the candidate list (`#` lines and the header are skipped).
+pub fn parse_candidates(text: &str) -> R<Vec<Point>> {
+    let mut out = Vec::new();
+    let mut header = false;
+    for (n, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if !header {
+            header = true;
+            if !line.starts_with("start_year,") {
+                return Err(DcfError(format!("line {}: the candidate list needs the header start_year,cik,f,t0,t1,t1_rule,float_t0", n + 1)));
+            }
+            continue;
+        }
+        let c: Vec<&str> = line.split(',').collect();
+        let bad = || DcfError(format!("line {}: bad row '{line}'", n + 1));
+        if c.len() < 7 {
+            return Err(bad());
+        }
+        out.push(Point {
+            start_year: c[0].parse().map_err(|_| bad())?,
+            cik: c[1].parse().map_err(|_| bad())?,
+            f: c[2].to_string(),
+            t0: c[3].to_string(),
+            t1: c[4].to_string(),
+            t1_rule: c[5].to_string(),
+            float_t0: c[6].parse().map_err(|_| bad())?,
+        });
+    }
+    Ok(out)
+}
+
+/// One point for each CIK and start year: the first f (the earliest filing date; the first row when two are equal). The result is sorted by
+/// (start year, CIK).
+pub fn first_f_per_cik(points: &[Point]) -> Vec<Point> {
+    let mut by: BTreeMap<(i32, u64), &Point> = BTreeMap::new();
+    for p in points {
+        match by.get(&(p.start_year, p.cik)) {
+            Some(old) if old.f <= p.f => {}
+            _ => {
+                by.insert((p.start_year, p.cik), p);
+            }
+        }
+    }
+    by.into_values().cloned().collect()
+}
+
+// ---------------------------------------------------------------------------------------------
+// The selection and the floor
+// ---------------------------------------------------------------------------------------------
+
+/// The number of names in the two upper thirds of `n` names: the first `n / 3` (integer division) are dropped.
+pub fn upper_two_thirds_count(n: usize) -> usize {
+    n - n / 3
+}
+
+/// The two upper thirds by the float: sort by the float (a stable sort), drop the first `n / 3`.
+pub fn upper_two_thirds<T: Clone>(items: &[(f64, T)]) -> Vec<(f64, T)> {
+    let mut v: Vec<(f64, T)> = items.to_vec();
+    v.sort_by(|a, b| a.0.total_cmp(&b.0));
+    v.split_off(items.len() / 3)
+}
+
+/// The size floor line: for each cut, "at or above" (`true`) or "under" (`false`). The table decides only when the 5 cuts are there and
+/// each is at or above the floor.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FloorLine {
+    pub at_or_above: Vec<bool>,
+    pub decides: bool,
+}
+
+pub fn floor_line(counts: &[usize]) -> FloorLine {
+    let at_or_above: Vec<bool> = counts.iter().map(|n| *n >= FLOOR_NAMES).collect();
+    let decides = counts.len() >= FLOOR_CUTS && at_or_above.iter().all(|x| *x);
+    FloorLine { at_or_above, decides }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The universe rule
+// ---------------------------------------------------------------------------------------------
+
+/// Why a point leaves. The order is the order of the rules.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Left {
+    /// (a) no listing sign.
+    NotListed,
+    NoFacts,
+    NoGaap,
+    NoObservation,
+    /// (b) a class that is not standard.
+    Class(&'static str),
+    /// (c) the model refuses the company, or its value is not above 0.
+    ModelRefused,
+    ModelNotPositive,
+    /// (d) the proxy.
+    NoCount,
+    ScaleFlag,
+    PriceJump,
+}
+
+/// The classes of (b), in the order of the page.
+pub const CLASSES_B: [&str; 6] = ["bank", "insurer", "utility", "real estate", "fund", "other"];
+
+impl Left {
+    pub fn label(self) -> String {
+        match self {
+            Left::NotListed => "(a) no listing sign".into(),
+            Left::NoFacts => "no facts file in the store".into(),
+            Left::NoGaap => "facts with no us-gaap part".into(),
+            Left::NoObservation => "no 10-K observation at f (amendment, or filing lag outside 0 to 400 days)".into(),
+            Left::Class(c) => format!("(b) class {c}"),
+            Left::ModelRefused => "(c) the model refuses the company".into(),
+            Left::ModelNotPositive => "(c) the model value is not above 0".into(),
+            Left::NoCount => "(d) no share count for the float date".into(),
+            Left::ScaleFlag => "(d) scale flag (float_huge, float_units or price_range)".into(),
+            Left::PriceJump => "(d) scale flag price_jump only".into(),
+        }
+    }
+    /// The stage: `a` (listing, facts), `b`, `c`, `d`.
+    pub fn stage(self) -> char {
+        match self {
+            Left::NotListed | Left::NoFacts | Left::NoGaap | Left::NoObservation => 'a',
+            Left::Class(_) => 'b',
+            Left::ModelRefused | Left::ModelNotPositive => 'c',
+            Left::NoCount | Left::ScaleFlag | Left::PriceJump => 'd',
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Facts {
+    Missing,
+    NoGaap,
+    Present,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ModelResult {
+    Refused,
+    NotPositive,
+    Value,
+}
+
+/// The proxy of the float date t0, as public at f.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ProxyState {
+    /// A count with no flag: the price of the proxy.
+    Clean(f64),
+    NoCount,
+    Scale,
+    Jump,
+}
+
+/// The proxy of t0 from the rows of one company (`float_proxy::rows_from_facts`, flags set by `apply_flags`): the row with the float date
+/// t0 that was filed on or before f. The first count of the order (i), (ii-a), (ii-b) with no flag gives the price. With no clean count, the
+/// reason of the first count that exists: `Jump` when `price_jump` is its only flag, else `Scale`; with no count at all: `NoCount`.
+pub fn proxy_at(rows: &[FloatRow], t0: &str, f: &str) -> ProxyState {
+    let Some(row) = rows.iter().find(|r| r.end == t0 && r.filed.as_str() <= f) else { return ProxyState::NoCount };
+    for k in 0..3 {
+        if let Some(p) = &row.proxy[k] {
+            if !row.flagged(k) {
+                return ProxyState::Clean(p.price);
+            }
+        }
+    }
+    match (0..3).find(|k| row.proxy[*k].is_some()) {
+        None => ProxyState::NoCount,
+        Some(k) => {
+            let only_jump = row.float_flags.is_empty() && row.proxy[k].as_ref().is_some_and(|p| p.flags.iter().all(|f| *f == "price_jump"));
+            if only_jump {
+                ProxyState::Jump
+            } else {
+                ProxyState::Scale
+            }
+        }
+    }
+}
+
+/// The universe rule on the pieces of one point. `None`: the point stays. The model runs only when the rules before it pass.
+pub fn decide(listed: bool, facts: Facts, template: Option<&str>, model: impl FnOnce() -> ModelResult, proxy: &ProxyState) -> Option<Left> {
+    if !listed {
+        return Some(Left::NotListed);
+    }
+    match facts {
+        Facts::Missing => return Some(Left::NoFacts),
+        Facts::NoGaap => return Some(Left::NoGaap),
+        Facts::Present => {}
+    }
+    let Some(template) = template else { return Some(Left::NoObservation) };
+    let class = class_of(template);
+    if class != "standard" {
+        return Some(Left::Class(class));
+    }
+    match model() {
+        ModelResult::Refused => return Some(Left::ModelRefused),
+        ModelResult::NotPositive => return Some(Left::ModelNotPositive),
+        ModelResult::Value => {}
+    }
+    match proxy {
+        ProxyState::Clean(_) => None,
+        ProxyState::NoCount => Some(Left::NoCount),
+        ProxyState::Scale => Some(Left::ScaleFlag),
+        ProxyState::Jump => Some(Left::PriceJump),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The listing sign
+// ---------------------------------------------------------------------------------------------
+
+/// The forms of an older page of a filing list (columns at the top level of the file).
+fn page_list(text: &str) -> Vec<(String, String, String)> {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(text) else { return Vec::new() };
+    let col = |k: &str| v[k].as_array().cloned().unwrap_or_default();
+    let (forms, dates, items) = (col("form"), col("filingDate"), col("items"));
+    forms
+        .iter()
+        .enumerate()
+        .map(|(i, f)| (f.as_str().unwrap_or("").to_string(), dates.get(i).and_then(|x| x.as_str()).unwrap_or("").to_string(), items.get(i).and_then(|x| x.as_str()).unwrap_or("").to_string()))
+        .collect()
+}
+
+/// The filing list of a CIK: `filings.recent` and the older pages that the store holds (`None`: no list in the store).
+pub fn read_filings(store: &Path, cik: u64) -> Option<Filings> {
+    let text = String::from_utf8(mapcheck::run::read_bytes(&subs_path(store, cik)).ok()?).ok()?;
+    let mut f = parse_submissions(&text).ok()?;
+    for n in 1..=needed_pages(&text).len() {
+        if let Some(t) = mapcheck::run::read_bytes(&page_path(store, cik, n)).ok().and_then(|b| String::from_utf8(b).ok()) {
+            f.list.extend(page_list(&t));
+        }
+    }
+    Some(f)
+}
+
+/// A listing sign of a filing list: an exchange now, or a Form 8-A12B, 25, 25-NSE or 15-12B (the M1 rule).
+pub fn has_listing_sign(f: &Filings) -> bool {
+    f.exchanges.iter().any(|e| LISTED.contains(&e.as_str())) || listed_sign(f)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The counts
+// ---------------------------------------------------------------------------------------------
+
+/// The result of one point: why it left (`None`: it stays) and its float at t0.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PointResult {
+    pub left: Option<Left>,
+    pub float: f64,
+}
+
+/// The counts of one start year.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CutCounts {
+    pub year: i32,
+    pub candidates: usize,
+    pub left: BTreeMap<Left, usize>,
+    /// Points that pass the rules (a) to (c).
+    pub with_model: usize,
+    /// Points that pass all four rules.
+    pub with_proxy: usize,
+    /// The names in the two upper float thirds of the points with a proxy.
+    pub upper: usize,
+}
+
+pub fn tally(year: i32, results: &[PointResult]) -> CutCounts {
+    let mut left: BTreeMap<Left, usize> = BTreeMap::new();
+    for r in results {
+        if let Some(l) = r.left {
+            *left.entry(l).or_insert(0) += 1;
+        }
+    }
+    let with_model = results.iter().filter(|r| r.left.is_none_or(|l| l.stage() == 'd')).count();
+    let with_proxy = results.iter().filter(|r| r.left.is_none()).count();
+    CutCounts { year, candidates: results.len(), left, with_model, with_proxy, upper: upper_two_thirds_count(with_proxy) }
+}
+
+/// The lines of the table that give a count of a reason, in the order of the rules.
+fn reason_lines() -> Vec<Left> {
+    let mut v = vec![Left::NotListed, Left::NoFacts, Left::NoGaap, Left::NoObservation];
+    v.extend(CLASSES_B.iter().map(|c| Left::Class(c)));
+    v.extend([Left::ModelRefused, Left::ModelNotPositive, Left::NoCount, Left::ScaleFlag, Left::PriceJump]);
+    v
+}
+
+/// The page of the counts. No line of it names a price move or a statistic of the signal.
+pub fn render_counts(counts: &[CutCounts], head: &str) -> String {
+    let mut o = String::new();
+    let _ = writeln!(o, "# Version 6 float table: counts only");
+    let _ = writeln!(o, "Design: `{DESIGN_V6}` (version 6, the fourth change after a seen result). The start years are blind: this page has counts only. The code computes no price move, no signal statistic and no rank statistic.");
+    o.push_str(head);
+    let _ = writeln!(o, "\nThe universe rule. A point leaves at the first rule that it fails, in this order:");
+    let _ = writeln!(o, "- (a) a listing sign: a ticker folder in the store (a ticker now), an exchange in the filing list now, or a Form 8-A12B, 25, 25-NSE or 15-12B in the filing list. Then the facts: a facts file with a us-gaap part, and a 10-K observation at f.");
+    let _ = writeln!(o, "- (b) the standard template (the class rules of the automatic model): a bank, an insurer, a utility, a real estate company, a fund or another class leaves.");
+    let _ = writeln!(o, "- (c) a model at f: the facts filed by f, the table of the year before f, the model of the automatic path.");
+    let _ = writeln!(o, "- (d) a proxy at t0 (the float date printed in the 10-K of f) that passes the scale filter of A-205.");
+    let _ = writeln!(o, "- The two upper float thirds: the points with a proxy, sorted by the float at t0, without the first n / 3 (integer division).\n");
+    let mut years = String::new();
+    let mut rule = String::new();
+    for c in counts {
+        let _ = write!(years, " {} |", c.year);
+        rule.push_str("---|");
+    }
+    let _ = writeln!(o, "| line |{years}");
+    let _ = writeln!(o, "|---|{rule}");
+    let row = |o: &mut String, name: &str, f: &dyn Fn(&CutCounts) -> String| {
+        let _ = write!(o, "| {name} |");
+        for c in counts {
+            let _ = write!(o, " {} |", f(c));
+        }
+        let _ = writeln!(o);
+    };
+    row(&mut o, "candidates (one point for each CIK)", &|c| c.candidates.to_string());
+    for l in reason_lines() {
+        row(&mut o, &format!("left: {}", l.label()), &|c| c.left.get(&l).copied().unwrap_or(0).to_string());
+    }
+    row(&mut o, "with a model (rules a to c)", &|c| c.with_model.to_string());
+    row(&mut o, "with a proxy (all four rules)", &|c| c.with_proxy.to_string());
+    row(&mut o, "in the two upper float thirds", &|c| c.upper.to_string());
+    let fl = floor_line(&counts.iter().map(|c| c.upper).collect::<Vec<_>>());
+    row(&mut o, &format!("size floor ({FLOOR_NAMES} names in each cut)"), &|c| {
+        let i = counts.iter().position(|x| x.year == c.year).unwrap_or(0);
+        if fl.at_or_above[i] { "at or above the floor".into() } else { "under the floor".into() }
+    });
+    let _ = writeln!(o);
+    if fl.decides {
+        let _ = writeln!(o, "Floor line: each of the {FLOOR_CUTS} cuts has {FLOOR_NAMES} names or more in the two upper float thirds.");
+    } else {
+        let _ = writeln!(o, "Floor line: {UNDER_FLOOR}.");
+    }
+    let _ = writeln!(o, "\nLimits:");
+    let _ = writeln!(o, "- A ticker folder of the store counts as a listing now; the exchange file of the SEC is not in the store, so a company that is on an exchange now and has no ticker folder is known by the exchange field of its filing list only.");
+    let _ = writeln!(o, "- The filing lists hold the recent filings and the older pages of 2009 to 2020. A listing form before 2009 may be missing.");
+    let _ = writeln!(o, "- The scale filter rule price_jump compares the proxy of t0 with the rows of the next float date, which are public after f. The count of that line shows how many points it removes.");
+    let _ = writeln!(o, "- The table of parameters of each cut is estimated from the facts filed by 31 December of the year before f, for all the companies of the candidate list that pass the listing rule and have facts.");
+    o
+}
+
+// ---------------------------------------------------------------------------------------------
+// The load of the companies and the model
+// ---------------------------------------------------------------------------------------------
+
+/// What the store gives for one CIK.
+pub struct Loaded {
+    pub listed: bool,
+    pub rows: Vec<FloatRow>,
+    pub company: Option<CompanyInput>,
+}
+
+/// The name of a company that has no ticker.
+pub fn name_of(cik: u64) -> String {
+    format!("CIK{cik:010}")
+}
+
+/// Load one CIK. A survivor (a ticker folder) loads through the frozen `load_company` and `float_proxy::load_rows`; a company that left loads
+/// from `_cik/<CIK10>/company_facts.json.gz`. A CIK with no listing sign is not loaded.
+pub fn load(registry: &Registry, store: &Path, cik: u64, survivors: &BTreeMap<u64, PathBuf>, cuts: &[i32], splits: &[crate::market::splits::Split]) -> Loaded {
+    let survivor = survivors.get(&cik).and_then(|p| p.parent()?.file_name().map(|n| n.to_string_lossy().to_string()));
+    let listed = survivor.is_some() || read_filings(store, cik).is_some_and(|f| has_listing_sign(&f));
+    if !listed {
+        return Loaded { listed, rows: Vec::new(), company: None };
+    }
+    if let Some(ticker) = survivor {
+        let rows = float_proxy::load_rows(store, &ticker, splits).map(|(r, _)| r).unwrap_or_default();
+        return Loaded { listed, rows, company: load_company(registry, store, &ticker, cuts, splits, None) };
+    }
+    let file = facts_path(store, cik);
+    let name = name_of(cik);
+    let Ok(bytes) = mapcheck::run::read_bytes(&file) else { return Loaded { listed, rows: Vec::new(), company: None } };
+    let rows = serde_json::from_slice::<serde_json::Value>(&bytes).map(|v| float_proxy::rows_from_facts(&name, &v, &[], "9999-12-31")).unwrap_or_default();
+    let company = serde_json::from_slice::<mapcheck::facts::CompanyFacts>(&bytes).ok().map(|f| company_of_facts(registry, store, &name, &f, cuts, splits, None));
+    Loaded { listed, rows, company }
+}
+
+/// What the model of a point needs.
+pub struct ModelEnv<'a> {
+    pub tables: &'a BTreeMap<i32, CutTable>,
+    pub rules: &'a Rules,
+    /// The rules with the equity weight 1 (a point with no clean proxy has no price).
+    pub rules_no_price: &'a Rules,
+    pub curves: Option<&'a crate::forwards::Dataset>,
+}
+
+/// The model of one 10-K observation: the value is not kept (the counts need to know that a model exists).
+fn run_model(env: &ModelEnv, c: &CompanyInput, cut: i32, filed: &str, years: &[super::auto::YearData], price: Option<f64>) -> ModelResult {
+    let Some(tab) = env.tables.get(&cut) else { return ModelResult::Refused };
+    let rules = if price.is_some() { env.rules } else { env.rules_no_price };
+    let p = RetParams { table: &tab.table, fade: &tab.fade, rules, curves: env.curves, index: None, lag: 0, paths: VALUE_PATHS, seed: SEED };
+    match model_dist(&c.ticker, years, filed, price.unwrap_or(1.0), &[], &p) {
+        None => ModelResult::Refused,
+        Some(d) if d.p50.is_finite() && d.p50 > 0.0 => ModelResult::Value,
+        Some(_) => ModelResult::NotPositive,
+    }
+}
+
+/// What the run keeps of a CIK: the listing, the float rows and the index of its company in the list of inputs.
+pub struct Meta {
+    pub listed: bool,
+    pub rows: Vec<FloatRow>,
+    pub company: Option<usize>,
+}
+
+/// The universe rule for one point (`None`: the point stays).
+pub fn outcome(p: &Point, m: Option<&Meta>, inputs: &[CompanyInput], env: &ModelEnv) -> Option<Left> {
+    let Some(m) = m else { return Some(Left::NotListed) };
+    let c = m.company.map(|i| &inputs[i]);
+    let facts = match c {
+        None => Facts::Missing,
+        Some(c) if c.no_gaap => Facts::NoGaap,
+        Some(_) => Facts::Present,
+    };
+    let cut = p.f.get(..4).and_then(|y| y.parse::<i32>().ok()).unwrap_or(0) - 1;
+    let obs = c.and_then(|c| c.obs.iter().find(|o| o.cut == cut && o.filed == p.f));
+    let proxy = proxy_at(&m.rows, &p.t0, &p.f);
+    let price = match proxy {
+        ProxyState::Clean(x) => Some(x),
+        _ => None,
+    };
+    decide(m.listed, facts, obs.map(|o| o.template.as_str()), || match (c, obs) {
+        (Some(c), Some(o)) => run_model(env, c, cut, &o.filed, &o.years, price),
+        _ => ModelResult::Refused,
+    }, &proxy)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The command
+// ---------------------------------------------------------------------------------------------
+
+/// `fa dcf walkforward --version6 ...`: the counts only. Every other use is refused before any read.
+pub fn run_v6(repo: &Path, args: &[String]) -> R<()> {
+    let known = ["--cuts-file", "--cache", "--out"];
+    let counts_only = args.iter().any(|a| a == "--counts-only");
+    let of_record = args.iter().any(|a| a == "--blind-read-of-record");
+    let mut i = 0;
+    while i < args.len() {
+        if ["--version6", "--counts-only", "--blind-read-of-record"].contains(&args[i].as_str()) {
+            i += 1;
+            continue;
+        }
+        if !known.contains(&args[i].as_str()) {
+            return Err(DcfError(format!("--version6: unknown option '{}'", args[i])));
+        }
+        i += 2;
+    }
+    if of_record && counts_only {
+        return Err(DcfError("--blind-read-of-record and --counts-only exclude each other".into()));
+    }
+    if !counts_only {
+        return Err(DcfError(format!("--version6 needs --counts-only: {REFUSAL}")));
+    }
+    let file = opt(args, "--cuts-file").ok_or_else(|| DcfError("--version6 needs --cuts-file FILE (the candidate list)".into()))?;
+    let path = if Path::new(file).is_file() { PathBuf::from(file) } else { repo.join(file) };
+    let text = std::fs::read_to_string(&path).map_err(|e| DcfError(format!("{}: {e}", path.display())))?;
+    let rows = parse_candidates(&text)?;
+    let points = first_f_per_cik(&rows);
+    let cache: PathBuf = opt(args, "--cache").map(PathBuf::from).unwrap_or_else(|| repo.join("data").join("raw"));
+    let t_start = std::time::Instant::now();
+
+    let registry = Registry::embedded().map_err(DcfError)?;
+    let splits = crate::market::splits::load_splits(&cache).map_err(DcfError)?;
+    let curves = std::fs::read_to_string(cache.join("rates").join("gsw_feds200628.csv")).ok().and_then(|t| crate::forwards::parse_gsw(&t).ok());
+    let survivors = store_cik_map(&cache);
+    // The table of the year before f: the 10-K of f is filed in the year Y, the table uses the facts filed by 31 December of Y - 1.
+    let cuts: Vec<i32> = points.iter().filter_map(|p| p.f.get(..4)?.parse::<i32>().ok()).map(|y| y - 1).collect::<BTreeSet<_>>().into_iter().collect();
+    let ciks: Vec<u64> = points.iter().map(|p| p.cik).collect::<BTreeSet<_>>().into_iter().collect();
+
+    let loaded: Vec<(u64, Loaded)> = ciks.par_iter().map(|c| (*c, load(&registry, &cache, *c, &survivors, &cuts, &splits))).collect();
+    let mut inputs: Vec<CompanyInput> = Vec::new();
+    let mut meta: BTreeMap<u64, Meta> = BTreeMap::new();
+    for (cik, l) in loaded {
+        let company = l.company.map(|c| {
+            inputs.push(c);
+            inputs.len() - 1
+        });
+        meta.insert(cik, Meta { listed: l.listed, rows: l.rows, company });
+    }
+    let tables = tables_of(&inputs, &cuts);
+    let rules = Rules::default();
+    let rules_no_price = Rules { equity_weight_one: true, ..Rules::default() };
+    let env = ModelEnv { tables: &tables, rules: &rules, rules_no_price: &rules_no_price, curves: curves.as_ref() };
+    let results: Vec<(i32, PointResult)> = points.par_iter().map(|p| (p.start_year, PointResult { left: outcome(p, meta.get(&p.cik), &inputs, &env), float: p.float_t0 })).collect();
+    let years: BTreeSet<i32> = points.iter().map(|p| p.start_year).collect();
+    let counts: Vec<CutCounts> = years.iter().map(|y| tally(*y, &results.iter().filter(|(s, _)| s == y).map(|(_, r)| *r).collect::<Vec<_>>())).collect();
+
+    let head = format!(
+        "Candidate list: `{file}`, {} rows, {} points after the first-f rule, {} CIKs, {} survivors in the store.\nStore commit: {}. Code commit: {}.\nRun time: {:.0} s.\n",
+        rows.len(),
+        points.len(),
+        ciks.len(),
+        ciks.iter().filter(|c| survivors.contains_key(c)).count(),
+        git(&cache, &["rev-parse", "HEAD"]).unwrap_or_else(|| "not a git repository".into()),
+        git(repo, &["rev-parse", "HEAD"]).unwrap_or_else(|| "unknown".into()),
+        t_start.elapsed().as_secs_f64()
+    );
+    let page = render_counts(&counts, &head);
+    print!("{page}");
+    if let Some(out) = opt(args, "--out") {
+        std::fs::write(out, &page).map_err(|e| DcfError(format!("{out}: {e}")))?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dcf::float_proxy::Proxy;
+    use std::io::Write as _;
+
+    fn a(v: &[&str]) -> Vec<String> {
+        v.iter().map(|x| x.to_string()).collect()
+    }
+
+    fn gz(path: &Path, text: &str) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        e.write_all(text.as_bytes()).unwrap();
+        std::fs::write(path, e.finish().unwrap()).unwrap();
+    }
+
+    fn temp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("fa-wf-float-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn the_candidate_list_skips_comments_and_keeps_the_first_f_of_a_cik_in_a_year() {
+        let text = "# comment\n# more\nstart_year,cik,f,t0,t1,t1_rule,float_t0\n\
+            2011,5,2011-03-01,2010-06-30,2011-06-30,next_float,100\n\
+            2011,5,2010-12-15,2010-06-30,2011-06-30,next_float,200\n\
+            2011,5,2011-09-01,2010-12-31,2011-12-31,next_float,300\n\
+            2012,5,2012-03-01,2011-06-30,2012-06-30,next_float,400\n\
+            2011,3,2011-02-01,2010-06-30,2011-06-30,t0_plus_1y,50\n";
+        let rows = parse_candidates(text).unwrap();
+        assert_eq!(rows.len(), 5);
+        let p = first_f_per_cik(&rows);
+        // the two CIKs of 2011 and the CIK of 2012; CIK 5 in 2011 keeps the first f (2010-12-15, float 200)
+        assert_eq!(p.iter().map(|x| (x.start_year, x.cik, x.f.as_str(), x.float_t0)).collect::<Vec<_>>(), [(2011, 3, "2011-02-01", 50.0), (2011, 5, "2010-12-15", 200.0), (2012, 5, "2012-03-01", 400.0)]);
+        assert!(parse_candidates("2011,5,x\n").is_err());
+        assert!(parse_candidates("start_year,cik,f,t0,t1,t1_rule,float_t0\n2011,5,2011-03-01\n").is_err());
+    }
+
+    #[test]
+    fn the_two_upper_thirds_drop_the_first_third_by_integer_division() {
+        let nine: Vec<(f64, usize)> = (1..=9).map(|i| (i as f64, i)).rev().collect();
+        let kept = upper_two_thirds(&nine);
+        assert_eq!(kept.iter().map(|x| x.0).collect::<Vec<_>>(), [4.0, 5.0, 6.0, 7.0, 8.0, 9.0]);
+        let ten: Vec<(f64, usize)> = (1..=10).map(|i| (i as f64, i)).collect();
+        assert_eq!(upper_two_thirds(&ten).len(), 7);
+        assert_eq!(upper_two_thirds(&ten)[0].0, 4.0);
+        assert_eq!((upper_two_thirds_count(9), upper_two_thirds_count(10), upper_two_thirds_count(11), upper_two_thirds_count(0)), (6, 7, 8, 0));
+    }
+
+    #[test]
+    fn the_floor_line_reads_each_cut() {
+        let f = floor_line(&[1200, 1100, 999, 1300, 1250]);
+        assert_eq!(f.at_or_above, [true, true, false, true, true]);
+        assert!(!f.decides);
+        // the mean of the cuts (1,170) would be above the floor; a cut at exactly 1,000 is at the floor
+        assert!(floor_line(&[1000, 1000, 1000, 1000, 1000]).decides);
+        assert!(!floor_line(&[1000, 1000, 999, 1000, 1000]).decides);
+        // fewer than 5 cuts do not decide
+        assert!(!floor_line(&[2000, 2000, 2000, 2000]).decides);
+        // the page
+        let counts = |u: &[usize]| u.iter().enumerate().map(|(i, n)| CutCounts { year: 2011 + i as i32, candidates: *n, left: BTreeMap::new(), with_model: *n, with_proxy: *n, upper: *n }).collect::<Vec<_>>();
+        let page = render_counts(&counts(&[1200, 1100, 999, 1300, 1250]), "");
+        assert!(page.contains(UNDER_FLOOR), "{page}");
+        assert!(page.contains("| size floor (1000 names in each cut) | at or above the floor | at or above the floor | under the floor | at or above the floor | at or above the floor |"), "{page}");
+        let page = render_counts(&counts(&[1200, 1100, 1000, 1300, 1250]), "");
+        assert!(!page.contains(UNDER_FLOOR), "{page}");
+    }
+
+    #[test]
+    fn the_universe_rule_on_a_tiny_fixture() {
+        let proxy = ProxyState::Clean(10.0);
+        let value = || ModelResult::Value;
+        let never = || -> ModelResult { panic!("the model must not run for this point") };
+        // a listed standard company stays
+        assert_eq!(decide(true, Facts::Present, Some("standard"), value, &proxy), None);
+        // a fund and a bank leave by the class rule, and the model does not run
+        assert_eq!(decide(true, Facts::Present, Some("fund"), never, &proxy), Some(Left::Class("fund")));
+        assert_eq!(decide(true, Facts::Present, Some("bank"), never, &proxy), Some(Left::Class("bank")));
+        assert_eq!(decide(true, Facts::Present, Some("insurer"), never, &proxy), Some(Left::Class("insurer")));
+        assert_eq!(decide(true, Facts::Present, Some("utility"), never, &proxy), Some(Left::Class("utility")));
+        assert_eq!(decide(true, Facts::Present, Some("reit"), never, &proxy), Some(Left::Class("real estate")));
+        // not listed: before everything else
+        assert_eq!(decide(false, Facts::Missing, None, never, &proxy), Some(Left::NotListed));
+        assert_eq!(decide(true, Facts::Missing, None, never, &proxy), Some(Left::NoFacts));
+        assert_eq!(decide(true, Facts::NoGaap, None, never, &proxy), Some(Left::NoGaap));
+        assert_eq!(decide(true, Facts::Present, None, never, &proxy), Some(Left::NoObservation));
+        // the model, then the proxy
+        assert_eq!(decide(true, Facts::Present, Some("standard"), || ModelResult::Refused, &proxy), Some(Left::ModelRefused));
+        assert_eq!(decide(true, Facts::Present, Some("standard"), || ModelResult::NotPositive, &proxy), Some(Left::ModelNotPositive));
+        assert_eq!(decide(true, Facts::Present, Some("standard"), value, &ProxyState::NoCount), Some(Left::NoCount));
+        assert_eq!(decide(true, Facts::Present, Some("standard"), value, &ProxyState::Scale), Some(Left::ScaleFlag));
+        assert_eq!(decide(true, Facts::Present, Some("standard"), value, &ProxyState::Jump), Some(Left::PriceJump));
+        // the counts of a cut of 8 points: a fund, a bank, a company with no listing, a model refusal, a missing proxy, three that stay
+        let r = |left: Option<Left>, float: f64| PointResult { left, float };
+        let results = [r(Some(Left::Class("fund")), 1.0), r(Some(Left::Class("bank")), 2.0), r(Some(Left::NotListed), 3.0), r(Some(Left::ModelRefused), 4.0), r(Some(Left::NoCount), 5.0), r(None, 6.0), r(None, 7.0), r(None, 8.0)];
+        let c = tally(2012, &results);
+        assert_eq!((c.candidates, c.with_model, c.with_proxy, c.upper), (8, 4, 3, 2));
+        assert_eq!(c.left[&Left::Class("fund")], 1);
+        assert_eq!(c.left[&Left::NoCount], 1);
+        assert!(!c.left.contains_key(&Left::PriceJump));
+        let page = render_counts(&[c], "");
+        assert!(page.contains("| left: (b) class fund | 1 |") && page.contains("| left: (b) class bank | 1 |") && page.contains("| left: (a) no listing sign | 1 |"), "{page}");
+        assert!(page.contains("| with a model (rules a to c) | 4 |") && page.contains("| with a proxy (all four rules) | 3 |") && page.contains("| in the two upper float thirds | 2 |"), "{page}");
+    }
+
+    fn row(end: &str, filed: &str, price: Option<f64>, flags: &[&'static str]) -> FloatRow {
+        let proxy = price.map(|p| Proxy { shares: 1e6, date: end.into(), raw: p, price: p, flags: flags.to_vec() });
+        FloatRow { ticker: "T".into(), end: end.into(), filed: filed.into(), form: "10-K".into(), float: 1e8, float_flags: vec![], proxy: [proxy, None, None] }
+    }
+
+    #[test]
+    fn the_proxy_is_the_row_of_t0_filed_by_f() {
+        // rows filed on f - 1, f and f + 1: the row of t0 is used when it was filed on or before f; a row filed on f + 1 never
+        let rows = [row("2009-06-30", "2010-02-14", Some(5.0), &[]), row("2010-06-30", "2011-02-15", Some(10.0), &[]), row("2011-06-30", "2011-02-16", Some(99.0), &[])];
+        assert_eq!(proxy_at(&rows, "2010-06-30", "2011-02-15"), ProxyState::Clean(10.0));
+        assert_eq!(proxy_at(&rows, "2010-06-30", "2011-02-16"), ProxyState::Clean(10.0));
+        assert_eq!(proxy_at(&rows, "2010-06-30", "2011-02-14"), ProxyState::NoCount);
+        assert_eq!(proxy_at(&rows, "2012-06-30", "2012-03-01"), ProxyState::NoCount);
+        // a flag reaches the reason: price_jump alone, or another scale flag
+        let r = [row("2010-06-30", "2011-02-15", Some(10.0), &["price_jump"])];
+        assert_eq!(proxy_at(&r, "2010-06-30", "2011-02-15"), ProxyState::Jump);
+        let r = [row("2010-06-30", "2011-02-15", Some(10.0), &["price_range", "price_jump"])];
+        assert_eq!(proxy_at(&r, "2010-06-30", "2011-02-15"), ProxyState::Scale);
+        let r = [row("2010-06-30", "2011-02-15", None, &[])];
+        assert_eq!(proxy_at(&r, "2010-06-30", "2011-02-15"), ProxyState::NoCount);
+        // the second count rescues a flagged first count
+        let mut r = row("2010-06-30", "2011-02-15", Some(10.0), &["price_range"]);
+        r.proxy[1] = Some(Proxy { shares: 2e6, date: "2010-06-30".into(), raw: 50.0, price: 50.0, flags: vec![] });
+        assert_eq!(proxy_at(&[r], "2010-06-30", "2011-02-15"), ProxyState::Clean(50.0));
+    }
+
+    #[test]
+    fn the_listing_sign_reads_the_filing_list_and_its_pages() {
+        let store = temp("listing");
+        let subs = |recent_forms: &str, exchanges: &str, files: &str| format!(r#"{{"exchanges":[{exchanges}],"filings":{{"recent":{{"form":[{recent_forms}],"filingDate":["2012-01-01","2012-02-01"],"items":["",""]}},"files":[{files}]}}}}"#);
+        // 5: a Form 8-A12B in the recent list; 6: nothing; 7: an exchange now; 8: a Form 25 on an older page
+        gz(&subs_path(&store, 5), &subs(r#""10-K","8-A12B""#, "", ""));
+        gz(&subs_path(&store, 6), &subs(r#""10-K","10-Q""#, "", ""));
+        gz(&subs_path(&store, 7), &subs(r#""10-K","10-Q""#, r#""Nasdaq""#, ""));
+        gz(&subs_path(&store, 8), &subs(r#""10-K","10-Q""#, "", r#"{"name":"CIK0000000008-submissions-001.json","filingFrom":"2009-01-01","filingTo":"2011-01-01"}"#));
+        gz(&page_path(&store, 8, 1), r#"{"form":["8-K","25"],"filingDate":["2010-01-01","2010-03-01"],"items":["2.01",""]}"#);
+        let sign = |c: u64| has_listing_sign(&read_filings(&store, c).unwrap());
+        assert!(sign(5));
+        assert!(!sign(6));
+        assert!(sign(7));
+        assert!(sign(8));
+        assert!(read_filings(&store, 9).is_none());
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    fn revenue_facts() -> String {
+        let items = [(2015, 100.0, "2016-02-20"), (2016, 110.0, "2017-02-20"), (2017, 120.0, "2018-02-20"), (2018, 130.0, "2019-02-20"), (2019, 140.0, "2020-02-20")];
+        let list: Vec<String> = items.iter().map(|(y, v, filed)| format!(r#"{{"start":"{y}-01-01","end":"{y}-12-31","val":{v},"form":"10-K","filed":"{filed}","accn":"a-{y}"}}"#)).collect();
+        format!(r#"{{"cik":1,"entityName":"X","facts":{{"us-gaap":{{"Revenues":{{"units":{{"USD":[{}]}}}}}}}}}}"#, list.join(","))
+    }
+
+    #[test]
+    fn a_ticker_company_loads_as_before_and_a_cik_file_loads_the_same() {
+        let store = temp("load");
+        gz(&store.join("X").join("company_facts.json.gz"), &revenue_facts());
+        gz(&facts_path(&store, 1), &revenue_facts());
+        let reg = Registry::embedded().unwrap();
+        let cuts = [2017, 2018];
+        let old = load_company(&reg, &store, "X", &cuts, &[], None).unwrap();
+        // the recorded behaviour of the frozen loader: the first annual filing, no us-gaap flag, the 10-K filings of the year after each cut
+        assert_eq!(old.first_filing.as_deref(), Some("2016-02-20"));
+        assert!(!old.no_gaap);
+        assert_eq!(old.obs.iter().map(|o| (o.cut, o.filed.as_str())).collect::<Vec<_>>(), [(2017, "2018-02-20"), (2018, "2019-02-20")]);
+        assert_eq!(old.panels.keys().copied().collect::<Vec<_>>(), [2017, 2018]);
+        // the same facts from a file with no ticker give the same company under the same name
+        let by_file = crate::dcf::walkforward::load_company_file(&reg, &store, "X", &facts_path(&store, 1), &cuts, &[], None).unwrap();
+        assert_eq!(format!("{old:?}"), format!("{by_file:?}"));
+        // the loader of the version 6 path: a company that left is named by its CIK
+        let m: BTreeMap<u64, PathBuf> = BTreeMap::new();
+        gz(&subs_path(&store, 1), r#"{"exchanges":[],"filings":{"recent":{"form":["25"],"filingDate":["2020-01-01"],"items":[""]},"files":[]}}"#);
+        let l = load(&reg, &store, 1, &m, &cuts, &[]);
+        assert!(l.listed);
+        assert_eq!(l.company.unwrap().ticker, "CIK0000000001");
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    /// The words that the page must not hold: a price move, the statistics of the signal.
+    const FORBIDDEN: [&str; 10] = ["return", "V1", "V2", "V3", "placebo", "Spearman", "poison", "TOTAL", "| B ", "rank correlation"];
+
+    #[test]
+    fn the_version_6_path_is_refused_without_counts_only_before_any_read() {
+        let repo = Path::new("/nonexistent");
+        for args in [
+            a(&["--version6", "--cache", "/nonexistent", "--cuts-file", "/nonexistent/x.csv"]),
+            a(&["--version6", "--blind-read-of-record", "--cache", "/nonexistent", "--cuts-file", "/nonexistent/x.csv"]),
+        ] {
+            let e = run_v6(repo, &args).unwrap_err().to_string();
+            assert!(e.contains(REFUSAL), "{e}");
+            assert_eq!(crate::dcf::walkforward::command(repo, &args), 2);
+        }
+        let e = run_v6(repo, &a(&["--version6", "--counts-only", "--blind-read-of-record"])).unwrap_err().to_string();
+        assert!(e.contains("exclude each other"), "{e}");
+        let e = run_v6(repo, &a(&["--version6", "--counts-only", "--cuts", "2011"])).unwrap_err().to_string();
+        assert!(e.contains("unknown option"), "{e}");
+        // the candidate list is needed, and it is read before the store (a missing file fails first)
+        let e = run_v6(repo, &a(&["--version6", "--counts-only", "--cache", "/nonexistent"])).unwrap_err().to_string();
+        assert!(e.contains("--cuts-file"), "{e}");
+    }
+
+    #[test]
+    fn counts_only_on_a_tiny_store_prints_counts_and_computes_no_statistic() {
+        let dir = temp("run");
+        std::fs::create_dir_all(dir.join("_corporate")).unwrap();
+        std::fs::write(dir.join("_corporate").join("splits.csv"), "ticker,ex_date,old_rate,new_rate,factor,kind,sec_check,source,status,ex_date_estimated\n").unwrap();
+        // CIK 1: facts and a listing sign; CIK 2: facts and no listing sign; CIK 3: not in the store
+        gz(&facts_path(&dir, 1), &revenue_facts());
+        gz(&subs_path(&dir, 1), r#"{"exchanges":[],"filings":{"recent":{"form":["8-A12B"],"filingDate":["2010-01-01"],"items":[""]},"files":[]}}"#);
+        gz(&facts_path(&dir, 2), &revenue_facts());
+        gz(&subs_path(&dir, 2), r#"{"exchanges":[],"filings":{"recent":{"form":["10-K"],"filingDate":["2010-01-01"],"items":[""]},"files":[]}}"#);
+        let list = dir.join("cuts.csv");
+        std::fs::write(
+            &list,
+            "# test\nstart_year,cik,f,t0,t1,t1_rule,float_t0\n2018,1,2019-02-20,2018-06-30,2019-06-30,next_float,100\n2018,2,2019-02-20,2018-06-30,2019-06-30,next_float,200\n2018,3,2019-02-20,2018-06-30,2019-06-30,next_float,300\n2018,1,2019-05-01,2018-06-30,2019-06-30,next_float,100\n",
+        )
+        .unwrap();
+        let out = dir.join("page.md");
+        let before = crate::dcf::walkforward::EVAL_CALLS.with(|c| c.get());
+        let args = a(&["--version6", "--counts-only", "--cache", &dir.to_string_lossy(), "--cuts-file", &list.to_string_lossy(), "--out", &out.to_string_lossy()]);
+        assert_eq!(crate::dcf::walkforward::command(&dir, &args), 0);
+        assert_eq!(crate::dcf::walkforward::EVAL_CALLS.with(|c| c.get()), before, "the counts path called evaluate");
+        let page = std::fs::read_to_string(&out).unwrap();
+        assert!(page.contains("4 rows, 3 points after the first-f rule, 3 CIKs"), "{page}");
+        assert!(page.contains("| candidates (one point for each CIK) | 3 |"), "{page}");
+        // CIK 2 has no listing sign and CIK 3 has no filing list: two points leave by (a)
+        assert!(page.contains("| left: (a) no listing sign | 2 |"), "{page}");
+        // CIK 1 has the sign and the facts; it reaches a later rule (the revenue fixture is not a full company)
+        assert!(page.contains("| left: no facts file in the store | 0 |"), "{page}");
+        assert!(page.contains(UNDER_FLOOR), "{page}");
+        for w in FORBIDDEN {
+            assert!(!page.contains(w), "the page has '{w}':\n{page}");
+        }
+        // a fixed run gives the same bytes except the run time line
+        let out2 = dir.join("page2.md");
+        let args2 = a(&["--version6", "--counts-only", "--cache", &dir.to_string_lossy(), "--cuts-file", &list.to_string_lossy(), "--out", &out2.to_string_lossy()]);
+        assert_eq!(crate::dcf::walkforward::command(&dir, &args2), 0);
+        let strip = |t: String| t.lines().filter(|l| !l.starts_with("Run time")).collect::<Vec<_>>().join("\n");
+        assert_eq!(strip(page), strip(std::fs::read_to_string(&out2).unwrap()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_page_of_the_counts_has_no_forbidden_word() {
+        let counts: Vec<CutCounts> = (2011..=2015).map(|y| tally(y, &[PointResult { left: None, float: 1.0 }, PointResult { left: Some(Left::PriceJump), float: 2.0 }])).collect();
+        let page = render_counts(&counts, "Run time: 1 s.\n");
+        for w in FORBIDDEN {
+            assert!(!page.contains(w), "the page has '{w}':\n{page}");
+        }
+        assert!(page.contains("Version 6") || page.contains("version 6"));
+    }
+}

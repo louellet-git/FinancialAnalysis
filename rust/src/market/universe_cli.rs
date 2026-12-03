@@ -41,7 +41,7 @@ USAGE:
 pub const DEFAULT_YEARS: [i32; 6] = [2004, 2008, 2012, 2016, 2020, 2024];
 const PAUSE: f64 = 0.25;
 const EXCHANGE_URL: &str = "https://www.sec.gov/files/company_tickers_exchange.json";
-const LISTED: [&str; 3] = ["Nasdaq", "NYSE", "CBOE"];
+pub const LISTED: [&str; 3] = ["Nasdaq", "NYSE", "CBOE"];
 const LIVE_PRICE_FROM: &str = "2026-11-19";
 
 fn dir_of(repo: &Path, a: Option<PathBuf>) -> PathBuf {
