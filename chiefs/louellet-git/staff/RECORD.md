@@ -1057,3 +1057,16 @@ His words: "Is it an algorithm? Who's looking, it should be code"
   Quality and Risk, merged). I put its gate before the gates of the blind test.
 - My error: I told him that the share sleeve is flat at each close by rule. It has no such rule; a position can stay
   over the night, and the next start accepts it. I corrected this in my report.
+
+## 2026-12-03, 21:45 UTC: the blind read of the model (design version 6): TOTAL FAIL (no word of his)
+
+- Validated by Quality and Risk (gate G-D). Page `analysis/priors/v6_blind_read_2026-12-03.md` and one log line
+  (pull request 444). I read the page and the log on the branch before my report.
+- V1 fails: mean rank correlation +0.053 (critical 0.035, this form passes), Newey-West t 2.075 against 4.871,
+  cluster t 1.289 against 2.243. B fails: 6 of 24 cells. S, P and H pass. Power at the target 85.5%. The fixed
+  sentence: an edge of about 2.2% a year or more for the top fifth is unlikely.
+- My decisions: M6 stops; no V2 check and no further run on the blind cuts; the paper stock sleeve builds on
+  2026-12-04 as planned (a test of the machine, not evidence of an edge); no claim that the model selects stocks.
+- My reading (mine, not a result): two reads give a small positive rank correlation (seen years +0.03, blind years
+  +0.05). If it is real, it is too small for a sleeve of 20 names after cost and volatility drag. A broad portfolio
+  (the top fifth) loses less to the drag: a hypothesis for the idea queue (row A1), not a conclusion.
