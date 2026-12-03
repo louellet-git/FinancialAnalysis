@@ -75,7 +75,7 @@ pub fn return_points<'m>(points: &[Point], idx: &[usize], rows_of: &impl Fn(u64)
         let p = &points[i];
         let Some(rows) = rows_of(p.cik) else { continue };
         match float_persist::point_at_t1(&p.cik.to_string(), rows, &p.t1)? {
-            One::None => {}
+            One::None | One::NoLater => {}
             One::Split => splits += 1,
             One::Point(mut pt) => {
                 pt.year = p.start_year;

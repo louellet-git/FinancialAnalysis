@@ -83,17 +83,20 @@ pub fn split_jump(shares1: f64, shares2: f64, float1: f64, float2: f64) -> bool 
 /// What one float row gives as a proxy point.
 #[derive(Debug, Clone, PartialEq)]
 pub enum One {
-    /// No later float date within 365 +- 45 days, or no clean count at one end.
+    /// No row at the start, or no clean count at one end of the window.
     None,
+    /// No later float date within 365 x years +- 45 days: the company may have stopped filing (an exit), or the row is missing.
+    NoLater,
     /// The share count jumps while the float does not: a split, left out and counted.
     Split,
     Point(Pt),
 }
 
-/// The proxy point that starts at row `i` (`days`: the float days of the rows). No range check: the callers check the start years.
-fn point_of_row(company: &str, rows: &[FloatRow], days: &[i64], i: usize) -> One {
+/// The proxy point that starts at row `i` (`days`: the float days of the rows), for a window of `years` years. No range check: the
+/// callers check the start years.
+fn point_of_row(company: &str, rows: &[FloatRow], days: &[i64], i: usize, years: i64) -> One {
     let Some((year, month)) = year_month(&rows[i].end) else { return One::None };
-    let Some(j) = later_index(days, i, 1) else { return One::None };
+    let Some(j) = later_index(days, i, years) else { return One::NoLater };
     let (Some(ka), Some(kb)) = (pick(&rows[i]), pick(&rows[j])) else { return One::None };
     let (pa, pb) = (rows[i].proxy[ka].as_ref().unwrap(), rows[j].proxy[kb].as_ref().unwrap());
     if split_jump(pa.shares, pb.shares, rows[i].float, rows[j].float) {
@@ -113,8 +116,8 @@ pub fn proxy_points(company: &str, rows: &[FloatRow], from: i32, to: i32) -> Res
         if !(from..=to).contains(&year) {
             continue;
         }
-        match point_of_row(company, rows, &days, i) {
-            One::None => {}
+        match point_of_row(company, rows, &days, i, 1) {
+            One::None | One::NoLater => {}
             One::Split => flagged += 1,
             One::Point(p) => out.push(p),
         }
@@ -127,8 +130,28 @@ pub fn proxy_points(company: &str, rows: &[FloatRow], from: i32, to: i32) -> Res
 pub fn point_at_t1(company: &str, rows: &[FloatRow], t1: &str) -> Result<One, DcfError> {
     let year = year_month(t1).map(|x| x.0).ok_or_else(|| DcfError(format!("bad float date '{t1}'")))?;
     check_years(year, year)?;
+    Ok(proxy_return(company, rows, t1, 1))
+}
+
+/// The ONE proxy return of the version 6 harness: from the float date `t1` to the float date `years` later (365 x years +- 45 days),
+/// split-safe, from the proxy and nothing else (the close is the control row only). It has NO guard on the start year: the guard of the
+/// blind years sits at the command level (`point_at_t1` for the seen years; the logged blind read for the blind years).
+pub fn proxy_return(company: &str, rows: &[FloatRow], t1: &str, years: i64) -> One {
     let days: Vec<i64> = rows.iter().map(|r| r.day()).collect();
-    Ok(rows.iter().position(|r| r.end == t1).map_or(One::None, |i| point_of_row(company, rows, &days, i)))
+    rows.iter().position(|r| r.end == t1).map_or(One::None, |i| point_of_row(company, rows, &days, i, years))
+}
+
+/// The return from the float date `t1` to the last float row after it (the last price of a company that stopped filing), with a clean
+/// count at both ends and no split flag. 0 when there is no such row (the last price is the price at t1).
+pub fn last_proxy_return(rows: &[FloatRow], t1: &str) -> f64 {
+    let Some(i) = rows.iter().position(|r| r.end == t1) else { return 0.0 };
+    let Some(j) = (i + 1..rows.len()).max_by_key(|j| rows[*j].day()) else { return 0.0 };
+    let (Some(ka), Some(kb)) = (pick(&rows[i]), pick(&rows[j])) else { return 0.0 };
+    let (pa, pb) = (rows[i].proxy[ka].as_ref().unwrap(), rows[j].proxy[kb].as_ref().unwrap());
+    if split_jump(pa.shares, pb.shares, rows[i].float, rows[j].float) {
+        return 0.0;
+    }
+    pb.price / pa.price - 1.0
 }
 
 /// The close points: the same dates, the closes on or before t1 and t2 (at most `CLOSE_GAP_DAYS` before).

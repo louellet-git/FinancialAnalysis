@@ -1,0 +1,777 @@
+//! Tests of the version 6 harness past the counts (`wf_v6`, `wf_float`): fixtures with fixed answers, no real data.
+//! The ticket is `T-20261202-v6-harness` (plan rows 5 to 22 and H3).
+
+use super::auto::Rules;
+use super::float_persist;
+use super::float_proxy::{FloatRow, Proxy};
+use super::walkforward::{self as wf, BandCell};
+use super::wf_float::tests::{a, gz, synthetic_facts, temp};
+use super::wf_float::{self, CutCounts, Left, Meta, ModelEnv, Point, Signal, BLIND_CUTS, UNDER_FLOOR};
+use super::wf_v6::*;
+use mapcheck::registry::Registry;
+use rayon::prelude::*;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+fn approx(x: f64, y: f64) -> bool {
+    (x - y).abs() < 1e-12
+}
+
+/// A float row with a proxy (the cover count and the weighted count the same); `raw` is twice the price, so a code that reads `raw` fails.
+fn frow(end: &str, filed: &str, shares: f64, price: f64) -> FloatRow {
+    let p = Proxy { shares, date: end.into(), raw: 2.0 * price, price, flags: vec![] };
+    FloatRow { ticker: "T".into(), end: end.into(), filed: filed.into(), form: "10-K".into(), float: shares * price, float_flags: vec![], proxy: [Some(p.clone()), None, Some(p)] }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Row 5 and row 16: the proxy return, split-safe
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn the_proxy_return_is_t1_to_t2_and_the_guard_is_at_the_command_level() {
+    // t1 = 2013-06-28 (a blind start year): proxy 10, then 12 one year later, then 15 three years later
+    let rows = vec![frow("2013-06-28", "2014-02-20", 1e7, 10.0), frow("2014-06-30", "2015-02-20", 1e7, 12.0), frow("2016-06-29", "2017-02-20", 1e7, 15.0)];
+    match return_of(&rows, "2013-06-28", 1) {
+        Ret::Value(r) => assert!(approx(r, 0.2), "{r}"),
+        x => panic!("{x:?}"),
+    }
+    match return_of(&rows, "2013-06-28", 3) {
+        Ret::Value(r) => assert!(approx(r, 0.5), "{r}"),
+        x => panic!("{x:?}"),
+    }
+    // the same function in the seen-years guard: a blind start year is refused there, and here it is not (the guard is the command)
+    assert!(float_persist::point_at_t1("x", &rows, "2013-06-28").is_err());
+    assert!(matches!(float_persist::proxy_return("x", &rows, "2013-06-28", 1), float_persist::One::Point(_)));
+    // a row at 730 days: no float date in the window, but the company went on filing: a gap (missing), not an exit
+    assert_eq!(return_of(&rows, "2014-06-30", 1), Ret::Missing);
+    // no row after the window: an exit, the last price is the price at t1 (return to the last price 0)
+    assert_eq!(return_of(&rows[..1], "2013-06-28", 1), Ret::Exit { to_last: 0.0 });
+    // an off-cycle row before the window (a change of the fiscal year): the return to the last price is kept
+    let off = vec![frow("2013-06-28", "2014-02-20", 1e7, 10.0), frow("2013-12-31", "2014-03-20", 1e7, 8.0)];
+    match return_of(&off, "2013-06-28", 1) {
+        Ret::Exit { to_last } => assert!(approx(to_last, -0.2), "{to_last}"),
+        x => panic!("{x:?}"),
+    }
+    // no row at t1
+    assert_eq!(return_of(&rows, "2013-07-01", 1), Ret::Missing);
+}
+
+#[test]
+fn a_two_for_one_split_with_no_split_row_is_flagged_and_counted_not_a_minus_50_percent_return() {
+    // shares x2 and a float that stays the same: price 10 -> 5 is a split (the proxy of the same basis would give 0)
+    let split = vec![frow("2013-06-28", "2014-02-20", 1e7, 10.0), frow("2014-06-30", "2015-02-20", 2e7, 5.0)];
+    assert_eq!(return_of(&split, "2013-06-28", 1), Ret::Split);
+    assert_eq!(ret_value(&Ret::Split, ExitClass::Other, Bound::Low), None);
+    // exactly 1.5x counts; below 1.5x does not
+    assert_eq!(return_of(&[frow("2013-06-28", "", 1e7, 10.0), frow("2014-06-30", "", 1.5e7, 20.0 / 3.0)], "2013-06-28", 1), Ret::Split);
+    // a real issue (the float also doubles): the return is kept
+    let issue = vec![frow("2013-06-28", "2014-02-20", 1e7, 10.0), frow("2014-06-30", "2015-02-20", 2e7, 10.0)];
+    assert_eq!(return_of(&issue, "2013-06-28", 1), Ret::Value(0.0));
+    // the page counts the flagged point
+    let mk = |r: Ret| HPoint { cik: 1, start_year: 2013, month: 6, f_day: 0, float: 1.0, signal: 1.0, rivals: [None; 3], r1: r, r3: Ret::Missing, exit: ExitClass::Other, close_r1: None, selected: true };
+    let pts = [mk(Ret::Split), mk(Ret::Value(0.1)), mk(Ret::Missing), mk(Ret::Exit { to_last: 0.0 })];
+    let refs: Vec<&HPoint> = pts.iter().collect();
+    let c = return_counts(&refs, 1);
+    assert_eq!((c.points, c.value, c.exits, c.split, c.missing), (4, 1, 1, 1, 1));
+}
+
+#[test]
+fn the_close_return_is_the_control_and_uses_the_closes_on_the_dates_of_the_proxy() {
+    let rows = vec![frow("2013-06-28", "2014-02-20", 1e7, 10.0), frow("2014-06-30", "2015-02-20", 1e7, 12.0)];
+    let d = |s: &str| mapcheck::dates::parse(s).unwrap();
+    let prices = vec![(d("2013-06-28"), 20.0), (d("2014-06-27"), 30.0)];
+    // the proxy return is +20%; the close return is +50%: two different numbers
+    assert!(approx(close_return(&rows, &prices, "2013-06-28", 1).unwrap(), 0.5));
+    assert!(matches!(return_of(&rows, "2013-06-28", 1), Ret::Value(r) if approx(r, 0.2)));
+    assert_eq!(close_return(&rows, &[], "2013-06-28", 1), None);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rows 9 and 10: the exit bounds and the rule
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn the_two_exit_bounds_have_the_fixed_values() {
+    assert!(approx(exit_return(ExitClass::Failure, Bound::Low), -1.0));
+    assert!(approx(exit_return(ExitClass::Failure, Bound::High), -0.30));
+    assert!(approx(exit_return(ExitClass::Merger, Bound::Low), 0.02));
+    assert!(approx(exit_return(ExitClass::Merger, Bound::High), 0.02));
+    assert!(approx(exit_return(ExitClass::Other, Bound::Low), 0.0) && approx(exit_return(ExitClass::Other, Bound::High), 0.0));
+    // the classes of PR 427
+    use crate::market::universe_cli::Exit;
+    assert_eq!((exit_class(Exit::Acquired), exit_class(Exit::Failed), exit_class(Exit::Delisted), exit_class(Exit::Deregistered), exit_class(Exit::NoExitForm)), (ExitClass::Merger, ExitClass::Failure, ExitClass::Other, ExitClass::Other, ExitClass::Other));
+    // the return of a window with an exit: the return to the last price, then the last return
+    let fail = Ret::Exit { to_last: 0.0 };
+    assert!(approx(ret_value(&fail, ExitClass::Failure, Bound::Low).unwrap(), -1.0));
+    assert!(approx(ret_value(&fail, ExitClass::Failure, Bound::High).unwrap(), -0.30));
+    let chained = Ret::Exit { to_last: 0.10 };
+    assert!(approx(ret_value(&chained, ExitClass::Failure, Bound::High).unwrap(), 1.10 * 0.70 - 1.0));
+    assert!(approx(ret_value(&chained, ExitClass::Merger, Bound::Low).unwrap(), 1.10 * 1.02 - 1.0));
+    // a company that stays: the same value for both bounds
+    assert_eq!((ret_value(&Ret::Value(0.3), ExitClass::Failure, Bound::Low), ret_value(&Ret::Value(0.3), ExitClass::Failure, Bound::High)), (Some(0.3), Some(0.3)));
+    assert_eq!(ret_value(&Ret::Missing, ExitClass::Merger, Bound::High), None);
+}
+
+#[test]
+fn v1_decides_only_if_both_exit_bounds_give_the_same_verdict() {
+    assert_eq!(decide_exits(true, true), Verdict::Pass);
+    assert_eq!(decide_exits(false, false), Verdict::Fail);
+    assert_eq!(decide_exits(true, false), Verdict::NotDecided);
+    assert_eq!(decide_exits(false, true), Verdict::NotDecided);
+    assert_eq!(Verdict::NotDecided.word(), "not decided: the exits decide");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rows 6, 7 and 8 on the points of the version 6 path
+// ---------------------------------------------------------------------------------------------
+
+fn hp(cik: u64, year: i32, month: u32, float: f64, signal: f64, r: f64) -> HPoint {
+    HPoint { cik, start_year: year, month, f_day: 100 * i64::from(year), float, signal, rivals: [None; 3], r1: Ret::Value(r), r3: Ret::Value(r), exit: ExitClass::Other, close_r1: None, selected: false }
+}
+
+#[test]
+fn the_selection_keeps_the_two_upper_float_thirds_of_each_cut() {
+    let mut v: Vec<HPoint> = (1..=9).map(|i| hp(i, 2013, 6, i as f64, 0.0, 0.0)).collect();
+    v.extend((1..=10).map(|i| hp(100 + i, 2014, 6, 11.0 - i as f64, 0.0, 0.0)));
+    mark_selected(&mut v);
+    let kept = |y: i32| v.iter().filter(|p| p.start_year == y && p.selected).map(|p| p.float).collect::<Vec<_>>();
+    let mut k13 = kept(2013);
+    k13.sort_by(|a, b| a.total_cmp(b));
+    assert_eq!(k13, [4.0, 5.0, 6.0, 7.0, 8.0, 9.0]);
+    assert_eq!(kept(2014).len(), 7, "10 points: the first 10 / 3 = 3 are dropped");
+    assert_eq!(population(&v, Pop::Selected).len(), 13);
+    assert_eq!(population(&v, Pop::Lower).len(), 6);
+    assert_eq!(population(&v, Pop::All).len(), 19);
+}
+
+#[test]
+fn the_excess_is_the_return_less_the_mean_of_the_month_group_of_the_start_year() {
+    // 3 points in June 2013: below 30 they use their calendar quarter (the same three points): the excess is -0.1, 0, +0.1
+    let v = [hp(1, 2013, 6, 1.0, 0.0, 0.1), hp(2, 2013, 6, 1.0, 0.0, 0.2), hp(3, 2013, 6, 1.0, 0.0, 0.3)];
+    let refs: Vec<&HPoint> = v.iter().collect();
+    let ex = excess_of(&refs, &|p| ret_value(&p.r1, p.exit, Bound::High));
+    assert!(approx(ex[0].unwrap(), -0.1) && approx(ex[1].unwrap(), 0.0) && approx(ex[2].unwrap(), 0.1), "{ex:?}");
+    // the same June of another start year is another group: a lone point has excess 0
+    let w = [hp(1, 2013, 6, 1.0, 0.0, 0.1), hp(2, 2013, 6, 1.0, 0.0, 0.3), hp(3, 2014, 6, 1.0, 0.0, 0.9)];
+    let refs: Vec<&HPoint> = w.iter().collect();
+    let ex = excess_of(&refs, &|p| ret_value(&p.r1, p.exit, Bound::High));
+    assert!(approx(ex[0].unwrap(), -0.1) && approx(ex[1].unwrap(), 0.1) && approx(ex[2].unwrap(), 0.0), "{ex:?}");
+    // a month with fewer than 30 points joins its calendar quarter: 3 points in June (0.1, 0.2, 0.3) and 2 in May (0.7, 0.9) share the
+    // second quarter, whose mean is 2.2 / 5 = 0.44 (a June group of its own would have the mean 0.2)
+    let q = [hp(1, 2013, 6, 1.0, 0.0, 0.1), hp(2, 2013, 6, 1.0, 0.0, 0.2), hp(3, 2013, 6, 1.0, 0.0, 0.3), hp(4, 2013, 5, 1.0, 0.0, 0.7), hp(5, 2013, 5, 1.0, 0.0, 0.9)];
+    let refs: Vec<&HPoint> = q.iter().collect();
+    let ex = excess_of(&refs, &|p| ret_value(&p.r1, p.exit, Bound::High));
+    for (k, want) in [0.1 - 0.44, 0.2 - 0.44, 0.3 - 0.44, 0.7 - 0.44, 0.9 - 0.44].into_iter().enumerate() {
+        assert!(approx(ex[k].unwrap(), want), "{k}: {ex:?}");
+    }
+    // a point with no return has no excess and does not enter the mean
+    let mut x = [hp(1, 2013, 6, 1.0, 0.0, 0.1), hp(2, 2013, 6, 1.0, 0.0, 0.3), hp(3, 2013, 6, 1.0, 0.0, 0.0)];
+    x[2].r1 = Ret::Missing;
+    let refs: Vec<&HPoint> = x.iter().collect();
+    let ex = excess_of(&refs, &|p| ret_value(&p.r1, p.exit, Bound::High));
+    assert!(approx(ex[0].unwrap(), -0.1) && ex[2].is_none());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Row 11: V1 on the selected points
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn v1_reads_the_selected_points_only_and_the_lower_third_never_gives_its_score() {
+    let mut v: Vec<HPoint> = Vec::new();
+    for y in [2013, 2014] {
+        // floats 1..9: the lower third is the floats 1, 2, 3 and carries an absurd score
+        v.extend((1..=9).map(|i| hp(i + 10 * (y as u64 - 2012), y, 6, i as f64, if i <= 3 { 1.0e9 } else { i as f64 }, 0.01 * i as f64)));
+    }
+    mark_selected(&mut v);
+    let sel = v1_inputs(&v, Pop::Selected, Bound::High);
+    assert_eq!(sel.len(), 12);
+    assert!(sel.iter().all(|p| p.ratio < 1.0e6), "a lower-third score entered the selected points");
+    let all = v1_inputs(&v, Pop::All, Bound::High);
+    assert_eq!(all.len(), 18);
+    assert_eq!(v1_inputs(&v, Pop::Lower, Bound::High).len(), 6);
+    // the slot of V1 holds the 1-year excess in both places (3 lags in the frozen V1)
+    assert!(sel.iter().all(|p| p.r1 == p.r3));
+    let three = v1_inputs_3y(&v, Pop::Selected, Bound::High);
+    assert_eq!(three.len(), 12);
+}
+
+/// A random number in (-0.5, 0.5) from a state (the generator of the frozen fixtures).
+fn lcg(state: &mut u64) -> f64 {
+    *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    ((*state >> 33) as f64 / (1u64 << 31) as f64) - 0.5
+}
+
+/// `cuts` cuts of `n` companies: the model of the frozen fixtures (`synth_pts`): a random score, a company effect that persists, `planted`
+/// times the score, and noise; the float for the selection is random.
+fn synth_hpoints(cuts: usize, n: usize, seed: u64, planted: f64) -> Vec<HPoint> {
+    let mut st = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    let effect: Vec<f64> = (0..n).map(|_| lcg(&mut st)).collect();
+    let mut out = Vec::new();
+    for c in 0..cuts {
+        for (i, eff) in effect.iter().enumerate() {
+            let score = lcg(&mut st);
+            let float = lcg(&mut st);
+            let r = 0.3 * eff + planted * score + 0.5 * lcg(&mut st);
+            let rivals = [Some(lcg(&mut st)), Some(lcg(&mut st)), Some(lcg(&mut st))];
+            let mut p = hp(i as u64, 2012 + c as i32, 6, float, score, r);
+            p.rivals = rivals;
+            out.push(p);
+        }
+    }
+    mark_selected(&mut out);
+    out
+}
+
+fn cut_list(n: usize) -> Vec<i32> {
+    (0..n as i32).map(|c| 2012 + c).collect()
+}
+
+#[test]
+fn a_planted_strength_is_found_by_v1_on_the_selected_points_for_both_exit_bounds() {
+    let v = synth_hpoints(6, 90, 11, 1.0);
+    let (low, high) = (eval_v1(&v, Bound::Low, &cut_list(6), 100), eval_v1(&v, Bound::High, &cut_list(6), 100));
+    for e in [&low, &high] {
+        assert!(e.v1.mean > 0.3, "{}", e.v1.mean);
+        assert!(e.v1_pass(), "{:?}", e.stats.iter().map(|x| (x.name.clone(), x.real, x.crit)).collect::<Vec<_>>());
+        assert_eq!(e.runs, 100);
+    }
+    assert_eq!(decide_exits(low.v1_pass(), high.v1_pass()), Verdict::Pass);
+    // a planted reverse strength fails, with the same chain
+    let w = synth_hpoints(6, 90, 11, -1.0);
+    let e = eval_v1(&w, Bound::High, &cut_list(6), 100);
+    assert!(e.v1.mean < -0.3 && !e.v1_pass());
+}
+
+/// For each of 1,000 fixture seeds with a random score: whether V1 passes (the four conditions), and whether each V1 condition ALONE is met
+/// (Newey-West t, two-way cluster t, the mean above the 95th percentile of the placebo means). The chain is the version 6 one: 90 names a
+/// cut, the 60 of the two upper float thirds, the month groups, the 1-year excess in the slot of V1, 3 lags, 200 placebo runs, as the frozen
+/// condition 8 tests (6 cuts, 60 names). Made once for the four tests. Time: about 30 s on 4 cores (the frozen test of 1,000 seeds: 28 s).
+fn condition_counts() -> &'static [usize; 4] {
+    static COUNTS: std::sync::OnceLock<[usize; 4]> = std::sync::OnceLock::new();
+    COUNTS.get_or_init(|| {
+        (0..1000u64)
+            .into_par_iter()
+            .map(|seed| {
+                let e = eval_v1(&synth_hpoints(6, 90, 5000 + seed, 0.0), Bound::High, &cut_list(6), 200);
+                [e.stats[1].above(), e.stats[2].above(), e.stats[0].above(), e.v1_pass()].map(usize::from)
+            })
+            .reduce(|| [0; 4], |a, b| [a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3]])
+    })
+}
+
+#[test]
+fn condition_8_for_v1_alone_the_joint_rate_is_in_1_to_9_percent_of_1000_seeds() {
+    // the window of the design: 1% to 9% of 1,000 seeds (10 to 90); the measured rate sits at its lower edge (see `condition_counts`)
+    let n = condition_counts()[3];
+    assert!((10..=90).contains(&n), "{n} of 1000");
+}
+
+#[test]
+fn condition_8_for_v1_alone_the_newey_west_t_alone_is_in_2_to_8_percent_of_1000_seeds() {
+    let n = condition_counts()[0];
+    assert!((20..=80).contains(&n), "{n} of 1000");
+}
+
+#[test]
+fn condition_8_for_v1_alone_the_cluster_t_alone_is_in_2_to_8_percent_of_1000_seeds() {
+    let n = condition_counts()[1];
+    assert!((20..=80).contains(&n), "{n} of 1000");
+}
+
+#[test]
+fn condition_8_for_v1_alone_the_placebo_mean_alone_is_in_2_to_8_percent_of_1000_seeds() {
+    let n = condition_counts()[2];
+    assert!((20..=80).contains(&n), "{n} of 1000");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Row 13: the TOTAL and the labels; row 12 on the page; row 14 the key; row 21 the first lines
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn the_total_reads_s_p_h_b_and_v1_and_not_v2_or_v3() {
+    let ok = Parts { s: true, p: true, h: true, b: true, v1: Verdict::Pass, floor: true };
+    let (text, verdict) = total_v6(&ok);
+    assert_eq!(text, "S PASS, P PASS, H PASS, B PASS, V1 PASS");
+    assert_eq!(verdict, "PASS");
+    assert!(!text.contains("V2") && !text.contains("V3"));
+    // each part alone makes the TOTAL fail
+    for (k, p) in [Parts { s: false, ..ok.clone() }, Parts { p: false, ..ok.clone() }, Parts { h: false, ..ok.clone() }, Parts { b: false, ..ok.clone() }, Parts { v1: Verdict::Fail, ..ok.clone() }].into_iter().enumerate() {
+        assert_eq!(total_v6(&p).1, "FAIL", "part {k}");
+    }
+    // the exits disagree: not decided; under the floor: does not decide
+    assert_eq!(total_v6(&Parts { v1: Verdict::NotDecided, ..ok.clone() }).1, "not decided: the exits decide");
+    assert_eq!(total_v6(&Parts { floor: false, ..ok }).1, UNDER_FLOOR);
+}
+
+fn counts_of(uppers: &[(i32, usize)]) -> Vec<CutCounts> {
+    uppers.iter().map(|(y, n)| CutCounts { year: *y, candidates: *n, left: BTreeMap::new(), with_model: *n, with_proxy: *n, upper: *n, refusals: BTreeMap::new(), ew_by_third: [0; 3], ew_cured: 0, tab_run: false, tab: [0; 3] }).collect()
+}
+
+fn cell(cut: i32, ok: bool) -> BandCell {
+    BandCell { cut, series: "revenue", horizon: 1, n: 100, shares: if ok { [10.0, 80.0, 10.0] } else { [30.0, 40.0, 30.0] }, ok }
+}
+
+/// The page of a fixture read: 6 cuts of synthetic points (the cut years 2012 to 2017 stand for the 4 blind cuts and others), the counts of
+/// the floor given.
+fn page_for(uppers: &[(i32, usize)], other_blobs: Vec<String>) -> String {
+    let v = synth_hpoints(4, 90, 3, 1.0);
+    let cuts = [2012, 2013, 2014, 2015];
+    let (low, high) = (eval_v1(&v, Bound::Low, &cuts, 30), eval_v1(&v, Bound::High, &cuts, 30));
+    let desc = vec![DescRow { name: "the two upper float thirds".into(), low: describe_v1(&v1_inputs(&v, Pop::Selected, Bound::Low), &cuts), high: describe_v1(&v1_inputs(&v, Pop::Selected, Bound::High), &cuts) }];
+    let counts = counts_of(uppers);
+    let key = wf::BlindKey { blob: "abc123".into(), other_blobs };
+    let bands = vec![cell(2011, false), cell(2012, true), cell(2013, true)];
+    let universe = vec![UniverseRow { year: 2012, candidates: 10, no_ticker: 4, no_price_file: 6 }, UniverseRow { year: 2013, candidates: 10, no_ticker: 4, no_price_file: 6 }, UniverseRow { year: 2014, candidates: 10, no_ticker: 4, no_price_file: 6 }, UniverseRow { year: 2015, candidates: 10, no_ticker: 4, no_price_file: 6 }];
+    let poison = p_result(40, 4, vec![]);
+    render_v6(&PageIn { runs: 30, key: &key, design_file: wf_float::DESIGN_V6, head: "Run time: 1 s.\n", args: "fa dcf walkforward --version6", counts: &counts, universe: &universe, poison: &poison, trunc: &[], bands: &bands, points: &v, low: &low, high: &high, desc: &desc, desc_3y: &desc, control: None })
+}
+
+#[test]
+fn the_page_under_the_floor_prints_the_floor_line_and_no_v1_verdict_and_marks_the_b_row_of_cut_2011() {
+    let page = page_for(&[(2011, 463), (2012, 1411), (2013, 1433), (2014, 1281), (2015, 1500)], vec![]);
+    assert!(page.contains(UNDER_FLOOR), "{page}");
+    assert!(page.contains("| V1 rank | as above | under the size floor; it does not decide | under the size floor; it does not decide |"), "{page}");
+    assert!(page.contains("| TOTAL | S, P, H, B and V1 all pass (V2 and V3 are outside the TOTAL) | S PASS, P PASS, H PASS, B PASS, V1 under the size floor; it does not decide | under the size floor; it does not decide |"), "{page}");
+    assert!(page.contains("| 2011 | 463 | under the floor; not a cut of the table (amendment 1): a description |"), "{page}");
+    // the B row of cut 2011: the label, and it is not counted (2 ok cells of 2)
+    assert!(page.contains("seen 2026-12-02; not a cut of the table; not counted"), "{page}");
+    assert!(page.contains("| B bands | the T1 band rule in at least 80% of the cells of the cuts of the table (cut 2011 is printed, marked \"seen 2026-12-02\", and not counted: 1 cells) | 2 of 2 cells | PASS |"), "{page}");
+    // V2 and V3 on their own lines, outside the TOTAL
+    assert!(page.contains("- V2 (low bound;") && page.contains("- V3 (high bound; against free cash flow yield;"), "{page}");
+    // N and its source
+    assert!(page.contains("Placebo runs N = 30") && page.contains("N from the N run of amendment 2"), "{page}");
+    assert!(!page.contains("NEW LOG KEY"), "{page}");
+}
+
+#[test]
+fn the_page_at_the_floor_prints_the_v1_row_as_a_verdict_and_a_new_key_is_loud() {
+    let page = page_for(&[(2012, 1411), (2013, 1433), (2014, 1337), (2015, 1282)], vec!["old-blob".into()]);
+    assert!(page.contains("Floor line: each of the 4 blind cuts (start years 2012 to 2015) has 1282 names or more"), "{page}");
+    assert!(page.contains("| V1 rank (the two upper thirds, 1-year excess return, 3 Newey-West lags) |"), "{page}");
+    assert!(page.contains("both exit bounds give the same verdict"), "{page}");
+    assert!(page.contains("!!! NEW LOG KEY: the design file was EDITED since an earlier read of these cuts (earlier blob old-blob). This read has the new key abc123."), "{page}");
+    assert!(page.contains("LOG KEY of this read: design file blob abc123."), "{page}");
+    assert!(page.contains("The model uses the default beta in all years (`run_model` gives no market index), so the beta is the same in the seen and the blind years."), "{page}");
+}
+
+#[test]
+fn the_first_lines_hold_the_design_items() {
+    let t = first_lines_v6();
+    for needle in [
+        "DESIGN VERSION 6: the fourth change after a seen result",
+        "The count of variants of the family is 4",
+        "The B row of cut 2011 was seen on 2026-12-02",
+        "Disclosure 1",
+        "Disclosure 2",
+        "the two upper float thirds of each cut",
+        "A V1 pass shows information, not size",
+        "The model refuses 2% to 17% of the candidates of a cut, mostly companies whose projected cash flow value is negative; the share depends on the table of the cut; the claim covers only the companies the model values",
+        "The single-panel power cells at 1,283 and 1,282 names are noise and are not read; the power of record is the mean over 10 panels (amendment 2)",
+        "The rule text of amendment 1 says 1,288",
+    ] {
+        assert!(t.contains(needle), "the first lines miss '{needle}':\n{t}");
+    }
+    // the same lines head the page
+    assert!(page_for(&[(2012, 1411), (2013, 1433), (2014, 1337), (2015, 1282)], vec![]).contains(&t));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Row 19: S, the universe from the CIK list
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn the_universe_is_the_cik_list_and_holds_the_company_with_no_ticker_and_no_price_file() {
+    let p = |y: i32, cik: u64| Point { start_year: y, cik, f: format!("{y}-02-20"), t0: String::new(), t1: String::new(), t1_rule: String::new(), float_t0: 1.0 };
+    // CIK 1 is a ticker of the store now and has a price file; CIKs 2 and 3 left (no ticker, no price file)
+    let pts: Vec<Point> = BLIND_CUTS.iter().flat_map(|y| [p(*y, 1), p(*y, 2), p(*y, 3)]).collect();
+    let rows = universe_rows(&pts, &|c| c == 1, &|c| c == 1);
+    assert_eq!(rows.len(), 4);
+    for r in &rows {
+        assert_eq!((r.candidates, r.no_ticker, r.no_price_file), (3, 2, 2), "{r:?}");
+    }
+    assert!(s_pass(&rows));
+    // a universe of tickers of today only: no company that left, S fails
+    let today: Vec<Point> = pts.iter().filter(|x| x.cik == 1).cloned().collect();
+    let rows = universe_rows(&today, &|c| c == 1, &|c| c == 1);
+    assert_eq!(rows[0].candidates, 1);
+    assert!(!s_pass(&rows));
+    // a cut of the table is missing: S does not pass
+    assert!(!s_pass(&universe_rows(&pts[..9], &|c| c == 1, &|c| c == 1)));
+}
+
+// ---------------------------------------------------------------------------------------------
+// The whole chain on one fixture company: rows 15 and 18
+// ---------------------------------------------------------------------------------------------
+
+struct Chain {
+    inputs: Vec<super::walkforward::CompanyInput>,
+    tables: BTreeMap<i32, super::walkforward::CutTable>,
+    dir: PathBuf,
+}
+
+/// 44 companies of the synthetic facts and the subject (the last): the table of the cut 2016 and the subject's observation at
+/// f = 2017-02-20. `later`: facts filed after f with other values (the poison).
+fn chain(later: Option<(f64, f64)>) -> Chain {
+    let dir = temp("chain");
+    let reg = Registry::embedded().unwrap();
+    let cuts = [2016];
+    let mut inputs: Vec<super::walkforward::CompanyInput> = (1..45)
+        .map(|k| {
+            let f: mapcheck::facts::CompanyFacts = serde_json::from_str(&synthetic_facts(k, 0.3, None)).unwrap();
+            wf::company_of_facts(&reg, &dir, &format!("T{k}"), &f, &cuts, &[], None)
+        })
+        .collect();
+    let subject: mapcheck::facts::CompanyFacts = serde_json::from_str(&synthetic_facts(0, 0.3, later)).unwrap();
+    inputs.push(wf::company_of_facts(&reg, &dir, "T0", &subject, &cuts, &[], None));
+    let tables = wf::tables_of(&inputs, &cuts);
+    Chain { inputs, tables, dir }
+}
+
+fn fixture_point() -> Point {
+    Point { start_year: 2017, cik: 1, f: "2017-02-20".into(), t0: "2016-06-30".into(), t1: "2017-06-30".into(), t1_rule: "next_float".into(), float_t0: 3.0e9 }
+}
+
+/// The signal of the subject for the proxy rows given; `cut_f`: the date up to which the proxy rows are read.
+fn signal_with(ch: &Chain, rows: &[FloatRow], cut_f: &str) -> (Option<Left>, Option<Signal>) {
+    let rules = Rules::default();
+    let rules_no_price = Rules { equity_weight_one: true, ..Rules::default() };
+    let env = ModelEnv { tables: &ch.tables, rules: &rules, rules_no_price: &rules_no_price, curves: None };
+    let meta = Meta { listed: true, rows: rows.to_vec(), company: Some(ch.inputs.len() - 1), prices: Vec::new() };
+    let (left, _, sig) = wf_float::outcome_full(&fixture_point(), Some(&meta), &ch.inputs, &env, cut_f);
+    (left, sig)
+}
+
+/// Three float dates of the subject. The 10-K of f (2017-02-20) shows the float of t0 = 2016-06-30 (price 30), the first row of the company
+/// (so a later row can reach it only by the one-neighbour rule `price_jump`, 30 times). The next float date t1 = 2017-06-30 (filed
+/// 2018-02-20) is 33, t2 = 2018-06-30 is 36.3.
+fn chain_rows() -> Vec<FloatRow> {
+    vec![frow("2016-06-30", "2017-02-20", 1e8, 30.0), frow("2017-06-30", "2018-02-20", 1e8, 33.0), frow("2018-06-30", "2019-02-20", 1e8, 36.3)]
+}
+
+#[test]
+fn the_whole_chain_is_point_in_time_the_signal_uses_what_is_public_at_f_and_the_return_what_starts_at_t1() {
+    let ch = chain(None);
+    let rows = chain_rows();
+    let (left, sig) = signal_with(&ch, &rows, "2017-02-20");
+    assert_eq!(left, None);
+    let sig = sig.expect("a signal");
+    assert!(sig.ratio.is_finite() && sig.ratio > 0.0);
+    // the return: t1 = 2017-06-30 (33) to t2 = 2018-06-30 (36.3): +10%
+    assert!(matches!(return_of(&rows, "2017-06-30", 1), Ret::Value(r) if approx(r, 0.1)));
+
+    // (1) poison on the decision side: every row filed after f and every fact filed after f changes; the signal and the decision stay.
+    let poison_rows = poison_rows_after(&rows, "2017-02-20", POISON_ROWS);
+    assert!(approx(poison_rows[1].proxy[0].as_ref().unwrap().price, 33.0 * POISON_ROWS) && poison_rows[0].proxy[0].as_ref().unwrap().price == 30.0);
+    let ch_poison = chain(Some((1000.0, 1000.0)));
+    let (left_p, sig_p) = signal_with(&ch_poison, &poison_rows, "2017-02-20");
+    assert_eq!((left, sig.ratio.to_bits()), (left_p, sig_p.expect("a signal").ratio.to_bits()), "a fact or a proxy filed after f moved the signal");
+    // the truncation: the rows filed after f dropped give the same
+    let (left_t, sig_t) = signal_with(&ch, &truncate_rows_at(&rows, "2017-02-20"), "2017-02-20");
+    assert_eq!((left_t, sig_t.map(|s| s.ratio.to_bits())), (left, Some(sig.ratio.to_bits())));
+    // the cut taken away (the rows read up to a later date) lets the poison in: the signal moves
+    let (_, leaky) = signal_with(&ch_poison, &poison_rows, "9999-12-31");
+    assert_ne!(leaky.map(|s| s.ratio.to_bits()), Some(sig.ratio.to_bits()), "the poison did not move a leaky run: the check cannot fail");
+
+    // (2) the return reads no row before t1: every row with a float date before t1 (t0) is changed; the return stays.
+    let mut early = rows.clone();
+    for r in early.iter_mut().filter(|r| r.end.as_str() < "2017-06-30") {
+        for p in r.proxy.iter_mut().flatten() {
+            p.price *= 77.0;
+            p.raw *= 77.0;
+        }
+    }
+    assert_eq!(return_of(&early, "2017-06-30", 1), return_of(&rows, "2017-06-30", 1));
+    // and a row from t1 on does move it
+    let mut late = rows.clone();
+    late[2].proxy[0].as_mut().unwrap().price *= 2.0;
+    late[2].proxy[2].as_mut().unwrap().price *= 2.0;
+    assert_ne!(return_of(&late, "2017-06-30", 1), return_of(&rows, "2017-06-30", 1));
+    let _ = std::fs::remove_dir_all(&ch.dir);
+    let _ = std::fs::remove_dir_all(&ch_poison.dir);
+}
+
+#[test]
+fn part_p_passes_with_the_cut_and_fails_without_it_and_with_a_leaking_run() {
+    let ch = chain(None);
+    let rows = chain_rows();
+    let p = fixture_point();
+    let sig_of = |left: Option<Left>, s: Option<Signal>| Sig { cik: p.cik, start_year: p.start_year, left, why: None, signal: s };
+    let (l0, s0) = signal_with(&ch, &rows, &p.f);
+    let ch_poison = chain(Some((1000.0, 1000.0)));
+    let poisoned = poison_rows_after(&rows, &p.f, POISON_ROWS);
+    let (l1, s1) = signal_with(&ch_poison, &poisoned, &p.f);
+    let clean = [sig_of(l0, s0)];
+    // the harness with the cut: the same points
+    assert!(compare_sigs(&clean, &[sig_of(l1, s1)]).is_empty());
+    assert!(p_result(1, 1, vec![]).pass());
+    // the harness with the cut removed: the signal moves, and P fails
+    let (l2, s2) = signal_with(&ch_poison, &poisoned, "9999-12-31");
+    let diffs = compare_sigs(&clean, &[sig_of(l2, s2)]);
+    assert_eq!(diffs, ["point CIK 1 start year 2017"]);
+    assert!(!p_result(1, 1, diffs).pass());
+    // a different number of points fails
+    assert_eq!(compare_sigs(&clean, &[]).len(), 1);
+    // the truncation run on the proxy side: no difference for the rows of the chain
+    let rows2 = rows.clone();
+    assert!(truncation_differences(&[p], &move |_| rows2.clone()).is_empty());
+    let _ = std::fs::remove_dir_all(&ch.dir);
+    let _ = std::fs::remove_dir_all(&ch_poison.dir);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rows 14, 20 and 22: the guard, `--counts-only`, the command on a fixture store, determinism
+// ---------------------------------------------------------------------------------------------
+
+/// A repo folder with the version 6 design file (and the version 5 one).
+fn repo_with_design(name: &str, v6_text: &str) -> PathBuf {
+    let repo = temp(name);
+    std::fs::create_dir_all(repo.join("analysis/priors")).unwrap();
+    std::fs::write(repo.join(wf_float::DESIGN_V6), v6_text).unwrap();
+    std::fs::write(repo.join(wf::DESIGN_FILE), "design version 5 text\n").unwrap();
+    repo
+}
+
+fn blob_of(repo: &Path, file: &str) -> String {
+    wf::git(repo, &["hash-object", &repo.join(file).to_string_lossy()]).unwrap()
+}
+
+fn tiny_list(dir: &Path) -> PathBuf {
+    let list = dir.join("cuts.csv");
+    std::fs::write(&list, "start_year,cik,f,t0,t1,t1_rule,float_t0\n2013,1,2013-02-20,2012-06-30,2013-06-30,next_float,100\n2014,1,2014-02-20,2013-06-30,2014-06-30,next_float,100\n").unwrap();
+    list
+}
+
+#[test]
+fn the_blind_read_is_logged_with_the_v6_design_blob_refused_a_second_time_and_an_edit_is_a_new_key() {
+    let repo = repo_with_design("guard", "design v6 text\n");
+    let list = tiny_list(&repo);
+    let args = a(&["--version6", "--blind-read-of-record", "--placebo-runs", "5", "--cache", "/nonexistent", "--cuts-file", &list.to_string_lossy()]);
+    // the first read passes the guard and is logged (it then fails on the missing store)
+    let e = wf_float::run_v6(&repo, &args).unwrap_err().to_string();
+    assert!(!e.contains("second read"), "{e}");
+    let log = std::fs::read_to_string(repo.join(wf::BLIND_READ_LOG)).unwrap();
+    assert_eq!(log.lines().count(), 2, "{log}");
+    let line: Vec<&str> = log.lines().nth(1).unwrap().split('\t').collect();
+    assert_eq!(line[1], "2013,2014");
+    assert_eq!(line[2], blob_of(&repo, wf_float::DESIGN_V6), "the key is the blob of the version 6 design file");
+    assert_ne!(line[2], blob_of(&repo, wf::DESIGN_FILE));
+    // the second read is refused, also after the version 5 file was edited (it is not the key)
+    assert!(wf_float::run_v6(&repo, &args).unwrap_err().to_string().contains("a second read is refused"));
+    std::fs::write(repo.join(wf::DESIGN_FILE), "design version 5 text, edited\n").unwrap();
+    assert!(wf_float::run_v6(&repo, &args).unwrap_err().to_string().contains("a second read is refused"));
+    // an edit of the version 6 design file is a new key: a new read, and the guard says which earlier blobs the log holds
+    let old = blob_of(&repo, wf_float::DESIGN_V6);
+    std::fs::write(repo.join(wf_float::DESIGN_V6), "design v6 text, edited\n").unwrap();
+    assert!(!wf_float::run_v6(&repo, &args).unwrap_err().to_string().contains("second read"));
+    let key = wf::record_blind_read_for(&repo, wf_float::DESIGN_V6, &[2020]).unwrap();
+    assert!(key.other_blobs.is_empty());
+    let key2 = wf::record_blind_read_for(&repo, wf_float::DESIGN_V6, &[2013, 2014]);
+    assert!(key2.unwrap_err().to_string().contains("second read"));
+    std::fs::write(repo.join(wf_float::DESIGN_V6), "design v6 text, edited again\n").unwrap();
+    let key3 = wf::record_blind_read_for(&repo, wf_float::DESIGN_V6, &[2013, 2014]).unwrap();
+    assert_eq!(key3.other_blobs.len(), 2);
+    assert!(key3.other_blobs.contains(&old));
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+#[test]
+fn the_read_needs_n_and_the_blind_list_and_is_refused_before_the_store_and_before_the_log() {
+    let repo = repo_with_design("needs-n", "design v6 text\n");
+    let list = tiny_list(&repo);
+    let base = ["--version6", "--blind-read-of-record", "--cache", "/nonexistent", "--cuts-file"];
+    let with = |extra: &[&str]| {
+        let mut v = a(&base);
+        v.push(list.to_string_lossy().to_string());
+        v.extend(a(extra));
+        v
+    };
+    // no N: refused, with no default, and no log line
+    let e = wf_float::run_v6(&repo, &with(&[])).unwrap_err().to_string();
+    assert!(e.contains("--placebo-runs N") && e.contains("no default") && e.contains("N from the N run of amendment 2"), "{e}");
+    assert!(!repo.join(wf::BLIND_READ_LOG).exists());
+    for bad in [["--placebo-runs", "x"], ["--placebo-runs", "1"]] {
+        assert!(wf_float::run_v6(&repo, &with(&bad)).is_err());
+    }
+    assert!(!repo.join(wf::BLIND_READ_LOG).exists());
+    // --counts-only computes no placebo
+    let e = wf_float::run_v6(&repo, &a(&["--version6", "--counts-only", "--placebo-runs", "5", "--cache", "/nonexistent", "--cuts-file", &list.to_string_lossy()])).unwrap_err().to_string();
+    assert!(e.contains("--counts-only computes no placebo"), "{e}");
+    // a seen start year in the list: the blind read is refused (version 6 never judges the seen years), before the log
+    let seen = repo.join("seen.csv");
+    std::fs::write(&seen, "start_year,cik,f,t0,t1,t1_rule,float_t0\n2018,1,2018-02-20,2017-06-30,2018-06-30,next_float,100\n").unwrap();
+    let e = wf_float::run_v6(&repo, &a(&["--version6", "--blind-read-of-record", "--placebo-runs", "5", "--cache", "/nonexistent", "--cuts-file", &seen.to_string_lossy()])).unwrap_err().to_string();
+    assert!(e.contains("blind start years only"), "{e}");
+    assert!(!repo.join(wf::BLIND_READ_LOG).exists());
+    // neither flag: refused
+    let e = wf_float::run_v6(&repo, &a(&["--version6", "--cache", "/nonexistent", "--cuts-file", &list.to_string_lossy()])).unwrap_err().to_string();
+    assert!(e.contains(wf_float::REFUSAL), "{e}");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+const SUBS: &str = r#"{"exchanges":[],"filings":{"recent":{"form":["8-A12B","10-K"],"filingDate":["2005-01-01","2015-02-20"],"items":["",""]},"files":[]}}"#;
+
+/// The price of company `k` at the float date of the year `y` (June 30): a fixed random walk.
+fn fx_price(k: usize, y: i32) -> f64 {
+    let mut st = (k as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    let mut price = 25.0 + 30.0 * (lcg(&mut st) + 0.5);
+    for _ in 2008..y {
+        price *= 1.0 + 0.1 + 0.3 * lcg(&mut st);
+    }
+    price
+}
+
+/// A store of `n` companies that have left (facts by CIK, a listing sign, no ticker folder), with the float facts of the 10-K of each
+/// fiscal year 2008 to 2016, and the candidate list for the start years 2013 to 2015. Returns the list path.
+fn fixture_store(dir: &Path, n: usize) -> PathBuf {
+    std::fs::create_dir_all(dir.join("_corporate")).unwrap();
+    std::fs::write(dir.join("_corporate").join("splits.csv"), "ticker,ex_date,old_rate,new_rate,factor,kind,sec_check,source,status,ex_date_estimated\n").unwrap();
+    let mut list = String::from("start_year,cik,f,t0,t1,t1_rule,float_t0\n");
+    for k in 1..=n {
+        let cik = 1000 + k as u64;
+        let mut v: serde_json::Value = serde_json::from_str(&synthetic_facts(k, 0.3, None)).unwrap();
+        v["cik"] = serde_json::json!(cik);
+        let mut float = Vec::new();
+        let mut cover = Vec::new();
+        for y in 2008..=2016 {
+            let accn = format!("a-{k}-{y}");
+            float.push(serde_json::json!({"end": format!("{y}-06-30"), "val": 1e8 * fx_price(k, y), "form": "10-K", "filed": format!("{}-02-20", y + 1), "accn": accn}));
+            cover.push(serde_json::json!({"end": format!("{}-02-10", y + 1), "val": 1e8, "form": "10-K", "filed": format!("{}-02-20", y + 1), "accn": accn}));
+        }
+        v["facts"]["dei"] = serde_json::json!({"EntityPublicFloat": {"units": {"USD": float}}, "EntityCommonStockSharesOutstanding": {"units": {"shares": cover}}});
+        gz(&crate::market::universe_facts::facts_path(dir, cik), &v.to_string());
+        gz(&crate::market::universe_facts::subs_path(dir, cik), SUBS);
+        for y in 2013..=2015 {
+            list.push_str(&format!("{y},{cik},{y}-02-20,{}-06-30,{y}-06-30,next_float,{}\n", y - 1, 1e8 * fx_price(k, y - 1)));
+        }
+    }
+    let path = dir.join("cuts.csv");
+    std::fs::write(&path, list).unwrap();
+    path
+}
+
+const FORBIDDEN: [&str; 9] = ["V1", "V2", "V3", "placebo", "Spearman", "poison", "TOTAL", "| B ", "rank correlation"];
+
+#[test]
+fn counts_only_on_the_fixture_store_computes_nothing_of_b_h_p_or_v() {
+    let dir = temp("counts-only");
+    let list = fixture_store(&dir, 45);
+    let repo = repo_with_design("counts-only-repo", "design v6 text\n");
+    let out = dir.join("page.md");
+    let (e0, h0) = (wf::EVAL_CALLS.with(|c| c.get()), HARNESS_CALLS.with(|c| c.get()));
+    let args = a(&["--version6", "--counts-only", "--cache", &dir.to_string_lossy(), "--cuts-file", &list.to_string_lossy(), "--out", &out.to_string_lossy()]);
+    wf_float::run_v6(&repo, &args).unwrap();
+    assert_eq!(wf::EVAL_CALLS.with(|c| c.get()), e0, "the counts path called evaluate");
+    assert_eq!(HARNESS_CALLS.with(|c| c.get()), h0, "the counts path called a statistic of the harness");
+    assert!(!repo.join(wf::BLIND_READ_LOG).exists(), "the counts path wrote the log");
+    let page = std::fs::read_to_string(&out).unwrap();
+    assert!(page.contains("| candidates (one point for each CIK) | 45 | 45 | 45 |"), "{page}");
+    // the points have a model: a start year with 30 selected points of 45
+    assert!(page.contains("| with a proxy (all four rules) |"), "{page}");
+    for w in FORBIDDEN {
+        assert!(!page.contains(w), "the page has '{w}':\n{page}");
+    }
+    // the counters work: one call of each moves them
+    let _ = wf::evaluate(&[], &[2013], 2);
+    assert_eq!(wf::EVAL_CALLS.with(|c| c.get()), e0 + 1);
+    let _ = describe_v1(&[], &[2013]);
+    assert_eq!(HARNESS_CALLS.with(|c| c.get()), h0 + 1);
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// The whole read on a fixture store: the logged read, the page, and determinism (two repos, the same store: the same bytes except the
+/// run time lines).
+#[test]
+fn the_blind_read_on_a_fixture_store_gives_a_page_and_the_same_bytes_twice() {
+    let dir = temp("full");
+    let list = fixture_store(&dir, 45);
+    let run = |name: &str| {
+        let repo = repo_with_design(name, "design v6 text\n");
+        let out = repo.join("page.md");
+        let args = a(&["--version6", "--blind-read-of-record", "--placebo-runs", "20", "--cache", &dir.to_string_lossy(), "--cuts-file", &list.to_string_lossy(), "--out", &out.to_string_lossy()]);
+        wf_float::run_v6(&repo, &args).unwrap();
+        let log = std::fs::read_to_string(repo.join(wf::BLIND_READ_LOG)).unwrap();
+        assert_eq!(log.lines().count(), 2, "{log}");
+        assert_eq!(log.lines().nth(1).unwrap().split('\t').nth(2).unwrap(), blob_of(&repo, wf_float::DESIGN_V6));
+        // a second read in the same repo is refused, before the store
+        assert!(wf_float::run_v6(&repo, &args).unwrap_err().to_string().contains("a second read is refused"));
+        let page = std::fs::read_to_string(&out).unwrap();
+        let _ = std::fs::remove_dir_all(&repo);
+        page
+    };
+    let page = run("full-a");
+    assert!(page.starts_with("# Version 6 float table: the blind read of record"), "{page}");
+    assert!(page.contains("Placebo runs N = 20") && page.contains("N from the N run of amendment 2"), "{page}");
+    assert!(page.contains("| S survivorship |") && page.contains("| P point in time |") && page.contains("| H placebo |") && page.contains("| B bands |") && page.contains("| TOTAL |"), "{page}");
+    // 45 names a cut: far under the floor of 1,282, so the table does not decide
+    assert!(page.contains("Floor line: under the size floor; it does not decide."), "{page}");
+    // the universe is the CIK list: 45 candidates in each of the 3 cuts, none a ticker now
+    assert!(page.contains("2013: 45 candidates, 45 not a ticker now, 45 with no price file"), "{page}");
+    // the poison and truncation run found no difference on the fixture
+    assert!(page.contains("0 differences; truncation: 0 differences | PASS |"), "{page}");
+    assert!(page.contains("Control row"), "{page}");
+    assert!(page.contains("## Returns and exits of the selected points (1 year)"), "{page}");
+    // determinism: the same bytes except the run time line
+    let strip = |t: &str| t.lines().filter(|l| !l.starts_with("Run time")).collect::<Vec<_>>().join("\n");
+    assert_eq!(strip(&page), strip(&run("full-b")));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_placebo_is_seeded_two_evaluations_of_the_same_points_are_the_same() {
+    let v = synth_hpoints(5, 90, 9, 0.5);
+    let a1 = eval_v1(&v, Bound::Low, &cut_list(5), 40);
+    let a2 = eval_v1(&v, Bound::Low, &cut_list(5), 40);
+    assert_eq!(a1.cut_rows, a2.cut_rows);
+    assert_eq!(a1.pers_rows, a2.pers_rows);
+    assert_eq!(format!("{:?}", a1.stats), format!("{:?}", a2.stats));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Row 17: the A-205 filter at its thresholds (`float_proxy::apply_flags`, called, not copied)
+// ---------------------------------------------------------------------------------------------
+
+/// A row with one cover count. `float` and `shares` are set directly; the raw price is float / shares.
+fn arow(end: &str, float: f64, shares: f64) -> FloatRow {
+    let raw = float / shares;
+    let p = Proxy { shares, date: end.into(), raw, price: raw, flags: vec![] };
+    FloatRow { ticker: "T".into(), end: end.into(), filed: end.into(), form: "10-K".into(), float, float_flags: vec![], proxy: [Some(p), None, None] }
+}
+
+fn flags_of(rows: &mut [FloatRow], i: usize) -> Vec<&'static str> {
+    super::float_proxy::apply_flags(rows);
+    let mut f = rows[i].float_flags.clone();
+    f.extend(rows[i].proxy[0].as_ref().unwrap().flags.iter().copied());
+    f
+}
+
+#[test]
+fn the_scale_filter_flags_each_rule_one_step_past_its_threshold_and_not_at_it() {
+    // price_range: the raw price is below 0.05 or above 25,000 (shares 1e8 keep the other rules quiet)
+    assert!(flags_of(&mut [arow("2013-06-30", 0.05 * 1e8, 1e8)], 0).is_empty());
+    assert_eq!(flags_of(&mut [arow("2013-06-30", 0.0499 * 1e8, 1e8)], 0), ["price_range"]);
+    assert!(flags_of(&mut [arow("2013-06-30", 25_000.0 * 1e8, 1e8)], 0).is_empty());
+    assert_eq!(flags_of(&mut [arow("2013-06-30", 25_000.01 * 1e8, 1e8)], 0), ["price_range"]);
+    // float_huge: a float above 1e14 (a flag of the row)
+    assert!(flags_of(&mut [arow("2013-06-30", 1e14, 1e13)], 0).is_empty());
+    assert_eq!(flags_of(&mut [arow("2013-06-30", 1.0001e14, 1e13)], 0), ["float_huge"]);
+    // float_units: a float below 1e6 with more than 1e7 shares
+    assert!(flags_of(&mut [arow("2013-06-30", 1e6, 2e7)], 0).is_empty() || flags_of(&mut [arow("2013-06-30", 1e6, 2e7)], 0) == ["price_range"]);
+    assert!(!flags_of(&mut [arow("2013-06-30", 999_999.0, 1e7 + 1.0)], 0).is_empty());
+    assert!(!flags_of(&mut [arow("2013-06-30", 999_999.0, 1e7)], 0).contains(&"float_units"));
+    assert!(!flags_of(&mut [arow("2013-06-30", 1e6, 1e8)], 0).contains(&"float_units"));
+    assert!(flags_of(&mut [arow("2013-06-30", 999_999.0, 1e8)], 0).contains(&"float_units"));
+    // price_jump, one neighbour: the price is more than 30 times the neighbour (30 exactly is not a jump), in both directions
+    let one = |x: f64| flags_of(&mut [arow("2012-06-30", 1e8, 1e7), arow("2013-06-30", x * 1e8, 1e7)], 1);
+    assert!(one(30.0).is_empty(), "exactly 30 times");
+    assert_eq!(one(30.1), ["price_jump"]);
+    let down = |x: f64| flags_of(&mut [arow("2012-06-30", 3000.0 * 1e7, 1e7), arow("2013-06-30", x * 1e7, 1e7)], 1);
+    assert!(down(100.0).is_empty(), "exactly 1/30");
+    assert_eq!(down(99.9), ["price_jump"]);
+    // price_jump, two neighbours: both must be more than 10 times (exactly 10 is not a jump)
+    let two = |x: f64| flags_of(&mut [arow("2012-06-30", 1e8, 1e7), arow("2013-06-30", x * 1e7, 1e7), arow("2014-06-30", 1e8, 1e7)], 1);
+    assert!(two(100.0).is_empty(), "exactly 10 times");
+    assert_eq!(two(100.1), ["price_jump"]);
+}

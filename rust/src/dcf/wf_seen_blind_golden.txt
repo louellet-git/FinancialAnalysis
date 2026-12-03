@@ -38,7 +38,7 @@ The universe rule. A point leaves at the first rule that it fails, in this order
 | with a model (rules a to c) | 4 | 7 | 10 | 13 | 16 |
 | with a proxy (all four rules) | 3 | 6 | 9 | 12 | 15 |
 | in the two upper float thirds | 2 | 4 | 6 | 8 | 10 |
-| size floor (1000 names in each cut) | under the floor | under the floor | under the floor | under the floor | under the floor |
+| size floor (1282 names in each cut) | under the floor | under the floor | under the floor | under the floor | under the floor |
 
 Floor line: under the size floor; it does not decide.
 

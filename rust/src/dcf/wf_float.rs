@@ -21,6 +21,7 @@ use super::auto::Rules;
 use super::auto_returns::RetParams;
 use super::float_proxy::{self, FloatRow};
 use super::walkforward::{class_of, company_of_facts, git, load_company, opt, tables_of, CompanyInput, CutTable, SEED, VALUE_PATHS};
+use crate::portfolio::strategies::ratios;
 use super::DcfError;
 use crate::market::universe_cli::{listed_sign, parse_submissions, Filings, LISTED};
 use crate::market::universe_facts::{facts_path, needed_pages, page_path, store_cik_map, subs_path};
@@ -34,12 +35,19 @@ type R<T> = Result<T, DcfError>;
 
 /// The design file of version 6.
 pub const DESIGN_V6: &str = "analysis/priors/walk_forward_design_v6_2026-12-02.md";
-/// The size floor: this many names in the two upper float thirds of EACH of the cuts (design 3b item 6).
-pub const FLOOR_NAMES: usize = 1000;
-/// The number of cuts of the blind table (start years 2011 to 2015).
-pub const FLOOR_CUTS: usize = 5;
+/// The size floor: this many names in the two upper float thirds of EACH of the blind cuts. Where it comes from (design file, in this order):
+/// 3b item 6 set 1,000 names for 5 cuts; amendment 1 (2026-12-03) cut the table to the 4 start years 2012 to 2015 (cut 2011 has 463
+/// names, under the floor, and is not read) and kept 1,000; its 1,000-simulation cells moved the floor to the counted minimum 1,283 (the
+/// frozen rule text says 1,288, written before the fixes); finding F7 (the scale filter) removed one point in each blind cut, so the
+/// smallest count is 1,282; amendment 2 (2026-12-03) reads the power of record as the mean over 10 panels at the counts after F7
+/// (smallest 1,282).
+pub const FLOOR_NAMES: usize = 1282;
+/// The cuts of the blind table (start years; amendment 1).
+pub const BLIND_CUTS: [i32; 4] = [2012, 2013, 2014, 2015];
+/// The number of cuts of the blind table.
+pub const FLOOR_CUTS: usize = BLIND_CUTS.len();
 pub const UNDER_FLOOR: &str = "under the size floor; it does not decide";
-pub const REFUSAL: &str = "the v6 harness is not built past the counts; code gate pending";
+pub const REFUSAL: &str = "the version 6 path needs --counts-only, or --blind-read-of-record with --placebo-runs N";
 
 // ---------------------------------------------------------------------------------------------
 // The candidate list
@@ -122,17 +130,19 @@ pub fn upper_two_thirds<T: Clone>(items: &[(f64, T)]) -> Vec<(f64, T)> {
     v.split_off(items.len() / 3)
 }
 
-/// The size floor line: for each cut, "at or above" (`true`) or "under" (`false`). The table decides only when the 5 cuts are there and
-/// each is at or above the floor.
+/// The size floor line: for each cut given, "at or above" (`true`) or "under" (`false`). The table decides only when each of the blind
+/// cuts (`BLIND_CUTS`) is there and is at or above the floor. A cut that is not a blind cut (2011) is printed against the floor and never
+/// makes the table decide.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FloorLine {
     pub at_or_above: Vec<bool>,
     pub decides: bool,
 }
 
-pub fn floor_line(counts: &[usize]) -> FloorLine {
-    let at_or_above: Vec<bool> = counts.iter().map(|n| *n >= FLOOR_NAMES).collect();
-    let decides = counts.len() >= FLOOR_CUTS && at_or_above.iter().all(|x| *x);
+/// `counts`: (start year, names in the two upper float thirds).
+pub fn floor_line(counts: &[(i32, usize)]) -> FloorLine {
+    let at_or_above: Vec<bool> = counts.iter().map(|(_, n)| *n >= FLOOR_NAMES).collect();
+    let decides = BLIND_CUTS.iter().all(|y| counts.iter().any(|(cy, n)| cy == y && *n >= FLOOR_NAMES));
     FloorLine { at_or_above, decides }
 }
 
@@ -467,7 +477,7 @@ pub fn render_counts(counts: &[CutCounts], head: &str) -> String {
     row(&mut o, "with a model (rules a to c)", &|c| c.with_model.to_string());
     row(&mut o, "with a proxy (all four rules)", &|c| c.with_proxy.to_string());
     row(&mut o, "in the two upper float thirds", &|c| c.upper.to_string());
-    let fl = floor_line(&counts.iter().map(|c| c.upper).collect::<Vec<_>>());
+    let fl = floor_line(&counts.iter().map(|c| (c.year, c.upper)).collect::<Vec<_>>());
     if !seen {
         row(&mut o, &format!("size floor ({FLOOR_NAMES} names in each cut)"), &|c| {
             let i = counts.iter().position(|x| x.year == c.year).unwrap_or(0);
@@ -478,7 +488,7 @@ pub fn render_counts(counts: &[CutCounts], head: &str) -> String {
     if seen {
         let _ = writeln!(o, "{}", super::wf_seen::SEEN_FLOOR_LINE);
     } else if fl.decides {
-        let _ = writeln!(o, "Floor line: each of the {FLOOR_CUTS} cuts has {FLOOR_NAMES} names or more in the two upper float thirds.");
+        let _ = writeln!(o, "Floor line: each of the {FLOOR_CUTS} blind cuts (start years 2012 to 2015) has {FLOOR_NAMES} names or more in the two upper float thirds.");
     } else {
         let _ = writeln!(o, "Floor line: {UNDER_FLOOR}.");
     }
@@ -494,11 +504,20 @@ pub fn render_counts(counts: &[CutCounts], head: &str) -> String {
 // The load of the companies and the model
 // ---------------------------------------------------------------------------------------------
 
+/// How a CIK is loaded: the poison factor of the facts filed after each date (part P), and whether the closes of a survivor are kept.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LoadHow {
+    pub poison: Option<f64>,
+    pub keep_prices: bool,
+}
+
 /// What the store gives for one CIK.
 pub struct Loaded {
     pub listed: bool,
     pub rows: Vec<FloatRow>,
     pub company: Option<CompanyInput>,
+    /// The closes of a survivor (the control row of the logged blind read only; empty when `keep_prices` is false).
+    pub prices: Vec<(i64, f64)>,
 }
 
 /// The name of a company that has no ticker.
@@ -507,23 +526,25 @@ pub fn name_of(cik: u64) -> String {
 }
 
 /// Load one CIK. A survivor (a ticker folder) loads through the frozen `load_company` and `float_proxy::load_rows`; a company that left loads
-/// from `_cik/<CIK10>/company_facts.json.gz`. A CIK with no listing sign is not loaded.
-pub fn load(registry: &Registry, store: &Path, cik: u64, survivors: &BTreeMap<u64, PathBuf>, cuts: &[i32], splits: &[crate::market::splits::Split]) -> Loaded {
+/// from `_cik/<CIK10>/company_facts.json.gz`. A CIK with no listing sign is not loaded. `poison`: the facts filed after each date are
+/// multiplied (part P). `keep_prices`: keep the closes of a survivor (the control row); the counts path keeps none.
+pub fn load(registry: &Registry, store: &Path, cik: u64, survivors: &BTreeMap<u64, PathBuf>, cuts: &[i32], splits: &[crate::market::splits::Split], how: LoadHow) -> Loaded {
+    let LoadHow { poison, keep_prices } = how;
     let survivor = survivors.get(&cik).and_then(|p| p.parent()?.file_name().map(|n| n.to_string_lossy().to_string()));
     let listed = survivor.is_some() || read_filings(store, cik).is_some_and(|f| has_listing_sign(&f));
     if !listed {
-        return Loaded { listed, rows: Vec::new(), company: None };
+        return Loaded { listed, rows: Vec::new(), company: None, prices: Vec::new() };
     }
     if let Some(ticker) = survivor {
-        let rows = float_proxy::load_rows(store, &ticker, splits).map(|(r, _)| r).unwrap_or_default();
-        return Loaded { listed, rows, company: load_company(registry, store, &ticker, cuts, splits, None) };
+        let (rows, prices) = float_proxy::load_rows(store, &ticker, splits).unwrap_or_default();
+        return Loaded { listed, rows, company: load_company(registry, store, &ticker, cuts, splits, poison), prices: if keep_prices { prices } else { Vec::new() } };
     }
     let file = facts_path(store, cik);
     let name = name_of(cik);
-    let Ok(bytes) = mapcheck::run::read_bytes(&file) else { return Loaded { listed, rows: Vec::new(), company: None } };
+    let Ok(bytes) = mapcheck::run::read_bytes(&file) else { return Loaded { listed, rows: Vec::new(), company: None, prices: Vec::new() } };
     let rows = serde_json::from_slice::<serde_json::Value>(&bytes).map(|v| float_proxy::rows_from_facts(&name, &v, &[], "9999-12-31")).unwrap_or_default();
-    let company = serde_json::from_slice::<mapcheck::facts::CompanyFacts>(&bytes).ok().map(|f| company_of_facts(registry, store, &name, &f, cuts, splits, None));
-    Loaded { listed, rows, company }
+    let company = serde_json::from_slice::<mapcheck::facts::CompanyFacts>(&bytes).ok().map(|f| company_of_facts(registry, store, &name, &f, cuts, splits, poison));
+    Loaded { listed, rows, company, prices: Vec::new() }
 }
 
 /// What the model of a point needs.
@@ -535,16 +556,25 @@ pub struct ModelEnv<'a> {
     pub curves: Option<&'a crate::forwards::Dataset>,
 }
 
-/// The model of one 10-K observation: the value is not kept (the counts need to know that a model exists).
-fn run_model(env: &ModelEnv, c: &CompanyInput, cut: i32, filed: &str, years: &[super::auto::YearData], price: Option<f64>) -> ModelResult {
-    let Some(tab) = env.tables.get(&cut) else { return ModelResult::Refused("no table for the cut".into()) };
+/// The P50 of the model of one 10-K observation, or the reason of the refusal.
+fn model_p50(env: &ModelEnv, c: &CompanyInput, cut: i32, filed: &str, years: &[super::auto::YearData], price: Option<f64>) -> Result<f64, String> {
+    let Some(tab) = env.tables.get(&cut) else { return Err("no table for the cut".into()) };
     let rules = if price.is_some() { env.rules } else { env.rules_no_price };
     let p = RetParams { table: &tab.table, fade: &tab.fade, rules, curves: env.curves, index: None, lag: 0, paths: VALUE_PATHS, seed: SEED };
-    match super::auto_returns::model_dist_why(&c.ticker, years, filed, price.unwrap_or(1.0), &[], &p) {
+    super::auto_returns::model_dist_why(&c.ticker, years, filed, price.unwrap_or(1.0), &[], &p).map(|d| d.p50)
+}
+
+/// The class of a model result for the universe rule (the counts need to know that a model exists; the value is not kept).
+fn classify_p50(r: Result<f64, String>) -> ModelResult {
+    match r {
         Err(why) => ModelResult::Refused(why),
-        Ok(d) if d.p50.is_finite() && d.p50 > 0.0 => ModelResult::Value,
+        Ok(p50) if p50.is_finite() && p50 > 0.0 => ModelResult::Value,
         Ok(_) => ModelResult::NotPositive,
     }
+}
+
+fn run_model(env: &ModelEnv, c: &CompanyInput, cut: i32, filed: &str, years: &[super::auto::YearData], price: Option<f64>) -> ModelResult {
+    classify_p50(model_p50(env, c, cut, filed, years, price))
 }
 
 /// What the run keeps of a CIK: the listing, the float rows and the index of its company in the list of inputs.
@@ -552,12 +582,30 @@ pub struct Meta {
     pub listed: bool,
     pub rows: Vec<FloatRow>,
     pub company: Option<usize>,
+    /// The closes of a survivor (the control row only).
+    pub prices: Vec<(i64, f64)>,
+}
+
+/// The signal of a point that stays: P50 over the proxy price (public at f), and the three rival ratios on the same price.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Signal {
+    pub ratio: f64,
+    /// Free cash flow yield, earnings yield, book to price on the proxy price at t0.
+    pub rivals: [Option<f64>; 3],
 }
 
 /// The universe rule for one point (`None`: the point stays).
 pub fn outcome(p: &Point, m: Option<&Meta>, inputs: &[CompanyInput], env: &ModelEnv) -> (Option<Left>, Option<String>) {
-    let Some(m) = m else { return (Some(Left::NotListed), None) };
+    let (left, why, _) = outcome_full(p, m, inputs, env, &p.f);
+    (left, why)
+}
+
+/// The universe rule, and for a point that stays its signal. `cut_f` is the date up to which the proxy rows are read (the decision date f;
+/// part P runs it with another date to show that the check can fail).
+pub fn outcome_full(p: &Point, m: Option<&Meta>, inputs: &[CompanyInput], env: &ModelEnv, cut_f: &str) -> (Option<Left>, Option<String>, Option<Signal>) {
+    let Some(m) = m else { return (Some(Left::NotListed), None, None) };
     let why = std::cell::RefCell::new(None::<String>);
+    let p50 = std::cell::Cell::new(None::<f64>);
     let c = m.company.map(|i| &inputs[i]);
     let facts = match c {
         None => Facts::Missing,
@@ -566,14 +614,20 @@ pub fn outcome(p: &Point, m: Option<&Meta>, inputs: &[CompanyInput], env: &Model
     };
     let cut = p.f.get(..4).and_then(|y| y.parse::<i32>().ok()).unwrap_or(0) - 1;
     let obs = c.and_then(|c| c.obs.iter().find(|o| o.cut == cut && o.filed == p.f));
-    let proxy = proxy_at(&m.rows, &p.t0, &p.f);
+    let proxy = proxy_at(&m.rows, &p.t0, cut_f);
     let price = match proxy {
         ProxyState::Clean(x) => Some(x),
         _ => None,
     };
     let left = decide(m.listed, facts, obs.map(|o| o.template.as_str()), || {
         let r = match (c, obs) {
-            (Some(c), Some(o)) => run_model(env, c, cut, &o.filed, &o.years, price),
+            (Some(c), Some(o)) => {
+                let v = model_p50(env, c, cut, &o.filed, &o.years, price);
+                if let Ok(x) = &v {
+                    p50.set(Some(*x));
+                }
+                classify_p50(v)
+            }
             _ => ModelResult::Refused("no 10-K observation".into()),
         };
         if let ModelResult::Refused(w) = &r {
@@ -581,8 +635,15 @@ pub fn outcome(p: &Point, m: Option<&Meta>, inputs: &[CompanyInput], env: &Model
         }
         r
     }, &proxy);
+    let signal = match (left, price, p50.get(), obs) {
+        (None, Some(price), Some(p50), Some(o)) => {
+            let r = o.years.last().map(|y| ratios(y, price, env.rules.shares_latest)).unwrap_or_default();
+            Some(Signal { ratio: p50 / price, rivals: [r.fcf_yield, r.earnings_yield, r.book_to_price] })
+        }
+        _ => None,
+    };
     let why = if left == Some(Left::ModelRefused) { why.into_inner() } else { None };
-    (left, why)
+    (left, why, signal)
 }
 
 /// The check of an equity-weight refusal: the same model with the price one third higher. A count only; it decides nothing.
@@ -709,9 +770,10 @@ pub fn reference_cut(points: &[Point], start_year: i32) -> Option<(i32, BTreeMap
 // The command
 // ---------------------------------------------------------------------------------------------
 
-/// `fa dcf walkforward --version6 ...`: the counts only. Every other use is refused before any read.
+/// `fa dcf walkforward --version6 ...`: the counts (`--counts-only`), or the logged blind read of record (`--blind-read-of-record
+/// --placebo-runs N`). Every other use is refused before any read.
 pub fn run_v6(repo: &Path, args: &[String]) -> R<()> {
-    let known = ["--cuts-file", "--cache", "--out", "--refused-sample", "--refused-years"];
+    let known = ["--cuts-file", "--cache", "--out", "--refused-sample", "--refused-years", "--placebo-runs"];
     let counts_only = args.iter().any(|a| a == "--counts-only");
     let of_record = args.iter().any(|a| a == "--blind-read-of-record");
     let mut i = 0;
@@ -728,6 +790,9 @@ pub fn run_v6(repo: &Path, args: &[String]) -> R<()> {
     if of_record && counts_only {
         return Err(DcfError("--blind-read-of-record and --counts-only exclude each other".into()));
     }
+    if counts_only && opt(args, "--placebo-runs").is_some() {
+        return Err(DcfError("--counts-only computes no placebo: --placebo-runs is refused with it".into()));
+    }
     // The refused sample: checked before any read.
     let refused: Option<(usize, Vec<i32>)> = match opt(args, "--refused-sample") {
         None => None,
@@ -738,9 +803,23 @@ pub fn run_v6(repo: &Path, args: &[String]) -> R<()> {
             Some((n, ys))
         }
     };
-    if !counts_only {
-        return Err(DcfError(format!("--version6 needs --counts-only: {REFUSAL}")));
+    if !counts_only && !of_record {
+        return Err(DcfError(format!("--version6 needs --counts-only or --blind-read-of-record: {REFUSAL}")));
     }
+    // N, the number of placebo runs: required for any V1 evaluation, with no default (amendment 2: N is fixed by the N run).
+    let runs: Option<usize> = if of_record {
+        let n = opt(args, "--placebo-runs").ok_or_else(|| DcfError(format!("--blind-read-of-record needs --placebo-runs N: the critical values of V1 come from N runs, and N has no default ({})", super::wf_v6::N_NOTE)))?;
+        let n: usize = n.parse().map_err(|_| DcfError(format!("--placebo-runs needs a whole number, got '{n}'")))?;
+        if n < 2 {
+            return Err(DcfError("--placebo-runs needs N of 2 or more".into()));
+        }
+        if refused.is_some() || args.iter().any(|a| a == "--seen-persistence") {
+            return Err(DcfError("--refused-sample and --seen-persistence are options of the counts path; they are refused in the blind read".into()));
+        }
+        Some(n)
+    } else {
+        None
+    };
     let file = opt(args, "--cuts-file").ok_or_else(|| DcfError("--version6 needs --cuts-file FILE (the candidate list)".into()))?;
     let path = if Path::new(file).is_file() { PathBuf::from(file) } else { repo.join(file) };
     let text = std::fs::read_to_string(&path).map_err(|e| DcfError(format!("{}: {e}", path.display())))?;
@@ -749,6 +828,16 @@ pub fn run_v6(repo: &Path, args: &[String]) -> R<()> {
     let seen_persistence = args.iter().any(|a| a == "--seen-persistence");
     if seen_persistence {
         super::wf_seen::check_seen_list(&points)?; // a blind start year is refused before any store read
+    }
+    // The blind read of record: the blind list only (version 6 never judges the seen years), logged before any store read; a second read
+    // under the same version 6 design file is refused.
+    let mut key = None;
+    if of_record {
+        let years: Vec<i32> = points.iter().map(|p| p.start_year).collect::<BTreeSet<_>>().into_iter().collect();
+        if years.is_empty() || years.iter().any(|y| *y >= super::float_persist::SEEN_FROM) {
+            return Err(DcfError(format!("--blind-read-of-record takes the blind start years only (before {}); the seen years are never judged under version 6", super::float_persist::SEEN_FROM)));
+        }
+        key = Some(super::walkforward::record_blind_read_for(repo, DESIGN_V6, &years)?);
     }
     let cache: PathBuf = opt(args, "--cache").map(PathBuf::from).unwrap_or_else(|| repo.join("data").join("raw"));
     let t_start = std::time::Instant::now();
@@ -761,7 +850,7 @@ pub fn run_v6(repo: &Path, args: &[String]) -> R<()> {
     let cuts: Vec<i32> = points.iter().filter_map(|p| p.f.get(..4)?.parse::<i32>().ok()).map(|y| y - 1).collect::<BTreeSet<_>>().into_iter().collect();
     let ciks: Vec<u64> = points.iter().map(|p| p.cik).collect::<BTreeSet<_>>().into_iter().collect();
 
-    let loaded: Vec<(u64, Loaded)> = ciks.par_iter().map(|c| (*c, load(&registry, &cache, *c, &survivors, &cuts, &splits))).collect();
+    let loaded: Vec<(u64, Loaded)> = ciks.par_iter().map(|c| (*c, load(&registry, &cache, *c, &survivors, &cuts, &splits, LoadHow { poison: None, keep_prices: of_record }))).collect();
     let mut inputs: Vec<CompanyInput> = Vec::new();
     let mut meta: BTreeMap<u64, Meta> = BTreeMap::new();
     for (cik, l) in loaded {
@@ -769,23 +858,25 @@ pub fn run_v6(repo: &Path, args: &[String]) -> R<()> {
             inputs.push(c);
             inputs.len() - 1
         });
-        meta.insert(cik, Meta { listed: l.listed, rows: l.rows, company });
+        meta.insert(cik, Meta { listed: l.listed, rows: l.rows, company, prices: l.prices });
     }
     let tables = tables_of(&inputs, &cuts);
     let rules = Rules::default();
     let rules_no_price = Rules { equity_weight_one: true, ..Rules::default() };
     let env = ModelEnv { tables: &tables, rules: &rules, rules_no_price: &rules_no_price, curves: curves.as_ref() };
     let reference = reference_cut(&points, 2012);
-    let results: Vec<(i32, PointResult)> = points.par_iter().map(|p| {
-        let (left, why) = outcome(p, meta.get(&p.cik), &inputs, &env);
+    let done: Vec<(i32, PointResult, Option<Signal>)> = points.par_iter().map(|p| {
+        let (left, why, sig) = outcome_full(p, meta.get(&p.cik), &inputs, &env, &p.f);
         let is_ew = why.as_deref().is_some_and(is_ew_reason);
         let tc = match reference {
             Some((rc, _)) if is_ew && (2013..=2015).contains(&p.start_year) => table_check(p, meta.get(&p.cik), &inputs, &env, rc),
             _ => None,
         };
         let cured = is_ew && cured_by_price(p, meta.get(&p.cik), &inputs, &env);
-        (p.start_year, PointResult { left, float: p.float_t0, why, cured_by_price: cured, table_check: tc })
+        (p.start_year, PointResult { left, float: p.float_t0, why, cured_by_price: cured, table_check: tc }, sig)
     }).collect();
+    // the counts path keeps no signal
+    let (results, sigs): (Vec<(i32, PointResult)>, Vec<Option<Signal>>) = done.into_iter().map(|(y, r, s)| ((y, r), if of_record { s } else { None })).unzip();
     let years: BTreeSet<i32> = points.iter().map(|p| p.start_year).collect();
     let counts: Vec<CutCounts> = years.iter().map(|y| tally(*y, &results.iter().filter(|(s, _)| s == y).map(|(_, r)| r.clone()).collect::<Vec<_>>())).collect();
 
@@ -793,7 +884,7 @@ pub fn run_v6(repo: &Path, args: &[String]) -> R<()> {
         Some((rc, dist)) => format!("The check \"the 2012 table\": the cut of the points of start year 2012 (year of f minus 1) is {}. The 2012 table is the table of cut {rc}. The check runs for the start years 2013 to 2015 only.\n", dist.iter().map(|(k, n)| format!("cut {k}: {n} points")).collect::<Vec<_>>().join(", ")),
         None => "The check \"the 2012 table\" did not run: no point of start year 2012.\n".to_string(),
     };
-    let head = format!(
+    let mut head = format!(
         "{ref_line}Candidate list: `{file}`, {} rows, {} points after the first-f rule, {} CIKs, {} survivors in the store.\nStore commit: {}. Code commit: {}.\nRun time: {:.0} s.\n",
         rows.len(),
         points.len(),
@@ -803,15 +894,41 @@ pub fn run_v6(repo: &Path, args: &[String]) -> R<()> {
         git(repo, &["rev-parse", "HEAD"]).unwrap_or_else(|| "unknown".into()),
         t_start.elapsed().as_secs_f64()
     );
-    let mut page = render_counts(&counts, &head);
-    if super::wf_seen::is_seen(&counts) {
-        let pers = if seen_persistence { Some(super::wf_seen::persistence(&points, &results, |c| meta.get(&c).map(|m| &m.rows[..]))?) } else { None };
-        page.push_str(&super::wf_seen::render_section(&counts, pers.as_ref()));
-    }
-    if let Some((n, ys)) = &refused {
-        let sample = refused_sample(&points, ys, *n, |p| refused_diag(p, meta.get(&p.cik), &inputs, &env));
-        page.push_str(&render_refused_sample(&sample));
-    }
+    let page = if let (Some(runs), Some(key)) = (runs, key) {
+        head = head.replace("Run time:", "Run time to the counts:");
+        let ctx = super::wf_v6::Ctx {
+            repo,
+            cache: &cache,
+            args_text: format!("fa dcf walkforward {}", args.iter().map(|a| if a.contains('/') { Path::new(a).file_name().map_or(a.clone(), |n| n.to_string_lossy().to_string()) } else { a.clone() }).collect::<Vec<_>>().join(" ")),
+            runs,
+            key,
+            registry: &registry,
+            splits: &splits,
+            survivors: &survivors,
+            cuts: &cuts,
+            points: &points,
+            results: &results,
+            sigs: &sigs,
+            meta: &meta,
+            inputs: &inputs,
+            tables: &tables,
+            env: &env,
+            counts: &counts,
+            head: &head,
+        };
+        super::wf_v6::finish(&ctx)?
+    } else {
+        let mut page = render_counts(&counts, &head);
+        if super::wf_seen::is_seen(&counts) {
+            let pers = if seen_persistence { Some(super::wf_seen::persistence(&points, &results, |c| meta.get(&c).map(|m| &m.rows[..]))?) } else { None };
+            page.push_str(&super::wf_seen::render_section(&counts, pers.as_ref()));
+        }
+        if let Some((n, ys)) = &refused {
+            let sample = refused_sample(&points, ys, *n, |p| refused_diag(p, meta.get(&p.cik), &inputs, &env));
+            page.push_str(&render_refused_sample(&sample));
+        }
+        page
+    };
     print!("{page}");
     if let Some(out) = opt(args, "--out") {
         std::fs::write(out, &page).map_err(|e| DcfError(format!("{out}: {e}")))?;
@@ -820,23 +937,23 @@ pub fn run_v6(repo: &Path, args: &[String]) -> R<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::dcf::float_proxy::Proxy;
     use std::io::Write as _;
 
-    fn a(v: &[&str]) -> Vec<String> {
+    pub(crate) fn a(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| x.to_string()).collect()
     }
 
-    fn gz(path: &Path, text: &str) {
+    pub(crate) fn gz(path: &Path, text: &str) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
         e.write_all(text.as_bytes()).unwrap();
         std::fs::write(path, e.finish().unwrap()).unwrap();
     }
 
-    fn temp(name: &str) -> PathBuf {
+    pub(crate) fn temp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("fa-wf-float-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
@@ -873,21 +990,26 @@ mod tests {
 
     #[test]
     fn the_floor_line_reads_each_cut() {
-        let f = floor_line(&[1200, 1100, 999, 1300, 1250]);
-        assert_eq!(f.at_or_above, [true, true, false, true, true]);
+        // 4 blind cuts 2012 to 2015, the floor 1,282 for EACH: one cut at 1,281 and the table does not decide
+        let f = floor_line(&[(2012, 1411), (2013, 1433), (2014, 1281), (2015, 1500)]);
+        assert_eq!(f.at_or_above, [true, true, false, true]);
         assert!(!f.decides);
-        // the mean of the cuts (1,170) would be above the floor; a cut at exactly 1,000 is at the floor
-        assert!(floor_line(&[1000, 1000, 1000, 1000, 1000]).decides);
-        assert!(!floor_line(&[1000, 1000, 999, 1000, 1000]).decides);
-        // fewer than 5 cuts do not decide
-        assert!(!floor_line(&[2000, 2000, 2000, 2000]).decides);
+        // the mean of the cuts (1,406) is above the floor; a cut at exactly 1,282 is at the floor
+        assert!(floor_line(&[(2012, 1282), (2013, 1282), (2014, 1282), (2015, 1282)]).decides);
+        assert!(!floor_line(&[(2012, 1282), (2013, 1282), (2014, 1282), (2015, 1281)]).decides);
+        // a blind cut that is missing does not decide; cut 2011 (463 names) is printed under the floor and is not a cut of the table
+        assert!(!floor_line(&[(2012, 2000), (2013, 2000), (2014, 2000)]).decides);
+        let with_2011 = floor_line(&[(2011, 463), (2012, 1411), (2013, 1433), (2014, 1337), (2015, 1282)]);
+        assert_eq!(with_2011.at_or_above, [false, true, true, true, true]);
+        assert!(with_2011.decides, "cut 2011 is not a cut of the table (amendment 1)");
         // the page
         let counts = |u: &[usize]| u.iter().enumerate().map(|(i, n)| CutCounts { year: 2011 + i as i32, candidates: *n, left: BTreeMap::new(), with_model: *n, with_proxy: *n, upper: *n, refusals: BTreeMap::new(), ew_by_third: [0; 3], ew_cured: 0, tab_run: false, tab: [0; 3] }).collect::<Vec<_>>();
-        let page = render_counts(&counts(&[1200, 1100, 999, 1300, 1250]), "");
+        let page = render_counts(&counts(&[463, 1411, 1433, 1281, 1500]), "");
         assert!(page.contains(UNDER_FLOOR), "{page}");
-        assert!(page.contains("| size floor (1000 names in each cut) | at or above the floor | at or above the floor | under the floor | at or above the floor | at or above the floor |"), "{page}");
-        let page = render_counts(&counts(&[1200, 1100, 1000, 1300, 1250]), "");
+        assert!(page.contains("| size floor (1282 names in each cut) | under the floor | at or above the floor | at or above the floor | under the floor | at or above the floor |"), "{page}");
+        let page = render_counts(&counts(&[463, 1411, 1433, 1337, 1282]), "");
         assert!(!page.contains(UNDER_FLOOR), "{page}");
+        assert!(page.contains("Floor line: each of the 4 blind cuts"), "{page}");
     }
 
     #[test]
@@ -927,7 +1049,7 @@ mod tests {
         assert!(page.contains("| with a model (rules a to c) | 4 |") && page.contains("| with a proxy (all four rules) | 3 |") && page.contains("| in the two upper float thirds | 2 |"), "{page}");
     }
 
-    fn row(end: &str, filed: &str, price: Option<f64>, flags: &[&'static str]) -> FloatRow {
+    pub(crate) fn row(end: &str, filed: &str, price: Option<f64>, flags: &[&'static str]) -> FloatRow {
         let proxy = price.map(|p| Proxy { shares: 1e6, date: end.into(), raw: p, price: p, flags: flags.to_vec() });
         FloatRow { ticker: "T".into(), end: end.into(), filed: filed.into(), form: "10-K".into(), float: 1e8, float_flags: vec![], proxy: [proxy, None, None] }
     }
@@ -1002,7 +1124,7 @@ mod tests {
         // the loader of the version 6 path: a company that left is named by its CIK
         let m: BTreeMap<u64, PathBuf> = BTreeMap::new();
         gz(&subs_path(&store, 1), r#"{"exchanges":[],"filings":{"recent":{"form":["25"],"filingDate":["2020-01-01"],"items":[""]},"files":[]}}"#);
-        let l = load(&reg, &store, 1, &m, &cuts, &[]);
+        let l = load(&reg, &store, 1, &m, &cuts, &[], LoadHow::default());
         assert!(l.listed);
         assert_eq!(l.company.unwrap().ticker, "CIK0000000001");
         let _ = std::fs::remove_dir_all(&store);
@@ -1057,14 +1179,13 @@ mod tests {
     #[test]
     fn the_version_6_path_is_refused_without_counts_only_before_any_read() {
         let repo = Path::new("/nonexistent");
-        for args in [
-            a(&["--version6", "--cache", "/nonexistent", "--cuts-file", "/nonexistent/x.csv"]),
-            a(&["--version6", "--blind-read-of-record", "--cache", "/nonexistent", "--cuts-file", "/nonexistent/x.csv"]),
-        ] {
-            let e = run_v6(repo, &args).unwrap_err().to_string();
-            assert!(e.contains(REFUSAL), "{e}");
-            assert_eq!(crate::dcf::walkforward::command(repo, &args), 2);
-        }
+        let args = a(&["--version6", "--cache", "/nonexistent", "--cuts-file", "/nonexistent/x.csv"]);
+        let e = run_v6(repo, &args).unwrap_err().to_string();
+        assert!(e.contains(REFUSAL), "{e}");
+        assert_eq!(crate::dcf::walkforward::command(repo, &args), 2);
+        // the blind read needs N: no default
+        let e = run_v6(repo, &a(&["--version6", "--blind-read-of-record", "--cache", "/nonexistent", "--cuts-file", "/nonexistent/x.csv"])).unwrap_err().to_string();
+        assert!(e.contains("--placebo-runs N") && e.contains("no default"), "{e}");
         let e = run_v6(repo, &a(&["--version6", "--counts-only", "--blind-read-of-record"])).unwrap_err().to_string();
         assert!(e.contains("exclude each other"), "{e}");
         let e = run_v6(repo, &a(&["--version6", "--counts-only", "--cuts", "2011"])).unwrap_err().to_string();
@@ -1205,7 +1326,7 @@ mod tests {
     /// The company facts of one synthetic filer (revenue from a fixed generator; each 10-K for the year y is filed on 20 February of y + 1).
     /// `debt_ratio`: debt over revenue. `later`: facts filed after f = 2017-02-20 with values far from the others, `(revenue factor,
     /// debt factor)`: the 10-K of FY2017 (filed 2018-02-20) and a 10-K/A of FY2016 filed 2017-06-01.
-    fn synthetic_facts(k: usize, debt_ratio: f64, later: Option<(f64, f64)>) -> String {
+    pub(crate) fn synthetic_facts(k: usize, debt_ratio: f64, later: Option<(f64, f64)>) -> String {
         let mut rev = 1.5e9 * (1.0 + 0.05 * k as f64);
         let mut state = 12345u64 + k as u64 * 7919;
         let mut next = move || {
@@ -1274,7 +1395,7 @@ mod tests {
         let rules = Rules::default();
         let rules_no_price = Rules { equity_weight_one: true, ..Rules::default() };
         let env = ModelEnv { tables: &tables, rules: &rules, rules_no_price: &rules_no_price, curves: None };
-        let meta = Meta { listed: true, rows: rows.to_vec(), company: Some(inputs.len() - 1) };
+        let meta = Meta { listed: true, rows: rows.to_vec(), company: Some(inputs.len() - 1), prices: Vec::new() };
         let p = Point { start_year: 2017, cik: 1, f: "2017-02-20".into(), t0: "2016-06-30".into(), t1: "2017-06-30".into(), t1_rule: "next_float".into(), float_t0: 1.0 };
         let (left, why) = outcome(&p, Some(&meta), &inputs, &env);
         // the model value at f, through the same run_model and proxy

@@ -49,11 +49,20 @@ thread_local! {
     pub static EVAL_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// Write the line of the blind read of record of `cuts`, or refuse when the log has a read of the same cuts under the same design file.
-/// It runs before any store read, so a run that fails later still counts as the read.
-pub fn record_blind_read(repo: &Path, cuts: &[i32]) -> R<()> {
-    let design = git(repo, &["hash-object", &repo.join(DESIGN_FILE).to_string_lossy()])
-        .ok_or_else(|| DcfError(format!("the design file {DESIGN_FILE} cannot be hashed: no blind read without it")))?;
+/// What the guard knows about the key of a read: the blob of the design file, and the other blobs that the log holds for the same cuts
+/// (a design file that was edited since an earlier read gives a NEW key; the page of version 6 says so loudly).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BlindKey {
+    pub blob: String,
+    pub other_blobs: Vec<String>,
+}
+
+/// Write the line of the blind read of record of `cuts` under the design file `design_file` (the key is the git blob of that file), or
+/// refuse when the log has a read of the same cuts under the same blob. It runs before any store read, so a run that fails later still
+/// counts as the read. Version 5 uses `DESIGN_FILE`; version 6 uses its own design file (PR 426 guard, key of the file of the version).
+pub fn record_blind_read_for(repo: &Path, design_file: &str, cuts: &[i32]) -> R<BlindKey> {
+    let design = git(repo, &["hash-object", &repo.join(design_file).to_string_lossy()])
+        .ok_or_else(|| DcfError(format!("the design file {design_file} cannot be hashed: no blind read without it")))?;
     let key = cuts.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(",");
     let log = repo.join(BLIND_READ_LOG);
     let text = std::fs::read_to_string(&log).unwrap_or_default();
@@ -63,6 +72,10 @@ pub fn record_blind_read(repo: &Path, cuts: &[i32]) -> R<()> {
     }) {
         return Err(DcfError(format!("the blind read of record of the cuts {key} under this design file was made before ({}: {line}); a second read is refused", log.display())));
     }
+    let other_blobs: Vec<String> = text.lines().filter_map(|l| {
+        let f: Vec<&str> = l.split('\t').collect();
+        (f.len() >= 3 && f[1] == key && f[2] != design).then(|| f[2].to_string())
+    }).collect();
     if let Some(dir) = log.parent() {
         std::fs::create_dir_all(dir).map_err(|e| DcfError(format!("{}: {e}", dir.display())))?;
     }
@@ -70,7 +83,13 @@ pub fn record_blind_read(repo: &Path, cuts: &[i32]) -> R<()> {
     let head = if text.is_empty() { "date\tcuts\tdesign file blob\tcode commit\n" } else { "" };
     let line = format!("{head}{}\t{key}\t{design}\t{code}\n", mapcheck::dates::format(mapcheck::dates::today()));
     use std::io::Write as _;
-    std::fs::OpenOptions::new().create(true).append(true).open(&log).and_then(|mut f| f.write_all(line.as_bytes())).map_err(|e| DcfError(format!("{}: {e}", log.display())))
+    std::fs::OpenOptions::new().create(true).append(true).open(&log).and_then(|mut f| f.write_all(line.as_bytes())).map_err(|e| DcfError(format!("{}: {e}", log.display())))?;
+    Ok(BlindKey { blob: design, other_blobs })
+}
+
+/// The blind read of version 5 (the key is the blob of `DESIGN_FILE`).
+pub fn record_blind_read(repo: &Path, cuts: &[i32]) -> R<()> {
+    record_blind_read_for(repo, DESIGN_FILE, cuts).map(|_| ())
 }
 /// Paths of the value model of each observation (as `fa dcf returns`) and of the band model (as `fa dcf pit`).
 pub const VALUE_PATHS: usize = 1000;
@@ -106,7 +125,10 @@ fa dcf walkforward --cuts Y1..Y2 --cache DIR [--tickers-file FILE] [--out PAGE] 
   --placebo-csv F    write one CSV row a seed and a placebo (kind cut or persistent: mean, t in four forms, V2 and V3 forms)
   --counts-only      print the counts table only: no poison run, no B, H or V is computed or printed (for cuts that must stay unseen)
   --version6 --counts-only --cuts-file F   the float table of design version 6: the counts of each start year only (universe rule, model, proxy, the two
-                     upper float thirds, the size floor line). Without --counts-only it is refused (the harness is not built past the counts)
+                     upper float thirds, the size floor line)
+  --version6 --blind-read-of-record --placebo-runs N --cuts-file F   the one logged read of the float table (key: the version 6 design file):
+                     V1 on the two upper float thirds with both exit bounds, S, P, H, B, the TOTAL. N (the placebo runs for the critical
+                     values) is required and has no default. Any other use of --version6 is refused
   --blind-read-of-record  the one read of record of the blind table: logged in analysis/priors/blind_read_log.tsv, refused a second time
                      for the same cuts and design file. Without it or --counts-only, a blind cut (before 2014, or scored after the
                      design date) is refused before any store read";
@@ -438,7 +460,7 @@ pub fn rows_of(c: &CompanyInput, series: Option<&[(String, f64)]>, run: &Run) ->
 
 /// The band row of one observation: the model of the vintage, the real values of the three fiscal years after it from the facts of
 /// today. It reuses `fa dcf pit` (`company_observations`) on the years of the vintage followed by the later years of today.
-fn band_row(c: &CompanyInput, o: &ObsInput, tab: &CutTable, run: &Run) -> Option<PitObs> {
+pub fn band_row(c: &CompanyInput, o: &ObsInput, tab: &CutTable, run: &Run) -> Option<PitObs> {
     let base_end = o.years.last()?.end.clone();
     let mut syn = o.years.clone();
     syn.extend(c.final_years.iter().filter(|y| y.end > base_end).take(super::auto_pit::HORIZON).cloned());

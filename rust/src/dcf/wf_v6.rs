@@ -1,0 +1,841 @@
+//! The version 6 harness past the counts (ticket `T-20261202-v6-harness`, parts H2b and H3; design
+//! `analysis/priors/walk_forward_design_v6_2026-12-02.md`, sections 3 and 3b, amendments 1 and 2).
+//!
+//! The counts and the universe rule are in `wf_float`. This module holds what comes after them, for the points that stay:
+//! * the point: the signal P50 / proxy price at t0 (public at f) and the proxy return t1 to t2 (`float_persist::proxy_return`, the one
+//!   return function), 1 year (decides) and 3 years (printed);
+//! * the two exit bounds and the rule "not decided: the exits decide" (3b item 5);
+//! * the month groups and the excess (the frozen `float_persist::excess`), the selection of the two upper float thirds (3b item 6, step 2);
+//! * V1 on the selected points with the frozen `walkforward::evaluate` (the 1-year excess in the slot of V1, 3 Newey-West lags; the
+//!   placebo shuffles inside the selected points only); V2 and V3 on their own lines; the number of placebo runs N is an argument with no
+//!   default (amendment 2);
+//! * S, P (poison and truncation), H, B, the TOTAL (S, P, H, B and V1), the floor line, the control row, the page.
+//!
+//! Nothing here runs without the logged blind read of record (`--blind-read-of-record`, PR 426 guard with the version 6 design file as the
+//! key). `--counts-only` reaches none of it: a counter in the tests proves this.
+
+use super::float_persist::{self, One, Pt as RPt, MIN_MONTH_POINTS};
+use super::float_proxy::FloatRow;
+use super::walkforward::{self as wf, BandCell, Evaluation, PoisonResult};
+use super::auto::Rules;
+use super::walkforward::{CompanyInput, CutTable};
+use super::wf_float::{self, floor_line, CutCounts, FloorLine, Loaded, Meta, ModelEnv, Point, PointResult, Signal, BLIND_CUTS, FLOOR_NAMES, UNDER_FLOOR};
+use super::DcfError;
+use mapcheck::registry::Registry;
+use rayon::prelude::*;
+use std::path::{Path, PathBuf};
+
+type R<T> = Result<T, DcfError>;
+use crate::market::universe_cli::Exit;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write;
+
+#[cfg(test)]
+thread_local! {
+    /// The number of calls of any B, H, P, V or control computation of this module in this test thread (a test shows that `--counts-only`
+    /// never calls one).
+    pub static HARNESS_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Count a call of a statistic of the harness (test builds only).
+fn bump() {
+    #[cfg(test)]
+    HARNESS_CALLS.with(|c| c.set(c.get() + 1));
+}
+
+/// The last return of a merger exit: +2% (M5, `analysis/macro/2026-11-30-delisting-returns.md`: Shumway 1997, +1.94% and +2.31%).
+pub const M5_MERGER: f64 = 0.02;
+/// The last return of a performance exit (a failure): -30% (M5: Shumway 1997; Boualam, Gomes and Ward 2012).
+pub const M5_FAILURE: f64 = -0.30;
+/// The last return of another exit: 0% (M5: no strong number; "use 0% with the bounds").
+pub const M5_OTHER: f64 = 0.0;
+/// The worst bound of a failure exit.
+pub const WORST: f64 = -1.0;
+/// The label of the B row of cut 2011.
+pub const SEEN_B_LABEL: &str = "seen 2026-12-02";
+/// The cut whose B row was seen (design, disclosure of 2026-12-02).
+pub const SEEN_B_CUT: i32 = 2011;
+pub const NOT_DECIDED: &str = "not decided: the exits decide";
+/// The factor of the poison of the proxy rows filed after f. It is 40, not the 3 of the frozen price poison: the one way that a row after f
+/// can reach the decision side is the neighbour rule `price_jump` (finding F7), and it needs a jump of more than 30 times; a factor 3 could
+/// not move it, so P with 3 could not fail on that leak. (A row with a raw price above 25,000 is flagged `price_range` and is no neighbour.)
+pub const POISON_ROWS: f64 = 40.0;
+pub const N_NOTE: &str = "N from the N run of amendment 2";
+
+// ---------------------------------------------------------------------------------------------
+// The exits (3b item 5)
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExitClass {
+    Merger,
+    Failure,
+    Other,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Bound {
+    Low,
+    High,
+}
+
+/// The class of an exit by the validated classes of PR 427 (`universe_cli::exit_of`): an acquisition (8-K item 2.01) is a merger, a
+/// bankruptcy (item 1.03) is a failure, the rest is other.
+pub fn exit_class(e: Exit) -> ExitClass {
+    match e {
+        Exit::Acquired => ExitClass::Merger,
+        Exit::Failed => ExitClass::Failure,
+        _ => ExitClass::Other,
+    }
+}
+
+/// The last return of an exit. Low bound: a failure is -100%, a merger takes the M5 value. High bound: the M5 value for every exit.
+pub fn exit_return(class: ExitClass, bound: Bound) -> f64 {
+    match (class, bound) {
+        (ExitClass::Failure, Bound::Low) => WORST,
+        (ExitClass::Failure, Bound::High) => M5_FAILURE,
+        (ExitClass::Merger, _) => M5_MERGER,
+        (ExitClass::Other, _) => M5_OTHER,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    Pass,
+    Fail,
+    NotDecided,
+    /// The table is under the size floor: it does not decide.
+    UnderFloor,
+}
+
+impl Verdict {
+    pub fn word(self) -> &'static str {
+        match self {
+            Verdict::Pass => "PASS",
+            Verdict::Fail => "FAIL",
+            Verdict::NotDecided => NOT_DECIDED,
+            Verdict::UnderFloor => UNDER_FLOOR,
+        }
+    }
+}
+
+/// V1 decides only if the low run and the high run give the same verdict.
+pub fn decide_exits(low: bool, high: bool) -> Verdict {
+    match (low, high) {
+        (true, true) => Verdict::Pass,
+        (false, false) => Verdict::Fail,
+        _ => Verdict::NotDecided,
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The return of a point (3b item 1)
+// ---------------------------------------------------------------------------------------------
+
+/// What the proxy rows give for the window that starts at t1.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Ret {
+    /// The proxy return t1 to t2.
+    Value(f64),
+    /// The company stopped filing before the window: no float date at or after the window. `to_last`: the return to its last float row.
+    Exit { to_last: f64 },
+    /// The share count jumps while the float does not (a split with no split row): left out, counted.
+    Split,
+    /// No row at t1, no clean count at one end, or a gap (a later float date exists but none in the window): left out, counted.
+    Missing,
+}
+
+/// The return of the window of `years` years that starts at the float date `t1`, from the proxy rows only.
+pub fn return_of(rows: &[FloatRow], t1: &str, years: i64) -> Ret {
+    match float_persist::proxy_return("", rows, t1, years) {
+        One::Point(p) => Ret::Value(p.r),
+        One::Split => Ret::Split,
+        One::None => Ret::Missing,
+        One::NoLater => {
+            let t1_day = mapcheck::dates::parse(t1).unwrap_or(0);
+            let end_of_window = t1_day + 365 * years + super::float_proxy_check::RETURN_WINDOW_DAYS;
+            // a later float date after the window: the company went on filing, so this is a gap, not an exit
+            if rows.iter().any(|r| r.day() > end_of_window) {
+                Ret::Missing
+            } else {
+                Ret::Exit { to_last: float_persist::last_proxy_return(rows, t1) }
+            }
+        }
+    }
+}
+
+/// The return of a window for one bound (`None`: the point has no return and is left out). An exit: the return to the last price, then the
+/// last return of the exit class.
+pub fn ret_value(r: &Ret, class: ExitClass, bound: Bound) -> Option<f64> {
+    match r {
+        Ret::Value(x) => Some(*x),
+        Ret::Exit { to_last } => Some((1.0 + to_last) * (1.0 + exit_return(class, bound)) - 1.0),
+        Ret::Split | Ret::Missing => None,
+    }
+}
+
+/// The close return of the control row: the closes on or before t1 and the float date `years` later (the same dates as the proxy).
+pub fn close_return(rows: &[FloatRow], prices: &[(i64, f64)], t1: &str, years: i64) -> Option<f64> {
+    let days: Vec<i64> = rows.iter().map(|r| r.day()).collect();
+    let i = rows.iter().position(|r| r.end == t1)?;
+    let j = super::float_proxy_check::later_index(&days, i, years)?;
+    let gap = super::float_proxy_check::CLOSE_GAP_DAYS;
+    Some(super::float_proxy::close_on_or_before(prices, days[j], gap)? / super::float_proxy::close_on_or_before(prices, days[i], gap)? - 1.0)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The points
+// ---------------------------------------------------------------------------------------------
+
+/// A point that stays after the universe rule: its signal at f, its returns from t1, and its place in the cut.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HPoint {
+    pub cik: u64,
+    pub start_year: i32,
+    /// The calendar month of t1 (the month group).
+    pub month: u32,
+    /// The decision date f as a day number.
+    pub f_day: i64,
+    /// The float printed in the 10-K of f (the selection).
+    pub float: f64,
+    /// P50 / proxy price at t0.
+    pub signal: f64,
+    /// Free cash flow yield, earnings yield, book to price on the same price.
+    pub rivals: [Option<f64>; 3],
+    pub r1: Ret,
+    pub r3: Ret,
+    pub exit: ExitClass,
+    /// The close return t1 to t2 (a survivor with closes; the control row only).
+    pub close_r1: Option<f64>,
+    /// In the two upper float thirds of its cut.
+    pub selected: bool,
+}
+
+/// Mark the points of the two upper float thirds of each cut (by the float printed by f: the first n / 3 of the cut are dropped).
+pub fn mark_selected(points: &mut [HPoint]) {
+    let mut by_year: BTreeMap<i32, Vec<(f64, usize)>> = BTreeMap::new();
+    for (i, p) in points.iter().enumerate() {
+        by_year.entry(p.start_year).or_default().push((p.float, i));
+    }
+    for p in points.iter_mut() {
+        p.selected = false;
+    }
+    for v in by_year.values() {
+        for (_, i) in wf_float::upper_two_thirds(v) {
+            points[i].selected = true;
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pop {
+    /// The two upper float thirds: the decision.
+    Selected,
+    /// All points that stay (a description).
+    All,
+    /// The lower float third (a description).
+    Lower,
+}
+
+pub fn population(points: &[HPoint], pop: Pop) -> Vec<&HPoint> {
+    points.iter().filter(|p| match pop {
+        Pop::Selected => p.selected,
+        Pop::All => true,
+        Pop::Lower => !p.selected,
+    }).collect()
+}
+
+/// The excess of each point (aligned with `points`): the return less the equal weight of the points with a start date in the same
+/// calendar month of the same start year (a month with fewer than 30 points takes its calendar quarter): the frozen `float_persist::excess`.
+pub fn excess_of(points: &[&HPoint], ret: &dyn Fn(&HPoint) -> Option<f64>) -> Vec<Option<f64>> {
+    let mut idx = Vec::new();
+    let mut pts = Vec::new();
+    for (i, p) in points.iter().enumerate() {
+        if let Some(r) = ret(p) {
+            idx.push(i);
+            pts.push(RPt { company: p.cik.to_string(), year: p.start_year, month: p.month, r });
+        }
+    }
+    let (ex, _) = float_persist::excess(&pts, MIN_MONTH_POINTS);
+    let mut out = vec![None; points.len()];
+    for (k, i) in idx.into_iter().enumerate() {
+        out[i] = Some(ex[k]);
+    }
+    out
+}
+
+/// The points of the frozen statistics. `r1`: the 1-year raw return, `slot`: the raw return that goes in the slot of V1 (the frozen
+/// `evaluate` reads V1, H and V3 from `r3` with 3 lags, V2 from `r1`). The company number is the CIK (a cluster for all cuts).
+pub fn build_pts(points: &[&HPoint], r1: &dyn Fn(&HPoint) -> Option<f64>, slot: &dyn Fn(&HPoint) -> Option<f64>) -> Vec<wf::Pt> {
+    let ids: BTreeMap<u64, usize> = points.iter().map(|p| p.cik).collect::<BTreeSet<_>>().into_iter().enumerate().map(|(i, c)| (c, i)).collect();
+    let (x1, x3) = (excess_of(points, r1), excess_of(points, slot));
+    points
+        .iter()
+        .enumerate()
+        .map(|(i, p)| wf::Pt { cut: p.start_year, company: ids[&p.cik], day: p.f_day, ratio: p.signal, fcf_yield: p.rivals[0], earnings_yield: p.rivals[1], book_to_price: p.rivals[2], r1: x1[i], r3: x3[i] })
+        .collect()
+}
+
+/// The inputs of the frozen `evaluate` for V1 of a population and a bound: the 1-year excess in the slot of V1. For `Pop::Selected`
+/// the points are the selected points ONLY, so the placebo shuffles inside them and a lower-third point never gives its score.
+pub fn v1_inputs(points: &[HPoint], pop: Pop, bound: Bound) -> Vec<wf::Pt> {
+    let class = |p: &HPoint| p.exit;
+    let one = move |p: &HPoint| ret_value(&p.r1, class(p), bound);
+    build_pts(&population(points, pop), &one, &one)
+}
+
+/// The same with the 3-year excess in the slot (a description: 3 years print, they do not decide).
+pub fn v1_inputs_3y(points: &[HPoint], pop: Pop, bound: Bound) -> Vec<wf::Pt> {
+    let one = move |p: &HPoint| ret_value(&p.r1, p.exit, bound);
+    let three = move |p: &HPoint| ret_value(&p.r3, p.exit, bound);
+    build_pts(&population(points, pop), &one, &three)
+}
+
+/// V1 of the version 6 path on the selected points (frozen `evaluate`: the real statistics and `runs` placebo runs of each placebo).
+pub fn eval_v1(points: &[HPoint], bound: Bound, cuts: &[i32], runs: usize) -> Evaluation {
+    bump();
+    wf::evaluate(&v1_inputs(points, Pop::Selected, bound), cuts, runs)
+}
+
+/// The statistics of V1 of a population, with no placebo and no verdict (a description): mean rank correlation, Newey-West t with 3 lags,
+/// per cut (cut, n, rho).
+pub fn describe_v1(pts: &[wf::Pt], cuts: &[i32]) -> wf::V1 {
+    bump();
+    wf::v1(&wf::cut_vecs(pts, cuts, &|p| Some(p.ratio), &|p| p.r3), 3)
+}
+
+// ---------------------------------------------------------------------------------------------
+// S: the universe from the CIK list
+// ---------------------------------------------------------------------------------------------
+
+/// The universe of one cut: the points of the CIK list, not a list of tickers of today.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UniverseRow {
+    pub year: i32,
+    pub candidates: usize,
+    /// Candidates that are not a ticker of the store now (they left, or have no ticker).
+    pub no_ticker: usize,
+    /// Candidates with no close of today (no price file).
+    pub no_price_file: usize,
+}
+
+/// One row for each start year of the candidate list. `is_survivor(cik)`: a ticker folder in the store now; `has_prices(cik)`: a price file.
+pub fn universe_rows(points: &[Point], is_survivor: &dyn Fn(u64) -> bool, has_prices: &dyn Fn(u64) -> bool) -> Vec<UniverseRow> {
+    let years: BTreeSet<i32> = points.iter().map(|p| p.start_year).collect();
+    years
+        .into_iter()
+        .map(|y| {
+            let cut: Vec<&Point> = points.iter().filter(|p| p.start_year == y).collect();
+            UniverseRow { year: y, candidates: cut.len(), no_ticker: cut.iter().filter(|p| !is_survivor(p.cik)).count(), no_price_file: cut.iter().filter(|p| !has_prices(p.cik)).count() }
+        })
+        .collect()
+}
+
+/// S passes when every cut of the table holds companies that are not tickers of the store now (the companies that left are in it).
+pub fn s_pass(rows: &[UniverseRow]) -> bool {
+    BLIND_CUTS.iter().all(|y| rows.iter().any(|r| r.year == *y && r.candidates > 0 && r.no_ticker > 0))
+}
+
+// ---------------------------------------------------------------------------------------------
+// P: the poison and truncation run
+// ---------------------------------------------------------------------------------------------
+
+/// What a point gives on the decision side: the universe decision, the reason, the signal.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sig {
+    pub cik: u64,
+    pub start_year: i32,
+    pub left: Option<wf_float::Left>,
+    pub why: Option<String>,
+    pub signal: Option<Signal>,
+}
+
+/// The rows of a company with the price of every row filed after `f` multiplied (the poison of the proxy side).
+pub fn poison_rows_after(rows: &[FloatRow], f: &str, factor: f64) -> Vec<FloatRow> {
+    rows.iter()
+        .map(|r| {
+            let mut x = r.clone();
+            if x.filed.as_str() > f {
+                x.float *= factor;
+                for p in x.proxy.iter_mut().flatten() {
+                    p.price *= factor;
+                    p.raw *= factor;
+                }
+            }
+            x
+        })
+        .collect()
+}
+
+/// The rows of a company filed on or before `f` (the truncation).
+pub fn truncate_rows_at(rows: &[FloatRow], f: &str) -> Vec<FloatRow> {
+    rows.iter().filter(|r| r.filed.as_str() <= f).cloned().collect()
+}
+
+/// Part P: the two runs give the same decisions, reasons and signals (bit for bit). `a`: the clean run, `b`: the run with the poison or
+/// the truncation. The tables are compared by the frozen `compare_poison`.
+pub fn compare_sigs(a: &[Sig], b: &[Sig]) -> Vec<String> {
+    bump();
+    let mut diff = Vec::new();
+    if a.len() != b.len() {
+        diff.push(format!("{} points against {} points", a.len(), b.len()));
+    }
+    for (x, y) in a.iter().zip(b) {
+        if format!("{x:?}") != format!("{y:?}") {
+            diff.push(format!("point CIK {} start year {}", x.cik, x.start_year));
+        }
+    }
+    diff
+}
+
+/// The truncation check on the proxy side: the decision-side proxy of each point with the rows filed after f dropped is the proxy with all
+/// the rows. Returns the points that differ.
+pub fn truncation_differences(points: &[Point], rows_of: &dyn Fn(u64) -> Vec<FloatRow>) -> Vec<String> {
+    bump();
+    points
+        .iter()
+        .filter(|p| {
+            let rows = rows_of(p.cik);
+            wf_float::proxy_at(&rows, &p.t0, &p.f) != wf_float::proxy_at(&truncate_rows_at(&rows, &p.f), &p.t0, &p.f)
+        })
+        .map(|p| format!("point CIK {} start year {}", p.cik, p.start_year))
+        .collect()
+}
+
+pub fn p_result(rows: usize, tables: usize, diffs: Vec<String>) -> PoisonResult {
+    PoisonResult { rows, tables, differences: diffs }
+}
+
+// ---------------------------------------------------------------------------------------------
+// B: the bands
+// ---------------------------------------------------------------------------------------------
+
+/// Part B on the cells of the cuts: the share of cells that keep the T1 rule. Cut 2011 is not in the table (amendment 1) and its row was
+/// seen: its cells are printed with the label and are not counted.
+pub fn b_share(cells: &[BandCell]) -> (usize, usize) {
+    bump();
+    let counted: Vec<&BandCell> = cells.iter().filter(|c| c.cut != SEEN_B_CUT).collect();
+    (counted.iter().filter(|c| c.ok).count(), counted.len())
+}
+
+pub fn b_pass(cells: &[BandCell]) -> bool {
+    let (ok, n) = b_share(cells);
+    n > 0 && ok as f64 / n as f64 >= wf::BAND_CELLS_MIN
+}
+
+// ---------------------------------------------------------------------------------------------
+// The TOTAL
+// ---------------------------------------------------------------------------------------------
+
+/// The parts of the TOTAL of version 6: S, P, H, B and V1 (design section 3, item 1). V2 and V3 are not in it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Parts {
+    pub s: bool,
+    pub p: bool,
+    pub h: bool,
+    pub b: bool,
+    pub v1: Verdict,
+    /// The size floor: each blind cut at or above it.
+    pub floor: bool,
+}
+
+/// The TOTAL line: the words of the parts, and the verdict. A table under the floor does not decide; an exit disagreement is "not decided".
+pub fn total_v6(p: &Parts) -> (String, String) {
+    let w = |b: bool| if b { "PASS" } else { "FAIL" };
+    let parts = format!("S {}, P {}, H {}, B {}, V1 {}", w(p.s), w(p.p), w(p.h), w(p.b), p.v1.word());
+    let verdict = if !p.floor {
+        UNDER_FLOOR.to_string()
+    } else if p.v1 == Verdict::NotDecided {
+        NOT_DECIDED.to_string()
+    } else if p.s && p.p && p.h && p.b && p.v1 == Verdict::Pass {
+        "PASS".to_string()
+    } else {
+        "FAIL".to_string()
+    };
+    (parts, verdict)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The first lines of the page (design: section 3 item 5, disclosures, amendments 1 and 2)
+// ---------------------------------------------------------------------------------------------
+
+pub fn first_lines_v6() -> String {
+    let mut o = String::new();
+    let _ = writeln!(o, "DESIGN VERSION 6: the fourth change after a seen result (versions 3, 4 and 5 came before it). The trigger was the power study, which followed the seen FAIL. The count of variants of the family is 4 (design version 3 run 1, version 4, version 5, and this version 6; the count goes up by one). Version 6 governs only the blind table; the seen table (2017 to 2023) keeps its version 5 verdicts of record and is never judged again under version 6.");
+    let _ = writeln!(o, "The table: the float table of the free price route (design 3b). The price is a proxy: the public float of the 10-K cover divided by the cover share count; it is public only in the 10-K filed after its float date, so the signal at the decision date f uses the last proxy that is public at f (the float date t0 printed in that 10-K), and the return starts at the next float date t1, after f. Every return is a proxy return. The close is the control row only.");
+    let _ = writeln!(o, "The selection (3b item 6, step 2): V1 decides on the points of the two upper float thirds of each cut (the float printed in the 10-K filed by f), with plain ranks, and the placebo shuffles inside the same points. V1 of all points and V1 of the lower third are printed as descriptions only. The blind table and its claim cover only the two upper float thirds of each cut.");
+    let _ = writeln!(o, "The blind table (amendment 1): the start years 2012 to 2015, 4 cuts. Cut 2011 has too few names (463 in the two upper thirds) and is printed as a description with the words \"{UNDER_FLOOR}\". The B row of cut 2011 was seen on 2026-12-02 (disclosure of the design): it is marked \"{SEEN_B_LABEL}\", and B of a table that holds it is not blind.");
+    let _ = writeln!(o, "What a V1 PASS means: the signal has information about later returns (an equal-weight-excess rank correlation); it does not show that the model adds over a simple ratio (V3; power about 52% against the free cash flow yield at the target) and it is not a proof of a money edge (the cost and the tracking risk). A V1 pass shows information, not size.");
+    let _ = writeln!(o, "Disclosure 1 (design 3b item 6). The step rule (commit 993f079, 21:42 UTC) was written after the plain level number and after the float-size pattern of `fa dcf float-proxy check` (code 2bb24a7, run at 21:30 UTC) were seen. The threshold 0.95 was earlier (commit afafcc4). So the choice of the two upper float thirds is a data-quality choice made after a look at data-quality numbers. No return and no blind cut was seen, so it cannot bias the blind V1; but it is not a pre-registered choice.");
+    let _ = writeln!(o, "Disclosure 2 (design 3b item 6). Step 2 passes by 0.007, with a sampling error of 0.005 to 0.007 (bootstrap: P(mean >= 0.95) 85% to 93%; the years 2018 and 2022 are below 0.95), on survivors, on seen cuts, with the proxy validated for 2017 to 2023 only. The plain mean 0.94926 is 0.0007 below 0.95 (about 0.2 standard errors); the data cannot tell it from 0.95, but the rule is a hard line.");
+    let _ = writeln!(o, "The model refuses 2% to 17% of the candidates of a cut, mostly companies whose projected cash flow value is negative; the share depends on the table of the cut; the claim covers only the companies the model values.");
+    let _ = writeln!(o, "The floor is {FLOOR_NAMES} names in the two upper float thirds of EACH of the 4 blind cuts (start years 2012 to 2015). The rule text of amendment 1 says 1,288; the counted minimum after the fixes of Quality and Risk was 1,283, and 1,282 after the F7 fix (amendment 2). A cut under the floor does not decide.");
+    let _ = writeln!(o, "The single-panel power cells at 1,283 and 1,282 names are noise and are not read; the power of record is the mean over 10 panels (amendment 2).");
+    o
+}
+
+// ---------------------------------------------------------------------------------------------
+// The page
+// ---------------------------------------------------------------------------------------------
+
+/// One line of a description: the statistics of V1 of a population for the two bounds, no placebo, no verdict.
+#[derive(Debug, Clone)]
+pub struct DescRow {
+    pub name: String,
+    pub low: wf::V1,
+    pub high: wf::V1,
+}
+
+/// The counts of the returns of the selected points, for the page.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ReturnCounts {
+    pub points: usize,
+    pub value: usize,
+    pub exits: usize,
+    pub exit_merger: usize,
+    pub exit_failure: usize,
+    pub exit_other: usize,
+    pub split: usize,
+    pub missing: usize,
+}
+
+pub fn return_counts(points: &[&HPoint], years: i64) -> ReturnCounts {
+    let mut c = ReturnCounts { points: points.len(), ..Default::default() };
+    for p in points {
+        match if years == 1 { &p.r1 } else { &p.r3 } {
+            Ret::Value(_) => c.value += 1,
+            Ret::Exit { .. } => {
+                c.exits += 1;
+                match p.exit {
+                    ExitClass::Merger => c.exit_merger += 1,
+                    ExitClass::Failure => c.exit_failure += 1,
+                    ExitClass::Other => c.exit_other += 1,
+                }
+            }
+            Ret::Split => c.split += 1,
+            Ret::Missing => c.missing += 1,
+        }
+    }
+    c
+}
+
+/// The control row: the same V1 on the survivors with closes (a report, not a decision).
+#[derive(Debug, Clone)]
+pub struct ControlRow {
+    pub points: usize,
+    pub v1: wf::V1,
+}
+
+/// Everything the page needs.
+pub struct PageIn<'a> {
+    pub runs: usize,
+    pub key: &'a wf::BlindKey,
+    pub design_file: &'a str,
+    pub head: &'a str,
+    pub args: &'a str,
+    pub counts: &'a [wf_float::CutCounts],
+    pub universe: &'a [UniverseRow],
+    pub poison: &'a PoisonResult,
+    pub trunc: &'a [String],
+    pub bands: &'a [BandCell],
+    pub points: &'a [HPoint],
+    pub low: &'a Evaluation,
+    pub high: &'a Evaluation,
+    pub desc: &'a [DescRow],
+    pub desc_3y: &'a [DescRow],
+    pub control: Option<&'a ControlRow>,
+}
+
+fn f3(x: f64) -> String {
+    if x.is_finite() { format!("{x:+.3}") } else { "n/a".into() }
+}
+
+fn t1s(x: Option<f64>) -> String {
+    x.map_or("n/a".into(), |t| format!("{t:.2}"))
+}
+
+fn pct(x: f64) -> String {
+    if x.is_finite() { format!("{:+.1}%", 100.0 * x) } else { "n/a".into() }
+}
+
+fn word(b: bool) -> &'static str {
+    if b { "PASS" } else { "FAIL" }
+}
+
+fn cond(e: &Evaluation, k: usize) -> String {
+    let x = &e.stats[k];
+    format!("{} {} against {:.3} (cut {:.3}, persistent {:.3})", x.name, x.real.map_or("n/a".to_string(), |v| format!("{v:.3}")), x.crit, x.cut_q[2], x.pers_q[2])
+}
+
+/// The page of the blind read of record.
+pub fn render_v6(i: &PageIn) -> String {
+    let mut o = String::new();
+    let _ = writeln!(o, "# Version 6 float table: the blind read of record");
+    o.push_str(&first_lines_v6());
+    o.push_str(i.head);
+    // the key of the read: the blob of the design file of version 6
+    let _ = writeln!(o, "Design file: `{}`. LOG KEY of this read: design file blob {}.", i.design_file, i.key.blob);
+    if !i.key.other_blobs.is_empty() {
+        let _ = writeln!(o, "!!! NEW LOG KEY: the design file was EDITED since an earlier read of these cuts (earlier blob {}). This read has the new key {}. The earlier read stays in the log. !!!", i.key.other_blobs.join(", "), i.key.blob);
+    }
+    let _ = writeln!(o, "Command: `{}`", i.args);
+    let _ = writeln!(o, "Placebo runs N = {} for each placebo (the placebo of the cut and the persistent placebo), seeds 1 to {}; for the critical values of V1 (in-cut and persistent, each V1 form), as in the power cell. {N_NOTE}. N is a required option of the command: it has no default.", i.runs, i.runs);
+    let counts_up: Vec<(i32, usize)> = i.counts.iter().map(|c| (c.year, c.upper)).collect();
+    let floor: FloorLine = floor_line(&counts_up);
+    let decides = floor.decides;
+    // the exits and the verdicts
+    let stopped = !(i.low.h.pass && i.high.h.pass);
+    let v1_verdict = if !decides { Verdict::UnderFloor } else if stopped { Verdict::Fail } else { decide_exits(i.low.v1_pass(), i.high.v1_pass()) };
+    let (ok, n) = b_share(i.bands);
+    let parts = Parts { s: s_pass(i.universe), p: i.poison.pass() && i.trunc.is_empty(), h: !stopped, b: b_pass(i.bands), v1: v1_verdict, floor: decides };
+    let (parts_text, total_word) = total_v6(&parts);
+    let _ = writeln!(o, "\n## Size floor");
+    if decides {
+        let _ = writeln!(o, "Floor line: each of the 4 blind cuts (start years 2012 to 2015) has {FLOOR_NAMES} names or more in the two upper float thirds. The margin in names of the smallest cut is small.");
+    } else {
+        let _ = writeln!(o, "Floor line: {UNDER_FLOOR}. No verdict line of V1 below is a decision.");
+    }
+    let _ = writeln!(o, "| start year | names in the two upper float thirds | against the floor of {FLOOR_NAMES} |");
+    let _ = writeln!(o, "|---|---|---|");
+    for (c, ok) in counts_up.iter().zip(&floor.at_or_above) {
+        let blind = BLIND_CUTS.contains(&c.0);
+        let _ = writeln!(o, "| {} | {} | {}{} |", c.0, c.1, if *ok { "at or above the floor" } else { "under the floor" }, if blind { "" } else { "; not a cut of the table (amendment 1): a description" });
+    }
+    let _ = writeln!(o, "\n## Pass table");
+    let _ = writeln!(o, "| part | rule | result | verdict |");
+    let _ = writeln!(o, "|---|---|---|---|");
+    let un = i.universe.iter().map(|u| format!("{}: {} candidates, {} not a ticker now, {} with no price file", u.year, u.candidates, u.no_ticker, u.no_price_file)).collect::<Vec<_>>().join("; ");
+    let _ = writeln!(o, "| S survivorship | every cut of the table is made from the CIK list of the cut (the companies that left are in it) | {un} | {} |", word(parts.s));
+    let _ = writeln!(o, "| P point in time | the poison run (facts filed after f times {}, proxy rows filed after f times {}) and the truncation run (proxy rows filed after f dropped) give the same points, reasons and signals | {} points and {} tables compared in the poison run, {} differences{}; truncation: {} differences | {} |", wf::POISON_FACTS, POISON_ROWS, i.poison.rows, i.poison.tables, i.poison.differences.len(), i.poison.differences.first().map_or(String::new(), |d| format!(" (first: {d})")), i.trunc.len(), word(parts.p));
+    let h = |e: &Evaluation| format!("mean {:+.4}, standard error {:.4}", e.h.mean, e.h.se);
+    let _ = writeln!(o, "| H placebo | the mean of the placebo means is inside 2 standard errors of 0, in the low run and in the high run | low: {}; high: {} | {} |", h(i.low), h(i.high), word(parts.h));
+    let bcells: Vec<String> = i.bands.iter().filter(|c| c.cut == SEEN_B_CUT).map(|c| format!("{} T+{}", c.series, c.horizon)).collect();
+    let _ = writeln!(o, "| B bands | the T1 band rule in at least 80% of the cells of the cuts of the table (cut {SEEN_B_CUT} is printed, marked \"{SEEN_B_LABEL}\", and not counted: {} cells) | {ok} of {n} cells | {} |", bcells.len(), word(parts.b));
+    let v1_text = |e: &Evaluation| format!("mean {}; {}; {}; {}", f3(e.v1.mean), cond(e, 0), cond(e, 1), cond(e, 2));
+    if decides && !stopped {
+        let _ = writeln!(o, "| V1 rank (the two upper thirds, 1-year excess return, 3 Newey-West lags) | mean above 0 and above the 95th percentile of the placebo means; the Newey-West t and the two-way cluster t each above the 95th percentile of the same t over the {} placebo runs (the larger of the two placebos); both exit bounds give the same verdict | low bound: {} ({}). High bound: {} ({}) | {} |", i.runs, v1_text(i.low), word(i.low.v1_pass()), v1_text(i.high), word(i.high.v1_pass()), v1_verdict.word());
+    } else {
+        let why = if !decides { UNDER_FLOOR.to_string() } else { "not read: H failed first".to_string() };
+        let _ = writeln!(o, "| V1 rank | as above | {why} | {} |", if decides { "FAIL (not read)" } else { UNDER_FLOOR });
+    }
+    let _ = writeln!(o, "| TOTAL | S, P, H, B and V1 all pass (V2 and V3 are outside the TOTAL) | {parts_text} | {total_word} |");
+    if stopped {
+        let _ = writeln!(o, "\nSTOPPED AFTER H: the mean of the placebo means is outside 2 standard errors of 0 in a run. No V row is read as a result.");
+    }
+    let _ = writeln!(o, "\n## V2 and V3 (their own lines; outside the TOTAL)");
+    for (name, e) in [("low bound", i.low), ("high bound", i.high)] {
+        let beaten = e.v3_beaten();
+        let _ = writeln!(o, "- V2 ({name}; the top fifth of the selected points less the equal weight, 1 year): positive in {:.0}% of {} cuts, mean excess {}; {}: {}.", 100.0 * e.v2.share_positive, e.v2.per_cut.len(), pct(e.v2.mean_excess), cond(e, 3), word(e.v2_pass()));
+        for (k, v) in e.v3.iter().enumerate() {
+            let _ = writeln!(o, "- V3 ({name}; against {}; the 1-year excess return in the slot, 3 lags): mean difference {}; {}: {}.", v.rival, f3(v.mean_diff), cond(e, 4 + k), if beaten[k] { "beaten" } else { "not beaten" });
+        }
+    }
+    let _ = writeln!(o, "\n## V1 descriptions (no placebo, no verdict)");
+    let _ = writeln!(o, "| population | low bound: mean rank correlation, Newey-West t (3 lags), cuts | high bound: mean rank correlation, Newey-West t (3 lags), cuts |");
+    let _ = writeln!(o, "|---|---|---|");
+    for d in i.desc {
+        let _ = writeln!(o, "| {} | {}, {}, {} | {}, {}, {} |", d.name, f3(d.low.mean), t1s(d.low.nw.map(|x| x.t)), d.low.per_cut.len(), f3(d.high.mean), t1s(d.high.nw.map(|x| x.t)), d.high.per_cut.len());
+    }
+    let _ = writeln!(o, "\n3-year return in the slot (printed, not deciding; the 3-year windows overlap):");
+    let _ = writeln!(o, "| population | low bound | high bound |");
+    let _ = writeln!(o, "|---|---|---|");
+    for d in i.desc_3y {
+        let _ = writeln!(o, "| {} | {}, {}, {} | {}, {}, {} |", d.name, f3(d.low.mean), t1s(d.low.nw.map(|x| x.t)), d.low.per_cut.len(), f3(d.high.mean), t1s(d.high.nw.map(|x| x.t)), d.high.per_cut.len());
+    }
+    let _ = writeln!(o, "\nRank correlation of each cut (selected points, 1-year excess return):");
+    for (name, e) in [("low", i.low), ("high", i.high)] {
+        let _ = writeln!(o, "- {name} bound: {}", e.v1.per_cut.iter().map(|(c, n, r)| format!("cut {c}: n {n}, {}", f3(*r))).collect::<Vec<_>>().join("; "));
+    }
+    let sel = population(i.points, Pop::Selected);
+    let _ = writeln!(o, "\n## Returns and exits of the selected points (1 year)");
+    let _ = writeln!(o, "| start year | selected points | with a return t1 to t2 | exits (merger / failure / other) | split flagged, left out | missing, left out |");
+    let _ = writeln!(o, "|---|---|---|---|---|---|");
+    let years: BTreeSet<i32> = i.points.iter().map(|p| p.start_year).collect();
+    for y in &years {
+        let ys: Vec<&HPoint> = sel.iter().copied().filter(|p| p.start_year == *y).collect();
+        let c = return_counts(&ys, 1);
+        let _ = writeln!(o, "| {y} | {} | {} | {} ({} / {} / {}) | {} | {} |", c.points, c.value, c.exits, c.exit_merger, c.exit_failure, c.exit_other, c.split, c.missing);
+    }
+    let _ = writeln!(o, "The two bounds: low = a failure exit {:+.0}%, a merger exit {:+.0}%, another exit {:+.0}%; high = {:+.0}% for a failure exit, {:+.0}% for a merger exit, {:+.0}% for another exit (M5, `analysis/macro/2026-11-30-delisting-returns.md`). The exit classes are those of PR 427 (8-K item 2.01 merger, item 1.03 failure, the rest other).", 100.0 * WORST, 100.0 * M5_MERGER, 100.0 * M5_OTHER, 100.0 * M5_FAILURE, 100.0 * M5_MERGER, 100.0 * M5_OTHER);
+    let _ = writeln!(o, "\n## Month groups (selected points, by start year and start month)");
+    for y in &years {
+        let mut m: BTreeMap<u32, usize> = BTreeMap::new();
+        for p in sel.iter().filter(|p| p.start_year == *y) {
+            *m.entry(p.month).or_default() += 1;
+        }
+        let _ = writeln!(o, "- {y}: {} ({} groups under {MIN_MONTH_POINTS} points take their calendar quarter)", m.iter().map(|(k, n)| format!("month {k:02}: {n}")).collect::<Vec<_>>().join(", "), m.values().filter(|n| **n < MIN_MONTH_POINTS).count());
+    }
+    let _ = writeln!(o, "\n## Cells of part B (revenue and free cash flow, row of record, T+1 to T+3)");
+    let _ = writeln!(o, "| cut | series | horizon | n | below P10 | inside | above P90 | rule | note |");
+    let _ = writeln!(o, "|---|---|---|---|---|---|---|---|---|");
+    for c in i.bands {
+        let note = if c.cut == SEEN_B_CUT { format!("{SEEN_B_LABEL}; not a cut of the table; not counted") } else { String::new() };
+        let _ = writeln!(o, "| {} | {} | T+{} | {} | {:.1}% | {:.1}% | {:.1}% | {} | {note} |", c.cut, c.series, c.horizon, c.n, c.shares[0], c.shares[1], c.shares[2], if c.ok { "ok" } else { "FAILS" });
+    }
+    if let Some(c) = i.control {
+        let _ = writeln!(o, "\n## Control row (the closes of the survivors; a report, not a decision; computed inside this logged read only)");
+        let _ = writeln!(o, "The same V1 (selected points, 1-year excess return, 3 lags, no placebo) on the {} selected survivors with closes at both ends: mean rank correlation {}, Newey-West t {}, over {} cuts.", c.points, f3(c.v1.mean), t1s(c.v1.nw.map(|x| x.t)), c.v1.per_cut.len());
+    }
+    let _ = writeln!(o, "\n## Limits");
+    let _ = writeln!(o, "- Every return is a proxy return (the float over the cover share count). The level of the proxy is below the close for small floats (affiliate shares); the two upper float thirds are the remedy of design 3b item 6.");
+    let _ = writeln!(o, "- The exits are two bounds, not a measure: V1 decides only when both bounds agree. The exit classes have known limits (the acquirer also files item 2.01; an item filed before the last 10-K is not counted).");
+    let _ = writeln!(o, "- The cuts are start years; the 1-year windows of successive float dates do not overlap. The Newey-West lags are 3, as in the power cell.");
+    let _ = writeln!(o, "- The model uses the default beta in all years (`run_model` gives no market index), so the beta is the same in the seen and the blind years. The refusal for \"no fixed point of the equity weight\" (the share for each cut is in the counts below) reads no price after f and no fact filed after f (test `the_fixed_point_reads_no_price_or_fact_filed_after_f`).");
+    let _ = writeln!(o, "\n---\n");
+    o.push_str(&wf_float::render_counts(i.counts, ""));
+    o
+}
+
+// ---------------------------------------------------------------------------------------------
+// The run
+// ---------------------------------------------------------------------------------------------
+
+/// What the blind read has from the counts step.
+pub struct Ctx<'a> {
+    pub repo: &'a Path,
+    pub cache: &'a Path,
+    pub args_text: String,
+    pub runs: usize,
+    pub key: wf::BlindKey,
+    pub registry: &'a Registry,
+    pub splits: &'a [crate::market::splits::Split],
+    pub survivors: &'a BTreeMap<u64, PathBuf>,
+    pub cuts: &'a [i32],
+    pub points: &'a [Point],
+    pub results: &'a [(i32, PointResult)],
+    pub sigs: &'a [Option<Signal>],
+    pub meta: &'a BTreeMap<u64, Meta>,
+    pub inputs: &'a [CompanyInput],
+    pub tables: &'a BTreeMap<i32, CutTable>,
+    pub env: &'a ModelEnv<'a>,
+    pub counts: &'a [CutCounts],
+    pub head: &'a str,
+}
+
+/// The points that stay, with their returns: one `HPoint` for each point that no rule left and that has a signal.
+pub fn harness_points(c: &Ctx) -> Vec<HPoint> {
+    let mut exit_of_cik: BTreeMap<u64, ExitClass> = BTreeMap::new();
+    let mut out = Vec::new();
+    for ((p, (_, r)), sig) in c.points.iter().zip(c.results).zip(c.sigs) {
+        let (None, Some(sig), Some(m)) = (r.left, sig, c.meta.get(&p.cik)) else { continue };
+        let exit = *exit_of_cik.entry(p.cik).or_insert_with(|| wf_float::read_filings(c.cache, p.cik).map_or(ExitClass::Other, |f| exit_class(crate::market::universe_cli::exit_of(&f))));
+        out.push(HPoint {
+            cik: p.cik,
+            start_year: p.start_year,
+            month: p.t1.get(5..7).and_then(|m| m.parse().ok()).unwrap_or(0),
+            f_day: mapcheck::dates::parse(&p.f).unwrap_or(0),
+            float: p.float_t0,
+            signal: sig.ratio,
+            rivals: sig.rivals,
+            r1: return_of(&m.rows, &p.t1, 1),
+            r3: return_of(&m.rows, &p.t1, 3),
+            exit,
+            close_r1: close_return(&m.rows, &m.prices, &p.t1, 1),
+            selected: false,
+        });
+    }
+    mark_selected(&mut out);
+    out
+}
+
+fn sig_of(p: &Point, r: &PointResult, s: &Option<Signal>) -> Sig {
+    Sig { cik: p.cik, start_year: p.start_year, left: r.left, why: r.why.clone(), signal: s.clone() }
+}
+
+/// Part P on the real run: the facts filed after f times 1,000 (the loader with the poison), the proxy rows filed after f times 3.
+fn poison_run(c: &Ctx) -> PoisonResult {
+    bump();
+    let ciks: Vec<u64> = c.points.iter().map(|p| p.cik).collect::<BTreeSet<_>>().into_iter().collect();
+    let loaded: Vec<(u64, Loaded)> = ciks.par_iter().map(|k| (*k, wf_float::load(c.registry, c.cache, *k, c.survivors, c.cuts, c.splits, wf_float::LoadHow { poison: Some(wf::POISON_FACTS), keep_prices: false }))).collect();
+    let mut inputs_p: Vec<CompanyInput> = Vec::new();
+    let mut idx: BTreeMap<u64, Option<usize>> = BTreeMap::new();
+    for (cik, l) in loaded {
+        idx.insert(cik, l.company.map(|co| {
+            inputs_p.push(co);
+            inputs_p.len() - 1
+        }));
+    }
+    let tables_p = wf::tables_of(&inputs_p, c.cuts);
+    let rules = Rules::default();
+    let rules_no_price = Rules { equity_weight_one: true, ..Rules::default() };
+    let env_p = ModelEnv { tables: &tables_p, rules: &rules, rules_no_price: &rules_no_price, curves: c.env.curves };
+    let clean: Vec<Sig> = c.points.iter().zip(c.results).zip(c.sigs).map(|((p, (_, r)), s)| sig_of(p, r, s)).collect();
+    let poisoned: Vec<Sig> = c
+        .points
+        .par_iter()
+        .map(|p| {
+            let m = c.meta.get(&p.cik).map(|m| Meta { listed: m.listed, rows: poison_rows_after(&m.rows, &p.f, POISON_ROWS), company: idx.get(&p.cik).copied().flatten(), prices: Vec::new() });
+            let (left, why, sig) = wf_float::outcome_full(p, m.as_ref(), &inputs_p, &env_p, &p.f);
+            Sig { cik: p.cik, start_year: p.start_year, left, why, signal: sig }
+        })
+        .collect();
+    let mut diffs = wf::compare_poison(c.tables, &[], &tables_p, &[]).differences;
+    diffs.extend(compare_sigs(&clean, &poisoned));
+    p_result(clean.len(), c.tables.len(), diffs)
+}
+
+/// Part B on the real run: the band row of each point that has the standard template and an observation at f.
+fn band_cells_of(c: &Ctx, cuts: &[i32]) -> Vec<BandCell> {
+    bump();
+    let run = wf::Run { tables: c.tables, rules: c.env.rules, curves: c.env.curves, index: None, poison_prices: None };
+    let rows: Vec<wf::ObsRow> = c
+        .points
+        .par_iter()
+        .zip(c.results.par_iter())
+        .filter_map(|(p, (_, r))| {
+            if r.left.is_some_and(|l| !matches!(l.stage(), 'c' | 'd')) {
+                return None;
+            }
+            let co = &c.inputs[c.meta.get(&p.cik)?.company?];
+            let cut = p.f.get(..4)?.parse::<i32>().ok()? - 1;
+            let o = co.obs.iter().find(|o| o.cut == cut && o.filed == p.f)?;
+            let band = wf::band_row(co, o, c.tables.get(&cut)?, &run);
+            Some(wf::ObsRow { ticker: co.ticker.clone(), cut: p.start_year, filed: p.f.clone(), class: "standard", price: None, refusal: None, value: None, band })
+        })
+        .collect();
+    wf::band_cells(&rows, cuts)
+}
+
+/// The blind read of record: everything after the counts. It runs only inside the logged read (`--blind-read-of-record`).
+pub fn finish(c: &Ctx) -> R<String> {
+    let hp = harness_points(c);
+    let all_cuts: Vec<i32> = hp.iter().map(|p| p.start_year).collect::<BTreeSet<_>>().into_iter().collect();
+    let eval_cuts: Vec<i32> = BLIND_CUTS.iter().copied().filter(|y| all_cuts.contains(y)).collect();
+    let low = eval_v1(&hp, Bound::Low, &eval_cuts, c.runs);
+    let high = eval_v1(&hp, Bound::High, &eval_cuts, c.runs);
+    let desc_of = |inputs: &dyn Fn(Pop, Bound) -> Vec<wf::Pt>| -> Vec<DescRow> {
+        [("the two upper float thirds (the decision population)", Pop::Selected), ("all points that stay (a description)", Pop::All), ("the lower float third (a description)", Pop::Lower)]
+            .iter()
+            .map(|(name, pop)| DescRow { name: name.to_string(), low: describe_v1(&inputs(*pop, Bound::Low), &all_cuts), high: describe_v1(&inputs(*pop, Bound::High), &all_cuts) })
+            .collect()
+    };
+    let desc = desc_of(&|pop, b| v1_inputs(&hp, pop, b));
+    let desc_3y = desc_of(&|pop, b| v1_inputs_3y(&hp, pop, b));
+    let control = {
+        let sel: Vec<&HPoint> = population(&hp, Pop::Selected).into_iter().filter(|p| p.close_r1.is_some()).collect();
+        let pts = build_pts(&sel, &|p| p.close_r1, &|p| p.close_r1);
+        ControlRow { points: sel.len(), v1: describe_v1(&pts, &all_cuts) }
+    };
+    let universe = universe_rows(c.points, &|k| c.survivors.contains_key(&k), &|k| c.meta.get(&k).is_some_and(|m| !m.prices.is_empty()));
+    let poison = poison_run(c);
+    let trunc = truncation_differences(c.points, &|k| c.meta.get(&k).map(|m| m.rows.clone()).unwrap_or_default());
+    let bands = band_cells_of(c, &all_cuts);
+    Ok(render_v6(&PageIn {
+        runs: c.runs,
+        key: &c.key,
+        design_file: wf_float::DESIGN_V6,
+        head: c.head,
+        args: &c.args_text,
+        counts: c.counts,
+        universe: &universe,
+        poison: &poison,
+        trunc: &trunc,
+        bands: &bands,
+        points: &hp,
+        low: &low,
+        high: &high,
+        desc: &desc,
+        desc_3y: &desc_3y,
+        control: Some(&control),
+    }))
+}
