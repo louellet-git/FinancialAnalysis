@@ -725,20 +725,27 @@ must be able to answer it.
   (Class A and similar). Classes named as notes, debentures, preferred shares, depositary shares of preferred shares,
   warrants, rights or units do not count. If the tag is missing, the point counts as "not named". The page prints the
   title text of each point, so that Quality and Risk can check each decision.
-- **The exact test of a title (written before the draw, for the code).** Each dei:Security12bTitle is paired with the
-  dei:SecurityExchangeName of the same contextRef. Normalise the title: lower case, one space between words.
-  1. Remove one leading class label, if present: "class " or "series " and the next word (for example "class a").
-  2. The title counts if it then starts with one of: "common stock", "common shares", "common share", "ordinary shares",
-     "ordinary share", "common units", "capital stock", "shares of beneficial interest", "shares". The first security
-     named decides, so "common stock and associated preferred stock purchase rights" counts.
-  3. A title that starts with "american depositary shares", "american depositary share" or "depositary shares" counts
-     only if it also contains "ordinary share" or "common" and does not contain "preferred" or "preference".
-  4. Every other title does not count. Examples: notes, debentures, bonds, preferred or preference shares, depositary
-     shares of preferred shares, warrants, rights, and units (for example "units, each consisting of one share and one
-     warrant").
-  5. The point names an exchange if at least one pair has a title that counts and a non-empty exchange name. An exchange
+- **The exact test of a title (written before the draw, for the code; the first security word decides).** Each
+  dei:Security12bTitle is paired with the dei:SecurityExchangeName of the same contextRef.
+  1. Normalise the title: lower case, HTML entities decoded, a non-breaking space as a space, one space between words.
+  2. Find the first of these words in the title, each matched only at the start of a word: the equity words "common",
+     "ordinary share", "capital stock", "beneficial interest", "shares", "stock"; the other words "note", "debenture",
+     "bond", "preferred", "preference", "warrant", "right", "unit", "depositary".
+  3. If the first word is an equity word, the title counts, except when the title contains "common stock purchase" or
+     "ordinary share purchase" (a warrant or a right).
+  4. If the first word is "depositary", the title counts only if it contains "ordinary share" or "common" and does not
+     contain "preferred" or "preference".
+  5. Any other first word, or none of the words ("none", "n/a"), does not count.
+  6. The point names an exchange if at least one pair has a title that counts and a non-empty exchange name. An exchange
      name with no title in its context, and a title with no exchange name, do not count.
-  The page prints each title, its pair and the decision of steps 1 to 5. The seed stays 17.
+  Fixed-answer tests. Count: "$1.00 par value common stock"; "common, $1.00 par value"; "class a common"; "evergy, inc.
+  common stock"; "american depositary shares, each representing two ordinary shares"; "common stock and associated
+  preferred stock purchase rights". Do not count: "common stock purchase warrants"; "warrants to purchase common stock";
+  "units, each consisting of one share of class a common stock and one-half of one warrant"; "depositary shares, each
+  representing 1/1000th of a share of 6.0% series a preferred stock"; "5.25% senior notes due 2030"; "none".
+  Before the draw, Quality and Risk runs the final rule on the 200 covers already in the store (the check of amendment 6),
+  and each title must be decided as a person would decide it. The page prints each title, its pair and the decision.
+  The seed stays 17 (population 1,871 seen points).
 - The page states the decision with the Wilson 95% interval of the share, and this sentence: "The check is on filers of
   2021 to 2023; the rule applies to the cuts 2012 to 2015."
 - The fetch is about 100 paced 10-K requests by Technology, into the store, pushed before Quality and Risk reproduces
