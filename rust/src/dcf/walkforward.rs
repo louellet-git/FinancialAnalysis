@@ -58,7 +58,8 @@ pub struct BlindKey {
 }
 
 /// Write the line of the blind read of record of `cuts` under the design file `design_file` (the key is the git blob of that file), or
-/// refuse when the log has a read of the same cuts under the same blob. It runs before any store read, so a run that fails later still
+/// refuse when the log has a read under the same blob that shares ANY start year with `cuts` (not only the same list: a read of 2012 to
+/// 2014 after a read of 2012 to 2015 reads a year again). It runs before any store read, so a run that fails later still
 /// counts as the read. Version 5 uses `DESIGN_FILE`; version 6 uses its own design file (PR 426 guard, key of the file of the version).
 pub fn record_blind_read_for(repo: &Path, design_file: &str, cuts: &[i32]) -> R<BlindKey> {
     let design = git(repo, &["hash-object", &repo.join(design_file).to_string_lossy()])
@@ -68,9 +69,9 @@ pub fn record_blind_read_for(repo: &Path, design_file: &str, cuts: &[i32]) -> R<
     let text = std::fs::read_to_string(&log).unwrap_or_default();
     if let Some(line) = text.lines().find(|l| {
         let f: Vec<&str> = l.split('\t').collect();
-        f.len() >= 3 && f[1] == key && f[2] == design
+        f.len() >= 3 && f[2] == design && f[1].split(',').any(|y| y.trim().parse::<i32>().is_ok_and(|y| cuts.contains(&y)))
     }) {
-        return Err(DcfError(format!("the blind read of record of the cuts {key} under this design file was made before ({}: {line}); a second read is refused", log.display())));
+        return Err(DcfError(format!("the blind read of record of the cuts {key} under this design file shares a start year with a read made before ({}: {line}); a second read is refused", log.display())));
     }
     let other_blobs: Vec<String> = text.lines().filter_map(|l| {
         let f: Vec<&str> = l.split('\t').collect();
@@ -2325,8 +2326,9 @@ mod tests {
         // the second read is refused
         let e = command_inner(&repo, &args).unwrap_err().to_string();
         assert!(e.contains("a second read is refused"), "{e}");
-        // other cuts, or a changed design file, are a new read
-        assert!(!command_inner(&repo, &a(&["--cuts", "2010..2013", "--cache", "/nonexistent", "--blind-read-of-record"])).unwrap_err().to_string().contains("second read"));
+        // cuts that share a start year with the logged read are refused too (guard of any shared year); disjoint cuts, or a changed design file, are a new read
+        assert!(command_inner(&repo, &a(&["--cuts", "2010..2013", "--cache", "/nonexistent", "--blind-read-of-record"])).unwrap_err().to_string().contains("second read"));
+        assert!(!command_inner(&repo, &a(&["--cuts", "2015..2016", "--cache", "/nonexistent", "--blind-read-of-record"])).unwrap_err().to_string().contains("second read"));
         std::fs::write(repo.join(DESIGN_FILE), "design text, changed\n").unwrap();
         assert!(!command_inner(&repo, &args).unwrap_err().to_string().contains("second read"));
         let _ = std::fs::remove_dir_all(&repo);

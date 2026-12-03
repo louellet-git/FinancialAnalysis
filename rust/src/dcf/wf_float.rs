@@ -20,11 +20,12 @@
 use super::auto::Rules;
 use super::auto_returns::RetParams;
 use super::float_proxy::{self, FloatRow};
-use super::walkforward::{class_of, company_of_facts, git, load_company, opt, tables_of, CompanyInput, CutTable, SEED, VALUE_PATHS};
+use super::walkforward::{class_of, company_of_facts, git, opt, tables_of, CompanyInput, CutTable, SEED, VALUE_PATHS};
 use crate::portfolio::strategies::ratios;
 use super::DcfError;
 use crate::market::universe_cli::{listed_sign, parse_submissions, Filings, LISTED};
 use crate::market::universe_facts::{facts_path, needed_pages, page_path, store_cik_map, subs_path};
+use mapcheck::facts::CompanyFacts;
 use mapcheck::registry::Registry;
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -42,6 +43,9 @@ pub const DESIGN_V6: &str = "analysis/priors/walk_forward_design_v6_2026-12-02.m
 /// smallest count is 1,282; amendment 2 (2026-12-03) reads the power of record as the mean over 10 panels at the counts after F7
 /// (smallest 1,282).
 pub const FLOOR_NAMES: usize = 1282;
+/// The n of V1 of a blind cut that the power claim needs: power n of amendment 4: 1,282 x the lowest seen-year share of floor points with a
+/// usable 1-year return; value set when the text is merged. (For now the floor itself.)
+pub const POWER_N: usize = FLOOR_NAMES;
 /// The cuts of the blind table (start years; amendment 1).
 pub const BLIND_CUTS: [i32; 4] = [2012, 2013, 2014, 2015];
 /// The number of cuts of the blind table.
@@ -458,7 +462,10 @@ pub fn render_counts(counts: &[CutCounts], head: &str) -> String {
         let _ = writeln!(o);
     };
     row(&mut o, "candidates (one point for each CIK)", &|c| c.candidates.to_string());
-    let reasons: BTreeSet<String> = counts.iter().flat_map(|c| c.refusals.keys().cloned()).collect();
+    // the two causes of the refusal of the equity weight are always two rows (a cause with no point shows 0): their sum is the old row
+    let mut reasons: BTreeSet<String> = counts.iter().flat_map(|c| c.refusals.keys().cloned()).collect();
+    reasons.insert(super::auto_returns::EW_NOT_POSITIVE.to_string());
+    reasons.insert(super::auto_returns::EW_NO_CONVERGENCE.to_string());
     for l in reason_lines() {
         row(&mut o, &format!("left: {}", l.label()), &|c| c.left.get(&l).copied().unwrap_or(0).to_string());
         if l == Left::ModelRefused {
@@ -506,9 +513,12 @@ pub fn render_counts(counts: &[CutCounts], head: &str) -> String {
 
 /// How a CIK is loaded: the poison factor of the facts filed after each date (part P), and whether the closes of a survivor are kept.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct LoadHow {
+pub struct LoadHow<'a> {
     pub poison: Option<f64>,
     pub keep_prices: bool,
+    /// Part P, truncation: drop every fact (company facts) and every float row filed after this date BEFORE the inputs are made, and set the
+    /// scale flags again on the rows that stay (so no flag carries a later neighbour).
+    pub truncate_at: Option<&'a str>,
 }
 
 /// What the store gives for one CIK.
@@ -529,7 +539,21 @@ pub fn name_of(cik: u64) -> String {
 /// from `_cik/<CIK10>/company_facts.json.gz`. A CIK with no listing sign is not loaded. `poison`: the facts filed after each date are
 /// multiplied (part P). `keep_prices`: keep the closes of a survivor (the control row); the counts path keeps none.
 pub fn load(registry: &Registry, store: &Path, cik: u64, survivors: &BTreeMap<u64, PathBuf>, cuts: &[i32], splits: &[crate::market::splits::Split], how: LoadHow) -> Loaded {
-    let LoadHow { poison, keep_prices } = how;
+    let LoadHow { poison, keep_prices, truncate_at } = how;
+    let input_of = |name: &str, f: CompanyFacts| {
+        let f = match truncate_at {
+            Some(d) => f.filed_up_to(d),
+            None => f,
+        };
+        company_of_facts(registry, store, name, &f, cuts, splits, poison)
+    };
+    let cut_rows = |mut rows: Vec<FloatRow>| {
+        if let Some(d) = truncate_at {
+            rows = super::wf_v6::truncate_rows_at(&rows, d);
+            float_proxy::apply_flags(&mut rows);
+        }
+        rows
+    };
     let survivor = survivors.get(&cik).and_then(|p| p.parent()?.file_name().map(|n| n.to_string_lossy().to_string()));
     let listed = survivor.is_some() || read_filings(store, cik).is_some_and(|f| has_listing_sign(&f));
     if !listed {
@@ -537,13 +561,14 @@ pub fn load(registry: &Registry, store: &Path, cik: u64, survivors: &BTreeMap<u6
     }
     if let Some(ticker) = survivor {
         let (rows, prices) = float_proxy::load_rows(store, &ticker, splits).unwrap_or_default();
-        return Loaded { listed, rows, company: load_company(registry, store, &ticker, cuts, splits, poison), prices: if keep_prices { prices } else { Vec::new() } };
+        let company = mapcheck::run::facts_path(store, &ticker).and_then(|p| mapcheck::run::read_facts(&p).ok()).map(|f| input_of(&ticker, f));
+        return Loaded { listed, rows: cut_rows(rows), company, prices: if keep_prices { prices } else { Vec::new() } };
     }
     let file = facts_path(store, cik);
     let name = name_of(cik);
     let Ok(bytes) = mapcheck::run::read_bytes(&file) else { return Loaded { listed, rows: Vec::new(), company: None, prices: Vec::new() } };
-    let rows = serde_json::from_slice::<serde_json::Value>(&bytes).map(|v| float_proxy::rows_from_facts(&name, &v, &[], "9999-12-31")).unwrap_or_default();
-    let company = serde_json::from_slice::<mapcheck::facts::CompanyFacts>(&bytes).ok().map(|f| company_of_facts(registry, store, &name, &f, cuts, splits, poison));
+    let rows = cut_rows(serde_json::from_slice::<serde_json::Value>(&bytes).map(|v| float_proxy::rows_from_facts(&name, &v, &[], "9999-12-31")).unwrap_or_default());
+    let company = serde_json::from_slice::<mapcheck::facts::CompanyFacts>(&bytes).ok().map(|f| input_of(&name, f));
     Loaded { listed, rows, company, prices: Vec::new() }
 }
 
@@ -850,7 +875,7 @@ pub fn run_v6(repo: &Path, args: &[String]) -> R<()> {
     let cuts: Vec<i32> = points.iter().filter_map(|p| p.f.get(..4)?.parse::<i32>().ok()).map(|y| y - 1).collect::<BTreeSet<_>>().into_iter().collect();
     let ciks: Vec<u64> = points.iter().map(|p| p.cik).collect::<BTreeSet<_>>().into_iter().collect();
 
-    let loaded: Vec<(u64, Loaded)> = ciks.par_iter().map(|c| (*c, load(&registry, &cache, *c, &survivors, &cuts, &splits, LoadHow { poison: None, keep_prices: of_record }))).collect();
+    let loaded: Vec<(u64, Loaded)> = ciks.par_iter().map(|c| (*c, load(&registry, &cache, *c, &survivors, &cuts, &splits, LoadHow { poison: None, keep_prices: of_record, truncate_at: None }))).collect();
     let mut inputs: Vec<CompanyInput> = Vec::new();
     let mut meta: BTreeMap<u64, Meta> = BTreeMap::new();
     for (cik, l) in loaded {
@@ -915,6 +940,7 @@ pub fn run_v6(repo: &Path, args: &[String]) -> R<()> {
             env: &env,
             counts: &counts,
             head: &head,
+            list_committed: super::wf_v6::list_is_committed(&path),
         };
         super::wf_v6::finish(&ctx)?
     } else {
@@ -1112,7 +1138,7 @@ pub(crate) mod tests {
         gz(&facts_path(&store, 1), &revenue_facts());
         let reg = Registry::embedded().unwrap();
         let cuts = [2017, 2018];
-        let old = load_company(&reg, &store, "X", &cuts, &[], None).unwrap();
+        let old = crate::dcf::walkforward::load_company(&reg, &store, "X", &cuts, &[], None).unwrap();
         // the recorded behaviour of the frozen loader: the first annual filing, no us-gaap flag, the 10-K filings of the year after each cut
         assert_eq!(old.first_filing.as_deref(), Some("2016-02-20"));
         assert!(!old.no_gaap);
@@ -1290,6 +1316,21 @@ pub(crate) mod tests {
         let c = tally(2013, &v);
         assert_eq!(c.ew_by_third, [2, 0, 1]);
         assert_eq!(c.ew_cured, 1);
+    }
+    /// Decision item 5: the page has the two rows of the causes, the sum of the two is the number of equity-weight refusals, and a cause with
+    /// no point shows 0.
+    #[test]
+    fn the_counts_page_has_one_row_for_each_cause_of_the_equity_weight_refusal() {
+        use crate::dcf::auto_returns::{EW_NOT_POSITIVE, EW_NO_CONVERGENCE};
+        let r = |why: &str| PointResult { left: Some(Left::ModelRefused), float: 1.0, why: Some(why.to_string()), cured_by_price: false, table_check: None };
+        let c = tally(2013, &[r(EW_NOT_POSITIVE), r(EW_NOT_POSITIVE), r(EW_NO_CONVERGENCE), r("history too short")]);
+        assert_eq!(c.ew_by_third.iter().sum::<usize>(), 3);
+        let page = render_counts(&[c], "");
+        assert!(page.contains(&format!("of which: {EW_NOT_POSITIVE} | 2 |")), "{page}");
+        assert!(page.contains(&format!("of which: {EW_NO_CONVERGENCE} | 1 |")), "{page}");
+        // no point of the second cause: the row stays, with 0
+        let none = tally(2013, &[r(EW_NOT_POSITIVE)]);
+        assert!(render_counts(&[none], "").contains(&format!("of which: {EW_NO_CONVERGENCE} | 0 |")));
     }
     /// The check "the 2012 table": a point refused for the equity weight under its own table, valued under the other table.
     #[test]

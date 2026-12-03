@@ -24,6 +24,7 @@ The universe rule. A point leaves at the first rule that it fails, in this order
 | left: (b) class other | 0 | 0 | 0 | 0 | 0 |
 | left: (c) the model refuses the company | 2 | 2 | 2 | 2 | 2 |
 | &nbsp;&nbsp;of which: history too short | 1 | 1 | 1 | 1 | 1 |
+| &nbsp;&nbsp;of which: no fixed point of the equity weight: no convergence | 0 | 0 | 0 | 0 | 0 |
 | &nbsp;&nbsp;of which: no fixed point of the equity weight: the model equity is not positive | 1 | 1 | 1 | 1 | 1 |
 | left: (c) the model value is not above 0 | 0 | 0 | 0 | 0 | 0 |
 | left: (d) no share count for the float date | 1 | 1 | 1 | 1 | 1 |

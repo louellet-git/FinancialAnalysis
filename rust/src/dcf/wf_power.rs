@@ -1869,6 +1869,16 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     if (n_search || panel_seeds.is_some()) && real_cuts_arg.is_some() {
         return Err(DcfError("--panel-seeds and --placebo-n-search are refused with --real-cuts: they are for synthetic panels only (amendment 2)".into()));
     }
+    // the seed stride between two panels is 10,000: a count of simulations, calibration simulations or placebo runs at the stride or above
+    // would let the noise streams of two panels meet
+    if panel_seeds.is_some() {
+        for key in ["--sims", "--cal-sims", "--placebo-runs"] {
+            let n = num::<usize>(args, key, 0)?;
+            if n as u64 >= PANEL_SEED_STRIDE {
+                return Err(DcfError(format!("{key} {n} is refused with --panel-seeds: the seed stride between two panels is {PANEL_SEED_STRIDE}, so each of --sims, --cal-sims and --placebo-runs must be under {PANEL_SEED_STRIDE}")));
+            }
+        }
+    }
     if n_search && panel_seeds.is_none() {
         return Err(DcfError("--placebo-n-search needs --panel-seeds A..B".into()));
     }
@@ -2856,6 +2866,9 @@ mod tests {
         let x: Vec<f64> = (1..=40).map(f64::from).collect();
         let se = bootstrap_se(&x, 95.0, BOOT_RESAMPLES, BOOT_SEED);
         assert!((se - SE_FIXED_ANSWER).abs() < 1e-9, "{se:.12}");
+        // a loose range that does not depend on the pin: the 95th percentile of 1..40 (38.05) has a spread of the order of the gap of the
+        // top order statistics (a few units), so its bootstrap standard error is between 1.0 and 2.5
+        assert!((1.0..=2.5).contains(&se), "{se}");
         assert_eq!(se, bootstrap_se(&x, 95.0, BOOT_RESAMPLES, BOOT_SEED));
         assert_ne!(se, bootstrap_se(&x, 95.0, BOOT_RESAMPLES, 8));
     }
@@ -2879,6 +2892,47 @@ mod tests {
         assert!((r.cells[0].q - 3.85).abs() < 1e-12 && (r.cells[1].q - 3.85).abs() < 1e-12, "{:?}", r.cells[0]);
         let r10 = n_row(10, &rows, &rows, 50);
         assert!((r10.cells[0].q - 9.55).abs() < 1e-12);
+    }
+
+    /// The fixed values of the amendment 2 rule (item J2): the grid of N and the limit of the standard error.
+    #[test]
+    fn the_grid_and_the_se_limit_are_the_fixed_values_of_amendment_2() {
+        assert_eq!(N_GRID, [500, 1_000, 2_000, 3_000, 5_000]);
+        assert_eq!(SE_LIMIT, 0.02);
+    }
+
+    /// The N of the run does not depend on the order of the panels (item J3).
+    #[test]
+    fn the_n_search_gives_the_same_n_for_the_panels_in_either_order() {
+        let ok = [0.01; 6];
+        let one_over = |v: f64| [0.01, 0.01, v, 0.01, 0.01, 0.01];
+        let t1: Vec<NRow> = N_GRID.iter().map(|n| fixture_row(*n, ok)).collect();
+        // panel 2 needs 2,000
+        let t2: Vec<NRow> = N_GRID.iter().map(|n| fixture_row(*n, if *n < 2_000 { one_over(0.03) } else { ok })).collect();
+        let sp = SynthSpec::test_default(40, 4);
+        let a = render_n_search("cmd", &sp, &[1, 2], 0, &N_GRID, &[(1, t1.clone()), (2, t2.clone())], 0.0);
+        let b = render_n_search("cmd", &sp, &[2, 1], 0, &N_GRID, &[(2, t2), (1, t1)], 0.0);
+        for page in [&a, &b] {
+            assert!(page.contains("N = 2,000 (the largest N over the 2 panels)."), "{page}");
+        }
+        assert_eq!(n_result(&[Some(500), Some(2_000)], 5_000), n_result(&[Some(2_000), Some(500)], 5_000));
+    }
+
+    /// The seed stride is 10,000: a count at the stride or above is refused with --panel-seeds (item I4), below it is not.
+    #[test]
+    fn panel_seeds_refuse_sims_cal_sims_and_placebo_runs_at_the_seed_stride() {
+        for key in ["--sims", "--cal-sims", "--placebo-runs"] {
+            let base = ["--panel-synth", "--panel-seeds", "1..2", "--names", "40", "--cuts", "4", key];
+            let refused = command_inner(Path::new("/nonexistent"), &sargs(&[&base[..], &["10000"]].concat())).unwrap_err().to_string();
+            assert!(refused.contains("refused with --panel-seeds") && refused.contains(key), "{key}: {refused}");
+            let above = command_inner(Path::new("/nonexistent"), &sargs(&[&base[..], &["25000"]].concat())).unwrap_err().to_string();
+            assert!(above.contains("refused with --panel-seeds"), "{above}");
+            // 9,999 passes this check (it may fail later, or run: a tiny cell would take too long, so only the message is checked through a bad option)
+            let mut v = sargs(&[&base[..], &["9999"]].concat());
+            v.extend(sargs(&["--rho-p", "x"]));
+            let e = command_inner(Path::new("/nonexistent"), &v).unwrap_err().to_string();
+            assert!(!e.contains("refused with --panel-seeds"), "{key}: {e}");
+        }
     }
 
     fn fixture_row(n: usize, rel: [f64; 6]) -> NRow {

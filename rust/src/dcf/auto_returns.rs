@@ -176,16 +176,26 @@ pub fn ew_diag_of(ticker: &str, years: &[YearData], as_of: &str, price: f64, p: 
     ew_diagnostic(&inputs, p.table, p.fade, &market, p.rules, BuildOptions::default())
 }
 
+/// The reason of the refusal of the equity weight when the model equity is not positive (the first of the two causes of A-039).
+pub const EW_NOT_POSITIVE: &str = "no fixed point of the equity weight: the model equity is not positive";
+/// The reason when the fixed point of the equity weight does not converge in 60 steps (the second cause of A-039).
+pub const EW_NO_CONVERGENCE: &str = "no fixed point of the equity weight: no convergence";
+
+/// The reason text of a refusal of `build`: its key, and for the refusal of the equity weight the key with its cause, so that the counts of
+/// the version 6 table split the two causes. No value changes: only the text of the reason.
+pub fn refusal_reason(r: &Refusal) -> String {
+    match r {
+        Refusal::NoEquityWeight(NoFixedPoint::NotPositive(_)) => EW_NOT_POSITIVE.to_string(),
+        Refusal::NoEquityWeight(NoFixedPoint::NoConvergence(_)) => EW_NO_CONVERGENCE.to_string(),
+        _ => r.key(),
+    }
+}
+
 /// `model_dist` with the reason when there is no model: the key of the refusal of `build` (`Refusal::key`), or the step that failed.
 /// The same steps as before, in the same order; `model_dist` is this with the reason dropped.
 pub fn model_dist_why(ticker: &str, years: &[YearData], as_of: &str, price: f64, prices: &[(String, f64)], p: &RetParams) -> Result<ModelDist, String> {
     let (inputs, market) = model_parts(ticker, years, as_of, price, prices, p)?;
-    let model = build(&inputs, p.table, p.fade, &market, p.rules, BuildOptions::default()).map_err(|r| match &r {
-        // the two causes of a refusal of the equity weight are kept apart (the counts of the version 6 table split them)
-        Refusal::NoEquityWeight(NoFixedPoint::NotPositive(_)) => format!("{}: the model equity is not positive", r.key()),
-        Refusal::NoEquityWeight(NoFixedPoint::NoConvergence(_)) => format!("{}: no convergence", r.key()),
-        _ => r.key(),
-    })?;
+    let model = build(&inputs, p.table, p.fade, &market, p.rules, BuildOptions::default()).map_err(|r| refusal_reason(&r))?;
     let spec = PathsSpec::from_toml(&model.toml).map_err(|_| "the paths spec does not parse".to_string())?;
     let eng = PathEngine::new(&spec).map_err(|_| "the path engine refuses the spec".to_string())?;
     let sim = eng.simulate_serial(p.paths, p.seed, &Mods::default()).map_err(|_| "the simulation fails".to_string())?;

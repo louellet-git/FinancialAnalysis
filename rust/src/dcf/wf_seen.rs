@@ -111,6 +111,58 @@ pub struct Persistence {
     /// For each start year: points that stay, points selected, selected points with a return.
     pub by_year: BTreeMap<i32, (usize, usize, usize)>,
     pub split_flagged: usize,
+    /// For each start year: the classes of the floor points (the selected points) by the 1-year return of the read (`wf_v6::return_of`).
+    pub usable: BTreeMap<i32, UsableCounts>,
+}
+
+/// The classes of the selected points of one start year by the return of the read (1-year window): counts only, no return value.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct UsableCounts {
+    pub selected: usize,
+    /// A 1-year proxy return.
+    pub value: usize,
+    /// No later float row: the read gives the point an exit return (an amendment 3 bound).
+    pub exit: usize,
+    /// A split flag: left out.
+    pub split: usize,
+    /// No row, no clean count or a gap: left out.
+    pub missing: usize,
+}
+
+impl UsableCounts {
+    /// Usable for the read: a return or an exit return, no split.
+    pub fn usable(&self) -> usize {
+        self.value + self.exit
+    }
+}
+
+/// The classes of the selected points `idx`, for each start year, by `wf_v6::return_of` (the one return function of the read, 1 year). A
+/// seen list only: the caller has run `check_seen_list`.
+pub fn usable_counts<'m>(points: &[Point], idx: &[usize], rows_of: &impl Fn(u64) -> Option<&'m [FloatRow]>) -> BTreeMap<i32, UsableCounts> {
+    use super::wf_v6::{return_of, Ret};
+    let mut out: BTreeMap<i32, UsableCounts> = BTreeMap::new();
+    for &i in idx {
+        let p = &points[i];
+        let c = out.entry(p.start_year).or_default();
+        c.selected += 1;
+        match rows_of(p.cik).map_or(Ret::Missing, |rows| return_of(rows, &p.t1, 1)) {
+            Ret::Value(_) => c.value += 1,
+            Ret::Exit { .. } => c.exit += 1,
+            Ret::Split => c.split += 1,
+            Ret::Missing => c.missing += 1,
+        }
+    }
+    out
+}
+
+/// The lowest share usable / selected over the seen start years (years with a selected point), and `floor(share x FLOOR_NAMES)`.
+pub fn lowest_usable_share(usable: &BTreeMap<i32, UsableCounts>) -> Option<(i32, f64, usize)> {
+    usable
+        .iter()
+        .filter(|(_, c)| c.selected > 0)
+        .map(|(y, c)| (*y, c.usable() as f64 / c.selected as f64))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(y, sh)| (y, sh, (sh * super::wf_float::FLOOR_NAMES as f64).floor() as usize))
 }
 
 pub fn persistence<'m>(points: &[Point], results: &[(i32, PointResult)], rows_of: impl Fn(u64) -> Option<&'m [FloatRow]>) -> R<Persistence> {
@@ -131,7 +183,8 @@ pub fn persistence<'m>(points: &[Point], results: &[(i32, PointResult)], rows_of
         by_year.entry(p.year).or_default().2 += 1;
     }
     let (sel_in_all_groups, sel_months_only) = diagnostics(&pts_sel, &pts_all, first, last);
-    Ok(Persistence { first, last, selected: family(&pts_sel, first, last), all_stay: family(&pts_all, first, last), sel_in_all_groups, sel_months_only, by_year, split_flagged })
+    let usable = usable_counts(points, &sel, &rows_of);
+    Ok(Persistence { first, last, selected: family(&pts_sel, first, last), all_stay: family(&pts_all, first, last), sel_in_all_groups, sel_months_only, by_year, split_flagged, usable })
 }
 
 /// The two diagnostics of `Persistence`. Each gives (start year, n, Spearman) for the pairs `first..last`.
@@ -169,6 +222,21 @@ pub fn render_section(counts: &[CutCounts], pers: Option<&Persistence>) -> Strin
     let _ = writeln!(o, "Population: the points that pass the universe rule (listing, standard template, a model at f, a clean proxy at t0) and lie in the two upper float thirds of their cut (design 3b item 6, step 2). Statistic as `fa dcf float-proxy persistence`: the 1-year proxy return t1 to t2 (a later float date within 365 +- 45 days; a split-flagged point is left out), the excess over the equal weight of the start month (a month with fewer than {MIN_MONTH_POINTS} points takes its calendar quarter; the groups are made inside the points of the list), the Spearman between adjacent start years for the same companies, the mean over the pairs.\n");
     let _ = writeln!(o, "points by start year (stay after the universe rule / in the two upper thirds / of them with a return t1 to t2): {}", p.by_year.iter().map(|(y, (a, s, r))| format!("{y}: {a} / {s} / {r}")).collect::<Vec<_>>().join(", "));
     let _ = writeln!(o, "split-flagged points left out (selected points): {}\n", p.split_flagged);
+    let _ = writeln!(o, "Floor points (the selected points) by the 1-year return of the read (`wf_v6::return_of`; counts only, no return value is printed):\n");
+    let _ = writeln!(o, "| start year | floor points | 1-year proxy return | exit return (no later float row: the read gives it an amendment 3 bound) | split flagged | missing | usable for the read (return or exit, no split) | share usable / floor points |");
+    let _ = writeln!(o, "|---|---|---|---|---|---|---|---|");
+    for (y, c) in &p.usable {
+        let share = if c.selected == 0 { "-".to_string() } else { format!("{:.4}", c.usable() as f64 / c.selected as f64) };
+        let _ = writeln!(o, "| {y} | {} | {} | {} | {} | {} | {} | {share} |", c.selected, c.value, c.exit, c.split, c.missing, c.usable());
+    }
+    match lowest_usable_share(&p.usable) {
+        Some((y, sh, n)) => {
+            let _ = writeln!(o, "\nThe lowest share over the seen start years: {sh:.4} (start year {y}); floor(lowest share x {}) = {n}.\n", super::wf_float::FLOOR_NAMES);
+        }
+        None => {
+            let _ = writeln!(o, "\nThe lowest share over the seen start years: none (no floor point).\n");
+        }
+    }
     let _ = writeln!(o, "| pair | n (two upper thirds) | Spearman (two upper thirds) | n (all that stay) | Spearman (all that stay) |");
     let _ = writeln!(o, "|---|---|---|---|---|");
     for (a, b) in p.selected.pairs.iter().zip(&p.all_stay.pairs) {
@@ -371,6 +439,39 @@ mod tests {
         // the standard deviation of {1, -1} with n - 1 is sqrt(2) = 1.414
         assert!(page.contains("| standard deviation of the pairs (n - 1) | | 1.414 |"), "{page}");
         assert!(page.contains("0.152"), "{page}");
+    }
+
+    /// Item K: the table of the floor points by the return of the read, with one fixture point of each kind.
+    #[test]
+    fn the_usable_table_classes_a_fixed_point_of_each_kind_and_prints_counts_only() {
+        let mut store: BTreeMap<u64, Vec<FloatRow>> = BTreeMap::new();
+        // CIK 2: a return (a float date one year later); CIK 3: an exit (no later float row); CIK 4: a split (the share count doubles with the
+        // same float); CIK 5: no row at all (missing); CIK 1: the lowest float, dropped by the selection (5 points: the first 5 / 3 = 1)
+        store.insert(2, vec![row("2017-06-30", 1e7, 10.0), row("2018-06-29", 1e7, 12.0)]);
+        store.insert(3, vec![row("2017-06-30", 1e7, 10.0)]);
+        store.insert(4, vec![row("2017-06-30", 1e7, 10.0), row("2018-06-29", 2e7, 5.0)]);
+        let pts: Vec<Point> = (1..=5).map(|c| point(2017, c, "2017-06-30", c as f64)).collect();
+        let res: Vec<(i32, PointResult)> = pts.iter().map(|p| (2017, pr(None, p.float_t0))).collect();
+        let (_, sel) = harness_indices(&pts, &res);
+        assert_eq!(sel, vec![1, 2, 3, 4]);
+        let rows_of = |c: u64| store.get(&c).map(|v| &v[..]);
+        let u = usable_counts(&pts, &sel, &rows_of);
+        assert_eq!(u[&2017], UsableCounts { selected: 4, value: 1, exit: 1, split: 1, missing: 1 });
+        assert_eq!(u[&2017].usable(), 2);
+        // the lowest share: 2 / 4 = 0.5; floor(0.5 x 1282) = 641; a second year with 3 usable of 4 does not lower it
+        let mut two = u.clone();
+        two.insert(2018, UsableCounts { selected: 4, value: 3, exit: 0, split: 0, missing: 1 });
+        assert_eq!(lowest_usable_share(&two), Some((2017, 0.5, 641)));
+        // 1 of 3: 0.3333..., floor(0.33333 x 1282) = 427
+        assert_eq!(lowest_usable_share(&BTreeMap::from([(2017, UsableCounts { selected: 3, value: 1, exit: 0, split: 1, missing: 1 })])), Some((2017, 1.0 / 3.0, 427)));
+        // the page of the persistence has the table, with 4 decimals, and no return value
+        let p = persistence(&pts, &res, rows_of).unwrap();
+        let page = render_section(&[tally(2017, &[pr(None, 1.0)])], Some(&p));
+        assert!(page.contains("| 2017 | 4 | 1 | 1 | 1 | 1 | 2 | 0.5000 |"), "{page}");
+        assert!(page.contains("The lowest share over the seen start years: 0.5000 (start year 2017); floor(lowest share x 1282) = 641."), "{page}");
+        // the counts page of a blind list never has it (the table is in the seen section only)
+        let blind = render_counts(&[tally(2015, &[pr(None, 1.0)])], "");
+        assert!(!blind.contains("usable for the read"), "{blind}");
     }
 
     fn a(v: &[&str]) -> Vec<String> {

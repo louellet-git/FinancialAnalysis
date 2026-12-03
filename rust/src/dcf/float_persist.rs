@@ -141,17 +141,29 @@ pub fn proxy_return(company: &str, rows: &[FloatRow], t1: &str, years: i64) -> O
     rows.iter().position(|r| r.end == t1).map_or(One::None, |i| point_of_row(company, rows, &days, i, years))
 }
 
+/// Why `last_proxy_return` gave 0 instead of a return.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LastFallback {
+    /// A return was computed, or there is no float row after t1 (the last price is the price at t1: 0 is the return, not a fallback).
+    None,
+    /// No row at t1, or no clean count at t1 or at the last row: 0 is set for lack of a number.
+    NoCleanCount,
+    /// The share count jumps while the float does not between t1 and the last row (a split flag): 0 is set for lack of a number.
+    Split,
+}
+
 /// The return from the float date `t1` to the last float row after it (the last price of a company that stopped filing), with a clean
-/// count at both ends and no split flag. 0 when there is no such row (the last price is the price at t1).
-pub fn last_proxy_return(rows: &[FloatRow], t1: &str) -> f64 {
-    let Some(i) = rows.iter().position(|r| r.end == t1) else { return 0.0 };
-    let Some(j) = (i + 1..rows.len()).max_by_key(|j| rows[*j].day()) else { return 0.0 };
-    let (Some(ka), Some(kb)) = (pick(&rows[i]), pick(&rows[j])) else { return 0.0 };
+/// count at both ends and no split flag, and the reason when the return is set to 0 for lack of a number. 0 with `LastFallback::None` when
+/// there is no such row (the last price is the price at t1).
+pub fn last_proxy_return(rows: &[FloatRow], t1: &str) -> (f64, LastFallback) {
+    let Some(i) = rows.iter().position(|r| r.end == t1) else { return (0.0, LastFallback::NoCleanCount) };
+    let Some(j) = (i + 1..rows.len()).max_by_key(|j| rows[*j].day()) else { return (0.0, LastFallback::None) };
+    let (Some(ka), Some(kb)) = (pick(&rows[i]), pick(&rows[j])) else { return (0.0, LastFallback::NoCleanCount) };
     let (pa, pb) = (rows[i].proxy[ka].as_ref().unwrap(), rows[j].proxy[kb].as_ref().unwrap());
     if split_jump(pa.shares, pb.shares, rows[i].float, rows[j].float) {
-        return 0.0;
+        return (0.0, LastFallback::Split);
     }
-    pb.price / pa.price - 1.0
+    (pb.price / pa.price - 1.0, LastFallback::None)
 }
 
 /// The close points: the same dates, the closes on or before t1 and t2 (at most `CLOSE_GAP_DAYS` before).

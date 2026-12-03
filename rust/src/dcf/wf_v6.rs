@@ -14,12 +14,12 @@
 //! Nothing here runs without the logged blind read of record (`--blind-read-of-record`, PR 426 guard with the version 6 design file as the
 //! key). `--counts-only` reaches none of it: a counter in the tests proves this.
 
-use super::float_persist::{self, One, Pt as RPt, MIN_MONTH_POINTS};
+use super::float_persist::{self, LastFallback, One, Pt as RPt, MIN_MONTH_POINTS};
 use super::float_proxy::FloatRow;
 use super::walkforward::{self as wf, BandCell, Evaluation, PoisonResult};
 use super::auto::Rules;
 use super::walkforward::{CompanyInput, CutTable};
-use super::wf_float::{self, floor_line, CutCounts, FloorLine, Loaded, Meta, ModelEnv, Point, PointResult, Signal, BLIND_CUTS, FLOOR_NAMES, UNDER_FLOOR};
+use super::wf_float::{self, floor_line, CutCounts, FloorLine, Loaded, Meta, ModelEnv, Point, PointResult, Signal, BLIND_CUTS, FLOOR_NAMES, POWER_N, UNDER_FLOOR};
 use super::DcfError;
 use mapcheck::registry::Registry;
 use rayon::prelude::*;
@@ -43,7 +43,8 @@ fn bump() {
     HARNESS_CALLS.with(|c| c.set(c.get() + 1));
 }
 
-/// The last return of a merger exit: +2% (M5, `analysis/macro/2026-11-30-delisting-returns.md`: Shumway 1997, +1.94% and +2.31%).
+/// The high bound of a merger exit: +2% (M5, `analysis/macro/2026-11-30-delisting-returns.md`: Shumway 1997, +1.94% and +2.31%). Its low bound
+/// is `M5_FAILURE` (amendment 3 a: a buyer pays a premium, so a merger seldom closes far below the last price).
 pub const M5_MERGER: f64 = 0.02;
 /// The last return of a performance exit (a failure): -30% (M5: Shumway 1997; Boualam, Gomes and Ward 2012).
 pub const M5_FAILURE: f64 = -0.30;
@@ -55,10 +56,14 @@ pub const WORST: f64 = -1.0;
 pub const SEEN_B_LABEL: &str = "seen 2026-12-02";
 /// The cut whose B row was seen (design, disclosure of 2026-12-02).
 pub const SEEN_B_CUT: i32 = 2011;
+/// The line of the page on the deal price of a merger (amendment 3 a).
+pub const DEAL_PRICE_LINE: &str = "the deal price is not read; every merger takes the bounds of the table";
 pub const NOT_DECIDED: &str = "not decided: the exits decide";
 /// The factor of the poison of the proxy rows filed after f. It is 40, not the 3 of the frozen price poison: the one way that a row after f
 /// can reach the decision side is the neighbour rule `price_jump` (finding F7), and it needs a jump of more than 30 times; a factor 3 could
-/// not move it, so P with 3 could not fail on that leak. (A row with a raw price above 25,000 is flagged `price_range` and is no neighbour.)
+/// not move it, so P with 3 could not fail on that leak. In numbers: `price_jump` flags a price that is more than 30 times its one
+/// neighbour, or more than 10 times BOTH neighbours (`float_proxy::apply_flags`); a factor 3 reaches neither limit, a factor 40 reaches both.
+/// (A row with a raw price above 25,000 is flagged `price_range` and is no neighbour.)
 pub const POISON_ROWS: f64 = 40.0;
 pub const N_NOTE: &str = "N from the N run of amendment 2";
 
@@ -69,6 +74,8 @@ pub const N_NOTE: &str = "N from the N run of amendment 2";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExitClass {
     Merger,
+    /// A Form 25 (delisting) and no other exit form (amendment 3 a).
+    Form25Only,
     Failure,
     Other,
 }
@@ -79,23 +86,27 @@ pub enum Bound {
     High,
 }
 
-/// The class of an exit by the validated classes of PR 427 (`universe_cli::exit_of`): an acquisition (8-K item 2.01) is a merger, a
-/// bankruptcy (item 1.03) is a failure, the rest is other.
+/// The class of an exit by the validated classes of PR 427 (`universe_cli::exit_of`), amendment 3 a: Acquired (8-K item 2.01) is a merger,
+/// Failed (item 1.03) is a failure, Delisted (Form 25) is Form 25 only, Deregistered (Form 15) and NoExitForm are other.
 pub fn exit_class(e: Exit) -> ExitClass {
     match e {
         Exit::Acquired => ExitClass::Merger,
         Exit::Failed => ExitClass::Failure,
-        _ => ExitClass::Other,
+        Exit::Delisted => ExitClass::Form25Only,
+        Exit::Deregistered | Exit::NoExitForm => ExitClass::Other,
     }
 }
 
-/// The last return of an exit. Low bound: a failure is -100%, a merger takes the M5 value. High bound: the M5 value for every exit.
+/// The last return of an exit (amendment 3 a). Merger: low -30%, high +2%. Form 25 only: low -100%, high 0%. Failure: low -100%, high -30%.
+/// Other: low -100%, high 0%. No deal price is read.
 pub fn exit_return(class: ExitClass, bound: Bound) -> f64 {
     match (class, bound) {
+        (ExitClass::Merger, Bound::Low) => M5_FAILURE,
+        (ExitClass::Merger, Bound::High) => M5_MERGER,
+        (ExitClass::Form25Only | ExitClass::Other, Bound::Low) => WORST,
+        (ExitClass::Form25Only | ExitClass::Other, Bound::High) => M5_OTHER,
         (ExitClass::Failure, Bound::Low) => WORST,
         (ExitClass::Failure, Bound::High) => M5_FAILURE,
-        (ExitClass::Merger, _) => M5_MERGER,
-        (ExitClass::Other, _) => M5_OTHER,
     }
 }
 
@@ -137,8 +148,9 @@ pub fn decide_exits(low: bool, high: bool) -> Verdict {
 pub enum Ret {
     /// The proxy return t1 to t2.
     Value(f64),
-    /// The company stopped filing before the window: no float date at or after the window. `to_last`: the return to its last float row.
-    Exit { to_last: f64 },
+    /// The company stopped filing before the window: no float date at or after the window. `to_last`: the return to its last float row;
+    /// `fallback`: why `to_last` is 0 for lack of a number (no clean count, or a split flag), if it is.
+    Exit { to_last: f64, fallback: LastFallback },
     /// The share count jumps while the float does not (a split with no split row): left out, counted.
     Split,
     /// No row at t1, no clean count at one end, or a gap (a later float date exists but none in the window): left out, counted.
@@ -158,7 +170,8 @@ pub fn return_of(rows: &[FloatRow], t1: &str, years: i64) -> Ret {
             if rows.iter().any(|r| r.day() > end_of_window) {
                 Ret::Missing
             } else {
-                Ret::Exit { to_last: float_persist::last_proxy_return(rows, t1) }
+                let (to_last, fallback) = float_persist::last_proxy_return(rows, t1);
+                Ret::Exit { to_last, fallback }
             }
         }
     }
@@ -169,7 +182,7 @@ pub fn return_of(rows: &[FloatRow], t1: &str, years: i64) -> Ret {
 pub fn ret_value(r: &Ret, class: ExitClass, bound: Bound) -> Option<f64> {
     match r {
         Ret::Value(x) => Some(*x),
-        Ret::Exit { to_last } => Some((1.0 + to_last) * (1.0 + exit_return(class, bound)) - 1.0),
+        Ret::Exit { to_last, .. } => Some((1.0 + to_last) * (1.0 + exit_return(class, bound)) - 1.0),
         Ret::Split | Ret::Missing => None,
     }
 }
@@ -331,9 +344,31 @@ pub fn universe_rows(points: &[Point], is_survivor: &dyn Fn(u64) -> bool, has_pr
         .collect()
 }
 
-/// S passes when every cut of the table holds companies that are not tickers of the store now (the companies that left are in it).
-pub fn s_pass(rows: &[UniverseRow]) -> bool {
-    BLIND_CUTS.iter().all(|y| rows.iter().any(|r| r.year == *y && r.candidates > 0 && r.no_ticker > 0))
+/// The share of the candidates of the cut that have no ticker folder in the store today (S line 2, amendment 3 b).
+pub fn no_ticker_share(r: &UniverseRow) -> f64 {
+    if r.candidates == 0 { 0.0 } else { r.no_ticker as f64 / r.candidates as f64 }
+}
+
+/// The 10% line of S (amendment 3 b): fixed before the share was computed. 10% passes; under 10% fails.
+pub const S_MIN_SHARE: f64 = 0.10;
+
+/// The sentence printed beside the share of each cut (amendment 3 b, QA ruling).
+pub const S_SHARE_NOTE: &str = "The 10% line is a check against a list of survivors, not a close test; the candidates come mostly from the _cik folders, so the share of companies with no ticker today is far above 10%.";
+
+/// S passes only if (1) the candidate list is the committed file (tracked by git and unchanged against HEAD; `list_committed`) and (2) in
+/// EACH blind cut at least 10% of the candidates have no ticker folder in the store today (amendment 3 b). The compare is on counts, so
+/// exactly 10% passes: `no_ticker * 10 >= candidates`.
+pub fn s_pass(rows: &[UniverseRow], list_committed: bool) -> bool {
+    list_committed && BLIND_CUTS.iter().all(|y| rows.iter().any(|r| r.year == *y && r.candidates > 0 && r.no_ticker * 10 >= r.candidates))
+}
+
+/// Whether the candidate file is tracked by git and unchanged against HEAD (S line 1): `git ls-files --error-unmatch` and
+/// `git diff --quiet HEAD -- file`, run in the folder of the file. Any failure (no git, not a repository) is "not committed".
+pub fn list_is_committed(file: &Path) -> bool {
+    let (Some(dir), Some(name)) = (file.parent(), file.file_name()) else { return false };
+    let dir = if dir.as_os_str().is_empty() { Path::new(".") } else { dir };
+    let run = |args: &[&str]| std::process::Command::new("git").arg("-C").arg(dir).args(args).arg("--").arg(name).output().is_ok_and(|o| o.status.success());
+    run(&["ls-files", "--error-unmatch"]) && run(&["diff", "--quiet", "HEAD"])
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -388,18 +423,16 @@ pub fn compare_sigs(a: &[Sig], b: &[Sig]) -> Vec<String> {
     diff
 }
 
-/// The truncation check on the proxy side: the decision-side proxy of each point with the rows filed after f dropped is the proxy with all
-/// the rows. Returns the points that differ.
-pub fn truncation_differences(points: &[Point], rows_of: &dyn Fn(u64) -> Vec<FloatRow>) -> Vec<String> {
+/// The truncation check (part P): the whole chain on the INPUT cut at f (the company facts and the float rows filed after f dropped before
+/// the inputs are made, the scale flags set again) against the whole chain on the full input. `clean(i)` and `truncated(i)` give the
+/// decision, the reason and the signal (P50 / price and the rival ratios) of point `i`; they must be equal bit for bit. Returns the points that
+/// differ. The tables of the cuts are the same in both runs: a table reads the facts filed by 31 December of the year before f only, and the
+/// poison run (`compare_poison`) tests that side.
+pub fn truncation_differences(points: &[Point], clean: &dyn Fn(usize) -> Sig, truncated: &dyn Fn(usize) -> Sig) -> Vec<String> {
     bump();
-    points
-        .iter()
-        .filter(|p| {
-            let rows = rows_of(p.cik);
-            wf_float::proxy_at(&rows, &p.t0, &p.f) != wf_float::proxy_at(&truncate_rows_at(&rows, &p.f), &p.t0, &p.f)
-        })
-        .map(|p| format!("point CIK {} start year {}", p.cik, p.start_year))
-        .collect()
+    let a: Vec<Sig> = (0..points.len()).map(clean).collect();
+    let b: Vec<Sig> = (0..points.len()).map(truncated).collect();
+    compare_sigs(&a, &b)
 }
 
 pub fn p_result(rows: usize, tables: usize, diffs: Vec<String>) -> PoisonResult {
@@ -432,7 +465,8 @@ pub fn b_pass(cells: &[BandCell]) -> bool {
 pub struct Parts {
     pub s: bool,
     pub p: bool,
-    pub h: bool,
+    /// H is decided by the two exit runs like V1 (`decide_exits`): both pass, both fail, or "not decided: the exits decide".
+    pub h: Verdict,
     pub b: bool,
     pub v1: Verdict,
     /// The size floor: each blind cut at or above it.
@@ -442,12 +476,12 @@ pub struct Parts {
 /// The TOTAL line: the words of the parts, and the verdict. A table under the floor does not decide; an exit disagreement is "not decided".
 pub fn total_v6(p: &Parts) -> (String, String) {
     let w = |b: bool| if b { "PASS" } else { "FAIL" };
-    let parts = format!("S {}, P {}, H {}, B {}, V1 {}", w(p.s), w(p.p), w(p.h), w(p.b), p.v1.word());
+    let parts = format!("S {}, P {}, H {}, B {}, V1 {}", w(p.s), w(p.p), p.h.word(), w(p.b), p.v1.word());
     let verdict = if !p.floor {
         UNDER_FLOOR.to_string()
-    } else if p.v1 == Verdict::NotDecided {
+    } else if p.v1 == Verdict::NotDecided || p.h == Verdict::NotDecided {
         NOT_DECIDED.to_string()
-    } else if p.s && p.p && p.h && p.b && p.v1 == Verdict::Pass {
+    } else if p.s && p.p && p.h == Verdict::Pass && p.b && p.v1 == Verdict::Pass {
         "PASS".to_string()
     } else {
         "FAIL".to_string()
@@ -486,6 +520,15 @@ pub struct DescRow {
     pub high: wf::V1,
 }
 
+/// The fixed sentence for a blind cut whose n of V1 is under `POWER_N`.
+pub const UNDER_POWER_N: &str = "The n of V1 of this cut is under the power n of the design; the power claim does not hold at this n.";
+
+/// The n of V1 of a cut: the selected points of the start year with a 1-year return (a value, or an exit with a bound; the same for both
+/// bounds). Counted in the logged read only (the page of the blind read).
+pub fn n_of_v1(selected: &[&HPoint], year: i32) -> usize {
+    selected.iter().filter(|p| p.start_year == year && ret_value(&p.r1, p.exit, Bound::Low).is_some()).count()
+}
+
 /// The counts of the returns of the selected points, for the page.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ReturnCounts {
@@ -493,8 +536,12 @@ pub struct ReturnCounts {
     pub value: usize,
     pub exits: usize,
     pub exit_merger: usize,
+    pub exit_form25: usize,
     pub exit_failure: usize,
     pub exit_other: usize,
+    /// Exits whose return to the last price is set to 0 for lack of a number: no clean count at an end, or a split flag at the last row.
+    pub exit_no_count: usize,
+    pub exit_split: usize,
     pub split: usize,
     pub missing: usize,
 }
@@ -504,10 +551,16 @@ pub fn return_counts(points: &[&HPoint], years: i64) -> ReturnCounts {
     for p in points {
         match if years == 1 { &p.r1 } else { &p.r3 } {
             Ret::Value(_) => c.value += 1,
-            Ret::Exit { .. } => {
+            Ret::Exit { fallback, .. } => {
                 c.exits += 1;
+                match fallback {
+                    LastFallback::NoCleanCount => c.exit_no_count += 1,
+                    LastFallback::Split => c.exit_split += 1,
+                    LastFallback::None => {}
+                }
                 match p.exit {
                     ExitClass::Merger => c.exit_merger += 1,
+                    ExitClass::Form25Only => c.exit_form25 += 1,
                     ExitClass::Failure => c.exit_failure += 1,
                     ExitClass::Other => c.exit_other += 1,
                 }
@@ -535,6 +588,10 @@ pub struct PageIn<'a> {
     pub args: &'a str,
     pub counts: &'a [wf_float::CutCounts],
     pub universe: &'a [UniverseRow],
+    /// The candidate file is tracked by git and unchanged against HEAD (S line 1).
+    pub list_committed: bool,
+    /// Points left out because their t1 has no month (a count; it is 0 on a clean list).
+    pub no_month: usize,
     pub poison: &'a PoisonResult,
     pub trunc: &'a [String],
     pub bands: &'a [BandCell],
@@ -584,10 +641,20 @@ pub fn render_v6(i: &PageIn) -> String {
     let floor: FloorLine = floor_line(&counts_up);
     let decides = floor.decides;
     // the exits and the verdicts
-    let stopped = !(i.low.h.pass && i.high.h.pass);
-    let v1_verdict = if !decides { Verdict::UnderFloor } else if stopped { Verdict::Fail } else { decide_exits(i.low.v1_pass(), i.high.v1_pass()) };
+    // H is decided by the two exit runs like V1 (item C): both fail -> FAIL, V1 FAIL; one fails -> not decided, V1 and TOTAL not decided
+    let h_verdict = decide_exits(i.low.h.pass, i.high.h.pass);
+    let stopped = h_verdict != Verdict::Pass;
+    let v1_verdict = if !decides {
+        Verdict::UnderFloor
+    } else {
+        match h_verdict {
+            Verdict::Pass => decide_exits(i.low.v1_pass(), i.high.v1_pass()),
+            Verdict::NotDecided => Verdict::NotDecided,
+            _ => Verdict::Fail,
+        }
+    };
     let (ok, n) = b_share(i.bands);
-    let parts = Parts { s: s_pass(i.universe), p: i.poison.pass() && i.trunc.is_empty(), h: !stopped, b: b_pass(i.bands), v1: v1_verdict, floor: decides };
+    let parts = Parts { s: s_pass(i.universe, i.list_committed), p: i.poison.pass() && i.trunc.is_empty(), h: h_verdict, b: b_pass(i.bands), v1: v1_verdict, floor: decides };
     let (parts_text, total_word) = total_v6(&parts);
     let _ = writeln!(o, "\n## Size floor");
     if decides {
@@ -595,32 +662,45 @@ pub fn render_v6(i: &PageIn) -> String {
     } else {
         let _ = writeln!(o, "Floor line: {UNDER_FLOOR}. No verdict line of V1 below is a decision.");
     }
-    let _ = writeln!(o, "| start year | names in the two upper float thirds | against the floor of {FLOOR_NAMES} |");
-    let _ = writeln!(o, "|---|---|---|");
+    let _ = writeln!(o, "| start year | names in the two upper float thirds | against the floor of {FLOOR_NAMES} | n of V1 (selected points with a return) |");
+    let _ = writeln!(o, "|---|---|---|---|");
+    let sel_all = population(i.points, Pop::Selected);
+    let mut under_power: Vec<(i32, usize)> = Vec::new();
     for (c, ok) in counts_up.iter().zip(&floor.at_or_above) {
         let blind = BLIND_CUTS.contains(&c.0);
-        let _ = writeln!(o, "| {} | {} | {}{} |", c.0, c.1, if *ok { "at or above the floor" } else { "under the floor" }, if blind { "" } else { "; not a cut of the table (amendment 1): a description" });
+        let n_v1 = if blind { Some(n_of_v1(&sel_all, c.0)) } else { None };
+        if let Some(n) = n_v1.filter(|n| *n < POWER_N) {
+            under_power.push((c.0, n));
+        }
+        let _ = writeln!(o, "| {} | {} | {}{} | {} |", c.0, c.1, if *ok { "at or above the floor" } else { "under the floor" }, if blind { "" } else { "; not a cut of the table (amendment 1): a description" }, n_v1.map_or("-".to_string(), |n| n.to_string()));
+    }
+    for (y, n) in &under_power {
+        let _ = writeln!(o, "Cut {y}: n of V1 {n}. {UNDER_POWER_N}");
+    }
+    if i.no_month > 0 {
+        let _ = writeln!(o, "{} points were left out because the float date t1 has no month.", i.no_month);
     }
     let _ = writeln!(o, "\n## Pass table");
     let _ = writeln!(o, "| part | rule | result | verdict |");
     let _ = writeln!(o, "|---|---|---|---|");
-    let un = i.universe.iter().map(|u| format!("{}: {} candidates, {} not a ticker now, {} with no price file", u.year, u.candidates, u.no_ticker, u.no_price_file)).collect::<Vec<_>>().join("; ");
-    let _ = writeln!(o, "| S survivorship | every cut of the table is made from the CIK list of the cut (the companies that left are in it) | {un} | {} |", word(parts.s));
+    let un = i.universe.iter().map(|u| format!("{}: {} candidates, {} not a ticker now ({:.1}%), {} with no price file", u.year, u.candidates, u.no_ticker, 100.0 * no_ticker_share(u), u.no_price_file)).collect::<Vec<_>>().join("; ");
+    let _ = writeln!(o, "| S survivorship | the candidate list is the committed file of `--cuts-file` (tracked by git, unchanged against HEAD), and in each blind cut at least 10% of the candidates have no ticker folder in the store today (amendment 3 b) | list committed: {}; {un} | {} |", if i.list_committed { "yes" } else { "NO" }, word(parts.s));
     let _ = writeln!(o, "| P point in time | the poison run (facts filed after f times {}, proxy rows filed after f times {}) and the truncation run (proxy rows filed after f dropped) give the same points, reasons and signals | {} points and {} tables compared in the poison run, {} differences{}; truncation: {} differences | {} |", wf::POISON_FACTS, POISON_ROWS, i.poison.rows, i.poison.tables, i.poison.differences.len(), i.poison.differences.first().map_or(String::new(), |d| format!(" (first: {d})")), i.trunc.len(), word(parts.p));
     let h = |e: &Evaluation| format!("mean {:+.4}, standard error {:.4}", e.h.mean, e.h.se);
-    let _ = writeln!(o, "| H placebo | the mean of the placebo means is inside 2 standard errors of 0, in the low run and in the high run | low: {}; high: {} | {} |", h(i.low), h(i.high), word(parts.h));
+    let _ = writeln!(o, "| H placebo | the mean of the placebo means is inside 2 standard errors of 0, in the low run and in the high run | low: {}; high: {} | {} |", h(i.low), h(i.high), parts.h.word());
     let bcells: Vec<String> = i.bands.iter().filter(|c| c.cut == SEEN_B_CUT).map(|c| format!("{} T+{}", c.series, c.horizon)).collect();
     let _ = writeln!(o, "| B bands | the T1 band rule in at least 80% of the cells of the cuts of the table (cut {SEEN_B_CUT} is printed, marked \"{SEEN_B_LABEL}\", and not counted: {} cells) | {ok} of {n} cells | {} |", bcells.len(), word(parts.b));
     let v1_text = |e: &Evaluation| format!("mean {}; {}; {}; {}", f3(e.v1.mean), cond(e, 0), cond(e, 1), cond(e, 2));
     if decides && !stopped {
         let _ = writeln!(o, "| V1 rank (the two upper thirds, 1-year excess return, 3 Newey-West lags) | mean above 0 and above the 95th percentile of the placebo means; the Newey-West t and the two-way cluster t each above the 95th percentile of the same t over the {} placebo runs (the larger of the two placebos); both exit bounds give the same verdict | low bound: {} ({}). High bound: {} ({}) | {} |", i.runs, v1_text(i.low), word(i.low.v1_pass()), v1_text(i.high), word(i.high.v1_pass()), v1_verdict.word());
     } else {
-        let why = if !decides { UNDER_FLOOR.to_string() } else { "not read: H failed first".to_string() };
-        let _ = writeln!(o, "| V1 rank | as above | {why} | {} |", if decides { "FAIL (not read)" } else { UNDER_FLOOR });
+        let why = if !decides { UNDER_FLOOR.to_string() } else if h_verdict == Verdict::NotDecided { "not read: H is not decided".to_string() } else { "not read: H failed first".to_string() };
+        let _ = writeln!(o, "| V1 rank | as above | {why} | {} |", if !decides { UNDER_FLOOR.to_string() } else if h_verdict == Verdict::NotDecided { NOT_DECIDED.to_string() } else { "FAIL (not read)".to_string() });
     }
     let _ = writeln!(o, "| TOTAL | S, P, H, B and V1 all pass (V2 and V3 are outside the TOTAL) | {parts_text} | {total_word} |");
+    let _ = writeln!(o, "\nS: {S_SHARE_NOTE}");
     if stopped {
-        let _ = writeln!(o, "\nSTOPPED AFTER H: the mean of the placebo means is outside 2 standard errors of 0 in a run. No V row is read as a result.");
+        let _ = writeln!(o, "\nSTOPPED AFTER H ({}): the mean of the placebo means is outside 2 standard errors of 0 in {}. No V row is read as a result.", h_verdict.word(), if h_verdict == Verdict::Fail { "both runs" } else { "one run" });
     }
     let _ = writeln!(o, "\n## V2 and V3 (their own lines; outside the TOTAL)");
     for (name, e) in [("low bound", i.low), ("high bound", i.high)] {
@@ -648,15 +728,17 @@ pub fn render_v6(i: &PageIn) -> String {
     }
     let sel = population(i.points, Pop::Selected);
     let _ = writeln!(o, "\n## Returns and exits of the selected points (1 year)");
-    let _ = writeln!(o, "| start year | selected points | with a return t1 to t2 | exits (merger / failure / other) | split flagged, left out | missing, left out |");
+    let _ = writeln!(o, "| start year | selected points | with a return t1 to t2 | exits (merger / Form 25 only / failure / other) | split flagged, left out | missing, left out |");
     let _ = writeln!(o, "|---|---|---|---|---|---|");
     let years: BTreeSet<i32> = i.points.iter().map(|p| p.start_year).collect();
     for y in &years {
         let ys: Vec<&HPoint> = sel.iter().copied().filter(|p| p.start_year == *y).collect();
         let c = return_counts(&ys, 1);
-        let _ = writeln!(o, "| {y} | {} | {} | {} ({} / {} / {}) | {} | {} |", c.points, c.value, c.exits, c.exit_merger, c.exit_failure, c.exit_other, c.split, c.missing);
+        let _ = writeln!(o, "| {y} | {} | {} | {} ({} / {} / {} / {}) | {} | {} |", c.points, c.value, c.exits, c.exit_merger, c.exit_form25, c.exit_failure, c.exit_other, c.split, c.missing);
     }
-    let _ = writeln!(o, "The two bounds: low = a failure exit {:+.0}%, a merger exit {:+.0}%, another exit {:+.0}%; high = {:+.0}% for a failure exit, {:+.0}% for a merger exit, {:+.0}% for another exit (M5, `analysis/macro/2026-11-30-delisting-returns.md`). The exit classes are those of PR 427 (8-K item 2.01 merger, item 1.03 failure, the rest other).", 100.0 * WORST, 100.0 * M5_MERGER, 100.0 * M5_OTHER, 100.0 * M5_FAILURE, 100.0 * M5_MERGER, 100.0 * M5_OTHER);
+    let tot = return_counts(&sel, 1);
+    let _ = writeln!(o, "Exits with a return to the last price set to 0 for lack of a number (no clean count at an end: {}; a split flag at the last row: {}). Cut 2011 is left out of the V1 description rows, the 3-year rows and the control row (it is not a cut of the table, amendment 1; its B row was seen on 2026-12-02).", tot.exit_no_count, tot.exit_split);
+    let _ = writeln!(o, "The two bounds (amendment 3 a; M5, `analysis/macro/2026-11-30-delisting-returns.md`), the last return of a point whose company left before the end of its window, chained after the return to its last price: a merger {:+.0}% (low) and {:+.0}% (high); a Form 25 only exit {:+.0}% and {:+.0}%; a failure {:+.0}% and {:+.0}%; another exit {:+.0}% and {:+.0}%. The exit classes are those of PR 427: 8-K item 2.01 merger, item 1.03 failure, Form 25 only, and the rest (Form 15, no exit form) other. {DEAL_PRICE_LINE}.", 100.0 * M5_FAILURE, 100.0 * M5_MERGER, 100.0 * WORST, 100.0 * M5_OTHER, 100.0 * WORST, 100.0 * M5_FAILURE, 100.0 * WORST, 100.0 * M5_OTHER);
     let _ = writeln!(o, "\n## Month groups (selected points, by start year and start month)");
     for y in &years {
         let mut m: BTreeMap<u32, usize> = BTreeMap::new();
@@ -710,19 +792,27 @@ pub struct Ctx<'a> {
     pub env: &'a ModelEnv<'a>,
     pub counts: &'a [CutCounts],
     pub head: &'a str,
+    /// The candidate file is tracked by git and unchanged against HEAD.
+    pub list_committed: bool,
 }
 
-/// The points that stay, with their returns: one `HPoint` for each point that no rule left and that has a signal.
-pub fn harness_points(c: &Ctx) -> Vec<HPoint> {
+/// The points that stay, with their returns: one `HPoint` for each point that no rule left and that has a signal. A point whose t1 has no
+/// month is left out and counted (the second number); it is never a month 0.
+pub fn harness_points(c: &Ctx) -> (Vec<HPoint>, usize) {
+    let mut no_month = 0;
     let mut exit_of_cik: BTreeMap<u64, ExitClass> = BTreeMap::new();
     let mut out = Vec::new();
     for ((p, (_, r)), sig) in c.points.iter().zip(c.results).zip(c.sigs) {
         let (None, Some(sig), Some(m)) = (r.left, sig, c.meta.get(&p.cik)) else { continue };
         let exit = *exit_of_cik.entry(p.cik).or_insert_with(|| wf_float::read_filings(c.cache, p.cik).map_or(ExitClass::Other, |f| exit_class(crate::market::universe_cli::exit_of(&f))));
+        let Some(month) = month_of(&p.t1) else {
+            no_month += 1;
+            continue;
+        };
         out.push(HPoint {
             cik: p.cik,
             start_year: p.start_year,
-            month: p.t1.get(5..7).and_then(|m| m.parse().ok()).unwrap_or(0),
+            month,
             f_day: mapcheck::dates::parse(&p.f).unwrap_or(0),
             float: p.float_t0,
             signal: sig.ratio,
@@ -735,7 +825,12 @@ pub fn harness_points(c: &Ctx) -> Vec<HPoint> {
         });
     }
     mark_selected(&mut out);
-    out
+    (out, no_month)
+}
+
+/// The calendar month (1 to 12) of an ISO date `YYYY-MM-DD`; `None` for anything else.
+pub fn month_of(date: &str) -> Option<u32> {
+    date.get(5..7).and_then(|m| m.parse().ok()).filter(|m| (1..=12).contains(m))
 }
 
 fn sig_of(p: &Point, r: &PointResult, s: &Option<Signal>) -> Sig {
@@ -746,7 +841,7 @@ fn sig_of(p: &Point, r: &PointResult, s: &Option<Signal>) -> Sig {
 fn poison_run(c: &Ctx) -> PoisonResult {
     bump();
     let ciks: Vec<u64> = c.points.iter().map(|p| p.cik).collect::<BTreeSet<_>>().into_iter().collect();
-    let loaded: Vec<(u64, Loaded)> = ciks.par_iter().map(|k| (*k, wf_float::load(c.registry, c.cache, *k, c.survivors, c.cuts, c.splits, wf_float::LoadHow { poison: Some(wf::POISON_FACTS), keep_prices: false }))).collect();
+    let loaded: Vec<(u64, Loaded)> = ciks.par_iter().map(|k| (*k, wf_float::load(c.registry, c.cache, *k, c.survivors, c.cuts, c.splits, wf_float::LoadHow { poison: Some(wf::POISON_FACTS), keep_prices: false, truncate_at: None }))).collect();
     let mut inputs_p: Vec<CompanyInput> = Vec::new();
     let mut idx: BTreeMap<u64, Option<usize>> = BTreeMap::new();
     for (cik, l) in loaded {
@@ -774,6 +869,24 @@ fn poison_run(c: &Ctx) -> PoisonResult {
     p_result(clean.len(), c.tables.len(), diffs)
 }
 
+/// Part P, truncation, on the real run: each point is run again from the INPUT cut at its f (the facts and the float rows of the company
+/// filed after f are dropped when the company is loaded), through the same chain, and its decision, reason and signal are compared with the
+/// clean run.
+fn truncation_run(c: &Ctx) -> Vec<String> {
+    let truncated: Vec<Sig> = c
+        .points
+        .par_iter()
+        .map(|p| {
+            let l = wf_float::load(c.registry, c.cache, p.cik, c.survivors, c.cuts, c.splits, wf_float::LoadHow { poison: None, keep_prices: false, truncate_at: Some(&p.f) });
+            let inputs: Vec<CompanyInput> = l.company.into_iter().collect();
+            let m = Meta { listed: l.listed, rows: l.rows, company: if inputs.is_empty() { None } else { Some(0) }, prices: Vec::new() };
+            let (left, why, signal) = wf_float::outcome_full(p, Some(&m), &inputs, c.env, &p.f);
+            Sig { cik: p.cik, start_year: p.start_year, left, why, signal }
+        })
+        .collect();
+    truncation_differences(c.points, &|i| sig_of(&c.points[i], &c.results[i].1, &c.sigs[i]), &|i| truncated[i].clone())
+}
+
 /// Part B on the real run: the band row of each point that has the standard template and an observation at f.
 fn band_cells_of(c: &Ctx, cuts: &[i32]) -> Vec<BandCell> {
     bump();
@@ -798,7 +911,7 @@ fn band_cells_of(c: &Ctx, cuts: &[i32]) -> Vec<BandCell> {
 
 /// The blind read of record: everything after the counts. It runs only inside the logged read (`--blind-read-of-record`).
 pub fn finish(c: &Ctx) -> R<String> {
-    let hp = harness_points(c);
+    let (hp, no_month) = harness_points(c);
     let all_cuts: Vec<i32> = hp.iter().map(|p| p.start_year).collect::<BTreeSet<_>>().into_iter().collect();
     let eval_cuts: Vec<i32> = BLIND_CUTS.iter().copied().filter(|y| all_cuts.contains(y)).collect();
     let low = eval_v1(&hp, Bound::Low, &eval_cuts, c.runs);
@@ -806,7 +919,7 @@ pub fn finish(c: &Ctx) -> R<String> {
     let desc_of = |inputs: &dyn Fn(Pop, Bound) -> Vec<wf::Pt>| -> Vec<DescRow> {
         [("the two upper float thirds (the decision population)", Pop::Selected), ("all points that stay (a description)", Pop::All), ("the lower float third (a description)", Pop::Lower)]
             .iter()
-            .map(|(name, pop)| DescRow { name: name.to_string(), low: describe_v1(&inputs(*pop, Bound::Low), &all_cuts), high: describe_v1(&inputs(*pop, Bound::High), &all_cuts) })
+            .map(|(name, pop)| DescRow { name: name.to_string(), low: describe_v1(&inputs(*pop, Bound::Low), &eval_cuts), high: describe_v1(&inputs(*pop, Bound::High), &eval_cuts) })
             .collect()
     };
     let desc = desc_of(&|pop, b| v1_inputs(&hp, pop, b));
@@ -814,11 +927,11 @@ pub fn finish(c: &Ctx) -> R<String> {
     let control = {
         let sel: Vec<&HPoint> = population(&hp, Pop::Selected).into_iter().filter(|p| p.close_r1.is_some()).collect();
         let pts = build_pts(&sel, &|p| p.close_r1, &|p| p.close_r1);
-        ControlRow { points: sel.len(), v1: describe_v1(&pts, &all_cuts) }
+        ControlRow { points: sel.len(), v1: describe_v1(&pts, &eval_cuts) }
     };
     let universe = universe_rows(c.points, &|k| c.survivors.contains_key(&k), &|k| c.meta.get(&k).is_some_and(|m| !m.prices.is_empty()));
     let poison = poison_run(c);
-    let trunc = truncation_differences(c.points, &|k| c.meta.get(&k).map(|m| m.rows.clone()).unwrap_or_default());
+    let trunc = truncation_run(c);
     let bands = band_cells_of(c, &all_cuts);
     Ok(render_v6(&PageIn {
         runs: c.runs,
@@ -828,6 +941,8 @@ pub fn finish(c: &Ctx) -> R<String> {
         args: &c.args_text,
         counts: c.counts,
         universe: &universe,
+        list_committed: c.list_committed,
+        no_month,
         poison: &poison,
         trunc: &trunc,
         bands: &bands,
