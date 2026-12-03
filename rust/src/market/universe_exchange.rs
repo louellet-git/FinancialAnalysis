@@ -76,17 +76,29 @@ pub fn draw(points: &[Point], seed: u64, k: usize) -> [Vec<Point>; 2] {
     out
 }
 
-/// The exchange of a 10-K document: the first non-empty value, other than NONE, of an inline XBRL fact
-/// `dei:SecurityExchangeName`. `None`: no tag, an empty value or NONE.
-pub fn exchange_of(html: &str) -> Option<String> {
+/// The inline XBRL facts `ix:nonNumeric` of one name in a document, in document order: (contextRef, text value). The value is the text of
+/// the element with the inner tags removed, `&amp;` and no-break spaces resolved, trimmed. A self-closed element has no value and is left out.
+pub fn facts_of(html: &str, name: &str) -> Vec<(String, String)> {
     let low = html.to_ascii_lowercase();
+    let needle = name.to_ascii_lowercase();
+    let mut out = Vec::new();
     let mut from = 0;
-    while let Some(i) = low[from..].find("dei:securityexchangename") {
+    while let Some(i) = low[from..].find(&needle) {
         let at = from + i;
         from = at + 1;
-        // the tag must be an ix:nonNumeric with this name: its opening "<" comes before, with no ">" between
+        // the name must be in an ix:nonNumeric opening tag: its "<" comes before, with no ">" between
         let Some(open) = low[..at].rfind('<') else { continue };
         if low[open..at].contains('>') || !low[open..].starts_with("<ix:nonnumeric") {
+            continue;
+        }
+        // the name must be the value of the name attribute (not, for example, a part of another name)
+        let before = low[open..at].trim_end();
+        let quote = match before.chars().last() {
+            Some(q @ ('"' | '\'')) if before[..before.len() - 1].trim_end().ends_with("name=") => q,
+            _ => continue,
+        };
+        // the whole value: the closing quote follows the name
+        if !low[at + needle.len()..].starts_with(quote) {
             continue;
         }
         let Some(gt) = low[at..].find('>') else { continue };
@@ -95,6 +107,8 @@ pub fn exchange_of(html: &str) -> Option<String> {
             continue;
         }
         let Some(end) = low[body_start..].find("</ix:nonnumeric") else { continue };
+        let tag = &html[open..body_start];
+        let ctx = attr(tag, "contextref").unwrap_or_default();
         let mut text = String::new();
         let mut in_tag = false;
         for ch in html[body_start..body_start + end].chars() {
@@ -105,13 +119,66 @@ pub fn exchange_of(html: &str) -> Option<String> {
                 _ => {}
             }
         }
-        let v = text.replace("&amp;", "&").replace("&#160;", " ").replace('\u{a0}', " ");
-        let v = v.trim();
-        if !v.is_empty() && !v.eq_ignore_ascii_case("none") {
-            return Some(v.to_string());
+        let v = text.replace("&amp;", "&").replace("&#160;", " ").replace("&nbsp;", " ").replace('\u{a0}', " ");
+        let v = v.split_whitespace().collect::<Vec<_>>().join(" ");
+        out.push((ctx, v));
+    }
+    out
+}
+
+/// The value of an attribute in an opening tag (the name matched without case).
+fn attr(tag: &str, name: &str) -> Option<String> {
+    let low = tag.to_ascii_lowercase();
+    let mut from = 0;
+    while let Some(i) = low[from..].find(name) {
+        let at = from + i;
+        from = at + 1;
+        let ok_before = at == 0 || low.as_bytes()[at - 1].is_ascii_whitespace();
+        let rest = low[at + name.len()..].trim_start();
+        if !ok_before || !rest.starts_with('=') {
+            continue;
         }
+        let rest_raw = tag[tag.len() - rest.len() + 1..].trim_start();
+        let q = rest_raw.chars().next()?;
+        if q != '"' && q != '\'' {
+            return None;
+        }
+        let body = &rest_raw[1..];
+        return body.find(q).map(|e| body[..e].to_string());
     }
     None
+}
+
+fn is_named(v: &str) -> bool {
+    !v.is_empty() && !v.eq_ignore_ascii_case("none")
+}
+
+/// The exchange of a 10-K document: the first non-empty value, other than NONE, of an inline XBRL fact
+/// `dei:SecurityExchangeName`. `None`: no tag, an empty value or NONE.
+pub fn exchange_of(html: &str) -> Option<String> {
+    facts_of(html, "dei:SecurityExchangeName").into_iter().map(|(_, v)| v).find(|v| is_named(v))
+}
+
+/// One class of security on the 10-K cover: the title (`dei:Security12bTitle`) and the exchange (`dei:SecurityExchangeName`) of the same
+/// context. The facts of one context are paired in document order; an exchange with no title of its context has the title "".
+#[derive(Debug, Clone, PartialEq)]
+pub struct Class {
+    pub title: String,
+    pub exchange: Option<String>,
+}
+
+pub fn classes_of(html: &str) -> Vec<Class> {
+    let titles = facts_of(html, "dei:Security12bTitle");
+    let mut exch = facts_of(html, "dei:SecurityExchangeName");
+    let mut out = Vec::new();
+    for (ctx, title) in titles {
+        let e = exch.iter().position(|(c, _)| *c == ctx).map(|i| exch.remove(i).1);
+        out.push(Class { title, exchange: e.filter(|v| is_named(v)) });
+    }
+    for (_, v) in exch {
+        out.push(Class { title: String::new(), exchange: Some(v).filter(|v| is_named(v)) });
+    }
+    out
 }
 
 pub fn doc_path(store: &Path, p: &Point) -> PathBuf {
@@ -311,6 +378,28 @@ mod tests {
         assert_eq!(exchange_of(&two).as_deref(), Some("NYSE"));
         // the tag name in plain text is not a tag
         assert_eq!(exchange_of("see dei:SecurityExchangeName here"), None);
+    }
+
+    #[test]
+    fn the_classes_pair_the_title_and_the_exchange_of_one_context() {
+        let html = r#"<div><ix:nonNumeric contextRef="c1" name="dei:Security12bTitle" id="a">Common Stock, $0.01 par value</ix:nonNumeric>
+<ix:nonNumeric name="dei:TradingSymbol" contextRef="c1">XYZ</ix:nonNumeric>
+<ix:nonNumeric contextRef="c1" name="dei:SecurityExchangeName" format="ixt-sec:exchnameen"><span>NYSE</span></ix:nonNumeric>
+<ix:nonNumeric contextRef='c2' name='dei:Security12bTitle'>5.25%&#160;Notes due&nbsp;2030</ix:nonNumeric>
+<ix:nonNumeric contextRef='c2' name='dei:SecurityExchangeName'>NYSE</ix:nonNumeric>
+<ix:nonNumeric contextRef="c3" name="dei:Security12bTitle">Warrants</ix:nonNumeric>
+<ix:nonNumeric contextRef="c3" name="dei:SecurityExchangeName">NONE</ix:nonNumeric>
+<ix:nonNumeric contextRef="c4" name="dei:SecurityExchangeName">NASDAQ</ix:nonNumeric>
+<ix:nonNumeric contextRef="c1" name="dei:Security12bTitleX">not this one</ix:nonNumeric></div>"#;
+        let c = classes_of(html);
+        let want = |t: &str, e: Option<&str>| Class { title: t.to_string(), exchange: e.map(str::to_string) };
+        assert_eq!(
+            c,
+            vec![want("Common Stock, $0.01 par value", Some("NYSE")), want("5.25% Notes due 2030", Some("NYSE")), want("Warrants", None), want("", Some("NASDAQ"))]
+        );
+        // the first named exchange of the document is unchanged
+        assert_eq!(exchange_of(html).as_deref(), Some("NYSE"));
+        assert!(classes_of("<html>no tags</html>").is_empty());
     }
 
     #[test]
