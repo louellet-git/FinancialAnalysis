@@ -1049,3 +1049,11 @@ His words: "Is it an algorithm? Who's looking, it should be code"
   My word for the read is given with this decision. Reason: the blind data is read one time, and a test with 75.6%
   power does not answer the question of the target.
 - Cost: the three heads used about 42 USD of the cap of 250 since 11:35 UTC.
+
+## 2026-12-03, 21:40 UTC: the first option fill, a stop and its correction (no word of his)
+
+- Broker read (mine): the option sleeve holds 1 SPY 760 call of 2026-12-24, bought at 1.92 USD. Chain row S2 is done.
+- A defect of the option bars read stopped both sleeves at 14:33 New York. Pull request 473 corrects it (PASS of
+  Quality and Risk, merged). I put its gate before the gates of the blind test.
+- My error: I told him that the share sleeve is flat at each close by rule. It has no such rule; a position can stay
+  over the night, and the next start accepts it. I corrected this in my report.
