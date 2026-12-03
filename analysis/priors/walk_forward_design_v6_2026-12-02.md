@@ -740,7 +740,7 @@ must be able to answer it.
      name with no title in its context, and a title with no exchange name, do not count.
   Fixed-answer tests. Count: "$1.00 par value common stock"; "common, $1.00 par value"; "class a common"; "evergy, inc.
   common stock"; "american depositary shares, each representing two ordinary shares"; "common stock and associated
-  preferred stock purchase rights". Do not count: "common stock purchase warrants"; "warrants to purchase common stock";
+  preferred stock purchase rights"; "community bancorp common stock" (the word-start match). Do not count: "common stock purchase warrants"; "warrants to purchase common stock";
   "units, each consisting of one share of class a common stock and one-half of one warrant"; "depositary shares, each
   representing 1/1000th of a share of 6.0% series a preferred stock"; "5.25% senior notes due 2030"; "none".
   Before the draw, Quality and Risk runs the final rule on the 200 covers already in the store (the check of amendment 6),
