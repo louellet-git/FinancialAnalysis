@@ -16,6 +16,7 @@
 
 use super::auto_returns::{ranks, spearman};
 use super::walkforward::{blind_cut, cut_vecs, evaluate, git, load_company, placebo_rows, placebo_rows_from, points, price_file, rho, rivals, stat_row, tables_of, v1, v2, v3, compute, CompanyInput, Evaluation, HResult, PlaceboRow, Pt, Run, StatRow, TodayList, UniverseSource, V3};
+use super::wf_stats::percentile_of;
 use super::DcfError;
 use crate::ratemodels::rng::Rng;
 use crate::trading::stats::norm_inv;
@@ -69,11 +70,22 @@ fa dcf walkforward-power [--real-cuts Y1..Y2 --cache DIR [--tickers-file F]] [--
   --presence X         share of the companies of a cut that are in the next cut (default 0.85)
   --rival-rho X        the Spearman correlation of each rival with the 3-year excess return (default 0.02); --rival-rho-fcf, --rival-rho-earn, --rival-rho-book: one rival
   --sims N             simulations for each strength and cell (default 200)
-  --placebo-runs N     persistent placebo runs pooled for each strength, and in-cut runs once (default 500, the number of the design)
+  --placebo-runs N     placebo runs of each critical value: N in-cut runs (once) and N persistent runs (pooled for each strength over 10 signal
+                       draws; the count is rounded down to a multiple of 10); both follow N (default 500, the number of the design)
   --cal-sims N         simulations for the calibration of the strength (default 200)
   --seed N             a number added to the simulation seeds (default 0)
   --match-rank-persist X  the match of the rank-persistence input to a real value X of the version 6 statistic (synthetic only; print and stop)
   --strengths L        a strength grid for a synthetic-only run, a list (strength 0 is added first; refused with --real-cuts)
+  --panel-seeds A..B   (synthetic only, one cell; amendment 2 of the version 6 design) run the cell once for each panel seed A to B (for example
+                       1..10, at most 20): each seed gives its own synthetic panel, its own critical values and its own simulations (the --seed of
+                       panel k is --seed + (k - 1) x 10000). The page is the MEAN page: the power of each panel for each strength and variant, the
+                       mean, min, max, sd (n - 1), se (sd / sqrt K), the s90 of the MEAN curve, and the V1 critical values of each panel.
+                       Variant b is labelled 'the read (amendment 2)', variant a 'a bound, not read'. Without this option the output is unchanged
+  --placebo-n-search   (needs --panel-seeds; synthetic only, refused with --real-cuts and with --strengths; strength 0, no signal) the search of the
+                       placebo count N: for each panel, 5,000 in-cut and 5,000 persistent V1 placebo runs; for each N of 500, 1,000, 2,000, 3,000,
+                       5,000 the first N runs, the 95th percentile of V1 mean, Newey-West t and cluster t, and its bootstrap se (1,000 resamples,
+                       seed 7); N of a panel = the smallest N at which every se is under 2% of its percentile (over 5,000 if none); the result is
+                       the largest N over the panels. No power run
   --out FILE           write the page to this file
   --return-sd          with --real-cuts: print only the cross-section standard deviation of the 1-year and 3-year excess return of each cut, then stop";
 
@@ -1453,6 +1465,341 @@ pub fn render(inp: &Inputs, real: Option<&CellResult>, cells: &[CellResult]) -> 
 }
 
 // ---------------------------------------------------------------------------------------------
+// K synthetic panels and the MEAN page (amendment 2 of the version 6 design, item 1 and 4)
+// ---------------------------------------------------------------------------------------------
+
+/// The seed stride between two panels: panel `k` runs with `cfg.seed + (k - 1) * PANEL_SEED_STRIDE`, the derivation of `--seed` (it is added
+/// to the simulation, calibration and critical-value seeds). The stride is larger than the number of simulations, of calibration simulations
+/// and of signal draws, so no two panels share a noise stream. Panel 1 with `--seed 0` is the single-panel run of before.
+pub const PANEL_SEED_STRIDE: u64 = 10_000;
+/// The largest number of panels (the seed ranges of the streams stay apart up to this number).
+pub const MAX_PANELS: usize = 20;
+/// The label of the variant that decides the read (amendment 2, item 5).
+pub const READ_LABEL: &str = "the read (amendment 2)";
+/// The label of the variant that is a bound only.
+pub const BOUND_LABEL: &str = "a bound, not read";
+/// The label of V1+V2+V3: printed, not read (the read of amendment 2 is V1).
+pub const PRINTED_LABEL: &str = "printed, not read";
+/// The strengths that the read uses (amendment 2, item 5): the floor and the decision.
+pub const FLOOR_STRENGTH: f64 = 0.072;
+pub const DECISION_STRENGTH: f64 = 0.075;
+/// The level of the read.
+pub const READ_LEVEL: f64 = 0.90;
+
+/// `A..B` (for example `1..10`): the panel seeds A to B, A at least 1, at most `MAX_PANELS` of them.
+pub fn parse_panel_seeds(s: &str) -> R<Vec<u64>> {
+    let bad = || DcfError(format!("bad --panel-seeds '{s}' (use A..B, for example 1..10, with 1 <= A <= B and at most {MAX_PANELS} panels)"));
+    let (a, b) = s.split_once("..").ok_or_else(bad)?;
+    let (a, b): (u64, u64) = (a.trim().parse().map_err(|_| bad())?, b.trim().parse().map_err(|_| bad())?);
+    if a < 1 || b < a || (b - a + 1) as usize > MAX_PANELS {
+        return Err(bad());
+    }
+    Ok((a..=b).collect())
+}
+
+/// The `--seed` of the panel `panel` (a panel seed, 1 or more).
+pub fn panel_cfg_seed(base: u64, panel: u64) -> u64 {
+    base + panel.saturating_sub(1) * PANEL_SEED_STRIDE
+}
+
+/// The mean of a list of panel powers, the least and the largest, the standard deviation (n - 1) and the standard error (sd / sqrt K).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Spread {
+    pub k: usize,
+    pub mean: f64,
+    pub min: f64,
+    pub max: f64,
+    pub sd: f64,
+    pub se: f64,
+}
+
+/// `None` for an empty list. With one value the sd and the se are NaN.
+pub fn spread(v: &[f64]) -> Option<Spread> {
+    if v.is_empty() {
+        return None;
+    }
+    let k = v.len();
+    let mean = v.iter().sum::<f64>() / k as f64;
+    let sd = if k < 2 { f64::NAN } else { (v.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (k - 1) as f64).sqrt() };
+    Some(Spread { k, mean, min: v.iter().cloned().fold(f64::INFINITY, f64::min), max: v.iter().cloned().fold(f64::NEG_INFINITY, f64::max), sd, se: sd / (k as f64).sqrt() })
+}
+
+/// The spread of a strength over the panels; `None` if one panel cannot give the power (the mean is then not computable).
+pub fn spread_all(v: &[Option<f64>]) -> Option<Spread> {
+    let x: Option<Vec<f64>> = v.iter().cloned().collect();
+    spread(&x?)
+}
+
+/// The panels: for each panel seed, the synthetic panel of the seed (`synth_panel`) and the cell with the critical values and the simulations of
+/// that panel (`run_cell`; its own `--seed` from `panel_cfg_seed`).
+pub fn run_panels(sp: &SynthSpec, cfg: &Cfg, seeds: &[u64]) -> Vec<(u64, CellResult)> {
+    seeds
+        .iter()
+        .map(|k| {
+            let (pts, cuts) = synth_panel(sp, *k);
+            let c = Cfg { seed: panel_cfg_seed(cfg.seed, *k), ..cfg.clone() };
+            (*k, run_cell(&format!("{} names x {} cuts, panel seed {k}", sp.names, sp.cuts), &pts, &cuts, &c, false))
+        })
+        .collect()
+}
+
+/// The inputs that the MEAN page prints.
+pub struct PanelInputs {
+    pub args: String,
+    pub spec: SynthSpec,
+    pub seeds: Vec<u64>,
+    pub sims: usize,
+    pub runs: usize,
+    pub base_seed: u64,
+    pub strengths: Vec<f64>,
+    pub seconds: f64,
+}
+
+fn power_of(cell: &CellResult, vi: usize, s: f64, f: fn(&PowerRow) -> Option<f64>) -> Option<f64> {
+    cell.variants.get(vi)?.rows.iter().find(|r| r.strength == s).and_then(f)
+}
+
+fn pct(x: f64) -> String {
+    if x.is_finite() { format!("{:.1}%", 100.0 * x) } else { "-".into() }
+}
+
+/// The table of one metric: the power of each panel, the mean, the spread and the standard error for each strength; returns the mean curve.
+fn panel_table(o: &mut String, panels: &[(u64, CellResult)], vi: usize, strengths: &[f64], f: fn(&PowerRow) -> Option<f64>) -> Vec<(f64, f64)> {
+    let heads: Vec<String> = panels.iter().map(|p| format!("panel {}", p.0)).collect();
+    let _ = writeln!(o, "| Strength | {} | mean | min | max | sd (n - 1) | se (sd / sqrt K) |\n|---|{}---|---|---|---|---|", heads.join(" | "), "---|".repeat(panels.len()));
+    let mut curve = Vec::new();
+    for s in strengths {
+        let v: Vec<Option<f64>> = panels.iter().map(|p| power_of(&p.1, vi, *s, f)).collect();
+        let cells: Vec<String> = v.iter().map(|x| x.map_or("n/c".to_string(), pct)).collect();
+        match spread_all(&v) {
+            Some(sp) => {
+                curve.push((*s, sp.mean));
+                let _ = writeln!(o, "| {s:.3} | {} | {} | {} | {} | {} | {} |", cells.join(" | "), pct(sp.mean), pct(sp.min), pct(sp.max), pct(sp.sd), pct(sp.se));
+            }
+            None => {
+                let _ = writeln!(o, "| {s:.3} | {} | not computable | | | | |", cells.join(" | "));
+            }
+        }
+    }
+    curve
+}
+
+/// The MEAN page (amendment 2, item 4): for each variant, the power of each panel, the mean, the spread, the standard error, the s90 of the mean
+/// curve, and the critical values of V1 of each panel.
+pub fn render_panels(inp: &PanelInputs, panels: &[(u64, CellResult)]) -> String {
+    let mut o = String::new();
+    let _ = writeln!(o, "{FIRST_LINE}\n");
+    let _ = writeln!(o, "# Power of the walk-forward test: the mean over {} synthetic panels (amendment 2)\n\nCommand: `{}`.\n", panels.len(), inp.args);
+    let per = (inp.runs / DRAWS).max(1) * DRAWS;
+    let _ = writeln!(o, "## Inputs\n");
+    let _ = writeln!(o, "- Panel seeds: {:?} ({} panels). Each panel seed gives its own synthetic panel (`synth_panel` with that seed), its own critical values and its own simulations; the `--seed` of panel k is {} + (k - 1) x {PANEL_SEED_STRIDE}.", inp.seeds, inp.seeds.len(), inp.base_seed);
+    let _ = writeln!(o, "- Placebo runs N for each critical value of V1: {} in-cut and {} persistent (pooled over {DRAWS} signal draws; `--placebo-runs` sets both counts).", inp.runs, per);
+    let _ = writeln!(o, "- Simulations for each strength and panel: {}.", inp.sims);
+    let sp = &inp.spec;
+    let _ = writeln!(o, "- Cell: {} names x {} cuts ({} with 3-year returns); rank persistence {:.3}; factor share {:.3}; presence {:.3}; rival Spearman {:.3}, {:.3}, {:.3}; persistence of the score, variant b: {:.3}.", sp.names, sp.cuts, sp.with_3y, sp.rank_persist, sp.factor_share, sp.presence, sp.rival_rho[0], sp.rival_rho[1], sp.rival_rho[2], sp.rho_p);
+    let _ = writeln!(o, "- Strengths: {:?}. Power of a panel: the share of its simulations that pass; the mean is the mean of the panel powers; sd with n - 1; se = sd / sqrt(K). The s90 is the strength where the MEAN curve crosses {:.0}%, by linear interpolation between the grid points. A strength where a panel cannot compute a power (n/c) has no mean.", inp.strengths, 100.0 * READ_LEVEL);
+    let _ = writeln!(o, "- The read is V1 of variant b (the noise of a company persists): {READ_LABEL}. V1+V2+V3 of variant b is {PRINTED_LABEL}. Variant a (new noise in each cut) is {BOUND_LABEL}.");
+    for vi in [1usize, 0usize] {
+        let name = panels.first().and_then(|p| p.1.variants.get(vi)).map_or("", |v| v.name.as_str());
+        let _ = writeln!(o, "\n## Variant {name}\n");
+        for (title, f) in [("V1", PowerRow::p_v1 as fn(&PowerRow) -> Option<f64>), ("V1+V2+V3", PowerRow::p_all as fn(&PowerRow) -> Option<f64>)] {
+            let label = if vi == 1 && title == "V1" { READ_LABEL } else if vi == 1 { PRINTED_LABEL } else { BOUND_LABEL };
+            let _ = writeln!(o, "### {title} power of each panel and the mean ({label})\n");
+            let curve = panel_table(&mut o, panels, vi, &inp.strengths, f);
+            let _ = writeln!(o, "\ns90 of the MEAN curve, {title} ({label}): {}.", fmt_s(strength_at(&curve, READ_LEVEL)));
+            if vi == 1 && title == "V1" {
+                for (what, s) in [("the floor", FLOOR_STRENGTH), ("the decision", DECISION_STRENGTH)] {
+                    let v: Vec<Option<f64>> = panels.iter().map(|p| power_of(&p.1, vi, s, f)).collect();
+                    match (inp.strengths.iter().any(|x| (x - s).abs() < 1e-9), spread_all(&v)) {
+                        (true, Some(sp)) => {
+                            let _ = writeln!(o, "{title} at {s:.3} ({what}; {READ_LABEL}): mean {}, min {}, max {}, sd {}, se {}; against {:.0}%: {}.", pct(sp.mean), pct(sp.min), pct(sp.max), pct(sp.sd), pct(sp.se), 100.0 * READ_LEVEL, if sp.mean >= READ_LEVEL { "at or above" } else { "below" });
+                        }
+                        (true, None) => {
+                            let _ = writeln!(o, "{title} at {s:.3} ({what}; {READ_LABEL}): not computable.");
+                        }
+                        (false, _) => {
+                            let _ = writeln!(o, "{title} at {s:.3} ({what}; {READ_LABEL}): not on the strength grid of this run.");
+                        }
+                    }
+                }
+            }
+            let _ = writeln!(o);
+        }
+        let _ = writeln!(o, "### Critical values of V1 at strength 0 for each panel (variant {})\n\nEach cell: in-cut 95th percentile / persistent 95th percentile / the larger (the critical value). The persistent value is own for each strength; strength 0 is shown.\n", name.split(':').next().unwrap_or(""));
+        let forms = ["V1 mean", "V1 Newey-West t", "V1 cluster t"];
+        let _ = writeln!(o, "| Panel | {} |\n|---|---|---|---|", forms.join(" | "));
+        let mut larger: Vec<Vec<f64>> = vec![vec![]; 3];
+        for (k, cell) in panels {
+            let Some(r) = cell.variants.get(vi).and_then(|v| v.rows.iter().find(|r| r.strength == 0.0)) else { continue };
+            let c: Vec<String> = r.crit_q.iter().take(3).enumerate().map(|(i, (a, b, l))| {
+                larger[i].push(*l);
+                format!("{a:.3} / {b:.3} / {l:.3}")
+            }).collect();
+            let _ = writeln!(o, "| {k} | {} |", c.join(" | "));
+        }
+        for (i, f) in forms.iter().enumerate() {
+            if let Some(s) = spread(&larger[i]) {
+                let _ = writeln!(o, "\n{f}: the larger value over the panels: mean {:.3}, min {:.3}, max {:.3}, sd {:.3}.", s.mean, s.min, s.max, s.sd);
+            }
+        }
+    }
+    let _ = writeln!(o, "\n## Limits\n\nThe power is for the signal model stated in `fa dcf walkforward-power` (a Gaussian copula with the return of the cut), on synthetic panels. The mean over panels does not remove the dependence on the inputs of the panel. Total run time: {:.0} s.", inp.seconds);
+    o
+}
+
+// ---------------------------------------------------------------------------------------------
+// The search of the placebo count N (amendment 2, item 2): synthetic panels, strength 0, no signal
+// ---------------------------------------------------------------------------------------------
+
+/// The grid of N (placebo runs for each of the in-cut and the persistent critical value).
+pub const N_GRID: [usize; 5] = [500, 1_000, 2_000, 3_000, 5_000];
+/// The bootstrap of the standard error of a percentile: resamples and seed.
+pub const BOOT_RESAMPLES: usize = 1_000;
+pub const BOOT_SEED: u64 = 7;
+/// The standard error must be under this share of the percentile.
+pub const SE_LIMIT: f64 = 0.02;
+/// The percentile of the critical value.
+pub const CRIT_PERCENTILE: f64 = 95.0;
+
+type RowGet = fn(&PlaceboRow) -> Option<f64>;
+/// The V1 forms that have a critical value (the conditions 0 to 2 of the passes).
+pub const V1_FORMS: [(&str, RowGet); 3] = [("V1 mean", |r| Some(r.mean)), ("V1 Newey-West t", |r| r.nw3), ("V1 cluster t", |r| r.cluster)];
+
+/// The standard error of the percentile `q` of `x`: the standard deviation (n - 1) of the percentile over `resamples` bootstrap resamples
+/// (n draws with replacement). The resample `b` has its own stream `Rng::for_path(seed, b)`, so the result does not depend on the thread count.
+/// The percentile is that of `stat_row` (`percentile_of`).
+pub fn bootstrap_se(x: &[f64], q: f64, resamples: usize, seed: u64) -> f64 {
+    let n = x.len();
+    if n < 2 || resamples < 2 {
+        return f64::NAN;
+    }
+    let p: Vec<f64> = (0..resamples as u64)
+        .into_par_iter()
+        .map(|b| {
+            let mut rng = Rng::for_path(seed, b);
+            let s: Vec<f64> = (0..n).map(|_| x[((rng.uniform() * n as f64) as usize).min(n - 1)]).collect();
+            percentile_of(&s, q)
+        })
+        .collect();
+    let m = p.iter().sum::<f64>() / p.len() as f64;
+    (p.iter().map(|v| (v - m).powi(2)).sum::<f64>() / (p.len() - 1) as f64).sqrt()
+}
+
+/// One percentile of the table: the form, the kind (in-cut or persistent), the 95th percentile and its bootstrap standard error.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NCell {
+    pub form: String,
+    pub kind: &'static str,
+    pub q: f64,
+    pub se: f64,
+}
+
+impl NCell {
+    /// The standard error as a share of the percentile (NaN if the percentile is not finite).
+    pub fn rel(&self) -> f64 {
+        self.se / self.q.abs()
+    }
+    /// The standard error is under `limit` of the percentile.
+    pub fn ok(&self, limit: f64) -> bool {
+        self.rel() < limit
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NRow {
+    pub n: usize,
+    pub cells: Vec<NCell>,
+}
+
+/// The prefix rule: the FIRST `n` runs (in the order of the seeds), then the finite values of the form.
+pub fn prefix_column(rows: &[PlaceboRow], n: usize, get: RowGet) -> Vec<f64> {
+    rows.iter().take(n).filter_map(get).filter(|v| v.is_finite()).collect()
+}
+
+/// The row of the table for `n`: for each V1 form, the in-cut and the persistent 95th percentile of the first `n` runs and its bootstrap standard error.
+pub fn n_row(n: usize, incut: &[PlaceboRow], pers: &[PlaceboRow], resamples: usize) -> NRow {
+    let mut cells = Vec::new();
+    for (form, get) in V1_FORMS {
+        for (kind, rows) in [("in-cut", incut), ("persistent", pers)] {
+            let x = prefix_column(rows, n, get);
+            let q = if x.is_empty() { f64::NAN } else { percentile_of(&x, CRIT_PERCENTILE) };
+            cells.push(NCell { form: form.to_string(), kind, q, se: bootstrap_se(&x, CRIT_PERCENTILE, resamples, BOOT_SEED) });
+        }
+    }
+    NRow { n, cells }
+}
+
+/// The smallest `n` of the rows (in the order of the grid) at which the standard error of EVERY percentile is under `limit` of it; `None` if no row.
+pub fn smallest_n(rows: &[NRow], limit: f64) -> Option<usize> {
+    rows.iter().find(|r| !r.cells.is_empty() && r.cells.iter().all(|c| c.ok(limit))).map(|r| r.n)
+}
+
+/// The N of the panels: the largest of the panel values; a panel with `None` counts as the largest grid N (the cost limit). The flag is true
+/// if some panel needs more than the largest grid N.
+pub fn n_result(per_panel: &[Option<usize>], max_n: usize) -> (usize, bool) {
+    let over = per_panel.iter().any(|x| x.is_none());
+    (per_panel.iter().map(|x| x.unwrap_or(max_n)).max().unwrap_or(max_n), over)
+}
+
+/// The persistent placebo rows of `runs` runs in the order of the N search: run `r` (from 0) belongs to the signal draw `r mod DRAWS` and is the
+/// run `r / DRAWS` of that draw. Every prefix of N runs then holds N / DRAWS runs of each draw, as a run with `--placebo-runs N` (`pooled`) does.
+/// The draw `d` has the noise of `pooled` (`CRIT_SEED + seed + d`) and the placebo seeds `d * per + 1` to `(d + 1) * per`, `per = runs / DRAWS`.
+pub fn pooled_persistent_interleaved(prep: &Prep, ar: f64, a: f64, runs: usize, seed: u64) -> Vec<PlaceboRow> {
+    let per = (runs / DRAWS).max(1);
+    let mut draws: Vec<std::vec::IntoIter<PlaceboRow>> = (0..DRAWS as u64).map(|d| placebo_rows_from(&signal_points(prep, &noise(prep, ar, CRIT_SEED + seed + d), a), &prep.cuts, d * per as u64 + 1, per, true).into_iter()).collect();
+    let mut out = Vec::with_capacity(per * DRAWS);
+    for _ in 0..per {
+        for d in draws.iter_mut() {
+            out.extend(d.next());
+        }
+    }
+    out
+}
+
+/// The table of one panel: the V1 placebo with `grid.last()` runs in-cut and persistent (strength 0: no signal, variant b noise), and a row for each grid N.
+pub fn n_search_panel(prep: &Prep, ar: f64, seed: u64, grid: &[usize], resamples: usize) -> Vec<NRow> {
+    let max_n = grid.iter().copied().max().unwrap_or(0);
+    let incut = incut_rows(prep, ar, max_n, seed);
+    let pers = pooled_persistent_interleaved(prep, ar, 0.0, max_n, seed);
+    grid.iter().map(|n| n_row(*n, &incut, &pers, resamples)).collect()
+}
+
+fn fmt_n(n: usize) -> String {
+    let s = n.to_string();
+    if n >= 1000 { format!("{},{}", &s[..s.len() - 3], &s[s.len() - 3..]) } else { s }
+}
+
+/// The page of the search of N.
+pub fn render_n_search(args: &str, spec: &SynthSpec, seeds: &[u64], base_seed: u64, grid: &[usize], tables: &[(u64, Vec<NRow>)], seconds: f64) -> String {
+    let max_n = grid.iter().copied().max().unwrap_or(0);
+    let mut o = String::new();
+    let _ = writeln!(o, "{FIRST_LINE}\n");
+    let _ = writeln!(o, "# Search of the placebo count N (amendment 2, item 2)\n\nCommand: `{args}`.\n");
+    let _ = writeln!(o, "## Inputs\n");
+    let _ = writeln!(o, "- Synthetic panels only, strength 0 (no signal), variant b noise (persistence {:.3}); {} names x {} cuts, rank persistence {:.3}; panel seeds {:?}; the `--seed` of panel k is {base_seed} + (k - 1) x {PANEL_SEED_STRIDE}.", spec.rho_p, spec.names, spec.cuts, spec.rank_persist, seeds);
+    let _ = writeln!(o, "- For each panel: {} in-cut and {} persistent placebo runs (the persistent runs pooled over {DRAWS} signal draws, as in the power run); for each N of the grid ({}) the FIRST N runs of each list (the prefix rule), the {CRIT_PERCENTILE:.0}th percentile of each V1 form with a critical value (mean, Newey-West t, cluster t) and its bootstrap standard error ({BOOT_RESAMPLES} resamples of the N values with replacement, seed {BOOT_SEED}, the percentile rule of `stat_row`).", fmt_n(max_n), fmt_n(max_n), grid.iter().map(|n| fmt_n(*n)).collect::<Vec<_>>().join(", "));
+    let _ = writeln!(o, "- N of a panel: the smallest N of the grid at which the standard error of EVERY such percentile (in-cut and persistent, all V1 forms) is under {:.0}% of the percentile; if none, \"over {}\" and N = {} is used. N of the run: the largest N over the panels.", 100.0 * SE_LIMIT, fmt_n(max_n), fmt_n(max_n));
+    let _ = writeln!(o, "- The persistent list is interleaved: run r belongs to signal draw r mod {DRAWS}, so the first N runs hold N / {DRAWS} runs of each of the {DRAWS} draws, as a run with `--placebo-runs N` does (the in-cut list has one draw at strength 0).");
+    let mut per_panel = Vec::new();
+    for (k, rows) in tables {
+        let _ = writeln!(o, "\n## Panel seed {k}\n");
+        let head: Vec<String> = rows.first().map_or(vec![], |r| r.cells.iter().map(|c| format!("{} {}: q95 (se, se/q)", c.form, c.kind)).collect());
+        let _ = writeln!(o, "| N | {} | every se under {:.0}% |\n|---|{}---|", head.join(" | "), 100.0 * SE_LIMIT, "---|".repeat(head.len()));
+        for r in rows {
+            let c: Vec<String> = r.cells.iter().map(|c| format!("{:.4} ({:.4}, {})", c.q, c.se, pct(c.rel()))).collect();
+            let _ = writeln!(o, "| {} | {} | {} |", fmt_n(r.n), c.join(" | "), if r.cells.iter().all(|c| c.ok(SE_LIMIT)) { "yes" } else { "no" });
+        }
+        let n = smallest_n(rows, SE_LIMIT);
+        let _ = writeln!(o, "\nN of panel {k}: {}.", n.map_or(format!("over {}", fmt_n(max_n)), fmt_n));
+        per_panel.push(n);
+    }
+    let (n, over) = n_result(&per_panel, max_n);
+    let _ = writeln!(o, "\n## Result\n\nN = {} (the largest N over the {} panels){}.", fmt_n(n), per_panel.len(), if over { format!("; at least one panel needs over {}, N = {} is the cost limit", fmt_n(max_n), fmt_n(max_n)) } else { String::new() });
+    let _ = writeln!(o, "\nTotal run time: {seconds:.0} s.");
+    o
+}
+
+// ---------------------------------------------------------------------------------------------
 // The command
 // ---------------------------------------------------------------------------------------------
 
@@ -1501,8 +1848,8 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         return Ok(());
     }
     let t0 = std::time::Instant::now();
-    let flags = ["--panel-synth", "--return-sd"];
-    let known = ["--real-cuts", "--cache", "--tickers-file", "--limit", "--names", "--cuts", "--cuts-with-3y", "--source-note", "--factor-share", "--rank-persist", "--rho-p", "--window-years", "--cut-gap-years", "--presence", "--rival-rho", "--rival-rho-fcf", "--rival-rho-earn", "--rival-rho-book", "--sims", "--placebo-runs", "--cal-sims", "--seed", "--out", "--strengths", "--match-rank-persist"];
+    let flags = ["--panel-synth", "--return-sd", "--placebo-n-search"];
+    let known = ["--real-cuts", "--cache", "--tickers-file", "--limit", "--names", "--cuts", "--cuts-with-3y", "--source-note", "--factor-share", "--rank-persist", "--rho-p", "--window-years", "--cut-gap-years", "--presence", "--rival-rho", "--rival-rho-fcf", "--rival-rho-earn", "--rival-rho-book", "--sims", "--placebo-runs", "--cal-sims", "--seed", "--out", "--strengths", "--match-rank-persist", "--panel-seeds"];
     let mut i = 0;
     while i < args.len() {
         let a = args[i].as_str();
@@ -1517,6 +1864,20 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     let panel = args.iter().any(|a| a == "--panel-synth");
     let real_cuts_arg = opt(args, "--real-cuts");
     refuse_explicit_inputs(args)?;
+    let n_search = args.iter().any(|a| a == "--placebo-n-search");
+    let panel_seeds = opt(args, "--panel-seeds").map(parse_panel_seeds).transpose()?;
+    if (n_search || panel_seeds.is_some()) && real_cuts_arg.is_some() {
+        return Err(DcfError("--panel-seeds and --placebo-n-search are refused with --real-cuts: they are for synthetic panels only (amendment 2)".into()));
+    }
+    if n_search && panel_seeds.is_none() {
+        return Err(DcfError("--placebo-n-search needs --panel-seeds A..B".into()));
+    }
+    if n_search && opt(args, "--strengths").is_some() {
+        return Err(DcfError("--placebo-n-search is refused with --strengths: the search is at strength 0 only".into()));
+    }
+    if panel_seeds.is_some() && !panel {
+        return Err(DcfError("--panel-seeds needs --panel-synth".into()));
+    }
     if real_cuts_arg.is_some() && opt(args, "--strengths").is_some() {
         return Err(DcfError("--strengths is refused with --real-cuts: the real run keeps the grid of the plan".into()));
     }
@@ -1618,6 +1979,33 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         print!("{page}");
         if let Some(f) = opt(args, "--out") {
             std::fs::write(f, &page).map_err(|x| DcfError(format!("{f}: {x}")))?;
+        }
+        return Ok(());
+    }
+    if let Some(seeds) = &panel_seeds {
+        if names.len() != 1 || cuts_l.len() != 1 {
+            return Err(DcfError("--panel-seeds runs one cell: give one value of --names and one of --cuts".into()));
+        }
+        let sp = SynthSpec { names: names[0], cuts: cuts_l[0], with_3y: with3y_l.as_ref().map_or(cuts_l[0].saturating_sub(1), |v| v[0]).min(cuts_l[0]), ..spec.clone() };
+        let args_line = format!("fa dcf walkforward-power {}", args.join(" "));
+        let page = if n_search {
+            let ar = ar_coef(rho_p);
+            let tables: Vec<(u64, Vec<NRow>)> = seeds
+                .iter()
+                .map(|k| {
+                    let (pts, cuts) = synth_panel(&sp, *k);
+                    (*k, n_search_panel(&Prep::new(&pts, &cuts), ar, panel_cfg_seed(cfg.seed, *k), &N_GRID, BOOT_RESAMPLES))
+                })
+                .collect();
+            render_n_search(&args_line, &sp, seeds, cfg.seed, &N_GRID, &tables, t0.elapsed().as_secs_f64())
+        } else {
+            let panels = run_panels(&sp, &cfg, seeds);
+            let inp = PanelInputs { args: args_line, spec: sp, seeds: seeds.clone(), sims: cfg.sims, runs: cfg.runs, base_seed: cfg.seed, strengths: cfg.strengths.clone(), seconds: t0.elapsed().as_secs_f64() };
+            render_panels(&inp, &panels)
+        };
+        print!("{page}");
+        if let Some(path) = opt(args, "--out") {
+            std::fs::write(path, &page).map_err(|x| DcfError(format!("{path}: {x}")))?;
         }
         return Ok(());
     }
@@ -2316,5 +2704,269 @@ mod tests {
         let (input, synth) = match_rank_persist(0.15, &spec, &mc);
         assert!((0.0..=0.95).contains(&input));
         assert!((synth - 0.15).abs() <= MATCH_TOL, "{input} {synth}");
+    }
+
+    // ----- K panels and the search of N (amendment 2) -----
+
+    fn sargs(v: &[&str]) -> Vec<String> {
+        v.iter().map(|x| x.to_string()).collect()
+    }
+
+    fn tiny_cfg(strengths: Vec<f64>, sims: usize, runs: usize) -> Cfg {
+        Cfg { strengths, sims, runs, cal_sims: 20, rho_p: 0.7, seed: 0 }
+    }
+
+    /// The new options absent: the page of the command is byte-identical to the page of the code before `--panel-seeds` (a recorded output, 40 x 4
+    /// fixture, 20 simulations, 50 placebo runs; the run time of the page is normalised, the output path is replaced by OUT).
+    #[test]
+    fn panel_options_absent_the_page_is_byte_identical_to_the_recorded_output() {
+        let out = std::env::temp_dir().join(format!("wf_power_golden_{}.txt", std::process::id()));
+        let o = out.to_string_lossy().to_string();
+        let a = sargs(&["--panel-synth", "--names", "40", "--cuts", "4", "--sims", "20", "--placebo-runs", "50", "--cal-sims", "20", "--strengths", "0.05,0.10", "--out", &o]);
+        command_inner(Path::new("/nonexistent"), &a).unwrap();
+        let page = std::fs::read_to_string(&out).unwrap();
+        let _ = std::fs::remove_file(&out);
+        let norm = |s: &str| {
+            let s = s.replace(&o, "OUT");
+            let mut r = String::new();
+            for line in s.lines() {
+                let mut l = line.to_string();
+                if let Some(i) = l.find("run time ") {
+                    let rest = &l[i + 9..];
+                    let digits = rest.chars().take_while(|c| c.is_ascii_digit()).count();
+                    l = format!("{}run time N{}", &l[..i], &rest[digits..]);
+                }
+                r.push_str(&l);
+                r.push('\n');
+            }
+            r
+        };
+        let golden = include_str!("../../tests/fixtures/wf_power/tiny_single_panel_before_panel_seeds.txt");
+        assert_eq!(norm(&page), golden);
+    }
+
+    #[test]
+    fn spread_of_a_fixed_three_panel_vector_has_fixed_answers() {
+        let s = spread(&[0.80, 0.90, 1.00]).unwrap();
+        assert_eq!(s.k, 3);
+        assert!((s.mean - 0.9).abs() < 1e-12);
+        assert!((s.min - 0.8).abs() < 1e-12 && (s.max - 1.0).abs() < 1e-12);
+        // sd (n - 1) = sqrt((0.01 + 0 + 0.01) / 2) = 0.1; se = 0.1 / sqrt 3
+        assert!((s.sd - 0.1).abs() < 1e-12, "{}", s.sd);
+        assert!((s.se - 0.1 / 3f64.sqrt()).abs() < 1e-12 && (s.se - 0.057735027).abs() < 1e-8);
+        assert!(spread(&[]).is_none());
+        assert!(spread(&[0.5]).unwrap().sd.is_nan());
+        assert!(spread_all(&[Some(0.5), None]).is_none());
+    }
+
+    #[test]
+    fn s90_of_the_mean_curve_has_a_fixed_answer() {
+        let strengths = [0.05, 0.075, 0.10];
+        let panels = [[0.60, 0.80, 0.95], [0.70, 0.90, 1.00], [0.50, 0.70, 0.90]];
+        let curve: Vec<(f64, f64)> = strengths.iter().enumerate().map(|(i, s)| (*s, spread(&panels.iter().map(|p| p[i]).collect::<Vec<_>>()).unwrap().mean)).collect();
+        // the mean curve is 0.60, 0.80, 0.95; the 90% crossing is 0.075 + (0.9 - 0.8) / (0.95 - 0.8) x 0.025
+        let s = strength_at(&curve, 0.9).unwrap();
+        assert!((s - (0.075 + 0.1 / 0.15 * 0.025)).abs() < 1e-9 && (s - 0.0916667).abs() < 1e-6, "{s}");
+    }
+
+    #[test]
+    fn panel_seed_parsing_and_the_seed_derivation() {
+        assert_eq!(parse_panel_seeds("1..10").unwrap(), (1..=10).collect::<Vec<u64>>());
+        assert_eq!(parse_panel_seeds("3..3").unwrap(), vec![3]);
+        for bad in ["0..3", "5..2", "1..21", "a..b", "7"] {
+            assert!(parse_panel_seeds(bad).is_err(), "{bad}");
+        }
+        assert_eq!(panel_cfg_seed(0, 1), 0);
+        assert_eq!(panel_cfg_seed(5, 3), 5 + 2 * PANEL_SEED_STRIDE);
+    }
+
+    #[test]
+    fn two_panel_seeds_give_different_critical_values_and_the_same_seed_twice_is_identical() {
+        let sp = SynthSpec::test_default(40, 4);
+        let cfg = tiny_cfg(vec![0.0, 0.10], 10, 50);
+        let p = run_panels(&sp, &cfg, &[1, 2]);
+        let crit = |c: &CellResult| c.variants[1].rows[0].crit_q.clone();
+        assert_ne!(format!("{:?}", crit(&p[0].1)), format!("{:?}", crit(&p[1].1)));
+        // each of the three V1 forms has its own value in the two panels
+        for i in 0..3 {
+            assert!((crit(&p[0].1)[i].2 - crit(&p[1].1)[i].2).abs() > 0.0, "form {i}");
+        }
+        let again = run_panels(&sp, &cfg, &[1, 2]);
+        for (x, y) in p.iter().zip(&again) {
+            assert_eq!(x.0, y.0);
+            for (vx, vy) in x.1.variants.iter().zip(&y.1.variants) {
+                assert_eq!(format!("{:?}", vx.rows), format!("{:?}", vy.rows));
+            }
+        }
+        // panel 1 with --seed 0 is the single-panel run of before
+        let (pts, cuts) = synth_panel(&sp, 1);
+        let single = run_cell("x", &pts, &cuts, &cfg, false);
+        assert_eq!(format!("{:?}", single.variants[1].rows), format!("{:?}", p[0].1.variants[1].rows));
+    }
+
+    #[test]
+    fn the_mean_page_has_the_labels_the_stated_inputs_and_the_critical_values() {
+        let sp = SynthSpec::test_default(40, 4);
+        let strengths = vec![0.0, 0.072, 0.075, 0.15];
+        let cfg = tiny_cfg(strengths.clone(), 10, 50);
+        let panels = run_panels(&sp, &cfg, &[1, 2]);
+        let inp = PanelInputs { args: "fa dcf walkforward-power test".into(), spec: sp, seeds: vec![1, 2], sims: 10, runs: 50, base_seed: 0, strengths, seconds: 0.0 };
+        let page = render_panels(&inp, &panels);
+        assert!(page.contains("## Variant b: the noise of a company persists"), "{page}");
+        assert!(page.contains("### V1 power of each panel and the mean (the read (amendment 2))"));
+        assert!(page.contains("### V1+V2+V3 power of each panel and the mean (printed, not read)"));
+        assert!(page.contains("### V1 power of each panel and the mean (a bound, not read)"));
+        assert!(page.contains("### V1+V2+V3 power of each panel and the mean (a bound, not read)"));
+        assert!(page.contains("s90 of the MEAN curve, V1+V2+V3 (printed, not read)"));
+        assert!(!page.contains("V1+V2+V3 power of each panel and the mean (the read (amendment 2))"));
+        assert!(!page.contains("s90 of the MEAN curve, V1+V2+V3 (the read (amendment 2))"));
+        assert!(!page.contains("V1+V2+V3 at 0.072"));
+        assert!(page.contains("V1 at 0.072 (the floor; the read (amendment 2))"));
+        assert!(page.contains("V1 at 0.075 (the decision; the read (amendment 2))"));
+        assert!(page.contains("s90 of the MEAN curve, V1 (the read (amendment 2))"));
+        assert!(page.contains("s90 of the MEAN curve, V1 (a bound, not read)"));
+        // the floor and decision lines exist for variant b only
+        assert!(!page.contains("(the floor; a bound, not read)"));
+        assert!(page.contains("Panel seeds: [1, 2]"));
+        assert!(page.contains("50 in-cut and 50 persistent"));
+        assert!(page.contains("Simulations for each strength and panel: 10."));
+        assert!(page.contains("| 1 | ") && page.contains("| 2 | "));
+        assert!(page.contains("V1 Newey-West t | V1 cluster t"));
+    }
+
+    #[test]
+    fn placebo_runs_n_sets_both_the_in_cut_and_the_persistent_count() {
+        let (pts, cuts) = panel(40, 4);
+        let prep = Prep::new(&pts, &cuts);
+        assert_eq!(incut_rows(&prep, 0.0, 50, 0).len(), 50);
+        assert_eq!(pooled_persistent(&prep, 0.0, 0.0, 50, 0).len(), 50);
+        assert_eq!(pooled_incut(&prep, 0.0, 0.0, 50, 0).len(), 50);
+    }
+
+    #[test]
+    fn bootstrap_se_has_fixed_answers_with_seed_7() {
+        // a constant sample has no spread
+        assert_eq!(bootstrap_se(&[2.0; 30], 95.0, 100, BOOT_SEED), 0.0);
+        assert!(bootstrap_se(&[1.0], 95.0, 100, BOOT_SEED).is_nan());
+        // 1, 2, ..., 40: the recorded output of this code with seed 7 and 1,000 resamples (the same value on every run and thread count)
+        let x: Vec<f64> = (1..=40).map(f64::from).collect();
+        let se = bootstrap_se(&x, 95.0, BOOT_RESAMPLES, BOOT_SEED);
+        assert!((se - SE_FIXED_ANSWER).abs() < 1e-9, "{se:.12}");
+        assert_eq!(se, bootstrap_se(&x, 95.0, BOOT_RESAMPLES, BOOT_SEED));
+        assert_ne!(se, bootstrap_se(&x, 95.0, BOOT_RESAMPLES, 8));
+    }
+    const SE_FIXED_ANSWER: f64 = 1.698078286584;
+
+    fn prow(seed: u64, mean: f64) -> PlaceboRow {
+        PlaceboRow { seed, mean, nw3: Some(mean), nw0: None, plain: None, cluster: Some(mean), v2_share: 0.0, v2_mean: 0.0, v2_t: None, v3: [(f64::NAN, None); 3] }
+    }
+
+    #[test]
+    fn the_prefix_rule_takes_the_first_n_runs() {
+        let rows: Vec<PlaceboRow> = (1..=10u64).map(|s| prow(s, s as f64)).collect();
+        assert_eq!(prefix_column(&rows, 4, |r| Some(r.mean)), vec![1.0, 2.0, 3.0, 4.0]);
+        // the first N runs, then the finite values: a NaN in the prefix is dropped, a later value does not enter
+        let mut with_nan = rows.clone();
+        with_nan[1].mean = f64::NAN;
+        assert_eq!(prefix_column(&with_nan, 3, |r| Some(r.mean)), vec![1.0, 3.0]);
+        // the percentile of the table is that of the first N runs (linear interpolation: 1 + 0.95 x 3 = 3.85)
+        let r = n_row(4, &rows, &rows, 50);
+        assert_eq!(r.cells.len(), 6);
+        assert!((r.cells[0].q - 3.85).abs() < 1e-12 && (r.cells[1].q - 3.85).abs() < 1e-12, "{:?}", r.cells[0]);
+        let r10 = n_row(10, &rows, &rows, 50);
+        assert!((r10.cells[0].q - 9.55).abs() < 1e-12);
+    }
+
+    fn fixture_row(n: usize, rel: [f64; 6]) -> NRow {
+        NRow { n, cells: rel.iter().map(|r| NCell { form: "f".into(), kind: "in-cut", q: 2.0, se: 2.0 * r }).collect() }
+    }
+
+    #[test]
+    fn the_grid_choice_is_the_smallest_n_with_every_se_under_2_percent() {
+        let ok = [0.01; 6];
+        let one_over = |v: f64| [0.01, 0.01, v, 0.01, 0.01, 0.01];
+        // the se crosses 2% between 1,000 and 2,000
+        let rows = vec![fixture_row(500, one_over(0.03)), fixture_row(1_000, one_over(0.025)), fixture_row(2_000, one_over(0.019)), fixture_row(3_000, ok), fixture_row(5_000, ok)];
+        assert_eq!(smallest_n(&rows, SE_LIMIT), Some(2_000));
+        // one percentile still at 2.1% at 2,000: the next grid N is chosen
+        let rows = vec![fixture_row(500, one_over(0.03)), fixture_row(1_000, one_over(0.025)), fixture_row(2_000, one_over(0.021)), fixture_row(3_000, ok), fixture_row(5_000, ok)];
+        assert_eq!(smallest_n(&rows, SE_LIMIT), Some(3_000));
+        // exactly 2% is not under 2%
+        let rows = vec![fixture_row(500, one_over(0.02)), fixture_row(1_000, ok)];
+        assert_eq!(smallest_n(&rows, SE_LIMIT), Some(1_000));
+        // a percentile that is not finite never passes
+        let mut nan = fixture_row(500, ok);
+        nan.cells[0].q = f64::NAN;
+        assert_eq!(smallest_n(&[nan], SE_LIMIT), None);
+        // the largest N over the panels
+        assert_eq!(n_result(&[Some(500), Some(2_000), Some(1_000)], 5_000), (2_000, false));
+    }
+
+    #[test]
+    fn the_over_5000_case_uses_5000_and_says_so() {
+        let ok = [0.01; 6];
+        let bad = [0.01, 0.05, 0.01, 0.01, 0.01, 0.01];
+        let rows = vec![fixture_row(500, bad), fixture_row(1_000, bad), fixture_row(2_000, bad), fixture_row(3_000, bad), fixture_row(5_000, bad)];
+        assert_eq!(smallest_n(&rows, SE_LIMIT), None);
+        assert_eq!(n_result(&[Some(1_000), None], 5_000), (5_000, true));
+        let good: Vec<NRow> = [500, 1_000, 2_000, 3_000, 5_000].iter().map(|n| fixture_row(*n, ok)).collect();
+        let sp = SynthSpec::test_default(40, 4);
+        let page = render_n_search("cmd", &sp, &[1, 2], 0, &N_GRID, &[(1, good), (2, rows)], 0.0);
+        assert!(page.contains("N of panel 1: 500."), "{page}");
+        assert!(page.contains("N of panel 2: over 5,000."));
+        assert!(page.contains("N = 5,000 (the largest N over the 2 panels); at least one panel needs over 5,000"));
+    }
+
+    #[test]
+    fn the_first_n_persistent_rows_hold_n_over_draws_rows_of_each_draw() {
+        let (pts, cuts) = panel(40, 4);
+        let prep = Prep::new(&pts, &cuts);
+        let runs = 100;
+        let per = (runs / DRAWS) as u64;
+        let rows = pooled_persistent_interleaved(&prep, ar_coef(0.7), 0.0, runs, 0);
+        assert_eq!(rows.len(), runs);
+        let draw_of = |r: &PlaceboRow| ((r.seed - 1) / per) as usize;
+        for n in [10usize, 20, 50, 100] {
+            let mut count = [0usize; DRAWS];
+            for r in &rows[..n] {
+                count[draw_of(r)] += 1;
+            }
+            assert_eq!(count, [n / DRAWS; DRAWS], "n {n}");
+        }
+        // run r is run r / DRAWS of draw r mod DRAWS, and the rows are those of `pooled` (same seeds, same values)
+        let pooled_rows = pooled_persistent(&prep, ar_coef(0.7), 0.0, runs, 0);
+        for (r, row) in rows.iter().enumerate() {
+            assert_eq!(draw_of(row), r % DRAWS);
+            let same = &pooled_rows[(r % DRAWS) * per as usize + r / DRAWS];
+            assert_eq!(format!("{row:?}"), format!("{same:?}"));
+        }
+    }
+
+    #[test]
+    fn the_n_search_of_a_panel_is_deterministic_and_uses_prefixes_of_one_list() {
+        let (pts, cuts) = panel(40, 4);
+        let prep = Prep::new(&pts, &cuts);
+        let a = n_search_panel(&prep, ar_coef(0.7), 0, &[10, 20], 30);
+        let b = n_search_panel(&prep, ar_coef(0.7), 0, &[10, 20], 30);
+        assert_eq!(format!("{a:?}"), format!("{b:?}"));
+        assert_eq!(a.len(), 2);
+        assert_eq!(a[0].cells.len(), 6);
+        // the row of N = 10 reads the first 10 runs of the list of 20
+        let full = incut_rows(&prep, ar_coef(0.7), 20, 0);
+        let q10 = percentile_of(&prefix_column(&full, 10, |r| Some(r.mean)), 95.0);
+        assert_eq!(a[0].cells[0].q, q10);
+        assert_eq!(a[0].cells[0].kind, "in-cut");
+        assert_eq!(a[0].cells[1].kind, "persistent");
+    }
+
+    #[test]
+    fn the_new_options_are_refused_where_they_do_not_apply() {
+        let e = |v: &[&str]| command_inner(Path::new("/nonexistent"), &sargs(v)).unwrap_err().to_string();
+        assert!(e(&["--real-cuts", "2017..2023", "--cache", "/nonexistent", "--panel-seeds", "1..2"]).contains("refused with --real-cuts"));
+        assert!(e(&["--real-cuts", "2017..2023", "--cache", "/nonexistent", "--placebo-n-search", "--panel-seeds", "1..2"]).contains("refused with --real-cuts"));
+        assert!(e(&["--panel-synth", "--placebo-n-search"]).contains("needs --panel-seeds"));
+        assert!(e(&["--panel-synth", "--placebo-n-search", "--panel-seeds", "1..2", "--strengths", "0.1"]).contains("strength 0 only"));
+        assert!(e(&["--panel-synth", "--panel-seeds", "1..2", "--names", "40,50"]).contains("one cell"));
+        assert!(e(&["--panel-synth", "--panel-seeds", "0..2"]).contains("bad --panel-seeds"));
     }
 }
