@@ -1018,3 +1018,42 @@ His words: "Status update? I only want to know about what's bringing us closer t
   the validated counts and my decision), the paper trading (first day with the share sleeve and the option sleeve;
   the stock sleeve builds on 2026-12-04), and the two changes of the standards (PR 463, merged after the PASS of
   Quality and Risk).
+
+## 2026-12-03, 14:34 UTC: how frequent the trading is
+
+His words: "How frequent is the trading ?"
+
+- No new instruction. My answer: the share sleeve looks at the price each 5 seconds and made about 4 to 5 round trips
+  in a full day (at most 10 orders a day); the option sleeve holds one call for days to weeks; the stock sleeve
+  trades 4 times a year (after the 20th of March, May, August and November).
+
+## 2026-12-03, 14:36 UTC: the trading must be code only
+
+His words: "Is it an algorithm? Who's looking, it should be code"
+
+- A direction: no model and no person in the trading loop. The decisions and the orders are code now (the Rust program
+  `fa algo run`). The weak part: a cloud session of Claude starts the program each day and runs it in pieces of 9
+  minutes; it makes no trade decision, but it costs tokens and it stops at the weekly limit.
+- My decision: the paper host (a small computer that is always on and starts the program on a timer) is the next
+  build of Technology after the blind test. It needs one act of his: a Google Cloud account with a card (row 3 of
+  `chiefs/louellet-git/technology/always-on-2026-12-02.md`; about 0 to 4 USD a month).
+
+## 2026-12-03, 16:45 UTC: my decision on the blind read (no word of his; system decision)
+
+- Validated numbers (gates G-A and G-B of Quality and Risk): with the company list of amendment 6, each blind cut has
+  634 to 773 companies in the two upper float thirds; the power at the target (2.0% a year) is 75.6%; a fail would be
+  stated at 2.6% a year.
+- My decision: option (b), amendment 7. One more dated rule for the companies that the list drops by error after a
+  Form 25 for one class of security (about 400 points a cut). The rule is adopted only if 80 or more of a sample of
+  100 such companies of the seen years name an exchange on their own annual report; if not, the test is read as it is.
+  My word for the read is given with this decision. Reason: the blind data is read one time, and a test with 75.6%
+  power does not answer the question of the target.
+- Cost: the three heads used about 42 USD of the cap of 250 since 11:35 UTC.
+
+## 2026-12-03, 21:40 UTC: the first option fill, a stop and its correction (no word of his)
+
+- Broker read (mine): the option sleeve holds 1 SPY 760 call of 2026-12-24, bought at 1.92 USD. Chain row S2 is done.
+- A defect of the option bars read stopped both sleeves at 14:33 New York. Pull request 473 corrects it (PASS of
+  Quality and Risk, merged). I put its gate before the gates of the blind test.
+- My error: I told him that the share sleeve is flat at each close by rule. It has no such rule; a position can stay
+  over the night, and the next start accepts it. I corrected this in my report.
