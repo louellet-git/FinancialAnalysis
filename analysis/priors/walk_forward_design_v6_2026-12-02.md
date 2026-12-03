@@ -432,7 +432,9 @@ directions.**
 3. 1,000 simulations for each panel.
 4. The page prints the mean power, its spread over the 10 panels and its standard error.
 5. The read: the mean at 0.072 (the floor) and at 0.075 (the decision) against 90%, at the counts after the F7 fix
-   (smallest 1,282), rank persistence 0.3 (the cell that the calibration reads). If the floor or the decision fails,
+   (smallest 1,282), rank persistence 0.3 (the cell that the calibration reads), variant b (the noise of a company
+   persists, as the real P50 / price does; it decides, as frozen in the power plan; variant a is printed as a bound and
+   is not read). If the floor or the decision fails,
    item 3 of the decision of the Head of Staff applies with the s90 of the mean curve (the 90% stays; the claim moves).
    No further remedy.
 6. The single-panel cells (1,283 and 1,282) are both shown as noise and are not read; the result paragraph of the
