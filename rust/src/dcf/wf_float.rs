@@ -1042,4 +1042,120 @@ mod tests {
             assert!(!page.contains(w), "the page has '{w}':\n{page}");
         }
     }
+    /// The company facts of one synthetic filer (revenue from a fixed generator; each 10-K for the year y is filed on 20 February of y + 1).
+    /// `debt_ratio`: debt over revenue. `later`: facts filed after f = 2017-02-20 with values far from the others, `(revenue factor,
+    /// debt factor)`: the 10-K of FY2017 (filed 2018-02-20) and a 10-K/A of FY2016 filed 2017-06-01.
+    fn synthetic_facts(k: usize, debt_ratio: f64, later: Option<(f64, f64)>) -> String {
+        let mut rev = 1.5e9 * (1.0 + 0.05 * k as f64);
+        let mut state = 12345u64 + k as u64 * 7919;
+        let mut next = move || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((state >> 33) as f64 / (1u64 << 31) as f64) - 0.5
+        };
+        let mut rows: Vec<(&str, &str, bool, i32, f64, &str, String, String)> = Vec::new();
+        let mut emit = |y: i32, rev: f64, ocf: f64, debt: f64, form: &'static str, filed: String, accn: String| {
+            let all = [
+                ("Revenues", "USD", true, rev),
+                ("NetCashProvidedByUsedInOperatingActivities", "USD", true, ocf),
+                ("PaymentsToAcquirePropertyPlantAndEquipment", "USD", true, 0.04 * rev),
+                ("ShareBasedCompensation", "USD", true, 0.01 * rev),
+                ("IncomeTaxExpenseBenefit", "USD", true, 0.03 * rev),
+                ("IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest", "USD", true, 0.12 * rev),
+                ("NetIncomeLoss", "USD", true, 0.09 * rev),
+                ("DebtAndCapitalLeaseObligations", "USD", false, debt),
+                ("CashAndCashEquivalentsAtCarryingValue", "USD", false, 0.1 * rev),
+                ("StockholdersEquity", "USD", false, 0.5 * rev),
+                ("CommonStockSharesOutstanding", "shares", false, 100e6),
+                ("WeightedAverageNumberOfDilutedSharesOutstanding", "shares", true, 100e6),
+            ];
+            for (t, u, flow, v) in all {
+                rows.push((t, u, flow, y, v, form, filed.clone(), accn.clone()));
+            }
+        };
+        for y in 2008..=2017 {
+            rev *= 1.0 + 0.06 + 0.2 * next();
+            let ocf = (0.14 + 0.02 * next()) * rev;
+            let filed = format!("{}-02-20", y + 1);
+            if y <= 2016 {
+                emit(y, rev, ocf, debt_ratio * rev, "10-K", filed, format!("a-{k}-{y}"));
+            } else if let Some((rx, dx)) = later {
+                emit(y, rev * rx, ocf * rx, debt_ratio * rev * dx, "10-K", filed, format!("a-{k}-{y}"));
+            }
+            if y == 2016 {
+                if let Some((rx, dx)) = later {
+                    emit(y, rev * rx, ocf * rx, debt_ratio * rev * dx, "10-K/A", "2017-06-01".into(), format!("b-{k}-{y}"));
+                }
+            }
+        }
+        let mut by_tag: BTreeMap<&str, (&str, Vec<String>)> = BTreeMap::new();
+        for (t, u, flow, y, v, form, filed, accn) in rows {
+            let start = if flow { format!(r#""start":"{y}-01-01","#) } else { String::new() };
+            by_tag.entry(t).or_insert((u, Vec::new())).1.push(format!(r#"{{{start}"end":"{y}-12-31","val":{v},"form":"{form}","filed":"{filed}","accn":"{accn}"}}"#));
+        }
+        let body: Vec<String> = by_tag.iter().map(|(t, (u, v))| format!(r#""{t}":{{"units":{{"{u}":[{}]}}}}"#, v.join(","))).collect();
+        format!(r#"{{"cik":{k},"entityName":"T{k}","facts":{{"us-gaap":{{{}}}}}}}"#, body.join(","))
+    }
+
+    /// The path of the harness for the point (f = 2017-02-20, t0 = 2016-06-30) of the subject company, built from facts. The facts of
+    /// the 44 other companies make the table of the cut 2016. Returns the decision, the refusal reason and the P50 of the model at f.
+    fn run_point(debt_ratio: f64, later: Option<(f64, f64)>, rows: &[FloatRow]) -> (Option<Left>, Option<String>, Option<f64>) {
+        let dir = temp("fixed-point");
+        let reg = Registry::embedded().unwrap();
+        let cuts = [2016];
+        let mut inputs: Vec<CompanyInput> = (1..45)
+            .map(|k| {
+                let f: mapcheck::facts::CompanyFacts = serde_json::from_str(&synthetic_facts(k, 0.3, None)).unwrap();
+                company_of_facts(&reg, &dir, &format!("T{k}"), &f, &cuts, &[], None)
+            })
+            .collect();
+        let subject: mapcheck::facts::CompanyFacts = serde_json::from_str(&synthetic_facts(0, debt_ratio, later)).unwrap();
+        inputs.push(company_of_facts(&reg, &dir, "T0", &subject, &cuts, &[], None));
+        let tables = tables_of(&inputs, &cuts);
+        let rules = Rules::default();
+        let rules_no_price = Rules { equity_weight_one: true, ..Rules::default() };
+        let env = ModelEnv { tables: &tables, rules: &rules, rules_no_price: &rules_no_price, curves: None };
+        let meta = Meta { listed: true, rows: rows.to_vec(), company: Some(inputs.len() - 1) };
+        let p = Point { start_year: 2017, cik: 1, f: "2017-02-20".into(), t0: "2016-06-30".into(), t1: "2017-06-30".into(), t1_rule: "next_float".into(), float_t0: 1.0 };
+        let (left, why) = outcome(&p, Some(&meta), &inputs, &env);
+        // the model value at f, through the same run_model and proxy
+        let c = &inputs[inputs.len() - 1];
+        let o = c.obs.iter().find(|o| o.cut == 2016 && o.filed == p.f).expect("the observation at f");
+        let price = match proxy_at(&meta.rows, &p.t0, &p.f) {
+            ProxyState::Clean(x) => Some(x),
+            _ => None,
+        };
+        let tab = &tables[&2016];
+        let rp = RetParams { table: &tab.table, fade: &tab.fade, rules: if price.is_some() { &rules } else { &rules_no_price }, curves: None, index: None, lag: 0, paths: VALUE_PATHS, seed: SEED };
+        let p50 = super::super::auto_returns::model_dist_why(&c.ticker, &o.years, &o.filed, price.unwrap_or(1.0), &[], &rp).ok().map(|d| d.p50);
+        let _ = std::fs::remove_dir_all(&dir);
+        (left, why, p50)
+    }
+
+    /// Condition 3 of the version 6 gate (finding F6): the fixed point of the equity weight reads no price and no fact filed after f.
+    /// A 10-K of FY2017 and a 10-K/A of FY2016 (filed after f, revenue x 1000, debt x 1000) and two float rows filed after f (a price
+    /// of 5000 for t0 first in the list, and the next float date at 1e-3) change neither the refusal decision nor the P50 at f.
+    #[test]
+    fn the_fixed_point_reads_no_price_or_fact_filed_after_f() {
+        let at_f = row("2016-06-30", "2017-02-20", Some(30.0), &[]);
+        let poison_rows = [row("2016-06-30", "2017-06-01", Some(5000.0), &[]), at_f.clone(), row("2017-06-30", "2018-02-20", Some(0.001), &[])];
+        let clean_rows = [at_f];
+        // a valued point (debt 0.3 of the revenue), and a point refused for the equity weight (debt 40 times the revenue)
+        for (debt_ratio, refused) in [(0.3, false), (40.0, true)] {
+            let (left, why, p50) = run_point(debt_ratio, None, &clean_rows);
+            // the later facts: far above for the valued point; for the refused point the debt vanishes (a leak would cure the refusal)
+            let later = if refused { (1000.0, 0.0) } else { (1000.0, 1000.0) };
+            let (left2, why2, p502) = run_point(debt_ratio, Some(later), &poison_rows);
+            assert_eq!(left, left2, "the decision changed (debt ratio {debt_ratio})");
+            assert_eq!(why, why2, "the refusal reason changed (debt ratio {debt_ratio})");
+            assert_eq!(p50.map(f64::to_bits), p502.map(f64::to_bits), "the P50 at f changed (debt ratio {debt_ratio}): {p50:?} against {p502:?}");
+            if refused {
+                assert_eq!(left, Some(Left::ModelRefused), "{left:?} {why:?}");
+                assert!(why.as_deref().is_some_and(|w| w.ends_with("the model equity is not positive")), "{why:?}");
+                assert!(p50.is_none());
+            } else {
+                assert_eq!(left, None, "{left:?} {why:?}");
+                assert!(p50.is_some_and(|v| v.is_finite() && v > 0.0), "{p50:?}");
+            }
+        }
+    }
 }
