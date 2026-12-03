@@ -1229,6 +1229,11 @@ fn the_fail_sentence_is_fixed_and_its_numbers_come_from_s90() {
     assert!(v1_fail_sentence(Some(S90::At(0.0824))).contains("at s90 = 0.082:"));
     // not recorded: no numbers
     assert!(!v1_fail_sentence(None).contains("26.9"));
+    // the record value (G-C): 26.9 x 0.083 = 2.2327: E 2.2; 1.54 x 2.2327 - 1.67 = 1.768; 1.59 x 2.2327 - 1.57 = 1.980
+    assert_eq!(
+        v1_fail_sentence(RECORD_S90),
+        "V1 failed. If the top fifth had an edge of 26.9 x s90 percent a year or more (at s90 = 0.083: about 2.2% a year, a sleeve advantage of about 1.8 to 2.0 points a year after cost and drag), the test would have passed in 9 of 10 cases; so an edge of that size is unlikely."
+    );
 }
 
 /// Design, "The count of the power cell", item 5: the sleeve range uses E before rounding.
