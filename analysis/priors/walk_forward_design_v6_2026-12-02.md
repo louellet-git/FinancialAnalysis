@@ -688,3 +688,51 @@ amendment"). Option (b) is not prepared before that decision.
 **Conditions of Quality and Risk on this change (gate G-A, 2026-12-03).** (1) If the Head of Staff chooses (b), the
 design says that the rule was chosen after the scope counts were seen. (2) Under (b), the counts, the count of the power
 cell, the N run and the K-panel run are done again and gated again, inside the cost cap.
+
+## Amendment 7 (decision of the Head of Staff, 2026-12-03 about 16:45 UTC; before the blind read)
+
+**When and on what.** Made after the scope counts and the synthetic power of the 560 x 4 cell were seen (gates G-A and
+G-B). No return and no outcome was seen. This is option (b) of the change of 14:20 UTC.
+
+**Reason.** At 75.6% power at 0.075, a fail says only that an edge of 2.6% a year is unlikely (s90 0.097), which does
+not answer the question of the target (1.5 points a year for the sleeve). The blind data is read one time, so the test
+must be able to answer it.
+
+1. **The rule (the delisted branch only).** When the latest of the forms 8-A12B, 25, 25-NSE and 15-12B filed on or
+   before f is a 25, 25-NSE or 15-12B, the point is listed if the 10-K filed at f has a 001- file number; if not, it is
+   out. All else of amendments 5 and 6 stays. The 000- branch does not change (a fix needs the cover text of each 10-K;
+   it stays a stated limit of scope). The same-day case stays as it is.
+2. **The check, fixed before its number (decision side only, seen years).** With the tool of the exchange sample (f on
+   or after 2021-07-01; the seed fixed before the draw), take 100 points of the group "the latest form by f is a 25,
+   25-NSE or 15-12B, and the 10-K of f has a 001- number". If 80 or more of the 100 name an exchange on their own 10-K,
+   rule 1 is adopted. If fewer than 80, rule 1 is not adopted, and option (a) applies as written (n 560, s90 0.097). No
+   third option, and no question to the Head of Staff.
+3. **With rule 1 adopted.** The counts, the count of the power cell, the N run and the K-panel run are made again and
+   gated again (the two conditions of Quality and Risk on the change of 14:20 UTC). The floor rule and item 3 apply to the
+   new numbers as written. The scope sentence of the result also names the remaining limits: the old Nasdaq companies
+   with a 000- number, and the companies that the 001- rule keeps by error after a real delisting.
+4. **The word for the blind read (given now).** The read is made one time, and logged, when Quality and Risk has passed
+   the new counts and power (or option (a) by item 2) and the code gate G-C. After (b), the read runs whatever the power;
+   item 3 gives the sentence. Amendment 7 is the last change of the universe rule; a later finding of scope is disclosed
+   only. The validated read goes to the Head of Staff first, before any other reader.
+5. **Cost.** The cap of 250 USD stays (about 42 USD used since 11:35 UTC).
+
+**The check, in detail (conditions of the gate of Quality and Risk, written before the draw).**
+- The seed is 17. The draw is 100 points without replacement from the group of item 2, in the seen list
+  v6_cut_ciks_seen_2026-12-03.csv. If the group has fewer than 100 points, all are taken, and the line is 80% of them.
+- "Names an exchange" means the common equity, not any security. The 10-K at f names an exchange in
+  dei:SecurityExchangeName for a class whose dei:Security12bTitle names common stock, ordinary shares or a class of shares
+  (Class A and similar). Classes named as notes, debentures, preferred shares, depositary shares of preferred shares,
+  warrants, rights or units do not count. If the tag is missing, the point counts as "not named". The page prints the
+  title text of each point, so that Quality and Risk can check each decision.
+- The page states the decision with the Wilson 95% interval of the share, and this sentence: "The check is on filers of
+  2021 to 2023; the rule applies to the cuts 2012 to 2015."
+- The fetch is about 100 paced 10-K requests by Technology, into the store, pushed before Quality and Risk reproduces
+  the check.
+- With rule 1 adopted, item 3 also covers the seen calibration: the rank persistence (and its cell) and the usable share
+  of amendment 4 are measured again under rule 1 before the new count of the power cell, because the population changes.
+  The order is: the counts, the seen calibration and the share, the count of the power cell, the N run and the K-panel
+  run, each gated again.
+
+
+**Log key.** The key of the blind read is the blob of this file after this amendment.
