@@ -384,6 +384,7 @@ pub struct CutRow {
     pub cik: u64,
     pub f: String,
     pub t0: String,
+    pub t1: String,
     pub t1_rule: &'static str,
     pub float_t0: f64,
 }
@@ -449,16 +450,16 @@ pub fn cut_rows(cik: u64, rows: &[FloatRow], first: i32, last: i32) -> Vec<CutRo
         };
         let y: i32 = iso(t1)[..4].parse().unwrap_or(0);
         if (first..=last).contains(&y) {
-            out.push(CutRow { start_year: y, cik, f: r.filed.clone(), t0: r.end.clone(), t1_rule: rule, float_t0: r.val });
+            out.push(CutRow { start_year: y, cik, f: r.filed.clone(), t0: r.end.clone(), t1: iso(t1), t1_rule: rule, float_t0: r.val });
         }
     }
     out
 }
 
 pub fn csv_of(rows: &[CutRow]) -> String {
-    let mut s = String::from("start_year,cik,f,t0,t1_rule,float_t0\n");
+    let mut s = String::from("start_year,cik,f,t0,t1,t1_rule,float_t0\n");
     for r in rows {
-        s.push_str(&format!("{},{},{},{},{},{:.0}\n", r.start_year, r.cik, r.f, r.t0, r.t1_rule, r.float_t0));
+        s.push_str(&format!("{},{},{},{},{},{},{:.0}\n", r.start_year, r.cik, r.f, r.t0, r.t1, r.t1_rule, r.float_t0));
     }
     s
 }
@@ -818,7 +819,7 @@ mod tests {
         assert_eq!(cut_rows(7, &rows, 2013, 2013).len(), 1);
         assert_eq!(cut_rows(7, &rows, 2014, 2015).len(), 0);
         let csv = csv_of(&cuts);
-        assert!(csv.starts_with("start_year,cik,f,t0,t1_rule,float_t0\n2011,7,2010-09-10,2010-06-30,next_float,100\n"));
+        assert!(csv.starts_with("start_year,cik,f,t0,t1,t1_rule,float_t0\n2011,7,2010-09-10,2010-06-30,2011-06-30,next_float,100\n"));
         // A company with no float fact has no row.
         assert!(float_rows("{\"cik\":8,\"facts\":{\"us-gaap\":{}}}").unwrap().is_empty());
     }
