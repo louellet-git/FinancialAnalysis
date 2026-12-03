@@ -458,12 +458,18 @@ full rule, for the last return of a point whose company left before the end of i
 
 | Exit class | Low bound | High bound | Source |
 |---|---|---|---|
-| Merger | the deal price, when a proxy or tender filing gives it; else -100% | the deal price, when a filing gives it; else the M5 table value | the filing; the M5 table |
-| Form 25 only (delisting) | -100% | the M5 table value | the M5 table |
-| Failure (8-K item 1.03, revoked) | -100% | the M5 table value | the M5 table |
-| Other (move, liquidation, voluntary deregistration, going private) | -100% | the M5 table value (0%) | the M5 table |
+| Merger (item 2.01) | -30% (the M5 failure value) | +2% (the M5 merger value) | the M5 table |
+| Form 25 only (delisting) | -100% | 0% (the M5 "other" value) | the M5 table |
+| Failure (8-K item 1.03, revoked) | -100% | -30% (the M5 failure value) | the M5 table |
+| Other (Form 15 deregistration, no exit form: move, liquidation, going private) | -100% | 0% (the M5 "other" value) | the M5 table |
 
-The low bound takes the worst case for every class whose last price is not in a filing. The two bounds exist so that the
+The return is from the last proxy before the exit. The harness has no reader for the deal price of a merger, so no deal
+price is read; the page says "the deal price is not read; every merger takes the bounds of the table". A merger seldom
+closes far below the last price before it (a buyer pays a premium), so its low bound is the M5 failure value (-30%), not
+-100%; a -100% low bound for about 70% of the exits would put most mergers at the bottom of the return ranks and make the
+two runs disagree for a reason that is not in the data. Every other class takes the worst case (-100%) as its low bound.
+The classes of PR 427 map as follows: Acquired (item 2.01) to merger; Failed (item 1.03) to failure; Delisted (Form 25)
+to Form 25 only; Deregistered (Form 15) and NoExitForm to other. The two bounds exist so that the
 verdict is robust: V1 decides only if both runs give the same verdict (section 3b, item 5).
 
 **(b) The S condition (survivorship) of the blind table.** S passes only when both hold for each blind cut:
