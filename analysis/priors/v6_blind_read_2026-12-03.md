@@ -1,11 +1,18 @@
-Status: NOT VALIDATED, DO NOT PASS ON. The one logged blind read of record of design version 6 (amendment 7, option b). Quality and Risk checks it (G-D). The page goes to the Head of Staff first, after the check.
+Status: VALIDATED by Quality and Risk (G-D, 2026-12-03, on commit 6678a20, with the header conditions A to D below). The one logged blind read of record of design version 6 (amendment 7, option b). The page goes to the Head of Staff first.
 
 - Run: 2026-12-03, ended 21:37:54 UTC, 18 min 28 s wall, 70 min CPU on 4 cores, exit 0.
-- Binary: release build of code commit ec21af502508ca29aac6547f332fe04b380a8351, sha256 e6d9d8b95c7f71be4eac1c96787d28d416efda56df72aa35be43847dca4de700 (written before the start in the pre-read record; the log format of the frozen code has no binary field).
+- Binary: release build of code commit ec21af502508ca29aac6547f332fe04b380a8351, sha256 e6d9d8b95c7f71be4eac1c96787d28d416efda56df72aa35be43847dca4de700. The log format of the frozen code has no binary field, so the hash is in the pre-read record, written at 2026-12-03 21:19:27 UTC before the start: `analysis/priors/v6_blind_read_prerecord_2026-12-03.txt` (scratch paths replaced by `<scratch>`, `<worktree>`, `<store>`).
 - Design file blob (log key): 40a5800a6c82dfef7d6e80f4a2b543a223e367e3. Store: fa-data 5aa2dd984fdcde914bafdf03295de154d28ab87c (private, clean).
 - Log line: `analysis/priors/blind_read_log.tsv` (written by the run before any store read).
 - Panel: built new from the store in this run (the v6 path keeps no cached panel); condition of the Head of Staff on runs of record.
 - Command: `FA_REPO=<worktree> fa dcf walkforward --version6 --blind-read-of-record --placebo-runs 5000 --cache <store> --cuts-file analysis/priors/v6_cut_ciks_2026-12-02.csv --out <scratch>/blind_read.md`
+
+Notes of Quality and Risk (G-D, conditions A to C). They change nothing of record; the verdict of record is the page below.
+
+- A. The control row (design item 8) is empty: 0 selected survivors with closes at both ends. Cause: the price file `prices.json` of a survivor in the store starts in 2016 for most survivors (a 10-year window; QA sample: 814 of 1,029 files start in 2016). So no survivor has a close at t1 in 2012 to 2015. This is a data limit, not a code defect, and the freeze did not catch it. The control row is computed only inside the logged read, so it is not run again. (`prices_yahoo.json` goes back further, but the frozen code reads `prices.json`.)
+- B. The V2 mean excess (-64.3% low, -64.1% high) is not read as a size. A top-fifth mean cannot go below -100%, so a mean cut excess near -100% needs a very large equal-weight mean. A possible cause is a few extreme proxy returns: the scale filter checks t0 only, not t1 or t2. This is not checked; a check needs the blind returns, and it can run only as a description after the read, and only if the Head of Staff decides so. V1 uses ranks inside a cut, so one outlier moves only its own rank, and the V1 verdict stays.
+- C. The fixed text of the page says "Cut 2011 has too few names (463 in the two upper thirds)". The table of this run shows 370. The frozen text is old (it is from before amendment 7); the code is not changed.
+- The critical values of the Newey-West t (4.6 to 5.0) come from the design (4 cuts, 3 lags); the power run at 790 x 4 used the same placebo.
 
 The text below is the page of the run, unchanged.
 

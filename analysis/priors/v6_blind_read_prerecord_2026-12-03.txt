@@ -1,0 +1,6 @@
+pre-read record 2026-12-03T21:19:27Z
+binary <scratch>/fa_ec21af5 sha256 e6d9d8b95c7f71be4eac1c96787d28d416efda56df72aa35be43847dca4de700
+code ec21af502508ca29aac6547f332fe04b380a8351
+design blob 40a5800a6c82dfef7d6e80f4a2b543a223e367e3
+store 5aa2dd984fdcde914bafdf03295de154d28ab87c
+command: FA_REPO=<worktree> fa dcf walkforward --version6 --blind-read-of-record --placebo-runs 5000 --cache <store> --cuts-file analysis/priors/v6_cut_ciks_2026-12-02.csv --out <scratch>/blind_read.md
