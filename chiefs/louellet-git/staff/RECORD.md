@@ -1026,3 +1026,14 @@ His words: "How frequent is the trading ?"
 - No new instruction. My answer: the share sleeve looks at the price each 5 seconds and made about 4 to 5 round trips
   in a full day (at most 10 orders a day); the option sleeve holds one call for days to weeks; the stock sleeve
   trades 4 times a year (after the 20th of March, May, August and November).
+
+## 2026-12-03, 14:36 UTC: the trading must be code only
+
+His words: "Is it an algorithm? Who's looking, it should be code"
+
+- A direction: no model and no person in the trading loop. The decisions and the orders are code now (the Rust program
+  `fa algo run`). The weak part: a cloud session of Claude starts the program each day and runs it in pieces of 9
+  minutes; it makes no trade decision, but it costs tokens and it stops at the weekly limit.
+- My decision: the paper host (a small computer that is always on and starts the program on a timer) is the next
+  build of Technology after the blind test. It needs one act of his: a Google Cloud account with a card (row 3 of
+  `chiefs/louellet-git/technology/always-on-2026-12-02.md`; about 0 to 4 USD a month).
