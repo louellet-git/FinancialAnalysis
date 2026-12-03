@@ -1037,3 +1037,15 @@ His words: "Is it an algorithm? Who's looking, it should be code"
 - My decision: the paper host (a small computer that is always on and starts the program on a timer) is the next
   build of Technology after the blind test. It needs one act of his: a Google Cloud account with a card (row 3 of
   `chiefs/louellet-git/technology/always-on-2026-12-02.md`; about 0 to 4 USD a month).
+
+## 2026-12-03, 16:45 UTC: my decision on the blind read (no word of his; system decision)
+
+- Validated numbers (gates G-A and G-B of Quality and Risk): with the company list of amendment 6, each blind cut has
+  634 to 773 companies in the two upper float thirds; the power at the target (2.0% a year) is 75.6%; a fail would be
+  stated at 2.6% a year.
+- My decision: option (b), amendment 7. One more dated rule for the companies that the list drops by error after a
+  Form 25 for one class of security (about 400 points a cut). The rule is adopted only if 80 or more of a sample of
+  100 such companies of the seen years name an exchange on their own annual report; if not, the test is read as it is.
+  My word for the read is given with this decision. Reason: the blind data is read one time, and a test with 75.6%
+  power does not answer the question of the target.
+- Cost: the three heads used about 42 USD of the cap of 250 since 11:35 UTC.
