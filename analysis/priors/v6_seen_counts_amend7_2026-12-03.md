@@ -1,4 +1,5 @@
 Status: NOT VALIDATED (Quality and Risk, amendment 7 item 3, steps 2 and 3). The seen counts under rule 1 of amendment 7 (start years 2017 to 2023, seen). Run 2026-12-03 19:40:31 UTC, 300 s, code c34151b, store fa-data 82d5140. The page before rule 1 is `v6_seen_counts_final_2026-12-03.md`. The command is the same as for that page, so this page also has the seen usable share and the seen rank persistence; Quality and Risk gates them in step 3, after the counts of step 2.
+Correction (Quality and Risk, step 3): the line "floor(lowest share x 1282) = 1153" below uses a stale base. By amendment 4 and the recount rule the base is the smallest blind count of the two upper float thirds (878, `v6_counts_amend7_2026-12-03.md`), so n = floor(878 x 0.9000) = 790. The code no longer prints that product (fixed in the next commit after this page).
 Command: `fa dcf walkforward --version6 --counts-only --seen-persistence --no-form-points <file> --cache <store> --cuts-file analysis/priors/v6_cut_ciks_seen_2026-12-03.csv`.
 
 # Version 6 float table: counts only

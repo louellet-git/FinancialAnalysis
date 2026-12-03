@@ -155,14 +155,14 @@ pub fn usable_counts<'m>(points: &[Point], idx: &[usize], rows_of: &impl Fn(u64)
     out
 }
 
-/// The lowest share usable / selected over the seen start years (years with a selected point), and `floor(share x FLOOR_NAMES)`.
-pub fn lowest_usable_share(usable: &BTreeMap<i32, UsableCounts>) -> Option<(i32, f64, usize)> {
+/// The lowest share usable / selected over the seen start years (years with a selected point). The n of the power cell is not computed
+/// here: amendment 4 and the recount rule take the base from the smallest blind count (the blind counts page), not from `FLOOR_NAMES`.
+pub fn lowest_usable_share(usable: &BTreeMap<i32, UsableCounts>) -> Option<(i32, f64)> {
     usable
         .iter()
         .filter(|(_, c)| c.selected > 0)
         .map(|(y, c)| (*y, c.usable() as f64 / c.selected as f64))
         .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(y, sh)| (y, sh, (sh * super::wf_float::FLOOR_NAMES as f64).floor() as usize))
 }
 
 pub fn persistence<'m>(points: &[Point], results: &[(i32, PointResult)], rows_of: impl Fn(u64) -> Option<&'m [FloatRow]>) -> R<Persistence> {
@@ -230,8 +230,8 @@ pub fn render_section(counts: &[CutCounts], pers: Option<&Persistence>) -> Strin
         let _ = writeln!(o, "| {y} | {} | {} | {} | {} | {} | {} | {share} |", c.selected, c.value, c.exit, c.split, c.missing, c.usable());
     }
     match lowest_usable_share(&p.usable) {
-        Some((y, sh, n)) => {
-            let _ = writeln!(o, "\nThe lowest share over the seen start years: {sh:.4} (start year {y}); floor(lowest share x {}) = {n}.\n", super::wf_float::FLOOR_NAMES);
+        Some((y, sh)) => {
+            let _ = writeln!(o, "\nThe lowest share over the seen start years: {sh:.4} (start year {y}). The n of the power cell is floor(the smallest blind count of the two upper float thirds x this share) (amendment 4 and the recount rule); the blind count is on the blind counts page, not here.\n");
         }
         None => {
             let _ = writeln!(o, "\nThe lowest share over the seen start years: none (no floor point).\n");
@@ -463,17 +463,19 @@ mod tests {
         let u = usable_counts(&pts, &sel, &rows_of);
         assert_eq!(u[&2017], UsableCounts { selected: 4, value: 1, exit: 1, split: 1, missing: 1 });
         assert_eq!(u[&2017].usable(), 2);
-        // the lowest share: 2 / 4 = 0.5; floor(0.5 x 1282) = 641; a second year with 3 usable of 4 does not lower it
+        // the lowest share: 2 / 4 = 0.5; a second year with 3 usable of 4 does not lower it
         let mut two = u.clone();
         two.insert(2018, UsableCounts { selected: 4, value: 3, exit: 0, split: 0, missing: 1 });
-        assert_eq!(lowest_usable_share(&two), Some((2017, 0.5, 641)));
-        // 1 of 3: 0.3333..., floor(0.33333 x 1282) = 427
-        assert_eq!(lowest_usable_share(&BTreeMap::from([(2017, UsableCounts { selected: 3, value: 1, exit: 0, split: 1, missing: 1 })])), Some((2017, 1.0 / 3.0, 427)));
+        assert_eq!(lowest_usable_share(&two), Some((2017, 0.5)));
+        // 1 of 3: 0.3333...
+        assert_eq!(lowest_usable_share(&BTreeMap::from([(2017, UsableCounts { selected: 3, value: 1, exit: 0, split: 1, missing: 1 })])), Some((2017, 1.0 / 3.0)));
         // the page of the persistence has the table, with 4 decimals, and no return value
         let p = persistence(&pts, &res, rows_of).unwrap();
         let page = render_section(&[tally(2017, &[pr(None, 1.0)])], Some(&p));
         assert!(page.contains("| 2017 | 4 | 1 | 1 | 1 | 1 | 2 | 0.5000 |"), "{page}");
-        assert!(page.contains("The lowest share over the seen start years: 0.5000 (start year 2017); floor(lowest share x 1282) = 641."), "{page}");
+        assert!(page.contains("The lowest share over the seen start years: 0.5000 (start year 2017). The n of the power cell is floor(the smallest blind count"), "{page}");
+        // no n from the size floor (the stale base of 1282) is printed
+        assert!(!page.contains("x 1282") && !page.contains("floor(lowest share"), "{page}");
         // the counts page of a blind list never has it (the table is in the seen section only)
         let blind = render_counts(&[tally(2015, &[pr(None, 1.0)])], "");
         assert!(!blind.contains("usable for the read"), "{blind}");
