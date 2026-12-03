@@ -638,6 +638,30 @@ and the K-panel run of amendment 2 use 560 x 4, variant b, the input of rank per
 **What applies.** The floor fails. By the decision of the Head of Staff on amendment 6 (item 3), item 3 of the decision
 of 03:09 UTC applies as written, with no new remedy: the 90% stays, the test runs, and a fail is stated at the strength
 s90 that has 90% power in the mean curve of the K-panel run, with the fixed fail sentence. The page also prints "under
-the size floor" as a fact of size. If the strength grid of the K-panel run does not reach 90% power, it is extended in
-steps of 0.01 until one strength reaches 90% (fixed now); s90 is interpolated between the two strengths that bracket
-90%. No other change.
+the size floor" as a fact of size. The grid of strengths (fixed now, before the K-panel run):
+1. If the grid does not reach 90% mean power, it is extended in steps of 0.01. Each added strength is one more grid
+   point of the same run: the same 10 panels (seeds 1 to 10), the same N, the same simulation seeds and the same cell.
+2. s90 is the linear interpolation between the last grid strength under 90% and the first one at or above 90% (the first
+   crossing, scanning up). This gives a slightly larger s90 than the curve itself, so it is conservative.
+3. The page prints the whole mean curve and says if it is not monotone.
+4. A cap: if no strength up to 0.20 reaches 90%, the page says "s90 is above 0.20", and the fail sentence uses 0.20 with
+   the words "at least". Technology gives the cost estimate of the extension before the run (the cost stop of 250 USD).
+5. s90 is printed to 3 decimals. The fail sentence uses the fixed formula (an edge of 26.9 x s90 percent a year, and the
+   same conversion for the sleeve advantage after cost and drag as in item 3); the example numbers of item 3 (0.082,
+   2.2%, 1.8 points) are replaced by the computed values.
+
+**The N of amendment 2.** N is measured on synthetic panels of 560 x 4 (not 1,282 x 4), by the same recount rule.
+
+**One rule for a table under the floor.** Section 3, item 3, says that a table under the floor prints "it does not
+decide" and no V1 verdict. For this case, the decision of the Head of Staff on amendment 6 (item 3 of the decision of
+03:09 UTC) governs: the page prints the V1 verdict, "under the size floor" as a fact of size, the power sentence of
+amendment 4 ("The power was computed for n = 560; the read has n = Y."), and, on a fail, the fixed fail sentence at s90.
+The code today prints "under the size floor; it does not decide" for the V1 and TOTAL lines; Technology changes it, with
+a test with fixed answers, before the code freeze (gate G-C). No read is made before this change.
+
+**The window of the 001- check.** The spec named the 10-Ks filed 2019 to 2023. Technology used the 10-Ks with f on or
+after 2021-07-01, because the cover tag dei:SecurityExchangeName was phased in (small filers tag the cover from periods
+ending on or after 15 June 2021). This change was made by Technology, with that reason; it was not in the spec. The page
+says so.
+
+No other change.
