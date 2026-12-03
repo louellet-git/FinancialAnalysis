@@ -150,9 +150,8 @@ pub fn model_dist(ticker: &str, years: &[YearData], as_of: &str, price: f64, pri
     model_dist_why(ticker, years, as_of, price, prices, p).ok()
 }
 
-/// `model_dist` with the reason when there is no model: the key of the refusal of `build` (`Refusal::key`), or the step that failed.
-/// The same steps as before, in the same order; `model_dist` is this with the reason dropped.
-pub fn model_dist_why(ticker: &str, years: &[YearData], as_of: &str, price: f64, prices: &[(String, f64)], p: &RetParams) -> Result<ModelDist, String> {
+/// The inputs and the market of one model run (the one place that makes them).
+fn model_parts(ticker: &str, years: &[YearData], as_of: &str, price: f64, prices: &[(String, f64)], p: &RetParams) -> Result<(AutoInputs, Market), String> {
     let last = years.last().ok_or("no fiscal year")?;
     let inputs = AutoInputs {
         ticker: ticker.to_string(),
@@ -168,6 +167,19 @@ pub fn model_dist_why(ticker: &str, years: &[YearData], as_of: &str, price: f64,
         BETA_DROPPED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
     let market = Market { as_of: as_of.to_string(), curve, price: Some(price), price_source: "price cache".into(), beta };
+    Ok((inputs, market))
+}
+
+/// The inputs of the refused equity-weight fixed point of a model run (`None`: it is not refused for a non-positive model equity).
+pub fn ew_diag_of(ticker: &str, years: &[YearData], as_of: &str, price: f64, p: &RetParams) -> Option<EwDiag> {
+    let (inputs, market) = model_parts(ticker, years, as_of, price, &[], p).ok()?;
+    ew_diagnostic(&inputs, p.table, p.fade, &market, p.rules, BuildOptions::default())
+}
+
+/// `model_dist` with the reason when there is no model: the key of the refusal of `build` (`Refusal::key`), or the step that failed.
+/// The same steps as before, in the same order; `model_dist` is this with the reason dropped.
+pub fn model_dist_why(ticker: &str, years: &[YearData], as_of: &str, price: f64, prices: &[(String, f64)], p: &RetParams) -> Result<ModelDist, String> {
+    let (inputs, market) = model_parts(ticker, years, as_of, price, prices, p)?;
     let model = build(&inputs, p.table, p.fade, &market, p.rules, BuildOptions::default()).map_err(|r| match &r {
         // the two causes of a refusal of the equity weight are kept apart (the counts of the version 6 table split them)
         Refusal::NoEquityWeight(NoFixedPoint::NotPositive(_)) => format!("{}: the model equity is not positive", r.key()),

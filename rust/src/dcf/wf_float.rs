@@ -595,6 +595,91 @@ pub fn cured_by_price(p: &Point, m: Option<&Meta>, inputs: &[CompanyInput], env:
     matches!(run_model(env, c, cut, &o.filed, &o.years, Some(price * PRICE_UP)), ModelResult::Value | ModelResult::NotPositive)
 }
 
+/// The inputs of the equity-weight fixed point of a refused point (the model equity is not positive), with the template and the proxy
+/// price at t0 (an input of the fixed point). No value of the model and no later price is read. `None`: the point is not such a refusal.
+pub fn refused_diag(p: &Point, m: Option<&Meta>, inputs: &[CompanyInput], env: &ModelEnv) -> Option<(String, f64, super::auto::EwDiag)> {
+    let c = m?.company.map(|i| &inputs[i])?;
+    let cut = p.f.get(..4).and_then(|y| y.parse::<i32>().ok()).unwrap_or(0) - 1;
+    let o = c.obs.iter().find(|o| o.cut == cut && o.filed == p.f)?;
+    let ProxyState::Clean(price) = proxy_at(&m?.rows, &p.t0, &p.f) else { return None };
+    let tab = env.tables.get(&cut)?;
+    let rp = RetParams { table: &tab.table, fade: &tab.fade, rules: env.rules, curves: env.curves, index: None, lag: 0, paths: VALUE_PATHS, seed: SEED };
+    let d = super::auto_returns::ew_diag_of(&c.ticker, &o.years, &o.filed, price, &rp)?;
+    Some((o.template.clone(), price, d))
+}
+
+/// One row of the sample of refused points.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RefusedRow {
+    pub cik: u64,
+    pub start_year: i32,
+    pub f: String,
+    pub t0: String,
+    pub template: String,
+    /// The proxy price at t0 (US$ per share).
+    pub proxy_price: f64,
+    pub diag: super::auto::EwDiag,
+}
+
+/// The first `n` equity-weight refusals of each of the `years` by CIK (the points are sorted by start year and CIK). `diag` gives the row
+/// for a point, `None` for a point that is not such a refusal (a point that gets a value gives no row).
+pub fn refused_sample(points: &[Point], years: &[i32], n: usize, diag: impl Fn(&Point) -> Option<(String, f64, super::auto::EwDiag)>) -> Vec<RefusedRow> {
+    let mut out = Vec::new();
+    for y in years {
+        let mut k = 0;
+        let mut pts: Vec<&Point> = points.iter().filter(|p| p.start_year == *y).collect();
+        pts.sort_by_key(|p| p.cik);
+        for p in pts {
+            if k >= n {
+                break;
+            }
+            // only a point that the universe rule counts as an equity-weight refusal: the standard template (rule b comes before rule c)
+            if let Some((template, proxy_price, diag)) = diag(p).filter(|d| class_of(&d.0) == "standard") {
+                out.push(RefusedRow { cik: p.cik, start_year: p.start_year, f: p.f.clone(), t0: p.t0.clone(), template, proxy_price, diag });
+                k += 1;
+            }
+        }
+    }
+    out
+}
+
+/// The section of the sample. Refused points only; no price after f, no later move, no close, no model value (none is computed).
+pub fn render_refused_sample(rows: &[RefusedRow]) -> String {
+    let mut o = String::new();
+    let _ = writeln!(o, "\n## Sample of equity-weight refusals (inputs of the fixed point)");
+    let _ = writeln!(o, "Refused points only. Amounts in US$ million, shares in million, prices in US$ at t0 (the float date of the 10-K of f). Net claims = debt + leases - cash and investments (the claims that the model subtracts). Margin = the free cash flow margin of the model (free cash flow before stock compensation and before interest, over revenue): start and target. Model EV = model equity + net claims. The start is the weight 1; the end is the end point of the iteration, where the model equity is not positive. The page has no market data after f and no model value.\n");
+    let _ = writeln!(o, "| CIK | start year | f | t0 | template | revenue | margin start | margin target | debt | cash | net claims | shares | proxy price at t0 | market equity at t0 (proxy) | model EV at start | model equity at start | model EV at end | model equity at end | steps |");
+    let _ = writeln!(o, "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+    let m = |x: f64| format!("{:.1}", x / 1e6);
+    for r in rows {
+        let d = &r.diag;
+        let _ = writeln!(
+            o,
+            "| {} | {} | {} | {} | {} | {} | {:.3} | {:.3} | {} | {} | {} | {} | {:.2} | {} | {} | {} | {} | {} | {} |",
+            r.cik,
+            r.start_year,
+            r.f,
+            r.t0,
+            r.template,
+            m(d.base_revenue),
+            d.margin_start,
+            d.margin_target,
+            m(d.debt),
+            d.cash.map(m).unwrap_or_else(|| "-".into()),
+            m(d.net_debt),
+            m(d.shares),
+            r.proxy_price,
+            m(r.proxy_price * d.shares),
+            d.equity_start.map(|e| m(e + d.net_debt)).unwrap_or_else(|| "-".into()),
+            d.equity_start.map(m).unwrap_or_else(|| "-".into()),
+            m(d.equity_end + d.net_debt),
+            m(d.equity_end),
+            d.steps
+        );
+    }
+    o
+}
+
 /// The check of an equity-weight refusal: the same model, years, filing date and proxy price at f, with the table of `ref_cut`.
 pub fn table_check(p: &Point, m: Option<&Meta>, inputs: &[CompanyInput], env: &ModelEnv, ref_cut: i32) -> Option<TableCheck> {
     let m = m?;
@@ -626,7 +711,7 @@ pub fn reference_cut(points: &[Point], start_year: i32) -> Option<(i32, BTreeMap
 
 /// `fa dcf walkforward --version6 ...`: the counts only. Every other use is refused before any read.
 pub fn run_v6(repo: &Path, args: &[String]) -> R<()> {
-    let known = ["--cuts-file", "--cache", "--out"];
+    let known = ["--cuts-file", "--cache", "--out", "--refused-sample", "--refused-years"];
     let counts_only = args.iter().any(|a| a == "--counts-only");
     let of_record = args.iter().any(|a| a == "--blind-read-of-record");
     let mut i = 0;
@@ -643,6 +728,16 @@ pub fn run_v6(repo: &Path, args: &[String]) -> R<()> {
     if of_record && counts_only {
         return Err(DcfError("--blind-read-of-record and --counts-only exclude each other".into()));
     }
+    // The refused sample: checked before any read.
+    let refused: Option<(usize, Vec<i32>)> = match opt(args, "--refused-sample") {
+        None => None,
+        Some(n) => {
+            let n: usize = n.parse().map_err(|_| DcfError("--refused-sample needs a number".into()))?;
+            let ys = opt(args, "--refused-years").ok_or_else(|| DcfError("--refused-sample needs --refused-years Y[,Y] (the start years that the page may print)".into()))?;
+            let ys: Vec<i32> = ys.split(',').map(|y| y.trim().parse().map_err(|_| DcfError(format!("--refused-years: bad year '{y}'")))).collect::<R<_>>()?;
+            Some((n, ys))
+        }
+    };
     if !counts_only {
         return Err(DcfError(format!("--version6 needs --counts-only: {REFUSAL}")));
     }
@@ -712,6 +807,10 @@ pub fn run_v6(repo: &Path, args: &[String]) -> R<()> {
     if super::wf_seen::is_seen(&counts) {
         let pers = if seen_persistence { Some(super::wf_seen::persistence(&points, &results, |c| meta.get(&c).map(|m| &m.rows[..]))?) } else { None };
         page.push_str(&super::wf_seen::render_section(&counts, pers.as_ref()));
+    }
+    if let Some((n, ys)) = &refused {
+        let sample = refused_sample(&points, ys, *n, |p| refused_diag(p, meta.get(&p.cik), &inputs, &env));
+        page.push_str(&render_refused_sample(&sample));
     }
     print!("{page}");
     if let Some(out) = opt(args, "--out") {
@@ -910,6 +1009,49 @@ mod tests {
     }
 
     /// The words that the page must not hold: a price move, the statistics of the signal.
+    fn diag_fixture(equity_end: f64) -> crate::dcf::auto::EwDiag {
+        crate::dcf::auto::EwDiag { base_revenue: 2.0e9, margin_start: -0.05, margin_target: 0.08, debt: 1.5e9, net_debt: 1.2e9, cash: Some(3.0e8), shares: 1.0e8, equity_start: Some(-1.0e8), equity_end, steps: 7 }
+    }
+
+    fn pt(y: i32, cik: u64) -> Point {
+        Point { start_year: y, cik, f: format!("{y}-03-01"), t0: format!("{}-06-30", y - 1), t1: "x".into(), t1_rule: "next_float".into(), float_t0: 1.0 }
+    }
+
+    /// A fixed answer: the first 2 refusals by numeric CIK of each year; a point with a value (None) gives no row.
+    #[test]
+    fn the_refused_sample_takes_the_first_refusals_by_cik_and_no_point_with_a_value() {
+        // CIK 9 and 10: by number 9 < 10 (by text "10" < "9"); CIK 5 gets a value; CIK 20 is a third refusal
+        let pts = vec![pt(2015, 10), pt(2015, 9), pt(2015, 5), pt(2015, 20), pt(2016, 1)];
+        let refused = |p: &Point| if p.cik == 5 || p.start_year == 2016 { None } else { Some(("standard".to_string(), 12.5, diag_fixture(-4.0e8))) };
+        let rows = refused_sample(&pts, &[2015], 2, refused);
+        assert_eq!(rows.iter().map(|r| (r.cik, r.start_year)).collect::<Vec<_>>(), [(9, 2015), (10, 2015)]);
+        let page = render_refused_sample(&rows);
+        assert!(!page.contains("| 5 | 2015"), "{page}");
+        assert!(!page.contains("| 2016 |"), "{page}");
+        // the row of CIK 9: revenue 2000.0, debt 1500.0, cash 300.0, net claims 1200.0, shares 100.0, market equity 12.5 * 100 = 1250.0,
+        // EV at start = -100 + 1200 = 1100.0, EV at end = -400 + 1200 = 800.0
+        assert!(page.contains("| 9 | 2015 | 2015-03-01 | 2014-06-30 | standard | 2000.0 | -0.050 | 0.080 | 1500.0 | 300.0 | 1200.0 | 100.0 | 12.50 | 1250.0 | 1100.0 | -100.0 | 800.0 | -400.0 | 7 |"), "{page}");
+        assert!(refused_sample(&pts, &[2016], 2, |_| None).is_empty());
+        // a point of another template leaves at rule (b), before the model: no row
+        assert!(refused_sample(&pts, &[2015], 2, |_| Some(("insurer".to_string(), 1.0, diag_fixture(-1.0)))).is_empty());
+    }
+
+    #[test]
+    fn the_refused_sample_page_has_no_price_after_f_return_close_or_p50_column() {
+        let rows = refused_sample(&[pt(2015, 1)], &[2015], 1, |_| Some(("standard".to_string(), 3.0, diag_fixture(-1.0))));
+        let page = render_refused_sample(&rows).to_lowercase();
+        for w in ["return", "close", "p50", "price after f", "p10", "p90", "rank"] {
+            assert!(!page.contains(w), "the sample has '{w}':\n{page}");
+        }
+    }
+
+    #[test]
+    fn the_refused_sample_option_needs_the_years() {
+        let dir = temp("rs");
+        let e = run_v6(&dir, &a(&["--version6", "--counts-only", "--refused-sample", "3", "--cache", "/nonexistent", "--cuts-file", "/nonexistent/x.csv"])).unwrap_err().to_string();
+        assert!(e.contains("--refused-sample needs --refused-years"), "{e}");
+    }
+
     const FORBIDDEN: [&str; 10] = ["return", "V1", "V2", "V3", "placebo", "Spearman", "poison", "TOTAL", "| B ", "rank correlation"];
 
     #[test]
