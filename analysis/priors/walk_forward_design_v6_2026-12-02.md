@@ -544,3 +544,33 @@ cut is the SEC filer list of that date by CIK, and at least 10% of the listed-at
 
 **Disclosure.** Found at the harness code gate (2026-12-03), from dates and counts only, before the K-panel run and the
 blind read. The log key of the blind read is the blob of this file after this amendment.
+
+## Amendment 6 (2026-12-03, before any count under amendment 5; data facts of Technology)
+
+**Cause (no count under the rule, no return).** Technology found two facts before the code of amendment 5. (1) A
+company that was listed before EDGAR (before about 1996) and never filed a new 8-A12B has no listing form on EDGAR. In a
+sample of 3,000 filing lists, 1,202 have an 8-A12B and 1,594 have any of 8-A12B, 25, 25-NSE or 15-12B, so about half
+have none. Amendment 5 alone makes such a company "not listed" at every f. That keeps the new listings and drops the
+old companies: a selection by listing age, probably larger than the bias that G3 removed. (2) The store has no filing
+list for the companies with a ticker folder today; Technology gets them (paced SEC client, one list for each company).
+
+**The dated rule, completed.** Take the forms 8-A12B, 25, 25-NSE and 15-12B of the company filed on or before f.
+- If one or more exist, amendment 5 applies: the point is listed only if the latest of them is an 8-A12B.
+- If none exists, the point is listed only if the 10-K filed at f has an Exchange Act file number with the prefix 001-
+  (a registration under section 12(b)). A file number with the prefix 000- (section 12(g)) or no file number: out.
+The file number is a field of the filing list for the 10-K of f, so it is dated at f.
+
+**Known errors (all from filings by f, so they do not depend on the later fate).** A company that delisted before
+electronic filing can keep a 001- number (in by error). A company listed on Nasdaq before Nasdaq became an exchange
+(2006) often keeps its old 000- number (out by error); so the blind table under-counts old Nasdaq companies. The page
+prints the count of points that each branch of the rule keeps, and it says in clear words that old Nasdaq companies
+with a 000- number are out.
+
+**What follows.** The table population (31 December of the cut year), the counts of amendment 5, the seen calibration,
+the seen share of amendment 4, the floor, the recount rule and item 3 apply to the completed rule without change. The
+rule is fixed now, before any count under it; the counts do not choose it. The code test of amendment 5 gets two more
+cases with fixed answers: no listing form and a 001- number on the 10-K of f (in); no listing form and a 000- number
+(out).
+
+**Disclosure.** Found by Technology from the structure of the filing lists, before any count under amendment 5. The
+log key of the blind read is the blob of this file after this amendment.
