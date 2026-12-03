@@ -1,12 +1,12 @@
-Status: NOT VALIDATED (Quality and Risk gate G-A). The counts are the same as the earlier runs of this page (code d32f7ac and dff6933, store 773b91e); this run (code 52973bf) adds one count row: the points delisted at f by a Form 25 or 25-NSE while the 10-K of f has a 001- number.
+Status: NOT VALIDATED (Quality and Risk gate G-A). The counts are the same as the earlier runs of this page (code d32f7ac, dff6933 and 52973bf, store 773b91e). This run adds one count row (G-A condition 4): the points where an 8-A12B and a 25-type form have the same filing date. The code commit 41d319c has the same code as 2a8acbf (41d319c adds only two documents).
 Command: `fa dcf walkforward --version6 --counts-only --cache <store> --cuts-file analysis/priors/v6_cut_ciks_2026-12-02.csv`.
 
 # Version 6 float table: counts only
 Design: `analysis/priors/walk_forward_design_v6_2026-12-02.md` (version 6, the fourth change after a seen result). The start years are blind: this page has counts only. The code computes no price move, no signal statistic and no rank statistic.
 The check "the 2012 table": the cut of the points of start year 2012 (year of f minus 1) is cut 2009: 4 points, cut 2010: 450 points, cut 2011: 5624 points, cut 2012: 11 points, cut 2013: 8 points, cut 2014: 2 points. The 2012 table is the table of cut 2011. The check runs for the start years 2013 to 2015 only.
 Candidate list: `analysis/priors/v6_cut_ciks_2026-12-02.csv`, 28348 rows, 27633 points after the first-f rule, 9030 CIKs, 1309 survivors in the store.
-Store commit: 773b91e2f39bcd17af930a7c7533537bcb3d730f. Code commit: 52973bfaa6cedfa281b2c4f7315ad789f001f621.
-Run time: 175 s.
+Store commit: 773b91e2f39bcd17af930a7c7533537bcb3d730f. Code commit: 41d319c1de60edc407667c422d44fbb24bd56abb.
+Run time: 152 s.
 
 The universe rule. A point leaves at the first rule that it fails, in this order:
 - (a) listed at f (amendments 5 and 6): of the forms 8-A12B, 25, 25-NSE and 15-12B filed on or before f, the latest must be an 8-A12B (an 8-A12B/A is neither a start nor an end). With no such form, the 10-K of f must have a file number that starts 001-. No ticker folder and no exchange of today is read. Then the facts: a facts file with a us-gaap part, and a 10-K observation at f.
@@ -28,6 +28,7 @@ The universe rule. A point leaves at the first rule that it fails, in this order
 | &nbsp;&nbsp;of which: delisted at f by a Form 25 or 25-NSE (not a 15-12B) while the 10-K of f has a 001- number (a delisting of one class only), in the lower / middle / upper float third of the cut | 62 / 96 / 138 | 116 / 173 / 392 | 93 / 191 / 421 | 87 / 194 / 429 | 97 / 191 / 427 |
 | left: no filing list in the store (CIK in the exception file) | 0 | 0 | 0 | 0 | 0 |
 | points with an 8-A12B/A or a second 8-A12B on or before f | 562 | 1208 | 1287 | 1304 | 1328 |
+| points where an 8-A12B and a 25, 25-NSE or 15-12B have the same filing date as the latest listing form on or before f (the tie that the order of the file decides; the rule is not changed) | 19 | 99 | 99 | 101 | 94 |
 | points whose cut from t1 (year of t1 minus 1) differs from the cut of f (year of f minus 1) | 143 | 475 | 1243 | 1133 | 970 |
 | self-check of the 001- convention (a count, it decides nothing): points with no listing form on or before f and an exchange of today in NYSE / Nasdaq / NYSE American; of these, with a 001- number | 235; 82 | 762; 164 | 802; 170 | 802; 169 | 812; 185 |
 | old rule (undated), for comparison: left (a) no listing sign (a ticker folder, an exchange now, or a listing form of any date) | 26 | 1725 | 2205 | 2156 | 1998 |
