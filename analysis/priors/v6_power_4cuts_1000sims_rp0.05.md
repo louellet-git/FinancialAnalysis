@@ -6,7 +6,7 @@ Links: the plan `analysis/priors/walk_forward_power_plan_2026-12-01.md`; the rec
 
 # Power of the walk-forward test
 
-Command: `fa dcf walkforward-power --panel-synth --names 1000,1283 --cuts 4 --cuts-with-3y 4 --window-years 1 --cut-gap-years 1 --presence 0.9785 --factor-share 0.049 --rank-persist 0.05 --rival-rho-fcf 0.0055 --rival-rho-earn -0.0477 --rival-rho-book -0.0617 --strengths 0.03,0.04,0.05,0.06,0.072,0.075,0.09,0.12 --sims 1000 --source-note amendment 1 (4 cuts, 2012-2015); 1,000 and 1,283 names; the command of the 1,283 run with --sims 1000 only (QA rule 2, 2026-12-03); rank persistence 0.05; V1 3 lags --out /tmp/claude-0/-home-user/93b82429-52bd-5ac2-b515-0ec814ae8eea/scratchpad/power1y/power_4c_1000sims_rp0.05.md`.
+Command: `fa dcf walkforward-power --panel-synth --names 1000,1283 --cuts 4 --cuts-with-3y 4 --window-years 1 --cut-gap-years 1 --presence 0.9785 --factor-share 0.049 --rank-persist 0.05 --rival-rho-fcf 0.0055 --rival-rho-earn -0.0477 --rival-rho-book -0.0617 --strengths 0.03,0.04,0.05,0.06,0.072,0.075,0.09,0.12 --sims 1000 --source-note amendment 1 (4 cuts, 2012-2015); 1,000 and 1,283 names; the command of the 1,283 run with --sims 1000 only (QA rule 2, 2026-12-03); rank persistence 0.05; V1 3 lags --out power_4c_1000sims_rp0.05.md`.
 
 ## Inputs
 
