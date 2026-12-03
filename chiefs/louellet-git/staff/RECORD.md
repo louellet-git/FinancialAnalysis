@@ -936,3 +936,34 @@ His words: "How is the current algorithm?"
   2026-12-02), 16 fills, 8 round trips of 1 share, +2.71 USD before fees, flat at each close. Its rule is the
   demo rule, a test of the machine and not a strategy with an edge. The option sleeve sends its first order on
   2026-12-03 and the stock sleeve builds on 2026-12-04.
+
+## 2026-12-03, 03:45 UTC: the meaning of "power"
+
+His words: "What is power meant as?"
+
+- No new instruction. He asks about the word "power" in my report on the blind test (design version 6).
+- My answer: power is the probability that the test gives a pass when the model has a real edge of the stated
+  size. 92.6% power at 2.0% a year: of 100 worlds with that edge, the test gives a pass in about 93.
+- Note for my reports (mine): define a statistical term at its first use, in one line.
+
+## 2026-12-03, 03:46 UTC: the mathematical description of power
+
+His words: "What's the mathematical description?"
+
+- No new instruction. He asks for the formula behind the word "power" of the entry before this one.
+- My answer: power(theta) = P(T > c | edge = theta), where T is the test statistic and c is the critical value,
+  with P(T > c | no edge) = alpha. In design version 6 the power has no closed formula; it is the pass share of
+  1,000 simulated panels (926 of 1,000 at a rank strength of 0.075), with a Wilson 95% interval.
+
+## 2026-12-03, 03:48 UTC: how to find alpha at scale
+
+His words: "Ok, so once backtesting is done, and we're able to deploy new algo trading engines efficiently, how do we
+handle identifying alpha on an efficient scale?"
+
+- No new instruction. A question on the method after the backtest and the engines are ready.
+- My answer: the limit is the false discovery, not the engine. Five parts: an entry gate before any run (reason,
+  target edge, power, cost); one harness with one trial count for all families; a blind part that is read one
+  time; many weak signals that are independent (information ratio = skill x square root of the number of
+  independent bets); the paper stage checks the machine and the cost, not the edge.
+- My decision (system decision, mine): chain row A1, the idea queue, after M6 and stage 1 of the refactoring. No
+  head starts it now.
