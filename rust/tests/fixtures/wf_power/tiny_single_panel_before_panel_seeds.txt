@@ -77,4 +77,4 @@ Critical values used (for each strength and condition: in-cut 95th percentile / 
 
 The power is for the signal model stated above (a Gaussian copula with the return of the cut); it is not the power for any real signal. The panel inputs are conventions unless a source is printed. No rule was changed.
 
-Total run time: 0 s.
+Total run time: N s.
