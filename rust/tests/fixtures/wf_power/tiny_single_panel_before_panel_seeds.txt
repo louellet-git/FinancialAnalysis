@@ -1,0 +1,80 @@
+A description of the power of the test, not a trial; no pass rule; not a variant; it does not change the record.
+
+Links: the plan `analysis/priors/walk_forward_power_plan_2026-12-01.md`; the record page `analysis/priors/walkforward_record_2026-12-01.md`; the design (version 5, frozen) `analysis/priors/walk_forward_design_2026-11-30.md`.
+
+# Power of the walk-forward test
+
+Command: `fa dcf walkforward-power --panel-synth --names 40 --cuts 4 --sims 20 --placebo-runs 50 --cal-sims 20 --strengths 0.05,0.10 --out OUT`.
+
+## Inputs
+
+- Simulations for each strength and cell: 20; placebo runs for each critical value: 50 in-cut (reused, once for each variant) and 50 persistent (own for each strength, pooled over 10 signal draws).
+- Size check: STOP only if the Wilson 95% interval of the strength-0 V1 pass share lies wholly outside 1% to 9%; otherwise the share and its interval are printed and the page continues.
+- Amendments: the plan was amended before any run on the real points (plan section 7) after a demo on a synthetic panel that is not a cell of the plan. The demo is the cause of the amendments, not a result.
+- Strengths (Spearman with the 3-year excess return inside each cut): [0.0, 0.05, 0.1]; then, in variant b of the cell 340 x 7 only, 4 strengths evenly spaced between the two grid strengths that bracket 80% power of V1 (used only for the 80% strength).
+- Variant a: new noise in each cut. Variant b: the noise of a company keeps the persistence 0.700 (Spearman between adjacent cuts; default for a test, not measured). Variant b decides.
+- Synthetic panel inputs (each with its source): common factor share of the return variance of a cut 0.200 (option or default; source: none given); persistence of the return ranks of a company 0.300 (option or default; source: none given); window 3.0 years, cuts 1.0 years apart, so the windows overlap by 67% (source: none given); share of companies present in adjacent cuts 0.850 (option or default; source: none given); rival Spearman with the 3-year excess 0.020, 0.020, 0.020 for the free cash flow yield, earnings yield and book to price (option or default; source: none given).
+- Counts of the cells: see each cell (source: none given).
+- Tie rule: the synthetic signal is continuous (no ties in the score); the returns and the rivals are ranked with the average rank for equal values, as in the frozen test. The reuse of the in-cut critical values is exact only with no ties; it holds here (the real points are not used as a score: the score is always the synthetic signal).
+- Pass rules: the frozen rules of design version 5 (`evaluate`, `v1_pass`, `v2_pass`, `v3_beaten`); S and B are not about the signal and are not simulated. A condition that cannot be computed reads "not computable"; no rule is changed to make it compute.
+
+## Calibration check (read first)
+
+Not run: no real points given. The cell 340 x 7 is printed first.
+
+## Cell 40 names x 4 cuts: 160 points, 4 cuts, 3 with 3-year returns (run time N s)
+
+#### Variant a: new noise in each cut (persistence of the noise, Spearman: 0.000)
+
+Size check at strength 0: V1 pass share 0.0% [0.0, 16.1] (0/20); its Wilson 95% interval overlaps 1% to 9% (the share itself is outside 1% to 9%): continue.
+Critical values: the in-cut placebo rows of V1 and V2 (a shuffle of the score inside each cut: the null does not depend on the score values when there are no ties) are reused from the set at strength 0, once. The in-cut rows of the V3 swap (it reads the score against the returns, so its null depends on the strength), the persistent V1 values and the persistent V3 swap values are the OWN values of each strength, from placebo runs pooled over 10 independent signal draws of that strength (distinct seeds for each draw). The pooled critical values come from 10 draws: checked on a synthetic cell 340 x 7, 60 simulations: own / pooled critical values 0.88 to 1.09, no systematic bias; not measured on the real points or the other cells.
+
+| Strength | weight a | V1 | V2 | V3 FCF yield | V3 earnings yield | V3 book/price | V3 all three | V1+V2+V3 | Spearman 3y (V1 sample) | Spearman 1y (V2 sample) | rival Spearman 3y (FCF, earn., book) | persistence of the score |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0.000 | 0.000 | 0.0% [0.0, 16.1] (0/20) | 0.0% [0.0, 16.1] (0/20) | 0.0% [0.0, 16.1] (0/20) | 0.0% [0.0, 16.1] (0/20) | 10.0% [2.8, 30.1] (2/20) | 0.0% [0.0, 16.1] (0/20) | 0.0% [0.0, 16.1] (0/20) | 0.0148 | -0.0138 | 0.298, 0.037, -0.075 | -0.052 |
+| 0.050 | 0.055 | 0.0% [0.0, 16.1] (0/20) | 0.0% [0.0, 16.1] (0/20) | 0.0% [0.0, 16.1] (0/20) | 0.0% [0.0, 16.1] (0/20) | 10.0% [2.8, 30.1] (2/20) | 0.0% [0.0, 16.1] (0/20) | 0.0% [0.0, 16.1] (0/20) | 0.0663 | 0.0204 | 0.298, 0.037, -0.075 | -0.047 |
+| 0.100 | 0.104 | 0.0% [0.0, 16.1] (0/20) | 5.0% [0.9, 23.6] (1/20) | 0.0% [0.0, 16.1] (0/20) | 0.0% [0.0, 16.1] (0/20) | 15.0% [5.2, 36.0] (3/20) | 0.0% [0.0, 16.1] (0/20) | 0.0% [0.0, 16.1] (0/20) | 0.1103 | 0.0473 | 0.298, 0.037, -0.075 | -0.039 |
+
+Simulations for each row: 20. Intervals: Wilson 95%.
+
+80% strength by linear interpolation between the grid points: V1 not reached; V1+V2+V3 not reached.
+90% strength by linear interpolation between the grid points: V1 not reached; V1+V2+V3 not reached.
+
+Critical values used (for each strength and condition: in-cut 95th percentile / persistent 95th percentile / critical value):
+
+| Strength | V1 mean | V1 Newey-West t | V1 cluster t | V2 Newey-West t | V3 t (free cash flow yield) | V3 t (earnings yield) | V3 t (book to price) |
+|---|---|---|---|---|---|---|---|
+| 0.000 | 0.139 / 0.144 / 0.144 | 10.101 / 5.565 / 10.101 | 1.747 / 2.211 / 2.211 | 2.435 / 4.015 / 4.015 | 4.323 / 4.850 / 4.850 | 7.540 / 6.569 / 7.540 | 8.205 / 6.034 / 8.205 |
+| 0.050 | 0.139 / 0.143 / 0.143 | 10.101 / 5.570 / 10.101 | 1.747 / 2.444 / 2.444 | 2.435 / 3.416 / 3.416 | 4.284 / 4.051 / 4.284 | 6.673 / 6.520 / 6.673 | 7.747 / 4.425 / 7.747 |
+| 0.100 | 0.139 / 0.157 / 0.157 | 10.101 / 7.831 / 10.101 | 1.747 / 2.402 / 2.402 | 2.435 / 3.098 / 3.098 | 4.012 / 3.568 / 4.012 | 6.419 / 6.967 / 6.967 | 6.847 / 4.781 / 6.847 |
+
+#### Variant b: the noise of a company persists (persistence of the noise, Spearman: 0.700)
+
+Size check at strength 0: V1 pass share 5.0% [0.9, 23.6] (1/20); its Wilson 95% interval overlaps 1% to 9% (the share is inside 1% to 9%): continue.
+Critical values: the in-cut placebo rows of V1 and V2 (a shuffle of the score inside each cut: the null does not depend on the score values when there are no ties) are reused from the set at strength 0, once. The in-cut rows of the V3 swap (it reads the score against the returns, so its null depends on the strength), the persistent V1 values and the persistent V3 swap values are the OWN values of each strength, from placebo runs pooled over 10 independent signal draws of that strength (distinct seeds for each draw). The pooled critical values come from 10 draws: checked on a synthetic cell 340 x 7, 60 simulations: own / pooled critical values 0.88 to 1.09, no systematic bias; not measured on the real points or the other cells.
+
+| Strength | weight a | V1 | V2 | V3 FCF yield | V3 earnings yield | V3 book/price | V3 all three | V1+V2+V3 | Spearman 3y (V1 sample) | Spearman 1y (V2 sample) | rival Spearman 3y (FCF, earn., book) | persistence of the score |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0.000 | 0.000 | 5.0% [0.9, 23.6] (1/20) | 5.0% [0.9, 23.6] (1/20) | 0.0% [0.0, 16.1] (0/20) | 0.0% [0.0, 16.1] (0/20) | 15.0% [5.2, 36.0] (3/20) | 0.0% [0.0, 16.1] (0/20) | 0.0% [0.0, 16.1] (0/20) | 0.0123 | -0.0037 | 0.298, 0.037, -0.075 | 0.678 |
+| 0.050 | 0.066 | 5.0% [0.9, 23.6] (1/20) | 0.0% [0.0, 16.1] (0/20) | 0.0% [0.0, 16.1] (0/20) | 5.0% [0.9, 23.6] (1/20) | 20.0% [8.1, 41.6] (4/20) | 0.0% [0.0, 16.1] (0/20) | 0.0% [0.0, 16.1] (0/20) | 0.0748 | 0.0353 | 0.298, 0.037, -0.075 | 0.675 |
+| 0.100 | 0.116 | 10.0% [2.8, 30.1] (2/20) | 0.0% [0.0, 16.1] (0/20) | 5.0% [0.9, 23.6] (1/20) | 5.0% [0.9, 23.6] (1/20) | 25.0% [11.2, 46.9] (5/20) | 5.0% [0.9, 23.6] (1/20) | 0.0% [0.0, 16.1] (0/20) | 0.1243 | 0.0662 | 0.298, 0.037, -0.075 | 0.676 |
+
+Simulations for each row: 20. Intervals: Wilson 95%.
+
+80% strength by linear interpolation between the grid points: V1 not reached; V1+V2+V3 not reached.
+90% strength by linear interpolation between the grid points: V1 not reached; V1+V2+V3 not reached.
+80% is not reached at 0.100.
+
+Critical values used (for each strength and condition: in-cut 95th percentile / persistent 95th percentile / critical value):
+
+| Strength | V1 mean | V1 Newey-West t | V1 cluster t | V2 Newey-West t | V3 t (free cash flow yield) | V3 t (earnings yield) | V3 t (book to price) |
+|---|---|---|---|---|---|---|---|
+| 0.000 | 0.127 / 0.210 / 0.210 | 6.418 / 7.777 / 7.777 | 2.074 / 2.998 / 2.998 | 3.715 / 3.519 / 3.715 | 3.829 / 4.992 / 4.992 | 4.934 / 13.654 / 13.654 | 5.406 / 5.917 / 5.917 |
+| 0.050 | 0.127 / 0.201 / 0.201 | 6.418 / 6.661 / 6.661 | 2.074 / 2.816 / 2.816 | 3.715 / 5.662 / 5.662 | 3.256 / 4.946 / 4.946 | 5.085 / 11.449 / 11.449 | 6.437 / 5.022 / 6.437 |
+| 0.100 | 0.127 / 0.201 / 0.201 | 6.418 / 6.336 / 6.418 | 2.074 / 2.544 / 2.544 | 3.715 / 5.543 / 5.543 | 3.449 / 5.082 / 5.082 | 5.465 / 8.645 / 8.645 | 5.620 / 4.988 / 5.620 |
+
+## Limits
+
+The power is for the signal model stated above (a Gaussian copula with the return of the cut); it is not the power for any real signal. The panel inputs are conventions unless a source is printed. No rule was changed.
+
+Total run time: N s.

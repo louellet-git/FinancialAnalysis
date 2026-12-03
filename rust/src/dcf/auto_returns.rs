@@ -43,7 +43,9 @@ fa dcf returns [OPTIONS]
   --lag DAYS (100) days from the end of the fiscal year to the date of the model
   --paths N (1000) paths for each model        --seed S (7)
   --out FILE       write one CSV line for each observation
-  --limit N        the first N companies only (a quick check)";
+  --limit N        the first N companies only (a quick check)
+  --years A..B     the years of the model date to score (default 2016..: the blind years 2012 to 2015 are not scored).
+                   A range that holds a blind year is refused before any read (`guard_scored_years`).";
 
 /// One company and fiscal year.
 #[derive(Debug, Clone, PartialEq)]
@@ -147,7 +149,12 @@ pub struct ModelDist {
 
 /// One model run (one simulation) and its distribution. `model_p50` is its P50 and base revenue.
 pub fn model_dist(ticker: &str, years: &[YearData], as_of: &str, price: f64, prices: &[(String, f64)], p: &RetParams) -> Option<ModelDist> {
-    let last = years.last()?;
+    model_dist_why(ticker, years, as_of, price, prices, p).ok()
+}
+
+/// The inputs and the market of one model run (the one place that makes them).
+fn model_parts(ticker: &str, years: &[YearData], as_of: &str, price: f64, prices: &[(String, f64)], p: &RetParams) -> Result<(AutoInputs, Market), String> {
+    let last = years.last().ok_or("no fiscal year")?;
     let inputs = AutoInputs {
         ticker: ticker.to_string(),
         template: "standard".into(),
@@ -162,22 +169,58 @@ pub fn model_dist(ticker: &str, years: &[YearData], as_of: &str, price: f64, pri
         BETA_DROPPED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
     let market = Market { as_of: as_of.to_string(), curve, price: Some(price), price_source: "price cache".into(), beta };
-    let model = build(&inputs, p.table, p.fade, &market, p.rules, BuildOptions::default()).ok()?;
-    let spec = PathsSpec::from_toml(&model.toml).ok()?;
-    let eng = PathEngine::new(&spec).ok()?;
-    let sim = eng.simulate_serial(p.paths, p.seed, &Mods::default()).ok()?;
+    Ok((inputs, market))
+}
+
+/// The inputs of the refused equity-weight fixed point of a model run (`None`: it is not refused for a non-positive model equity).
+pub fn ew_diag_of(ticker: &str, years: &[YearData], as_of: &str, price: f64, p: &RetParams) -> Option<EwDiag> {
+    let (inputs, market) = model_parts(ticker, years, as_of, price, &[], p).ok()?;
+    ew_diagnostic(&inputs, p.table, p.fade, &market, p.rules, BuildOptions::default())
+}
+
+/// The reason of the refusal of the equity weight when the model equity is not positive (the first of the two causes of A-039).
+pub const EW_NOT_POSITIVE: &str = "no fixed point of the equity weight: the model equity is not positive";
+/// The reason when the fixed point of the equity weight does not converge in 60 steps (the second cause of A-039).
+pub const EW_NO_CONVERGENCE: &str = "no fixed point of the equity weight: no convergence";
+
+/// The reason text of a refusal of `build`: its key, and for the refusal of the equity weight the key with its cause, so that the counts of
+/// the version 6 table split the two causes. No value changes: only the text of the reason.
+pub fn refusal_reason(r: &Refusal) -> String {
+    match r {
+        Refusal::NoEquityWeight(NoFixedPoint::NotPositive(_)) => EW_NOT_POSITIVE.to_string(),
+        Refusal::NoEquityWeight(NoFixedPoint::NoConvergence(_)) => EW_NO_CONVERGENCE.to_string(),
+        _ => r.key(),
+    }
+}
+
+/// `model_dist` with the reason when there is no model: the key of the refusal of `build` (`Refusal::key`), or the step that failed.
+/// The same steps as before, in the same order; `model_dist` is this with the reason dropped.
+pub fn model_dist_why(ticker: &str, years: &[YearData], as_of: &str, price: f64, prices: &[(String, f64)], p: &RetParams) -> Result<ModelDist, String> {
+    let (inputs, market) = model_parts(ticker, years, as_of, price, prices, p)?;
+    let model = build(&inputs, p.table, p.fade, &market, p.rules, BuildOptions::default()).map_err(|r| refusal_reason(&r))?;
+    let spec = PathsSpec::from_toml(&model.toml).map_err(|_| "the paths spec does not parse".to_string())?;
+    let eng = PathEngine::new(&spec).map_err(|_| "the path engine refuses the spec".to_string())?;
+    let sim = eng.simulate_serial(p.paths, p.seed, &Mods::default()).map_err(|_| "the simulation fails".to_string())?;
     let [p10, p25, p50, p75, p90] = sim.quantiles();
-    Some(ModelDist { p10, p25, p50, p75, p90, mean: sim.mean(), base_revenue: model.summary.base_revenue })
+    Ok(ModelDist { p10, p25, p50, p75, p90, mean: sim.mean(), base_revenue: model.summary.base_revenue })
 }
 
 /// The observations of one company: one for each fiscal year with a model and a price on the date of the model.
 pub fn company_returns(ticker: &str, years: &[YearData], prices: &[(String, f64)], p: &RetParams) -> Vec<RetObs> {
+    company_returns_in(ticker, years, prices, p, &|_| true)
+}
+
+/// `company_returns` for the model years (the year of the date of the model) that `keep` accepts: a year that is not kept is not modelled.
+pub fn company_returns_in(ticker: &str, years: &[YearData], prices: &[(String, f64)], p: &RetParams, keep: &dyn Fn(i32) -> bool) -> Vec<RetObs> {
     let days = days_of(prices);
     let mut out = Vec::new();
     for b in 0..years.len() {
         let Some(end) = mapcheck::dates::parse(years[b].end.get(..10).unwrap_or("")) else { continue };
         let Some((d0, p0)) = close_on_or_after(&days, end + p.lag, 7) else { continue };
         let as_of = mapcheck::dates::format(d0);
+        if !keep(as_of.get(..4).and_then(|x| x.parse().ok()).unwrap_or(0)) {
+            continue;
+        }
         let Some((p50, base_revenue)) = model_p50(ticker, &years[..=b], &as_of, p0, prices, p) else { continue };
         let later = |years_after: i64| close_on_or_after(&days, d0 + 365 * years_after + years_after / 4, 7).map(|(_, c)| c / p0 - 1.0);
         let y = &years[b];
@@ -357,6 +400,28 @@ fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str)
 }
 
+/// The first year scored when `--years` is not given (the blind years 2012 to 2015 stay out).
+pub const DEFAULT_FIRST_YEAR: i32 = 2016;
+
+/// The scored years of `--years A..B` (both ends included): the default is `DEFAULT_FIRST_YEAR..` (open end). The shared guard of the blind
+/// years refuses a range that holds one; this runs before any read of the store.
+pub fn scored_years(spec: Option<&str>) -> R<(i32, Option<i32>)> {
+    let (lo, hi) = match spec {
+        None => (DEFAULT_FIRST_YEAR, None),
+        Some(v) => {
+            let bad = || DcfError(format!("bad --years '{v}' (use A..B, for example 2016..2023)"));
+            let (a, b) = v.split_once("..").ok_or_else(bad)?;
+            let (a, b): (i32, i32) = (a.parse().map_err(|_| bad())?, b.parse().map_err(|_| bad())?);
+            if a > b {
+                return Err(bad());
+            }
+            (a, Some(b))
+        }
+    };
+    super::walkforward::guard_scored_years("fa dcf returns", Some(lo), hi)?;
+    Ok((lo, hi))
+}
+
 /// `fa dcf returns`. Returns the exit code.
 pub fn command(repo: &Path, args: &[String]) -> u8 {
     match command_inner(repo, args) {
@@ -373,7 +438,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         println!("{USAGE}");
         return Ok(());
     }
-    let known = ["--cache", "--table", "--rules", "--lag", "--paths", "--seed", "--out", "--limit"];
+    let known = ["--cache", "--table", "--rules", "--lag", "--paths", "--seed", "--out", "--limit", "--years"];
     let mut i = 0;
     while i < args.len() {
         if !known.contains(&args[i].as_str()) {
@@ -381,6 +446,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         }
         i += 2;
     }
+    let (first, last) = scored_years(opt(args, "--years"))?;
     let num = |k: &str, d: i64| -> R<i64> { opt(args, k).map_or(Ok(d), |v| v.parse().map_err(|_| DcfError(format!("bad {k} '{v}'")))) };
     let cache: PathBuf = opt(args, "--cache").map(PathBuf::from).unwrap_or_else(|| repo.join("data").join("raw"));
     let table_file = opt(args, "--table").map(PathBuf::from).unwrap_or_else(|| repo.join(DEFAULT_TABLE));
@@ -409,7 +475,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
             }
             let Ok(pr) = crate::market::prices::read_cache(&crate::market::prices::cache_path(&cache, t)) else { return Vec::new() };
             let series: Vec<(String, f64)> = pr.into_iter().map(|x| (x.date, x.close)).collect();
-            company_returns(t, &years, &series, &p)
+            company_returns_in(t, &years, &series, &p, &|y| y >= first && last.is_none_or(|l| y <= l))
         })
         .collect();
     obs.sort_by(|a, b| (a.ticker.as_str(), a.as_of.as_str()).cmp(&(b.ticker.as_str(), b.as_of.as_str())));
@@ -419,10 +485,11 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         v.len()
     };
     let mut text = format!(
-        "THE VALUE AGAINST THE LATER RETURNS (automatic model, point in time). Command: fa dcf returns {}\nRules: {:?}\n{} observations of {companies} companies (standard template, with a price file); lag {lag} days; {paths} paths; {:.1} s. curve: {}; index: {}.\n",
+        "THE VALUE AGAINST THE LATER RETURNS (automatic model, point in time). Command: fa dcf returns {}\nRules: {:?}\n{} observations of {companies} companies (standard template, with a price file); lag {lag} days; {paths} paths; model years {first}..{}; {:.1} s. curve: {}; index: {}.\n",
         args.join(" "),
         rules,
         obs.len(),
+        last.map_or("open".to_string(), |l| l.to_string()),
         t0.elapsed().as_secs_f64(),
         if curves.is_some() { "GSW" } else { "none (fixed rate)" },
         if index.is_some() { "SPY" } else { "none (beta 1)" }
@@ -463,4 +530,38 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         std::fs::write(path, csv).map_err(|x| DcfError(format!("{path}: {x}")))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn returns_years_default_excludes_the_blind_years() {
+        let (lo, hi) = scored_years(None).unwrap();
+        assert_eq!((lo, hi), (2016, None));
+        assert!(super::super::walkforward::blind_years_in(Some(lo), hi).is_empty());
+    }
+
+    #[test]
+    fn returns_years_range_with_a_blind_year_is_refused_and_a_clean_range_passes() {
+        for r in ["2013..2023", "2010..2016", "2015..2015", "2012..2025"] {
+            let e = scored_years(Some(r)).unwrap_err().to_string();
+            assert!(e.contains("blind years") && e.contains("refused before any read"), "{r}: {e}");
+        }
+        assert_eq!(scored_years(Some("2016..2023")).unwrap(), (2016, Some(2023)));
+        assert!(scored_years(Some("2023..2016")).is_err());
+        assert!(scored_years(Some("2016")).is_err());
+    }
+
+    #[test]
+    fn returns_command_refuses_a_blind_range_before_any_store_read() {
+        // the cache and the table do not exist: a read would give a different error
+        let args: Vec<String> = ["--cache", "/nonexistent-cache", "--table", "/nonexistent.toml", "--years", "2013..2023"].iter().map(|s| s.to_string()).collect();
+        let e = command_inner(Path::new("/nonexistent-repo"), &args).unwrap_err().to_string();
+        assert!(e.contains("hold the blind years [2013"), "{e}");
+        let args: Vec<String> = ["--cache", "/nonexistent-cache", "--table", "/nonexistent.toml", "--years", "2016..2023"].iter().map(|s| s.to_string()).collect();
+        let e = command_inner(Path::new("/nonexistent-repo"), &args).unwrap_err().to_string();
+        assert!(!e.contains("blind"), "{e}");
+    }
 }

@@ -26,6 +26,10 @@ fa dcf float-proxy check --tickers-file F [--tickers-file F2] [--cache DIR] [--j
 fa dcf float-proxy level-rank --tickers-file F [--tickers-file F2] [--cache DIR] [--out FILE]
   Level-bias test: the Spearman inside each float-date year 2017 to 2023 between P50 / proxy and P50 / close (P50 of the last 10-K
   before the float date, walkforward cuts 2016 to 2022, seen cuts only), and the share of companies whose rank moves. No return.
+fa dcf float-proxy persistence [--cache STORE] [--years 2017..2023] [--jobs N] [--out FILE]
+  The 1-year rank persistence of the proxy excess returns (and of the close, as a control) on the seen start years, from the
+  float rows of every company of the store (ticker folders, then `_cik` folders; one for each CIK). Returns only; a start year
+  before 2017 is refused. Month groups below 30 points take their calendar quarter. See `float_persist.rs`.
   --out FILE   (check) one CSV line for each company-year (float date, float, proxies, flags, close)";
 
 /// A real error: the proxy is more than this factor from the close.
@@ -390,6 +394,13 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         return Ok(());
     }
     let sub = args[0].as_str();
+    if sub == "persistence" {
+        let o = Opts::parse(&args[1..], &["--cache", "--jobs", "--out", "--years"], &[])?;
+        let cache = cache_dir(repo, &o);
+        let store_commit = super::walkforward::git(&cache, &["rev-parse", "HEAD"]).unwrap_or_else(|| "not a git repository".into());
+        let header = format!("store {} commit {store_commit}; prices only where a ticker folder has prices.json", cache.display());
+        return super::float_persist::run(&cache, o.get("--years").unwrap_or("2017..2023"), jobs_of(&o)?.unwrap_or(2), &header, o.get("--out"));
+    }
     let (mut tickers, rest) = tickers_from(&args[1..])?;
     let o = Opts::parse(&rest, &["--cache", "--jobs", "--out"], &[])?;
     let cache = cache_dir(repo, &o);
@@ -490,7 +501,7 @@ mod tests {
     }
 
     fn chk(ticker: &str, end: &str, price: f64, real: f64, flagged: bool) -> Checked {
-        let p = Proxy { shares: 1.0, date: end.into(), raw: price, price, flags: if flagged { vec!["price_jump"] } else { vec![] } };
+        let p = Proxy { shares: 1.0, date: end.into(), filed: end.into(), raw: price, price, flags: if flagged { vec!["price_jump"] } else { vec![] } };
         Checked { row: FloatRow { ticker: ticker.into(), end: end.into(), filed: end.into(), form: "10-K".into(), float: 1e9, float_flags: vec![], proxy: [Some(p), None, None] }, real: Some(real) }
     }
 

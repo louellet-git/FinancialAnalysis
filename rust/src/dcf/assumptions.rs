@@ -368,6 +368,9 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     let paths: usize = value_of(args, "--paths").map_or(Ok(2000), |v| v.parse().map_err(|_| bad("--paths", v)))?;
     let seed: u64 = value_of(args, "--seed").map_or(Ok(7), |v| v.parse().map_err(|_| bad("--seed", v)))?;
     let cut: Option<i32> = value_of(args, "--cut").map(|v| v.parse().map_err(|_| bad("--cut", v))).transpose()?;
+    if cut.is_some() {
+        super::walkforward::guard_scored_years("fa dcf assumptions --effect", cut, None)?; // the pit test scores the base years from the cut on
+    }
     let half: Option<u64> = value_of(args, "--half").map(|v| match v { "0" => Ok(0), "1" => Ok(1), _ => Err(bad("--half", v)) }).transpose()?;
     let jobs: Option<usize> = value_of(args, "--jobs").map(|v| v.parse().map_err(|_| bad("--jobs", v))).transpose()?;
     if sims == 0 || paths == 0 {
@@ -608,5 +611,15 @@ mod tests {
         let b = vec![row("A", 20.0, None), row("B", 40.0, None)];
         assert!((median_log_change(&a, &b).0.unwrap() - 2f64.ln()).abs() < 1e-12);
         assert_eq!(median_log_change(&a, &a).0, Some(0.0));
+    }
+
+    /// G4: the effect run scores the base years from the cut on: a cut of 2015 or before is refused before any read.
+    #[test]
+    fn an_effect_run_with_a_cut_in_the_blind_years_is_refused() {
+        let a = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let e = command_inner(Path::new("/nonexistent"), &a(&["--effect", "x=1", "--tickers-file", "/nonexistent", "--cut", "2013"])).unwrap_err().to_string();
+        assert!(e.contains("blind years") && e.contains("fa dcf assumptions"), "{e}");
+        let e = command_inner(Path::new("/nonexistent"), &a(&["--effect", "x=1", "--tickers-file", "/nonexistent", "--cut", "2016"])).unwrap_err().to_string();
+        assert!(!e.contains("blind years"), "{e}");
     }
 }

@@ -31,6 +31,7 @@ pub mod cli;
 pub mod driver;
 pub mod excess_return;
 pub mod float_level_rank;
+pub mod float_persist;
 pub mod float_proxy;
 pub mod float_proxy_check;
 pub mod market;
@@ -51,6 +52,9 @@ pub mod sleeve;
 pub mod stats;
 pub mod verdict;
 pub mod walkforward;
+pub mod wf_float;
+pub mod wf_seen;
+pub mod wf_v6;
 pub mod wf_power;
 pub mod wf_stats;
 mod ziggurat_tables;
@@ -68,6 +72,8 @@ mod calibrate_tests;
 mod runner_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod wf_v6_tests;
 
 /// An error of an engine: the input is not valid, or a result is not defined.
 #[derive(Debug, Clone, PartialEq)]

@@ -33,6 +33,13 @@ USAGE:
         the company facts and the filing lists, by CIK, of every 10-K filer (10-K, 10-K405, 10-KT) of the index files of the
         cut years (one year before to one year after) that the store has no facts for by ticker: DIR/_cik/<CIK10>/. Paced SEC
         client, resumable (a file or its 404 record is not asked again), a block (429, 403) waits once, the second stops.
+        --subs-for-list FILE.csv: only the filing lists (no facts) of the CIKs of a candidate list, survivors included;
+        --all-pages: every older page of a list, not only the pages of 2009 to 2020; --dry-run: print the planned requests, send none.
+  fa universe exchange-sample --points FILE.csv --seed N --per-group K --store DIR [--dry-run] [--out PAGE.md] [--max-requests N] [--common-equity]
+        a seeded draw of K points for the file number 001- and K for the rest; ONE request for each: the 10-K primary document
+        (cached DIR/_cik/<CIK10>/10k/<accession>.htm.gz); the exchange from the tag dei:SecurityExchangeName; a 2x2 table, Wilson 95%.
+        --common-equity: the check of amendment 7 (design v6): the 001- group only; an exchange counts only for a class whose
+        dei:Security12bTitle names common stock, ordinary shares or a class of shares; the page lists the title of each point.
   fa universe cuts --cut-years 2011..2015 --store DIR [--dir DIR] [--out FILE.csv]
         from the facts only, no request: the CIKs of each start year (a 10-K float fact whose filing date gives the next float date).
   fa universe coverage [--dir DIR] [--cache STORE] [--years ...]
@@ -41,7 +48,7 @@ USAGE:
 pub const DEFAULT_YEARS: [i32; 6] = [2004, 2008, 2012, 2016, 2020, 2024];
 const PAUSE: f64 = 0.25;
 const EXCHANGE_URL: &str = "https://www.sec.gov/files/company_tickers_exchange.json";
-const LISTED: [&str; 3] = ["Nasdaq", "NYSE", "CBOE"];
+pub const LISTED: [&str; 3] = ["Nasdaq", "NYSE", "CBOE"];
 const LIVE_PRICE_FROM: &str = "2026-11-19";
 
 fn dir_of(repo: &Path, a: Option<PathBuf>) -> PathBuf {
@@ -106,6 +113,8 @@ pub struct Filings {
     pub report: Vec<String>,
     pub acc: Vec<String>,
     pub doc: Vec<String>,
+    /// Parallel to `list`: the file number of the filing (`fileNumber`: "001-..." registered under section 12, "000-..." other; empty if absent).
+    pub file_no: Vec<String>,
     /// True when the filing list has older pages (`filings.files`), so `recent` may not reach back far.
     pub has_older: bool,
 }
@@ -123,7 +132,9 @@ pub fn parse_submissions(text: &str) -> Result<Filings, String> {
     let exchanges = v["exchanges"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
     let strs = |k: &str| -> Vec<String> { col(k).iter().map(|x| x.as_str().unwrap_or("").to_string()).collect() };
     let has_older = v["filings"]["files"].as_array().is_some_and(|a| !a.is_empty());
-    Ok(Filings { last, list, exchanges, report: strs("reportDate"), acc: strs("accessionNumber"), doc: strs("primaryDocument"), has_older })
+    let mut file_no = strs("fileNumber");
+    file_no.resize(list.len(), String::new());
+    Ok(Filings { last, list, exchanges, report: strs("reportDate"), acc: strs("accessionNumber"), doc: strs("primaryDocument"), file_no, has_older })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -174,6 +185,141 @@ pub fn exit_item_in_window(filed: crate::trading::calendar::Date, last_10k: crat
 /// A sign that the class was listed on an exchange: a Form 8-A12B, 25, 25-NSE or 15-12B.
 pub fn listed_sign(f: &Filings) -> bool {
     f.list.iter().any(|(form, _, _)| matches!(form.as_str(), "8-A12B" | "8-A12B/A" | "25" | "25-NSE" | "15-12B"))
+}
+
+/// The listing state of a company on a date, from the listing forms filed on or before the date (amendment 5 of the design of version 6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListedAt {
+    /// The latest of the forms 8-A12B, 25, 25-NSE, 15-12B filed on or before the date is an 8-A12B.
+    Listed,
+    /// The latest of them is a 25, 25-NSE or 15-12B.
+    Delisted,
+    /// None of them was filed on or before the date.
+    NoForm,
+}
+
+/// The listing forms by date. An 8-A12B/A is neither a start nor an end; the class of the security is not read. Forms are taken in date
+/// order; two forms of one date keep the order of the file (the filing list, then its older pages), so the LAST of them in the file is the
+/// latest. A form with no date is not used. `date` is `YYYY-MM-DD`.
+pub fn listed_at(f: &Filings, date: &str) -> ListedAt {
+    match latest_listing_form(f, date) {
+        None => ListedAt::NoForm,
+        Some("8-A12B") => ListedAt::Listed,
+        Some(_) => ListedAt::Delisted,
+    }
+}
+
+/// The latest of the forms 8-A12B, 25, 25-NSE and 15-12B filed on or before `date` (the rule of `listed_at`).
+pub fn latest_listing_form<'a>(f: &'a Filings, date: &str) -> Option<&'a str> {
+    let mut v: Vec<(&str, &str)> = f
+        .list
+        .iter()
+        .filter(|(form, d, _)| !d.is_empty() && d.as_str() <= date && matches!(form.as_str(), "8-A12B" | "25" | "25-NSE" | "15-12B"))
+        .map(|(form, d, _)| (form.as_str(), d.as_str()))
+        .collect();
+    v.sort_by(|a, b| a.1.cmp(b.1)); // stable: the order of the file is kept for one date
+    v.last().map(|(form, _)| *form)
+}
+
+/// The tie that the order of the file decides: an 8-A12B and a 25, 25-NSE or 15-12B with the SAME filing date, and that date is the latest
+/// date of a listing form on or before `date` (a count only: the rule of `latest_listing_form` is not changed by it).
+pub fn listing_form_tie(f: &Filings, date: &str) -> bool {
+    let forms: Vec<(&str, &str)> = f
+        .list
+        .iter()
+        .filter(|(form, d, _)| !d.is_empty() && d.as_str() <= date && matches!(form.as_str(), "8-A12B" | "25" | "25-NSE" | "15-12B"))
+        .map(|(form, d, _)| (form.as_str(), d.as_str()))
+        .collect();
+    let Some(last) = forms.iter().map(|(_, d)| *d).max() else { return false };
+    let at = |pred: &dyn Fn(&str) -> bool| forms.iter().any(|(form, d)| *d == last && pred(form));
+    at(&|x| x == "8-A12B") && at(&|x| x != "8-A12B")
+}
+
+/// Which 10-K gives the file number for a company with no listing form.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TenK<'a> {
+    /// The 10-K filed on this date (the 10-K of f).
+    At(&'a str),
+    /// The latest 10-K filed on or before this date (the table population: 31 December of the cut year).
+    LatestOnOrBefore(&'a str),
+}
+
+/// How a company is in or out at a date (amendment 6): the branch of the rule.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Branch {
+    /// In: the latest listing form is an 8-A12B.
+    Form,
+    /// In: no listing form on or before the date, and the 10-K has a file number that starts "001-".
+    FileNumber,
+    /// In (amendment 7, rule 1): the latest listing form is a 25, 25-NSE or 15-12B, and the 10-K has a file number that starts "001-".
+    DelistedFileNumber,
+    /// Out: the latest listing form is a 25, 25-NSE or 15-12B, and the 10-K has no "001-" file number (amendment 7).
+    Delisted,
+    /// Out: no listing form, and the 10-K has a "000-" file number, another one, or none (or there is no such 10-K).
+    NoFormNo001,
+    /// Out: no filing list in the store.
+    #[default]
+    NoList,
+}
+
+impl Branch {
+    pub fn listed(self) -> bool {
+        matches!(self, Branch::Form | Branch::FileNumber | Branch::DelistedFileNumber)
+    }
+}
+
+/// The file number of the 10-K that `which` names (`None`: no such 10-K, or no number). The forms are those of `exit_of` (10-K, 10-K405,
+/// 10-KT; no amendment, no 10-KSB). For one date the LAST in the file wins.
+pub fn tenk_file_number<'a>(f: &'a Filings, which: TenK) -> Option<&'a str> {
+    tenk_index(f, which).and_then(|i| f.file_no.get(i)).map(String::as_str).filter(|n| !n.is_empty())
+}
+
+/// The index in `f.list` of the 10-K that `which` names (10-K, 10-K405, 10-KT; no amendment, no 10-KSB). For one date the LAST in the file wins.
+pub fn tenk_index(f: &Filings, which: TenK) -> Option<usize> {
+    let tenk = |form: &str| form.starts_with("10-K") && !form.contains('/') && !form.starts_with("10-KSB");
+    let mut best: Option<(&str, usize)> = None;
+    for (i, (form, d, _)) in f.list.iter().enumerate() {
+        let ok = match which {
+            TenK::At(x) => !d.is_empty() && d == x,
+            TenK::LatestOnOrBefore(x) => !d.is_empty() && d.as_str() <= x,
+        };
+        if tenk(form) && ok && best.is_none_or(|(bd, _)| d.as_str() >= bd) {
+            best = Some((d.as_str(), i));
+        }
+    }
+    best.map(|(_, i)| i)
+}
+
+/// The listing rule of the universe at `date` (amendment 5, then amendment 6 for a company with no listing form). `f`: the filing list
+/// (`None`: none in the store). No ticker folder and no exchange of today is read.
+pub fn listing_at(f: Option<&Filings>, date: &str, which: TenK) -> Branch {
+    let Some(f) = f else { return Branch::NoList };
+    match listed_at(f, date) {
+        ListedAt::Listed => Branch::Form,
+        ListedAt::Delisted => {
+            if tenk_file_number(f, which).is_some_and(|n| n.starts_with(FILE_NO_SECTION_12)) {
+                Branch::DelistedFileNumber
+            } else {
+                Branch::Delisted
+            }
+        }
+        ListedAt::NoForm => {
+            if tenk_file_number(f, which).is_some_and(|n| n.starts_with(FILE_NO_SECTION_12)) {
+                Branch::FileNumber
+            } else {
+                Branch::NoFormNo001
+            }
+        }
+    }
+}
+
+/// The file number prefix of a company registered under section 12 (a class on an exchange): "001-".
+pub const FILE_NO_SECTION_12: &str = "001-";
+
+/// A sign of more than one class on or before `date`: an 8-A12B/A, or a second 8-A12B (a count only).
+pub fn more_than_one_class(f: &Filings, date: &str) -> bool {
+    let on = |form: &str| f.list.iter().filter(|(x, d, _)| x == form && !d.is_empty() && d.as_str() <= date).count();
+    on("8-A12B/A") >= 1 || on("8-A12B") >= 2
 }
 
 /// Every k-th CIK of the sorted set, n of them.
@@ -456,6 +602,9 @@ pub fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
         println!("{USAGE}");
         return Ok(0);
     }
+    if cmd == "exchange-sample" {
+        return super::universe_exchange::run(rest);
+    }
     if matches!(cmd, "facts" | "cuts") {
         return super::universe_facts::run(repo, cmd, rest);
     }
@@ -571,5 +720,96 @@ mod tests {
         let set: BTreeSet<u64> = (1..=100).collect();
         assert_eq!(sample(&set, 10), [1, 11, 21, 31, 41, 51, 61, 71, 81, 91]);
         assert_eq!(sample(&set, 200).len(), 100);
+    }
+
+    /// A filing list with file numbers: `(form, date, file number)`.
+    fn with_numbers(rows: &[(&str, &str, &str)]) -> Filings {
+        let list: Vec<_> = rows.iter().map(|r| (r.0.to_string(), r.1.to_string(), String::new())).collect();
+        Filings { last: list.iter().map(|x| x.1.clone()).max().unwrap(), list, file_no: rows.iter().map(|r| r.2.to_string()).collect(), ..Default::default() }
+    }
+
+    const F: &str = "2017-02-20";
+
+    #[test]
+    fn the_dated_listing_rule_has_fixed_answers() {
+        let at = |rows: &[(&str, &str, &str)]| listed_at(&with_numbers(rows), F);
+        // an 8-A12B before f: listed; on the day of f: listed (on or before)
+        assert_eq!(at(&[("8-A12B", "2010-01-01", "")]), ListedAt::Listed);
+        assert_eq!(at(&[("8-A12B", F, "")]), ListedAt::Listed);
+        // an 8-A12B after f only: no form at f
+        assert_eq!(at(&[("10-K", "2016-02-20", ""), ("8-A12B", "2018-05-01", "")]), ListedAt::NoForm);
+        assert_eq!(at(&[("8-A12B", "2017-02-21", "")]), ListedAt::NoForm);
+        // a 25 between the 8-A12B and f: delisted
+        assert_eq!(at(&[("8-A12B", "2005-01-01", ""), ("25", "2010-06-01", "")]), ListedAt::Delisted);
+        assert_eq!(at(&[("8-A12B", "2005-01-01", ""), ("25-NSE", "2010-06-01", "")]), ListedAt::Delisted);
+        // a 15-12B after f: still listed at f
+        assert_eq!(at(&[("8-A12B", "2005-01-01", ""), ("15-12B", "2018-01-01", "")]), ListedAt::Listed);
+        // a new 8-A12B after the 25: listed again (the latest decides, in date order, not in file order)
+        assert_eq!(at(&[("8-A12B", "2012-01-01", ""), ("25", "2008-01-01", ""), ("8-A12B", "2003-01-01", "")]), ListedAt::Listed);
+        // an 8-A12B/A alone is neither a start nor an end
+        assert_eq!(at(&[("8-A12B/A", "2010-01-01", "")]), ListedAt::NoForm);
+        assert_eq!(at(&[("8-A12B", "2005-01-01", ""), ("8-A12B/A", "2010-01-01", "")]), ListedAt::Listed);
+        // a form with no date is not used
+        assert_eq!(at(&[("8-A12B", "", "")]), ListedAt::NoForm);
+        // ties: two forms of one date keep the order of the file, the last of them is the latest
+        assert_eq!(at(&[("8-A12B", "2010-01-01", ""), ("25", "2010-01-01", "")]), ListedAt::Delisted);
+        assert_eq!(at(&[("25", "2010-01-01", ""), ("8-A12B", "2010-01-01", "")]), ListedAt::Listed);
+    }
+
+    #[test]
+    fn the_001_branch_decides_a_company_with_no_listing_form_and_a_missing_list_is_out() {
+        let rule = |rows: &[(&str, &str, &str)]| listing_at(Some(&with_numbers(rows)), F, TenK::At(F));
+        // no listing form, the 10-K of f has a 001- number: in
+        assert_eq!(rule(&[("10-K", F, "001-00123")]), Branch::FileNumber);
+        // no listing form, a 000- number, an empty number, or no 10-K at f: out
+        assert_eq!(rule(&[("10-K", F, "000-00123")]), Branch::NoFormNo001);
+        assert_eq!(rule(&[("10-K", F, "")]), Branch::NoFormNo001);
+        assert_eq!(rule(&[("10-K", "2016-02-20", "001-00123")]), Branch::NoFormNo001);
+        assert_eq!(rule(&[("10-K/A", F, "001-00123")]), Branch::NoFormNo001);
+        // a listing form decides first, whatever the number
+        assert_eq!(rule(&[("8-A12B", "2010-01-01", "000-1"), ("10-K", F, "000-00123")]), Branch::Form);
+        assert_eq!(rule(&[("25", "2010-01-01", ""), ("10-K", F, "001-00123")]), Branch::DelistedFileNumber);
+        // a ticker folder of today is no sign: a list with no form and no 001- number is out; no list is out
+        assert_eq!(rule(&[("10-Q", "2016-11-01", "")]), Branch::NoFormNo001);
+        assert_eq!(listing_at(None, F, TenK::At(F)), Branch::NoList);
+        assert!(!Branch::NoList.listed() && !Branch::NoFormNo001.listed() && !Branch::Delisted.listed() && Branch::Form.listed() && Branch::FileNumber.listed() && Branch::DelistedFileNumber.listed());
+        // the table population: the latest 10-K on or before 31 December of the cut year
+        let f = with_numbers(&[("10-K", "2011-03-01", "001-1"), ("10-K", "2012-03-01", "000-1"), ("10-K", "2013-03-01", "001-1")]);
+        assert_eq!(listing_at(Some(&f), "2011-12-31", TenK::LatestOnOrBefore("2011-12-31")), Branch::FileNumber);
+        assert_eq!(listing_at(Some(&f), "2012-12-31", TenK::LatestOnOrBefore("2012-12-31")), Branch::NoFormNo001);
+        assert_eq!(listing_at(Some(&f), "2010-12-31", TenK::LatestOnOrBefore("2010-12-31")), Branch::NoFormNo001);
+    }
+
+    /// Amendment 7, rule 1: the latest listing form by f is a 25-type form: in with a 001- number on the 10-K of f, else out.
+    #[test]
+    fn amendment_7_rule_1_lists_a_25_type_form_with_a_001_number_on_the_10k_of_f() {
+        let rule = |rows: &[(&str, &str, &str)]| listing_at(Some(&with_numbers(rows)), F, TenK::At(F));
+        for end in ["25", "25-NSE", "15-12B"] {
+            assert_eq!(rule(&[(end, "2010-01-01", ""), ("10-K", F, "001-00123")]), Branch::DelistedFileNumber, "{end}");
+            assert!(Branch::DelistedFileNumber.listed());
+            // a 000- number, an empty number, no 10-K at f, a 10-K of another day, an amendment: out
+            assert_eq!(rule(&[(end, "2010-01-01", ""), ("10-K", F, "000-00123")]), Branch::Delisted, "{end}");
+            assert_eq!(rule(&[(end, "2010-01-01", ""), ("10-K", F, "")]), Branch::Delisted, "{end}");
+            assert_eq!(rule(&[(end, "2010-01-01", "")]), Branch::Delisted, "{end}");
+            assert_eq!(rule(&[(end, "2010-01-01", ""), ("10-K", "2016-02-20", "001-00123")]), Branch::Delisted, "{end}");
+            assert_eq!(rule(&[(end, "2010-01-01", ""), ("10-K/A", F, "001-00123")]), Branch::Delisted, "{end}");
+        }
+        // an 8-A12B after the 25: the form branch, whatever the number
+        assert_eq!(rule(&[("25", "2010-01-01", ""), ("8-A12B", "2012-01-01", ""), ("10-K", F, "000-1")]), Branch::Form);
+        // the same-day tie stays: the last in the file decides
+        assert_eq!(rule(&[("8-A12B", "2010-01-01", ""), ("25", "2010-01-01", ""), ("10-K", F, "001-1")]), Branch::DelistedFileNumber);
+        assert_eq!(rule(&[("25", "2010-01-01", ""), ("8-A12B", "2010-01-01", ""), ("10-K", F, "000-1")]), Branch::Form);
+        // the table population: the latest 10-K on or before 31 December of the cut year
+        let f = with_numbers(&[("25", "2010-01-01", ""), ("10-K", "2011-03-01", "001-1"), ("10-K", "2012-03-01", "000-1")]);
+        let at = |d: &str| listing_at(Some(&f), d, TenK::LatestOnOrBefore(d));
+        assert_eq!((at("2011-12-31"), at("2012-12-31"), at("2010-12-31")), (Branch::DelistedFileNumber, Branch::Delisted, Branch::Delisted));
+    }
+
+    #[test]
+    fn a_second_8a12b_or_an_8a12ba_is_a_sign_of_more_than_one_class_on_or_before_the_date() {
+        let f = with_numbers(&[("8-A12B", "2005-01-01", ""), ("8-A12B/A", "2006-01-01", "")]);
+        assert!(more_than_one_class(&f, F) && !more_than_one_class(&f, "2005-06-01"));
+        let g = with_numbers(&[("8-A12B", "2005-01-01", ""), ("8-A12B", "2018-01-01", "")]);
+        assert!(!more_than_one_class(&g, F) && more_than_one_class(&g, "2018-01-01"));
     }
 }

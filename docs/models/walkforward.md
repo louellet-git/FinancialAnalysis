@@ -108,3 +108,21 @@ The third change after a seen result. Only H and the critical values changed (de
   have the rival). In the persistent placebo a name outside the sample of a cut drops out of that cut. The seed 7 row equals the row of
   the version 4 code by construction (a fixture test proves it for any data). The first v5 build (bc3d7b5) permuted over all points
   of the cut: that was a deviation from the design.
+
+## Design version 6: the float table, counts only (H2a, 2026-12-03)
+Ticket `T-20261202-v6-harness`. Code: `rust/src/dcf/wf_float.rs`. Command:
+`fa dcf walkforward --version6 --counts-only --cache STORE --cuts-file analysis/priors/v6_cut_ciks_2026-12-02.csv [--out PAGE]`.
+- The page has counts only. The code computes no price move, no signal statistic and no rank statistic. `--version6` without
+  `--counts-only` is refused ("the v6 harness is not built past the counts; code gate pending"), also with `--blind-read-of-record`.
+- One point for each CIK and start year: the first decision date f of the candidate list.
+- The universe rule, in this order (a point leaves at the first rule that it fails): (a) a listing sign (a ticker folder of the store, an
+  exchange in the filing list now, or a Form 8-A12B, 25, 25-NSE or 15-12B: `universe_cli::listed_sign`), then the facts (a facts file, a
+  us-gaap part, a 10-K observation at f); (b) the standard template; (c) a model at f (the table of the year before f, `model_dist`); (d) a proxy
+  at t0 that passes the A-205 filter (`float_proxy::rows_from_facts`; the first count with no flag).
+- A company of the store loads through `load_company`; a company that left loads through `load_company_file` from
+  `<store>/_cik/<CIK10>/company_facts.json.gz` under the name `CIK<10 digits>`. Both call `company_of_facts`.
+- The price of the model is the proxy of t0 (public at f). A point with no clean proxy runs the model with the equity weight 1.
+- The two upper float thirds: the points that pass all four rules, sorted by the float at t0, without the first n / 3. The floor is 1,000
+  names in each of the 5 cuts; a cut under it prints "under the size floor; it does not decide".
+- Limit: the filter rule `price_jump` of A-205 reads the proxy of the next float date, which is public after f. The page counts the points that
+  only this rule removes. The code gate (point-in-time read) decides what H2b does with it.
