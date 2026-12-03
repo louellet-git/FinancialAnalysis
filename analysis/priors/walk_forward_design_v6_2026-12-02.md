@@ -644,8 +644,13 @@ the size floor" as a fact of size. The grid of strengths (fixed now, before the 
 2. s90 is the linear interpolation between the last grid strength under 90% and the first one at or above 90% (the first
    crossing, scanning up). This gives a slightly larger s90 than the curve itself, so it is conservative.
 3. The page prints the whole mean curve and says if it is not monotone.
-4. A cap: if no strength up to 0.20 reaches 90%, the page says "s90 is above 0.20", and the fail sentence uses 0.20 with
-   the words "at least". Technology gives the cost estimate of the extension before the run (the cost stop of 250 USD).
+4. A cap: if no strength up to 0.20 reaches 90%, the page says "s90 is above 0.20", and a fail uses this sentence (the
+   fixed sentence of item 3 would be false, because the power at 0.20 is under 90%): "V1 failed. s90 is above 0.20: even
+   with a top-fifth edge of 26.9 x 0.20 = 5.4% a year (a sleeve advantage of about 6.6 to 7.0 points a year after cost
+   and drag), the test would have passed in fewer than 9 of 10 cases. So this fail does not show that an edge of that
+   size is unlikely; it shows only that the test is too small to find one." Technology gives the cost estimate of the
+   extension before the run (the cost stop of 250 USD). (Corrected 2026-12-03, before any K-panel result: Quality and
+   Risk corrected its own condition, which used 0.20 "at least" in the sentence of item 3.)
 5. s90 is printed to 3 decimals. The fail sentence uses fixed formulas from the target table of section 1, and the
    example numbers of item 3 (0.082, 2.2%, 1.8 points) are replaced by the computed values:
    - the top-fifth edge E = 26.9 x s90 (percent a year), printed to 1 decimal;
