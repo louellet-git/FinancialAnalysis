@@ -498,3 +498,30 @@ power must describe the test that is read, so the power cell uses the count of V
 
 **Disclosure.** Found at the harness code gate (2026-12-03), before any power run under amendment 2 and before any blind
 read. The log key of the blind read is the blob of this file after this amendment.
+
+## Amendment 5 (2026-12-03, before the blind read; finding G3 of the point-in-time review of Quality and Risk)
+
+**Cause (dates and counts only, no return).** The listing sign of the universe rule had no date: the code accepted a
+Form 8-A12B, 25, 25-NSE or 15-12B filed at any date, and a ticker folder or an exchange of today. Example: CIK 2034 was
+in the 2012 cut because of an 8-A12B filed in 2018. Points that stay listed, blind cuts 2012 / 2013 / 2014 / 2015:
+listing evidence dated on or before f: 1,843 / 1,966 / 2,083 / 2,212; listed now only: 1,316 / 1,392 / 1,449 / 1,514;
+an 8-A12B after f only: 122 / 157 / 167 / 171; a further 792 to 1,093 points have a Form 25 or 15-12B after f. This
+selected points by their later fate.
+
+**The dated rule (the only rule).** A point is listed at its decision date f only if its latest listing form filed on
+or before f is a registration on an exchange (Form 8-A12B) and no Form 25, 25-NSE or 15-12B for that class is filed
+after it and on or before f. A form filed after f, a ticker folder of today and an exchange of today do not count. A
+Form 25 or 15-12B after f shows a listing at some date, but not at f, so it does not count either.
+
+**What this does.** The rule keeps or drops a company by what was filed by f, never by its later fate: a company whose
+listing predates the electronic filings (no 8-A12B on EDGAR) is dropped whether it later died or survived. So the blind
+table covers the companies with an electronic listing record by f; the page says so. The floor and the recount rule
+apply to the new counts: the counts of the two upper float thirds are printed again (counts only), the count of the
+power cell is set by amendment 4 on the seen years under the same dated rule, and the K-panel run of amendment 2 reads
+it. If the floor or the decision fails, item 3 of the decision of the Head of Staff applies; no further remedy.
+
+**The S rule (amendment 3).** S is computed on the candidates after the dated rule: the candidate list of each blind
+cut is the SEC filer list of that date by CIK, and at least 10% of the listed-at-f candidates have no ticker today.
+
+**Disclosure.** Found at the harness code gate (2026-12-03), from dates and counts only, before the K-panel run and the
+blind read. The log key of the blind read is the blob of this file after this amendment.
