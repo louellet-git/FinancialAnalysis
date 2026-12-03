@@ -19,6 +19,7 @@ The universe rule. A point leaves at the first rule that it fails, in this order
 | left: no listing form on or before f (and the 10-K of f has a 000- number, another one, or none) | 0 | 0 | 0 | 0 | 0 |
 | &nbsp;&nbsp;of which: the 001- branch drops, in the lower / middle / upper float third of the cut | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
 | left: delisted at f (the latest listing form on or before f is a 25, 25-NSE or 15-12B) | 0 | 0 | 0 | 0 | 0 |
+| &nbsp;&nbsp;of which: delisted at f by a Form 25 or 25-NSE (not a 15-12B) while the 10-K of f has a 001- number (a delisting of one class only), in the lower / middle / upper float third of the cut | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
 | left: no filing list in the store (CIK in the exception file) | 8 | 11 | 14 | 17 | 20 |
 | points with an 8-A12B/A or a second 8-A12B on or before f | 0 | 0 | 0 | 0 | 0 |
 | points whose cut from t1 (year of t1 minus 1) differs from the cut of f (year of f minus 1) | 0 | 0 | 0 | 0 | 0 |

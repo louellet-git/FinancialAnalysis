@@ -200,6 +200,15 @@ pub enum ListedAt {
 /// order; two forms of one date keep the order of the file (the filing list, then its older pages), so the LAST of them in the file is the
 /// latest. A form with no date is not used. `date` is `YYYY-MM-DD`.
 pub fn listed_at(f: &Filings, date: &str) -> ListedAt {
+    match latest_listing_form(f, date) {
+        None => ListedAt::NoForm,
+        Some("8-A12B") => ListedAt::Listed,
+        Some(_) => ListedAt::Delisted,
+    }
+}
+
+/// The latest of the forms 8-A12B, 25, 25-NSE and 15-12B filed on or before `date` (the rule of `listed_at`).
+pub fn latest_listing_form<'a>(f: &'a Filings, date: &str) -> Option<&'a str> {
     let mut v: Vec<(&str, &str)> = f
         .list
         .iter()
@@ -207,16 +216,7 @@ pub fn listed_at(f: &Filings, date: &str) -> ListedAt {
         .map(|(form, d, _)| (form.as_str(), d.as_str()))
         .collect();
     v.sort_by(|a, b| a.1.cmp(b.1)); // stable: the order of the file is kept for one date
-    match v.last() {
-        None => ListedAt::NoForm,
-        Some((form, _)) => {
-            if *form == "8-A12B" {
-                ListedAt::Listed
-            } else {
-                ListedAt::Delisted
-            }
-        }
-    }
+    v.last().map(|(form, _)| *form)
 }
 
 /// Which 10-K gives the file number for a company with no listing form.

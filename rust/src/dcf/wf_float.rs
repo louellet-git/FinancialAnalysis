@@ -24,7 +24,7 @@ use super::float_proxy::{self, FloatRow};
 use super::walkforward::{class_of, company_of_facts, git, opt, tables_of, CompanyInput, CutTable, SEED, VALUE_PATHS};
 use crate::portfolio::strategies::ratios;
 use super::DcfError;
-use crate::market::universe_cli::{listed_at, listed_sign, listing_at, more_than_one_class, tenk_index, ListedAt, parse_submissions, Branch, Filings, TenK, LISTED};
+use crate::market::universe_cli::{latest_listing_form, tenk_file_number, FILE_NO_SECTION_12, listed_at, listed_sign, listing_at, more_than_one_class, tenk_index, ListedAt, parse_submissions, Branch, Filings, TenK, LISTED};
 use crate::market::universe_facts::{facts_path, page_path, store_cik_map, subs_path};
 use mapcheck::facts::CompanyFacts;
 use mapcheck::registry::Registry;
@@ -44,14 +44,17 @@ pub const DESIGN_V6: &str = "analysis/priors/walk_forward_design_v6_2026-12-02.m
 /// smallest count is 1,282; amendment 2 (2026-12-03) reads the power of record as the mean over 10 panels at the counts after F7
 /// (smallest 1,282).
 pub const FLOOR_NAMES: usize = 1282;
-/// The n of V1 of a blind cut that the power claim needs: power n of amendment 4: 1,282 x the lowest seen-year share of floor points with a
-/// usable 1-year return; value set when the text is merged. (For now the floor itself.)
-pub const POWER_N: usize = FLOOR_NAMES;
+/// The n of V1 of a blind cut that the power claim needs: amendment 4 item 1 with the recount rule: floor(634 x 0.8834) = 560
+/// (the smallest blind count 634 after amendments 5 and 6, times the lowest seen-year share; design file, "The count of the power cell", PR 460).
+pub const POWER_N: usize = 560;
 /// The cuts of the blind table (start years; amendment 1).
 pub const BLIND_CUTS: [i32; 4] = [2012, 2013, 2014, 2015];
 /// The number of cuts of the blind table.
 pub const FLOOR_CUTS: usize = BLIND_CUTS.len();
+/// The floor line of the counts-only page (it reads no verdict).
 pub const UNDER_FLOOR: &str = "under the size floor; it does not decide";
+/// The floor line of the blind read page: a fact of size only. The read prints the V1 verdict as for a table at the floor.
+pub const UNDER_FLOOR_FACT: &str = "under the size floor";
 pub const REFUSAL: &str = "the version 6 path needs --counts-only, or --blind-read-of-record with --placebo-runs N";
 
 // ---------------------------------------------------------------------------------------------
@@ -403,6 +406,8 @@ pub struct ListingInfo {
     /// Self-check of the 001- convention: no listing form on or before f and an exchange of today in NYSE / Nasdaq / NYSE American; and its 001- case.
     pub nf_exchange: bool,
     pub nf_exchange_001: bool,
+    /// Delisted at f by a Form 25 or 25-NSE (not a 15-12B) while the 10-K of f has a file number that starts "001-" (a delisting of one class only).
+    pub delisted_one_class: bool,
 }
 
 /// The exchanges of the self-check of the 001- convention.
@@ -428,6 +433,9 @@ pub fn listing_info(p: &Point, m: Option<&Meta>) -> ListingInfo {
         OldGroup::Other
     };
     info.more_than_one_class = more_than_one_class(f, &p.f);
+    info.delisted_one_class = branch == Branch::Delisted
+        && matches!(latest_listing_form(f, &p.f), Some("25" | "25-NSE"))
+        && tenk_file_number(f, TenK::At(&p.f)).is_some_and(|n| n.starts_with(FILE_NO_SECTION_12));
     let no_form = matches!(branch, Branch::FileNumber | Branch::NoFormNo001);
     info.nf_exchange = no_form && f.exchanges.iter().any(|e| SELF_CHECK_EXCHANGES.contains(&e.as_str()));
     info.nf_exchange_001 = info.nf_exchange && branch == Branch::FileNumber;
@@ -444,6 +452,8 @@ pub struct ListingCounts {
     pub no_list: usize,
     /// The points that the 001- branch drops (no listing form by f, no 001- number), by float third of the cut (as the equity-weight row).
     pub no001_by_third: [usize; 3],
+    /// The points left as "delisted at f" by a Form 25 or 25-NSE while the 10-K of f has a 001- number, by float third of the cut.
+    pub delisted_one_class_by_third: [usize; 3],
     pub old_left: usize,
     pub old_groups: [usize; 4],
     pub more_than_one_class: usize,
@@ -543,7 +553,12 @@ pub fn tally(year: i32, results: &[PointResult]) -> CutCounts {
         match l.branch {
             Branch::Form => listing.form += 1,
             Branch::FileNumber => listing.file_no += 1,
-            Branch::Delisted => listing.delisted += 1,
+            Branch::Delisted => {
+                listing.delisted += 1;
+                if l.delisted_one_class {
+                    listing.delisted_one_class_by_third[if r.float < c1 { 0 } else if r.float < c2 { 1 } else { 2 }] += 1;
+                }
+            }
             Branch::NoFormNo001 => {
                 listing.no_form_no001 += 1;
                 listing.no001_by_third[if r.float < c1 { 0 } else if r.float < c2 { 1 } else { 2 }] += 1;
@@ -614,6 +629,7 @@ pub fn render_counts(counts: &[CutCounts], head: &str) -> String {
     row(&mut o, "left: no listing form on or before f (and the 10-K of f has a 000- number, another one, or none)", &|c| c.listing.no_form_no001.to_string());
     row(&mut o, "&nbsp;&nbsp;of which: the 001- branch drops, in the lower / middle / upper float third of the cut", &|c| format!("{} / {} / {}", c.listing.no001_by_third[0], c.listing.no001_by_third[1], c.listing.no001_by_third[2]));
     row(&mut o, "left: delisted at f (the latest listing form on or before f is a 25, 25-NSE or 15-12B)", &|c| c.listing.delisted.to_string());
+    row(&mut o, "&nbsp;&nbsp;of which: delisted at f by a Form 25 or 25-NSE (not a 15-12B) while the 10-K of f has a 001- number (a delisting of one class only), in the lower / middle / upper float third of the cut", &|c| format!("{} / {} / {}", c.listing.delisted_one_class_by_third[0], c.listing.delisted_one_class_by_third[1], c.listing.delisted_one_class_by_third[2]));
     row(&mut o, "left: no filing list in the store (CIK in the exception file)", &|c| c.listing.no_list.to_string());
     row(&mut o, "points with an 8-A12B/A or a second 8-A12B on or before f", &|c| c.listing.more_than_one_class.to_string());
     row(&mut o, "points whose cut from t1 (year of t1 minus 1) differs from the cut of f (year of f minus 1)", &|c| c.listing.cut_differs.to_string());
@@ -1028,7 +1044,7 @@ pub fn reference_cut(points: &[Point], start_year: i32) -> Option<(i32, BTreeMap
 /// `fa dcf walkforward --version6 ...`: the counts (`--counts-only`), or the logged blind read of record (`--blind-read-of-record
 /// --placebo-runs N`). Every other use is refused before any read.
 pub fn run_v6(repo: &Path, args: &[String]) -> R<()> {
-    run_v6_with(repo, args, ReadPolicy { strict: true, record_n: super::wf_v6::RECORD_N })
+    run_v6_with(repo, args, ReadPolicy { strict: true, record_n: super::wf_v6::RECORD_N, record_s90: super::wf_v6::RECORD_S90 })
 }
 
 /// The rules of the logged blind read that only the real read needs. `strict` (the real command): the cuts file holds exactly the start
@@ -1038,6 +1054,8 @@ pub fn run_v6(repo: &Path, args: &[String]) -> R<()> {
 pub struct ReadPolicy {
     pub strict: bool,
     pub record_n: Option<usize>,
+    /// The s90 of the K-panel run (the strength with 90% power). The strict read is refused while it is `None`.
+    pub record_s90: Option<f64>,
 }
 
 /// The start years of the cuts file of the logged read: the cut 2011 (a description) and the four blind cuts.
@@ -1065,6 +1083,14 @@ pub fn check_record_n(n: usize, record_n: Option<usize>) -> R<()> {
     match record_n {
         None => Err(DcfError("--blind-read-of-record is refused: RECORD_N is not set (the N run of amendment 2 is not done)".into())),
         Some(r) if r != n => Err(DcfError(format!("--placebo-runs {n} differs from RECORD_N {r}, the N of the N run"))),
+        Some(_) => Ok(()),
+    }
+}
+
+/// The logged read needs the s90 of the K-panel run for the fixed fail sentence: refused when `RECORD_S90` is not set.
+pub fn check_record_s90(record_s90: Option<f64>) -> R<()> {
+    match record_s90 {
+        None => Err(DcfError("--blind-read-of-record is refused: RECORD_S90 is not set (the K-panel run of amendment 2 is not done)".into())),
         Some(_) => Ok(()),
     }
 }
@@ -1113,6 +1139,7 @@ pub fn run_v6_with(repo: &Path, args: &[String], policy: ReadPolicy) -> R<()> {
         if policy.strict {
             check_n_on_grid(n)?;
             check_record_n(n, policy.record_n)?;
+            check_record_s90(policy.record_s90)?;
         }
         if refused.is_some() || args.iter().any(|a| a == "--seen-persistence") {
             return Err(DcfError("--refused-sample and --seen-persistence are options of the counts path; they are refused in the blind read".into()));
@@ -1246,6 +1273,7 @@ pub fn run_v6_with(repo: &Path, args: &[String], policy: ReadPolicy) -> R<()> {
             tables: &tables,
             env: &env,
             counts: &counts,
+            s90: policy.record_s90,
             head: &head,
             list_committed: super::wf_v6::list_is_committed(&path),
         };
@@ -1532,6 +1560,33 @@ pub(crate) mod tests {
         // all seven floats sorted: 1 2 3 4 5 6 9; the thirds start at the floats 3 and 5; the 000- drops are at 1, 5 and 9
         assert!(page.contains("the 001- branch drops, in the lower / middle / upper float third of the cut | 1 / 0 / 2 |"), "{page}");
         assert!(page.contains("; 1 |") && page.contains("| 1; 1 |"), "{page}");
+    }
+
+    /// The row of the delisting of one class: a Form 25 or 25-NSE as the latest listing form, and a 001- number at the 10-K of f.
+    /// Three points: 25 + 001- (counted), 25 + 000- (not), 15-12B + 001- (not).
+    #[test]
+    fn the_counts_page_counts_the_delisting_of_one_class_by_float_third() {
+        let store = temp("one-class");
+        subs_with(&store, 1, &[("10-K", "2015-03-01", "001-1"), ("8-A12B", "2000-01-01", "001-1"), ("25", "2014-05-01", "001-1")]);
+        subs_with(&store, 2, &[("10-K", "2015-03-01", "000-2"), ("8-A12B", "2000-01-01", "000-2"), ("25", "2014-05-01", "000-2")]);
+        subs_with(&store, 3, &[("10-K", "2015-03-01", "001-3"), ("8-A12B", "2000-01-01", "001-3"), ("15-12B", "2014-05-01", "001-3")]);
+        let info = |cik: u64| {
+            let meta = Meta { filings: read_filings(&store, cik), old_listed: true, listed_now: false, rows: Vec::new(), company: None, prices: Vec::new() };
+            listing_info(&point_at(2014, cik, "2015-03-01", "2015-06-30"), Some(&meta))
+        };
+        let (a, b, c) = (info(1), info(2), info(3));
+        assert_eq!((a.branch, b.branch, c.branch), (Branch::Delisted, Branch::Delisted, Branch::Delisted));
+        assert_eq!((a.delisted_one_class, b.delisted_one_class, c.delisted_one_class), (true, false, false));
+        let pr = |float: f64, listing: ListingInfo| PointResult { left: Some(Left::NotListed), float, why: None, cured_by_price: false, table_check: None, listing };
+        let counts = tally(2014, &[pr(1.0, a), pr(2.0, b), pr(3.0, c)]);
+        assert_eq!(counts.listing.delisted, 3);
+        assert_eq!(counts.listing.delisted_one_class_by_third, [1, 0, 0]);
+        let page = render_counts(&[counts], "");
+        assert!(page.contains("(a delisting of one class only), in the lower / middle / upper float third of the cut | 1 / 0 / 0 |"), "{page}");
+        // the row is next to the 000- drop rows: after the row of the delisted count
+        let pos = |n: &str| page.find(n).unwrap();
+        assert!(pos("the 001- branch drops") < pos("left: delisted at f") && pos("left: delisted at f") < pos("a delisting of one class only"), "{page}");
+        let _ = std::fs::remove_dir_all(&store);
     }
 
     #[test]

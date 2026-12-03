@@ -19,7 +19,7 @@ use super::float_proxy::FloatRow;
 use super::walkforward::{self as wf, BandCell, Evaluation, PoisonResult};
 use super::auto::Rules;
 use super::walkforward::{CompanyInput, CutTable};
-use super::wf_float::{self, floor_line, CutCounts, FloorLine, Loaded, Meta, ModelEnv, Point, PointResult, Signal, BLIND_CUTS, FLOOR_NAMES, POWER_N, UNDER_FLOOR};
+use super::wf_float::{self, floor_line, CutCounts, FloorLine, Loaded, Meta, ModelEnv, Point, PointResult, Signal, BLIND_CUTS, FLOOR_NAMES, POWER_N, UNDER_FLOOR_FACT};
 use super::DcfError;
 use mapcheck::registry::Registry;
 use rayon::prelude::*;
@@ -69,6 +69,9 @@ pub const N_NOTE: &str = "N from the N run of amendment 2";
 /// The N of the N run (amendment 2): set after the N run, by the orchestrator. The logged read is refused while it is `None`, and when
 /// `--placebo-runs` differs from it.
 pub const RECORD_N: Option<usize> = None;
+/// The s90 of the K-panel run (amendment 2 and "The count of the power cell", item 5): the strength with 90% power in the mean curve, set
+/// after the K-panel run, by the orchestrator. The logged read is refused while it is `None`.
+pub const RECORD_S90: Option<f64> = None;
 
 // ---------------------------------------------------------------------------------------------
 // The exits (3b item 5)
@@ -118,8 +121,6 @@ pub enum Verdict {
     Pass,
     Fail,
     NotDecided,
-    /// The table is under the size floor: it does not decide.
-    UnderFloor,
 }
 
 impl Verdict {
@@ -128,7 +129,6 @@ impl Verdict {
             Verdict::Pass => "PASS",
             Verdict::Fail => "FAIL",
             Verdict::NotDecided => NOT_DECIDED,
-            Verdict::UnderFloor => UNDER_FLOOR,
         }
     }
 }
@@ -476,17 +476,14 @@ pub struct Parts {
     pub h: Verdict,
     pub b: bool,
     pub v1: Verdict,
-    /// The size floor: each blind cut at or above it.
-    pub floor: bool,
 }
 
-/// The TOTAL line: the words of the parts, and the verdict. A table under the floor does not decide; an exit disagreement is "not decided".
+/// The TOTAL line: the words of the parts, and the verdict. S, P, H, B and V1 decide, with the table at the floor or under it (the size is
+/// a fact of the floor row, not a part of the TOTAL); an exit disagreement is "not decided".
 pub fn total_v6(p: &Parts) -> (String, String) {
     let w = |b: bool| if b { "PASS" } else { "FAIL" };
     let parts = format!("S {}, P {}, H {}, B {}, V1 {}", w(p.s), w(p.p), p.h.word(), w(p.b), p.v1.word());
-    let verdict = if !p.floor {
-        UNDER_FLOOR.to_string()
-    } else if p.v1 == Verdict::NotDecided || p.h == Verdict::NotDecided {
+    let verdict = if p.v1 == Verdict::NotDecided || p.h == Verdict::NotDecided {
         NOT_DECIDED.to_string()
     } else if p.s && p.p && p.h == Verdict::Pass && p.b && p.v1 == Verdict::Pass {
         "PASS".to_string()
@@ -505,7 +502,7 @@ pub fn first_lines_v6(counts: &[CutCounts]) -> String {
     let _ = writeln!(o, "DESIGN VERSION 6: the fourth change after a seen result (versions 3, 4 and 5 came before it). The trigger was the power study, which followed the seen FAIL. The count of variants of the family is 4 (design version 3 run 1, version 4, version 5, and this version 6; the count goes up by one). Version 6 governs only the blind table; the seen table (2017 to 2023) keeps its version 5 verdicts of record and is never judged again under version 6.");
     let _ = writeln!(o, "The table: the float table of the free price route (design 3b). The price is a proxy: the public float of the 10-K cover divided by the cover share count; it is public only in the 10-K filed after its float date, so the signal at the decision date f uses the last proxy that is public at f (the float date t0 printed in that 10-K), and the return starts at the next float date t1, after f. Every return is a proxy return. The close is the control row only.");
     let _ = writeln!(o, "The selection (3b item 6, step 2): V1 decides on the points of the two upper float thirds of each cut (the float printed in the 10-K filed by f), with plain ranks, and the placebo shuffles inside the same points. V1 of all points and V1 of the lower third are printed as descriptions only. The blind table and its claim cover only the two upper float thirds of each cut.");
-    let _ = writeln!(o, "The blind table (amendment 1): the start years 2012 to 2015, 4 cuts. Cut 2011 has too few names (463 in the two upper thirds) and is printed as a description with the words \"{UNDER_FLOOR}\". The B row of cut 2011 was seen on 2026-12-02 (disclosure of the design): it is marked \"{SEEN_B_LABEL}\", and B of a table that holds it is not blind.");
+    let _ = writeln!(o, "The blind table (amendment 1): the start years 2012 to 2015, 4 cuts. Cut 2011 has too few names (463 in the two upper thirds) and is printed as a description with the words \"{UNDER_FLOOR_FACT}\". The B row of cut 2011 was seen on 2026-12-02 (disclosure of the design): it is marked \"{SEEN_B_LABEL}\", and B of a table that holds it is not blind.");
     let _ = writeln!(o, "What a V1 PASS means: the signal has information about later returns (an equal-weight-excess rank correlation); it does not show that the model adds over a simple ratio (V3; power about 52% against the free cash flow yield at the target) and it is not a proof of a money edge (the cost and the tracking risk). A V1 pass shows information, not size.");
     let _ = writeln!(o, "Disclosure 1 (design 3b item 6). The step rule (commit 993f079, 21:42 UTC) was written after the plain level number and after the float-size pattern of `fa dcf float-proxy check` (code 2bb24a7, run at 21:30 UTC) were seen. The threshold 0.95 was earlier (commit afafcc4). So the choice of the two upper float thirds is a data-quality choice made after a look at data-quality numbers. No return and no blind cut was seen, so it cannot bias the blind V1; but it is not a pre-registered choice.");
     let _ = writeln!(o, "Disclosure 2 (design 3b item 6). Step 2 passes by 0.007, with a sampling error of 0.005 to 0.007 (bootstrap: P(mean >= 0.95) 85% to 93%; the years 2018 and 2022 are below 0.95), on survivors, on seen cuts, with the proxy validated for 2017 to 2023 only. The plain mean 0.94926 is 0.0007 below 0.95 (about 0.2 standard errors); the data cannot tell it from 0.95, but the rule is a hard line.");
@@ -515,7 +512,7 @@ pub fn first_lines_v6(counts: &[CutCounts]) -> String {
         .map(|c| format!("{}: {} refused by rule (c) (equity-weight refusals alone: {})", c.year, share(c.left.get(&wf_float::Left::ModelRefused).copied().unwrap_or(0), c), share(c.ew_by_third.iter().sum(), c)))
         .collect();
     let _ = writeln!(o, "Rule (c) refuses companies, as a share of the candidates of the cut (counted, by start year): {}. The share depends on the table of the cut; the claim covers only the companies the model values.", by_cut.join("; "));
-    let _ = writeln!(o, "The floor is {FLOOR_NAMES} names in the two upper float thirds of EACH of the 4 blind cuts (start years 2012 to 2015). The rule text of amendment 1 says 1,288; the counted minimum after the fixes of Quality and Risk was 1,283, and 1,282 after the F7 fix (amendment 2). A cut under the floor does not decide.");
+    let _ = writeln!(o, "The floor is {FLOOR_NAMES} names in the two upper float thirds of EACH of the 4 blind cuts (start years 2012 to 2015). The rule text of amendment 1 says 1,288; the counted minimum after the fixes of Quality and Risk was 1,283, and 1,282 after the F7 fix (amendment 2). A cut under the floor is a fact of size: the page prints it, and the verdict lines are read as for a table at the floor (decision of the Head of Staff on amendment 6, item 3).");
     let _ = writeln!(o, "The single-panel power cells at 1,283 and 1,282 names are noise and are not read; the power of record is the mean over 10 panels (amendment 2).");
     o
 }
@@ -533,7 +530,23 @@ pub struct DescRow {
 }
 
 /// The fixed sentence for a blind cut whose n of V1 is under `POWER_N`.
-pub const UNDER_POWER_N: &str = "The n of V1 of this cut is under the power n of the design; the power claim does not hold at this n.";
+/// Amendment 4 item 3 and "The count of the power cell": the words are fixed; X is `POWER_N`, Y is the real count.
+pub fn under_power_sentence(n: usize) -> String {
+    format!("The power was computed for n = {POWER_N}; the read has n = {n}.")
+}
+
+/// The fixed sentence for a V1 fail (decision item 3, with item 5 of "The count of the power cell"). The words are those of the design text
+/// ("26.9 x s90 percent" stays as the formula in the words); the numbers are computed from s90: E = 26.9 x s90 (1 decimal), the sleeve
+/// advantage from 1.54 x E - 0.3 - 1.37 to 1.59 x E - 0.2 - 1.37 (1 decimal each, from the rounded E), s90 with 3 decimals.
+pub fn v1_fail_sentence(s90: Option<f64>) -> String {
+    let Some(s) = s90 else {
+        return "V1 failed. s90 is not recorded, so the fixed fail sentence has no numbers.".to_string();
+    };
+    let e = (26.9 * s * 10.0).round() / 10.0;
+    let lo = 1.54 * e - 0.3 - 1.37;
+    let hi = 1.59 * e - 0.2 - 1.37;
+    format!("V1 failed. If the top fifth had an edge of 26.9 x s90 percent a year or more (at s90 = {s:.3}: about {e:.1}% a year, a sleeve advantage of about {lo:.1} to {hi:.1} points a year after cost and drag), the test would have passed in 9 of 10 cases; so an edge of that size is unlikely.")
+}
 
 /// The n of V1 of a cut: the selected points of the start year with a 1-year return (a value, or an exit with a bound; the same for both
 /// bounds). Counted in the logged read only (the page of the blind read).
@@ -599,6 +612,8 @@ pub struct PageIn<'a> {
     pub head: &'a str,
     pub args: &'a str,
     pub counts: &'a [wf_float::CutCounts],
+    /// `RECORD_S90`: the s90 of the K-panel run, for the fixed fail sentence.
+    pub s90: Option<f64>,
     pub universe: &'a [UniverseRow],
     /// The candidate file is tracked by git and unchanged against HEAD (S line 1).
     pub list_committed: bool,
@@ -656,23 +671,19 @@ pub fn render_v6(i: &PageIn) -> String {
     // H is decided by the two exit runs like V1 (item C): both fail -> FAIL, V1 FAIL; one fails -> not decided, V1 and TOTAL not decided
     let h_verdict = decide_exits(i.low.h.pass, i.high.h.pass);
     let stopped = h_verdict != Verdict::Pass;
-    let v1_verdict = if !decides {
-        Verdict::UnderFloor
-    } else {
-        match h_verdict {
-            Verdict::Pass => decide_exits(i.low.v1_pass(), i.high.v1_pass()),
-            Verdict::NotDecided => Verdict::NotDecided,
-            _ => Verdict::Fail,
-        }
+    let v1_verdict = match h_verdict {
+        Verdict::Pass => decide_exits(i.low.v1_pass(), i.high.v1_pass()),
+        Verdict::NotDecided => Verdict::NotDecided,
+        _ => Verdict::Fail,
     };
     let (ok, n) = b_share(i.bands);
-    let parts = Parts { s: s_pass(i.universe, i.list_committed), p: i.poison.pass() && i.trunc.is_empty(), h: h_verdict, b: b_pass(i.bands), v1: v1_verdict, floor: decides };
+    let parts = Parts { s: s_pass(i.universe, i.list_committed), p: i.poison.pass() && i.trunc.is_empty(), h: h_verdict, b: b_pass(i.bands), v1: v1_verdict };
     let (parts_text, total_word) = total_v6(&parts);
     let _ = writeln!(o, "\n## Size floor");
     if decides {
         let _ = writeln!(o, "Floor line: each of the 4 blind cuts (start years 2012 to 2015) has {FLOOR_NAMES} names or more in the two upper float thirds. The margin in names of the smallest cut is small.");
     } else {
-        let _ = writeln!(o, "Floor line: {UNDER_FLOOR}. No verdict line of V1 below is a decision.");
+        let _ = writeln!(o, "Floor line: {UNDER_FLOOR_FACT} (a fact of size; the verdict lines below are read as for a table at the floor).");
     }
     let _ = writeln!(o, "| start year | names in the two upper float thirds | against the floor of {FLOOR_NAMES} | n of V1 (selected points with a return) |");
     let _ = writeln!(o, "|---|---|---|---|");
@@ -687,7 +698,7 @@ pub fn render_v6(i: &PageIn) -> String {
         let _ = writeln!(o, "| {} | {} | {}{} | {} |", c.0, c.1, if *ok { "at or above the floor" } else { "under the floor" }, if blind { "" } else { "; not a cut of the table (amendment 1): a description" }, n_v1.map_or("-".to_string(), |n| n.to_string()));
     }
     for (y, n) in &under_power {
-        let _ = writeln!(o, "Cut {y}: n of V1 {n}. {UNDER_POWER_N}");
+        let _ = writeln!(o, "Cut {y}: n of V1 {n}. {}", under_power_sentence(*n));
     }
     if i.no_month > 0 {
         let _ = writeln!(o, "{} points were left out because the float date t1 has no month.", i.no_month);
@@ -703,13 +714,16 @@ pub fn render_v6(i: &PageIn) -> String {
     let bcells: Vec<String> = i.bands.iter().filter(|c| c.cut == SEEN_B_CUT).map(|c| format!("{} T+{}", c.series, c.horizon)).collect();
     let _ = writeln!(o, "| B bands | the T1 band rule in at least 80% of the cells of the cuts of the table (cut {SEEN_B_CUT} is printed, marked \"{SEEN_B_LABEL}\", and not counted: {} cells) | {ok} of {n} cells | {} |", bcells.len(), word(parts.b));
     let v1_text = |e: &Evaluation| format!("mean {}; {}; {}; {}", f3(e.v1.mean), cond(e, 0), cond(e, 1), cond(e, 2));
-    if decides && !stopped {
+    if !stopped {
         let _ = writeln!(o, "| V1 rank (the two upper thirds, 1-year excess return, 3 Newey-West lags) | mean above 0 and above the 95th percentile of the placebo means; the Newey-West t and the two-way cluster t each above the 95th percentile of the same t over the {} placebo runs (the larger of the two placebos); both exit bounds give the same verdict | low bound: {} ({}). High bound: {} ({}) | {} |", i.runs, v1_text(i.low), word(i.low.v1_pass()), v1_text(i.high), word(i.high.v1_pass()), v1_verdict.word());
     } else {
-        let why = if !decides { UNDER_FLOOR.to_string() } else if h_verdict == Verdict::NotDecided { "not read: H is not decided".to_string() } else { "not read: H failed first".to_string() };
-        let _ = writeln!(o, "| V1 rank | as above | {why} | {} |", if !decides { UNDER_FLOOR.to_string() } else if h_verdict == Verdict::NotDecided { NOT_DECIDED.to_string() } else { "FAIL (not read)".to_string() });
+        let why = if h_verdict == Verdict::NotDecided { "not read: H is not decided".to_string() } else { "not read: H failed first".to_string() };
+        let _ = writeln!(o, "| V1 rank | as above | {why} | {} |", if h_verdict == Verdict::NotDecided { NOT_DECIDED.to_string() } else { "FAIL (not read)".to_string() });
     }
     let _ = writeln!(o, "| TOTAL | S, P, H, B and V1 all pass (V2 and V3 are outside the TOTAL) | {parts_text} | {total_word} |");
+    if !stopped && v1_verdict == Verdict::Fail {
+        let _ = writeln!(o, "\n{}", v1_fail_sentence(i.s90));
+    }
     let _ = writeln!(o, "\nS: {S_SHARE_NOTE}");
     if stopped {
         let _ = writeln!(o, "\nSTOPPED AFTER H ({}): the mean of the placebo means is outside 2 standard errors of 0 in {}. No V row is read as a result.", h_verdict.word(), if h_verdict == Verdict::Fail { "both runs" } else { "one run" });
@@ -804,6 +818,8 @@ pub struct Ctx<'a> {
     pub tables: &'a BTreeMap<i32, CutTable>,
     pub env: &'a ModelEnv<'a>,
     pub counts: &'a [CutCounts],
+    /// `RECORD_S90` (or the fixture policy value).
+    pub s90: Option<f64>,
     pub head: &'a str,
     /// The candidate file is tracked by git and unchanged against HEAD.
     pub list_committed: bool,
@@ -953,6 +969,7 @@ pub fn finish(c: &Ctx) -> R<String> {
         head: c.head,
         args: &c.args_text,
         counts: c.counts,
+        s90: c.s90,
         universe: &universe,
         list_committed: c.list_committed,
         no_month,

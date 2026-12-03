@@ -6,7 +6,7 @@ use super::float_persist::{self, LastFallback};
 use super::float_proxy::{FloatRow, Proxy};
 use super::walkforward::{self as wf, BandCell};
 use super::wf_float::tests::{a, gz, synthetic_facts, temp};
-use super::wf_float::{self, CutCounts, Left, Meta, ModelEnv, Point, Signal, BLIND_CUTS, POWER_N, UNDER_FLOOR};
+use super::wf_float::{self, CutCounts, Left, Meta, ModelEnv, Point, Signal, BLIND_CUTS, POWER_N, UNDER_FLOOR_FACT};
 use super::wf_v6::*;
 use mapcheck::registry::Registry;
 use rayon::prelude::*;
@@ -318,7 +318,7 @@ fn condition_8_for_v1_alone_the_placebo_mean_alone_is_in_2_to_8_percent_of_the_p
 
 #[test]
 fn the_total_reads_s_p_h_b_and_v1_and_not_v2_or_v3() {
-    let ok = Parts { s: true, p: true, h: Verdict::Pass, b: true, v1: Verdict::Pass, floor: true };
+    let ok = Parts { s: true, p: true, h: Verdict::Pass, b: true, v1: Verdict::Pass, };
     let (text, verdict) = total_v6(&ok);
     assert_eq!(text, "S PASS, P PASS, H PASS, B PASS, V1 PASS");
     assert_eq!(verdict, "PASS");
@@ -327,10 +327,9 @@ fn the_total_reads_s_p_h_b_and_v1_and_not_v2_or_v3() {
     for (k, p) in [Parts { s: false, ..ok.clone() }, Parts { p: false, ..ok.clone() }, Parts { h: Verdict::Fail, ..ok.clone() }, Parts { b: false, ..ok.clone() }, Parts { v1: Verdict::Fail, ..ok.clone() }].into_iter().enumerate() {
         assert_eq!(total_v6(&p).1, "FAIL", "part {k}");
     }
-    // the exits disagree: not decided; under the floor: does not decide
+    // the exits disagree: not decided (the size floor is not a part of the TOTAL)
     assert_eq!(total_v6(&Parts { v1: Verdict::NotDecided, ..ok.clone() }).1, "not decided: the exits decide");
     assert_eq!(total_v6(&Parts { h: Verdict::NotDecided, v1: Verdict::NotDecided, ..ok.clone() }), ("S PASS, P PASS, H not decided: the exits decide, B PASS, V1 not decided: the exits decide".to_string(), "not decided: the exits decide".to_string()));
-    assert_eq!(total_v6(&Parts { floor: false, ..ok }).1, UNDER_FLOOR);
 }
 
 fn counts_of(uppers: &[(i32, usize)]) -> Vec<CutCounts> {
@@ -349,17 +348,36 @@ fn universe_of(no_ticker: [usize; 4]) -> Vec<UniverseRow> {
 /// The page of a fixture read: 6 cuts of synthetic points (the cut years 2012 to 2017 stand for the 4 blind cuts and others), the counts of
 /// the floor given. `h`: the pass of H in the low and the high run; `universe`; `list_committed`.
 fn page_with(uppers: &[(i32, usize)], other_blobs: Vec<String>, h: (bool, bool), universe: Vec<UniverseRow>, list_committed: bool, points: Option<Vec<HPoint>>) -> String {
+    page_full(uppers, other_blobs, h, universe, list_committed, points, Some(0.082), &|_, _| {})
+}
+
+/// A page with V1 forced: `v1_pass` true gives a V1 PASS in both runs, false a V1 FAIL in both runs (the means and the statistics are set).
+fn page_v1(uppers: &[(i32, usize)], v1_pass: bool, s90: Option<f64>) -> String {
+    page_full(uppers, vec![], (true, true), universe_of([4; 4]), true, None, s90, &|l, h| {
+        for e in [l, h] {
+            e.v1.mean = if v1_pass { 0.5 } else { -0.5 };
+            for st in e.stats.iter_mut() {
+                st.real = Some(if v1_pass { 1e9 } else { -1e9 });
+                st.crit = 1.0;
+            }
+        }
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn page_full(uppers: &[(i32, usize)], other_blobs: Vec<String>, h: (bool, bool), universe: Vec<UniverseRow>, list_committed: bool, points: Option<Vec<HPoint>>, s90: Option<f64>, tweak: &dyn Fn(&mut wf::Evaluation, &mut wf::Evaluation)) -> String {
     let v = points.unwrap_or_else(|| synth_hpoints(4, 90, 3, 1.0));
     let cuts = [2012, 2013, 2014, 2015];
     let (mut low, mut high) = (eval_v1(&v, Bound::Low, &cuts, 30), eval_v1(&v, Bound::High, &cuts, 30));
     low.h.pass = h.0;
     high.h.pass = h.1;
+    tweak(&mut low, &mut high);
     let desc = vec![DescRow { name: "the two upper float thirds".into(), low: describe_v1(&v1_inputs(&v, Pop::Selected, Bound::Low), &cuts), high: describe_v1(&v1_inputs(&v, Pop::Selected, Bound::High), &cuts) }];
     let counts = counts_of(uppers);
     let key = wf::BlindKey { blob: "abc123".into(), other_blobs };
     let bands = vec![cell(2011, false), cell(2012, true), cell(2013, true)];
     let poison = p_result(40, 4, vec![]);
-    render_v6(&PageIn { runs: 30, key: &key, design_file: wf_float::DESIGN_V6, head: "Run time: 1 s.\n", args: "fa dcf walkforward --version6", counts: &counts, universe: &universe, list_committed, no_month: 0, poison: &poison, trunc: &[], bands: &bands, points: &v, low: &low, high: &high, desc: &desc, desc_3y: &desc, control: None })
+    render_v6(&PageIn { runs: 30, key: &key, design_file: wf_float::DESIGN_V6, head: "Run time: 1 s.\n", args: "fa dcf walkforward --version6", counts: &counts, s90, universe: &universe, list_committed, no_month: 0, poison: &poison, trunc: &[], bands: &bands, points: &v, low: &low, high: &high, desc: &desc, desc_3y: &desc, control: None })
 }
 
 fn page_for(uppers: &[(i32, usize)], other_blobs: Vec<String>) -> String {
@@ -367,12 +385,25 @@ fn page_for(uppers: &[(i32, usize)], other_blobs: Vec<String>) -> String {
 }
 
 #[test]
-fn the_page_under_the_floor_prints_the_floor_line_and_no_v1_verdict_and_marks_the_b_row_of_cut_2011() {
-    let page = page_for(&[(2011, 463), (2012, 1411), (2013, 1433), (2014, 1281), (2015, 1500)], vec![]);
-    assert!(page.contains(UNDER_FLOOR), "{page}");
-    assert!(page.contains("| V1 rank | as above | under the size floor; it does not decide | under the size floor; it does not decide |"), "{page}");
-    assert!(page.contains("| TOTAL | S, P, H, B and V1 all pass (V2 and V3 are outside the TOTAL) | S PASS, P PASS, H PASS, B PASS, V1 under the size floor; it does not decide | under the size floor; it does not decide |"), "{page}");
-    assert!(page.contains("| 2011 | 463 | under the floor; not a cut of the table (amendment 1): a description |"), "{page}");
+fn the_page_under_the_floor_prints_the_v1_verdict_and_the_floor_as_a_fact_of_size_and_marks_the_b_row_of_cut_2011() {
+    let under = [(2011, 463), (2012, 1411), (2013, 1433), (2014, 1281), (2015, 1500)];
+    let at = [(2011, 463), (2012, 1411), (2013, 1433), (2014, 1282), (2015, 1500)];
+    // V1 PASS under the floor: the verdict is printed and the TOTAL is decided by S, P, H, B and V1
+    let page = page_v1(&under, true, Some(0.082));
+    // the counts block at the end of the page keeps its own floor line (it reads no verdict); the read part has no "does not decide"
+    let read_part = |p: &str| p.split("\n---\n").next().unwrap().to_string();
+    assert!(page.contains(UNDER_FLOOR_FACT) && !read_part(&page).contains("it does not decide"), "{page}");
+    assert!(page.contains("Floor line: under the size floor (a fact of size;"), "{page}");
+    assert!(page.contains("| V1 rank (the two upper thirds, 1-year excess return, 3 Newey-West lags) |"), "{page}");
+    assert!(page.contains("| S PASS, P PASS, H PASS, B PASS, V1 PASS | PASS |") || page.contains("S PASS, P PASS, H PASS, B PASS, V1 PASS | PASS |"), "{page}");
+    // the TOTAL line is the same as for a table at the floor
+    let line = |p: &str, k: &str| p.lines().find(|l| l.starts_with(k)).unwrap().to_string();
+    assert_eq!(line(&page, "| TOTAL"), line(&page_v1(&at, true, Some(0.082)), "| TOTAL"));
+    assert_eq!(line(&page, "| V1 rank"), line(&page_v1(&at, true, Some(0.082)), "| V1 rank"));
+    // V1 FAIL under the floor: FAIL, not "under the size floor"
+    let fail = page_v1(&under, false, Some(0.082));
+    assert!(fail.contains("V1 FAIL | FAIL |"), "{fail}");
+    let page = page_for(&under, vec![]);
     // the B row of cut 2011: the label, and it is not counted (2 ok cells of 2)
     assert!(page.contains("seen 2026-12-02; not a cut of the table; not counted"), "{page}");
     assert!(page.contains("| B bands | the T1 band rule in at least 80% of the cells of the cuts of the table (cut 2011 is printed, marked \"seen 2026-12-02\", and not counted: 1 cells) | 2 of 2 cells | PASS |"), "{page}");
@@ -645,7 +676,7 @@ fn repo_with_design(name: &str, v6_text: &str) -> PathBuf {
 
 /// The logged read with the fixture policy (a tiny store: the cuts file, N and RECORD_N rules of the real read do not apply).
 fn fx(repo: &Path, args: &[String]) -> Result<(), super::DcfError> {
-    wf_float::run_v6_with(repo, args, wf_float::ReadPolicy { strict: false, record_n: None })
+    wf_float::run_v6_with(repo, args, wf_float::ReadPolicy { strict: false, record_n: None, record_s90: None })
 }
 
 fn blob_of(repo: &Path, file: &str) -> String {
@@ -752,6 +783,9 @@ fn the_logged_read_needs_n_on_the_grid_and_equal_to_record_n() {
     assert!(wf_float::check_record_n(1_000, None).unwrap_err().to_string().contains("RECORD_N is not set"));
     // the constant is not set until the N run is done; the real read is then refused before the log, whatever N is
     assert_eq!(RECORD_N, None);
+    assert_eq!(RECORD_S90, None);
+    assert!(wf_float::check_record_s90(Some(0.082)).is_ok());
+    assert!(wf_float::check_record_s90(None).unwrap_err().to_string().contains("RECORD_S90 is not set"));
     let repo = repo_with_design("record-n", "design v6 text\n");
     let list = repo.join("years.csv");
     let rows: String = [2011, 2012, 2013, 2014, 2015].iter().map(|y| format!("{y},1,{y}-02-20,{}-06-30,{y}-06-30,next_float,100\n", y - 1)).collect();
@@ -761,10 +795,15 @@ fn the_logged_read_needs_n_on_the_grid_and_equal_to_record_n() {
     assert!(run("1000").contains("RECORD_N is not set"));
     assert!(!repo.join(wf::BLIND_READ_LOG).exists(), "a refused read wrote the log");
     // a cuts file with the wrong years is refused before the log, with N on the grid and RECORD_N set in the policy
-    let policy = wf_float::ReadPolicy { strict: true, record_n: Some(1_000) };
+    let policy = wf_float::ReadPolicy { strict: true, record_n: Some(1_000), record_s90: Some(0.082) };
     let e = wf_float::run_v6_with(&repo, &a(&["--version6", "--blind-read-of-record", "--placebo-runs", "1000", "--cache", "/nonexistent", "--cuts-file", &tiny_list(&repo).to_string_lossy()]), policy).unwrap_err().to_string();
     assert!(e.contains("exactly the start years"), "{e}");
     assert!(!repo.join(wf::BLIND_READ_LOG).exists());
+    // RECORD_S90 not set: refused before the log, with the other guards met
+    let no_s90 = wf_float::ReadPolicy { strict: true, record_n: Some(1_000), record_s90: None };
+    let e = wf_float::run_v6_with(&repo, &a(&["--version6", "--blind-read-of-record", "--placebo-runs", "1000", "--cache", "/nonexistent", "--cuts-file", &list.to_string_lossy()]), no_s90).unwrap_err().to_string();
+    assert!(e.contains("RECORD_S90 is not set"), "{e}");
+    assert!(!repo.join(wf::BLIND_READ_LOG).exists(), "a refused read wrote the log");
     // the right years and N pass the guards: the read is logged and then fails on the missing store
     let e = wf_float::run_v6_with(&repo, &a(&["--version6", "--blind-read-of-record", "--placebo-runs", "1000", "--cache", "/nonexistent", "--cuts-file", &list.to_string_lossy()]), policy).unwrap_err().to_string();
     assert!(!e.contains("exactly the start years") && !e.contains("RECORD_N") && !e.contains("grid"), "{e}");
@@ -896,8 +935,9 @@ fn the_blind_read_on_a_fixture_store_gives_a_page_and_the_same_bytes_twice() {
     assert!(page.starts_with("# Version 6 float table: the blind read of record"), "{page}");
     assert!(page.contains("Placebo runs N = 20") && page.contains("N from the N run of amendment 2"), "{page}");
     assert!(page.contains("| S survivorship |") && page.contains("| P point in time |") && page.contains("| H placebo |") && page.contains("| B bands |") && page.contains("| TOTAL |"), "{page}");
-    // 45 names a cut: far under the floor of 1,282, so the table does not decide
-    assert!(page.contains("Floor line: under the size floor; it does not decide."), "{page}");
+    // 45 names a cut: far under the floor of 1,282: a fact of size, the read still has its verdicts
+    assert!(page.contains("Floor line: under the size floor (a fact of size;"), "{page}");
+    assert!(!page.split("\n---\n").next().unwrap().contains("it does not decide"), "{page}");
     // the universe is the CIK list: 45 candidates in each of the 3 cuts, none a ticker now
     assert!(page.contains("2013: 45 candidates, 45 not a ticker now (100.0%), 45 with no price file"), "{page}");
     // the poison and truncation run found no difference on the fixture
@@ -1078,7 +1118,7 @@ fn selected_points(year: i32, n: usize, first_cik: u64) -> Vec<HPoint> {
 /// Item I(5) and the power n: the n of V1 of each blind cut is printed next to the floor row; under `POWER_N` the fixed sentence follows.
 #[test]
 fn the_page_prints_the_n_of_v1_of_each_blind_cut_and_the_sentence_only_under_the_power_n() {
-    let sentence = "The n of V1 of this cut is under the power n of the design; the power claim does not hold at this n.";
+    let sentence = "The power was computed for n = 560; the read has n = ";
     let make = |n2012: usize| {
         let mut v = selected_points(2012, n2012, 1);
         for (k, y) in [2013, 2014, 2015].iter().enumerate() {
@@ -1094,12 +1134,14 @@ fn the_page_prints_the_n_of_v1_of_each_blind_cut_and_the_sentence_only_under_the
     let at = page_with(&FLOOR_OK, vec![], (true, true), universe_of([4; 4]), true, Some(make(POWER_N)));
     assert!(at.contains("n of V1 (selected points with a return)"), "{at}");
     assert!(at.contains(&format!("| 2012 | 1411 | at or above the floor | {POWER_N} |")), "{at}");
-    assert!(!at.contains(sentence), "n = POWER_N prints nothing:\n{at}");
+    assert!(!at.contains(sentence) && !at.contains("The power was computed"), "n = 560 prints nothing:\n{at}");
     let under = page_with(&FLOOR_OK, vec![], (true, true), universe_of([4; 4]), true, Some(make(POWER_N - 1)));
     assert!(under.contains(&format!("| 2012 | 1411 | at or above the floor | {} |", POWER_N - 1)), "{under}");
     assert_eq!(under.matches(sentence).count(), 1, "{under}");
-    assert!(under.contains(&format!("Cut 2012: n of V1 {}. {sentence}", POWER_N - 1)), "{under}");
-    assert_eq!(POWER_N, wf_float::FLOOR_NAMES);
+    assert!(under.contains("Cut 2012: n of V1 559. The power was computed for n = 560; the read has n = 559.\n"), "{under}");
+    assert!(!under.contains("The n of V1 of this cut is under the power n"), "{under}");
+    assert_eq!(POWER_N, 560);
+    assert_eq!(under_power_sentence(1), "The power was computed for n = 560; the read has n = 1.");
 }
 
 #[test]
@@ -1170,4 +1212,35 @@ fn a_float_row_filed_after_t2_does_not_change_the_return() {
             assert!(matches!(after, Ret::Value(r) if approx(r, 0.2)));
         }
     }
+}
+
+/// Decision item 3 and "The count of the power cell", item 5: the fixed fail sentence; only the numbers come from s90.
+#[test]
+fn the_fail_sentence_is_fixed_and_its_numbers_come_from_s90() {
+    // FR's check: s90 = 0.082 gives E = 2.2 and a sleeve advantage of 1.7 to 1.9 points
+    assert_eq!(
+        v1_fail_sentence(Some(0.082)),
+        "V1 failed. If the top fifth had an edge of 26.9 x s90 percent a year or more (at s90 = 0.082: about 2.2% a year, a sleeve advantage of about 1.7 to 1.9 points a year after cost and drag), the test would have passed in 9 of 10 cases; so an edge of that size is unlikely."
+    );
+    // another value: s90 = 0.1 gives E = 2.7 (26.9 x 0.1 = 2.69), 1.54 x 2.7 - 1.67 = 2.488, 1.59 x 2.7 - 1.57 = 2.723
+    let t = v1_fail_sentence(Some(0.1));
+    assert!(t.contains("(at s90 = 0.100: about 2.7% a year, a sleeve advantage of about 2.5 to 2.7 points a year"), "{t}");
+    // s90 with 3 decimals
+    assert!(v1_fail_sentence(Some(0.0824)).contains("at s90 = 0.082:"));
+    // not recorded: no numbers
+    assert!(!v1_fail_sentence(None).contains("26.9"));
+}
+
+#[test]
+fn the_page_prints_the_fail_sentence_only_when_v1_was_read_and_failed() {
+    let fixed = v1_fail_sentence(Some(0.082));
+    let fail = page_v1(&FLOOR_OK, false, Some(0.082));
+    assert_eq!(fail.matches(&fixed).count(), 1, "{fail}");
+    // the sentence follows the TOTAL line
+    assert!(fail.contains(&format!("V1 FAIL | FAIL |\n\n{fixed}\n")), "{fail}");
+    // under the floor too (the same rule)
+    assert_eq!(page_v1(&[(2012, 1000), (2013, 1000), (2014, 1000), (2015, 1000)], false, Some(0.082)).matches(&fixed).count(), 1);
+    // V1 pass: no sentence; H failed first (V1 not read): no sentence
+    assert!(!page_v1(&FLOOR_OK, true, Some(0.082)).contains("V1 failed."));
+    assert!(!page_with(&FLOOR_OK, vec![], (false, false), universe_of([4; 4]), true, None).contains("V1 failed."));
 }
