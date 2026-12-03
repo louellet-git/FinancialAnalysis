@@ -450,3 +450,51 @@ and Risk checked that the numbers reproduce, not that the measure was precise en
 count (one random stream for all names), so a single panel with a stable critical value would still depend on that one
 panel; hence the mean over K panels. The log
 key of the blind read is the blob of this file after this amendment.
+
+## Amendment 3 (2026-12-03, before the blind read; two points that the text did not decide, found at the harness code gate)
+
+**(a) The two bounds for every exit class.** Section 3b, item 5 named the bounds for a failure and a merger only. The
+full rule, for the last return of a point whose company left before the end of its window:
+
+| Exit class | Low bound | High bound | Source |
+|---|---|---|---|
+| Merger (item 2.01) | -30% (the M5 failure value) | +2% (the M5 merger value) | the M5 table |
+| Form 25 only (delisting) | -100% | 0% (the M5 "other" value) | the M5 table |
+| Failure (8-K item 1.03, revoked) | -100% | -30% (the M5 failure value) | the M5 table |
+| Other (Form 15 deregistration, no exit form: move, liquidation, going private) | -100% | 0% (the M5 "other" value) | the M5 table |
+
+The return is from the last proxy before the exit. The harness has no reader for the deal price of a merger, so no deal
+price is read; the page says "the deal price is not read; every merger takes the bounds of the table". A merger seldom
+closes far below the last price before it (a buyer pays a premium), so its low bound is the M5 failure value (-30%), not
+-100%; a -100% low bound for about 70% of the exits would put most mergers at the bottom of the return ranks and make the
+two runs disagree for a reason that is not in the data. Every other class takes the worst case (-100%) as its low bound.
+The classes of PR 427 map as follows: Acquired (item 2.01) to merger; Failed (item 1.03) to failure; Delisted (Form 25)
+to Form 25 only; Deregistered (Form 15) and NoExitForm to other. The two bounds exist so that the
+verdict is robust: V1 decides only if both runs give the same verdict (section 3b, item 5).
+
+**(b) The S condition (survivorship) of the blind table.** S passes only when both hold for each blind cut:
+1. the candidate list of the cut is the SEC filer list of that date, by CIK, committed before any blind computation (it
+   is not a list of the tickers of today);
+2. at least 10% of the candidates of the cut have no ticker today (a list of survivors would have 0%).
+The 10% line is fixed here before the share is computed. The page prints the share for each cut.
+
+**Disclosure.** Both points were found at the harness code gate (2026-12-03) because the code had to choose a value;
+they are fixed here before any blind read. The log key of the blind read is the blob of this file after this amendment.
+
+## Amendment 4 (2026-12-03, before the N run and the K-panel run; ruling of Quality and Risk at the harness code gate)
+
+**Cause.** The floor counts the names with a model and a proxy, but V1 runs only on the points that the read can use. The
+power must describe the test that is read, so the power cell uses the count of V1, not the floor count.
+
+1. **The names per cut of the power cell** = the smallest blind floor count (1,282) times the lowest share, over the seen
+   start years 2017 to 2023, of the floor points that the read would use, rounded down. A point is used when it has a
+   1-year proxy return, or an exit return under the bounds of amendment 3, and no split flag. Technology prints the share
+   for each seen year (seen data, counts only); the lowest share and the resulting count are written into this file before
+   the N run.
+2. **No count of usable blind points before the read.** Whether a later row exists is outcome-side information. The read
+   page prints the real count of V1 for each blind cut.
+3. **The fixed sentence.** If the real count of V1 in a blind cut is under the count of the power cell, the page says:
+   "The power was computed for n = X; the read has n = Y." The verdict rules do not change.
+
+**Disclosure.** Found at the harness code gate (2026-12-03), before any power run under amendment 2 and before any blind
+read. The log key of the blind read is the blob of this file after this amendment.
