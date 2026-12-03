@@ -31,6 +31,7 @@ pub mod cli;
 pub mod driver;
 pub mod excess_return;
 pub mod float_level_rank;
+pub mod float_persist;
 pub mod float_proxy;
 pub mod float_proxy_check;
 pub mod market;
