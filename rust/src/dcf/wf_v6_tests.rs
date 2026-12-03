@@ -1244,15 +1244,15 @@ fn the_fail_sentence_uses_e_before_rounding_for_the_sleeve_range() {
 
 /// Design, "The count of the power cell", item 4: above the cap the sentence uses 0.20 with "at least".
 #[test]
-fn the_fail_sentence_above_the_cap_uses_the_cap_with_at_least() {
+fn the_fail_sentence_above_the_cap_says_the_test_is_too_small() {
     // E = 26.9 x 0.20 = 5.38 (5.4); 1.54 x 5.38 - 1.67 = 6.6152 (6.6); 1.59 x 5.38 - 1.57 = 6.9842 (7.0)
     assert_eq!(
         v1_fail_sentence(Some(S90::AboveCap)),
-        "V1 failed. If the top fifth had an edge of 26.9 x s90 percent a year or more (s90 is above 0.20; at s90 = 0.200: at least 5.4% a year, a sleeve advantage of at least about 6.6 to 7.0 points a year after cost and drag), the test would have passed in 9 of 10 cases; so an edge of that size is unlikely."
+        "V1 failed. s90 is above 0.20: even with a top-fifth edge of 26.9 x 0.20 = 5.4% a year (a sleeve advantage of about 6.6 to 7.0 points a year after cost and drag), the test would have passed in fewer than 9 of 10 cases. So this fail does not show that an edge of that size is unlikely; it shows only that the test is too small to find one."
     );
-    // a found s90 has no "at least" and no "above"
+    // a found s90 keeps the sentence of the design: no "above", no "too small"
     let t = v1_fail_sentence(Some(S90::At(0.2)));
-    assert!(!t.contains("at least") && !t.contains("above"), "{t}");
+    assert!(!t.contains("above") && !t.contains("too small") && t.contains("so an edge of that size is unlikely"), "{t}");
     // the page carries it
     let page = page_v1(&FLOOR_OK, false, Some(S90::AboveCap));
     assert!(page.contains("s90 is above 0.20"), "{page}");

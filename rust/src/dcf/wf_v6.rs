@@ -550,7 +550,7 @@ pub fn under_power_sentence(n: usize) -> String {
 /// The fixed sentence for a V1 fail (decision item 3, with item 5 of "The count of the power cell"). The words are those of the design text
 /// ("26.9 x s90 percent" stays as the formula in the words); the numbers are computed from s90 UNROUNDED: E = 26.9 x s90 (printed to 1 decimal),
 /// the sleeve advantage from 1.54 x E - 0.3 - 1.37 to 1.59 x E - 0.2 - 1.37 (1 decimal each, from E before rounding), s90 with 3 decimals.
-/// Above the cap: s90 is 0.20 with the words "at least" (item 4).
+/// Above the cap: the sentence says that the test is too small to find an edge of 26.9 x 0.20 (item 4, as QA corrected it).
 pub fn v1_fail_sentence(s90: Option<S90>) -> String {
     let Some(rec) = s90 else {
         return "V1 failed. s90 is not recorded, so the fixed fail sentence has no numbers.".to_string();
@@ -563,7 +563,8 @@ pub fn v1_fail_sentence(s90: Option<S90>) -> String {
     let lo = 1.54 * e - 0.3 - 1.37;
     let hi = 1.59 * e - 0.2 - 1.37;
     if above {
-        return format!("V1 failed. If the top fifth had an edge of 26.9 x s90 percent a year or more (s90 is above {S90_CAP:.2}; at s90 = {s:.3}: at least {e:.1}% a year, a sleeve advantage of at least about {lo:.1} to {hi:.1} points a year after cost and drag), the test would have passed in 9 of 10 cases; so an edge of that size is unlikely.");
+        // the power at the cap is under 90%: the fail does not show that an edge of that size is unlikely (QA correction of item 4)
+        return format!("V1 failed. s90 is above {S90_CAP:.2}: even with a top-fifth edge of 26.9 x {S90_CAP:.2} = {e:.1}% a year (a sleeve advantage of about {lo:.1} to {hi:.1} points a year after cost and drag), the test would have passed in fewer than 9 of 10 cases. So this fail does not show that an edge of that size is unlikely; it shows only that the test is too small to find one.");
     }
     format!("V1 failed. If the top fifth had an edge of 26.9 x s90 percent a year or more (at s90 = {s:.3}: about {e:.1}% a year, a sleeve advantage of about {lo:.1} to {hi:.1} points a year after cost and drag), the test would have passed in 9 of 10 cases; so an edge of that size is unlikely.")
 }
