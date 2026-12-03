@@ -47,7 +47,7 @@ pub fn candidates_of_lines(lines: &[(String, u64, String)]) -> BTreeSet<u64> {
     lines.iter().filter(|(f, _, _)| is_tenk_form(f)).map(|(_, c, _)| *c).collect()
 }
 
-fn read_gz_or_text(path: &Path) -> Option<String> {
+pub(crate) fn read_gz_or_text(path: &Path) -> Option<String> {
     let bytes = std::fs::read(path).ok()?;
     if bytes.starts_with(&[0x1f, 0x8b]) {
         let mut s = String::new();
@@ -124,20 +124,20 @@ pub fn store_cik_map(store: &Path) -> BTreeMap<u64, PathBuf> {
     map
 }
 
-fn gzip(bytes: &[u8]) -> Result<Vec<u8>, String> {
+pub(crate) fn gzip(bytes: &[u8]) -> Result<Vec<u8>, String> {
     let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     e.write_all(bytes).map_err(|e| e.to_string())?;
     e.finish().map_err(|e| e.to_string())
 }
 
 /// Write a file by a temporary name and a rename, so that a stopped run leaves no half file.
-fn save_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn save_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let tmp = path.with_extension("part");
     save(&tmp, bytes)?;
     std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-fn today() -> String {
+pub(crate) fn today() -> String {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     iso((secs / 86_400) as i32)
 }
@@ -155,14 +155,28 @@ fn subs_url(cik: u64) -> String {
 
 /// The older pages of a filing list (`filings.files`) that overlap 2009 to 2020: (file name, from, to).
 pub fn needed_pages(subs_json: &str) -> Vec<(String, String, String)> {
+    pages_of(subs_json, false)
+}
+
+/// The older pages of a filing list. `all_pages` false: the pages that overlap 2009 to 2020. `all_pages` true (an open window):
+/// those pages first, in the same order and so with the same file numbers as before, then every other page in list order.
+pub fn pages_of(subs_json: &str, all_pages: bool) -> Vec<(String, String, String)> {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(subs_json) else { return Vec::new() };
     let Some(a) = v["filings"]["files"].as_array() else { return Vec::new() };
-    a.iter()
-        .filter_map(|p| {
-            let (n, f, t) = (p["name"].as_str()?, p["filingFrom"].as_str()?, p["filingTo"].as_str()?);
-            (t >= PAGE_FROM && f <= PAGE_TO).then(|| (n.to_string(), f.to_string(), t.to_string()))
-        })
-        .collect()
+    let (mut inside, mut outside) = (Vec::new(), Vec::new());
+    for p in a {
+        let (Some(n), Some(f), Some(t)) = (p["name"].as_str(), p["filingFrom"].as_str(), p["filingTo"].as_str()) else { continue };
+        let row = (n.to_string(), f.to_string(), t.to_string());
+        if t >= PAGE_FROM && f <= PAGE_TO {
+            inside.push(row);
+        } else {
+            outside.push(row);
+        }
+    }
+    if all_pages {
+        inside.extend(outside);
+    }
+    inside
 }
 
 fn has_done(a: &Path, b: &Path) -> bool {
@@ -188,6 +202,21 @@ pub fn planned_for(store: &Path, ciks: &[u64], first: i32, last: i32) -> usize {
         }
         if let Some(t) = read_gz_or_text(&subs_path(store, c)) {
             n += needed_pages(&t).iter().enumerate().filter(|(i, _)| !page_path(store, c, i + 1).is_file()).count();
+        }
+    }
+    n
+}
+
+/// The requests of `--subs-for-list`: the filing lists that are not on disk (and have no 404 record), and the pages that the lists
+/// on disk name and that are not on disk. The pages of a list not yet fetched are unknown until the list is there.
+pub fn planned_subs(store: &Path, ciks: &[u64], all_pages: bool) -> usize {
+    let mut n = 0;
+    for &c in ciks {
+        if !has_done(&subs_path(store, c), &subs_none_path(store, c)) {
+            n += 1;
+        }
+        if let Some(t) = read_gz_or_text(&subs_path(store, c)) {
+            n += pages_of(&t, all_pages).iter().enumerate().filter(|(i, _)| !page_path(store, c, i + 1).is_file()).count();
         }
     }
     n
@@ -233,7 +262,7 @@ pub struct Stats {
     pub stopped: Option<String>,
 }
 
-enum Answer {
+pub enum Answer {
     Body(Vec<u8>),
     NotFound,
     /// A failure of this URL; the run goes on to the next one.
@@ -248,13 +277,15 @@ pub struct Runner<'a, F: Fetcher> {
     /// The most requests of this run. `None`: no cap.
     pub max: Option<usize>,
     pub backoff: Duration,
+    /// Fetch every older page of a filing list, not only the pages of 2009 to 2020.
+    pub all_pages: bool,
     blocks: usize,
     in_a_row: usize,
 }
 
 impl<'a, F: Fetcher> Runner<'a, F> {
     pub fn new(fetcher: &'a mut F, max: Option<usize>, backoff: Duration) -> Self {
-        Runner { fetcher, stats: Stats::default(), max, backoff, blocks: 0, in_a_row: 0 }
+        Runner { fetcher, stats: Stats::default(), max, backoff, all_pages: false, blocks: 0, in_a_row: 0 }
     }
 
     fn stop(&mut self, why: String) -> Answer {
@@ -263,7 +294,7 @@ impl<'a, F: Fetcher> Runner<'a, F> {
         Answer::Stop
     }
 
-    fn ask(&mut self, url: &str) -> Answer {
+    pub fn ask(&mut self, url: &str) -> Answer {
         loop {
             if self.stats.stopped.is_some() {
                 return Answer::Stop;
@@ -348,21 +379,53 @@ impl<'a, F: Fetcher> Runner<'a, F> {
                     Answer::Stop => return Ok(()),
                 }
             }
-            if let Some(t) = read_gz_or_text(&subs_path(store, c)) {
-                for (i, (name, _, _)) in needed_pages(&t).iter().enumerate() {
-                    let p = page_path(store, c, i + 1);
-                    if p.is_file() {
-                        continue;
-                    }
-                    match self.ask(&format!("https://data.sec.gov/submissions/{name}")) {
-                        Answer::Body(b) => {
-                            save_atomic(&p, &gzip(&b)?)?;
-                            self.stats.pages_ok += 1;
-                        }
-                        Answer::NotFound | Answer::Skip => {}
-                        Answer::Stop => return Ok(()),
-                    }
+            if !self.fetch_pages(store, c)? {
+                return Ok(());
+            }
+        }
+        Ok(())
+    }
+
+    /// Fetch the older pages of the filing list of a CIK that are not on disk. `false`: the run stops.
+    fn fetch_pages(&mut self, store: &Path, c: u64) -> Result<bool, String> {
+        let Some(t) = read_gz_or_text(&subs_path(store, c)) else { return Ok(true) };
+        for (i, (name, _, _)) in pages_of(&t, self.all_pages).iter().enumerate() {
+            let p = page_path(store, c, i + 1);
+            if p.is_file() {
+                continue;
+            }
+            match self.ask(&format!("https://data.sec.gov/submissions/{name}")) {
+                Answer::Body(b) => {
+                    save_atomic(&p, &gzip(&b)?)?;
+                    self.stats.pages_ok += 1;
                 }
+                Answer::NotFound | Answer::Skip => {}
+                Answer::Stop => return Ok(false),
+            }
+        }
+        Ok(true)
+    }
+
+    /// `--subs-for-list`: the filing list (and its pages) of each CIK; no company facts. Resumable like `run`.
+    pub fn run_subs(&mut self, store: &Path, ciks: &[u64]) -> Result<(), String> {
+        for &c in ciks {
+            if !has_done(&subs_path(store, c), &subs_none_path(store, c)) {
+                let url = subs_url(c);
+                match self.ask(&url) {
+                    Answer::Body(b) => {
+                        save_atomic(&subs_path(store, c), &gzip(&b)?)?;
+                        self.stats.subs_ok += 1;
+                    }
+                    Answer::NotFound => {
+                        save_atomic(&subs_none_path(store, c), none_record(&url).as_bytes())?;
+                        self.stats.subs_404 += 1;
+                    }
+                    Answer::Skip => {}
+                    Answer::Stop => return Ok(()),
+                }
+            }
+            if !self.fetch_pages(store, c)? {
+                return Ok(());
             }
         }
         Ok(())
@@ -478,6 +541,8 @@ struct Args {
     plan_only: bool,
     index_only: bool,
     from_store: bool,
+    all_pages: bool,
+    subs_for_list: Option<PathBuf>,
 }
 
 fn range(s: &str, name: &str) -> Result<(i32, i32), String> {
@@ -490,7 +555,7 @@ fn range(s: &str, name: &str) -> Result<(i32, i32), String> {
 }
 
 fn parse_args(rest: &[String]) -> Result<Args, String> {
-    let mut a = Args { first: 2011, last: 2015, store: None, dir: None, index_years: None, out: None, max: super::universe_cli::DEFAULT_MAX_REQUESTS, all: false, plan_only: false, index_only: false, from_store: false };
+    let mut a = Args { first: 2011, last: 2015, store: None, dir: None, index_years: None, out: None, max: super::universe_cli::DEFAULT_MAX_REQUESTS, all: false, plan_only: false, index_only: false, from_store: false, all_pages: false, subs_for_list: None };
     let mut it = rest.iter();
     while let Some(x) = it.next() {
         let mut val = |n: &str| it.next().cloned().ok_or(format!("{n} needs a value"));
@@ -502,7 +567,9 @@ fn parse_args(rest: &[String]) -> Result<Args, String> {
             "--out" => a.out = Some(PathBuf::from(val("--out")?)),
             "--max-requests" => a.max = val("--max-requests")?.parse().map_err(|e| format!("--max-requests: {e}"))?,
             "--all" => a.all = true,
-            "--plan-only" => a.plan_only = true,
+            "--plan-only" | "--dry-run" => a.plan_only = true,
+            "--all-pages" => a.all_pages = true,
+            "--subs-for-list" => a.subs_for_list = Some(PathBuf::from(val("--subs-for-list")?)),
             "--index-only" => a.index_only = true,
             "--from-store" => a.from_store = true,
             o => return Err(format!("unknown option '{o}'; see fa universe --help")),
@@ -545,7 +612,47 @@ fn split_candidates(dir: &Path, store: &Path, years: &[i32]) -> (BTreeSet<u64>, 
     (cand, nq, map, todo)
 }
 
+/// The CIKs of a candidate CSV, sorted, each once.
+pub fn ciks_of_list(path: &Path) -> Result<Vec<u64>, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let pts = crate::dcf::wf_float::parse_candidates(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(pts.iter().map(|p| p.cik).collect::<BTreeSet<u64>>().into_iter().collect())
+}
+
+/// `fa universe facts --subs-for-list FILE`: the filing lists of the CIKs of a candidate list (survivors included).
+fn subs_for_list(store: &Path, list: &Path, a: &Args) -> Result<i32, String> {
+    let ciks = ciks_of_list(list)?;
+    let map = store_cik_map(store);
+    let planned = planned_subs(store, &ciks, a.all_pages);
+    println!("candidate list {}: {} CIKs ({} in the store by ticker)", list.display(), ciks.len(), ciks.iter().filter(|c| map.contains_key(c)).count());
+    println!("filing lists to fetch: {}; pages {}", ciks.iter().filter(|&&c| !has_done(&subs_path(store, c), &subs_none_path(store, c))).count(), if a.all_pages { "all" } else { "of 2009 to 2020" });
+    println!("planned requests: {planned} (lists not on disk, and the pages of the lists on disk that are not on disk; the pages of a list not yet fetched are known after it)");
+    if a.plan_only {
+        return Ok(0);
+    }
+    check_cap(planned, a.max, a.all)?;
+    let mut client = SecFetcher(Client::sec(PAUSE)?);
+    let mut runner = Runner::new(&mut client, (!a.all).then_some(a.max), Duration::from_secs(BACKOFF_SECONDS));
+    runner.all_pages = a.all_pages;
+    runner.run_subs(store, &ciks)?;
+    let s = runner.stats.clone();
+    println!("universe facts --subs-for-list: {} requests made; lists {} ok, {} none (404); older pages {}; blocked {}; other failures {}", s.made, s.subs_ok, s.subs_404, s.pages_ok, s.blocked, s.errors);
+    match s.stopped {
+        Some(why) => {
+            println!("STOPPED: {why}. Run the same command again to resume.");
+            Ok(2)
+        }
+        None => {
+            println!("done: every CIK of the list has its filing list or its 404 record");
+            Ok(0)
+        }
+    }
+}
+
 fn facts(dir: &Path, store: &Path, years: &[i32], a: &Args) -> Result<i32, String> {
+    if let Some(list) = &a.subs_for_list {
+        return subs_for_list(store, list, a);
+    }
     check_dir(dir)?;
     let missing_index: Vec<(i32, u32)> = years.iter().flat_map(|&y| (1..=4).map(move |q| (y, q))).filter(|(y, q)| !index_path(dir, *y, *q).is_file()).collect();
     let mut index_fetch = None;
@@ -588,6 +695,7 @@ fn facts(dir: &Path, store: &Path, years: &[i32], a: &Args) -> Result<i32, Strin
     }
     let max = (!a.all).then_some(a.max);
     let mut runner = Runner::new(&mut client, max, Duration::from_secs(BACKOFF_SECONDS));
+    runner.all_pages = a.all_pages;
     println!("candidates {}; to fetch {}; start", cand.len(), todo.len());
     runner.run(store, &todo, a.first, a.last)?;
     let s = runner.stats.clone();
@@ -870,5 +978,70 @@ mod tests {
         assert_eq!(parse_args(&["--from-store".to_string()]).unwrap().from_store, true);
         assert!(!parse_args(&[]).unwrap().from_store);
         let _ = std::fs::remove_dir_all(&store);
+    }
+
+    const SUBS3: &str = r#"{"filings":{"recent":{},"files":[{"name":"CIK0000000009-submissions-001.json","filingFrom":"2018-01-01","filingTo":"2021-05-01"},{"name":"CIK0000000009-submissions-002.json","filingFrom":"1994-01-01","filingTo":"2001-12-31"},{"name":"CIK0000000009-submissions-003.json","filingFrom":"2002-01-01","filingTo":"2008-12-31"}]}}"#;
+
+    fn put_gz(p: &Path, t: &str) {
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, gzip(t.as_bytes()).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn open_window_takes_the_pages_of_1994_to_2001() {
+        assert_eq!(pages_of(SUBS3, false).len(), 1);
+        let all = pages_of(SUBS3, true);
+        let names: Vec<&str> = all.iter().map(|p| p.0.as_str()).collect();
+        // the window page keeps number 1; the others follow in list order
+        assert_eq!(names, ["CIK0000000009-submissions-001.json", "CIK0000000009-submissions-002.json", "CIK0000000009-submissions-003.json"]);
+        assert_eq!(all[1].1, "1994-01-01");
+    }
+
+    #[test]
+    fn a_survivor_gets_its_list_asked_and_no_facts_request_and_a_page_on_disk_is_kept() {
+        let store = temp("subs");
+        // CIK 5 is a survivor: a ticker folder holds its facts
+        put_gz(&store.join("AAA").join("company_facts.json.gz"), "{\"cik\":5,\"facts\":{}}");
+        assert!(store_cik_map(&store).contains_key(&5));
+        let csv = "# c\nstart_year,cik,f,t0,t1,t1_rule,float_t0\n2011,5,2010-09-10,2010-06-30,2011-06-30,next_float,100\n2012,5,2011-09-10,2011-06-30,2012-06-30,next_float,100\n2012,9,2011-09-10,2011-06-30,2012-06-30,next_float,100\n";
+        let list = store.join("list.csv");
+        std::fs::write(&list, csv).unwrap();
+        assert_eq!(ciks_of_list(&list).unwrap(), [5, 9]);
+        // CIK 9: list on disk, page 1 on disk
+        put_gz(&subs_path(&store, 9), SUBS3);
+        put_gz(&page_path(&store, 9, 1), "{}");
+        assert_eq!(planned_subs(&store, &[5, 9], true), 1 + 2);
+        assert_eq!(planned_subs(&store, &[5, 9], false), 1);
+        let mut f = Fake::new(Ok(LIST.as_bytes().to_vec()));
+        let mut r = Runner::new(&mut f, None, Duration::ZERO);
+        r.all_pages = true;
+        r.run_subs(&store, &[5, 9]).unwrap();
+        assert_eq!(f.log.len(), 3);
+        assert_eq!(f.log[0], "https://data.sec.gov/submissions/CIK0000000005.json");
+        assert!(f.log.iter().all(|u| !u.contains("companyfacts")));
+        assert!(!f.log.iter().any(|u| u.ends_with("submissions-001.json")));
+        assert!(subs_path(&store, 5).is_file() && page_path(&store, 9, 2).is_file() && page_path(&store, 9, 3).is_file());
+        assert!(!facts_path(&store, 5).exists());
+        // a second run asks nothing
+        let mut g = Fake::new(Ok(Vec::new()));
+        let mut r2 = Runner::new(&mut g, None, Duration::ZERO);
+        r2.all_pages = true;
+        r2.run_subs(&store, &[5, 9]).unwrap();
+        assert!(g.log.is_empty());
+        assert_eq!(planned_subs(&store, &[5, 9], true), 0);
+    }
+
+    #[test]
+    fn the_cap_stops_a_subs_run() {
+        let store = temp("subscap");
+        let mut f = Fake::new(Ok(LIST.as_bytes().to_vec()));
+        let mut r = Runner::new(&mut f, Some(2), Duration::ZERO);
+        r.run_subs(&store, &[1, 2, 3, 4]).unwrap();
+        let st = r.stats.clone();
+        assert_eq!(f.log.len(), 2);
+        assert!(st.stopped.unwrap().contains("cap"));
+        assert!(subs_path(&store, 2).is_file() && !subs_path(&store, 3).exists());
+        let a = parse_args(&["--subs-for-list".into(), "x.csv".into(), "--all-pages".into(), "--dry-run".into()]).unwrap();
+        assert!(a.all_pages && a.plan_only && a.subs_for_list.is_some());
     }
 }
