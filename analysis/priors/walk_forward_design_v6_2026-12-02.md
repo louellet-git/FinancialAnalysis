@@ -419,8 +419,10 @@ validation of the 1,283 cell checked reproduction, not precision).
 directions.**
 1. The power of a cell is the mean over K = 10 independent synthetic panels (panel seeds 1 to 10), each with its own
    critical values.
-2. Each critical value of V1 comes from N persistent placebo runs (in place of 500). The rule for N, fixed now: N is
-   the smallest count at which the bootstrap standard error of the 95th percentile of V1 is under 2% of its value, with
+2. The critical value of V1 is the larger of the in-cut and the persistent 95th percentile, and both are noisy (in-cut
+   5.119 at 1,283 names against 4.49 at 1,282, from 500 runs). So each comes from N in-cut and N persistent placebo runs
+   (in place of 500 each), and the real blind test uses the same counts. The rule for N, fixed now: N is the smallest
+   count at which the bootstrap standard error of each of the two 95th percentiles of V1 is under 2% of its value, with
    a maximum of N = 5,000 (the cost limit). N is measured on the synthetic panels only (1,282 names x 4 cuts, rank
    persistence 0.3, panel seeds 1 to 10, no signal), and the largest N that the 10 panels need is used. No placebo is
    computed on the blind points to choose N (the blind-cut guard allows counts only). The real blind test then uses
