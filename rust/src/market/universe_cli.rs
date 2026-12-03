@@ -33,6 +33,11 @@ USAGE:
         the company facts and the filing lists, by CIK, of every 10-K filer (10-K, 10-K405, 10-KT) of the index files of the
         cut years (one year before to one year after) that the store has no facts for by ticker: DIR/_cik/<CIK10>/. Paced SEC
         client, resumable (a file or its 404 record is not asked again), a block (429, 403) waits once, the second stops.
+        --subs-for-list FILE.csv: only the filing lists (no facts) of the CIKs of a candidate list, survivors included;
+        --all-pages: every older page of a list, not only the pages of 2009 to 2020; --dry-run: print the planned requests, send none.
+  fa universe exchange-sample --points FILE.csv --seed N --per-group K --store DIR [--dry-run] [--out PAGE.md] [--max-requests N]
+        a seeded draw of K points for the file number 001- and K for the rest; ONE request for each: the 10-K primary document
+        (cached DIR/_cik/<CIK10>/10k/<accession>.htm.gz); the exchange from the tag dei:SecurityExchangeName; a 2x2 table, Wilson 95%.
   fa universe cuts --cut-years 2011..2015 --store DIR [--dir DIR] [--out FILE.csv]
         from the facts only, no request: the CIKs of each start year (a 10-K float fact whose filing date gives the next float date).
   fa universe coverage [--dir DIR] [--cache STORE] [--years ...]
@@ -572,6 +577,9 @@ pub fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
     if matches!(cmd, "-h" | "--help" | "help") {
         println!("{USAGE}");
         return Ok(0);
+    }
+    if cmd == "exchange-sample" {
+        return super::universe_exchange::run(rest);
     }
     if matches!(cmd, "facts" | "cuts") {
         return super::universe_facts::run(repo, cmd, rest);
