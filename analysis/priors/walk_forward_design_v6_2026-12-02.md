@@ -480,3 +480,21 @@ The 10% line is fixed here before the share is computed. The page prints the sha
 
 **Disclosure.** Both points were found at the harness code gate (2026-12-03) because the code had to choose a value;
 they are fixed here before any blind read. The log key of the blind read is the blob of this file after this amendment.
+
+## Amendment 4 (2026-12-03, before the N run and the K-panel run; ruling of Quality and Risk at the harness code gate)
+
+**Cause.** The floor counts the names with a model and a proxy, but V1 runs only on the points that the read can use. The
+power must describe the test that is read, so the power cell uses the count of V1, not the floor count.
+
+1. **The names per cut of the power cell** = the smallest blind floor count (1,282) times the lowest share, over the seen
+   start years 2017 to 2023, of the floor points that the read would use, rounded down. A point is used when it has a
+   1-year proxy return, or an exit return under the bounds of amendment 3, and no split flag. Technology prints the share
+   for each seen year (seen data, counts only); the lowest share and the resulting count are written into this file before
+   the N run.
+2. **No count of usable blind points before the read.** Whether a later row exists is outcome-side information. The read
+   page prints the real count of V1 for each blind cut.
+3. **The fixed sentence.** If the real count of V1 in a blind cut is under the count of the power cell, the page says:
+   "The power was computed for n = X; the read has n = Y." The verdict rules do not change.
+
+**Disclosure.** Found at the harness code gate (2026-12-03), before any power run under amendment 2 and before any blind
+read. The log key of the blind read is the blob of this file after this amendment.
