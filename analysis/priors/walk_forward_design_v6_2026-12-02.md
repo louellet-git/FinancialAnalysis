@@ -728,7 +728,9 @@ must be able to answer it.
 - **The exact test of a title (written before the draw, for the code; the first security word decides).** Each
   dei:Security12bTitle is paired with the dei:SecurityExchangeName of the same contextRef.
   1. Normalise the title: lower case, HTML entities decoded, a non-breaking space as a space, one space between words.
-  2. Find the first of these words in the title, each matched only at the start of a word: the equity words "common",
+  2. Find the first of these words in the title, each matched only as a whole word or its plural (unit or units, note or
+     notes, right or rights, warrant or warrants, bond or bonds, debenture or debentures, share or shares; "ordinary
+     share" and "capital stock" as whole-word phrases): the equity words "common",
      "ordinary share", "capital stock", "beneficial interest", "shares", "stock"; the other words "note", "debenture",
      "bond", "preferred", "preference", "warrant", "right", "unit", "depositary".
   3. If the first word is an equity word, the title counts, except when the title contains "common stock purchase" or
@@ -740,9 +742,13 @@ must be able to answer it.
      name with no title in its context, and a title with no exchange name, do not count.
   Fixed-answer tests. Count: "$1.00 par value common stock"; "common, $1.00 par value"; "class a common"; "evergy, inc.
   common stock"; "american depositary shares, each representing two ordinary shares"; "common stock and associated
-  preferred stock purchase rights"; "community bancorp common stock" (the word-start match). Do not count: "common stock purchase warrants"; "warrants to purchase common stock";
+  preferred stock purchase rights"; "community bancorp common stock"; "united rentals, inc. common stock" (the whole-word match). Do not count: "common stock purchase warrants"; "warrants to purchase common stock";
   "units, each consisting of one share of class a common stock and one-half of one warrant"; "depositary shares, each
   representing 1/1000th of a share of 6.0% series a preferred stock"; "5.25% senior notes due 2030"; "none".
+  A known limit: a company name that is itself one of the other words (for example "preferred bank common stock") is
+  decided wrongly. The coded rule decides the count. Quality and Risk reviews the printed title of each of the 100
+  points, and each decision that differs from a reading by a person is disclosed with the count; it does not change the
+  result.
   Before the draw, Quality and Risk runs the final rule on the 200 covers already in the store (the check of amendment 6),
   and each title must be decided as a person would decide it. The page prints each title, its pair and the decision.
   The seed stays 17 (population 1,871 seen points).
