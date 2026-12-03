@@ -347,7 +347,12 @@ the synthetic 4-cut cell, with no outcome seen; it holds only if Quality and Ris
    to 2023; proxy returns as in the float table; returns only, no signal): the Spearman of the 1-year excess return of the
    same companies between adjacent start years, the mean over the pairs. Reading rule: at 0.05 or less, read the cell at
    0.05; above 0.05 and at 0.3 or less, read the cell at 0.3 (the worse of the two); above 0.3, run one synthetic cell at
-   the measured value and read it.
+   the measured value and read it. The calibration is a match, as in amendment 6 of the power plan: the rank
+   persistence of the synthetic panel is a parameter, and the measured Spearman is a statistic. The same statistic is
+   computed the same way on the seen-year proxy returns and on the synthetic panel, and the fixed search sets the input;
+   the page prints the real value, the matched value, the input and the residual. The rule above reads the input. The
+   calibration reads returns only on the seen years (float dates 2017 to 2023), with the decision-side filter and the
+   outcome rules of the harness; the guard refuses any blind cut, and a test shows that no signal is read.
 2. If the cell that is read gives 90% power at 0.075 with the counts of the 4 cuts, the design stays as frozen with 4
    cuts.
 3. If not, the 90% stays and the claim moves: the target does not enter the pass rule; it only says what a fail means.
@@ -359,5 +364,6 @@ the synthetic 4-cut cell, with no outcome seen; it holds only if Quality and Ris
 5. **Before the read: the refusals for the equity weight.** The page prints, for each cut, the share of the points
    refused for "no fixed point of the equity weight" (split: non-positive equity value, no convergence), and shows that
    the refusal uses no price and no fact filed after f. In the blind years the store has no price before 2016-11, so the
-   beta of every company is the default; the page says so. If the share rises for a reason that is a defect, that is a
-   finding before the read.
+   beta of every company is the default; the page says so, with the sentence: "The default beta makes the signal coarser
+   in the blind years than in the seen years." A test shows that the fixed point reads no price after f and no fact filed
+   after f. If the share rises for a reason that is a defect, that is a finding before the read.
