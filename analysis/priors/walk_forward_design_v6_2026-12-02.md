@@ -623,9 +623,13 @@ log key of the blind read is the blob of this file after this amendment.
   0.9326 as printed by Technology; the lowest is 0.8834 (2018).
 - The seen rank persistence under the final rule: 0.003; the matched input is 0.000, so the reading rule of item 1 of the
   decision of the Head of Staff reads the cell at 0.05.
-- The check of the 001- sign (2019 to 2023): the 001- branch agrees with the exchange name in 89% of its points, so it
-  disagrees in about 11%, above the line of 10%. Of the 000- points, 42% (95% interval 32.8% to 51.8%) name an exchange on
-  their own 10-K at f. By amendment 6 these are findings of scope; the rule stays.
+- The check of the 001- sign (sample of seen points, 2019 to 2023), the two error shares of amendment 6:
+  - the 001- branch (kept): 11% of its points (95% interval 6.3% to 18.6%) name no exchange on their own 10-K at f. This
+    is the share that the line of 10% reads, and it is above the line;
+  - the 000- or no-number branch (out): 42% of its points (95% interval 32.8% to 51.8%) name an exchange on their own 10-K
+    at f, so about 4 in 10 of the points that this branch drops were listed at f.
+  By amendment 6 both are findings of scope; the rule stays. The second share is the larger limit: the blind test drops
+  many listed companies with a 000- number (probably Nasdaq companies registered before 2006).
 
 **The count.** The smallest blind count changed (from 1,282 to 634), so by the recount rule the base of item 1 of
 amendment 4 is the new smallest count: floor(634 x 0.8834) = floor(560.08) = **560 names per cut, 4 cuts**. The N run
