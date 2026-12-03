@@ -404,3 +404,34 @@ this step.
 
 **Log key.** The key of the blind read is the blob of this file. This addition changes the blob, so the key is the blob
 after this addition is merged (the blind read has not been made; no earlier key was used).
+
+## Amendment 2 (2026-12-03, before any new power run and before the blind read; for both design gates)
+
+**Cause (synthetic only; no outcome).** The F7 fix of the scale filter (Technology, 75476b1) removed one point in each
+blind cut, so the smallest count is 1,282. The recount at 1,282 names (one panel; rank persistence 0.3; variant b;
+500 persistent placebo runs) gave 85.0% at 0.072 and 87.3% at 0.075, against 90.7% and 92.6% at 1,283 names; the V1
+critical value moved from 5.255 to 6.368. The intervals do not overlap. So a single synthetic panel, with its own
+critical values from 500 placebo runs, does not measure the power to the precision that the 90% rule needs; the noise of
+the panel and of the critical value is not in the Wilson interval (finding of Quality and Risk, who records that its
+validation of the 1,283 cell checked reproduction, not precision).
+
+**Choice of the design owner (remedy B of Quality and Risk), fixed here before the run and governing in both
+directions.**
+1. The power of a cell is the mean over K = 10 independent synthetic panels (panel seeds 1 to 10), each with its own
+   critical values.
+2. Each critical value of V1 comes from 2,000 persistent placebo runs (in place of 500). The real blind test uses the
+   same 2,000 persistent placebo runs for the critical values of V1, so the power describes the test that is read.
+3. 1,000 simulations for each panel.
+4. The page prints the mean power, its spread over the 10 panels and its standard error.
+5. The read: the mean at 0.072 (the floor) and at 0.075 (the decision) against 90%, at the counts after the F7 fix
+   (smallest 1,282), rank persistence 0.3 (the cell that the calibration reads). If the floor or the decision fails,
+   item 3 of the decision of the Head of Staff applies with the s90 of the mean curve (the 90% stays; the claim moves).
+   No further remedy.
+6. The single-panel cells (1,283 and 1,282) are both shown as noise and are not read; the result paragraph of the
+   1,000-simulation cells above is superseded by this amendment for the read.
+7. One run of the cell under these rules; no other run, seed or count.
+
+**Disclosure.** This remedy was chosen after the recount at 1,282 names failed the 90% line (synthetic only, no
+outcome). It is a more precise measure, not a new threshold; it is fixed before its run and governs whatever the result.
+Remedy A (apply item 3 now, on the one-panel 1,282 cell, s90 0.080) was the other choice that passed the gate. The log
+key of the blind read is the blob of this file after this amendment.
