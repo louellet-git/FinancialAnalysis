@@ -669,3 +669,13 @@ ending on or after 15 June 2021). This change was made by Technology, with that 
 says so.
 
 No other change.
+
+**Change of the decision of the Head of Staff (2026-12-03, about 14:20 UTC).** The blind data can be read one time only,
+so no blind read is made before the word of the Head of Staff. The gates, the counts and the power cell go on inside the
+cost cap. After the G-A verdict and the K-panel run, the Head of Staff gets: the count of the two upper float thirds for
+each blind cut, the count of the power cell, the power at 0.075 and s90 of that cell, and the size of two scope errors
+(the points that the 000- branch drops, and the points dropped because the latest listing form by f is a Form 25 or
+25-NSE while the company still files the 10-K of f with a 001- number, a sign of a delisting of one class only). The
+Head of Staff then decides between (a) the read with item 3 as written and (b) one more dated rule for that delisted
+branch before the read. For this one case, this replaces condition 3 of the decision on amendment 6 ("the last
+amendment"). Option (b) is not prepared before that decision.
