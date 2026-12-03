@@ -688,3 +688,33 @@ amendment"). Option (b) is not prepared before that decision.
 **Conditions of Quality and Risk on this change (gate G-A, 2026-12-03).** (1) If the Head of Staff chooses (b), the
 design says that the rule was chosen after the scope counts were seen. (2) Under (b), the counts, the count of the power
 cell, the N run and the K-panel run are done again and gated again, inside the cost cap.
+
+## Amendment 7 (decision of the Head of Staff, 2026-12-03 about 16:45 UTC; before the blind read)
+
+**When and on what.** Made after the scope counts and the synthetic power of the 560 x 4 cell were seen (gates G-A and
+G-B). No return and no outcome was seen. This is option (b) of the change of 14:20 UTC.
+
+**Reason.** At 75.6% power at 0.075, a fail says only that an edge of 2.6% a year is unlikely (s90 0.097), which does
+not answer the question of the target (1.5 points a year for the sleeve). The blind data is read one time, so the test
+must be able to answer it.
+
+1. **The rule (the delisted branch only).** When the latest of the forms 8-A12B, 25, 25-NSE and 15-12B filed on or
+   before f is a 25, 25-NSE or 15-12B, the point is listed if the 10-K filed at f has a 001- file number; if not, it is
+   out. All else of amendments 5 and 6 stays. The 000- branch does not change (a fix needs the cover text of each 10-K;
+   it stays a stated limit of scope). The same-day case stays as it is.
+2. **The check, fixed before its number (decision side only, seen years).** With the tool of the exchange sample (f on
+   or after 2021-07-01; the seed fixed before the draw), take 100 points of the group "the latest form by f is a 25,
+   25-NSE or 15-12B, and the 10-K of f has a 001- number". If 80 or more of the 100 name an exchange on their own 10-K,
+   rule 1 is adopted. If fewer than 80, rule 1 is not adopted, and option (a) applies as written (n 560, s90 0.097). No
+   third option, and no question to the Head of Staff.
+3. **With rule 1 adopted.** The counts, the count of the power cell, the N run and the K-panel run are made again and
+   gated again (the two conditions of Quality and Risk on the change of 14:20 UTC). The floor rule and item 3 apply to the
+   new numbers as written. The scope sentence of the result also names the remaining limits: the old Nasdaq companies
+   with a 000- number, and the companies that the 001- rule keeps by error after a real delisting.
+4. **The word for the blind read (given now).** The read is made one time, and logged, when Quality and Risk has passed
+   the new counts and power (or option (a) by item 2) and the code gate G-C. After (b), the read runs whatever the power;
+   item 3 gives the sentence. Amendment 7 is the last change of the universe rule; a later finding of scope is disclosed
+   only. The validated read goes to the Head of Staff first, before any other reader.
+5. **Cost.** The cap of 250 USD stays (about 42 USD used since 11:35 UTC).
+
+**Log key.** The key of the blind read is the blob of this file after this amendment.
