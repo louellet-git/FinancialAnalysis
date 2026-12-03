@@ -593,3 +593,23 @@ cases with fixed answers: no listing form and a 001- number on the 10-K of f (in
 
 **Disclosure.** Found by Technology from the structure of the filing lists, before any count under amendment 5. The
 log key of the blind read is the blob of this file after this amendment.
+
+**Decision of the Head of Staff on amendment 6 (2026-12-03, about 11:40 UTC): RUN, with four conditions.**
+1. Amendment 6 is the rule (after the PASS of Quality and Risk). It reads only filings by f, and it removes a selection
+   by listing age that is larger than the error it adds.
+2. The scope limit is large, and the page says it in clear words, not as a detail. Before August 2006 a Nasdaq company
+   was registered under section 12(g) and got its 12(b) status with no form, so most Nasdaq companies listed before 2006
+   are out in 2012 to 2015 (examples at that time: Microsoft, Intel, Cisco). The sentence for the result, fixed now:
+   "The blind test covers companies with a 12(b) listing form on EDGAR and older companies with a 001- file number
+   (mostly NYSE and NYSE American), and Nasdaq companies listed after 2006. It does not cover Nasdaq companies listed
+   before 2006 that filed no new listing form." Technology prints, counts only, the points that the 000- branch drops,
+   for each float third (the float of the decision side). This count describes the scope; it does not change the rule.
+3. Amendment 6 is the last amendment of the universe rule. A later finding that is a look-ahead defect (data after f
+   changes who is in) is fixed in the code with a gate of Quality and Risk. A later finding that is a limit of scope or
+   an error of class dated at f is disclosed on the page and changes nothing. If the floor fails on the new counts,
+   item 3 applies as written: no new remedy and no question to the Head of Staff.
+4. Cost. The steps left (counts, seen calibration, power-cell n, N run, K-panel run, code gate, blind read) run as one
+   sequence with the fewest gates that Quality and Risk judges safe; Quality and Risk decides which gates it can join
+   and drops no check. No new study, variant or description beside these steps. If the three sessions (Technology,
+   Fundamental Research, Quality and Risk) use more than 250 USD more before the blind read is validated, the Head of
+   Staff pauses the work until the weekly reset of 2026-12-09.
