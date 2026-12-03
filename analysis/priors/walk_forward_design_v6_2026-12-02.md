@@ -315,3 +315,28 @@ prints the model refusals split by reason (counts only), because a refusal rate 
 
 **Disclosure.** The cut set changed after the counts of the harness were seen (counts only; no return, no outcome, no
 verdict row). The log key of the blind read is the blob of this file after this amendment.
+
+**Result of the power rule (Technology, 2026-12-03; synthetic only; frozen V1 form with 3 lags; not yet validated).**
+4 cuts, V1 on 1-year windows, variant b:
+
+| Names a cut | Rank persistence | Power at 0.075 | 80% strength | 90% strength | Size |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | 0.05 | 93.0% | 0.061 | 0.072 | 1.5% |
+| 1,000 | 0.3 | 86.5% | 0.070 | 0.082 | 1.0% |
+| 1,288 | 0.05 | 96.0% | 0.056 | 0.066 | 5.0% |
+| 1,288 | 0.3 | 86.5% | 0.068 | 0.081 | 3.5% |
+
+The rank persistence is a convention of the power page, and both values are read. With 0.3, neither 1,000 nor 1,288
+names reach 90% power at 0.072 or less. **So, by the rule fixed above, the 4-cut table does not decide at 90% power.**
+The rule is not changed here. A change of the power asked (the Head of Staff set 90%) or a calibration of the rank
+persistence of 1-year returns on the seen years (it reads returns but no signal) is a new decision for the Head of Staff
+and both gates, disclosed as made after this synthetic cell (no outcome). With 80% power, all four cells reach it at
+0.070 or less.
+
+**Counts after the fixes of Quality and Risk (Technology, 2026-12-03; counts only).** In the two upper float thirds, start
+years 2011 to 2015: 463, 1,412, 1,434, 1,338, 1,283. Model refusals by reason (all points of the cut): "history too
+short" 66, 941, 554, 504, 527; "no fixed point of the equity weight" 109, 138, 573, 763, 878; "missing capex" 27 to 119;
+"missing shares_diluted" 17 to 108; "no table cell" 109 in 2011 and about 0 after. **Selection:** the refusals for the
+equity weight grow from 2013 to 2015, so the blind table holds fewer of the companies whose equity value has no fixed
+point (mostly companies with a large debt against a small equity value). The claim of the table covers only the
+companies that the model values.
