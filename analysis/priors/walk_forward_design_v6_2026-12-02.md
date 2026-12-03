@@ -366,9 +366,11 @@ the synthetic 4-cut cell, with no outcome seen; it holds only if Quality and Ris
 4. "No decision" (option a) is not used while items 1 to 3 give a test that decides.
 5. **Before the read: the refusals for the equity weight.** The page prints, for each cut, the share of the points
    refused for "no fixed point of the equity weight" (split: non-positive equity value, no convergence), and shows that
-   the refusal uses no price and no fact filed after f. In the blind years the store has no price before 2016-11, so the
-   beta of every company is the default; the page says so, with the sentence: "The default beta makes the signal coarser
-   in the blind years than in the seen years." A test shows that the fixed point reads no price after f and no fact filed
+   the refusal uses no price and no fact filed after f. The model uses the default beta in all years (`run_model` gives
+   no market index), so the beta is the same in the seen and the blind years; the page says so in these words.
+   (Corrected 2026-12-03, before the read, finding F4 of Quality and Risk: the earlier sentence "The default beta makes the
+   signal coarser in the blind years than in the seen years" was false. The log key of the blind read is the blob of this
+   file after this correction.) A test shows that the fixed point reads no price after f and no fact filed
    after f. If the share rises for a reason that is a defect, that is a finding before the read.
 
 ## Result of the 1,000-simulation cells (2026-12-03; an addition, no change of a rule)
