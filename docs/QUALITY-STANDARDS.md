@@ -231,8 +231,21 @@ the algo strat explicitly states otherwise. Full steam."):
       (constants, not fitted). The quote comes from the Alpaca options feed in `docs/DATA-SOURCES.md`, never
       from a model price.
    d. The expiry is 7 to 45 calendar days after the order date (a convention, not fitted).
-   e. A person closes each option position before 15:00 New York on the last trading day before the expiry (or
-      one hour before an early close). The program may close the single long option of a at any time of the
+   e. Each option position is closed before 15:00 New York on the last trading day before the expiry (or one hour
+      before an early close). Who closes it:
+      - Before the paper-stage rule below is in effect, and always for a live order: a named person closes it, and
+        that person has a tested close on that person's own computer.
+      - Paper stage (decision of the Head of Staff, 2026-12-03, under the owner's word of that day: "If you think you
+        should approve then you approve"; record of the Head of Staff): two program controls replace the named
+        person. (1) The program close of the main run starts at 14:30 New York (30 minutes before the deadline; on
+        an early close, before its deadline) on the trading day before the last trading day before the expiry, and
+        the report of a date has a BREACH line when the sleeve holds an option at the end of a day inside its close
+        window. (2) A separate close-only firing (`fa algo run ... --close-only`) runs on each trading day; it can
+        only sell the held option to close. This rule takes effect when the close-only firing has passed its first
+        clean run (the smoke test of ticket T-20261202-option-close-early) and Quality and Risk has read it. A
+        position that is still open at the deadline is an ALERT, and a person closes it; the paper-stage rule does
+        not remove this duty, it removes the need to name the person before the start.
+      The program may close the single long option of a at any time of the
       session, also after that deadline and on the expiry day, with a limit sell of the held quantity at least at the
       bid, on a fresh, uncrossed quote that has a bid; for the close before the deadline it keeps one working day
       order (repriced at most every 5 minutes) rather than many short orders. This sell never
@@ -354,8 +367,14 @@ so this rule makes the comparison honest and stops what does not work):
    when the record has 60 trading days or 15 closed trades: the sleeve stops if its excess return is below -10% or a
    stop of control 4 was hit; no claim is made. Decision read, when the record has 120 trading days and 30 closed
    trades (the minimum of point 2): "better" shown: continue, and the paper capital may double inside the envelope;
-   excess return below 0: stop; between: continue once until 250 trading days and 60 closed trades, then stop if
-   "better" is not shown. The run-time stops of control 4 act at all times.
+   a mean excess return with a t value of -2 or lower (the statistic of point 2): stop; all other cases: continue
+   with the same paper capital, and no claim is made. The decision read is made again at 250 trading days and 60
+   closed trades, and then after each further 250 trading days, with the same rule. The run-time stops of control 4
+   act at all times. (Change of 2026-12-03, decision of the Head of Staff under the owner's word of that day, record
+   of the Head of Staff. The rule before it stopped a sleeve when the excess return was below 0 at 120 days, and
+   when "better" was not shown at 250 days. With the tracking error of point 6, these two results come mostly from
+   noise, and a stop of a paper sleeve saves no money: it only ends the record. The safety read and control 4 are
+   not changed. This change does not move any condition of a live order in point 4.)
 4. What a paper record supports: the code follows its rule, and a forward test of the signal after paper costs. What
    it does not support: live fills, queue, market impact and capacity. A live order needs the decision of the owner
    and a review of the weight of the first order gate, with at least: a 6-month decision read "better" after costs;
