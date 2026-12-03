@@ -419,8 +419,12 @@ validation of the 1,283 cell checked reproduction, not precision).
 directions.**
 1. The power of a cell is the mean over K = 10 independent synthetic panels (panel seeds 1 to 10), each with its own
    critical values.
-2. Each critical value of V1 comes from 2,000 persistent placebo runs (in place of 500). The real blind test uses the
-   same 2,000 persistent placebo runs for the critical values of V1, so the power describes the test that is read.
+2. Each critical value of V1 comes from N persistent placebo runs (in place of 500). The rule for N, fixed now: N is
+   the smallest count at which the bootstrap standard error of the 95th percentile of V1 is under 2% of its value, with
+   a maximum of N = 5,000 (the cost limit). N is measured on the synthetic panels only (1,282 names x 4 cuts, rank
+   persistence 0.3, panel seeds 1 to 10, no signal), and the largest N that the 10 panels need is used. No placebo is
+   computed on the blind points to choose N (the blind-cut guard allows counts only). The real blind test then uses
+   that N, already fixed, for the critical values of V1, so the power describes the test that is read.
 3. 1,000 simulations for each panel.
 4. The page prints the mean power, its spread over the 10 panels and its standard error.
 5. The read: the mean at 0.072 (the floor) and at 0.075 (the decision) against 90%, at the counts after the F7 fix
@@ -429,9 +433,14 @@ directions.**
    No further remedy.
 6. The single-panel cells (1,283 and 1,282) are both shown as noise and are not read; the result paragraph of the
    1,000-simulation cells above is superseded by this amendment for the read.
-7. One run of the cell under these rules; no other run, seed or count.
+7. Two runs, in this order, each gated by Quality and Risk: the N run (item 2), then one K-panel run of the cell; no
+   other run, seed or count.
 
 **Disclosure.** This remedy was chosen after the recount at 1,282 names failed the 90% line (synthetic only, no
 outcome). It is a more precise measure, not a new threshold; it is fixed before its run and governs whatever the result.
-Remedy A (apply item 3 now, on the one-panel 1,282 cell, s90 0.080) was the other choice that passed the gate. The log
+Remedy A (apply item 3 now, on the one-panel 1,282 cell, s90 0.080) was the other choice that passed the gate. The
+single-panel cells at 1,283 and 1,282 names are both noise and are not read. The validation of the 1,283 cell by Quality
+and Risk checked that the numbers reproduce, not that the measure was precise enough. The panel also changes with the
+count (one random stream for all names), so a single panel with a stable critical value would still depend on that one
+panel; hence the mean over K panels. The log
 key of the blind read is the blob of this file after this amendment.
