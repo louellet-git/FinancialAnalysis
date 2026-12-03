@@ -544,3 +544,72 @@ cut is the SEC filer list of that date by CIK, and at least 10% of the listed-at
 
 **Disclosure.** Found at the harness code gate (2026-12-03), from dates and counts only, before the K-panel run and the
 blind read. The log key of the blind read is the blob of this file after this amendment.
+
+## Amendment 6 (2026-12-03, before any count under amendment 5; data facts of Technology)
+
+**Cause (no count under the rule, no return).** Technology found two facts before the code of amendment 5. (1) A
+company that was listed before EDGAR (before about 1996) and never filed a new 8-A12B has no listing form on EDGAR. In a
+sample of 3,000 filing lists, 1,202 have an 8-A12B and 1,594 have any of 8-A12B, 25, 25-NSE or 15-12B, so about half
+have none. Amendment 5 alone makes such a company "not listed" at every f. That keeps the new listings and drops the
+old companies: a selection by listing age, probably larger than the bias that G3 removed. (2) The store has no filing
+list for the companies with a ticker folder today; Technology gets them (paced SEC client, one list for each company).
+
+**The dated rule, completed.** Take the forms 8-A12B, 25, 25-NSE and 15-12B of the company filed on or before f.
+- If one or more exist, amendment 5 applies: the point is listed only if the latest of them is an 8-A12B.
+- If none exists, the point is listed only if the 10-K filed at f has an Exchange Act file number with the prefix 001-
+  (a registration under section 12(b)). A file number with the prefix 000- (section 12(g)) or no file number: out.
+The file number is the number of the 10-K at f itself, from the entry of that filing in the filing list, so it is
+dated at f. It never comes from the company record of today.
+
+**Every candidate has its filing list.** The rule reads the filing list of each candidate, so a missing list must not
+decide. Before any count under the rule: (1) each candidate of the blind and the seen cuts, the companies with a ticker
+folder today included, has its filing list in the store (a targeted fetch of the missing submissions files of the
+candidate CIKs by Technology, under the SEC request limits; not a bulk download); (2) the page prints, for each cut, the
+share of candidates with a filing list. The rule runs only when that share is 100%, or when the missing CIKs are listed
+with the reason. Without this, the rule would drop the survivors (no list) and keep the companies that left (a list):
+a selection by later fate.
+
+**A check of the 001- sign on the seen years.** The sign is measured, not assumed. On the 10-Ks filed 2019 to 2023
+(the seen years, where the cover has the XBRL tag dei:SecurityExchangeName), the page prints a table of the branch
+(001-, 000-, no number) against the exchange name (present: listed; absent: not listed), with the agreement and the two
+error shares. The line, fixed now: if the 001- branch disagrees with the exchange name in more than 10% of its points,
+the page reports it as a finding of scope, with the table; the rule stays (decision of the Head of Staff, item 3).
+Below the line, the rule stays as written. If the store cannot give the exchange name, Technology says so, and Quality
+and Risk decides before any count.
+
+**The count of each branch.** The page prints, for each cut, the points kept by the form branch and by the 001- branch.
+
+**Known errors (all from filings by f, so they do not depend on the later fate).** A company that delisted before
+electronic filing can keep a 001- number (in by error). A company listed on Nasdaq before Nasdaq became an exchange
+(2006) often keeps its old 000- number (out by error); so the blind table under-counts old Nasdaq companies. The page
+prints the count of points that each branch of the rule keeps, and it says in clear words that old Nasdaq companies
+with a 000- number are out.
+
+**What follows.** The table population (31 December of the cut year), the counts of amendment 5, the seen calibration,
+the seen share of amendment 4 (each measured once, under the final rule of amendments 5 and 6 together), the floor, the recount rule and item 3 apply to the completed rule without change. The
+rule is fixed now, before any count under it; the counts do not choose it. The code test of amendment 5 gets two more
+cases with fixed answers: no listing form and a 001- number on the 10-K of f (in); no listing form and a 000- number
+(out).
+
+**Disclosure.** Found by Technology from the structure of the filing lists, before any count under amendment 5. The
+log key of the blind read is the blob of this file after this amendment.
+
+**Decision of the Head of Staff on amendment 6 (2026-12-03, about 11:40 UTC): RUN, with four conditions.**
+1. Amendment 6 is the rule (after the PASS of Quality and Risk). It reads only filings by f, and it removes a selection
+   by listing age that is larger than the error it adds.
+2. The scope limit is large, and the page says it in clear words, not as a detail. Before August 2006 a Nasdaq company
+   was registered under section 12(g) and got its 12(b) status with no form, so most Nasdaq companies listed before 2006
+   are out in 2012 to 2015 (examples at that time: Microsoft, Intel, Cisco). The sentence for the result, fixed now:
+   "The blind test covers companies with a 12(b) listing form on EDGAR and older companies with a 001- file number
+   (mostly NYSE and NYSE American), and Nasdaq companies listed after 2006. It does not cover Nasdaq companies listed
+   before 2006 that filed no new listing form." Technology prints, counts only, the points that the 000- branch drops,
+   for each float third (the float of the decision side). This count describes the scope; it does not change the rule.
+3. Amendment 6 is the last amendment of the universe rule. A later finding that is a look-ahead defect (data after f
+   changes who is in) is fixed in the code with a gate of Quality and Risk. A later finding that is a limit of scope or
+   an error of class dated at f is disclosed on the page and changes nothing. If the floor fails on the new counts,
+   item 3 applies as written: no new remedy and no question to the Head of Staff.
+4. Cost. The steps left (counts, seen calibration, power-cell n, N run, K-panel run, code gate, blind read) run as one
+   sequence with the fewest gates that Quality and Risk judges safe; Quality and Risk decides which gates it can join
+   and drops no check. No new study, variant or description beside these steps. If the three sessions (Technology,
+   Fundamental Research, Quality and Risk) use more than 250 USD more before the blind read is validated, the Head of
+   Staff pauses the work until the weekly reset of 2026-12-09.
