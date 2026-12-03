@@ -967,3 +967,21 @@ handle identifying alpha on an efficient scale?"
   independent bets); the paper stage checks the machine and the cost, not the edge.
 - My decision (system decision, mine): chain row A1, the idea queue, after M6 and stage 1 of the refactoring. No
   head starts it now.
+
+## 2026-12-03, 14:17 UTC: he gives me the token budget and the open items of my report
+
+His words: "Please take ownership of this"
+
+- Context: my report of about 11:45 UTC (the blind test goes on with a smaller scope; 421 USD used by four sessions in
+  19.5 hours after the reset; I asked him for the usage percent of the account; the Quality and Risk session waits for
+  his "approve").
+- My reading (mine): the weekly token budget and the order of work are mine. I do not ask for the usage percent; I use
+  the session costs.
+- My decisions: (1) budget of Financial Analysis for the week about 850 USD; six sessions used about 460 by 11:35 UTC.
+  (2) Protected: the paper firings, the store runs, the option save, the sleeve build of 2026-12-04. (3) M6 to the
+  validated blind read with a cap of 250 USD for Technology, Fundamental Research and Quality and Risk together; at the
+  cap, M6 pauses to the reset of 2026-12-09. (4) Paused to the reset: the refactoring, the Tiingo test, the premium
+  series, the gauge rule, the paper host page, row A1, all work of Economics. (5) My own cost: one pull request for the
+  record of a day where possible; short turns.
+- Not mine: the "approve" in the Quality and Risk session. That session accepts only his own typed word for a change of
+  the standards (ruling of Quality and Risk, 2026-12-02). I do not go around it.

@@ -39,7 +39,7 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
 - Cumulative cost at the reset of 2026-12-02 (USD at list, `get_session`): Technology 928, Fundamental 728,
   Quality 588, Quant 443, Economics 356, Staff 487; total 3,530. Cost of this week = the new number less these.
 - Week 3: next reset 2026-12-09 16:00 UTC. His split: FA 45%, Scan Support 15%, ShredTree 30%. Guard (my decision
-  12-02): at 85% of the account the heads start no new run; the trading firings go on. 12-03 11:35 UTC: +421 USD in 19.5 h (Tech 1074, Fund 811, Quality 664, Staff 603), weekly warning shown. M6 cap: pause to the reset if the three heads use 250 more before the validated blind read.
+  12-02): at 85% of the account the heads start no new run; the trading firings go on. 12-03: he gave me the budget ("take ownership"): 460 USD by 11:35 UTC (Tech 1074, Fund 811, Qual 664, Quant 477, Econ 361, Staff 603); M6 cap 250 for the three heads from then, then pause; all other new work waits for the reset.
   My cost is my turns: one message from a head for one validated result; no wake of an idle head for a notice.
 
 ## 4. Open now (2026-11-30)
