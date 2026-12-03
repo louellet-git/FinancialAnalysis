@@ -1007,3 +1007,14 @@ His words: "If you think you should approve then you approve"
   correct it for one case: no blind read before my word. Reason: the blind data can be read one time only, and I saw
   in the work of Quality and Risk (not yet a verdict) that the company counts under amendment 6 can be much lower.
   I decide after the validated counts: read as written, or one more dated rule first.
+
+## 2026-12-03, 14:33 UTC: a status update, and what a status update contains
+
+His words: "Status update? I only want to know about what's bringing us closer to our goals"
+
+- A standing preference for each status update: only the progress towards the goals. It is point 12 of
+  `memory/owner-report-style.md`.
+- My answer: the blind test (a look-ahead defect of the company list was removed before the read; the read waits for
+  the validated counts and my decision), the paper trading (first day with the share sleeve and the option sleeve;
+  the stock sleeve builds on 2026-12-04), and the two changes of the standards (PR 463, merged after the PASS of
+  Quality and Risk).
