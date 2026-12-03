@@ -638,7 +638,8 @@ fn cuts(dir: &Path, store: &Path, years: &[i32], a: &Args) -> Result<i32, String
         println!("start year {y}: {} CIKs, {} rows ({} by the fiscal calendar, the company left)", ciks.len(), v.len(), fiscal);
     }
     if let Some(out) = &a.out {
-        save(out, csv_of(&rows).as_bytes())?;
+        let head = "# Candidate list BEFORE the universe rule (listed, standard template, the M1 rule): the harness applies that rule later and prints its counts per cut.\n# Public filer ids, filing dates, float dates and the float value only; no price, no return.\n# t1 = the first float date after f in the facts of the company (t1_rule next_float); else t0 + 1 year (t1_rule t0_plus_1y, the company left).\n";
+        save(out, format!("{head}{}", csv_of(&rows)).as_bytes())?;
         println!("wrote {} rows to {}", rows.len(), out.display());
     }
     Ok(0)
