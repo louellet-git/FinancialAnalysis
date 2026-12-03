@@ -307,7 +307,9 @@ power is reached at a strength of 0.072 or less (the low end of the target range
 with the floor of 1,000. If not, the floor rises to the smallest count at which 90% power is reached at 0.072 or less;
 if 1,288 names do not reach it, the 4-cut table does not decide and the page says so. The cell keeps the frozen V1 form (3 Newey-West
 lags in the statistic and in the placebo). With 4 cut points, the critical values come from the placebo, so the size
-stays controlled, and the power is what the cell measures; the page says so.
+stays controlled, and the power is what the cell measures; the page says so. The power cells of this amendment use 1,000 simulations; the 200-simulation
+cells are noise and are not read (at 200 simulations, 1,288 x 4 at persistence 0.3 gave 86.5% at 0.075 and 1,283 x 4
+gave 93.5%, a difference of about 2.5 standard errors). The read is at 0.075 against 90%, as frozen.
 
 **The counts of the floor check.** The floor is checked on the counts printed again after the fix of the decision-side
 price_jump filter (A-205: on the decision side, only the earlier neighbour row; no row filed after f). The page also
