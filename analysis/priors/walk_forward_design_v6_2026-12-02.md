@@ -573,7 +573,7 @@ a selection by later fate.
 (the seen years, where the cover has the XBRL tag dei:SecurityExchangeName), the page prints a table of the branch
 (001-, 000-, no number) against the exchange name (present: listed; absent: not listed), with the agreement and the two
 error shares. The line, fixed now: if the 001- branch disagrees with the exchange name in more than 10% of its points,
-the page says so, and that is a finding before the read; a design gate decides the next step before any blind count.
+the page reports it as a finding of scope, with the table; the rule stays (decision of the Head of Staff, item 3).
 Below the line, the rule stays as written. If the store cannot give the exchange name, Technology says so, and Quality
 and Risk decides before any count.
 
