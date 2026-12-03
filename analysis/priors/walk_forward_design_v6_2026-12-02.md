@@ -340,3 +340,24 @@ short" 66, 941, 554, 504, 527; "no fixed point of the equity weight" 109, 138, 5
 equity weight grow from 2013 to 2015, so the blind table holds fewer of the companies whose equity value has no fixed
 point (mostly companies with a large debt against a small equity value). The claim of the table covers only the
 companies that the model values.
+
+**Decision of the Head of Staff (2026-12-03, about 03:09 UTC, under the owner's word of 2026-12-02 21:14 UTC; made after
+the synthetic 4-cut cell, with no outcome seen; it holds only if Quality and Risk validates the numbers).**
+1. **Calibration of the rank persistence (fixed here before its number).** Measure on the seen years (start years 2017
+   to 2023; proxy returns as in the float table; returns only, no signal): the Spearman of the 1-year excess return of the
+   same companies between adjacent start years, the mean over the pairs. Reading rule: at 0.05 or less, read the cell at
+   0.05; above 0.05 and at 0.3 or less, read the cell at 0.3 (the worse of the two); above 0.3, run one synthetic cell at
+   the measured value and read it.
+2. If the cell that is read gives 90% power at 0.075 with the counts of the 4 cuts, the design stays as frozen with 4
+   cuts.
+3. If not, the 90% stays and the claim moves: the target does not enter the pass rule; it only says what a fail means.
+   The test runs. A fail is stated at the strength s90 that has 90% power in the cell that was read. **The sentence for
+   a fail, fixed before the read:** "V1 failed. If the top fifth had an edge of 26.9 x s90 percent a year or more (at s90
+   = 0.082: about 2.2% a year, a sleeve advantage of about 1.8 points a year after cost and drag), the test would have
+   passed in 9 of 10 cases; so an edge of that size is unlikely." No 80% option.
+4. "No decision" (option a) is not used while items 1 to 3 give a test that decides.
+5. **Before the read: the refusals for the equity weight.** The page prints, for each cut, the share of the points
+   refused for "no fixed point of the equity weight" (split: non-positive equity value, no convergence), and shows that
+   the refusal uses no price and no fact filed after f. In the blind years the store has no price before 2016-11, so the
+   beta of every company is the default; the page says so. If the share rises for a reason that is a defect, that is a
+   finding before the read.
