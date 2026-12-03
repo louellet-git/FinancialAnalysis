@@ -291,3 +291,21 @@ model.
 - Limits: the cells with 1,500 and 2,500 names are matched to the S&P 500 survivors of 2017 to 2023, not to the M3 cuts
   (with the 2008 crash and a lower presence); the V3 columns are rough. The tracking error of section 4 comes from an
   in-sample backtest on survivors.
+
+## Amendment 1 (2026-12-03, before the blind read; for both design gates)
+
+**Cause, counts only.** The counts of the harness (Technology, PR 444; counts only, no outcome, no V, B or H row) give the
+names in the two upper float thirds for each start year: 2011: 462; 2012: 1,406; 2013: 1,437; 2014: 1,340; 2015: 1,288.
+Cut 2011 is under the floor of 1,000 names (the XBRL phase-in: 1,349 candidates before the universe rule).
+
+**Change.** The blind table is the start dates 2012 to 2015: 4 cuts. Cut 2011 is printed with the words "under the size
+floor; it does not decide", as a description. The floor stays 1,000 names in the two upper float thirds of each cut.
+
+**Power, rule fixed before its number.** One synthetic cell of 4 cuts (V1 on 1-year windows, variant b, the two rank
+persistences, the same form as the 5-cut cell) at 1,000 names and at 1,288 names (the smallest of the four cuts). If 90%
+power is reached at a strength of 0.072 or less (the low end of the target range) with 1,000 names, the amendment stands
+with the floor of 1,000. If not, the floor rises to the smallest count at which 90% power is reached at 0.072 or less;
+if 1,288 names do not reach it, the 4-cut table does not decide and the page says so.
+
+**Disclosure.** The cut set changed after the counts of the harness were seen (counts only; no return, no outcome, no
+verdict row). The log key of the blind read is the blob of this file after this amendment.
