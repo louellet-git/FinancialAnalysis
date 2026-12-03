@@ -646,9 +646,13 @@ the size floor" as a fact of size. The grid of strengths (fixed now, before the 
 3. The page prints the whole mean curve and says if it is not monotone.
 4. A cap: if no strength up to 0.20 reaches 90%, the page says "s90 is above 0.20", and the fail sentence uses 0.20 with
    the words "at least". Technology gives the cost estimate of the extension before the run (the cost stop of 250 USD).
-5. s90 is printed to 3 decimals. The fail sentence uses the fixed formula (an edge of 26.9 x s90 percent a year, and the
-   same conversion for the sleeve advantage after cost and drag as in item 3); the example numbers of item 3 (0.082,
-   2.2%, 1.8 points) are replaced by the computed values.
+5. s90 is printed to 3 decimals. The fail sentence uses fixed formulas from the target table of section 1, and the
+   example numbers of item 3 (0.082, 2.2%, 1.8 points) are replaced by the computed values:
+   - the top-fifth edge E = 26.9 x s90 (percent a year), printed to 1 decimal;
+   - the sleeve advantage after cost and drag, as a range: from 1.54 x E - 0.3 - 1.37 to 1.59 x E - 0.2 - 1.37 (points
+     a year; the ratio top 20 / top fifth 1.54 to 1.59, the cost 0.3 to 0.2, the drag 1.37), each printed to 1 decimal.
+     The sentence says "a sleeve advantage of about A_low to A_high points a year after cost and drag". At s90 = 0.082
+     this gives E = 2.2 and 1.7 to 1.9 points (the example of item 3 used one value, 1.8).
 
 **The N of amendment 2.** N is measured on synthetic panels of 560 x 4 (not 1,282 x 4), by the same recount rule.
 
