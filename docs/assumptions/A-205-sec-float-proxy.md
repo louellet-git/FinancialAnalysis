@@ -59,3 +59,17 @@ times). On the OUTCOME side (the proxies at t1 and t2) the two-neighbour form st
 counts of 2026-12-03 (2 to 13 points per cut were removed by `price_jump` alone in the old form). Test:
 `the_decision_side_filter_reads_no_row_filed_after_f` (`rust/src/dcf/wf_float.rs`): a poison row filed at f + 1 does not change
 the proxy at f.
+
+## Amendment, 2026-12-03 (finding F7): the neighbour of another count kind
+
+Status: NOT VALIDATED (sent to Quality and Risk 2026-12-03). The rule `price_jump` compared a count only with a clean count of the
+same kind in the neighbour row. On the decision side the earlier row can lack a count kind. For CIK 12239 at f 2016-03-29, the
+row of 2014-06-30 has no count (ii-b). Thus the row of 2015-06-30 stayed unflagged in that kind while the kinds (i) and (ii-a)
+were flagged, and the proxy took the unflagged kind. Now the neighbour price for kind k is its own clean count, or else the
+price of its first other clean kind. The float is the same fact in all kinds, and only the count differs. A `price_jump` flag
+of an earlier kind pass does not make a neighbour unclean. No threshold changed. The rule was frozen (commit 75476b1) before any
+count of its effect was read. Tests (they fail on the old code): `price_jump_uses_a_neighbour_of_another_count_kind_when_the_own_kind_is_absent`
+and `price_jump_between_two_different_counts_and_with_no_clean_neighbour_of_the_same_kind` (`rust/src/dcf/float_proxy.rs`).
+Effect: 0 / 1 / 1 / 1 / 1 points removed in the blind start years 2011 to 2015 (`analysis/priors/v6_counts_f7_2026-12-03.md`).
+The smallest count in the two upper thirds changes from 1,283 to 1,282. In the seen start years, 0 / 3 / 0 / 0 / 1 / 1 / 0 points
+are removed (`analysis/priors/v6_seen_counts_f7_2026-12-03.md`).
