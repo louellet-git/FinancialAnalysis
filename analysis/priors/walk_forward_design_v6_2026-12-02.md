@@ -613,3 +613,73 @@ log key of the blind read is the blob of this file after this amendment.
    and drops no check. No new study, variant or description beside these steps. If the three sessions (Technology,
    Fundamental Research, Quality and Risk) use more than 250 USD more before the blind read is validated, the Head of
    Staff pauses the work until the weekly reset of 2026-12-09.
+
+## The count of the power cell (amendment 4, item 1; written 2026-12-03 before the N run; holds only after gate G-A)
+
+**Inputs (Technology, PR 444 at dff6933; counts and seen data only; to be validated by Quality and Risk at gate G-A).**
+- Two upper float thirds of the blind cuts under the final rule (amendments 5 and 6), 2012 / 2013 / 2014 / 2015:
+  634 / 773 / 713 / 694. Each cut is under the floor of 1,282 names.
+- The share of amendment 4, seen start years 2017 to 2023: 0.9190 / 0.8834 / 0.8938 / 0.9288 / 0.9190 / 0.9267 /
+  0.9326 as printed by Technology; the lowest is 0.8834 (2018).
+- The seen rank persistence under the final rule: 0.003; the matched input is 0.000, so the reading rule of item 1 of the
+  decision of the Head of Staff reads the cell at 0.05.
+- The check of the 001- sign (sample of seen points, 2019 to 2023), the two error shares of amendment 6:
+  - the 001- branch (kept): 11% of its points (95% interval 6.3% to 18.6%) name no exchange on their own 10-K at f. This
+    is the share that the line of 10% reads, and it is above the line;
+  - the 000- or no-number branch (out): 42% of its points (95% interval 32.8% to 51.8%) name an exchange on their own 10-K
+    at f, so about 4 in 10 of the points that this branch drops were listed at f.
+  By amendment 6 both are findings of scope; the rule stays. The second share is the larger limit: the blind test drops
+  many listed companies with a 000- number (probably Nasdaq companies registered before 2006).
+
+**The count.** The smallest blind count changed (from 1,282 to 634), so by the recount rule the base of item 1 of
+amendment 4 is the new smallest count: floor(634 x 0.8834) = floor(560.08) = **560 names per cut, 4 cuts**. The N run
+and the K-panel run of amendment 2 use 560 x 4, variant b, the input of rank persistence of the 0.05 cell.
+
+**What applies.** The floor fails. By the decision of the Head of Staff on amendment 6 (item 3), item 3 of the decision
+of 03:09 UTC applies as written, with no new remedy: the 90% stays, the test runs, and a fail is stated at the strength
+s90 that has 90% power in the mean curve of the K-panel run, with the fixed fail sentence. The page also prints "under
+the size floor" as a fact of size. The grid of strengths (fixed now, before the K-panel run):
+1. If the grid does not reach 90% mean power, it is extended in steps of 0.01. Each added strength is one more grid
+   point of the same run: the same 10 panels (seeds 1 to 10), the same N, the same simulation seeds and the same cell.
+2. s90 is the linear interpolation between the last grid strength under 90% and the first one at or above 90% (the first
+   crossing, scanning up). This gives a slightly larger s90 than the curve itself, so it is conservative.
+3. The page prints the whole mean curve and says if it is not monotone.
+4. A cap: if no strength up to 0.20 reaches 90%, the page says "s90 is above 0.20", and the fail sentence uses 0.20 with
+   the words "at least". Technology gives the cost estimate of the extension before the run (the cost stop of 250 USD).
+5. s90 is printed to 3 decimals. The fail sentence uses fixed formulas from the target table of section 1, and the
+   example numbers of item 3 (0.082, 2.2%, 1.8 points) are replaced by the computed values:
+   - the top-fifth edge E = 26.9 x s90 (percent a year), printed to 1 decimal;
+   - the sleeve advantage after cost and drag, as a range: from 1.54 x E - 0.3 - 1.37 to 1.59 x E - 0.2 - 1.37 (points
+     a year; the ratio top 20 / top fifth 1.54 to 1.59, the cost 0.3 to 0.2, the drag 1.37), each printed to 1 decimal.
+     The sentence says "a sleeve advantage of about A_low to A_high points a year after cost and drag". At s90 = 0.082
+     this gives E = 2.2 and 1.7 to 1.9 points (the example of item 3 used one value, 1.8).
+
+**The N of amendment 2.** N is measured on synthetic panels of 560 x 4 (not 1,282 x 4), by the same recount rule.
+
+**One rule for a table under the floor.** Section 3, item 3, says that a table under the floor prints "it does not
+decide" and no V1 verdict. For this case, the decision of the Head of Staff on amendment 6 (item 3 of the decision of
+03:09 UTC) governs: the page prints the V1 verdict, "under the size floor" as a fact of size, the power sentence of
+amendment 4 ("The power was computed for n = 560; the read has n = Y."), and, on a fail, the fixed fail sentence at s90.
+The code today prints "under the size floor; it does not decide" for the V1 and TOTAL lines; Technology changes it, with
+a test with fixed answers, before the code freeze (gate G-C). No read is made before this change.
+
+**The window of the 001- check.** The spec named the 10-Ks filed 2019 to 2023. Technology used the 10-Ks with f on or
+after 2021-07-01, because the cover tag dei:SecurityExchangeName was phased in (small filers tag the cover from periods
+ending on or after 15 June 2021). This change was made by Technology, with that reason; it was not in the spec. The page
+says so.
+
+No other change.
+
+**Change of the decision of the Head of Staff (2026-12-03, about 14:20 UTC).** The blind data can be read one time only,
+so no blind read is made before the word of the Head of Staff. The gates, the counts and the power cell go on inside the
+cost cap. After the G-A verdict and the K-panel run, the Head of Staff gets: the count of the two upper float thirds for
+each blind cut, the count of the power cell, the power at 0.075 and s90 of that cell, and the size of two scope errors
+(the points that the 000- branch drops, and the points dropped because the latest listing form by f is a Form 25 or
+25-NSE while the company still files the 10-K of f with a 001- number, a sign of a delisting of one class only). The
+Head of Staff then decides between (a) the read with item 3 as written and (b) one more dated rule for that delisted
+branch before the read. For this one case, this replaces condition 3 of the decision on amendment 6 ("the last
+amendment"). Option (b) is not prepared before that decision.
+
+**Conditions of Quality and Risk on this change (gate G-A, 2026-12-03).** (1) If the Head of Staff chooses (b), the
+design says that the rule was chosen after the scope counts were seen. (2) Under (b), the counts, the count of the power
+cell, the N run and the K-panel run are done again and gated again, inside the cost cap.
