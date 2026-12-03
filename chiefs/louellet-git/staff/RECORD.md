@@ -936,3 +936,12 @@ His words: "How is the current algorithm?"
   2026-12-02), 16 fills, 8 round trips of 1 share, +2.71 USD before fees, flat at each close. Its rule is the
   demo rule, a test of the machine and not a strategy with an edge. The option sleeve sends its first order on
   2026-12-03 and the stock sleeve builds on 2026-12-04.
+
+## 2026-12-03, 03:45 UTC: the meaning of "power"
+
+His words: "What is power meant as?"
+
+- No new instruction. He asks about the word "power" in my report on the blind test (design version 6).
+- My answer: power is the probability that the test gives a pass when the model has a real edge of the stated
+  size. 92.6% power at 2.0% a year: of 100 worlds with that edge, the test gives a pass in about 93.
+- Note for my reports (mine): define a statistical term at its first use, in one line.
