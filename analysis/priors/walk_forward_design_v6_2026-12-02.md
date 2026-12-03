@@ -725,6 +725,20 @@ must be able to answer it.
   (Class A and similar). Classes named as notes, debentures, preferred shares, depositary shares of preferred shares,
   warrants, rights or units do not count. If the tag is missing, the point counts as "not named". The page prints the
   title text of each point, so that Quality and Risk can check each decision.
+- **The exact test of a title (written before the draw, for the code).** Each dei:Security12bTitle is paired with the
+  dei:SecurityExchangeName of the same contextRef. Normalise the title: lower case, one space between words.
+  1. Remove one leading class label, if present: "class " or "series " and the next word (for example "class a").
+  2. The title counts if it then starts with one of: "common stock", "common shares", "common share", "ordinary shares",
+     "ordinary share", "common units", "capital stock", "shares of beneficial interest", "shares". The first security
+     named decides, so "common stock and associated preferred stock purchase rights" counts.
+  3. A title that starts with "american depositary shares", "american depositary share" or "depositary shares" counts
+     only if it also contains "ordinary share" or "common" and does not contain "preferred" or "preference".
+  4. Every other title does not count. Examples: notes, debentures, bonds, preferred or preference shares, depositary
+     shares of preferred shares, warrants, rights, and units (for example "units, each consisting of one share and one
+     warrant").
+  5. The point names an exchange if at least one pair has a title that counts and a non-empty exchange name. An exchange
+     name with no title in its context, and a title with no exchange name, do not count.
+  The page prints each title, its pair and the decision of steps 1 to 5. The seed stays 17.
 - The page states the decision with the Wilson 95% interval of the share, and this sentence: "The check is on filers of
   2021 to 2023; the rule applies to the cuts 2012 to 2015."
 - The fetch is about 100 paced 10-K requests by Technology, into the store, pushed before Quality and Risk reproduces
