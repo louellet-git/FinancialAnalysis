@@ -1018,3 +1018,11 @@ His words: "Status update? I only want to know about what's bringing us closer t
   the validated counts and my decision), the paper trading (first day with the share sleeve and the option sleeve;
   the stock sleeve builds on 2026-12-04), and the two changes of the standards (PR 463, merged after the PASS of
   Quality and Risk).
+
+## 2026-12-03, 14:34 UTC: how frequent the trading is
+
+His words: "How frequent is the trading ?"
+
+- No new instruction. My answer: the share sleeve looks at the price each 5 seconds and made about 4 to 5 round trips
+  in a full day (at most 10 orders a day); the option sleeve holds one call for days to weeks; the stock sleeve
+  trades 4 times a year (after the 20th of March, May, August and November).
