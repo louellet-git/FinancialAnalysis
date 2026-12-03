@@ -663,7 +663,7 @@ pub fn render_counts(counts: &[CutCounts], head: &str) -> String {
     let _ = writeln!(o, "\nLimits:");
     let _ = writeln!(o, "- Most companies that were listed before electronic filing (about 1996), many of them old and large NYSE and Nasdaq companies, have no 8-A12B on EDGAR; under the form branch they are out whether they later died or survived, and the 001- branch keeps only those whose 10-K has a 001- file number. The blind table is therefore not a test of the companies that the rule drops. This is a limit of scope, not a bias.");
     let _ = writeln!(o, "- The filing list gives the form type only, not the class of the security: any 8-A12B counts, and a 25, 25-NSE or 15-12B ends the listing whatever its class. Two forms of one date keep the order of the file.");
-    let _ = writeln!(o, "- The filing lists hold the recent filings and the older pages of 2009 to 2020. A listing form before 2009 may be missing.");
+    let _ = writeln!(o, "- The filing lists hold every page of the SEC list of each candidate (back to 1994). A listing form filed before EDGAR (about 1996) is not in them; such a company is decided by the 001- branch.");
     let _ = writeln!(o, "- The scale filter on the decision side reads only the rows filed on or before f (A-205 amendment, 2026-12-03): price_jump compares the proxy of t0 with the earlier float date only (its one-neighbour form). The rule (c) refusals are a selection: the lines \"of which\" say which companies the model removes, by the reason of its refusal.");
     let _ = writeln!(o, "- The table of parameters of each cut is estimated from the facts filed by 31 December of the year before f, for all the companies of the candidate list that pass the listing rule and have facts.");
     o
