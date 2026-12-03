@@ -508,17 +508,36 @@ listing evidence dated on or before f: 1,843 / 1,966 / 2,083 / 2,212; listed now
 an 8-A12B after f only: 122 / 157 / 167 / 171; a further 792 to 1,093 points have a Form 25 or 15-12B after f. This
 selected points by their later fate.
 
-**The dated rule (the only rule).** A point is listed at its decision date f only if its latest listing form filed on
-or before f is a registration on an exchange (Form 8-A12B) and no Form 25, 25-NSE or 15-12B for that class is filed
-after it and on or before f. A form filed after f, a ticker folder of today and an exchange of today do not count. A
-Form 25 or 15-12B after f shows a listing at some date, but not at f, so it does not count either.
+**The dated rule (the only rule).** Take the forms 8-A12B, 25, 25-NSE and 15-12B of the company filed on or before f.
+The point is listed at f only if the latest of them is an 8-A12B. An 8-A12B/A neither starts nor ends a listing. The
+filing list gives the form type only, not the class of the security: any 8-A12B counts, and a 25, 25-NSE or 15-12B ends
+the listing whatever its class. Both errors depend only on filings by f, so they do not depend on the later fate. A form
+filed after f, a ticker folder of today and an exchange of today do not count. A Form 25 or 15-12B after f shows a
+listing at some date, but not at f, so it does not count either.
 
-**What this does.** The rule keeps or drops a company by what was filed by f, never by its later fate: a company whose
-listing predates the electronic filings (no 8-A12B on EDGAR) is dropped whether it later died or survived. So the blind
-table covers the companies with an electronic listing record by f; the page says so. The floor and the recount rule
-apply to the new counts: the counts of the two upper float thirds are printed again (counts only), the count of the
-power cell is set by amendment 4 on the seen years under the same dated rule, and the K-panel run of amendment 2 reads
-it. If the floor or the decision fails, item 3 of the decision of the Head of Staff applies; no further remedy.
+**The table population.** The parameter table of each cut uses the same dated rule, at 31 December of the cut year. No
+part of the universe or of the table uses a listing sign of today.
+
+**What this does.** The rule keeps or drops a company by what was filed by f, never by its later fate. It also changes
+the population a lot: most companies that were listed before electronic filing (about 1996), many of them old and large
+NYSE and Nasdaq companies, have no 8-A12B on EDGAR, so they are out whether they later died or survived. The blind table
+is therefore not a test of those companies; the page says this in these words. This is a limit of scope, not a bias.
+
+**The counts (dates and counts only, no return).** Technology prints for each blind cut the count under the dated rule,
+all points and the two upper float thirds, and the four old groups again (listing evidence by f, listed now only, an
+8-A12B after f only, a Form 25 or 15-12B after f). It also prints the count of points whose 8-A12B is followed by an
+8-A12B/A or a second 8-A12B (a sign of more than one class). Listing dates are decision-side data, so these counts do
+not read the blind returns. The floor and the recount rule apply to the new counts.
+
+**The seen years.** The seen persistence calibration (0.064, matched input 0.0612) and the seen share of amendment 4
+were measured under the old rule. Both are measured again under the dated rule before the N run, with the reading rules
+unchanged: the matched input selects the cell, and if it is above 0.3, a new cell decides. The count of the power cell
+is then set by amendment 4 on these new seen shares, and the K-panel run of amendment 2 reads it. If the floor or the
+decision fails, item 3 of the decision of the Head of Staff applies; no further remedy.
+
+**The code.** The change of the dated rule comes with a test with fixed answers, written before the run (an 8-A12B
+before f; an 8-A12B after f only; a 25 between the 8-A12B and f; a 15-12B after f; a ticker folder with no form; the
+example CIK 2034 in the 2012 cut), and a mutant that the test must catch.
 
 **The S rule (amendment 3).** S is computed on the candidates after the dated rule: the candidate list of each blind
 cut is the SEC filer list of that date by CIK, and at least 10% of the listed-at-f candidates have no ticker today.
