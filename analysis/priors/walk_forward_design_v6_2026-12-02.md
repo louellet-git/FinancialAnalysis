@@ -560,6 +560,14 @@ list for the companies with a ticker folder today; Technology gets them (paced S
   (a registration under section 12(b)). A file number with the prefix 000- (section 12(g)) or no file number: out.
 The file number is a field of the filing list for the 10-K of f, so it is dated at f.
 
+**Every candidate has its filing list.** The rule reads the filing list of each candidate, so a missing list must not
+decide. Before any count under the rule: (1) each candidate of the blind and the seen cuts, the companies with a ticker
+folder today included, has its filing list in the store (a targeted fetch of the missing submissions files of the
+candidate CIKs by Technology, under the SEC request limits; not a bulk download); (2) the page prints, for each cut, the
+share of candidates with a filing list. The rule runs only when that share is 100%, or when the missing CIKs are listed
+with the reason. Without this, the rule would drop the survivors (no list) and keep the companies that left (a list):
+a selection by later fate.
+
 **Known errors (all from filings by f, so they do not depend on the later fate).** A company that delisted before
 electronic filing can keep a 001- number (in by error). A company listed on Nasdaq before Nasdaq became an exchange
 (2006) often keeps its old 000- number (out by error); so the blind table under-counts old Nasdaq companies. The page
