@@ -147,7 +147,13 @@ pub struct ModelDist {
 
 /// One model run (one simulation) and its distribution. `model_p50` is its P50 and base revenue.
 pub fn model_dist(ticker: &str, years: &[YearData], as_of: &str, price: f64, prices: &[(String, f64)], p: &RetParams) -> Option<ModelDist> {
-    let last = years.last()?;
+    model_dist_why(ticker, years, as_of, price, prices, p).ok()
+}
+
+/// `model_dist` with the reason when there is no model: the key of the refusal of `build` (`Refusal::key`), or the step that failed.
+/// The same steps as before, in the same order; `model_dist` is this with the reason dropped.
+pub fn model_dist_why(ticker: &str, years: &[YearData], as_of: &str, price: f64, prices: &[(String, f64)], p: &RetParams) -> Result<ModelDist, String> {
+    let last = years.last().ok_or("no fiscal year")?;
     let inputs = AutoInputs {
         ticker: ticker.to_string(),
         template: "standard".into(),
@@ -162,12 +168,12 @@ pub fn model_dist(ticker: &str, years: &[YearData], as_of: &str, price: f64, pri
         BETA_DROPPED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
     let market = Market { as_of: as_of.to_string(), curve, price: Some(price), price_source: "price cache".into(), beta };
-    let model = build(&inputs, p.table, p.fade, &market, p.rules, BuildOptions::default()).ok()?;
-    let spec = PathsSpec::from_toml(&model.toml).ok()?;
-    let eng = PathEngine::new(&spec).ok()?;
-    let sim = eng.simulate_serial(p.paths, p.seed, &Mods::default()).ok()?;
+    let model = build(&inputs, p.table, p.fade, &market, p.rules, BuildOptions::default()).map_err(|r| r.key())?;
+    let spec = PathsSpec::from_toml(&model.toml).map_err(|_| "the paths spec does not parse".to_string())?;
+    let eng = PathEngine::new(&spec).map_err(|_| "the path engine refuses the spec".to_string())?;
+    let sim = eng.simulate_serial(p.paths, p.seed, &Mods::default()).map_err(|_| "the simulation fails".to_string())?;
     let [p10, p25, p50, p75, p90] = sim.quantiles();
-    Some(ModelDist { p10, p25, p50, p75, p90, mean: sim.mean(), base_revenue: model.summary.base_revenue })
+    Ok(ModelDist { p10, p25, p50, p75, p90, mean: sim.mean(), base_revenue: model.summary.base_revenue })
 }
 
 /// The observations of one company: one for each fiscal year with a model and a price on the date of the model.

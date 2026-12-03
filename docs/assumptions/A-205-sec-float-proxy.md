@@ -48,3 +48,14 @@ PASS-WITH-NOTES.
 
 ## When to examine it again
 When closes for 2008 to 2016 or for companies that left exist in the store, and before any model reads the proxy.
+
+## Amendment, 2026-12-03: the decision side reads nothing filed after f
+
+Validated rule changed to remove a look-ahead (Quality and Risk, 2026-12-03). The rule `price_jump` compares a proxy with the
+proxies of the float dates before and after it. On the DECISION side of the version 6 float table (the selection of the points
+and the proxy at the decision date f), the row of the next float date is filed after f, so it is not public at f. There the flags
+are set again on the rows filed on or before f only: `price_jump` sees the earlier neighbour only (its one-neighbour form, 30
+times). On the OUTCOME side (the proxies at t1 and t2) the two-neighbour form stays, because those are outcomes. Found by the
+counts of 2026-12-03 (2 to 13 points per cut were removed by `price_jump` alone in the old form). Test:
+`the_decision_side_filter_reads_no_row_filed_after_f` (`rust/src/dcf/wf_float.rs`): a poison row filed at f + 1 does not change
+the proxy at f.

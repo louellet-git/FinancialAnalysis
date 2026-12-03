@@ -18,7 +18,7 @@
 //! count of (c) does not depend on a price.
 
 use super::auto::Rules;
-use super::auto_returns::{model_dist, RetParams};
+use super::auto_returns::RetParams;
 use super::float_proxy::{self, FloatRow};
 use super::walkforward::{class_of, company_of_facts, git, load_company, opt, tables_of, CompanyInput, CutTable, SEED, VALUE_PATHS};
 use super::DcfError;
@@ -195,9 +195,10 @@ pub enum Facts {
     Present,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ModelResult {
-    Refused,
+    /// The model refuses; the reason (the key of the refusal, or the step that failed).
+    Refused(String),
     NotPositive,
     Value,
 }
@@ -216,7 +217,11 @@ pub enum ProxyState {
 /// t0 that was filed on or before f. The first count of the order (i), (ii-a), (ii-b) with no flag gives the price. With no clean count, the
 /// reason of the first count that exists: `Jump` when `price_jump` is its only flag, else `Scale`; with no count at all: `NoCount`.
 pub fn proxy_at(rows: &[FloatRow], t0: &str, f: &str) -> ProxyState {
-    let Some(row) = rows.iter().find(|r| r.end == t0 && r.filed.as_str() <= f) else { return ProxyState::NoCount };
+    // The decision side reads nothing filed after f (A-205 amendment, Quality and Risk, 2026-12-03): the flags are set again on the
+    // rows filed on or before f only, so the neighbour rule price_jump sees the earlier neighbour only (its one-neighbour form, 30x).
+    let mut known: Vec<FloatRow> = rows.iter().filter(|r| r.filed.as_str() <= f).cloned().collect();
+    float_proxy::apply_flags(&mut known);
+    let Some(row) = known.iter().find(|r| r.end == t0) else { return ProxyState::NoCount };
     for k in 0..3 {
         if let Some(p) = &row.proxy[k] {
             if !row.flagged(k) {
@@ -253,7 +258,7 @@ pub fn decide(listed: bool, facts: Facts, template: Option<&str>, model: impl Fn
         return Some(Left::Class(class));
     }
     match model() {
-        ModelResult::Refused => return Some(Left::ModelRefused),
+        ModelResult::Refused(_) => return Some(Left::ModelRefused),
         ModelResult::NotPositive => return Some(Left::ModelNotPositive),
         ModelResult::Value => {}
     }
@@ -303,10 +308,12 @@ pub fn has_listing_sign(f: &Filings) -> bool {
 // ---------------------------------------------------------------------------------------------
 
 /// The result of one point: why it left (`None`: it stays) and its float at t0.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct PointResult {
     pub left: Option<Left>,
     pub float: f64,
+    /// The reason of a model refusal (rule c).
+    pub why: Option<String>,
 }
 
 /// The counts of one start year.
@@ -321,6 +328,8 @@ pub struct CutCounts {
     pub with_proxy: usize,
     /// The names in the two upper float thirds of the points with a proxy.
     pub upper: usize,
+    /// The model refusals of rule (c) by reason.
+    pub refusals: BTreeMap<String, usize>,
 }
 
 pub fn tally(year: i32, results: &[PointResult]) -> CutCounts {
@@ -332,7 +341,11 @@ pub fn tally(year: i32, results: &[PointResult]) -> CutCounts {
     }
     let with_model = results.iter().filter(|r| r.left.is_none_or(|l| l.stage() == 'd')).count();
     let with_proxy = results.iter().filter(|r| r.left.is_none()).count();
-    CutCounts { year, candidates: results.len(), left, with_model, with_proxy, upper: upper_two_thirds_count(with_proxy) }
+    let mut refusals: BTreeMap<String, usize> = BTreeMap::new();
+    for r in results.iter().filter(|r| r.left == Some(Left::ModelRefused)) {
+        *refusals.entry(r.why.clone().unwrap_or_else(|| "no reason recorded".into())).or_insert(0) += 1;
+    }
+    CutCounts { year, candidates: results.len(), left, with_model, with_proxy, upper: upper_two_thirds_count(with_proxy), refusals }
 }
 
 /// The lines of the table that give a count of a reason, in the order of the rules.
@@ -371,8 +384,14 @@ pub fn render_counts(counts: &[CutCounts], head: &str) -> String {
         let _ = writeln!(o);
     };
     row(&mut o, "candidates (one point for each CIK)", &|c| c.candidates.to_string());
+    let reasons: BTreeSet<String> = counts.iter().flat_map(|c| c.refusals.keys().cloned()).collect();
     for l in reason_lines() {
         row(&mut o, &format!("left: {}", l.label()), &|c| c.left.get(&l).copied().unwrap_or(0).to_string());
+        if l == Left::ModelRefused {
+            for w in &reasons {
+                row(&mut o, &format!("&nbsp;&nbsp;of which: {w}"), &|c| c.refusals.get(w).copied().unwrap_or(0).to_string());
+            }
+        }
     }
     row(&mut o, "with a model (rules a to c)", &|c| c.with_model.to_string());
     row(&mut o, "with a proxy (all four rules)", &|c| c.with_proxy.to_string());
@@ -391,7 +410,7 @@ pub fn render_counts(counts: &[CutCounts], head: &str) -> String {
     let _ = writeln!(o, "\nLimits:");
     let _ = writeln!(o, "- A ticker folder of the store counts as a listing now; the exchange file of the SEC is not in the store, so a company that is on an exchange now and has no ticker folder is known by the exchange field of its filing list only.");
     let _ = writeln!(o, "- The filing lists hold the recent filings and the older pages of 2009 to 2020. A listing form before 2009 may be missing.");
-    let _ = writeln!(o, "- The scale filter rule price_jump compares the proxy of t0 with the rows of the next float date, which are public after f. The count of that line shows how many points it removes.");
+    let _ = writeln!(o, "- The scale filter on the decision side reads only the rows filed on or before f (A-205 amendment, 2026-12-03): price_jump compares the proxy of t0 with the earlier float date only (its one-neighbour form). The rule (c) refusals are a selection: the lines \"of which\" say which companies the model removes, by the reason of its refusal.");
     let _ = writeln!(o, "- The table of parameters of each cut is estimated from the facts filed by 31 December of the year before f, for all the companies of the candidate list that pass the listing rule and have facts.");
     o
 }
@@ -443,13 +462,13 @@ pub struct ModelEnv<'a> {
 
 /// The model of one 10-K observation: the value is not kept (the counts need to know that a model exists).
 fn run_model(env: &ModelEnv, c: &CompanyInput, cut: i32, filed: &str, years: &[super::auto::YearData], price: Option<f64>) -> ModelResult {
-    let Some(tab) = env.tables.get(&cut) else { return ModelResult::Refused };
+    let Some(tab) = env.tables.get(&cut) else { return ModelResult::Refused("no table for the cut".into()) };
     let rules = if price.is_some() { env.rules } else { env.rules_no_price };
     let p = RetParams { table: &tab.table, fade: &tab.fade, rules, curves: env.curves, index: None, lag: 0, paths: VALUE_PATHS, seed: SEED };
-    match model_dist(&c.ticker, years, filed, price.unwrap_or(1.0), &[], &p) {
-        None => ModelResult::Refused,
-        Some(d) if d.p50.is_finite() && d.p50 > 0.0 => ModelResult::Value,
-        Some(_) => ModelResult::NotPositive,
+    match super::auto_returns::model_dist_why(&c.ticker, years, filed, price.unwrap_or(1.0), &[], &p) {
+        Err(why) => ModelResult::Refused(why),
+        Ok(d) if d.p50.is_finite() && d.p50 > 0.0 => ModelResult::Value,
+        Ok(_) => ModelResult::NotPositive,
     }
 }
 
@@ -461,8 +480,9 @@ pub struct Meta {
 }
 
 /// The universe rule for one point (`None`: the point stays).
-pub fn outcome(p: &Point, m: Option<&Meta>, inputs: &[CompanyInput], env: &ModelEnv) -> Option<Left> {
-    let Some(m) = m else { return Some(Left::NotListed) };
+pub fn outcome(p: &Point, m: Option<&Meta>, inputs: &[CompanyInput], env: &ModelEnv) -> (Option<Left>, Option<String>) {
+    let Some(m) = m else { return (Some(Left::NotListed), None) };
+    let why = std::cell::RefCell::new(None::<String>);
     let c = m.company.map(|i| &inputs[i]);
     let facts = match c {
         None => Facts::Missing,
@@ -476,10 +496,18 @@ pub fn outcome(p: &Point, m: Option<&Meta>, inputs: &[CompanyInput], env: &Model
         ProxyState::Clean(x) => Some(x),
         _ => None,
     };
-    decide(m.listed, facts, obs.map(|o| o.template.as_str()), || match (c, obs) {
-        (Some(c), Some(o)) => run_model(env, c, cut, &o.filed, &o.years, price),
-        _ => ModelResult::Refused,
-    }, &proxy)
+    let left = decide(m.listed, facts, obs.map(|o| o.template.as_str()), || {
+        let r = match (c, obs) {
+            (Some(c), Some(o)) => run_model(env, c, cut, &o.filed, &o.years, price),
+            _ => ModelResult::Refused("no 10-K observation".into()),
+        };
+        if let ModelResult::Refused(w) = &r {
+            *why.borrow_mut() = Some(w.clone());
+        }
+        r
+    }, &proxy);
+    let why = if left == Some(Left::ModelRefused) { why.into_inner() } else { None };
+    (left, why)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -538,9 +566,12 @@ pub fn run_v6(repo: &Path, args: &[String]) -> R<()> {
     let rules = Rules::default();
     let rules_no_price = Rules { equity_weight_one: true, ..Rules::default() };
     let env = ModelEnv { tables: &tables, rules: &rules, rules_no_price: &rules_no_price, curves: curves.as_ref() };
-    let results: Vec<(i32, PointResult)> = points.par_iter().map(|p| (p.start_year, PointResult { left: outcome(p, meta.get(&p.cik), &inputs, &env), float: p.float_t0 })).collect();
+    let results: Vec<(i32, PointResult)> = points.par_iter().map(|p| {
+        let (left, why) = outcome(p, meta.get(&p.cik), &inputs, &env);
+        (p.start_year, PointResult { left, float: p.float_t0, why })
+    }).collect();
     let years: BTreeSet<i32> = points.iter().map(|p| p.start_year).collect();
-    let counts: Vec<CutCounts> = years.iter().map(|y| tally(*y, &results.iter().filter(|(s, _)| s == y).map(|(_, r)| *r).collect::<Vec<_>>())).collect();
+    let counts: Vec<CutCounts> = years.iter().map(|y| tally(*y, &results.iter().filter(|(s, _)| s == y).map(|(_, r)| r.clone()).collect::<Vec<_>>())).collect();
 
     let head = format!(
         "Candidate list: `{file}`, {} rows, {} points after the first-f rule, {} CIKs, {} survivors in the store.\nStore commit: {}. Code commit: {}.\nRun time: {:.0} s.\n",
@@ -623,7 +654,7 @@ mod tests {
         // fewer than 5 cuts do not decide
         assert!(!floor_line(&[2000, 2000, 2000, 2000]).decides);
         // the page
-        let counts = |u: &[usize]| u.iter().enumerate().map(|(i, n)| CutCounts { year: 2011 + i as i32, candidates: *n, left: BTreeMap::new(), with_model: *n, with_proxy: *n, upper: *n }).collect::<Vec<_>>();
+        let counts = |u: &[usize]| u.iter().enumerate().map(|(i, n)| CutCounts { year: 2011 + i as i32, candidates: *n, left: BTreeMap::new(), with_model: *n, with_proxy: *n, upper: *n, refusals: BTreeMap::new() }).collect::<Vec<_>>();
         let page = render_counts(&counts(&[1200, 1100, 999, 1300, 1250]), "");
         assert!(page.contains(UNDER_FLOOR), "{page}");
         assert!(page.contains("| size floor (1000 names in each cut) | at or above the floor | at or above the floor | under the floor | at or above the floor | at or above the floor |"), "{page}");
@@ -650,13 +681,13 @@ mod tests {
         assert_eq!(decide(true, Facts::NoGaap, None, never, &proxy), Some(Left::NoGaap));
         assert_eq!(decide(true, Facts::Present, None, never, &proxy), Some(Left::NoObservation));
         // the model, then the proxy
-        assert_eq!(decide(true, Facts::Present, Some("standard"), || ModelResult::Refused, &proxy), Some(Left::ModelRefused));
+        assert_eq!(decide(true, Facts::Present, Some("standard"), || ModelResult::Refused("x".into()), &proxy), Some(Left::ModelRefused));
         assert_eq!(decide(true, Facts::Present, Some("standard"), || ModelResult::NotPositive, &proxy), Some(Left::ModelNotPositive));
         assert_eq!(decide(true, Facts::Present, Some("standard"), value, &ProxyState::NoCount), Some(Left::NoCount));
         assert_eq!(decide(true, Facts::Present, Some("standard"), value, &ProxyState::Scale), Some(Left::ScaleFlag));
         assert_eq!(decide(true, Facts::Present, Some("standard"), value, &ProxyState::Jump), Some(Left::PriceJump));
         // the counts of a cut of 8 points: a fund, a bank, a company with no listing, a model refusal, a missing proxy, three that stay
-        let r = |left: Option<Left>, float: f64| PointResult { left, float };
+        let r = |left: Option<Left>, float: f64| PointResult { left, float, why: None };
         let results = [r(Some(Left::Class("fund")), 1.0), r(Some(Left::Class("bank")), 2.0), r(Some(Left::NotListed), 3.0), r(Some(Left::ModelRefused), 4.0), r(Some(Left::NoCount), 5.0), r(None, 6.0), r(None, 7.0), r(None, 8.0)];
         let c = tally(2012, &results);
         assert_eq!((c.candidates, c.with_model, c.with_proxy, c.upper), (8, 4, 3, 2));
@@ -681,15 +712,20 @@ mod tests {
         assert_eq!(proxy_at(&rows, "2010-06-30", "2011-02-16"), ProxyState::Clean(10.0));
         assert_eq!(proxy_at(&rows, "2010-06-30", "2011-02-14"), ProxyState::NoCount);
         assert_eq!(proxy_at(&rows, "2012-06-30", "2012-03-01"), ProxyState::NoCount);
-        // a flag reaches the reason: price_jump alone, or another scale flag
-        let r = [row("2010-06-30", "2011-02-15", Some(10.0), &["price_jump"])];
+        // a flag reaches the reason. The flags are set again from the rows filed by f (A-205 amendment, 2026-12-03), so a hand-set
+        // flag is not kept: each case makes its flag from values. price_jump alone: the earlier neighbour is 50 times lower.
+        let r = [row("2009-06-30", "2010-02-15", Some(0.2), &[]), row("2010-06-30", "2011-02-15", Some(10.0), &[])];
         assert_eq!(proxy_at(&r, "2010-06-30", "2011-02-15"), ProxyState::Jump);
-        let r = [row("2010-06-30", "2011-02-15", Some(10.0), &["price_range", "price_jump"])];
+        // another scale flag (price_range: a raw price above 25,000)
+        let r = [row("2010-06-30", "2011-02-15", Some(30_000.0), &[])];
         assert_eq!(proxy_at(&r, "2010-06-30", "2011-02-15"), ProxyState::Scale);
+        // a hand-set flag is dropped: the flags come from the rows
+        let r = [row("2010-06-30", "2011-02-15", Some(10.0), &["price_jump"])];
+        assert_eq!(proxy_at(&r, "2010-06-30", "2011-02-15"), ProxyState::Clean(10.0));
         let r = [row("2010-06-30", "2011-02-15", None, &[])];
         assert_eq!(proxy_at(&r, "2010-06-30", "2011-02-15"), ProxyState::NoCount);
-        // the second count rescues a flagged first count
-        let mut r = row("2010-06-30", "2011-02-15", Some(10.0), &["price_range"]);
+        // the second count rescues a flagged first count (price_range on the first)
+        let mut r = row("2010-06-30", "2011-02-15", Some(30_000.0), &[]);
         r.proxy[1] = Some(Proxy { shares: 2e6, date: "2010-06-30".into(), raw: 50.0, price: 50.0, flags: vec![] });
         assert_eq!(proxy_at(&[r], "2010-06-30", "2011-02-15"), ProxyState::Clean(50.0));
     }
@@ -810,11 +846,44 @@ mod tests {
 
     #[test]
     fn the_page_of_the_counts_has_no_forbidden_word() {
-        let counts: Vec<CutCounts> = (2011..=2015).map(|y| tally(y, &[PointResult { left: None, float: 1.0 }, PointResult { left: Some(Left::PriceJump), float: 2.0 }])).collect();
+        let counts: Vec<CutCounts> = (2011..=2015).map(|y| tally(y, &[PointResult { left: None, float: 1.0, why: None }, PointResult { left: Some(Left::PriceJump), float: 2.0, why: None }])).collect();
         let page = render_counts(&counts, "Run time: 1 s.\n");
         for w in FORBIDDEN {
             assert!(!page.contains(w), "the page has '{w}':\n{page}");
         }
         assert!(page.contains("Version 6") || page.contains("version 6"));
+    }
+
+    /// A-205 amendment (2026-12-03): the decision side reads no row filed after f. A poison row of the next float date, filed at f + 1,
+    /// with a price 100 times higher, would make t0 a jump against both neighbours in the old form; here it changes nothing.
+    #[test]
+    fn the_decision_side_filter_reads_no_row_filed_after_f() {
+        let mk = |end: &str, filed: &str, price: f64| {
+            let p = float_proxy::Proxy { shares: 1e8, date: end.into(), raw: price, price, flags: vec![] };
+            FloatRow { ticker: "T".into(), end: end.into(), filed: filed.into(), form: "10-K".into(), float: price * 1e8, float_flags: vec![], proxy: [Some(p), None, None] }
+        };
+        // t0 = 2013-06-30 at 50; the earlier row at 40; a later row (filed 2014-03-02, after f = 2014-03-01) at 5000
+        let base = vec![mk("2012-06-30", "2013-03-01", 40.0), mk("2013-06-30", "2014-03-01", 50.0)];
+        let mut with_poison = base.clone();
+        with_poison.push(mk("2014-06-30", "2014-03-02", 5000.0));
+        let a = proxy_at(&base, "2013-06-30", "2014-03-01");
+        let b = proxy_at(&with_poison, "2013-06-30", "2014-03-01");
+        assert_eq!(a, ProxyState::Clean(50.0));
+        assert_eq!(a, b, "a row filed after f changed the decision side");
+        // the earlier neighbour still flags a jump of more than 30 times
+        let jump = vec![mk("2012-06-30", "2013-03-01", 1.0), mk("2013-06-30", "2014-03-01", 50.0)];
+        assert_eq!(proxy_at(&jump, "2013-06-30", "2014-03-01"), ProxyState::Jump);
+    }
+
+    /// The model refusals are counted by reason (rule c), and only for the points that left at rule c.
+    #[test]
+    fn refusals_are_counted_by_reason() {
+        let r = |left: Option<Left>, why: Option<&str>| PointResult { left, float: 1.0, why: why.map(str::to_string) };
+        let c = tally(2013, &[r(Some(Left::ModelRefused), Some("short history")), r(Some(Left::ModelRefused), Some("short history")), r(Some(Left::ModelRefused), Some("missing")), r(None, None)]);
+        assert_eq!(c.refusals.get("short history"), Some(&2));
+        assert_eq!(c.refusals.get("missing"), Some(&1));
+        assert_eq!(c.refusals.values().sum::<usize>(), 3);
+        let page = render_counts(&[c], "");
+        assert!(page.contains("of which: short history"), "{page}");
     }
 }
