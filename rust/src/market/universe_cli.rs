@@ -29,6 +29,12 @@ USAGE:
         at t + 1 and t + 3 years, by exit reason. No request (reads the cache of `fetch`). --rows: one CSV row for each company.
   fa universe peek --cik N --acc 0001234567-12-000001 --doc NAME.htm [--dir DIR]
         ONE request: one filing document (cached in DIR/filings); prints the lines with a price per share. For a small sample.
+  fa universe facts --cut-years 2011..2015 --store DIR [--dir DIR] [--index-years A..B] [--max-requests N | --all] [--plan-only | --index-only]
+        the company facts and the filing lists, by CIK, of every 10-K filer (10-K, 10-K405, 10-KT) of the index files of the
+        cut years (one year before to one year after) that the store has no facts for by ticker: DIR/_cik/<CIK10>/. Paced SEC
+        client, resumable (a file or its 404 record is not asked again), a block (429, 403) waits once, the second stops.
+  fa universe cuts --cut-years 2011..2015 --store DIR [--dir DIR] [--out FILE.csv]
+        from the facts only, no request: the CIKs of each start year (a 10-K float fact whose filing date gives the next float date).
   fa universe coverage [--dir DIR] [--cache STORE] [--years ...]
         counts by year, now/not now, what the store has, and the exit forms of the sample. No request.";
 
@@ -449,6 +455,9 @@ pub fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
     if matches!(cmd, "-h" | "--help" | "help") {
         println!("{USAGE}");
         return Ok(0);
+    }
+    if matches!(cmd, "facts" | "cuts") {
+        return super::universe_facts::run(repo, cmd, rest);
     }
     let (mut dir, mut cache, mut years, mut per) = (None, repo.join("data").join("raw"), DEFAULT_YEARS.to_vec(), 50usize);
     let (mut max, mut all) = (DEFAULT_MAX_REQUESTS, false);
