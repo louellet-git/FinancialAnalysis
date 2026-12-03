@@ -421,9 +421,11 @@ directions.**
    critical values.
 2. The critical value of V1 is the larger of the in-cut and the persistent 95th percentile, and both are noisy (in-cut
    5.119 at 1,283 names against 4.49 at 1,282, from 500 runs). So each comes from N in-cut and N persistent placebo runs
-   (in place of 500 each), and the real blind test uses the same counts. The rule for N, fixed now: N is the smallest
-   count at which the bootstrap standard error of each of the two 95th percentiles of V1 is under 2% of its value, with
-   a maximum of N = 5,000 (the cost limit). N is measured on the synthetic panels only (1,282 names x 4 cuts, rank
+   (in place of 500 each), and the real blind test uses the same counts. This holds for each V1 form that enters the pass
+   rule (the mean, the Newey-West t and the cluster t each have their own critical value, in-cut and persistent). The
+   rule for N, fixed now: N is the smallest count on the grid 500, 1,000, 2,000, 3,000, 5,000 at which the bootstrap
+   standard error of each of these 95th percentiles is under 2% of its value (bootstrap: 1,000 resamples, seed 7); the
+   maximum is N = 5,000 (the cost limit). N is measured on the synthetic panels only (1,282 names x 4 cuts, rank
    persistence 0.3, panel seeds 1 to 10, no signal), and the largest N that the 10 panels need is used. No placebo is
    computed on the blind points to choose N (the blind-cut guard allows counts only). The real blind test then uses
    that N, already fixed, for the critical values of V1, so the power describes the test that is read.
