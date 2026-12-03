@@ -314,7 +314,13 @@ pub struct PointResult {
     pub float: f64,
     /// The reason of a model refusal (rule c).
     pub why: Option<String>,
+    /// For a refusal of the equity weight: the model gives a value when the price is one third higher (`PRICE_UP`); a count only.
+    pub cured_by_price: bool,
 }
+
+/// The price factor of the check of the equity-weight refusals: the proxy is low for small floats (affiliate shares), by about a
+/// quarter at the 10th percentile (A-205: proxy / close 0.69); one third higher undoes that.
+pub const PRICE_UP: f64 = 4.0 / 3.0;
 
 /// The counts of one start year.
 #[derive(Debug, Clone, PartialEq)]
@@ -330,6 +336,10 @@ pub struct CutCounts {
     pub upper: usize,
     /// The model refusals of rule (c) by reason.
     pub refusals: BTreeMap<String, usize>,
+    /// The equity-weight refusals by float third of the cut (lower, middle, upper; thirds of all candidates of the cut by the float
+    /// at t0), and how many give a value with the price one third higher.
+    pub ew_by_third: [usize; 3],
+    pub ew_cured: usize,
 }
 
 pub fn tally(year: i32, results: &[PointResult]) -> CutCounts {
@@ -345,7 +355,17 @@ pub fn tally(year: i32, results: &[PointResult]) -> CutCounts {
     for r in results.iter().filter(|r| r.left == Some(Left::ModelRefused)) {
         *refusals.entry(r.why.clone().unwrap_or_else(|| "no reason recorded".into())).or_insert(0) += 1;
     }
-    CutCounts { year, candidates: results.len(), left, with_model, with_proxy, upper: upper_two_thirds_count(with_proxy), refusals }
+    let mut floats: Vec<f64> = results.iter().map(|r| r.float).collect();
+    floats.sort_by(|a, b| a.total_cmp(b));
+    let n = floats.len();
+    let (c1, c2) = (floats.get(n / 3).copied().unwrap_or(f64::INFINITY), floats.get(2 * n / 3).copied().unwrap_or(f64::INFINITY));
+    let mut ew_by_third = [0usize; 3];
+    let mut ew_cured = 0;
+    for r in results.iter().filter(|r| r.why.as_deref().is_some_and(|w| w.starts_with("no fixed point"))) {
+        ew_by_third[if r.float < c1 { 0 } else if r.float < c2 { 1 } else { 2 }] += 1;
+        ew_cured += usize::from(r.cured_by_price);
+    }
+    CutCounts { year, candidates: results.len(), left, with_model, with_proxy, upper: upper_two_thirds_count(with_proxy), refusals, ew_by_third, ew_cured }
 }
 
 /// The lines of the table that give a count of a reason, in the order of the rules.
@@ -393,6 +413,8 @@ pub fn render_counts(counts: &[CutCounts], head: &str) -> String {
             }
         }
     }
+    row(&mut o, "equity-weight refusals in the lower / middle / upper float third of the cut", &|c| format!("{} / {} / {}", c.ew_by_third[0], c.ew_by_third[1], c.ew_by_third[2]));
+    row(&mut o, "equity-weight refusals that give a value with the price one third higher (a check, it decides nothing)", &|c| c.ew_cured.to_string());
     row(&mut o, "with a model (rules a to c)", &|c| c.with_model.to_string());
     row(&mut o, "with a proxy (all four rules)", &|c| c.with_proxy.to_string());
     row(&mut o, "in the two upper float thirds", &|c| c.upper.to_string());
@@ -510,6 +532,16 @@ pub fn outcome(p: &Point, m: Option<&Meta>, inputs: &[CompanyInput], env: &Model
     (left, why)
 }
 
+/// The check of an equity-weight refusal: the same model with the price one third higher. A count only; it decides nothing.
+pub fn cured_by_price(p: &Point, m: Option<&Meta>, inputs: &[CompanyInput], env: &ModelEnv) -> bool {
+    let Some(m) = m else { return false };
+    let Some(c) = m.company.map(|i| &inputs[i]) else { return false };
+    let cut = p.f.get(..4).and_then(|y| y.parse::<i32>().ok()).unwrap_or(0) - 1;
+    let Some(o) = c.obs.iter().find(|o| o.cut == cut && o.filed == p.f) else { return false };
+    let ProxyState::Clean(price) = proxy_at(&m.rows, &p.t0, &p.f) else { return false };
+    matches!(run_model(env, c, cut, &o.filed, &o.years, Some(price * PRICE_UP)), ModelResult::Value | ModelResult::NotPositive)
+}
+
 // ---------------------------------------------------------------------------------------------
 // The command
 // ---------------------------------------------------------------------------------------------
@@ -568,7 +600,8 @@ pub fn run_v6(repo: &Path, args: &[String]) -> R<()> {
     let env = ModelEnv { tables: &tables, rules: &rules, rules_no_price: &rules_no_price, curves: curves.as_ref() };
     let results: Vec<(i32, PointResult)> = points.par_iter().map(|p| {
         let (left, why) = outcome(p, meta.get(&p.cik), &inputs, &env);
-        (p.start_year, PointResult { left, float: p.float_t0, why })
+        let cured = why.as_deref().is_some_and(|w| w.starts_with("no fixed point")) && cured_by_price(p, meta.get(&p.cik), &inputs, &env);
+        (p.start_year, PointResult { left, float: p.float_t0, why, cured_by_price: cured })
     }).collect();
     let years: BTreeSet<i32> = points.iter().map(|p| p.start_year).collect();
     let counts: Vec<CutCounts> = years.iter().map(|y| tally(*y, &results.iter().filter(|(s, _)| s == y).map(|(_, r)| r.clone()).collect::<Vec<_>>())).collect();
@@ -654,7 +687,7 @@ mod tests {
         // fewer than 5 cuts do not decide
         assert!(!floor_line(&[2000, 2000, 2000, 2000]).decides);
         // the page
-        let counts = |u: &[usize]| u.iter().enumerate().map(|(i, n)| CutCounts { year: 2011 + i as i32, candidates: *n, left: BTreeMap::new(), with_model: *n, with_proxy: *n, upper: *n, refusals: BTreeMap::new() }).collect::<Vec<_>>();
+        let counts = |u: &[usize]| u.iter().enumerate().map(|(i, n)| CutCounts { year: 2011 + i as i32, candidates: *n, left: BTreeMap::new(), with_model: *n, with_proxy: *n, upper: *n, refusals: BTreeMap::new(), ew_by_third: [0; 3], ew_cured: 0 }).collect::<Vec<_>>();
         let page = render_counts(&counts(&[1200, 1100, 999, 1300, 1250]), "");
         assert!(page.contains(UNDER_FLOOR), "{page}");
         assert!(page.contains("| size floor (1000 names in each cut) | at or above the floor | at or above the floor | under the floor | at or above the floor | at or above the floor |"), "{page}");
@@ -687,7 +720,7 @@ mod tests {
         assert_eq!(decide(true, Facts::Present, Some("standard"), value, &ProxyState::Scale), Some(Left::ScaleFlag));
         assert_eq!(decide(true, Facts::Present, Some("standard"), value, &ProxyState::Jump), Some(Left::PriceJump));
         // the counts of a cut of 8 points: a fund, a bank, a company with no listing, a model refusal, a missing proxy, three that stay
-        let r = |left: Option<Left>, float: f64| PointResult { left, float, why: None };
+        let r = |left: Option<Left>, float: f64| PointResult { left, float, why: None, cured_by_price: false };
         let results = [r(Some(Left::Class("fund")), 1.0), r(Some(Left::Class("bank")), 2.0), r(Some(Left::NotListed), 3.0), r(Some(Left::ModelRefused), 4.0), r(Some(Left::NoCount), 5.0), r(None, 6.0), r(None, 7.0), r(None, 8.0)];
         let c = tally(2012, &results);
         assert_eq!((c.candidates, c.with_model, c.with_proxy, c.upper), (8, 4, 3, 2));
@@ -846,7 +879,7 @@ mod tests {
 
     #[test]
     fn the_page_of_the_counts_has_no_forbidden_word() {
-        let counts: Vec<CutCounts> = (2011..=2015).map(|y| tally(y, &[PointResult { left: None, float: 1.0, why: None }, PointResult { left: Some(Left::PriceJump), float: 2.0, why: None }])).collect();
+        let counts: Vec<CutCounts> = (2011..=2015).map(|y| tally(y, &[PointResult { left: None, float: 1.0, why: None, cured_by_price: false }, PointResult { left: Some(Left::PriceJump), float: 2.0, why: None, cured_by_price: false }])).collect();
         let page = render_counts(&counts, "Run time: 1 s.\n");
         for w in FORBIDDEN {
             assert!(!page.contains(w), "the page has '{w}':\n{page}");
@@ -878,12 +911,24 @@ mod tests {
     /// The model refusals are counted by reason (rule c), and only for the points that left at rule c.
     #[test]
     fn refusals_are_counted_by_reason() {
-        let r = |left: Option<Left>, why: Option<&str>| PointResult { left, float: 1.0, why: why.map(str::to_string) };
+        let r = |left: Option<Left>, why: Option<&str>| PointResult { left, float: 1.0, why: why.map(str::to_string), cured_by_price: false };
         let c = tally(2013, &[r(Some(Left::ModelRefused), Some("short history")), r(Some(Left::ModelRefused), Some("short history")), r(Some(Left::ModelRefused), Some("missing")), r(None, None)]);
         assert_eq!(c.refusals.get("short history"), Some(&2));
         assert_eq!(c.refusals.get("missing"), Some(&1));
         assert_eq!(c.refusals.values().sum::<usize>(), 3);
         let page = render_counts(&[c], "");
         assert!(page.contains("of which: short history"), "{page}");
+    }
+
+    /// The equity-weight refusals are split by float third of the cut, with the count of the price check.
+    #[test]
+    fn equity_weight_refusals_by_float_third() {
+        let r = |f: f64, why: Option<&str>, cured: bool| PointResult { left: why.map(|_| Left::ModelRefused), float: f, why: why.map(str::to_string), cured_by_price: cured };
+        let ew = Some("no fixed point of the equity weight: the model equity is not positive");
+        // floats 1..9: thirds {1,2,3} {4,5,6} {7,8,9}; refusals at floats 1, 2 and 8; one is cured by the price
+        let v = vec![r(1.0, ew, true), r(2.0, ew, false), r(3.0, None, false), r(4.0, None, false), r(5.0, None, false), r(6.0, None, false), r(7.0, None, false), r(8.0, ew, false), r(9.0, Some("history too short"), false)];
+        let c = tally(2013, &v);
+        assert_eq!(c.ew_by_third, [2, 0, 1]);
+        assert_eq!(c.ew_cured, 1);
     }
 }

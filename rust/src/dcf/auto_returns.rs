@@ -168,7 +168,12 @@ pub fn model_dist_why(ticker: &str, years: &[YearData], as_of: &str, price: f64,
         BETA_DROPPED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
     let market = Market { as_of: as_of.to_string(), curve, price: Some(price), price_source: "price cache".into(), beta };
-    let model = build(&inputs, p.table, p.fade, &market, p.rules, BuildOptions::default()).map_err(|r| r.key())?;
+    let model = build(&inputs, p.table, p.fade, &market, p.rules, BuildOptions::default()).map_err(|r| match &r {
+        // the two causes of a refusal of the equity weight are kept apart (the counts of the version 6 table split them)
+        Refusal::NoEquityWeight(NoFixedPoint::NotPositive(_)) => format!("{}: the model equity is not positive", r.key()),
+        Refusal::NoEquityWeight(NoFixedPoint::NoConvergence(_)) => format!("{}: no convergence", r.key()),
+        _ => r.key(),
+    })?;
     let spec = PathsSpec::from_toml(&model.toml).map_err(|_| "the paths spec does not parse".to_string())?;
     let eng = PathEngine::new(&spec).map_err(|_| "the path engine refuses the spec".to_string())?;
     let sim = eng.simulate_serial(p.paths, p.seed, &Mods::default()).map_err(|_| "the simulation fails".to_string())?;
