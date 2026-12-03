@@ -832,8 +832,18 @@ pub const NO_FORM_HEADER: &str = "cik,start_year,f,accession,file_number,primary
 /// or before f, and a 10-K entry at f in the list (`None`: it is not such a point). The 10-K entry gives the accession, the file number and the
 /// primary document. No return, no value.
 pub fn no_form_row(p: &Point, f: Option<&Filings>) -> Option<String> {
+    point_row(p, f, ListedAt::NoForm)
+}
+
+/// One row of the file of the delisted points (`--delisted-points`, the check sample of amendment 7): the latest of the listing forms filed on
+/// or before f is a 25, 25-NSE or 15-12B, and the list has a 10-K entry at f. Same columns as `NO_FORM_HEADER`. No return, no value.
+pub fn delisted_row(p: &Point, f: Option<&Filings>) -> Option<String> {
+    point_row(p, f, ListedAt::Delisted)
+}
+
+fn point_row(p: &Point, f: Option<&Filings>, want: ListedAt) -> Option<String> {
     let f = f?;
-    if listed_at(f, &p.f) != ListedAt::NoForm {
+    if listed_at(f, &p.f) != want {
         return None;
     }
     let i = tenk_index(f, TenK::At(&p.f))?;
@@ -1123,7 +1133,7 @@ pub fn check_record_s90(record_s90: Option<super::wf_v6::S90>) -> R<()> {
 }
 
 pub fn run_v6_with(repo: &Path, args: &[String], policy: ReadPolicy) -> R<()> {
-    let known = ["--cuts-file", "--cache", "--out", "--refused-sample", "--refused-years", "--placebo-runs", "--no-form-points"];
+    let known = ["--cuts-file", "--cache", "--out", "--refused-sample", "--refused-years", "--placebo-runs", "--no-form-points", "--delisted-points"];
     let counts_only = args.iter().any(|a| a == "--counts-only");
     let of_record = args.iter().any(|a| a == "--blind-read-of-record");
     let mut i = 0;
@@ -1183,14 +1193,21 @@ pub fn run_v6_with(repo: &Path, args: &[String], policy: ReadPolicy) -> R<()> {
     let seen_persistence = args.iter().any(|a| a == "--seen-persistence");
     // Options of the seen counts path only (G7 and the file of the points with no listing form): a blind start year is refused before any store read.
     let no_form_out = opt(args, "--no-form-points");
-    if refused.is_some() || no_form_out.is_some() {
+    let delisted_out = opt(args, "--delisted-points");
+    if refused.is_some() || no_form_out.is_some() || delisted_out.is_some() {
         if let Some(y) = points.iter().map(|p| p.start_year).filter(|y| *y < super::float_persist::SEEN_FROM).min() {
-            let name = if refused.is_some() { "--refused-sample" } else { "--no-form-points" };
+            let name = if refused.is_some() {
+                "--refused-sample"
+            } else if no_form_out.is_some() {
+                "--no-form-points"
+            } else {
+                "--delisted-points"
+            };
             return Err(DcfError(format!("{name}: start year {y} is before {}: a blind list, refused (the option is for the seen start years only)", super::float_persist::SEEN_FROM)));
         }
     }
-    if no_form_out.is_some() && of_record {
-        return Err(DcfError("--no-form-points is an option of the counts path; it is refused in the blind read".into()));
+    if (no_form_out.is_some() || delisted_out.is_some()) && of_record {
+        return Err(DcfError("--no-form-points and --delisted-points are options of the counts path; they are refused in the blind read".into()));
     }
     if seen_persistence {
         super::wf_seen::check_seen_list(&points)?; // a blind start year is refused before any store read
@@ -1272,10 +1289,11 @@ pub fn run_v6_with(repo: &Path, args: &[String], policy: ReadPolicy) -> R<()> {
         git(repo, &["rev-parse", "HEAD"]).unwrap_or_else(|| "unknown".into()),
         t_start.elapsed().as_secs_f64()
     );
-    if let Some(out) = no_form_out {
+    for (out, row) in [(no_form_out, no_form_row as fn(&Point, Option<&Filings>) -> Option<String>), (delisted_out, delisted_row)] {
+        let Some(out) = out else { continue };
         let mut text = format!("{NO_FORM_HEADER}\n");
         for p in &points {
-            if let Some(r) = no_form_row(p, meta.get(&p.cik).and_then(|m| m.filings.as_ref())) {
+            if let Some(r) = row(p, meta.get(&p.cik).and_then(|m| m.filings.as_ref())) {
                 text.push_str(&r);
                 text.push('\n');
             }
@@ -1716,6 +1734,22 @@ pub(crate) mod tests {
         assert_eq!(no_form_row(&p(2020, "2020-03-01"), None), None);
     }
 
+    /// `--delisted-points`: the row of a point whose latest listing form by f is a 25, 25-NSE or 15-12B, with a 10-K entry at f.
+    #[test]
+    fn the_delisted_row_is_written_only_when_the_latest_listing_form_is_an_end_form() {
+        let t = r#"{"exchanges":[],"filings":{"recent":{"form":["10-K","25-NSE","10-K","8-A12B","10-K"],"filingDate":["2022-03-01","2021-06-01","2021-03-01","2018-01-01","2017-03-01"],"accessionNumber":["0000000007-22-000001","0000000007-21-000002","0000000007-21-000003","0000000007-18-000004","0000000007-17-000005"],"fileNumber":["001-9","001-9","001-9","001-9","001-9"],"primaryDocument":["c.htm","n.htm","b.htm","f.htm","a.htm"],"items":["","","","",""]},"files":[]}}"#;
+        let f = parse_submissions(t).unwrap();
+        let p = |start: i32, d: &str| point_at(start, 7, d, &format!("{start}-06-30"));
+        // after the 25-NSE of 2021-06-01: delisted, a row
+        assert_eq!(delisted_row(&p(2021, "2022-03-01"), Some(&f)).as_deref(), Some("7,2021,2022-03-01,0000000007-22-000001,001-9,c.htm"));
+        // before it the 8-A12B is the latest: listed, no row; before any form: no form, no row
+        assert_eq!(delisted_row(&p(2020, "2021-03-01"), Some(&f)), None);
+        assert_eq!(delisted_row(&p(2016, "2017-03-01"), Some(&f)), None);
+        assert_eq!(no_form_row(&p(2016, "2017-03-01"), Some(&f)).as_deref(), Some("7,2016,2017-03-01,0000000007-17-000005,001-9,a.htm"));
+        // no 10-K at f: no row
+        assert_eq!(delisted_row(&p(2021, "2022-04-01"), Some(&f)), None);
+    }
+
     #[test]
     fn the_refused_sample_and_the_no_form_file_are_refused_for_a_blind_list_before_any_store_read() {
         let dir = temp("blind-list-options");
@@ -1725,7 +1759,7 @@ pub(crate) mod tests {
             f.to_string_lossy().to_string()
         };
         let run = |extra: &[&str], year: i32| run_v6(&dir, &a(&[&["--version6", "--counts-only", "--cache", "/nonexistent", "--cuts-file", &list(year)][..], extra].concat())).unwrap_err().to_string();
-        for (extra, name) in [(&["--refused-sample", "3", "--refused-years", "2013"][..], "--refused-sample"), (&["--no-form-points", "/nonexistent/x.csv"][..], "--no-form-points")] {
+        for (extra, name) in [(&["--refused-sample", "3", "--refused-years", "2013"][..], "--refused-sample"), (&["--no-form-points", "/nonexistent/x.csv"][..], "--no-form-points"), (&["--delisted-points", "/nonexistent/x.csv"][..], "--delisted-points")] {
             let e = run(extra, 2013);
             assert!(e.contains(name) && e.contains("a blind list"), "{e}");
             // a seen list passes this guard; the run then stops on the missing filing list (a different refusal, still before any load)
