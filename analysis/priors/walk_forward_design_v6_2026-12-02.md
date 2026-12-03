@@ -763,3 +763,21 @@ must be able to answer it.
 
 
 **Log key.** The key of the blind read is the blob of this file after this amendment.
+
+## The count of the power cell under amendment 7 (written 2026-12-03 before the new N run; inputs validated by Quality and Risk)
+
+**The check of amendment 7, item 2.** 89 of 100 sampled points (seed 17, 100 of 1,871) name an exchange for the common
+equity on their own 10-K at f (Wilson 95% interval 81.4% to 93.7%; without the 2 fund points, 87 of 98). The line is 80,
+so rule 1 is adopted. Reproduced by Quality and Risk.
+
+**Inputs under rule 1 (counts and seen data only; reproduced by Quality and Risk with fa and an independent script).**
+- Two upper float thirds of the blind cuts 2012 / 2013 / 2014 / 2015: 878 / 1,038 / 957 / 946. Each cut is under the
+  floor of 1,282, so item 3 applies as written.
+- The lowest usable share of amendment 4 over the seen start years: 0.9000 (2018).
+- The seen rank persistence: -0.005, so the reading rule reads the cell at 0.05 (the match at 790 names is run before the
+  N run).
+
+**The count.** floor(878 x 0.9000) = floor(790.2) = **790 names per cut, 4 cuts**. The N run and the K-panel run of
+amendment 2 use 790 x 4, variant b, the cell at 0.05, with the grid rule of the power-cell section above (first
+crossing, cap 0.20). This replaces the count of 560 for the read. The scope sentence of the result names the remaining
+limits (amendment 7, item 3).
