@@ -2731,10 +2731,14 @@ mod tests {
             let mut r = String::new();
             for line in s.lines() {
                 let mut l = line.to_string();
-                if let Some(i) = l.find("run time ") {
-                    let rest = &l[i + 9..];
-                    let digits = rest.chars().take_while(|c| c.is_ascii_digit()).count();
-                    l = format!("{}run time N{}", &l[..i], &rest[digits..]);
+                for pat in ["run time ", "run time: "] {
+                    if let Some(i) = l.find(pat) {
+                        let rest = &l[i + pat.len()..];
+                        let digits = rest.chars().take_while(|c| c.is_ascii_digit()).count();
+                        if digits > 0 {
+                            l = format!("{}{pat}N{}", &l[..i], &rest[digits..]);
+                        }
+                    }
                 }
                 r.push_str(&l);
                 r.push('\n');
