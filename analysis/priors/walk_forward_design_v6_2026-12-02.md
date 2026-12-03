@@ -679,3 +679,7 @@ each blind cut, the count of the power cell, the power at 0.075 and s90 of that 
 Head of Staff then decides between (a) the read with item 3 as written and (b) one more dated rule for that delisted
 branch before the read. For this one case, this replaces condition 3 of the decision on amendment 6 ("the last
 amendment"). Option (b) is not prepared before that decision.
+
+**Conditions of Quality and Risk on this change (gate G-A, 2026-12-03).** (1) If the Head of Staff chooses (b), the
+design says that the rule was chosen after the scope counts were seen. (2) Under (b), the counts, the count of the power
+cell, the N run and the K-panel run are done again and gated again, inside the cost cap.
