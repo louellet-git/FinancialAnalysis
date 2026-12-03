@@ -28,3 +28,6 @@ document before it goes to the person. A head can read it; it is not a form.
     My reading (not his words): the first lines say the question, the answer and what it means for him, in
     plain words. The method and the limits come after, and they are short. I read each page as a person who
     did not do the work, before it goes to him.
+12. A status update has only what brings us nearer to the goals (his words, 2026-12-03: "I only want to know about
+    what's bringing us closer to our goals"). Leave out: paused work, cost detail, process steps, and corrections
+    that change no result. A blocker that only he can remove gets one line, and only if it stops a goal.
