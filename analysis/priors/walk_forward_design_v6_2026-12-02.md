@@ -291,3 +291,82 @@ model.
 - Limits: the cells with 1,500 and 2,500 names are matched to the S&P 500 survivors of 2017 to 2023, not to the M3 cuts
   (with the 2008 crash and a lower presence); the V3 columns are rough. The tracking error of section 4 comes from an
   in-sample backtest on survivors.
+
+## Amendment 1 (2026-12-03, before the blind read; for both design gates)
+
+**Cause, counts only.** The counts of the harness (Technology, PR 444; counts only, no outcome, no V, B or H row) give the
+names in the two upper float thirds for each start year: 2011: 462; 2012: 1,406; 2013: 1,437; 2014: 1,340; 2015: 1,288.
+Cut 2011 is under the floor of 1,000 names (the XBRL phase-in: 1,349 candidates before the universe rule).
+
+**Change.** The blind table is the start dates 2012 to 2015: 4 cuts. Cut 2011 is printed with the words "under the size
+floor; it does not decide", as a description. The floor stays 1,000 names in the two upper float thirds of each cut.
+
+**Power, rule fixed before its number.** One synthetic cell of 4 cuts (V1 on 1-year windows, variant b, the two rank
+persistences, the same form as the 5-cut cell) at 1,000 names and at 1,288 names (the smallest of the four cuts). If 90%
+power is reached at a strength of 0.072 or less (the low end of the target range) with 1,000 names, the amendment stands
+with the floor of 1,000. If not, the floor rises to the smallest count at which 90% power is reached at 0.072 or less;
+if 1,288 names do not reach it, the 4-cut table does not decide and the page says so. The cell keeps the frozen V1 form (3 Newey-West
+lags in the statistic and in the placebo). With 4 cut points, the critical values come from the placebo, so the size
+stays controlled, and the power is what the cell measures; the page says so. The power cells of this amendment use 1,000 simulations; the 200-simulation
+cells are noise and are not read (at 200 simulations, 1,288 x 4 at persistence 0.3 gave 86.5% at 0.075 and 1,283 x 4
+gave 93.5%, a difference of about 2.5 standard errors). Both reads use the 1,000-simulation cells: the floor rule
+above (90% at 0.072 or less), and the decision rule below (90% at 0.075 in the cell that the calibration reads).
+
+**The counts of the floor check.** The floor is checked on the counts printed again after the fix of the decision-side
+price_jump filter (A-205: on the decision side, only the earlier neighbour row; no row filed after f). The page also
+prints the model refusals split by reason (counts only), because a refusal rate of about 40% is a selection.
+
+**Disclosure.** The cut set changed after the counts of the harness were seen (counts only; no return, no outcome, no
+verdict row). The log key of the blind read is the blob of this file after this amendment.
+
+**Result of the power rule (Technology, 2026-12-03; synthetic only; frozen V1 form with 3 lags; not yet validated).**
+4 cuts, V1 on 1-year windows, variant b:
+
+| Names a cut | Rank persistence | Power at 0.075 | 80% strength | 90% strength | Size |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | 0.05 | 93.0% | 0.061 | 0.072 | 1.5% |
+| 1,000 | 0.3 | 86.5% | 0.070 | 0.082 | 1.0% |
+| 1,288 | 0.05 | 96.0% | 0.056 | 0.066 | 5.0% |
+| 1,288 | 0.3 | 86.5% | 0.068 | 0.081 | 3.5% |
+
+The rank persistence is a convention of the power page, and both values are read. With 0.3, neither 1,000 nor 1,288
+names reach 90% power at 0.072 or less. **So, by the rule fixed above, the 4-cut table does not decide at 90% power.**
+The rule is not changed here. A change of the power asked (the Head of Staff set 90%) or a calibration of the rank
+persistence of 1-year returns on the seen years (it reads returns but no signal) is a new decision for the Head of Staff
+and both gates, disclosed as made after this synthetic cell (no outcome). With 80% power, all four cells reach it at
+0.070 or less.
+
+**Counts after the fixes of Quality and Risk (Technology, 2026-12-03; counts only).** In the two upper float thirds, start
+years 2011 to 2015: 463, 1,412, 1,434, 1,338, 1,283. Model refusals by reason (all points of the cut): "history too
+short" 66, 941, 554, 504, 527; "no fixed point of the equity weight" 109, 138, 573, 763, 878; "missing capex" 27 to 119;
+"missing shares_diluted" 17 to 108; "no table cell" 109 in 2011 and about 0 after. **Selection:** the refusals for the
+equity weight grow from 2013 to 2015, so the blind table holds fewer of the companies whose equity value has no fixed
+point (mostly companies with a large debt against a small equity value). The claim of the table covers only the
+companies that the model values.
+
+**Decision of the Head of Staff (2026-12-03, about 03:09 UTC, under the owner's word of 2026-12-02 21:14 UTC; made after
+the synthetic 4-cut cell, with no outcome seen; it holds only if Quality and Risk validates the numbers).**
+1. **Calibration of the rank persistence (fixed here before its number).** Measure on the seen years (start years 2017
+   to 2023; proxy returns as in the float table; returns only, no signal): the Spearman of the 1-year excess return of the
+   same companies between adjacent start years, the mean over the pairs. Reading rule: at 0.05 or less, read the cell at
+   0.05; above 0.05 and at 0.3 or less, read the cell at 0.3 (the worse of the two); above 0.3, run one synthetic cell at
+   the measured value and read it. The calibration is a match, as in amendment 6 of the power plan: the rank
+   persistence of the synthetic panel is a parameter, and the measured Spearman is a statistic. The same statistic is
+   computed the same way on the seen-year proxy returns and on the synthetic panel, and the fixed search sets the input;
+   the page prints the real value, the matched value, the input and the residual. The rule above reads the input. The
+   calibration reads returns only on the seen years (float dates 2017 to 2023), with the decision-side filter and the
+   outcome rules of the harness; the guard refuses any blind cut, and a test shows that no signal is read.
+2. If the cell that is read gives 90% power at 0.075 with the counts of the 4 cuts, the design stays as frozen with 4
+   cuts.
+3. If not, the 90% stays and the claim moves: the target does not enter the pass rule; it only says what a fail means.
+   The test runs. A fail is stated at the strength s90 that has 90% power in the cell that was read. **The sentence for
+   a fail, fixed before the read:** "V1 failed. If the top fifth had an edge of 26.9 x s90 percent a year or more (at s90
+   = 0.082: about 2.2% a year, a sleeve advantage of about 1.8 points a year after cost and drag), the test would have
+   passed in 9 of 10 cases; so an edge of that size is unlikely." No 80% option.
+4. "No decision" (option a) is not used while items 1 to 3 give a test that decides.
+5. **Before the read: the refusals for the equity weight.** The page prints, for each cut, the share of the points
+   refused for "no fixed point of the equity weight" (split: non-positive equity value, no convergence), and shows that
+   the refusal uses no price and no fact filed after f. In the blind years the store has no price before 2016-11, so the
+   beta of every company is the default; the page says so, with the sentence: "The default beta makes the signal coarser
+   in the blind years than in the seen years." A test shows that the fixed point reads no price after f and no fact filed
+   after f. If the share rises for a reason that is a defect, that is a finding before the read.
