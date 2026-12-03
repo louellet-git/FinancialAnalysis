@@ -272,8 +272,11 @@ impl Client {
 
     /// Daily bars of option contracts, up to 100 symbols in one request.
     /// Documentation: `GET /v1beta1/options/bars` (https://docs.alpaca.markets/reference/optionbars).
+    /// A window that reaches today (New York date) has no `end`, as for the stock bars: an `end` later than
+    /// 15 minutes ago asks for recent OPRA data, and the free plan gets HTTP 403 ("OPRA agreement is not signed").
     pub fn option_bars(&self, contracts: &[String], from: &str, to: &str) -> Result<BTreeMap<String, Vec<Bar>>, FetchError> {
-        let base = format!("{DATA_BASE}/v1beta1/options/bars?symbols={}&timeframe=1Day&start={from}&end={to}T23:59:59Z&limit={BARS_LIMIT}&sort=asc", contracts.join(","));
+        let today = ny_day(now_utc()).0;
+        let base = format!("{DATA_BASE}/v1beta1/options/bars?symbols={}&timeframe=1Day&start={from}{}&limit={BARS_LIMIT}&sort=asc", contracts.join(","), end_param(to, &today));
         let mut all: BTreeMap<String, Vec<Bar>> = BTreeMap::new();
         self.paged(&base, |page| {
             for (s, mut v) in parse_bars(page)? {
@@ -599,6 +602,23 @@ mod tests {
         client.stock_bars(&q(&["AAPL"], "2026-11-19")).unwrap();
         assert!(!seen.borrow().contains("end="));
         assert_eq!(api_symbol("brk-b"), "BRK.B");
+    }
+
+    #[test]
+    fn the_url_of_option_bars_has_no_end_for_today() {
+        let seen = Rc::new(std::cell::RefCell::new(String::new()));
+        let s2 = seen.clone();
+        let client = Client::new(keys(), Box::new(move |url| {
+            *s2.borrow_mut() = url.to_string();
+            Ok(br#"{"bars":{},"next_page_token":null}"#.to_vec())
+        }));
+        let c = vec!["SPY261224C00760000".to_string()];
+        client.option_bars(&c, "2024-01-01", "2024-02-01").unwrap();
+        assert_eq!(seen.borrow().as_str(), "https://data.alpaca.markets/v1beta1/options/bars?symbols=SPY261224C00760000&timeframe=1Day&start=2024-01-01&end=2024-02-01T23:59:59Z&limit=10000&sort=asc");
+        // A window that reaches today has no `end` (an `end` today gets HTTP 403 on the free plan, 2026-12-03).
+        let today = ny_day(now_utc()).0;
+        client.option_bars(&c, "2024-01-01", &today).unwrap();
+        assert!(!seen.borrow().contains("end="), "{}", seen.borrow());
     }
 
     // ---- a fake server with the paging rule of the documentation
