@@ -1,4 +1,4 @@
-Status: NOT VALIDATED (Quality and Risk). The plan above the result was committed before the draw (4c2b163; earlier versions fac9eca and bbb5ce3); the result was added after the one draw with seed 17.
+Status: Quality and Risk PASS (18:33 UTC): rule 1 is adopted. The plan above the result was committed before the draw (4c2b163; earlier versions fac9eca and bbb5ce3); the result was added after the one draw with seed 17.
 
 # Amendment 7: the check of rule 1 (the delisted branch)
 
@@ -29,6 +29,7 @@ The 11 points that are not named, by kind:
 - 2 with a common-stock title and no exchange name: CIK 1534120, 1100397.
 - 1 with an exchange name and no counting title (QA asked to list these): CIK 68622, "6.5% Notes Due 2056" and "6.75% Notes Due 2057" on the New York Stock Exchange (notes only, so the design rule says not named; a person reads it the same way: the common stock is not on an exchange).
 - No point has an exchange with no title in its context (the case of CIK 1005210 in the amendment 6 sample).
+- Disclosed (Quality and Risk): 2 of the 89 are fund shares ("shares of breakwave dry bulk shipping etf", "shares of united states gasoline fund, lp"); the class rule of the harness removes funds from the universe. Without them the share is 87 of 98 (88.8%), so the decision does not change.
 
 The page of the tool follows (it prints each title, its exchange and the decision).
 
