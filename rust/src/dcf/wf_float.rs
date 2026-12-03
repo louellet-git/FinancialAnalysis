@@ -8,7 +8,7 @@
 //!
 //! The universe rule (one point leaves at the first rule that it fails):
 //! * (a) listed at f (amendments 5 and 6; `universe_cli::listing_at`): of the forms 8-A12B, 25, 25-NSE and 15-12B filed on or before f, the
-//!   latest is an 8-A12B; with none of them, the 10-K of f has a file number that starts "001-". The filing list is read for every CIK, a
+//!   latest is an 8-A12B, or (amendment 7) a 25, 25-NSE or 15-12B and the 10-K of f has a "001-" file number; with none of them, the 10-K of f has a file number that starts "001-". The filing list is read for every CIK, a
 //!   survivor too; no ticker folder and no exchange of today counts. The table of a cut uses the same rule at 31 December of the cut year;
 //! * the facts: a facts file with a us-gaap part, and a 10-K observation at f (`walkforward::observations_of`);
 //! * (b) the standard template (the frozen class rules: a bank, an insurer, a utility, a real estate company, a fund or another class leaves);
@@ -436,7 +436,7 @@ pub fn listing_info(p: &Point, m: Option<&Meta>) -> ListingInfo {
     };
     info.more_than_one_class = more_than_one_class(f, &p.f);
     info.listing_tie = listing_form_tie(f, &p.f);
-    info.delisted_one_class = branch == Branch::Delisted
+    info.delisted_one_class = branch == Branch::DelistedFileNumber
         && matches!(latest_listing_form(f, &p.f), Some("25" | "25-NSE"))
         && tenk_file_number(f, TenK::At(&p.f)).is_some_and(|n| n.starts_with(FILE_NO_SECTION_12));
     let no_form = matches!(branch, Branch::FileNumber | Branch::NoFormNo001);
@@ -450,12 +450,14 @@ pub fn listing_info(p: &Point, m: Option<&Meta>) -> ListingInfo {
 pub struct ListingCounts {
     pub form: usize,
     pub file_no: usize,
+    /// The points kept by amendment 7, rule 1 (the latest listing form is a 25-type form, the 10-K of f has a 001- number).
+    pub delisted_file_no: usize,
     pub delisted: usize,
     pub no_form_no001: usize,
     pub no_list: usize,
     /// The points that the 001- branch drops (no listing form by f, no 001- number), by float third of the cut (as the equity-weight row).
     pub no001_by_third: [usize; 3],
-    /// The points left as "delisted at f" by a Form 25 or 25-NSE while the 10-K of f has a 001- number, by float third of the cut.
+    /// The points listed by rule 1 (amendment 7) after a Form 25 or 25-NSE (the 10-K of f has a 001- number), by float third of the cut.
     pub delisted_one_class_by_third: [usize; 3],
     pub old_left: usize,
     pub old_groups: [usize; 4],
@@ -558,12 +560,13 @@ pub fn tally(year: i32, results: &[PointResult]) -> CutCounts {
         match l.branch {
             Branch::Form => listing.form += 1,
             Branch::FileNumber => listing.file_no += 1,
-            Branch::Delisted => {
-                listing.delisted += 1;
+            Branch::DelistedFileNumber => {
+                listing.delisted_file_no += 1;
                 if l.delisted_one_class {
                     listing.delisted_one_class_by_third[if r.float < c1 { 0 } else if r.float < c2 { 1 } else { 2 }] += 1;
                 }
             }
+            Branch::Delisted => listing.delisted += 1,
             Branch::NoFormNo001 => {
                 listing.no_form_no001 += 1;
                 listing.no001_by_third[if r.float < c1 { 0 } else if r.float < c2 { 1 } else { 2 }] += 1;
@@ -607,7 +610,7 @@ pub fn render_counts(counts: &[CutCounts], head: &str) -> String {
     }
     o.push_str(head);
     let _ = writeln!(o, "\nThe universe rule. A point leaves at the first rule that it fails, in this order:");
-    let _ = writeln!(o, "- (a) listed at f (amendments 5 and 6): of the forms 8-A12B, 25, 25-NSE and 15-12B filed on or before f, the latest must be an 8-A12B (an 8-A12B/A is neither a start nor an end). With no such form, the 10-K of f must have a file number that starts 001-. No ticker folder and no exchange of today is read. Then the facts: a facts file with a us-gaap part, and a 10-K observation at f.");
+    let _ = writeln!(o, "- (a) listed at f (amendments 5 and 6): of the forms 8-A12B, 25, 25-NSE and 15-12B filed on or before f, the latest must be an 8-A12B (an 8-A12B/A is neither a start nor an end). When the latest is a 25, 25-NSE or 15-12B, the point is listed if the 10-K of f has a file number that starts 001-, else it is out (amendment 7, rule 1). With no such form, the 10-K of f must have a file number that starts 001-. No ticker folder and no exchange of today is read. Then the facts: a facts file with a us-gaap part, and a 10-K observation at f.");
     let _ = writeln!(o, "- (b) the standard template (the class rules of the automatic model): a bank, an insurer, a utility, a real estate company, a fund or another class leaves.");
     let _ = writeln!(o, "- (c) a model at f: the facts filed by f, the table of the year before f, the model of the automatic path.");
     let _ = writeln!(o, "- (d) a proxy at t0 (the float date printed in the 10-K of f) that passes the scale filter of A-205.");
@@ -629,13 +632,14 @@ pub fn render_counts(counts: &[CutCounts], head: &str) -> String {
     };
     row(&mut o, "candidates (one point for each CIK)", &|c| c.candidates.to_string());
     row(&mut o, "candidate CIKs with a filing list in the store", &|c| format!("{} of {}", c.candidates - c.listing.no_list, c.candidates));
-    row(&mut o, "listed at f by the dated rule", &|c| (c.listing.form + c.listing.file_no).to_string());
+    row(&mut o, "listed at f by the dated rule", &|c| (c.listing.form + c.listing.file_no + c.listing.delisted_file_no).to_string());
     row(&mut o, "&nbsp;&nbsp;of which: kept by the form branch (the latest of 8-A12B, 25, 25-NSE, 15-12B filed on or before f is an 8-A12B)", &|c| c.listing.form.to_string());
     row(&mut o, "&nbsp;&nbsp;of which: kept by the 001- branch (no such form on or before f; the 10-K of f has a file number that starts 001-)", &|c| c.listing.file_no.to_string());
+    row(&mut o, "&nbsp;&nbsp;of which: kept by rule 1 of amendment 7 (the latest of 8-A12B, 25, 25-NSE, 15-12B filed on or before f is a 25, 25-NSE or 15-12B; the 10-K of f has a file number that starts 001-)", &|c| c.listing.delisted_file_no.to_string());
     row(&mut o, "left: no listing form on or before f (and the 10-K of f has a 000- number, another one, or none)", &|c| c.listing.no_form_no001.to_string());
     row(&mut o, "&nbsp;&nbsp;of which: the 001- branch drops, in the lower / middle / upper float third of the cut", &|c| format!("{} / {} / {}", c.listing.no001_by_third[0], c.listing.no001_by_third[1], c.listing.no001_by_third[2]));
-    row(&mut o, "left: delisted at f (the latest listing form on or before f is a 25, 25-NSE or 15-12B)", &|c| c.listing.delisted.to_string());
-    row(&mut o, "&nbsp;&nbsp;of which: delisted at f by a Form 25 or 25-NSE (not a 15-12B) while the 10-K of f has a 001- number (a delisting of one class only), in the lower / middle / upper float third of the cut", &|c| format!("{} / {} / {}", c.listing.delisted_one_class_by_third[0], c.listing.delisted_one_class_by_third[1], c.listing.delisted_one_class_by_third[2]));
+    row(&mut o, "left: delisted at f, amendment 7 (the latest listing form on or before f is a 25, 25-NSE or 15-12B, and the 10-K of f has no 001- number)", &|c| c.listing.delisted.to_string());
+    row(&mut o, "&nbsp;&nbsp;of which: listed by rule 1 (amendment 7) after a Form 25 or 25-NSE (not a 15-12B) while the 10-K of f has a 001- number (a delisting of one class only), in the lower / middle / upper float third of the cut", &|c| format!("{} / {} / {}", c.listing.delisted_one_class_by_third[0], c.listing.delisted_one_class_by_third[1], c.listing.delisted_one_class_by_third[2]));
     row(&mut o, "left: no filing list in the store (CIK in the exception file)", &|c| c.listing.no_list.to_string());
     row(&mut o, "points with an 8-A12B/A or a second 8-A12B on or before f", &|c| c.listing.more_than_one_class.to_string());
     row(&mut o, "points where an 8-A12B and a 25, 25-NSE or 15-12B have the same filing date as the latest listing form on or before f (the tie that the order of the file decides; the rule is not changed)", &|c| c.listing.listing_tie.to_string());
@@ -1584,33 +1588,35 @@ pub(crate) mod tests {
             pr(None, 3.0, nf),
             pr(Some(Left::NotListed), 4.0, info(Branch::Delisted, OldGroup::EvidenceByF, true)),
             pr(Some(Left::NotListed), 6.0, info(Branch::NoList, OldGroup::Other, false)),
+            pr(None, 7.0, info(Branch::DelistedFileNumber, OldGroup::EvidenceByF, true)),
         ];
         let c = tally(2019, &results);
         let l = c.listing;
-        assert_eq!((l.form, l.file_no, l.delisted, l.no_form_no001, l.no_list), (1, 1, 1, 3, 1));
+        assert_eq!((l.form, l.file_no, l.delisted_file_no, l.delisted, l.no_form_no001, l.no_list), (1, 1, 1, 1, 3, 1));
         assert_eq!(l.no001_by_third.iter().sum::<usize>(), 3);
-        assert_eq!((l.old_left, l.old_groups, l.more_than_one_class, l.cut_differs, l.nf_exchange, l.nf_exchange_001), (2, [2, 1, 1, 1], 1, 1, 1, 1));
+        assert_eq!((l.old_left, l.old_groups, l.more_than_one_class, l.cut_differs, l.nf_exchange, l.nf_exchange_001), (2, [3, 1, 1, 1], 1, 1, 1, 1));
         let page = render_counts(&[c], "");
         for row in [
-            "| candidate CIKs with a filing list in the store | 6 of 7 |",
-            "| listed at f by the dated rule | 2 |",
+            "| candidate CIKs with a filing list in the store | 7 of 8 |",
+            "| listed at f by the dated rule | 3 |",
+            "| &nbsp;&nbsp;of which: kept by rule 1 of amendment 7 (the latest of 8-A12B, 25, 25-NSE, 15-12B filed on or before f is a 25, 25-NSE or 15-12B; the 10-K of f has a file number that starts 001-) | 1 |",
             "| left: no listing form on or before f (and the 10-K of f has a 000- number, another one, or none) | 3 |",
-            "| left: delisted at f (the latest listing form on or before f is a 25, 25-NSE or 15-12B) | 1 |",
+            "| left: delisted at f, amendment 7 (the latest listing form on or before f is a 25, 25-NSE or 15-12B, and the 10-K of f has no 001- number) | 1 |",
             "| points with an 8-A12B/A or a second 8-A12B on or before f | 1 |",
             "| old rule (undated), for comparison: left (a) no listing sign (a ticker folder, an exchange now, or a listing form of any date) | 2 |",
-            "| old rule (undated), for comparison: listing evidence dated on or before f | 2 |",
+            "| old rule (undated), for comparison: listing evidence dated on or before f | 3 |",
             "| old rule (undated), for comparison: an 8-A12B after f only | 1 |",
             "| old rule (undated), for comparison: a Form 25 or 15-12B after f only | 1 |",
         ] {
             assert!(page.contains(row), "{row}\n{page}");
         }
-        // all seven floats sorted: 1 2 3 4 5 6 9; the thirds start at the floats 3 and 5; the 000- drops are at 1, 5 and 9
-        assert!(page.contains("the 001- branch drops, in the lower / middle / upper float third of the cut | 1 / 0 / 2 |"), "{page}");
+        // all eight floats sorted: 1 2 3 4 5 6 7 9; the thirds start at the floats 3 and 6; the 000- drops are at 1, 5 and 9
+        assert!(page.contains("the 001- branch drops, in the lower / middle / upper float third of the cut | 1 / 1 / 1 |"), "{page}");
         assert!(page.contains("; 1 |") && page.contains("| 1; 1 |"), "{page}");
     }
 
     /// The row of the delisting of one class: a Form 25 or 25-NSE as the latest listing form, and a 001- number at the 10-K of f.
-    /// Three points: 25 + 001- (counted), 25 + 000- (not), 15-12B + 001- (not).
+    /// Three points: 25 + 001- (counted), 25 + 000- (not), 15-12B + 001- (not counted here; listed by rule 1 too).
     #[test]
     fn the_counts_page_counts_the_delisting_of_one_class_by_float_third() {
         let store = temp("one-class");
@@ -1622,11 +1628,11 @@ pub(crate) mod tests {
             listing_info(&point_at(2014, cik, "2015-03-01", "2015-06-30"), Some(&meta))
         };
         let (a, b, c) = (info(1), info(2), info(3));
-        assert_eq!((a.branch, b.branch, c.branch), (Branch::Delisted, Branch::Delisted, Branch::Delisted));
+        assert_eq!((a.branch, b.branch, c.branch), (Branch::DelistedFileNumber, Branch::Delisted, Branch::DelistedFileNumber));
         assert_eq!((a.delisted_one_class, b.delisted_one_class, c.delisted_one_class), (true, false, false));
         let pr = |float: f64, listing: ListingInfo| PointResult { left: Some(Left::NotListed), float, why: None, cured_by_price: false, table_check: None, listing };
         let counts = tally(2014, &[pr(1.0, a), pr(2.0, b), pr(3.0, c)]);
-        assert_eq!(counts.listing.delisted, 3);
+        assert_eq!((counts.listing.delisted_file_no, counts.listing.delisted), (2, 1));
         assert_eq!(counts.listing.delisted_one_class_by_third, [1, 0, 0]);
         let page = render_counts(&[counts], "");
         assert!(page.contains("(a delisting of one class only), in the lower / middle / upper float third of the cut | 1 / 0 / 0 |"), "{page}");
@@ -1663,7 +1669,7 @@ pub(crate) mod tests {
         let page = render_counts(&[counts], "");
         assert!(page.contains("have the same filing date as the latest listing form on or before f (the tie that the order of the file decides; the rule is not changed) | 3 |"), "{page}");
         // the rule is not changed: the tie of the file order decides (the LAST of the file wins): case 1 ends with the 25, case 7 with the 25-NSE
-        assert_eq!((info(1).branch, info(7).branch), (Branch::Delisted, Branch::Delisted));
+        assert_eq!((info(1).branch, info(7).branch), (Branch::DelistedFileNumber, Branch::DelistedFileNumber));
         let _ = std::fs::remove_dir_all(&store);
     }
 

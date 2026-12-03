@@ -251,7 +251,9 @@ pub enum Branch {
     Form,
     /// In: no listing form on or before the date, and the 10-K has a file number that starts "001-".
     FileNumber,
-    /// Out: the latest listing form is a 25, 25-NSE or 15-12B.
+    /// In (amendment 7, rule 1): the latest listing form is a 25, 25-NSE or 15-12B, and the 10-K has a file number that starts "001-".
+    DelistedFileNumber,
+    /// Out: the latest listing form is a 25, 25-NSE or 15-12B, and the 10-K has no "001-" file number (amendment 7).
     Delisted,
     /// Out: no listing form, and the 10-K has a "000-" file number, another one, or none (or there is no such 10-K).
     NoFormNo001,
@@ -262,7 +264,7 @@ pub enum Branch {
 
 impl Branch {
     pub fn listed(self) -> bool {
-        matches!(self, Branch::Form | Branch::FileNumber)
+        matches!(self, Branch::Form | Branch::FileNumber | Branch::DelistedFileNumber)
     }
 }
 
@@ -294,7 +296,13 @@ pub fn listing_at(f: Option<&Filings>, date: &str, which: TenK) -> Branch {
     let Some(f) = f else { return Branch::NoList };
     match listed_at(f, date) {
         ListedAt::Listed => Branch::Form,
-        ListedAt::Delisted => Branch::Delisted,
+        ListedAt::Delisted => {
+            if tenk_file_number(f, which).is_some_and(|n| n.starts_with(FILE_NO_SECTION_12)) {
+                Branch::DelistedFileNumber
+            } else {
+                Branch::Delisted
+            }
+        }
         ListedAt::NoForm => {
             if tenk_file_number(f, which).is_some_and(|n| n.starts_with(FILE_NO_SECTION_12)) {
                 Branch::FileNumber
@@ -760,16 +768,41 @@ mod tests {
         assert_eq!(rule(&[("10-K/A", F, "001-00123")]), Branch::NoFormNo001);
         // a listing form decides first, whatever the number
         assert_eq!(rule(&[("8-A12B", "2010-01-01", "000-1"), ("10-K", F, "000-00123")]), Branch::Form);
-        assert_eq!(rule(&[("25", "2010-01-01", ""), ("10-K", F, "001-00123")]), Branch::Delisted);
+        assert_eq!(rule(&[("25", "2010-01-01", ""), ("10-K", F, "001-00123")]), Branch::DelistedFileNumber);
         // a ticker folder of today is no sign: a list with no form and no 001- number is out; no list is out
         assert_eq!(rule(&[("10-Q", "2016-11-01", "")]), Branch::NoFormNo001);
         assert_eq!(listing_at(None, F, TenK::At(F)), Branch::NoList);
-        assert!(!Branch::NoList.listed() && !Branch::NoFormNo001.listed() && !Branch::Delisted.listed() && Branch::Form.listed() && Branch::FileNumber.listed());
+        assert!(!Branch::NoList.listed() && !Branch::NoFormNo001.listed() && !Branch::Delisted.listed() && Branch::Form.listed() && Branch::FileNumber.listed() && Branch::DelistedFileNumber.listed());
         // the table population: the latest 10-K on or before 31 December of the cut year
         let f = with_numbers(&[("10-K", "2011-03-01", "001-1"), ("10-K", "2012-03-01", "000-1"), ("10-K", "2013-03-01", "001-1")]);
         assert_eq!(listing_at(Some(&f), "2011-12-31", TenK::LatestOnOrBefore("2011-12-31")), Branch::FileNumber);
         assert_eq!(listing_at(Some(&f), "2012-12-31", TenK::LatestOnOrBefore("2012-12-31")), Branch::NoFormNo001);
         assert_eq!(listing_at(Some(&f), "2010-12-31", TenK::LatestOnOrBefore("2010-12-31")), Branch::NoFormNo001);
+    }
+
+    /// Amendment 7, rule 1: the latest listing form by f is a 25-type form: in with a 001- number on the 10-K of f, else out.
+    #[test]
+    fn amendment_7_rule_1_lists_a_25_type_form_with_a_001_number_on_the_10k_of_f() {
+        let rule = |rows: &[(&str, &str, &str)]| listing_at(Some(&with_numbers(rows)), F, TenK::At(F));
+        for end in ["25", "25-NSE", "15-12B"] {
+            assert_eq!(rule(&[(end, "2010-01-01", ""), ("10-K", F, "001-00123")]), Branch::DelistedFileNumber, "{end}");
+            assert!(Branch::DelistedFileNumber.listed());
+            // a 000- number, an empty number, no 10-K at f, a 10-K of another day, an amendment: out
+            assert_eq!(rule(&[(end, "2010-01-01", ""), ("10-K", F, "000-00123")]), Branch::Delisted, "{end}");
+            assert_eq!(rule(&[(end, "2010-01-01", ""), ("10-K", F, "")]), Branch::Delisted, "{end}");
+            assert_eq!(rule(&[(end, "2010-01-01", "")]), Branch::Delisted, "{end}");
+            assert_eq!(rule(&[(end, "2010-01-01", ""), ("10-K", "2016-02-20", "001-00123")]), Branch::Delisted, "{end}");
+            assert_eq!(rule(&[(end, "2010-01-01", ""), ("10-K/A", F, "001-00123")]), Branch::Delisted, "{end}");
+        }
+        // an 8-A12B after the 25: the form branch, whatever the number
+        assert_eq!(rule(&[("25", "2010-01-01", ""), ("8-A12B", "2012-01-01", ""), ("10-K", F, "000-1")]), Branch::Form);
+        // the same-day tie stays: the last in the file decides
+        assert_eq!(rule(&[("8-A12B", "2010-01-01", ""), ("25", "2010-01-01", ""), ("10-K", F, "001-1")]), Branch::DelistedFileNumber);
+        assert_eq!(rule(&[("25", "2010-01-01", ""), ("8-A12B", "2010-01-01", ""), ("10-K", F, "000-1")]), Branch::Form);
+        // the table population: the latest 10-K on or before 31 December of the cut year
+        let f = with_numbers(&[("25", "2010-01-01", ""), ("10-K", "2011-03-01", "001-1"), ("10-K", "2012-03-01", "000-1")]);
+        let at = |d: &str| listing_at(Some(&f), d, TenK::LatestOnOrBefore(d));
+        assert_eq!((at("2011-12-31"), at("2012-12-31"), at("2010-12-31")), (Branch::DelistedFileNumber, Branch::Delisted, Branch::Delisted));
     }
 
     #[test]

@@ -3,7 +3,7 @@ Design: `analysis/priors/walk_forward_design_v6_2026-12-02.md` (version 6, the f
 Run time: 1 s.
 
 The universe rule. A point leaves at the first rule that it fails, in this order:
-- (a) listed at f (amendments 5 and 6): of the forms 8-A12B, 25, 25-NSE and 15-12B filed on or before f, the latest must be an 8-A12B (an 8-A12B/A is neither a start nor an end). With no such form, the 10-K of f must have a file number that starts 001-. No ticker folder and no exchange of today is read. Then the facts: a facts file with a us-gaap part, and a 10-K observation at f.
+- (a) listed at f (amendments 5 and 6): of the forms 8-A12B, 25, 25-NSE and 15-12B filed on or before f, the latest must be an 8-A12B (an 8-A12B/A is neither a start nor an end). When the latest is a 25, 25-NSE or 15-12B, the point is listed if the 10-K of f has a file number that starts 001-, else it is out (amendment 7, rule 1). With no such form, the 10-K of f must have a file number that starts 001-. No ticker folder and no exchange of today is read. Then the facts: a facts file with a us-gaap part, and a 10-K observation at f.
 - (b) the standard template (the class rules of the automatic model): a bank, an insurer, a utility, a real estate company, a fund or another class leaves.
 - (c) a model at f: the facts filed by f, the table of the year before f, the model of the automatic path.
 - (d) a proxy at t0 (the float date printed in the 10-K of f) that passes the scale filter of A-205.
@@ -16,10 +16,11 @@ The universe rule. A point leaves at the first rule that it fails, in this order
 | listed at f by the dated rule | 0 | 0 | 0 | 0 | 0 |
 | &nbsp;&nbsp;of which: kept by the form branch (the latest of 8-A12B, 25, 25-NSE, 15-12B filed on or before f is an 8-A12B) | 0 | 0 | 0 | 0 | 0 |
 | &nbsp;&nbsp;of which: kept by the 001- branch (no such form on or before f; the 10-K of f has a file number that starts 001-) | 0 | 0 | 0 | 0 | 0 |
+| &nbsp;&nbsp;of which: kept by rule 1 of amendment 7 (the latest of 8-A12B, 25, 25-NSE, 15-12B filed on or before f is a 25, 25-NSE or 15-12B; the 10-K of f has a file number that starts 001-) | 0 | 0 | 0 | 0 | 0 |
 | left: no listing form on or before f (and the 10-K of f has a 000- number, another one, or none) | 0 | 0 | 0 | 0 | 0 |
 | &nbsp;&nbsp;of which: the 001- branch drops, in the lower / middle / upper float third of the cut | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
-| left: delisted at f (the latest listing form on or before f is a 25, 25-NSE or 15-12B) | 0 | 0 | 0 | 0 | 0 |
-| &nbsp;&nbsp;of which: delisted at f by a Form 25 or 25-NSE (not a 15-12B) while the 10-K of f has a 001- number (a delisting of one class only), in the lower / middle / upper float third of the cut | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| left: delisted at f, amendment 7 (the latest listing form on or before f is a 25, 25-NSE or 15-12B, and the 10-K of f has no 001- number) | 0 | 0 | 0 | 0 | 0 |
+| &nbsp;&nbsp;of which: listed by rule 1 (amendment 7) after a Form 25 or 25-NSE (not a 15-12B) while the 10-K of f has a 001- number (a delisting of one class only), in the lower / middle / upper float third of the cut | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
 | left: no filing list in the store (CIK in the exception file) | 8 | 11 | 14 | 17 | 20 |
 | points with an 8-A12B/A or a second 8-A12B on or before f | 0 | 0 | 0 | 0 | 0 |
 | points whose cut from t1 (year of t1 minus 1) differs from the cut of f (year of f minus 1) | 0 | 0 | 0 | 0 | 0 |
