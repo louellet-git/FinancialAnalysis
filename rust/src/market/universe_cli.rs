@@ -35,9 +35,11 @@ USAGE:
         client, resumable (a file or its 404 record is not asked again), a block (429, 403) waits once, the second stops.
         --subs-for-list FILE.csv: only the filing lists (no facts) of the CIKs of a candidate list, survivors included;
         --all-pages: every older page of a list, not only the pages of 2009 to 2020; --dry-run: print the planned requests, send none.
-  fa universe exchange-sample --points FILE.csv --seed N --per-group K --store DIR [--dry-run] [--out PAGE.md] [--max-requests N]
+  fa universe exchange-sample --points FILE.csv --seed N --per-group K --store DIR [--dry-run] [--out PAGE.md] [--max-requests N] [--common-equity]
         a seeded draw of K points for the file number 001- and K for the rest; ONE request for each: the 10-K primary document
         (cached DIR/_cik/<CIK10>/10k/<accession>.htm.gz); the exchange from the tag dei:SecurityExchangeName; a 2x2 table, Wilson 95%.
+        --common-equity: the check of amendment 7 (design v6): the 001- group only; an exchange counts only for a class whose
+        dei:Security12bTitle names common stock, ordinary shares or a class of shares; the page lists the title of each point.
   fa universe cuts --cut-years 2011..2015 --store DIR [--dir DIR] [--out FILE.csv]
         from the facts only, no request: the CIKs of each start year (a 10-K float fact whose filing date gives the next float date).
   fa universe coverage [--dir DIR] [--cache STORE] [--years ...]

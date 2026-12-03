@@ -181,6 +181,42 @@ pub fn classes_of(html: &str) -> Vec<Class> {
     out
 }
 
+/// The common-equity rule of the check of amendment 7 (design v6, "The check, in detail"): a title counts if it names common stock,
+/// ordinary shares or a class of shares (Class A and similar), and that name comes before any word of a class that does not count (notes,
+/// debentures, preferred shares, depositary shares of preferred shares, warrants, rights, units). The words are read as whole words, without
+/// case. So "Common Stock and associated Preferred Stock Purchase Rights" counts (common stock first), "Units, each consisting of one Class A
+/// ordinary share and one warrant" does not (units first), and "Depositary Shares, each representing a 1/1000th interest in a share of
+/// Series A Preferred Stock" does not (no common name). A title with neither kind of word does not count.
+pub fn is_common_equity(title: &str) -> bool {
+    let words: Vec<String> = title.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).map(|w| w.to_ascii_lowercase()).collect();
+    let share = |w: &str| matches!(w, "share" | "shares" | "stock");
+    let equity_at = (0..words.len()).find(|&i| {
+        let w = words[i].as_str();
+        let next = words.get(i + 1).map(String::as_str).unwrap_or("");
+        let after = words.get(i + 2).map(String::as_str).unwrap_or("");
+        w == "common" && share(next)
+            || w == "ordinary" && share(next)
+            // Class A Shares, Class B Common Stock, Class A ordinary shares (the class letter, then a share word within two words)
+            || w == "class" && (share(after) || share(words.get(i + 3).map(String::as_str).unwrap_or("")) && matches!(after, "common" | "ordinary" | "capital"))
+    });
+    let other_at = words.iter().position(|w| {
+        matches!(
+            w.as_str(),
+            "note" | "notes" | "debenture" | "debentures" | "preferred" | "preference" | "warrant" | "warrants" | "right" | "rights" | "unit" | "units"
+        )
+    });
+    match (equity_at, other_at) {
+        (Some(e), Some(o)) => e < o,
+        (Some(_), None) => true,
+        _ => false,
+    }
+}
+
+/// The decision for one 10-K (the check of amendment 7): an exchange is named for at least one class with a common-equity title.
+pub fn names_common_equity(classes: &[Class]) -> bool {
+    classes.iter().any(|c| c.exchange.is_some() && is_common_equity(&c.title))
+}
+
 pub fn doc_path(store: &Path, p: &Point) -> PathBuf {
     cik_dir(store, p.cik).join("10k").join(format!("{}.htm.gz", p.accession))
 }
@@ -232,6 +268,73 @@ pub fn page(t: &Table, seed: u64, k: usize, requests: usize, date: &str) -> Stri
     s
 }
 
+/// The draw of a run: with `common_equity` (the check of amendment 7) the other group is empty, so it is not fetched. The 001- group is the
+/// same draw in both cases (each group has its own shuffle from the seed).
+pub fn draw_for(points: &[Point], seed: u64, k: usize, common_equity: bool) -> [Vec<Point>; 2] {
+    let mut d = draw(points, seed, k);
+    if common_equity {
+        d[0].clear();
+    }
+    d
+}
+
+/// One drawn point of the check of amendment 7: its classes (`None`: no document on disk).
+pub struct CheckRow {
+    pub point: Point,
+    pub classes: Option<Vec<Class>>,
+}
+
+pub fn check_rows(store: &Path, drawn: &[Point]) -> Vec<CheckRow> {
+    drawn.iter().map(|p| CheckRow { point: p.clone(), classes: read_gz_or_text(&doc_path(store, p)).map(|h| classes_of(&h)) }).collect()
+}
+
+/// The sentence that the design fixes for the page of the check.
+pub const CHECK_SENTENCE: &str = "The check is on filers of 2021 to 2023; the rule applies to the cuts 2012 to 2015.";
+
+/// The page of the check of amendment 7: the count, the share with its Wilson 95% interval, the decision (80% of the points with a
+/// document, so 80 of 100), the fixed sentence, and the title and exchange of each class of each point.
+pub fn page_common_equity(rows: &[CheckRow], seed: u64, k: usize, requests: usize, date: &str) -> String {
+    let with_doc: Vec<&CheckRow> = rows.iter().filter(|r| r.classes.is_some()).collect();
+    let n = with_doc.len();
+    let named = with_doc.iter().filter(|r| r.classes.as_deref().is_some_and(names_common_equity)).count();
+    let line = (n * 4).div_ceil(5); // 80% of n, rounded up: 80 of 100
+    let mut s = format!(
+        "# The check of amendment 7: the common equity named on the 10-K cover (group 001-)\n\nseed {seed}; K {k}; drawn {}; requests {requests}; date {date}; points without a document {}.\n\n",
+        rows.len(),
+        rows.len() - n
+    );
+    s.push_str("| points with a document | common equity named | not named | share named | Wilson 95% interval | line (80%) | rule 1 |\n|---:|---:|---:|---:|---|---:|---|\n");
+    if n == 0 {
+        s.push_str("| 0 | 0 | 0 | n/a | n/a | n/a | no decision |\n");
+    } else {
+        let (lo, hi) = wilson(named, n);
+        let rule = if named >= line { "adopted" } else { "not adopted: option (a) applies" };
+        s.push_str(&format!("| {n} | {named} | {} | {:.1}% | {:.1}% to {:.1}% | {line} | {rule} |\n", n - named, 100.0 * named as f64 / n as f64, 100.0 * lo, 100.0 * hi));
+    }
+    s.push_str(&format!("\n{CHECK_SENTENCE}\n\n"));
+    s.push_str("## Each point\n\nA class counts if its title names common stock, ordinary shares or a class of shares before any word of notes, debentures, preferred, warrants, rights or units (`is_common_equity`). \"(no title)\": an exchange with no title in its context; \"-\": no exchange or NONE.\n\n");
+    s.push_str("| CIK | f | accession | classes: title [exchange] (counts: c) | common equity named |\n|---|---|---|---|---|\n");
+    for r in rows {
+        let p = &r.point;
+        let (cls, dec) = match &r.classes {
+            None => ("no document".to_string(), "not counted"),
+            Some(v) if v.is_empty() => ("no tag".to_string(), "no"),
+            Some(v) => (
+                v.iter()
+                    .map(|c| {
+                        let t = if c.title.is_empty() { "(no title)".to_string() } else { c.title.replace('|', "/") };
+                        format!("{t} [{}]{}", c.exchange.as_deref().unwrap_or("-"), if is_common_equity(&c.title) { " (c)" } else { "" })
+                    })
+                    .collect::<Vec<_>>()
+                    .join("; "),
+                if names_common_equity(v) { "yes" } else { "no" },
+            ),
+        };
+        s.push_str(&format!("| {} | {} | {} | {cls} | {dec} |\n", p.cik, p.f, p.accession));
+    }
+    s
+}
+
 pub struct Args {
     pub points: PathBuf,
     pub seed: u64,
@@ -240,10 +343,14 @@ pub struct Args {
     pub dry_run: bool,
     pub out: Option<PathBuf>,
     pub max: usize,
+    /// `--common-equity`: the check of amendment 7. Group 001- only (the other group is not drawn and not fetched), the common-equity
+    /// rule (`names_common_equity`), and the page with the title and exchange of each point.
+    pub common_equity: bool,
 }
 
 pub fn parse_args(rest: &[String]) -> Result<Args, String> {
     let (mut points, mut seed, mut k, mut store, mut dry_run, mut out, mut max) = (None, None, None, None, false, None, 400usize);
+    let mut common_equity = false;
     let mut it = rest.iter();
     while let Some(x) = it.next() {
         let mut val = |n: &str| it.next().cloned().ok_or(format!("{n} needs a value"));
@@ -255,6 +362,7 @@ pub fn parse_args(rest: &[String]) -> Result<Args, String> {
             "--out" => out = Some(PathBuf::from(val("--out")?)),
             "--max-requests" => max = val("--max-requests")?.parse().map_err(|e| format!("--max-requests: {e}"))?,
             "--dry-run" => dry_run = true,
+            "--common-equity" => common_equity = true,
             o => return Err(format!("unknown option '{o}'; see fa universe --help")),
         }
     }
@@ -266,6 +374,7 @@ pub fn parse_args(rest: &[String]) -> Result<Args, String> {
         dry_run,
         out,
         max,
+        common_equity,
     })
 }
 
@@ -290,7 +399,7 @@ pub fn run(rest: &[String]) -> Result<i32, String> {
     let a = parse_args(rest)?;
     let text = std::fs::read_to_string(&a.points).map_err(|e| format!("{}: {e}", a.points.display()))?;
     let points = parse_points(&text)?;
-    let drawn = draw(&points, a.seed, a.k);
+    let drawn = draw_for(&points, a.seed, a.k, a.common_equity);
     let n_planned = planned(&a.store, &drawn);
     println!("points {} (group 001-: {}, other: {}); seed {}; K {}; drawn {} + {}", points.len(), points.iter().filter(|p| group_of(p) == 1).count(), points.iter().filter(|p| group_of(p) == 0).count(), a.seed, a.k, drawn[1].len(), drawn[0].len());
     println!("planned requests: {n_planned} (documents not on disk)");
@@ -307,8 +416,12 @@ pub fn run(rest: &[String]) -> Result<i32, String> {
         requests = runner.stats.made;
         stopped = runner.stats.stopped.clone();
     }
-    let t = tabulate(&a.store, &drawn);
-    let text = page(&t, a.seed, a.k, requests, &today());
+    let text = if a.common_equity {
+        let rows = check_rows(&a.store, &drawn[1]);
+        page_common_equity(&rows, a.seed, a.k, requests, &today())
+    } else {
+        page(&tabulate(&a.store, &drawn), a.seed, a.k, requests, &today())
+    };
     print!("{text}");
     if let Some(out) = &a.out {
         super::universe_cli::save(out, text.as_bytes())?;
@@ -400,6 +513,70 @@ mod tests {
         // the first named exchange of the document is unchanged
         assert_eq!(exchange_of(html).as_deref(), Some("NYSE"));
         assert!(classes_of("<html>no tags</html>").is_empty());
+    }
+
+    #[test]
+    fn the_common_equity_rule_counts_common_stock_and_not_notes_or_a_missing_tag() {
+        for t in [
+            "Common Stock",
+            "Common Stock, $0.01 par value per share",
+            "Class A Common Stock",
+            "Class A Shares",
+            "Class B ordinary shares, par value $0.0001",
+            "Ordinary Shares",
+            "American Depositary Shares, each representing one ordinary share",
+            "Common Stock and associated Preferred Stock Purchase Rights",
+            "Common shares of beneficial interest",
+        ] {
+            assert!(is_common_equity(t), "{t}");
+        }
+        for t in [
+            "5.25% Notes due 2030",
+            "Floating Rate Senior Notes due 2026",
+            "7.00% Debentures due 2029",
+            "Depositary Shares, each representing a 1/1000th interest in a share of 6.50% Series A Preferred Stock",
+            "Series B Preferred Stock",
+            "Warrants to purchase Class A common stock",
+            "Rights",
+            "Units, each consisting of one Class A ordinary share and one-third of one redeemable warrant",
+            "Shares of beneficial interest",
+            "",
+        ] {
+            assert!(!is_common_equity(t), "{t}");
+        }
+        let cls = |t: &str, e: Option<&str>| Class { title: t.to_string(), exchange: e.map(str::to_string) };
+        // a cover with only notes on an exchange: not named; common stock on an exchange: named; no tag: not named
+        assert!(!names_common_equity(&[cls("5.25% Notes due 2030", Some("NYSE"))]));
+        assert!(names_common_equity(&[cls("5.25% Notes due 2030", Some("NYSE")), cls("Common Stock", Some("NYSE"))]));
+        assert!(!names_common_equity(&[cls("Common Stock", None)]));
+        assert!(!names_common_equity(&[]));
+        assert!(!names_common_equity(&classes_of("<html>no tag</html>")));
+    }
+
+    #[test]
+    fn the_check_page_has_the_count_the_decision_the_sentence_and_each_title() {
+        let p = |c: u64| pt(c, "2022-02-01", "001-1");
+        let cls = |t: &str, e: Option<&str>| Class { title: t.to_string(), exchange: e.map(str::to_string) };
+        let mut rows: Vec<CheckRow> = (0..80).map(|c| CheckRow { point: p(c), classes: Some(vec![cls("Common Stock", Some("NYSE"))]) }).collect();
+        rows.extend((80..100).map(|c| CheckRow { point: p(c), classes: Some(vec![cls("4.5% Notes due 2031", Some("NYSE"))]) }));
+        rows.push(CheckRow { point: p(100), classes: None });
+        let text = page_common_equity(&rows, 17, 100, 101, "2026-12-03");
+        assert!(text.contains("| 100 | 80 | 20 | 80.0% | 71.1% to 86.7% | 80 | adopted |"), "{text}");
+        assert!(text.contains(CHECK_SENTENCE) && text.contains("seed 17") && text.contains("points without a document 1"));
+        assert!(text.contains("| 4.5% Notes due 2031 [NYSE] | no |") && text.contains("| Common Stock [NYSE] (c) | yes |") && text.contains("| no document | not counted |"));
+        // 79 of 100: not adopted
+        rows[0].classes = Some(vec![]);
+        let text = page_common_equity(&rows, 17, 100, 101, "2026-12-03");
+        assert!(text.contains("| 100 | 79 | 21 | 79.0% |") && text.contains("| 80 | not adopted: option (a) applies |") && text.contains("| no tag | no |"), "{text}");
+        // the option reads the 001- group only
+        let a = parse_args(&["--points".into(), "p.csv".into(), "--seed".into(), "17".into(), "--per-group".into(), "100".into(), "--store".into(), "s".into(), "--common-equity".into()]).unwrap();
+        assert!(a.common_equity);
+        let both = draw_for(&points(), 17, 3, false);
+        let only = draw_for(&points(), 17, 3, true);
+        assert_eq!((both[0].len(), both[1].len(), only[0].len()), (3, 3, 0));
+        assert_eq!(only[1], both[1]);
+        let store = std::env::temp_dir().join(format!("fa-uexch-ce-{}", std::process::id()));
+        assert_eq!(planned(&store, &only), 3);
     }
 
     #[test]
