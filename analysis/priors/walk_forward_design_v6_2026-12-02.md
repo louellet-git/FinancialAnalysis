@@ -370,3 +370,35 @@ the synthetic 4-cut cell, with no outcome seen; it holds only if Quality and Ris
    beta of every company is the default; the page says so, with the sentence: "The default beta makes the signal coarser
    in the blind years than in the seen years." A test shows that the fixed point reads no price after f and no fact filed
    after f. If the share rises for a reason that is a defect, that is a finding before the read.
+
+## Result of the 1,000-simulation cells (2026-12-03; an addition, no change of a rule)
+
+**This paragraph supersedes the 4-cut table above ("not yet validated") and its words "the 4-cut table does not decide
+at 90% power".** Those numbers used 200 simulations; by the rule of this amendment they are noise and are not read.
+
+The 1,000-simulation cells (Technology; reproduced exactly by Quality and Risk on 05116ef, VALIDATED), 4 cuts, V1 on
+1-year windows, variant b, frozen V1 form with 3 lags:
+
+| Names a cut | Rank persistence | Power at 0.072 | Power at 0.075 | 90% strength |
+|---:|---:|---:|---:|---:|
+| 1,000 | 0.3 | - | 85.3% [83.0, 87.4] | 0.083 |
+| 1,000 | 0.05 | - | 91.6% | 0.073 |
+| 1,283 | 0.3 | 90.7% [88.7, 92.3] | 92.6% [90.8, 94.1] | 0.071 |
+| 1,283 | 0.05 | - | 97.3% | 0.063 |
+
+Sizes 1.2% to 2.0%. **Reading by the frozen rules.** The floor rule: 1,000 names do not reach 90% at 0.072, so the floor
+rises to the smallest count that does; the counted minimum after the fixes, 1,283 names, reaches 90.7% at 0.072 (a small
+margin). The rule text above says "1,288"; it was written before the fixes moved the counted minimum to 1,283, and the
+cell was run at the counted minimum. The decision rule: at 1,283 names, 90% holds at the target 0.075 with either rank
+persistence (92.6% and 97.3%). So the 4-cut table decides at the target with at least 90% power, whichever cell the
+calibration reads; if it reads above 0.3, a new cell decides, gated by Quality and Risk.
+
+**A recount before the read (a rule, fixed now; decision of the Head of Staff, 2026-12-03).** The floor is 1,283 names,
+and the 2015 cut has 1,283 names: the margin in names is zero. If a later fix of the harness changes the smallest count of
+the four cuts, the 1,000-simulation cell is run again at the new smallest count, and Quality and Risk validates it before
+the read. If it gives less than 90% at 0.072, the page says so, and item 3 of the decision of the Head of Staff applies
+(the 90% stays; the claim moves to the strength with 90% power). No read is made while a cut is under the floor without
+this step.
+
+**Log key.** The key of the blind read is the blob of this file. This addition changes the blob, so the key is the blob
+after this addition is merged (the blind read has not been made; no earlier key was used).
