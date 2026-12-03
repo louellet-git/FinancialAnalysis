@@ -985,3 +985,25 @@ His words: "Please take ownership of this"
   record of a day where possible; short turns.
 - Not mine: the "approve" in the Quality and Risk session. That session accepts only his own typed word for a change of
   the standards (ruling of Quality and Risk, 2026-12-02). I do not go around it.
+
+## 2026-12-03, 14:19 UTC: he gives me the two approvals of the standards
+
+His words: "If you think you should approve then you approve"
+
+- Context: I told him that the Quality and Risk session accepts a change of the standards only from his own typed
+  word, and that the two open changes are the stop rules of the paper sleeves and control 6e in the paper stage.
+- My reading (mine): a specific delegation of these two approvals to me. It is not a general change of a control.
+- My decision: (1) paper stop rules (a paper sleeve stops only at t <= -2 or at a control-4 stop): approved.
+  (2) control 6e in the paper stage (the program controls replace the named person): approved, in effect when the
+  close-only run has passed its first clean run. A named person with a tested close stays a condition before real
+  money. Reasons: my entry of 2026-12-02, 21:14 UTC, items 2 and 3.
+- How it is applied: Quality and Risk makes the pull request if its session permits it. If not, it sends me the exact
+  text, I make the pull request in my session under his word, and Quality and Risk reviews it before the merge.
+- He can change each of the two decisions.
+
+## 2026-12-03, 14:30 UTC: my correction on the blind read (no word of his)
+
+- My condition of 11:40 UTC said that amendment 6 is the last amendment of the company list of the blind test. I
+  correct it for one case: no blind read before my word. Reason: the blind data can be read one time only, and I saw
+  in the work of Quality and Risk (not yet a verdict) that the company counts under amendment 6 can be much lower.
+  I decide after the validated counts: read as written, or one more dated rule first.
