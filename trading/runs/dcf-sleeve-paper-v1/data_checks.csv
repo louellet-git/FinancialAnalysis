@@ -1,0 +1,14 @@
+rebalance_date,data_cut,ticker,rank,check,detail,action
+2026-12-04,2026-12-03,CTVA,2,data check,price basis: public float / (close x shares) = 5.38 on 2025-06-30 (limit 0.1 to 1.25),skipped
+2026-12-04,2026-12-03,VIRT,,data check,price basis not checked: no close or no share count near 2025-06-30,kept (part not checked)
+2026-12-04,2026-12-03,VIRT,,data check,share change not checked: no cover share count,kept (part not checked)
+2026-12-04,2026-12-03,ADT,,data check,price basis not checked: no close or no share count near 2025-06-30,kept (part not checked)
+2026-12-04,2026-12-03,PR,,data check,share change not checked: the last 10-K cover count (2022-02-18) is more than 15 months before the last count (2026-10-31),kept (part not checked)
+2026-12-04,2026-12-03,VNOM,,data check,price basis not checked: no close or no share count near 2025-06-30,kept (part not checked)
+2026-12-04,2026-12-03,VNOM,,data check,share change not checked: no cover share count,kept (part not checked)
+2026-12-04,2026-12-03,RYAN,,data check,price basis not checked: no close or no share count near 2025-06-30,kept (part not checked)
+2026-12-04,2026-12-03,RYAN,,data check,share change not checked: no cover share count,kept (part not checked)
+2026-12-04,2026-12-03,KNTK,,data check,price basis not checked: no close or no share count near 2025-06-30,kept (part not checked)
+2026-12-04,2026-12-03,KNTK,,data check,share change not checked: no cover share count,kept (part not checked)
+2026-12-04,2026-12-03,TAP,,data check,price basis not checked: no close or no share count near 2025-06-30,kept (part not checked)
+2026-12-04,2026-12-03,TAP,,data check,share change not checked: no cover share count,kept (part not checked)
