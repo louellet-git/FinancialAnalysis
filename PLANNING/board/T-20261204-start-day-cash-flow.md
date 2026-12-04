@@ -1,0 +1,17 @@
+---
+id: T-20261204-start-day-cash-flow
+title: A start with no local journal keeps the broker's positive cash flow of today (false day-loss stop of 2026-12-04)
+area: trading
+status: review
+owner: louellet-git
+head: quant
+story: E4.S5
+order: 1
+created: 2026-12-04
+requested_by: louellet-git
+branch: claude/quant-start-day-cash-flow
+acceptance: At the start of a run, the day cash flow is the broker's cash flow when the local journal has no fill of today (a new cloud container), and the lower of the two when it has fills. A test with the numbers of 2026-12-04 (stock -3.03, not -739.03; option -74, not -205). The first firing B or C that starts after a sale of a position of an earlier day shows the correct day_cash_flow in its paper_start line.
+---
+Cause: each firing runs in a new container, so a later firing has no local journal (journal cash flow 0). The start used min(broker, journal). With a positive broker cash flow (a sale of the share or the call of the day before), the result was 0, and the day P&L was minus the whole base of that position. On 2026-12-04 the stock sleeve showed -739.03 against its limit 300.09, and the option sleeve showed -205 against 100.28. Firings B and C of both sleeves stopped at their start with "broker stop" (a false stop; the real day P&L was -3.03 and -74).
+
+Also in this branch: the two tests that read the committed order task file expect first_build_date 2026-12-04 (PR 477). Main failed these two tests after PR 477.
