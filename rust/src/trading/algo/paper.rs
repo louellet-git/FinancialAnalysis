@@ -10455,6 +10455,41 @@ sleeve = "spy-a"
     }
 
     #[test]
+    fn a_sale_of_a_position_of_an_earlier_day_in_a_new_container_gives_the_true_day_pnl_and_no_stop() {
+        // Stock (spy-a), invented values: day 1 (09-18) a buy of 1 share at 700, close 701; day 2 (today, 09-21) a sale at 703; flat. A new
+        // container (no local journal) starts after the sale. The day P&L is 703 - 701 = +2; before the fix the start lost the +703 and saw -701.
+        let w = world();
+        sleeve_order(&w, "fa-2026-09-18-spy-a-demo-SPY-0001", "buy", "filled");
+        w.borrow_mut().orders.push(Ord1 { id: "g5-2".into(), cid: "fa-2026-09-21-spy-a-demo-SPY-0002".into(), side: "sell".into(), qty: 1, limit: "703.00".into(), status: "filled".into() });
+        let closes = |_: &[String], _: &str, _: &str| -> Result<Vec<(String, String, f64)>, String> { Ok(vec![("SPY".into(), "2026-09-18".into(), 701.0)]) };
+        let mut r = rig_build("daycf-stock", &w, "spy-a", |h| h.with_closes(Box::new(closes)));
+        started(&mut r).unwrap();
+        let start = r.buf.lines().into_iter().find(|v| v["kind"] == "paper_start").unwrap();
+        assert!((start["day_cash_flow"].as_f64().unwrap() - 2.0).abs() < 1e-9, "{start}");
+        assert_eq!(r.h.broker_pos, 0);
+        r.h.poll(&inp(T0 + 1000, 699.9, 700.1));
+        assert!((r.h.day_pnl() - 2.0).abs() < 1e-9, "{}", r.h.day_pnl());
+        assert!((r.h.sleeve_pnl() - 3.0).abs() < 1e-9, "the whole history: 703 - 700: {}", r.h.sleeve_pnl());
+        assert!(r.h.stop_request().is_none(), "{:?}", r.h.stop_request());
+        // Option (spy-opt-b): day 1 a buy of the call at 2.05; today a sale at 1.31; flat. The day P&L is 131 - 205 = -74 (before the fix -205).
+        let w = oworld();
+        {
+            let mut b = w.borrow_mut();
+            b.orders.push(OOrd { id: "o-1".into(), cid: "fa-2026-09-18-spy-opt-b-demo-SPYOPT-0001".into(), symbol: OSYM.into(), side: "buy".into(), qty: 1, limit: "2.05".into(), status: "filled".into(), avg: None });
+            b.orders.push(OOrd { id: "o-2".into(), cid: "fa-2026-09-21-spy-opt-b-demo-SPYOPT-0002".into(), symbol: OSYM.into(), side: "sell".into(), qty: 1, limit: "1.31".into(), status: "filled".into(), avg: None });
+        }
+        let (mut r, s) = orig_with("daycf-option", base_contracts(), vec![quote(OSYM, Some(10.0), Some(10.4), 2)], w, true);
+        s.unwrap();
+        let start = r.buf.lines().into_iter().find(|v| v["kind"] == "paper_start").unwrap();
+        assert!((start["day_cash_flow"].as_f64().unwrap() + 74.0).abs() < 1e-9, "{start}");
+        // A limit between the true loss (74) and the false one (205): the true day P&L gives no stop.
+        r.h.day_loss_limit = 100.0;
+        r.h.poll(&spy(T0 + 1000));
+        assert!((r.h.day_pnl() + 74.0).abs() < 1e-9, "{}", r.h.day_pnl());
+        assert!(r.h.stop_request().is_none(), "{:?}", r.h.stop_request());
+    }
+
+    #[test]
     fn a_start_follows_a_replace_chain_that_carries_its_earlier_fills() {
         // Invented orders of spy-a today: A (2 shares, 1 filled) was replaced by B, whose filled quantity 1 carries A's fill (B has the whole 2), then
         // B was cancelled. The sleeve bought 1 share once, at 700. Without the chain the start would count 2 shares and 1,400 USD.
