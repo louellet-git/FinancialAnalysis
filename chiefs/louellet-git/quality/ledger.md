@@ -466,3 +466,4 @@
 | G-D header (e9f26e2) | 2026-12-03 | PASS: header only, A-D applied, run page unchanged; pre-read record committed after the run (its time is HoT's statement). PR 444 may merge after the pinned fail-sentence test and green CI |
 | PR 444 pinned fail-sentence test (3b34718) | 2026-12-03 | PASS: one test, text equals the page sentence; QA ran the 4 fail-sentence tests. Merge after green CI |
 | PR 444 merge (c8ceab2) and PR 473 on main | 2026-12-03 | Checked: main = gated 9d6b32d + PR 473 (f3b930d, gated); blind read log has one line. M2 v6 closed: TOTAL FAIL of record. QA worktrees qa-gc and qa-473 removed |
+| S3 first build: PR 476 data, PR 477 date (merged by Q&R, b890c9f) | 2026-12-04 | Admission: one-line first_build_date 2026-12-04; PR 476 7be1635 equal to FR independent runs; QA `fa algo admit` at 7e339a5: 3 tasks admitted; 20 x 0.05, CTVA skipped, 7 kept with a part not checked. Next: dry-run journal; no --send before my answer |
