@@ -1070,3 +1070,12 @@ His words: "Is it an algorithm? Who's looking, it should be code"
 - My reading (mine, not a result): two reads give a small positive rank correlation (seen years +0.03, blind years
   +0.05). If it is real, it is too small for a sleeve of 20 names after cost and volatility drag. A broad portfolio
   (the top fifth) loses less to the drag: a hypothesis for the idea queue (row A1), not a conclusion.
+
+## 2026-12-04, 16:40 UTC: state after the blind read (no word of his)
+
+- Pull request 444 is on main; chain row M6 is done (TOTAL FAIL). The first target list of the stock sleeve (20
+  names, data cut 2026-12-03) is on main (pull requests 476 and 477); no stock order yet, so row S3 stays open.
+- Broker read (mine): the option sleeve made its first round trip (bought at 1.92 on 2026-12-03, sold at 1.31 on
+  2026-12-04, -61 USD). The account is flat, equity 99,939.83 USD.
+- A session of a different project of his (AXIS AGENT, Quality and Risk) asked for our rules on the size of documents
+  and on outside messages. I answered from public files only (the report style file).
