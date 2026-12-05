@@ -1120,13 +1120,10 @@ pub struct GroupMedians {
     pub x2: f64,
 }
 
-fn median(mut v: Vec<f64>) -> f64 {
+/// `stats::median` of the finite values; NaN when no value is finite.
+pub(super) fn median(mut v: Vec<f64>) -> f64 {
     v.retain(|x| x.is_finite());
-    if v.is_empty() {
-        return f64::NAN;
-    }
-    v.sort_by(|a, b| a.total_cmp(b));
-    percentile(&v, 50.0)
+    super::stats::median(&v).unwrap_or(f64::NAN)
 }
 
 fn medians(name: String, sel: &[&Attribution], view: View) -> GroupMedians {

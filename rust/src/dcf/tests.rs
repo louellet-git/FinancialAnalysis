@@ -1524,3 +1524,102 @@ mod python_tests {
         assert_ne!(eng.run(500, Some(43)).unwrap().per_share_paths, r.per_share_paths);
     }
 }
+
+// RF stage 2, family 3: one median (`stats::median`) for the dcf copies with the percentile rule.
+mod median_rf_stage_2 {
+    use super::super::stats::{median, percentile, sorted_copy};
+
+    /// `assumptions.rs` `median` and `auto_pit.rs` `median_of` before RF stage 2 (the same body).
+    fn old_option(mut v: Vec<f64>) -> Option<f64> {
+        if v.is_empty() {
+            return None;
+        }
+        v.sort_by(|a, b| a.total_cmp(b));
+        Some(percentile(&v, 50.0))
+    }
+
+    /// `auto_utility.rs` `median_of` before RF stage 2.
+    fn old_utility(v: &[f64]) -> Option<f64> {
+        (!v.is_empty()).then(|| percentile(&sorted_copy(v), 50.0))
+    }
+
+    /// `auto_implied.rs` `median` before RF stage 2 (it panics on an empty list).
+    fn old_implied(mut v: Vec<f64>) -> f64 {
+        v.sort_by(|a, b| a.total_cmp(b));
+        percentile(&v, 50.0)
+    }
+
+    /// `auto_attribute.rs` `median` before RF stage 2.
+    fn old_attribute(mut v: Vec<f64>) -> f64 {
+        v.retain(|x| x.is_finite());
+        if v.is_empty() {
+            return f64::NAN;
+        }
+        v.sort_by(|a, b| a.total_cmp(b));
+        percentile(&v, 50.0)
+    }
+
+    /// `float_proxy_check.rs` `median` before RF stage 2 (`pct(v, 50.0)`, it panics on an empty list).
+    fn old_float(v: &[f64]) -> f64 {
+        percentile(&sorted_copy(v), 50.0)
+    }
+
+    /// The old inputs: lists of 0 to 9 values with ties, signs, a negative zero, infinities and NaN, in several orders.
+    fn lists() -> Vec<Vec<f64>> {
+        let pool = [3.5, -1.25, 0.0, -0.0, 7.0, 7.0, 1e-12, -2.8353135794949051, 4.3310247177113244, f64::INFINITY, f64::NEG_INFINITY, f64::NAN, 100.0, 0.1];
+        let mut out = vec![vec![]];
+        for n in 1..=9 {
+            for start in 0..pool.len() {
+                for step in [1, 3, 5] {
+                    out.push((0..n).map(|i| pool[(start + i * step) % pool.len()]).collect());
+                }
+            }
+        }
+        out
+    }
+
+    fn same(a: f64, b: f64) -> bool {
+        a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan())
+    }
+
+    fn same_opt(a: Option<f64>, b: Option<f64>) -> bool {
+        match (a, b) {
+            (None, None) => true,
+            (Some(x), Some(y)) => same(x, y),
+            _ => false,
+        }
+    }
+
+    #[test]
+    fn the_replaced_medians_give_the_same_output_as_before_rf_stage_2() {
+        for v in lists() {
+            assert!(same_opt(median(&v), old_option(v.clone())), "assumptions / auto_pit {v:?}");
+            assert!(same_opt(median(&v), old_utility(&v)), "auto_utility {v:?}");
+            assert!(same(super::super::auto_attribute::median(v.clone()), old_attribute(v.clone())), "auto_attribute {v:?}");
+            if !v.is_empty() {
+                assert!(same(super::super::auto_implied::median(v.clone()), old_implied(v.clone())), "auto_implied {v:?}");
+                assert!(same(super::super::float_proxy_check::median(&v), old_float(&v)), "float_proxy_check {v:?}");
+            }
+        }
+    }
+
+    #[test]
+    #[should_panic]
+    fn the_auto_implied_median_of_an_empty_list_panics_as_before() {
+        super::super::auto_implied::median(vec![]);
+    }
+
+    #[test]
+    #[should_panic]
+    fn the_float_proxy_check_median_of_an_empty_list_panics_as_before() {
+        super::super::float_proxy_check::median(&[]);
+    }
+
+    /// RF stage 2 finding: the midpoint copies (`market_jst.rs`, `fit.rs`, `market/option_arb.rs`) compute 0.5 * (a + b) for an even
+    /// count; `percentile` computes b - (b - a) * 0.5. The two can differ in the last bit, so the midpoint copies stay.
+    #[test]
+    fn the_midpoint_rule_and_the_percentile_rule_can_differ_in_the_last_bit() {
+        let (a, b) = (-2.8353135794949051_f64, 4.3310247177113244_f64);
+        assert_ne!(median(&[a, b]).unwrap().to_bits(), (0.5 * (a + b)).to_bits());
+    }
+}

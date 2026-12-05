@@ -567,9 +567,9 @@ fn searches(b: &Base, p: &Point, sm: &Summary, cfg: &ImpliedConfig) -> ImpliedVa
     v
 }
 
-pub(super) fn median(mut v: Vec<f64>) -> f64 {
-    v.sort_by(|a, b| a.total_cmp(b));
-    percentile(&v, 50.0)
+/// `stats::median`; an empty list panics, as before RF stage 2 (the callers give at least one value).
+pub(super) fn median(v: Vec<f64>) -> f64 {
+    super::stats::median(&v).expect("median of an empty list")
 }
 
 /// The premium for which the median of value / price over the tickers with a value and a price is 1.
