@@ -7,6 +7,7 @@ owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 0.3
+story: E3.S2
 branch:
 created: 2026-11-21
 acceptance: Each candidate below is a rule of `fa dcf auto` (or is refused with a reason), with a fixed-answer test, a record in `docs/assumptions/`, a row in `fa dcf assumptions`, and the measured effect of `fa dcf assumptions --effect` and `fa dcf pit --half` / `--cut`.

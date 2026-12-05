@@ -6,6 +6,7 @@ status: backlog
 owner: louellet-git
 head: fundamental
 order: 4
+story: E3.S1
 branch:
 created: 2026-11-19
 acceptance: `fa dcf auto` gives a value range for a company of the template `insurer` from an excess-return model with underwriting and investment drivers, and a point-in-time test on the insurers in the panel reports the coverage of its bands.

@@ -7,6 +7,7 @@ owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 0.006
+story: E2.S2
 branch: claude/premium-series
 created: 2026-11-21
 acceptance: (1) The design below is committed before any analysis of it; (2) `fa dcf attribute` writes, for each ticker, the beta of each date and the sensitivity of the value to the premium (d ln V / d premium at the premium of D1); (3) a description of the week 2026-11-13 to 11-20 for the S&P 100 (no test, about 65 names); (4) the test on the weekly history waits for the premium series (`T-20261121-sp100-week-attribution`, item 4.1 of the research plan) and has its own design, written before its run.

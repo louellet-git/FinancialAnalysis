@@ -3,6 +3,7 @@ id: T-20261130-dcf-paper-sleeve-rule
 title: Fix the rule of the paper sleeve from the DCF values before any order
 area: strategy
 status: done
+merged: PR 333 (the pull request that closed the ticket on the board)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental

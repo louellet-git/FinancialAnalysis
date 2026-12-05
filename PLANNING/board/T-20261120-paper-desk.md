@@ -6,6 +6,7 @@ status: backlog
 owner: louellet-git
 head: owner
 order: 3
+story: E4.S5
 branch:
 created: 2026-11-20
 acceptance: A paper book with two sleeves of equal capital (Fundamental Research, Quant Research) records each paper trade with its date, price and source, gives a daily profit and loss for each sleeve, and runs only strategies that passed the portfolio backtest and a review.

@@ -264,22 +264,45 @@ pub fn close_deadline(close_secs: i64) -> i64 {
     CLOSE_BEFORE_SECS.min(close_secs - 3600)
 }
 
-/// The program close of 6 e (G5; decision of Quality and Risk, 2026-11-30): from 30 minutes before the deadline (14:30 on a normal day) on the last
-/// trading day before the expiry, and at any time of the expiry day, the program sells the call to close with ONE working day order (a limit of at
+/// The program close of 6 e (G5; decision of Quality and Risk, 2026-11-30; window made one trading day longer on 2026-12-02): from 30 minutes
+/// before the deadline (14:30 on a normal day) on the trading day BEFORE the last trading day before the expiry (T-1), through the last trading
+/// day (T) and the days after it, and at any time of the expiry day, the program sells the call to close with ONE working day order (a limit of at
 /// least the bid, repriced at most every 5 minutes). Also after the deadline: the person's deadline (15:00) stays as the backstop. The window of
 /// the session (no order from 15:55) and a stop or a kill still refuse it.
 pub const PROGRAM_CLOSE_FROM_BEFORE_SECS: i64 = 30 * 60;
 
-/// Is it time for the program close of 6 e? `now_secs` is UTC; true on the last trading day before the expiry (from the calendar) from 30 minutes
-/// before the deadline, and on the expiry day (or after it).
+/// The calendar days that the close window starts before T when the calendar gives no trading day before T (fail closed: earlier is safe, a
+/// close is never an opening order). Five days is before T-1 of any real calendar (a weekend and a holiday or two).
+pub const CLOSE_WINDOW_FALLBACK_DAYS: i32 = 5;
+
+/// The start of the close window of a call: `(New York date, seconds after New York midnight)`. It is the time 30 minutes before the deadline
+/// of T-1, with T = the last trading day before the expiry and T-1 = the last trading day before T; each day has its own deadline (an early
+/// close moves it). Fail closed: with no T in the calendar the window starts 7 days before the expiry (all day); with no T-1 it starts
+/// `CLOSE_WINDOW_FALLBACK_DAYS` days before T (all day). The close window runs from this time to the expiry and after it.
+pub fn close_window_from(expiry: &str, cal: &MarketCalendar) -> (String, i64) {
+    let back = |date: &str, days: i32| parse_iso(date).map_or_else(|| date.to_string(), |d| iso(d - days));
+    let Some(t) = cal.last_before(expiry) else { return (back(expiry, MIN_DAYS), 0) };
+    match cal.last_before(&t.date) {
+        Some(t1) => (t1.date.clone(), close_deadline(t1.close_secs) - PROGRAM_CLOSE_FROM_BEFORE_SECS),
+        None => (back(&t.date, CLOSE_WINDOW_FALLBACK_DAYS), 0),
+    }
+}
+
+/// Is it time for the program close of 6 e? `now_secs` is UTC; true from the start of the close window (`close_window_from`) on, and on the
+/// expiry day (or after it).
 pub fn program_close_due(expiry: &str, now_secs: i64, cal: &MarketCalendar) -> bool {
     let (day, tod) = ny_day(now_secs);
     if day.as_str() >= expiry {
         return true;
     }
-    let Some(last) = cal.last_before(expiry) else { return false };
-    let deadline = close_deadline(last.close_secs);
-    day == last.date && tod >= deadline - PROGRAM_CLOSE_FROM_BEFORE_SECS
+    let (from_day, from_tod) = close_window_from(expiry, cal);
+    day > from_day || (day == from_day && tod >= from_tod)
+}
+
+/// Was the close window of a call open at the end of the New York date `date`? True when `date` is the day of T-1 or later (the window opens at
+/// 14:30 of T-1, so at the end of that day it was open). The report uses it.
+pub fn close_window_open_at_end_of(expiry: &str, date: &str, cal: &MarketCalendar) -> bool {
+    date >= expiry || date >= close_window_from(expiry, cal).0.as_str()
 }
 
 /// Control 6 e: the ALERT line while a position is open. The person closes before `CLOSE_BEFORE_SECS` (or before the close of an early-close day)
@@ -562,13 +585,31 @@ mod tests {
     fn the_program_close_of_6e_is_due_from_14_30_on_the_last_trading_day_and_on_the_expiry_day_and_moves_with_an_early_close() {
         let cal = december();
         // Expiry Friday 2026-12-18: the last trading day is 12-17 (normal close): from 14:30, also after the person's deadline of 15:00.
+        // Since 2026-12-02 the window starts one trading day earlier: 14:30 of T-1 (here 12-16), then all of T (12-17) and the expiry day.
         let due = |d: &str, h: i64, m: i64| program_close_due("2026-12-18", at(d, h, m), &cal);
-        assert!(!due("2026-12-17", 14, 29) && due("2026-12-17", 14, 30) && due("2026-12-17", 14, 55) && due("2026-12-17", 15, 30));
-        assert!(!due("2026-12-16", 14, 40), "not the day before the last day");
+        assert!(!due("2026-12-16", 14, 29) && due("2026-12-16", 14, 30) && due("2026-12-16", 15, 30), "T-1: from 14:30");
+        assert!(due("2026-12-17", 9, 40) && due("2026-12-17", 14, 29) && due("2026-12-17", 15, 30), "T: all day");
+        assert!(!due("2026-12-15", 14, 40) && !due("2026-12-16", 9, 40), "not two days before, not before 14:30 of T-1");
         assert!(due("2026-12-18", 9, 40) && due("2026-12-18", 14, 40), "the expiry day itself: at any time of the session");
-        // Expiry Monday 2026-12-28: the last trading day is 12-24, which closes at 13:00: the deadline is 12:00, the close starts at 11:30.
-        let due = |h: i64, m: i64| program_close_due("2026-12-28", at("2026-12-24", h, m), &cal);
-        assert!(!due(11, 29) && due(11, 30) && due(12, 30));
+        // Expiry Monday 2026-12-28: T is 12-24 (13:00 close), T-1 is 12-23 (the holiday 12-25 and the weekend are not trading days).
+        let due = |d: &str, h: i64, m: i64| program_close_due("2026-12-28", at(d, h, m), &cal);
+        assert!(!due("2026-12-23", 14, 29) && due("2026-12-23", 14, 30));
+        assert!(due("2026-12-24", 9, 40) && due("2026-12-24", 12, 30) && due("2026-12-28", 9, 40));
+        assert!(!due("2026-12-22", 15, 0));
+        // An early-close T-1: expiry Tuesday 2026-12-29 has T = 12-28 and T-1 = 12-24 (the holiday 12-25 and the weekend are between them). 12-24
+        // closes at 13:00, so its deadline is 12:00 and the window starts at 11:30.
+        let due = |d: &str, h: i64, m: i64| program_close_due("2026-12-29", at(d, h, m), &cal);
+        assert!(!due("2026-12-24", 11, 29) && due("2026-12-24", 11, 30) && due("2026-12-24", 12, 30), "early-close T-1");
+        // A holiday between T-1 and the expiry: a calendar with no 12-17 has T = 12-16 and T-1 = 12-15 for the expiry 12-18.
+        let gap = MarketCalendar::parse(&serde_json::Value::Array(["2026-12-14", "2026-12-15", "2026-12-16"].iter().map(|d| serde_json::json!({"date": d, "close": "16:00"})).collect())).unwrap();
+        assert_eq!(close_window_from("2026-12-18", &gap), ("2026-12-15".to_string(), 14 * 3600 + 30 * 60), "a holiday between: T-1 is the trading day before T");
+        // Fail closed: no T-1 in the calendar: the window starts 5 days before T; no T: 7 days before the expiry.
+        let one = MarketCalendar::parse(&serde_json::json!([{"date": "2026-12-17", "close": "16:00"}])).unwrap();
+        assert_eq!(close_window_from("2026-12-18", &one), ("2026-12-12".to_string(), 0));
+        assert_eq!(close_window_from("2026-12-17", &one), ("2026-12-10".to_string(), 0));
         assert_eq!((close_deadline(16 * 3600), close_deadline(13 * 3600)), (15 * 3600, 12 * 3600));
+        // The report: at the end of T-1 the window was open; the day before it was not.
+        assert!(close_window_open_at_end_of("2026-12-18", "2026-12-16", &cal) && close_window_open_at_end_of("2026-12-18", "2026-12-17", &cal) && close_window_open_at_end_of("2026-12-18", "2026-12-18", &cal));
+        assert!(!close_window_open_at_end_of("2026-12-18", "2026-12-15", &cal));
     }
 }

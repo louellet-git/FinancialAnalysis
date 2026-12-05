@@ -7,6 +7,7 @@ owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 6
+story: E5.S3
 branch:
 created: 2026-11-20
 acceptance: `fa recon explain` and `fa futures check` run on a copy of the data store with the network blocked.

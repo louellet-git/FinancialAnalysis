@@ -3,6 +3,7 @@ id: T-20261130-sleeve-backtest-report
 title: Write the backtest report of the DCF sleeve rule on the signal panel, with no tuning (chain row S3b)
 area: trading
 status: done
+merged: PR 395 (the pull request that closed the ticket on the board)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental

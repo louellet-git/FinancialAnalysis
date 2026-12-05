@@ -6,6 +6,7 @@ status: backlog
 owner: louellet-git
 head: quality
 order: 4
+story: E6.S2
 branch:
 created: 2026-10-25
 acceptance: RULES.md carries a rule requiring a reviewed net-debt bridge per basket ticker, and a validator fails a ticker without one.

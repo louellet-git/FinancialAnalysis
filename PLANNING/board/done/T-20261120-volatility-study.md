@@ -3,6 +3,7 @@ id: T-20261120-volatility-study
 title: Study the data and the plan for the stochastic volatility models
 area: engine
 status: done
+merged: PR 85 (the pull request that closed the ticket on the board)
 owner: louellet-git
 branch: claude/volatility-study
 created: 2026-11-20

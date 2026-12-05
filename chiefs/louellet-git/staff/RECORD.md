@@ -875,3 +875,311 @@ What I did with them (my reading is marked as mine):
   number of record). Chain row RF.
 - The portfolio: I gave the evaluation in the chat only. No holding, no amount and no account fact is in a
   file, a commit, a ticket or a message to a head (the repo is public).
+
+## 2026-12-02, 21:10 UTC: the Tiingo key
+
+He sent the Tiingo key as text in the chat. The value is not recorded here and I did not copy it into a
+file, a command or a message.
+
+- I opened the secure form; the key is now a network secret of environment "ALL ACCESS" (host
+  `api.tiingo.com`, header `Authorization`, prefix `Token`). One request to the test address gave HTTP 200.
+- I told him that a key in a chat is a leak by the rule of the skill `secrets-and-privacy`, and that the
+  owner of the key decides on a new one.
+- Technology has the task: one test of gone companies and old prices under the onboarding skill, no load.
+
+## 2026-12-02, 21:12 UTC: correction of my decisions of 21:08 UTC
+
+No new words of his. Quality and Risk ruled on my four decisions (its standard: a message of an agent is
+not an owner approval; a general delegation is not his word on a specific control). I accept the ruling.
+
+- Target edge 1.2%: a provisional design input. Version 6 can be frozen with it. No decision rests on the
+  blind result before he confirms the target himself.
+- Stop rules of the paper sleeves: NOT changed. The rules of 2026-11-30 stay until his own yes.
+- R floor 8: NOT written in the standards. It is my proposal; he sets it when I5 comes.
+- Backstop person of the option sleeve: NOT removed. Control 6e stays; the paper sleeve runs under it.
+- My error: I told him that these were decided. I corrected it in the chat and I put the questions to him
+  as yes or no questions.
+
+## 2026-12-02, 21:14 UTC: he gives me the three decisions
+
+His words: "Please take ownership of these decisions, think about them."
+
+"These decisions" are the three questions that I put to him at 21:12 UTC: the target edge of the model test,
+the stop rules of the paper sleeves, and the backstop person of the option sleeve. My reading (mine): this is
+his word on these three items, and he wants a decision with reasons, not my first recommendation again. My
+decisions; Quality and Risk gates each one, and he can change each one.
+
+1. Target edge: not 1.2%. The target is the edge at which the 20-name sleeve is better than the equal-weight
+   fund of its list by 1.5 points a year after its cost and its volatility drag. Reasons: (a) the sleeve has
+   a cost of about 0.3 points and a drag of about 1.4 points a year against that fund (volatility 27.3%
+   against 21.7%, turnover 1.35, from the validated backtest report), so 1.2% for the top fifth is about the
+   break-even point of the sleeve, not a reason to prefer it; (b) 1.2% is at the limit of what the free data
+   route can see in the best case, so a fail would again mean "the test cannot tell". My estimate of the
+   target is 2% to 2.5% a year for the top fifth; Fundamental Research calculates the number with the
+   validated measures, and the design needs 90% power at it.
+2. Stop rules: yes to the change that Quality and Risk proposed. Reasons: a paper record costs no money, so
+   a false stop only loses the record; the two rules stop a sleeve by noise; a paper record shows the
+   machine, not the edge. The safety read and control 4 stay. The live decision stays a separate step.
+3. Backstop person: no named person in the paper stage, and the close of the program is not the only
+   close. Reasons: a named person who cannot act at 14:30 New York on a work day is a control on paper
+   only; a miss costs no money, but an exercise puts 100 SPY shares in the shared paper account and breaks
+   the two other sleeves. In place of the person: the close window starts one full trading day earlier, and
+   a second, separate close process runs on the last day. A named person with a tested close on that
+   person's computer stays a condition before real money.
+
+## 2026-12-02, 23:12 UTC: the state of the algorithm
+
+His words: "How is the current algorithm?"
+
+- No new instruction. My reading (mine): he asks how the paper trading program does now.
+- My answer from the broker read: the SPY share sleeve ran on 2 days (2026-11-30 and the afternoon of
+  2026-12-02), 16 fills, 8 round trips of 1 share, +2.71 USD before fees, flat at each close. Its rule is the
+  demo rule, a test of the machine and not a strategy with an edge. The option sleeve sends its first order on
+  2026-12-03 and the stock sleeve builds on 2026-12-04.
+
+## 2026-12-03, 03:45 UTC: the meaning of "power"
+
+His words: "What is power meant as?"
+
+- No new instruction. He asks about the word "power" in my report on the blind test (design version 6).
+- My answer: power is the probability that the test gives a pass when the model has a real edge of the stated
+  size. 92.6% power at 2.0% a year: of 100 worlds with that edge, the test gives a pass in about 93.
+- Note for my reports (mine): define a statistical term at its first use, in one line.
+
+## 2026-12-03, 03:46 UTC: the mathematical description of power
+
+His words: "What's the mathematical description?"
+
+- No new instruction. He asks for the formula behind the word "power" of the entry before this one.
+- My answer: power(theta) = P(T > c | edge = theta), where T is the test statistic and c is the critical value,
+  with P(T > c | no edge) = alpha. In design version 6 the power has no closed formula; it is the pass share of
+  1,000 simulated panels (926 of 1,000 at a rank strength of 0.075), with a Wilson 95% interval.
+
+## 2026-12-03, 03:48 UTC: how to find alpha at scale
+
+His words: "Ok, so once backtesting is done, and we're able to deploy new algo trading engines efficiently, how do we
+handle identifying alpha on an efficient scale?"
+
+- No new instruction. A question on the method after the backtest and the engines are ready.
+- My answer: the limit is the false discovery, not the engine. Five parts: an entry gate before any run (reason,
+  target edge, power, cost); one harness with one trial count for all families; a blind part that is read one
+  time; many weak signals that are independent (information ratio = skill x square root of the number of
+  independent bets); the paper stage checks the machine and the cost, not the edge.
+- My decision (system decision, mine): chain row A1, the idea queue, after M6 and stage 1 of the refactoring. No
+  head starts it now.
+
+## 2026-12-03, 14:17 UTC: he gives me the token budget and the open items of my report
+
+His words: "Please take ownership of this"
+
+- Context: my report of about 11:45 UTC (the blind test goes on with a smaller scope; 421 USD used by four sessions in
+  19.5 hours after the reset; I asked him for the usage percent of the account; the Quality and Risk session waits for
+  his "approve").
+- My reading (mine): the weekly token budget and the order of work are mine. I do not ask for the usage percent; I use
+  the session costs.
+- My decisions: (1) budget of Financial Analysis for the week about 850 USD; six sessions used about 460 by 11:35 UTC.
+  (2) Protected: the paper firings, the store runs, the option save, the sleeve build of 2026-12-04. (3) M6 to the
+  validated blind read with a cap of 250 USD for Technology, Fundamental Research and Quality and Risk together; at the
+  cap, M6 pauses to the reset of 2026-12-09. (4) Paused to the reset: the refactoring, the Tiingo test, the premium
+  series, the gauge rule, the paper host page, row A1, all work of Economics. (5) My own cost: one pull request for the
+  record of a day where possible; short turns.
+- Not mine: the "approve" in the Quality and Risk session. That session accepts only his own typed word for a change of
+  the standards (ruling of Quality and Risk, 2026-12-02). I do not go around it.
+
+## 2026-12-03, 14:19 UTC: he gives me the two approvals of the standards
+
+His words: "If you think you should approve then you approve"
+
+- Context: I told him that the Quality and Risk session accepts a change of the standards only from his own typed
+  word, and that the two open changes are the stop rules of the paper sleeves and control 6e in the paper stage.
+- My reading (mine): a specific delegation of these two approvals to me. It is not a general change of a control.
+- My decision: (1) paper stop rules (a paper sleeve stops only at t <= -2 or at a control-4 stop): approved.
+  (2) control 6e in the paper stage (the program controls replace the named person): approved, in effect when the
+  close-only run has passed its first clean run. A named person with a tested close stays a condition before real
+  money. Reasons: my entry of 2026-12-02, 21:14 UTC, items 2 and 3.
+- How it is applied: Quality and Risk makes the pull request if its session permits it. If not, it sends me the exact
+  text, I make the pull request in my session under his word, and Quality and Risk reviews it before the merge.
+- He can change each of the two decisions.
+
+## 2026-12-03, 14:30 UTC: my correction on the blind read (no word of his)
+
+- My condition of 11:40 UTC said that amendment 6 is the last amendment of the company list of the blind test. I
+  correct it for one case: no blind read before my word. Reason: the blind data can be read one time only, and I saw
+  in the work of Quality and Risk (not yet a verdict) that the company counts under amendment 6 can be much lower.
+  I decide after the validated counts: read as written, or one more dated rule first.
+
+## 2026-12-03, 14:33 UTC: a status update, and what a status update contains
+
+His words: "Status update? I only want to know about what's bringing us closer to our goals"
+
+- A standing preference for each status update: only the progress towards the goals. It is point 12 of
+  `memory/owner-report-style.md`.
+- My answer: the blind test (a look-ahead defect of the company list was removed before the read; the read waits for
+  the validated counts and my decision), the paper trading (first day with the share sleeve and the option sleeve;
+  the stock sleeve builds on 2026-12-04), and the two changes of the standards (PR 463, merged after the PASS of
+  Quality and Risk).
+
+## 2026-12-03, 14:34 UTC: how frequent the trading is
+
+His words: "How frequent is the trading ?"
+
+- No new instruction. My answer: the share sleeve looks at the price each 5 seconds and made about 4 to 5 round trips
+  in a full day (at most 10 orders a day); the option sleeve holds one call for days to weeks; the stock sleeve
+  trades 4 times a year (after the 20th of March, May, August and November).
+
+## 2026-12-03, 14:36 UTC: the trading must be code only
+
+His words: "Is it an algorithm? Who's looking, it should be code"
+
+- A direction: no model and no person in the trading loop. The decisions and the orders are code now (the Rust program
+  `fa algo run`). The weak part: a cloud session of Claude starts the program each day and runs it in pieces of 9
+  minutes; it makes no trade decision, but it costs tokens and it stops at the weekly limit.
+- My decision: the paper host (a small computer that is always on and starts the program on a timer) is the next
+  build of Technology after the blind test. It needs one act of his: a Google Cloud account with a card (row 3 of
+  `chiefs/louellet-git/technology/always-on-2026-12-02.md`; about 0 to 4 USD a month).
+
+## 2026-12-03, 16:45 UTC: my decision on the blind read (no word of his; system decision)
+
+- Validated numbers (gates G-A and G-B of Quality and Risk): with the company list of amendment 6, each blind cut has
+  634 to 773 companies in the two upper float thirds; the power at the target (2.0% a year) is 75.6%; a fail would be
+  stated at 2.6% a year.
+- My decision: option (b), amendment 7. One more dated rule for the companies that the list drops by error after a
+  Form 25 for one class of security (about 400 points a cut). The rule is adopted only if 80 or more of a sample of
+  100 such companies of the seen years name an exchange on their own annual report; if not, the test is read as it is.
+  My word for the read is given with this decision. Reason: the blind data is read one time, and a test with 75.6%
+  power does not answer the question of the target.
+- Cost: the three heads used about 42 USD of the cap of 250 since 11:35 UTC.
+
+## 2026-12-03, 21:40 UTC: the first option fill, a stop and its correction (no word of his)
+
+- Broker read (mine): the option sleeve holds 1 SPY 760 call of 2026-12-24, bought at 1.92 USD. Chain row S2 is done.
+- A defect of the option bars read stopped both sleeves at 14:33 New York. Pull request 473 corrects it (PASS of
+  Quality and Risk, merged). I put its gate before the gates of the blind test.
+- My error: I told him that the share sleeve is flat at each close by rule. It has no such rule; a position can stay
+  over the night, and the next start accepts it. I corrected this in my report.
+
+## 2026-12-03, 21:45 UTC: the blind read of the model (design version 6): TOTAL FAIL (no word of his)
+
+- Validated by Quality and Risk (gate G-D). Page `analysis/priors/v6_blind_read_2026-12-03.md` and one log line
+  (pull request 444). I read the page and the log on the branch before my report.
+- V1 fails: mean rank correlation +0.053 (critical 0.035, this form passes), Newey-West t 2.075 against 4.871,
+  cluster t 1.289 against 2.243. B fails: 6 of 24 cells. S, P and H pass. Power at the target 85.5%. The fixed
+  sentence: an edge of about 2.2% a year or more for the top fifth is unlikely.
+- My decisions: M6 stops; no V2 check and no further run on the blind cuts; the paper stock sleeve builds on
+  2026-12-04 as planned (a test of the machine, not evidence of an edge); no claim that the model selects stocks.
+- My reading (mine, not a result): two reads give a small positive rank correlation (seen years +0.03, blind years
+  +0.05). If it is real, it is too small for a sleeve of 20 names after cost and volatility drag. A broad portfolio
+  (the top fifth) loses less to the drag: a hypothesis for the idea queue (row A1), not a conclusion.
+
+## 2026-12-04, 16:40 UTC: state after the blind read (no word of his)
+
+- Pull request 444 is on main; chain row M6 is done (TOTAL FAIL). The first target list of the stock sleeve (20
+  names, data cut 2026-12-03) is on main (pull requests 476 and 477); no stock order yet, so row S3 stays open.
+- Broker read (mine): the option sleeve made its first round trip (bought at 1.92 on 2026-12-03, sold at 1.31 on
+  2026-12-04, -61 USD). The account is flat, equity 99,939.83 USD.
+- A session of a different project of his (AXIS AGENT, Quality and Risk) asked for our rules on the size of documents
+  and on outside messages. I answered from public files only (the report style file).
+
+## 2026-12-05, 15:47 UTC: a question on market moves of the week
+
+- He asked why some stocks and funds went up or down this week. His exact words are not written here, because
+  the subject is his own affairs (a private matter goes in no file). The answer was given in the chat only, from
+  daily prices and public news. No instruction came from it, and no head got work from it.
+
+## 2026-12-05, 16:15 UTC: a one-page analysis with a buy, sell or hold view
+
+His words: "Can I have a one pager of analysis on the subject, I want to know if buy/sell/hold."
+
+- The subject is the question of the entry before this one (his own affairs). The page was given in the chat only.
+- What the page is: my opinion from prices, public news and risk. It is not a result of the model (the model failed
+  its blind test on 2026-12-03), and it did not go through the four-step review of a valuation report. I said so on
+  the page. He decides.
+
+## 2026-12-05, 16:36 UTC: a question on the outlook of one fund
+
+- He asked if one fund of the page before this entry will fall more. His exact words are not written (his own
+  affairs). My answer, in the chat only: no forecast of the direction; the measured range and the causes that decide it.
+
+## 2026-12-05, 16:39 UTC: a second question on the same fund
+
+- He asked for the level of the fund without the effect of one market theme. His exact words are not written (his
+  own affairs). My answer, in the chat only: a range from the prices of an earlier period with the same commodity
+  price, and its limits. No instruction.
+
+## 2026-12-05, 16:41 UTC: the causes of the uranium price and our projection
+
+His words: "What causes uranium to fluctuate? What are our projections of future uranium prices?"
+
+- No new instruction. My answer: the causes (slow demand, slow and concentrated supply, a thin spot market,
+  financial buyers), and what we have: no forecast of a level by decision (assumption record A-042: paths with no
+  drift from the spot, volatility 0.30 a year), the price that the stock of NexGen needs (US$84.8 a pound, page of
+  2026-11-30), and the forecasts of others, named as theirs.
+
+## 2026-12-05, 16:44 UTC: an epic for a macro model
+
+His words: "We need a macro model for things like this that we can operate/calibrate to the real market and real
+world economy. Not right now, but on the board as an epic."
+
+- Done in the same turn: epic E7 in `PLANNING/board/EPICS.md` (five stories, state hold) and chain row X5 (the
+  design page; it starts after the weekly reset and after the entry form of row A1). No head starts work now.
+- My reading (mine): "things like this" are the questions of this day: why a commodity price or a fund moves, and
+  which range to expect.
+
+## 2026-12-05, 17:21 UTC: his own investments stay out of the public repo
+
+His words: "Note that since this is a public repo (isn't it?) that the amounts/percent of how much funds I have
+invested shouldn't be available publicly"
+
+- A standing rule (it confirms the rule that I applied): no amount, no percent and no position of his own investments
+  goes in a file, a commit, a branch, a ticket, a pull request or a message to a head. Such an answer is given in the
+  chat only.
+- Check made in the same turn (mine): the repo is public. A search of main, of all remote branches and of the pull
+  requests for his amounts, his percents and for text that says what he holds found nothing. My temporary files hold
+  public prices only.
+- One item for his decision: the design capital of the option insurer (200,000 USD) is in public files as a design
+  number. It is not an amount that he invested. The git history keeps it also after a change of the text.
+
+## 2026-12-05, 20:57 UTC: run the refactoring
+
+His words: "Can you run a refactoring of the code base"
+
+- Done in the same turn: refactoring stage 1 (ticket T-20261202-rf-stage-1, the narrower score key) starts now at
+  Technology. This replaces my decision of 2026-12-03 that the refactoring waits for the weekly reset.
+- Why only stage 1 now (mine): the six sessions used about 680 of the 850 USD of the week (cost numbers of
+  20:56 UTC; my own cost is an estimate), and the paper firings of Monday to Wednesday are protected. Stage 2
+  starts after stage 1 if the cost permits, or at the reset of 2026-12-09. Stages 3 and 4 touch the trading code;
+  the gate of Quality and Risk keeps them until the stock sleeve has finished its first build.
+
+## 2026-12-05, 21:06 UTC: update the planning board
+
+His words: "We also just quickly fix up the /update the planning board."
+
+- Done in the same turn: 26 tickets whose pull request is merged are set to done and moved to
+  `PLANNING/board/done/` (each with its pull request). The state lines of epics E1 and E4 have the results of
+  this week. Left as they are: 13 tickets in progress that have open parts in their own text, and 1 in review
+  that waits for its smoke test.
+- Also in this entry (mine, 21:05 UTC): the first orders of the stock sleeve waited for a question that Quant
+  Research did not send. I decided it: a first build over the days that the rule gives is accepted if all 20 names
+  can be sent; if the request limit prevents it, the program is corrected first.
+
+## 2026-12-05, 21:19 UTC: a lean hook for each compaction; the dream pass and the team upkeep for all heads
+
+His words: "When you're compacted (add a lean hook) can you do a quick update of the the board? Add this to
+the-heads repo. Post compaction. If it's possible to have a book pre-compaction then I'd like the dream function to
+be applied to all heads. Same w the agent/skill update per team pre-compact (either manual compaction or auto
+compaction)."
+
+- My reading (mine): "book" is "hook". He wants, at each compaction (automatic or asked for) of each head: the dream
+  pass, the agent and skill upkeep of the team, and after the compaction a quick update of the board.
+- Done in the same turn: the hook and its rule text are in the-heads (pull request 3 of that repo, merged) and in
+  this repo (this pull request): `.claude/hooks/compact.sh`, two text files, `.claude/settings.json`,
+  `chiefs/ORIENTATION.md` section 8 item 7, `chiefs/MEMORY-HOWTO.md` sections 4 and 5.
+- What a hook can do (facts from the documentation, read today): a hook before a compaction exists (`PreCompact`,
+  manual and automatic); its text becomes instructions for the summary. It is a shell command, so it cannot make a
+  head do the dream pass before the summary. A hook after a compaction can give the head text (`SessionStart`,
+  source `compact`). So: the summary keeps what the pass needs, and the pass, the team line and the board update run
+  directly after the compaction, from the transcript file. The 75% rule for a pass before a compaction stays.
+- Not built, and why: a hook that refuses a compaction until the pass is done. A refused compaction at the context
+  limit can stop a session; the rule "Test before you constrict" asks for evidence first.
+- Open: in a session with more than one repository the documentation does not say which settings file gives the
+  hooks. Each head writes "hook seen" or "hook not seen" after its next compaction.

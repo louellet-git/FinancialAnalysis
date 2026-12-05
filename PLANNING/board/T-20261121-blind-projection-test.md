@@ -7,6 +7,7 @@ owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 0.02
+story: E1.S1
 branch: claude/t1-revenue-band
 created: 2026-11-21
 acceptance: Before the first weekly trade (paper included, 2026-11-27), the four tests below run once as written, on point-in-time data only, and their results (pass or fail, each with its number and command) are in a findings file that passed the gate of the Head of Quality and Risk; each weekly write-up then states the backtested chance of a loss and the size of a bad outcome for its rule, so that a failed trade is one that the model gave a chance before the trade.

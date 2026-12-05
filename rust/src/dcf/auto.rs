@@ -1195,11 +1195,7 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
     let at = |w: f64| Rules { ew_fixed_point: false, ew_value: Some(w), ..rules.clone() };
     // the gross debt of the weight does not depend on the weight; any build gives it, and a refusal stops here
     let debt = build_once(inputs, table, fade, market, &at(1.0), opts)?.summary.debt;
-    let equity_at = |w: f64| -> Option<f64> {
-        let m = build_once(inputs, table, fade, market, &at(w), opts).ok()?;
-        let v = super::process::PathsSpec::from_toml(&m.toml).ok().and_then(|s| super::auto_implied::deterministic_value(&s).ok()).map(|v| v.0)?;
-        Some(v * m.summary.shares).filter(|e| e.is_finite())
-    };
+    let equity_at = |w: f64| equity_at_weight(inputs, table, fade, market, rules, opts, w);
     match equity_weight_fixed_point(&equity_at, debt) {
         Ok((w, steps, clamped)) => {
             let mut m = build_once(inputs, table, fade, market, &at(w), opts)?;
@@ -1208,6 +1204,59 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
         }
         Err(why) => Err(Refusal::NoEquityWeight(why)),
     }
+}
+
+/// The model equity (US$) at the equity weight `w`: the deterministic value per share times the shares (`None`: the engine has no value).
+/// The one function of the fixed point and of its diagnostic.
+fn equity_at_weight(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], market: &Market, rules: &Rules, opts: BuildOptions, w: f64) -> Option<f64> {
+    let at = Rules { ew_fixed_point: false, ew_value: Some(w), ..rules.clone() };
+    let m = build_once(inputs, table, fade, market, &at, opts).ok()?;
+    let v = super::process::PathsSpec::from_toml(&m.toml).ok().and_then(|s| super::auto_implied::deterministic_value(&s).ok()).map(|v| v.0)?;
+    Some(v * m.summary.shares).filter(|e| e.is_finite())
+}
+
+/// The inputs of a refused equity-weight fixed point (the model equity is not positive), for a reviewer: what the iteration used.
+/// All amounts in US$; `steps` is the number of steps of the iteration.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EwDiag {
+    pub base_revenue: f64,
+    pub margin_start: f64,
+    pub margin_target: f64,
+    pub debt: f64,
+    /// Debt plus leases less cash and investments (the claims that the model subtracts).
+    pub net_debt: f64,
+    pub cash: Option<f64>,
+    pub shares: f64,
+    /// The model equity at the weight 1 (the start of the iteration).
+    pub equity_start: Option<f64>,
+    /// The model equity at the end point of the iteration (not positive).
+    pub equity_end: f64,
+    pub steps: usize,
+}
+
+/// The diagnostic of a refusal of the equity weight with a non-positive model equity (`None`: the model has another result). It runs
+/// the same fixed point as `build` (same `equity_at_weight`) and counts its steps.
+pub fn ew_diagnostic(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], market: &Market, rules: &Rules, opts: BuildOptions) -> Option<EwDiag> {
+    let at1 = Rules { ew_fixed_point: false, ew_value: Some(1.0), ..rules.clone() };
+    let s = build_once(inputs, table, fade, market, &at1, opts).ok()?.summary;
+    let calls = std::cell::Cell::new(0usize);
+    let eq = |w: f64| {
+        calls.set(calls.get() + 1);
+        equity_at_weight(inputs, table, fade, market, rules, opts, w)
+    };
+    let Err(NoFixedPoint::NotPositive(end)) = equity_weight_fixed_point(&eq, s.debt) else { return None };
+    Some(EwDiag {
+        base_revenue: s.base_revenue,
+        margin_start: s.margin_start,
+        margin_target: s.margin_target,
+        debt: s.debt,
+        net_debt: s.net_debt,
+        cash: inputs.balance.as_ref().and_then(|b| b.cash),
+        shares: s.shares,
+        equity_start: equity_at_weight(inputs, table, fade, market, rules, opts, 1.0),
+        equity_end: end,
+        steps: calls.get(),
+    })
 }
 
 /// The fixed point of the equity weight: w = E(w) / (E(w) + debt), cut to 0.2 to 1.0. `equity_at(w)` is the model

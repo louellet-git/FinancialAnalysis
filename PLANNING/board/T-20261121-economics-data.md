@@ -7,6 +7,7 @@ owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 3
+story: E5.S2
 branch:
 created: 2026-11-21
 acceptance: The store has the FRED series below with their dates, the ALFRED vintages of the labor, GDP and PCE series, EFFR and SOFR of 2025, and the Cboe VX settlements of 2026-08-20 and 2026-10-06; `SNAPSHOT.md` lists them; the Head of Economics reads them with no request.

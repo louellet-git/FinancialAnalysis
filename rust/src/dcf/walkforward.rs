@@ -49,20 +49,34 @@ thread_local! {
     pub static EVAL_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// Write the line of the blind read of record of `cuts`, or refuse when the log has a read of the same cuts under the same design file.
-/// It runs before any store read, so a run that fails later still counts as the read.
-pub fn record_blind_read(repo: &Path, cuts: &[i32]) -> R<()> {
-    let design = git(repo, &["hash-object", &repo.join(DESIGN_FILE).to_string_lossy()])
-        .ok_or_else(|| DcfError(format!("the design file {DESIGN_FILE} cannot be hashed: no blind read without it")))?;
+/// What the guard knows about the key of a read: the blob of the design file, and the other blobs that the log holds for the same cuts
+/// (a design file that was edited since an earlier read gives a NEW key; the page of version 6 says so loudly).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BlindKey {
+    pub blob: String,
+    pub other_blobs: Vec<String>,
+}
+
+/// Write the line of the blind read of record of `cuts` under the design file `design_file` (the key is the git blob of that file), or
+/// refuse when the log has a read under the same blob that shares ANY start year with `cuts` (not only the same list: a read of 2012 to
+/// 2014 after a read of 2012 to 2015 reads a year again). It runs before any store read, so a run that fails later still
+/// counts as the read. Version 5 uses `DESIGN_FILE`; version 6 uses its own design file (PR 426 guard, key of the file of the version).
+pub fn record_blind_read_for(repo: &Path, design_file: &str, cuts: &[i32]) -> R<BlindKey> {
+    let design = git(repo, &["hash-object", &repo.join(design_file).to_string_lossy()])
+        .ok_or_else(|| DcfError(format!("the design file {design_file} cannot be hashed: no blind read without it")))?;
     let key = cuts.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(",");
     let log = repo.join(BLIND_READ_LOG);
     let text = std::fs::read_to_string(&log).unwrap_or_default();
     if let Some(line) = text.lines().find(|l| {
         let f: Vec<&str> = l.split('\t').collect();
-        f.len() >= 3 && f[1] == key && f[2] == design
+        f.len() >= 3 && f[2] == design && f[1].split(',').any(|y| y.trim().parse::<i32>().is_ok_and(|y| cuts.contains(&y)))
     }) {
-        return Err(DcfError(format!("the blind read of record of the cuts {key} under this design file was made before ({}: {line}); a second read is refused", log.display())));
+        return Err(DcfError(format!("the blind read of record of the cuts {key} under this design file shares a start year with a read made before ({}: {line}); a second read is refused", log.display())));
     }
+    let other_blobs: Vec<String> = text.lines().filter_map(|l| {
+        let f: Vec<&str> = l.split('\t').collect();
+        (f.len() >= 3 && f[1] == key && f[2] != design).then(|| f[2].to_string())
+    }).collect();
     if let Some(dir) = log.parent() {
         std::fs::create_dir_all(dir).map_err(|e| DcfError(format!("{}: {e}", dir.display())))?;
     }
@@ -70,7 +84,13 @@ pub fn record_blind_read(repo: &Path, cuts: &[i32]) -> R<()> {
     let head = if text.is_empty() { "date\tcuts\tdesign file blob\tcode commit\n" } else { "" };
     let line = format!("{head}{}\t{key}\t{design}\t{code}\n", mapcheck::dates::format(mapcheck::dates::today()));
     use std::io::Write as _;
-    std::fs::OpenOptions::new().create(true).append(true).open(&log).and_then(|mut f| f.write_all(line.as_bytes())).map_err(|e| DcfError(format!("{}: {e}", log.display())))
+    std::fs::OpenOptions::new().create(true).append(true).open(&log).and_then(|mut f| f.write_all(line.as_bytes())).map_err(|e| DcfError(format!("{}: {e}", log.display())))?;
+    Ok(BlindKey { blob: design, other_blobs })
+}
+
+/// The blind read of version 5 (the key is the blob of `DESIGN_FILE`).
+pub fn record_blind_read(repo: &Path, cuts: &[i32]) -> R<()> {
+    record_blind_read_for(repo, DESIGN_FILE, cuts).map(|_| ())
 }
 /// Paths of the value model of each observation (as `fa dcf returns`) and of the band model (as `fa dcf pit`).
 pub const VALUE_PATHS: usize = 1000;
@@ -105,8 +125,13 @@ fa dcf walkforward --cuts Y1..Y2 --cache DIR [--tickers-file FILE] [--out PAGE] 
   --placebo-seeds N  placebo runs for each placebo (seeds 1 to N; default 500, the number of the design; a smaller number is for a quick check)
   --placebo-csv F    write one CSV row a seed and a placebo (kind cut or persistent: mean, t in four forms, V2 and V3 forms)
   --counts-only      print the counts table only: no poison run, no B, H or V is computed or printed (for cuts that must stay unseen)
+  --version6 --counts-only --cuts-file F   the float table of design version 6: the counts of each start year only (universe rule, model, proxy, the two
+                     upper float thirds, the size floor line)
+  --version6 --blind-read-of-record --placebo-runs N --cuts-file F   the one logged read of the float table (key: the version 6 design file):
+                     V1 on the two upper float thirds with both exit bounds, S, P, H, B, the TOTAL. N (the placebo runs for the critical
+                     values) is required and has no default. Any other use of --version6 is refused
   --blind-read-of-record  the one read of record of the blind table: logged in analysis/priors/blind_read_log.tsv, refused a second time
-                     for the same cuts and design file. Without it or --counts-only, a blind cut (before 2014, or scored after the
+                     for the same cuts and design file. Without it or --counts-only, a blind cut (2014 or before, or scored after the
                      design date) is refused before any store read";
 
 // ---------------------------------------------------------------------------------------------
@@ -256,20 +281,32 @@ pub fn observations_of(registry: &Registry, ticker: &str, facts: &CompanyFacts, 
 /// The inputs of one company from the store (`None`: no facts file).
 pub fn load_company(registry: &Registry, cache: &Path, ticker: &str, cuts: &[i32], splits: &[crate::market::splits::Split], poison: Option<f64>) -> Option<CompanyInput> {
     let facts = mapcheck::run::read_facts(&mapcheck::run::facts_path(cache, ticker)?).ok()?;
+    Some(company_of_facts(registry, cache, ticker, &facts, cuts, splits, poison))
+}
+
+/// The inputs of a company from a facts file that is not in a ticker folder (version 6: a company that left has no ticker; the store keeps
+/// its facts in `_cik/<CIK10>/company_facts.json.gz`). `name` stands for the ticker (it keys the splits, so a name with no split row gets none).
+pub fn load_company_file(registry: &Registry, cache: &Path, name: &str, file: &Path, cuts: &[i32], splits: &[crate::market::splits::Split], poison: Option<f64>) -> Option<CompanyInput> {
+    let facts = mapcheck::run::read_facts(file).ok()?;
+    Some(company_of_facts(registry, cache, name, &facts, cuts, splits, poison))
+}
+
+/// The inputs of a company from its facts (the body of `load_company`, shared with `load_company_file`).
+pub fn company_of_facts(registry: &Registry, cache: &Path, ticker: &str, facts: &CompanyFacts, cuts: &[i32], splits: &[crate::market::splits::Split], poison: Option<f64>) -> CompanyInput {
     let mut c = CompanyInput { ticker: ticker.to_string(), first_filing: facts.annual_filing_dates().first().cloned(), ..Default::default() };
     if !facts.has_us_gaap() {
         c.no_gaap = true;
-        return Some(c);
+        return c;
     }
     let to = super::share_basis::to_for(cache, ticker, splits);
     for cut in cuts {
-        if let Some(p) = panel_at(registry, ticker, &facts, *cut, poison) {
+        if let Some(p) = panel_at(registry, ticker, facts, *cut, poison) {
             c.panels.insert(*cut, p);
         }
-        c.obs.extend(observations_of(registry, ticker, &facts, *cut, splits, &to, poison));
+        c.obs.extend(observations_of(registry, ticker, facts, *cut, splits, &to, poison));
     }
-    c.final_years = years_of_facts(registry, ticker, &facts, splits, &to);
-    Some(c)
+    c.final_years = years_of_facts(registry, ticker, facts, splits, &to);
+    c
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -424,7 +461,7 @@ pub fn rows_of(c: &CompanyInput, series: Option<&[(String, f64)]>, run: &Run) ->
 
 /// The band row of one observation: the model of the vintage, the real values of the three fiscal years after it from the facts of
 /// today. It reuses `fa dcf pit` (`company_observations`) on the years of the vintage followed by the later years of today.
-fn band_row(c: &CompanyInput, o: &ObsInput, tab: &CutTable, run: &Run) -> Option<PitObs> {
+pub fn band_row(c: &CompanyInput, o: &ObsInput, tab: &CutTable, run: &Run) -> Option<PitObs> {
     let base_end = o.years.last()?.end.clone();
     let mut syn = o.years.clone();
     syn.extend(c.final_years.iter().filter(|y| y.end > base_end).take(super::auto_pit::HORIZON).cloned());
@@ -1136,10 +1173,35 @@ pub fn not_blind(cut: i32) -> bool {
     format!("{}-12-31", cut + 1).as_str() < DESIGN_DATE
 }
 
-/// A cut of the blind table: the years before 2014 (M3) and the years scored after the date of the design. Under version 4 the seen
+/// A cut of the blind table: the cuts that score a blind start year of version 6 (2012 to 2015; before this guard, "before 2014", M3) and the years scored after the date of the design. Under version 4 the seen
 /// cuts are "design changed after a seen result; not blind" and cannot make a PASS of record.
 pub fn blind_cut(cut: i32) -> bool {
-    cut < 2014 || format!("{}-01-01", cut + 1).as_str() > DESIGN_DATE
+    cut < *BLIND_YEARS.end() || format!("{}-01-01", cut + 1).as_str() > DESIGN_DATE
+}
+
+/// The blind start years of version 6 (design 3b; the table of a start year Y is the cut Y - 1, so the table cuts 2011 to 2014 feed them).
+/// A scored base year or start year in this range is blind. The ONE definition for `blind_cut`, `guard_scored_years` and the version 6 harness.
+pub const BLIND_YEARS: std::ops::RangeInclusive<i32> = 2012..=2015;
+
+/// The blind years inside the scored range `[lo, hi]` (a bound that is `None` is open).
+pub fn blind_years_in(lo: Option<i32>, hi: Option<i32>) -> Vec<i32> {
+    BLIND_YEARS.filter(|y| lo.is_none_or(|l| *y >= l) && hi.is_none_or(|h| *y <= h)).collect()
+}
+
+/// The shared guard of the blind years: a command that scores base years from `lo` to `hi` is refused when the range holds a blind year.
+/// It runs before any store read.
+pub fn guard_scored_years(command: &str, lo: Option<i32>, hi: Option<i32>) -> Result<(), DcfError> {
+    let hit = blind_years_in(lo, hi);
+    if hit.is_empty() {
+        return Ok(());
+    }
+    Err(DcfError(format!(
+        "{command}: the scored base years {}..{} hold the blind years {hit:?} (the blind start years of version 6 are {}..={}): refused before any read. Use `fa dcf walkforward --version6 --counts-only` for counts.",
+        lo.map_or("open".to_string(), |y| y.to_string()),
+        hi.map_or("open".to_string(), |y| y.to_string()),
+        BLIND_YEARS.start(),
+        BLIND_YEARS.end()
+    )))
 }
 
 /// The label of a cut on the page.
@@ -1387,7 +1449,7 @@ fn render_placebo(o: &mut String, e: &Evaluation, stopped: bool, title: &str) {
 // The command
 // ---------------------------------------------------------------------------------------------
 
-fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
+pub fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str)
 }
 
@@ -1444,6 +1506,9 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         println!("{USAGE}");
         return Ok(());
     }
+    if args.iter().any(|a| a == "--version6") {
+        return super::wf_float::run_v6(repo, args);
+    }
     let known = ["--cuts", "--cache", "--tickers-file", "--out", "--limit", "--placebo-seeds", "--placebo-csv"];
     let counts_only = args.iter().any(|a| a == "--counts-only");
     let mut i = 0;
@@ -1469,11 +1534,11 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         return Err(DcfError("--blind-read-of-record and --counts-only exclude each other".into()));
     }
     if of_record && blind_in.is_empty() {
-        return Err(DcfError("--blind-read-of-record needs a cut of the blind table (before 2014, or scored after the design date)".into()));
+        return Err(DcfError("--blind-read-of-record needs a cut of the blind table (2014 or before, or scored after the design date)".into()));
     }
     if !blind_in.is_empty() && !counts_only && !of_record {
         return Err(DcfError(format!(
-            "the cuts {blind_in:?} belong to the blind table (a cut before 2014, or a cut scored after the design date {DESIGN_DATE}): give --counts-only to see the counts only, or --blind-read-of-record for the one read of record (it is logged in {BLIND_READ_LOG} and refused a second time)"
+            "the cuts {blind_in:?} belong to the blind table (a cut of 2014 or before, or a cut scored after the design date {DESIGN_DATE}): give --counts-only to see the counts only, or --blind-read-of-record for the one read of record (it is logged in {BLIND_READ_LOG} and refused a second time)"
         )));
     }
     if of_record {
@@ -1659,6 +1724,63 @@ mod tests {
         assert_eq!(o.iter().map(|x| x.filed.as_str()).collect::<Vec<_>>(), ["2021-01-01", ]);
         // the vintage of the 10-K of 2021-01-01 has the first value of FY2019
         assert_eq!(o[0].years.iter().find(|y| y.end == "2019-12-31").unwrap().revenue, Some(140.0));
+    }
+
+    /// G1: a filing after f, at f+1 or f+40 days (a 10-K/A of the same year, or the 10-K of the next year), is not in the observation of f.
+    #[test]
+    fn a_filing_one_or_forty_days_after_f_does_not_enter_the_observation_of_f() {
+        let reg = registry();
+        for (later, label) in [("2019-02-21", "f+1"), ("2019-03-31", "f+40")] {
+            for (extra, what) in [((2018, 777.0, later, "10-K/A"), "10-K/A of the same year"), ((2019, 888.0, later, "10-K"), "10-K of the next year")] {
+                let f = facts(&[(2016, 110.0, "2017-02-20", "10-K"), (2017, 120.0, "2018-02-20", "10-K"), (2018, 130.0, "2019-02-20", "10-K"), extra]);
+                for poison in [None, Some(POISON_FACTS)] {
+                    let o = observations_of(&reg, "X", &f, 2018, &[], "", poison);
+                    let at_f = o.iter().find(|x| x.filed == "2019-02-20").unwrap_or_else(|| panic!("{label} {what}: no observation of f"));
+                    let last = at_f.years.last().unwrap();
+                    assert_eq!((last.end.as_str(), last.revenue), ("2018-12-31", Some(130.0)), "{label} {what} {poison:?}");
+                    assert!(at_f.years.iter().all(|y| y.end.as_str() <= "2018-12-31"), "{label} {what}: a year after f is in the vintage");
+                }
+            }
+        }
+    }
+
+    /// G4: the one guard of the blind years. The table cuts 2011 to 2014 feed the blind start years 2012 to 2015 (cut 2014: start year 2015).
+    #[test]
+    fn the_shared_guard_of_the_blind_years_has_fixed_answers() {
+        assert_eq!(blind_years_in(Some(2013), None), [2013, 2014, 2015]);
+        assert_eq!(blind_years_in(None, Some(2012)), [2012]);
+        assert!(blind_years_in(Some(2016), None).is_empty() && blind_years_in(None, Some(2011)).is_empty() && blind_years_in(Some(2016), Some(2018)).is_empty());
+        assert!(guard_scored_years("x", Some(2015), Some(2015)).is_err());
+        assert!(guard_scored_years("x", Some(2016), None).is_ok());
+        let e = guard_scored_years("fa dcf pit", Some(2013), None).unwrap_err().to_string();
+        assert!(e.contains("[2013, 2014, 2015]") && e.contains("fa dcf pit"), "{e}");
+        // the table cuts: 2014 was "not blind" before this guard; the cut 2015 scores the start year 2016, which is not a blind year
+        assert!(blind_cut(2011) && blind_cut(2013) && blind_cut(2014) && !blind_cut(2015) && !blind_cut(2020));
+    }
+
+    /// QA part 2, item 1: V1 passes only when all four conditions hold; each one fails alone, the other three pass.
+    #[test]
+    fn v1_pass_needs_each_of_its_four_conditions() {
+        let sr = |real: f64| StatRow { name: "x".into(), real: Some(real), cut_q: [0.0; 3], pers_q: [0.0; 3], crit: 1.0, condition: true };
+        let eval = |mean: f64, above: [bool; 3]| {
+            let st = |b: bool| sr(if b { 2.0 } else { 0.5 });
+            Evaluation {
+                cuts: vec![2017],
+                runs: 2,
+                h: HResult { runs: 2, mean: 0.0, sd: 0.0, se: 0.0, pass: true, seed7: None },
+                v1: V1 { per_cut: vec![], mean, nw: None, cluster: None },
+                v2: V2 { per_cut: vec![], share_positive: 0.0, mean_excess: 0.0, nw: None },
+                v3: vec![],
+                stats: vec![st(above[0]), st(above[1]), st(above[2])],
+                cut_rows: vec![],
+                pers_rows: vec![],
+            }
+        };
+        assert!(eval(0.1, [true, true, true]).v1_pass());
+        assert!(!eval(-0.1, [true, true, true]).v1_pass(), "the mean is not above 0");
+        assert!(!eval(0.1, [false, true, true]).v1_pass(), "the mean is not above its critical value");
+        assert!(!eval(0.1, [true, false, true]).v1_pass(), "the Newey-West t is not above its critical value");
+        assert!(!eval(0.1, [true, true, false]).v1_pass(), "the cluster t is not above its critical value");
     }
 
     #[test]
@@ -2286,8 +2408,9 @@ mod tests {
         // the second read is refused
         let e = command_inner(&repo, &args).unwrap_err().to_string();
         assert!(e.contains("a second read is refused"), "{e}");
-        // other cuts, or a changed design file, are a new read
-        assert!(!command_inner(&repo, &a(&["--cuts", "2010..2013", "--cache", "/nonexistent", "--blind-read-of-record"])).unwrap_err().to_string().contains("second read"));
+        // cuts that share a start year with the logged read are refused too (guard of any shared year); disjoint cuts, or a changed design file, are a new read
+        assert!(command_inner(&repo, &a(&["--cuts", "2010..2013", "--cache", "/nonexistent", "--blind-read-of-record"])).unwrap_err().to_string().contains("second read"));
+        assert!(!command_inner(&repo, &a(&["--cuts", "2015..2016", "--cache", "/nonexistent", "--blind-read-of-record"])).unwrap_err().to_string().contains("second read"));
         std::fs::write(repo.join(DESIGN_FILE), "design text, changed\n").unwrap();
         assert!(!command_inner(&repo, &args).unwrap_err().to_string().contains("second read"));
         let _ = std::fs::remove_dir_all(&repo);

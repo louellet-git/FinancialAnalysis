@@ -23,13 +23,13 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
 11. No question when I have a recommendation ("make decisions yourself", 2026-11-30): decide, tell him after.
     System decisions are mine (his word 2026-11-30: design, sequence, method, tools, a rule change through
     its gate): I decide and tell him after. Money, live orders, his accounts and private data stay his.
-12. Privacy: this repo is public. His own holdings and private reasons go in no file.
+12. Privacy: this repo is public. His own holdings, their amounts and percents, and private reasons go in no file, commit, branch, ticket, pull request or message to a head (his word again 2026-12-05); chat only, and the record gets no exact words on them.
 13. "Price X" (2026-11-27): the DCF engine with the newest filing, rate and price; one page. See `RECORD.md`.
 
 ## 2. How I stay on track
 - Memory: this file, `../RECORD.md` (his words, same turn), `../ledger.md`, `owner-report-style.md`.
-- Dream pass before a compaction: when `get_session` shows my context above about 588,000 (threshold
-  784,000). Put small changes in one pull request. No force push (the permission system refuses it).
+- Dream pass before a compaction: when `get_session` shows my context above about 588,000 (threshold 784,000). After each compaction (his word 12-05; the hook prints it): dashboard, the pass if missed, the team line, the board (`fa board check`); write "hook seen" or not.
+  Put small changes in one pull request. No force push (the permission system refuses it).
 - I start no build (exception: an engine run that he asks me for). `get_session` gives the cost of each
   head; `list_events` on my session (kinds `rate_limit_event`), the weekly limit; `list_sessions`, their asks.
 
@@ -38,8 +38,8 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
   from 12-01 14:18 UTC and the heads by 23:30; the paper run lost 1.5 days. My share was 379 USD (22%), not 4%.
 - Cumulative cost at the reset of 2026-12-02 (USD at list, `get_session`): Technology 928, Fundamental 728,
   Quality 588, Quant 443, Economics 356, Staff 487; total 3,530. Cost of this week = the new number less these.
-- Week 3: next reset 2026-12-09 16:00 UTC. His split: Financial Analysis 45%, Scan Support 15%, ShredTree 30%.
-  Guard (my decision 2026-12-02): at 85% of the account the heads start no new run; the trading firings go on.
+- Week 3: next reset 2026-12-09 16:00 UTC. His split: FA 45%, Scan Support 15%, ShredTree 30%. Guard (my decision
+  12-02): at 85% of the account the heads start no new run; the trading firings go on. 12-03: he gave me the budget ("take ownership"): 460 USD by 11:35 UTC (Tech 1074, Fund 811, Qual 664, Quant 477, Econ 361, Staff 603); M6 cap 250 for the three heads from then, then pause; all other new work waits for the reset.
   My cost is my turns: one message from a head for one validated result; no wake of an idle head for a notice.
 
 ## 4. Open now (2026-11-30)
@@ -48,7 +48,7 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
   Economics. My decisions of 2026-11-26: World Bank gold series yes; IMF uranium read at each run, no copy.
 - T1: the middle is good with 6 years of data; the cash flow low end fails. The miner model is on main.
 - Waits for him (12-02, acts that a session cannot do): tag of 515ad21, two Alpaca secrets in `fa-data`, a Google account for the paper host, his GitHub plan and minutes.
-  "Handle what you can" (12-02): I set the target edge 1.2%, the new stop rules, R floor 8 (provisional). Row RF: the refactoring.
+  "Take ownership of these decisions" (12-02 21:14): target edge 2.0% by my rule (row M6; 4 cuts 2012-2015, 90% power validated). Stop rules and control 6e wait for his yes in the Quality session; the R floor is his. Row RF: the refactoring.
 - His priorities (2026-11-30): paper algo on live data, the full session by default (a cloud task, through the
   gate), the DCF engine, the data warehouse (Technology plan first). `fa-data` is private (his act, 2026-11-30).
 - "Full steam" (his word 2026-11-30): no work waits for the reset or for my caution; the gates and the

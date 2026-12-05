@@ -1127,6 +1127,12 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     let limit: Option<usize> = opt(args, "--limit").map(|v| v.parse().map_err(|_| DcfError(format!("bad --limit '{v}'")))).transpose()?;
     let rules = parse_rules(opt(args, "--rules").unwrap_or(""))?;
     let half: Option<u64> = opt(args, "--half").map(|v| match v { "0" => Ok(0), "1" => Ok(1), _ => Err(DcfError(format!("bad --half '{v}': 0 or 1"))) }).transpose()?;
+    // The guard of the blind years (finding G4): a bounded range of scored base years that holds a blind year is refused before any store read.
+    // A run with neither --cut nor --base-to (the recorded full-range command) is not bounded and is not refused here. `--freeze` scores nothing.
+    let base_to_arg: Option<i32> = opt(args, "--base-to").map(|v| v.parse().map_err(|_| DcfError(format!("bad --base-to '{v}'")))).transpose()?;
+    if (cut.is_some() || base_to_arg.is_some()) && opt(args, "--freeze").is_none() {
+        super::walkforward::guard_scored_years("fa dcf pit", cut, base_to_arg)?;
+    }
     let diag = opt(args, "--diag");
     if diag.is_some_and(|d| d != "decline" && d != "nu" && d != "acq" && d != "fcf" && d != "rev") {
         return Err(DcfError("--diag: the names are decline, nu, acq, fcf and rev".into()));
@@ -1212,4 +1218,32 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         std::fs::write(path, &text).map_err(|x| DcfError(format!("{path}: {x}")))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod guard_tests {
+    use super::*;
+
+    fn a(v: &[&str]) -> Vec<String> {
+        v.iter().map(|x| x.to_string()).collect()
+    }
+
+    /// G4: a bounded range of scored base years that holds a year of 2012 to 2015 is refused before any store read.
+    #[test]
+    fn a_bounded_pit_range_with_a_blind_base_year_is_refused_and_a_range_outside_is_not() {
+        let run = |extra: &[&str]| {
+            let mut v = vec!["--cache", "/nonexistent"];
+            v.extend(extra);
+            command_inner(Path::new("/nonexistent"), &a(&v)).unwrap_err().to_string()
+        };
+        for extra in [&["--cut", "2013"][..], &["--cut", "2011", "--base-to", "2014"], &["--base-to", "2013"], &["--cut", "2015", "--base-to", "2015"], &["--cut", "2012", "--template", "utility"]] {
+            let e = run(extra);
+            assert!(e.contains("blind years") && e.contains("fa dcf pit"), "{extra:?}: {e}");
+        }
+        // outside the blind years (or --freeze, which scores nothing): the guard lets the run go on (it fails later: no store)
+        for extra in [&["--cut", "2016"][..], &["--cut", "2016", "--base-to", "2018"], &["--cut", "2008", "--base-to", "2011"], &["--cut", "2013", "--freeze", "/nonexistent/x"]] {
+            let e = run(extra);
+            assert!(!e.contains("blind years"), "{extra:?}: {e}");
+        }
+    }
 }

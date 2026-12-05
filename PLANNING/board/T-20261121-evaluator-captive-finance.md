@@ -7,6 +7,7 @@ owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 0.009
+story: E3.S1
 branch:
 created: 2026-11-21
 acceptance: (1) `fa dcf auto` finds a company with a captive finance arm from SEC facts (segment or tag rules written before any run, with the list it finds), and the screen row says that the one-model DCF does not fit until (2) exists; (2) the value = an FCFF DCF of the industrial business (without the revenue, assets and debt of the finance arm) + an equity value of the finance arm with the excess-return model of `T-20261119-evaluator-bank`; (3) a model document, the assumption records, and a point-in-time backtest written before its run (the Backtest row of QUALITY-STANDARDS section 4); gate: model-validator + code-reviewer.

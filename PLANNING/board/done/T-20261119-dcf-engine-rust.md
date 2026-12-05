@@ -3,6 +3,7 @@ id: T-20261119-dcf-engine-rust
 title: Move the DCF engines, the scenarios, the verdict and the driver models to Rust
 area: engine
 status: done
+merged: PR 85 (the pull request that closed the ticket on the board)
 owner: louellet-git
 branch: claude/dcf-engine-rust
 created: 2026-11-19

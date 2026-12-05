@@ -6,6 +6,7 @@ status: backlog
 owner: louellet-git
 head: fundamental
 order: 10
+story: E3.S3
 branch:
 created: 2026-11-19
 acceptance: The owner records one decision: a full driver model for DUOL, or screening output only.

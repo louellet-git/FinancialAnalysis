@@ -1795,6 +1795,21 @@ fn a_company_with_a_negative_model_equity_is_refused_by_the_fixed_point_and_valu
     assert!(build(&i, &table(), &[], &mk, &plain_rules(), BuildOptions::default()).is_ok());
 }
 
+/// Decision item 5 of the v6 counts: the two causes of the refusal of the equity weight have two reasons (no value changes).
+#[test]
+fn the_two_causes_of_the_equity_weight_refusal_have_two_reasons() {
+    // case 1: a model equity of -10 at every weight (a fixed answer of the fixed point): not positive
+    let not_positive = equity_weight_fixed_point(&|_| Some(-10.0), 20.0).unwrap_err();
+    // case 2: E jumps at w = 0.5 (10 above, 1000 below, D = 100): the steps swing for 60 steps
+    let no_conv = equity_weight_fixed_point(&|w| Some(if w > 0.5 { 10.0 } else { 1000.0 }), 100.0).unwrap_err();
+    let (a, b) = (crate::dcf::auto_returns::refusal_reason(&Refusal::NoEquityWeight(not_positive)), crate::dcf::auto_returns::refusal_reason(&Refusal::NoEquityWeight(no_conv)));
+    assert_eq!(a, "no fixed point of the equity weight: the model equity is not positive");
+    assert_eq!(b, "no fixed point of the equity weight: no convergence");
+    // both are equity-weight reasons for the counts, and another refusal keeps its key
+    assert!(crate::dcf::wf_float::is_ew_reason(&a) && crate::dcf::wf_float::is_ew_reason(&b));
+    assert_eq!(crate::dcf::auto_returns::refusal_reason(&Refusal::ShortHistory("x".into())), "history too short");
+}
+
 /// V2: a year of the history with acquisitions above 5% of revenue gives the warning "large acquirer"; 5% or less does not.
 #[test]
 fn a_large_deal_in_the_history_gives_the_large_acquirer_warning() {
