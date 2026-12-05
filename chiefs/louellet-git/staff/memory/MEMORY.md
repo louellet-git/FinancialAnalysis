@@ -23,7 +23,7 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
 11. No question when I have a recommendation ("make decisions yourself", 2026-11-30): decide, tell him after.
     System decisions are mine (his word 2026-11-30: design, sequence, method, tools, a rule change through
     its gate): I decide and tell him after. Money, live orders, his accounts and private data stay his.
-12. Privacy: this repo is public. His own holdings and private reasons go in no file.
+12. Privacy: this repo is public. His own holdings, their amounts and percents, and private reasons go in no file, commit, branch, ticket, pull request or message to a head (his word again 2026-12-05); chat only, and the record gets no exact words on them.
 13. "Price X" (2026-11-27): the DCF engine with the newest filing, rate and price; one page. See `RECORD.md`.
 
 ## 2. How I stay on track
