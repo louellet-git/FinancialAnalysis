@@ -1138,3 +1138,14 @@ invested shouldn't be available publicly"
   public prices only.
 - One item for his decision: the design capital of the option insurer (200,000 USD) is in public files as a design
   number. It is not an amount that he invested. The git history keeps it also after a change of the text.
+
+## 2026-12-05, 20:57 UTC: run the refactoring
+
+His words: "Can you run a refactoring of the code base"
+
+- Done in the same turn: refactoring stage 1 (ticket T-20261202-rf-stage-1, the narrower score key) starts now at
+  Technology. This replaces my decision of 2026-12-03 that the refactoring waits for the weekly reset.
+- Why only stage 1 now (mine): the six sessions used about 680 of the 850 USD of the week (cost numbers of
+  20:56 UTC; my own cost is an estimate), and the paper firings of Monday to Wednesday are protected. Stage 2
+  starts after stage 1 if the cost permits, or at the reset of 2026-12-09. Stages 3 and 4 touch the trading code;
+  the gate of Quality and Risk keeps them until the stock sleeve has finished its first build.
