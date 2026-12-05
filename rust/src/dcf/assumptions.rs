@@ -12,7 +12,7 @@
 use super::auto::{ExplainRow, Rules};
 use super::auto_cli::{load_table, map_inputs, read_prices, screen_rows, ScreenConfig, ScreenRow};
 use super::auto_pit::{ticker_half, coverage, median_error, parse_rules, pit_observations, pit_setup, PitObs, Series, HORIZON};
-use super::stats::{median, percentile};
+use super::stats::median;
 use super::DcfError;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};

@@ -43,7 +43,6 @@ use super::auto_cli::{cache_dir, curve_and_index, jobs_of, load_table, map_input
 use super::auto_premium::{anchor_of, curve_source, CurveSource};
 use super::auto_reality;
 use super::auto_implied::{groups_of, list_premium, NO_VALUE, point, point_at_premium, point_with, read_groups, solve, Bound, Failure, Found, ImpliedConfig, ERP_RANGE, GROWTH_RANGE};
-use super::stats::percentile;
 use super::DcfError;
 use rayon::prelude::*;
 use std::collections::{BTreeMap, HashMap};
