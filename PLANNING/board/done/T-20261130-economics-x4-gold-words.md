@@ -2,7 +2,8 @@
 id: T-20261130-economics-x4-gold-words
 title: X4 page - the gold, oil and emerging-markets result in words (local run reproduced by Quality and Risk)
 area: data
-status: review
+status: done
+merged: PR 340
 owner: louellet-git
 requested_by: louellet-git
 story: E4

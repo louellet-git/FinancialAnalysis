@@ -3,6 +3,7 @@ id: T-20261202-option-close-early
 title: Two machine controls for the close of a long option (close window one trading day earlier; a separate close-only firing)
 area: trading
 status: done
+merged: PR 441
 owner: louellet-git
 head: quant
 branch: claude/quant-option-close-early

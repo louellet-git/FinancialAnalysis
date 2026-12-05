@@ -2,7 +2,8 @@
 id: T-20261130-panel-ratios-shuffle
 title: Signal panel columns for M2 (FCF, earnings and book value to price) and a shuffle placebo
 area: trading
-status: in-progress
+status: done
+merged: PR 374
 owner: louellet-git
 requested_by: louellet-git
 head: technology
