@@ -3,6 +3,7 @@ id: T-20261121-trade-level-backtest
 title: Trade-level backtest engine in Rust: DCF signals on many stocks and dates, buy or short, exit at a target or a time, walk-forward rule choice
 area: engine
 status: done
+merged: PR 395 (the pull request that closed the ticket on the board)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental

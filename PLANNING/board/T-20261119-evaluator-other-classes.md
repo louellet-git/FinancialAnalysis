@@ -6,6 +6,7 @@ status: backlog
 owner: louellet-git
 head: fundamental
 order: 7
+story: E3.S1
 branch:
 created: 2026-11-19
 acceptance: Each class that `mapcheck` gives the status N/A has a decision (a model, or a recorded reason for no model), and one class has a working model.

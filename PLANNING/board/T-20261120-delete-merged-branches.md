@@ -6,6 +6,7 @@ status: backlog
 owner: louellet-git
 head: owner
 order: 1
+story: E6.S3
 branch:
 created: 2026-11-20
 acceptance: `git branch -r --merged origin/main` lists only `origin/main`, and no branch with work that is not in `main` was deleted.

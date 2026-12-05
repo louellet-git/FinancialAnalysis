@@ -6,6 +6,7 @@ status: backlog
 owner: louellet-git
 head: quant
 order: 9
+story: E4.S5
 branch:
 created: 2026-11-19
 acceptance: For s14b and s05, a minimum of 30 signals have a live-chain price recorded adjacent to the model price, and the paper result is compared with the backtest.

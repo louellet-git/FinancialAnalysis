@@ -3,6 +3,7 @@ id: T-20261123-economics-ai-buildout-report
 title: Report for Luc: why Anthropic went public and took debt, and can AI slow down (non-investment limits)
 area: docs
 status: done
+merged: PR 216 (the pull request that closed the ticket on the board)
 owner: louellet-git
 requested_by: louellet-git
 story: E2.S5

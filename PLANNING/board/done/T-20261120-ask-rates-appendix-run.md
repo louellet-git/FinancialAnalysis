@@ -3,6 +3,7 @@ id: T-20261120-ask-rates-appendix-run
 title: Yes or no: run the stopped rates calculation once?
 area: ask
 status: done
+merged: PR 100 (the pull request that closed the ticket on the board)
 owner: louellet-git
 requested_by: louellet-git
 head: owner

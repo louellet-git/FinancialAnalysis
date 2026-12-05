@@ -3,6 +3,7 @@ id: T-20261130-ew-fixed-point-low-premium
 title: The fixed-point equity weight counts an engine failure at a low premium as no equity; the premium search is empty
 area: engine
 status: done
+merged: PR 395 (the pull request that closed the ticket on the board)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental

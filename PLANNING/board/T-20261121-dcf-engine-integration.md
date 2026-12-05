@@ -7,6 +7,7 @@ owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 0.008
+story: E2.S4
 branch: claude/attribution-reality
 created: 2026-11-21
 acceptance: Each item below is Rust code in `fa dcf` with a fixed-answer test, and no result of a study comes from a shell loop or an awk calculation; the full S&P 500 premium series runs in a stated time that is lower than now (about 45 to 70 minutes).

@@ -3,6 +3,7 @@ id: T-20261119-data-sync
 title: Make one command that updates all data sets, and only the old ones
 area: engine
 status: done
+merged: PR 85 (the pull request that closed the ticket on the board)
 owner: louellet-git
 branch: claude/data-sync
 created: 2026-11-19

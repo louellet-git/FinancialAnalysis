@@ -3,6 +3,7 @@ id: T-20261119-filing-level-xbrl
 title: Read the calculation tree of a filing (first part of filing-level XBRL)
 area: importer
 status: done
+merged: PR 85 (the pull request that closed the ticket on the board)
 owner: louellet-git
 branch:
 created: 2026-11-19
