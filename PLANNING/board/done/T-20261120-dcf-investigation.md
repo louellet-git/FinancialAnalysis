@@ -3,6 +3,7 @@ id: T-20261120-dcf-investigation
 title: Find why the automatic DCF gives low values, and correct the defects that have a reason
 area: engine
 status: done
+merged: PR 85 (the pull request that closed the ticket on the board)
 owner: louellet-git
 branch: claude/dcf-investigation
 created: 2026-11-20

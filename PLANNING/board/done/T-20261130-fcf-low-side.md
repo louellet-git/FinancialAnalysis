@@ -3,6 +3,7 @@ id: T-20261130-fcf-low-side
 title: The low end of the free cash flow range - a spend draw with the mean of the charge (chain V2)
 area: engine
 status: done
+merged: PR 395 (the pull request that closed the ticket on the board)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental

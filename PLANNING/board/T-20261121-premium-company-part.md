@@ -2,12 +2,13 @@
 id: T-20261121-premium-company-part
 title: What explains the company part of the change of the implied premium (the change of a company less the common change)
 area: research
-status: in-progress
+status: backlog
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 0.006
-branch: claude/premium-series
+story: E2.S2
+branch:
 created: 2026-11-21
 acceptance: (1) The design below is committed before any analysis of it; (2) `fa dcf attribute` writes, for each ticker, the beta of each date and the sensitivity of the value to the premium (d ln V / d premium at the premium of D1); (3) a description of the week 2026-11-13 to 11-20 for the S&P 100 (no test, about 65 names); (4) the test on the weekly history waits for the premium series (`T-20261121-sp100-week-attribution`, item 4.1 of the research plan) and has its own design, written before its run.
 ---
@@ -153,3 +154,5 @@ bridge) is merged: main 6c59388. The S&P 500 series with --bridge ran on it (412
 the S1-only run; the parts add to the change; correlation of s2_rates with the change of zero10 -0.85). Sent to the Head
 of Economics. STILL OPEN on this ticket: a cut parameter table; a truncation test of the base rates in the suite; the
 long sentences of premium-series.md; the register rows of `assumptions.rs` for A-027 to A-037.
+
+Board update 2026-12-05 (this head): back to `backlog`. No work now and the branch is gone; the open parts are in the text above.

@@ -7,6 +7,7 @@ owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 2
+story: E5.S1
 branch:
 created: 2026-11-30
 acceptance: `fa dcf implied CRWD --price-date 2020-04-17` gets a positive diluted share count from the facts of that date, the same basis as `fa dcf auto CRWD --as-of 2020-04-17` (1044.5M), or a named refusal; a test with a dual-class fixture; a count of the dual-class listings in the lists that had the same gap.

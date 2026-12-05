@@ -7,6 +7,7 @@ owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 4
+story: E1.S2
 branch:
 created: 2026-11-21
 acceptance: The harness reports total return with dividends, the risk outputs of the Head of Quality and Risk and a deflated Sharpe from the variant count; part 3 has a point-in-time member list with delisted names, from a source whose terms permit it.

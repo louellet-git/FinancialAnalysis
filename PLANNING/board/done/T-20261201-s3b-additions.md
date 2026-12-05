@@ -3,6 +3,7 @@ id: T-20261201-s3b-additions
 title: Add the factor exposure and the name concentration to the backtest report of the DCF sleeve (a description)
 area: trading
 status: done
+merged: PR 407 (the pull request that closed the ticket on the board)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental

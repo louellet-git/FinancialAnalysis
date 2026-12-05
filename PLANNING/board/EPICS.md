@@ -14,12 +14,12 @@ This page gives the board a shape: **epic → story → ticket**. The Head of St
 ## E1. Trade stocks from value
 
 Decision: which stock trades the person places each week. Ends when: three reviewed proposals are ready each
-Friday, from a rule that passed its test. State: **hold**. No rule has passed (rule A-009 is invalid), and
-the person said "No trades until T1 passes".
+Friday, from a rule that passed its test. State: **hold**. No rule has passed (rule A-009 is invalid; the trade rules failed, row V5; the blind test of
+the model failed on 2026-12-03, row M6), and the person said "No trades until T1 passes".
 
 | Story | Lead | Tickets, in order | Mark |
 |---|---|---|---|
-| E1.S1 The engine is proven on past data | fundamental | `T-20261121-blind-projection-test` (T1 fails on revenue) → `T-20261121-trade-level-backtest` | hold (the person paused it for E2.S1) |
+| E1.S1 The engine is proven on past data | fundamental | `T-20261121-blind-projection-test` (T1 fails on revenue) → `T-20261121-trade-level-backtest`, `T-20261130-m3-pre2009-sources`, `T-20261202-gone-return-hole`, `T-20261201-fundamental-followups` | hold (the person paused it for E2.S1) |
 | E1.S2 The backtest is fair | technology | `T-20261121-backtest-environment-2`, `T-20261121-backtest-10ka-vintage` | next |
 | E1.S3 A rule for the side and the size | fundamental | `T-20261121-trade-side-rule` | hold (needs E1.S1) |
 | E1.S4 Weekly proposals | fundamental | `T-20261121-weekly-trade-proposals` | hold (needs E1.S1 and E1.S3) |
@@ -33,9 +33,9 @@ move (new facts, time, rates, premium, growth, no model) for a list of stocks, a
 
 | Story | Lead | Tickets, in order | Mark |
 |---|---|---|---|
-| E2.S1 The week to 2026-11-20 (report of 3 pages) | fundamental | `T-20261121-sp100-week-attribution` | now (at the gate; waits for the go-ahead of the person) |
+| E2.S1 The week to 2026-11-20 (report of 3 pages) | fundamental | `T-20261121-sp100-week-attribution` (done) | now (at the gate; waits for the go-ahead of the person) |
 | E2.S2 The parts that the report leaves open | fundamental | `T-20261121-premium-company-part` → `T-20261121-rates-balance-sheet` | now, next |
-| E2.S3 The common part comes from Economics, not from the prices | economics | `T-20261121-economics-view-engine` (needs the SPF loader, pull request 160) → `T-20261121-economics-premium-macro` → `T-20261121-economics-jst-design` | now |
+| E2.S3 The common part comes from Economics, not from the prices | economics | `T-20261121-economics-view-engine` (done) (needs the SPF loader, pull request 160) → `T-20261121-economics-premium-macro` (done) → `T-20261121-economics-jst-design` (done) | now |
 | E2.S4 The study is engine code, not a script | fundamental | `T-20261121-dcf-engine-integration` | now |
 | E2.S5 The AI build-out: its financing and its limits (a report of 1 to 2 pages for the person) | economics (fundamental gives the filing numbers) | the ticket of the Head of Economics (2026-11-23) | now |
 | E2.S6 Why a fund or a sector is at its level: one-page answers for the person (first: URA, 2026-11-23) | economics (fundamental gives the implied numbers) | the ticket of the Head of Economics | now |
@@ -52,23 +52,23 @@ a recorded reason for no model, and each report that the person uses passed the 
 | E3.S3 Ticker reports | fundamental | `T-20261025-ibm-q2-grading`, `T-20261119-duol-depth` (a decision of the person), `T-20261025-orcl-frontier-run` | next |
 | E3.S4 Old tickets | fundamental | `T-20261119-engine-fixed-answer-tests` (names Pytest; the repo has no Python), `T-20261025-v3-reproducibility-drift` (names a Python module) | old |
 | E3.S5 Value what a fund holds: remove the limits of the URA page (owner word 2026-11-23) | technology (data), fundamental (models) | dated fund holdings from the SEC form N-PORT → a scout of which holdings our SEC data can read (foreign filers) → the uranium prices and the physical trust in the store → a design of a value model for a miner → `T-20261119-evaluator-etf-fund` (the look-through) | now (the small parts), next (after the token reset) |
-| E3.S6 Two values for each stock: the internal value (lower bound) and a mark-to-market value (upper bound), with one page for a price request (owner word 2026-11-27 and 2026-11-28) | fundamental (technology: the debt fault and the weekly run; quality: the rule of section 6) | `T-20261127-current-debt-two-times` → a fixed design page with its size → the correction from T1 → the command for both values → the weekly automatic run of the market premium → a test of the band against later returns | now (the design page and the debt fault) |
+| E3.S6 Two values for each stock: the internal value (lower bound) and a mark-to-market value (upper bound), with one page for a price request (owner word 2026-11-27 and 2026-11-28) | fundamental (technology: the debt fault and the weekly run; quality: the rule of section 6) | `T-20261127-current-debt-two-times` → a fixed design page with its size → the correction from T1 → the command for both values → the weekly automatic run of the market premium → a test of the band against later returns, `T-20261130-two-values-test` | now (the design page and the debt fault) |
 
 ## E4. Trade options and arbitrage from the quant models
 
 Decision: which quant strategy gets paper orders, then real money. Ends when: one strategy passed its gates,
 ran on paper under the controls of `docs/QUALITY-STANDARDS.md` section 8, and the person decided on it.
-State: alpha-1 stopped at gate 1; no strategy goes to paper now.
+State: alpha-1 stopped at gate 1. Two paper sleeves run a test rule with no edge (rows G2 and S2, a test of the machine); the stock sleeve from the DCF values waits for its first fills (row S3).
 
 | Story | Lead | Tickets, in order | Mark |
 |---|---|---|---|
-| E4.S1 The algo engine runs each day | quant | pull request 131 (`fa algo`; waits for the live run of the person, 2026-11-23) → the continuous option capture (a part of `T-20261121-arb-invariants`) → `T-20261121-algo-host-gcp` (technology) → `T-20261121-algo-paper-orders` | hold |
+| E4.S1 The algo engine runs each day | quant | pull request 131 (`fa algo`; waits for the live run of the person, 2026-11-23) → the continuous option capture (a part of `T-20261121-arb-invariants`) → `T-20261121-algo-host-gcp` (technology) → `T-20261121-algo-paper-orders` (done), `T-20261202-option-dry-run-cap`, `T-20261203-alpaca-403-kind`, `T-20261203-option-feed-name`, `T-20261203-summary-shows-broker` | hold |
 | E4.S2 Checks of prices that must agree | quant | the arbitrage register (`T-20261121-arb-invariants`, in review on its branch) → `T-20261120-arb-3-index-parity-box` → `T-20261120-arb-4-futures-basis` (steps 2 and 3); the two checks become relations of the register | now |
-| E4.S3 Volatility models | quant | `T-20261120-vol-2-sabr-localvol` (the SVI part; the bot leg prices need it) | next |
-| E4.S4 The studies are engine code, and their defects are closed | quant | `T-20261121-quant-engine-integration` with its builds (`T-20261121-trade-grids`, `T-20261121-recon-lasting`, `T-20261121-selftest-golden`, on their branches), `T-20261121-quant-doc-findings` (B1 to B4 before a new bot result) | now, next |
+| E4.S3 Volatility models | quant | `T-20261120-vol-2-sabr-localvol` (the SVI part; the bot leg prices need it), `T-20261120-vol-3-bergomi-2f`, `T-20261120-vol-4-rough-bergomi`, `T-20261120-vol-5-quintic-pdv`, `T-20261120-vol-6-joint-spx-vix` | next |
+| E4.S4 The studies are engine code, and their defects are closed | quant | `T-20261121-quant-engine-integration` with its builds (`T-20261121-trade-grids`, `T-20261121-recon-lasting`, `T-20261121-selftest-golden`, on their branches), `T-20261121-quant-doc-findings` (done) (B1 to B4 before a new bot result) | now, next |
 | E4.S5 Paper desk | owner | `T-20261120-paper-desk` (decision 1 is decided: the Alpaca paper account), `T-20261119-options-paper-test`, `T-20261121-paper-alpaca-chain` (the chain source after the Cboe stop) | hold (no strategy passed) |
 | E4.S6 The option insurer: write option premium as an insurance company does, with pricing, reserves, capital, reinsurance and insurer reports (owner word 2026-11-30) | quant (quality: the capital and reserving standard and the envelope; economics: the catastrophe scenarios) | the findings B1 to B4 of the option pricer → the design page, fixed before any backtest (2026-12-04) → the envelope change for one put credit spread on SPY (manual gate) → the backtest on the harness with the crash periods → a paper sleeve with insurer reports | now (the design page) |
-| E4.S7 The firm on paper: sleeves in the envelope, the automatic gate, one scorecard against a benchmark, read dates at 3 and 6 months (owner words 2026-11-30) | quant (quality: the automatic gate and the evaluation rule; technology: the backtest harness, story E1.S2; fundamental: the rule of the DCF sleeve) | the first paper order (2026-11-30) → the admission by code and the daily report with the scorecard → the evaluation rule → sleeve 2 (one SPY option) → sleeve 3 (stocks from the DCF values, a forward test) | now |
+| E4.S7 The firm on paper: sleeves in the envelope, the automatic gate, one scorecard against a benchmark, read dates at 3 and 6 months (owner words 2026-11-30) | quant (quality: the automatic gate and the evaluation rule; technology: the backtest harness, story E1.S2; fundamental: the rule of the DCF sleeve) | the first paper order (2026-11-30) → the admission by code and the daily report with the scorecard → the evaluation rule → sleeve 2 (one SPY option) → sleeve 3 (stocks from the DCF values, a forward test), `T-20261201-s3-dcf-sleeve-orders`, `T-20261204-start-day-cash-flow` | now |
 
 Wait list (no check and no strategy needs them now; each ticket says so): `vol-3-bergomi-2f`,
 `vol-4-rough-bergomi`, `vol-5-quintic-pdv`, `vol-6-joint-spx-vix`. They start when a strategy or a check
@@ -81,8 +81,8 @@ S&P 100, and each head runs its checks from the store with no network.
 
 | Story | Lead | Tickets, in order | Mark |
 |---|---|---|---|
-| E5.S1 The store has no known defect | technology | `T-20261121-data-audit` (done) → `T-20261121-revenue-old-tags` (on its branch), `T-20261121-share-count-scale-guard`, `T-20261121-missing-price-files`, `T-20261125-bwxt-lease-scale`, `T-20261119-filing-values-in-variables` | now |
-| E5.S2 Each source is permitted | technology | `T-20261121-cboe-off` (done), `T-20261121-fred-local` → `T-20261121-economics-data` → `T-20261121-daily-history` (a decision of the person) | now |
+| E5.S1 The store has no known defect | technology | `T-20261121-data-audit` (done) → `T-20261121-revenue-old-tags` (on its branch), `T-20261121-share-count-scale-guard`, `T-20261121-missing-price-files`, `T-20261125-bwxt-lease-scale`, `T-20261119-filing-values-in-variables`, `T-20261130-dual-class-shares`, `T-20261130-fiscal-year-label-5253` | now |
+| E5.S2 Each source is permitted | technology | `T-20261121-cboe-off` (done), `T-20261121-fred-local` → `T-20261121-economics-data` → `T-20261121-daily-history` (a decision of the person), `T-20261125-edinet-reader` | now |
 | E5.S3 Work with no network | technology | `T-20261121-cache-only-switch`, `T-20261120-store-arb-data-rest`, `T-20261120-sync-chains` | next |
 | E5.S4 Live view | technology | `T-20261119-live-data-stream` | next (last) |
 
@@ -97,7 +97,8 @@ documents, the order code passed its gate, and the public repo has no private fi
 | E6.S2 The gates are repeatable | quality | `fa selftest golden` (row 25 of `T-20261121-quant-engine-integration`; Quant builds) → the mutation-test script (row 26), `T-20261025-bridge-per-ticker-rule` | next |
 | E6.S3 Work of the person | owner | `T-20261120-owner-first-run`, `T-20261120-delete-merged-branches` → `T-20261025-keep-private-frameworks-out-of-the-public-repo` | waits for the person |
 | E6.S4 Controls of orders and of data terms | quality (technology for the terms) | the gate "Order code (paper only)" before the first order (controls 0 to 8), a terms line for each source in `docs/DATA-SOURCES.md` | now (no ticket yet) |
-| E6.S5 The rules are checked by a script, not by memory | technology (the Head of Staff reads the output) | `T-20261121-board-check` (done; run `fa board check`) → `T-20261121-usage-log` → `T-20261121-token-calculator` (on hold: needs the data); also this page: `T-20261121-board-epics` (staff) | next |
+| E6.S5 The rules are checked by a script, not by memory | technology (the Head of Staff reads the output) | `T-20261121-board-check` (done; run `fa board check`) → `T-20261121-usage-log` → `T-20261121-token-calculator` (on hold: needs the data); also this page: `T-20261121-board-epics` (done) (staff) | next |
+| E6.S6 The refactoring of the code base (owner words 2026-12-02 and 2026-12-05; chain row RF; plan `docs/research/refactor-evidence-2026-12-02.md`) | technology; quality is the gate | `T-20261202-rf-stage-1` → `T-20261202-rf-stage-2`; stages 3 and 4 have no ticket yet | now |
 
 To close (the Head of Quality and Risk reported them done or replaced on 2026-11-21; the files are still
 open on `main`): `T-20261121-nvda-assumption-records`, `T-20261120-agent-teams-first-run`,
@@ -124,7 +125,7 @@ and ranges, and it claims no direction before a test shows one.
 | Story | Lead | Tickets, in order | Mark |
 |---|---|---|---|
 | E7.S1 The design page: the list of questions and series, the variables of the economy (growth, inflation, policy rate, real yields, dollar, credit spread, energy), what "calibrated" means for each, and the test with its power, fixed before the build | economics; quality is the gate | no ticket yet | hold |
-| E7.S2 The series are in the store, from free official sources with their terms checked, and the store run keeps them up to date | technology | no ticket yet | hold |
+| E7.S2 The series are in the store, from free official sources with their terms checked, and the store run keeps them up to date | technology | `T-20261123-commodity-series` | hold |
 | E7.S3 The state of the economy from the data, and what the market prices of the day imply (the curve, the inflation gap, the premium); one command, a page with sources | economics | no ticket yet | hold |
 | E7.S4 Commodity blocks, uranium and gold first: the supply and demand facts as data, the price range, the link to the funds and the miners | economics, fundamental | no ticket yet | hold |
 | E7.S5 The test: the ranges and the driver effects on years that the calibration did not use; then scenarios as inputs of the valuation engines and of the stress dates of the sleeves | quality is the gate; economics, quant | no ticket yet | hold |

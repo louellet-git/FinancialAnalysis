@@ -2,7 +2,8 @@
 id: T-20261201-matched-benchmark
 title: Backtest headline benchmark = equal weight of the names scored on each date (date-matched)
 area: trading
-status: in-progress
+status: done
+merged: PR 390
 owner: louellet-git
 requested_by: louellet-git
 head: technology

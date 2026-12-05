@@ -2,7 +2,8 @@
 id: T-20261121-economics-jst-design
 title: Design the cross-country replication of the market-level engine in 15 countries (JST data, local copy only)
 area: docs
-status: review
+status: done
+merged: PR 138
 owner: louellet-git
 requested_by: louellet-git
 head: economics

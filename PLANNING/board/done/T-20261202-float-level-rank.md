@@ -2,7 +2,8 @@
 id: T-20261202-float-level-rank
 title: "Level-bias test of the float proxy: Spearman of P50/proxy against P50/close inside each float-date cut, 2017-2023"
 area: engine
-status: in-progress
+status: done
+merged: PR 436
 owner: louellet-git
 requested_by: louellet-git
 head: technology

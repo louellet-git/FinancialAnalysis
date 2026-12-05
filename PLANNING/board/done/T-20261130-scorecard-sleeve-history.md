@@ -2,7 +2,8 @@
 id: T-20261130-scorecard-sleeve-history
 title: The scorecard reads the whole sleeve history; stops on the sleeve's own value
 area: trading
-status: in-progress
+status: done
+merged: PR 417
 owner: louellet-git
 head: quant
 story: E4.S5

@@ -3,6 +3,7 @@ id: T-20261130-m2-walk-forward
 title: One walk-forward command for the automatic model, one page, a scheduled run (chain M2)
 area: engine
 status: done
+merged: PR 407 (the pull request that closed the ticket on the board)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental

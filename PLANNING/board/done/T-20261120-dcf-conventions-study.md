@@ -3,6 +3,7 @@ id: T-20261120-dcf-conventions-study
 title: Study the long-run growth convention and the acquisition charge of the automatic DCF
 area: engine
 status: done
+merged: PR 85 (the pull request that closed the ticket on the board)
 owner: louellet-git
 branch: claude/dcf-conventions-study
 created: 2026-11-20

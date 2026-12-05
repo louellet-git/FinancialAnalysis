@@ -3,6 +3,7 @@ id: T-20261118-rf-from-treasury
 title: Get the risk-free rate and inflation from the publishers for each run
 area: engine
 status: done
+merged: PR 85 (the pull request that closed the ticket on the board)
 owner: merlan1996
 branch: rates-source
 created: 2026-11-18

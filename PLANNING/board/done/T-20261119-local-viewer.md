@@ -3,6 +3,7 @@ id: T-20261119-local-viewer
 title: Local HTML viewer: stock look-up, Monte Carlo DCF, rates, bonds
 area: engine
 status: done
+merged: PR 85 (the pull request that closed the ticket on the board)
 owner: louellet-git
 branch: claude/admiring-allen-f5aaeq
 created: 2026-11-19

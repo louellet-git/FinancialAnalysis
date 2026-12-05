@@ -3,6 +3,7 @@ id: T-20261125-uranium-needed-price
 title: Read the uranium price that the price of a miner needs, from the value tables of the technical reports (no new code)
 area: engine
 status: done
+merged: PR 236 (the pull request that closed the ticket on the board)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
