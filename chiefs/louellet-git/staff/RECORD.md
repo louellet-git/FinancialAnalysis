@@ -1079,3 +1079,9 @@ His words: "Is it an algorithm? Who's looking, it should be code"
   2026-12-04, -61 USD). The account is flat, equity 99,939.83 USD.
 - A session of a different project of his (AXIS AGENT, Quality and Risk) asked for our rules on the size of documents
   and on outside messages. I answered from public files only (the report style file).
+
+## 2026-12-05, 15:47 UTC: a question on market moves of the week
+
+- He asked why some stocks and funds went up or down this week. His exact words are not written here, because
+  the subject is his own affairs (a private matter goes in no file). The answer was given in the chat only, from
+  daily prices and public news. No instruction came from it, and no head got work from it.
