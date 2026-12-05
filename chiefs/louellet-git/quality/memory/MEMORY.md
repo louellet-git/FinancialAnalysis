@@ -20,7 +20,6 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. Memory of this head: the patterns of
 - OPEN: Q&R writes the "Date of the first clean run" line of 6e in section 8 when Quant sends the run.
 - OPEN: dcf-stocks sends from 12-07 (PR 479 merged f89d5c6); each journal gives the filled share; FR decides
   if a partial first build is acceptable. PR 479 ticket waits for the smoke test (first start after a sale).
-- Older open items: PR 444 items done; RF refactor stages; premium series proof; insurer R floor.
 - M2 v6 CLOSED 2026-12-03: one logged blind read, TOTAL FAIL, V1 FAIL (fail at s90 0.083). No new read.
 
 ## How a review runs here
