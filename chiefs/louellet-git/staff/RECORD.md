@@ -1094,3 +1094,8 @@ His words: "Can I have a one pager of analysis on the subject, I want to know if
 - What the page is: my opinion from prices, public news and risk. It is not a result of the model (the model failed
   its blind test on 2026-12-03), and it did not go through the four-step review of a valuation report. I said so on
   the page. He decides.
+
+## 2026-12-05, 16:36 UTC: a question on the outlook of one fund
+
+- He asked if one fund of the page before this entry will fall more. His exact words are not written (his own
+  affairs). My answer, in the chat only: no forecast of the direction; the measured range and the causes that decide it.
