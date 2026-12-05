@@ -1105,3 +1105,12 @@ His words: "Can I have a one pager of analysis on the subject, I want to know if
 - He asked for the level of the fund without the effect of one market theme. His exact words are not written (his
   own affairs). My answer, in the chat only: a range from the prices of an earlier period with the same commodity
   price, and its limits. No instruction.
+
+## 2026-12-05, 16:41 UTC: the causes of the uranium price and our projection
+
+His words: "What causes uranium to fluctuate? What are our projections of future uranium prices?"
+
+- No new instruction. My answer: the causes (slow demand, slow and concentrated supply, a thin spot market,
+  financial buyers), and what we have: no forecast of a level by decision (assumption record A-042: paths with no
+  drift from the spot, volatility 0.30 a year), the price that the stock of NexGen needs (US$84.8 a pound, page of
+  2026-11-30), and the forecasts of others, named as theirs.
