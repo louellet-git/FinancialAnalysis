@@ -1138,3 +1138,26 @@ invested shouldn't be available publicly"
   public prices only.
 - One item for his decision: the design capital of the option insurer (200,000 USD) is in public files as a design
   number. It is not an amount that he invested. The git history keeps it also after a change of the text.
+
+## 2026-12-05, 20:57 UTC: run the refactoring
+
+His words: "Can you run a refactoring of the code base"
+
+- Done in the same turn: refactoring stage 1 (ticket T-20261202-rf-stage-1, the narrower score key) starts now at
+  Technology. This replaces my decision of 2026-12-03 that the refactoring waits for the weekly reset.
+- Why only stage 1 now (mine): the six sessions used about 680 of the 850 USD of the week (cost numbers of
+  20:56 UTC; my own cost is an estimate), and the paper firings of Monday to Wednesday are protected. Stage 2
+  starts after stage 1 if the cost permits, or at the reset of 2026-12-09. Stages 3 and 4 touch the trading code;
+  the gate of Quality and Risk keeps them until the stock sleeve has finished its first build.
+
+## 2026-12-05, 21:06 UTC: update the planning board
+
+His words: "We also just quickly fix up the /update the planning board."
+
+- Done in the same turn: 26 tickets whose pull request is merged are set to done and moved to
+  `PLANNING/board/done/` (each with its pull request). The state lines of epics E1 and E4 have the results of
+  this week. Left as they are: 13 tickets in progress that have open parts in their own text, and 1 in review
+  that waits for its smoke test.
+- Also in this entry (mine, 21:05 UTC): the first orders of the stock sleeve waited for a question that Quant
+  Research did not send. I decided it: a first build over the days that the rule gives is accepted if all 20 names
+  can be sent; if the request limit prevents it, the program is corrected first.

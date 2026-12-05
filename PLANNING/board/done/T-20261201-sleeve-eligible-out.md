@@ -2,7 +2,8 @@
 id: T-20261201-sleeve-eligible-out
 title: Write the list of the eligible names of the DCF sleeve (rule 6 benchmark) to a file, with the engine of v1
 area: trading
-status: in-progress
+status: done
+merged: PR 402
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental

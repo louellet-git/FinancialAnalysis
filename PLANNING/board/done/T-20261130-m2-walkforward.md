@@ -2,7 +2,8 @@
 id: T-20261130-m2-walkforward
 title: "M2: fa dcf walkforward, one command and one page for the walk-forward test of the automatic model"
 area: engine
-status: in-progress
+status: done
+merged: PR 382
 owner: louellet-git
 requested_by: louellet-git
 head: technology
