@@ -5,8 +5,7 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. Memory of this head: the patterns of
 ## Standing words of the person
 - 2026-11-20 21:44 UTC: realistic risk, not potential risk; internal work not slowed; trades strict
   (QUALITY-STANDARDS section 3, "Proportion").
-- 2026-11-20 23:22 UTC: choose the model of each agent run for the job (permission, not a duty); the
-  files stay Sonnet. Haiku fits a small mechanical check. Lean agents; few PRs; PowerShell for Windows.
+- 2026-11-20 23:22 UTC: choose the model of each agent run for the job; lean agents; few PRs.
 - Owner 2026-11-21: paper orders only (controls 0-8 of section 8); a document for Luc also goes as a PDF.
 
 ## Goal now
@@ -35,13 +34,10 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. Memory of this head: the patterns of
 - I merge only where a record makes my merge the act (S3 date PR = admission); merge with `gh api` PUT.
 
 ## Review patterns
-- Tail of a model change: ask for the tail class and the count of P50 <= 0.
-- A record that rejects alternatives with numbers: the validator runs each one.
+- Model change: tail class and count of P50 <= 0; the validator runs each rejected alternative.
 - A backtest: a poison test of each data source it reads; plant a look-ahead (1 day and 40 days).
-- A fit: convergence status and bound parameters. A headline: check its statistic (means vs mean).
-- A new fallback mapping tag: check non-target companies and old periods, not only the latest year.
+- A fit: convergence and bound parameters. A new fallback tag: check other companies and old periods.
 - QA levels: MIN when no value, data or trade can change; say each level change in the verdict.
-- Cycle 2: pass with written conditions; I check the fix diff myself.
 - A weighted sum over a list: ask for the top weights and the excluded part (one 1000x share count).
 - Model change: model doc and records current; record number in its head's range (QR 230-249).
 - A design before a run: one primary test, a fixed rule, review before data. Before a FREEZE: check that the
@@ -58,9 +54,7 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. Memory of this head: the patterns of
   the envelope, data under trading/ or PLANNING/), run `cargo test --locked` on the head. CI does not run there.
 
 ## Team
-- 2026-12-05: lesson: my own reproductions (one panel, one match, the N run) caught nothing wrong but made
-  each pass cheap and exact; agents were not needed for the v6 gates. Change: no change (no agent file
-  was the cause of a miss; both misses were my own checks).
+- 2026-12-05: lesson: my own small reproductions made the v6 passes cheap and exact. No change: both misses were my own checks.
 
 ## Dream pass (before a compaction, above about 75% in `get_session`, or on "dream")
 Last pass: 2026-12-05 (dashboard rewritten from the 12-03 to 12-05 work; hook: not yet seen, no compaction since).
