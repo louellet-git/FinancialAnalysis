@@ -1079,3 +1079,48 @@ His words: "Is it an algorithm? Who's looking, it should be code"
   2026-12-04, -61 USD). The account is flat, equity 99,939.83 USD.
 - A session of a different project of his (AXIS AGENT, Quality and Risk) asked for our rules on the size of documents
   and on outside messages. I answered from public files only (the report style file).
+
+## 2026-12-05, 15:47 UTC: a question on market moves of the week
+
+- He asked why some stocks and funds went up or down this week. His exact words are not written here, because
+  the subject is his own affairs (a private matter goes in no file). The answer was given in the chat only, from
+  daily prices and public news. No instruction came from it, and no head got work from it.
+
+## 2026-12-05, 16:15 UTC: a one-page analysis with a buy, sell or hold view
+
+His words: "Can I have a one pager of analysis on the subject, I want to know if buy/sell/hold."
+
+- The subject is the question of the entry before this one (his own affairs). The page was given in the chat only.
+- What the page is: my opinion from prices, public news and risk. It is not a result of the model (the model failed
+  its blind test on 2026-12-03), and it did not go through the four-step review of a valuation report. I said so on
+  the page. He decides.
+
+## 2026-12-05, 16:36 UTC: a question on the outlook of one fund
+
+- He asked if one fund of the page before this entry will fall more. His exact words are not written (his own
+  affairs). My answer, in the chat only: no forecast of the direction; the measured range and the causes that decide it.
+
+## 2026-12-05, 16:39 UTC: a second question on the same fund
+
+- He asked for the level of the fund without the effect of one market theme. His exact words are not written (his
+  own affairs). My answer, in the chat only: a range from the prices of an earlier period with the same commodity
+  price, and its limits. No instruction.
+
+## 2026-12-05, 16:41 UTC: the causes of the uranium price and our projection
+
+His words: "What causes uranium to fluctuate? What are our projections of future uranium prices?"
+
+- No new instruction. My answer: the causes (slow demand, slow and concentrated supply, a thin spot market,
+  financial buyers), and what we have: no forecast of a level by decision (assumption record A-042: paths with no
+  drift from the spot, volatility 0.30 a year), the price that the stock of NexGen needs (US$84.8 a pound, page of
+  2026-11-30), and the forecasts of others, named as theirs.
+
+## 2026-12-05, 16:44 UTC: an epic for a macro model
+
+His words: "We need a macro model for things like this that we can operate/calibrate to the real market and real
+world economy. Not right now, but on the board as an epic."
+
+- Done in the same turn: epic E7 in `PLANNING/board/EPICS.md` (five stories, state hold) and chain row X5 (the
+  design page; it starts after the weekly reset and after the entry form of row A1). No head starts work now.
+- My reading (mine): "things like this" are the questions of this day: why a commodity price or a fund moves, and
+  which range to expect.
