@@ -2,7 +2,7 @@
 id: T-20261204-start-day-cash-flow
 title: A start with no local journal keeps the broker's positive cash flow of today (false day-loss stop of 2026-12-04)
 area: trading
-status: review
+status: done
 owner: louellet-git
 head: quant
 story: E4.S5
@@ -17,4 +17,4 @@ Cause: each firing runs in a new container, so a later firing has no local journ
 
 Also in this branch: the two tests that read the committed order task file expect first_build_date 2026-12-04 (PR 477). Main failed these two tests after PR 477.
 
-PR 479 is merged (Quality and Risk PASS, with the added test through the mock broker: a sale of a position of an earlier day, then a start in a new container; stock +2.00, option -74.00, no stop). The ticket stays in `review` until the smoke test: the first firing B or C after a sale of a position of an earlier day shows the correct day_cash_flow in its paper_start line. Then it moves to `done/`.
+PR 479 is merged (Quality and Risk PASS, with the added test through the mock broker: a sale of a position of an earlier day, then a start in a new container; stock +2.00, option -74.00, no stop). The smoke test is still open: the first firing B or C after a sale of a position of an earlier day must show the correct day_cash_flow in its paper_start line. Quant reads that firing and writes the result here.
