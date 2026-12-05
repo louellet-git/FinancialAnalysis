@@ -1085,3 +1085,12 @@ His words: "Is it an algorithm? Who's looking, it should be code"
 - He asked why some stocks and funds went up or down this week. His exact words are not written here, because
   the subject is his own affairs (a private matter goes in no file). The answer was given in the chat only, from
   daily prices and public news. No instruction came from it, and no head got work from it.
+
+## 2026-12-05, 16:15 UTC: a one-page analysis with a buy, sell or hold view
+
+His words: "Can I have a one pager of analysis on the subject, I want to know if buy/sell/hold."
+
+- The subject is the question of the entry before this one (his own affairs). The page was given in the chat only.
+- What the page is: my opinion from prices, public news and risk. It is not a result of the model (the model failed
+  its blind test on 2026-12-03), and it did not go through the four-step review of a valuation report. I said so on
+  the page. He decides.
