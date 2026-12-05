@@ -369,7 +369,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     let seed: u64 = value_of(args, "--seed").map_or(Ok(7), |v| v.parse().map_err(|_| bad("--seed", v)))?;
     let cut: Option<i32> = value_of(args, "--cut").map(|v| v.parse().map_err(|_| bad("--cut", v))).transpose()?;
     if cut.is_some() {
-        super::walkforward::guard_scored_years("fa dcf assumptions --effect", cut, None)?; // the pit test scores the base years from the cut on
+        super::blind::guard_scored_years("fa dcf assumptions --effect", cut, None)?; // the pit test scores the base years from the cut on
     }
     let half: Option<u64> = value_of(args, "--half").map(|v| match v { "0" => Ok(0), "1" => Ok(1), _ => Err(bad("--half", v)) }).transpose()?;
     let jobs: Option<usize> = value_of(args, "--jobs").map(|v| v.parse().map_err(|_| bad("--jobs", v))).transpose()?;
