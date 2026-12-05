@@ -2,7 +2,8 @@
 id: T-20261130-m1-pit-universe
 title: M1: test universe = the S&P 500 on each date, with removed members and total returns
 area: data
-status: in-progress
+status: done
+merged: PR 377
 owner: louellet-git
 requested_by: louellet-git
 head: technology

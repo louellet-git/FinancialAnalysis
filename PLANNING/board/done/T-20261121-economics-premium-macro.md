@@ -2,7 +2,8 @@
 id: T-20261121-economics-premium-macro
 title: Design the test of the market-level implied premium against the macro risk measures
 area: docs
-status: review
+status: done
+merged: PR 145
 owner: louellet-git
 requested_by: louellet-git
 head: economics

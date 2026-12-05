@@ -2,12 +2,12 @@
 id: T-20261121-quant-engine-integration
 title: Repeatable steps of the quant studies into the engine (the table)
 area: engine
-status: in-progress
+status: backlog
 owner: louellet-git
 head: quant
 story: E4.S4
 order: 0.85
-branch: claude/quant-trade-grids, claude/quant-recon-lasting, claude/quant-selftest-golden (the builds)
+branch:
 created: 2026-11-21
 requested_by: louellet-git
 acceptance: Each row of the table below is a command with fixed-answer tests (a point-in-time test where history is used, the model document and records where a model moves), or a request to the head that owns it, or closed with a reason. One build ticket for each group of rows.
@@ -55,3 +55,5 @@ Source of the table: an inventory of the quant notes, tickets and commits (2026-
 2. [recon-lasting] row 1 (a reviewed finding that no command can reproduce).
 3. [trade-runlog] rows 13 and 14 (each strategy gate depends on N and V).
 Then rows 18, 20a (with the register), 21, and the rest by value.
+
+Board update 2026-12-05 (Head of Staff): back to `backlog`. A part is merged (PR 196) and its branch is gone; the open parts are in the text above. The head sets `in-progress` with a new branch when work starts again.

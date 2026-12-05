@@ -3,6 +3,7 @@ id: T-20261203-option-bars-end
 title: The option bars read of the report asks for no end time on today (HTTP 403 on the free plan)
 area: trading
 status: done
+merged: PR 473
 owner: louellet-git
 head: quant
 story: E4.S5

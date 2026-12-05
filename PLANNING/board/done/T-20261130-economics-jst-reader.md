@@ -2,7 +2,8 @@
 id: T-20261130-economics-jst-reader
 title: The JST reader and scoring of the frozen design #138 (fa dcf market, 15 countries)
 area: engine
-status: in-progress
+status: done
+merged: PR 380
 owner: louellet-git
 requested_by: louellet-git
 story: E2

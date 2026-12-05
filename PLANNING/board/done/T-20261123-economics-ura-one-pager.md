@@ -3,6 +3,7 @@ id: T-20261123-economics-ura-one-pager
 title: One page for Luc: why is URA (Global X Uranium ETF) at its current level?
 area: docs
 status: done
+merged: PR 221 (the pull request that closed the ticket on the board)
 owner: louellet-git
 requested_by: louellet-git
 story: E2.S6

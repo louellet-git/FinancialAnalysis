@@ -2,12 +2,13 @@
 id: T-20261121-algo-host-gcp
 title: Set up the always-on host of the quant algo engine on a free Google Cloud e2-micro
 area: trading
-status: in-progress
+status: backlog
 owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 2
-branch: claude/algo-host-guide
+story: E4.S1
+branch:
 created: 2026-11-21
 acceptance: A setup guide (at most 2 pages) that the person follows to make the machine; `fa algo run` runs there as a service in market hours; the journal reaches git with a key that can push only the journal; the cost after the first day is known (0 or the IPv4 charge) and written here.
 ---
@@ -43,3 +44,5 @@ quant algo engine (`T-20261121-algo-1-paper-engine`, Head of Quant Research). Re
 - Build here (Linux x86_64, `--release --locked`) and copy the binary; do not build on the 1 GB machine.
 
 Guide written (2026-11-25): `docs/guides/algo-host-gcp.md`. The binary goes into the private store, folder `bin/`, with `bin/SHA256SUMS`. Open: the journal push (after the person makes the journal repo and its deploy key), the holiday check (Head of Quant Research), the cost after day 1.
+
+Board update 2026-12-05 (Head of Staff): back to `backlog`. A part is merged (PR 233) and its branch is gone; the open parts are in the text above. The head sets `in-progress` with a new branch when work starts again.

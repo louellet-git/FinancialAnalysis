@@ -3,6 +3,7 @@ id: T-20261123-economics-gld-one-pager
 title: One page for Luc: why is GLD (SPDR Gold Shares) at its current level? (the same form as URA)
 area: docs
 status: done
+merged: PR 221 (the pull request that closed the ticket on the board)
 owner: louellet-git
 requested_by: louellet-git
 story: E2.S6

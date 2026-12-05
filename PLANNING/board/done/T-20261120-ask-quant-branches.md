@@ -3,6 +3,7 @@ id: T-20261120-ask-quant-branches
 title: Yes or no: let the Quant head use one branch for each task?
 area: ask
 status: done
+merged: PR 100 (the pull request that closed the ticket on the board)
 owner: louellet-git
 requested_by: louellet-git
 head: owner

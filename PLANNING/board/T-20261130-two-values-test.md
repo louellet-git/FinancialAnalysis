@@ -7,6 +7,7 @@ owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 0.017
+story: E3.S6
 branch:
 created: 2026-11-30
 acceptance: The test of Table 3 of `analysis/priors/mark_to_market_design_2026-11-30.md` runs one time with its written pass rule, or this ticket records why it waits.

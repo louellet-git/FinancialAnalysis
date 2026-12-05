@@ -6,6 +6,7 @@ status: backlog
 owner: merlan1996
 head: fundamental
 order: 8
+story: E3.S4
 branch:
 created: 2026-11-19
 acceptance: Pytest compares each engine, with randomness off, against a DCF calculated by hand, and the values agree.

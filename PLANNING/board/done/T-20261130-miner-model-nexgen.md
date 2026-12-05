@@ -3,6 +3,7 @@ id: T-20261130-miner-model-nexgen
 title: Build the miner value model for one company (NexGen, Rook I) with the tests T1, T2 and T4 of the design
 area: engine
 status: done
+merged: PR 333 (the pull request that closed the ticket on the board)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental

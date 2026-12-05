@@ -3,6 +3,7 @@ id: T-20261119-report-rust
 title: Move the report, analyze, the market data, the store and the importer to Rust
 area: engine
 status: done
+merged: PR 85 (the pull request that closed the ticket on the board)
 owner: louellet-git
 branch: claude/report-rust
 created: 2026-11-19

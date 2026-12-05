@@ -7,6 +7,7 @@ owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 0.007
+story: E2.S2
 branch: claude/premium-series
 created: 2026-11-21
 acceptance: (1) This design is committed before any measurement; (2) a measurement for the S&P 100 (no model change): for each company, the change of the market value of its debt, of its interest-bearing investments and of its pension obligation for the curve change of the week to 2026-11-20, from SEC facts, as points of its equity value, next to the rates part of `fa dcf attribute`; (3) a decision on a model change, with its own written test (a backtest) before it changes any value.

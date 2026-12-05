@@ -3,6 +3,7 @@ id: T-20261201-ibm-price-page
 title: Give the owner the IBM price page on the last close in the store (chain row V6)
 area: ticker:IBM
 status: done
+merged: PR 395 (the pull request that closed the ticket on the board)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental

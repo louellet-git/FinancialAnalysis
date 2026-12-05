@@ -7,6 +7,7 @@ owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 3
+story: E5.S1
 branch:
 created: 2026-11-21
 acceptance: BF-B, MOG-A, ET, SUN, CFR and DDS have a price file or a stated reason; QXO 2024-07-30, CORT 2025-12-31 and CRDO 2023-02-15 are checked against SEC facts (a split row or a real event); the SUPN 2026-01-23 gap is explained or filled.

@@ -7,6 +7,7 @@ owner: louellet-git
 requested_by: louellet-git
 head: quant
 order: 3.1
+story: E4.S2
 branch:
 created: 2026-11-20
 acceptance: For one copied day, a table gives for each SPX expiry the box-spread rate at executable prices against the Treasury bill curve and SOFR, and the SPX parity forward against 10 times the SPY parity forward, with the implied dividend difference. Also `fa options check SPX --date D --compare D2` on two copied days (moved from arb-1b).
