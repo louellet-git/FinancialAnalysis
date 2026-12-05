@@ -1803,9 +1803,7 @@ pub fn render_n_search(args: &str, spec: &SynthSpec, seeds: &[u64], base_seed: u
 // The command
 // ---------------------------------------------------------------------------------------------
 
-fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str)
-}
+use crate::args::opt;
 
 fn num<T: std::str::FromStr>(args: &[String], name: &str, default: T) -> R<T> {
     opt(args, name).map_or(Ok(default), |v| v.parse().map_err(|_| DcfError(format!("bad {name} '{v}'"))))

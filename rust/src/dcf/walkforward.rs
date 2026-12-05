@@ -1449,9 +1449,7 @@ fn render_placebo(o: &mut String, e: &Evaluation, stopped: bool, title: &str) {
 // The command
 // ---------------------------------------------------------------------------------------------
 
-pub fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str)
-}
+use crate::args::opt;
 
 /// `Y1..Y2` or `Y`.
 pub fn parse_cuts(text: &str) -> R<Vec<i32>> {

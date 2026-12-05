@@ -973,9 +973,7 @@ pub fn parse_rules(text: &str) -> R<Rules> {
     Ok(r)
 }
 
-fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str)
-}
+use crate::args::opt;
 
 /// The companies, the parameter table and the fade cells of one point-in-time test (they do not depend on the rules).
 pub struct PitSetup {

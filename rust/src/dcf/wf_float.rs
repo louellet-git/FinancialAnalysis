@@ -21,7 +21,8 @@
 use super::auto::Rules;
 use super::auto_returns::RetParams;
 use super::float_proxy::{self, FloatRow};
-use super::walkforward::{class_of, company_of_facts, git, opt, tables_of, CompanyInput, CutTable, SEED, VALUE_PATHS};
+use crate::args::opt;
+use super::walkforward::{class_of, company_of_facts, git, tables_of, CompanyInput, CutTable, SEED, VALUE_PATHS};
 use crate::portfolio::strategies::ratios;
 use super::DcfError;
 use crate::market::universe_cli::{latest_listing_form, listing_form_tie, tenk_file_number, FILE_NO_SECTION_12, listed_at, listed_sign, listing_at, more_than_one_class, tenk_index, ListedAt, parse_submissions, Branch, Filings, TenK, LISTED};

@@ -396,9 +396,7 @@ LIMITS
   - The parameter table was estimated on all years (also the years after T).
   - The 3-year returns of the years in sequence overlap: the observations of near years are not independent.";
 
-fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str)
-}
+use crate::args::opt;
 
 /// The first year scored when `--years` is not given (the blind years 2012 to 2015 stay out).
 pub const DEFAULT_FIRST_YEAR: i32 = 2016;
