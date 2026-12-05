@@ -56,4 +56,4 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. Memory of this head: the patterns of
 - 2026-12-05: lesson: my own small reproductions made the v6 passes cheap and exact. No change: both misses were my own checks.
 
 ## Dream pass (before a compaction, above about 75% in `get_session`, or on "dream")
-Last pass: 2026-12-05 (dashboard rewritten from the 12-03 to 12-05 work; hook: not yet seen, no compaction since).
+Last pass: 2026-12-05 (dashboard rewritten from the 12-03 to 12-05 work). Compaction 12-05: hook seen; no new pass needed.
