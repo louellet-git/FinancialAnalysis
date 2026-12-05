@@ -1161,3 +1161,25 @@ His words: "We also just quickly fix up the /update the planning board."
 - Also in this entry (mine, 21:05 UTC): the first orders of the stock sleeve waited for a question that Quant
   Research did not send. I decided it: a first build over the days that the rule gives is accepted if all 20 names
   can be sent; if the request limit prevents it, the program is corrected first.
+
+## 2026-12-05, 21:19 UTC: a lean hook for each compaction; the dream pass and the team upkeep for all heads
+
+His words: "When you're compacted (add a lean hook) can you do a quick update of the the board? Add this to
+the-heads repo. Post compaction. If it's possible to have a book pre-compaction then I'd like the dream function to
+be applied to all heads. Same w the agent/skill update per team pre-compact (either manual compaction or auto
+compaction)."
+
+- My reading (mine): "book" is "hook". He wants, at each compaction (automatic or asked for) of each head: the dream
+  pass, the agent and skill upkeep of the team, and after the compaction a quick update of the board.
+- Done in the same turn: the hook and its rule text are in the-heads (pull request 3 of that repo, merged) and in
+  this repo (this pull request): `.claude/hooks/compact.sh`, two text files, `.claude/settings.json`,
+  `chiefs/ORIENTATION.md` section 8 item 7, `chiefs/MEMORY-HOWTO.md` sections 4 and 5.
+- What a hook can do (facts from the documentation, read today): a hook before a compaction exists (`PreCompact`,
+  manual and automatic); its text becomes instructions for the summary. It is a shell command, so it cannot make a
+  head do the dream pass before the summary. A hook after a compaction can give the head text (`SessionStart`,
+  source `compact`). So: the summary keeps what the pass needs, and the pass, the team line and the board update run
+  directly after the compaction, from the transcript file. The 75% rule for a pass before a compaction stays.
+- Not built, and why: a hook that refuses a compaction until the pass is done. A refused compaction at the context
+  limit can stop a session; the rule "Test before you constrict" asks for evidence first.
+- Open: in a session with more than one repository the documentation does not say which settings file gives the
+  hooks. Each head writes "hook seen" or "hook not seen" after its next compaction.

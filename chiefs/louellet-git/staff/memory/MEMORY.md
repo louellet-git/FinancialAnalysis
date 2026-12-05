@@ -28,8 +28,8 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
 
 ## 2. How I stay on track
 - Memory: this file, `../RECORD.md` (his words, same turn), `../ledger.md`, `owner-report-style.md`.
-- Dream pass before a compaction: when `get_session` shows my context above about 588,000 (threshold
-  784,000). Put small changes in one pull request. No force push (the permission system refuses it).
+- Dream pass before a compaction: when `get_session` shows my context above about 588,000 (threshold 784,000). After each compaction (his word 12-05; the hook prints it): dashboard, the pass if missed, the team line, the board (`fa board check`); write "hook seen" or not.
+  Put small changes in one pull request. No force push (the permission system refuses it).
 - I start no build (exception: an engine run that he asks me for). `get_session` gives the cost of each
   head; `list_events` on my session (kinds `rate_limit_event`), the weekly limit; `list_sessions`, their asks.
 
