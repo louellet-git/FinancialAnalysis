@@ -36,6 +36,12 @@ pub fn sorted_copy(values: &[f64]) -> Vec<f64> {
     v
 }
 
+/// The median with the rule of `percentile` (linear, numpy): `None` for an empty list; NaN sorts last. The one copy for the dcf
+/// modules (RF stage 2). The midpoint copies (`market_jst.rs`, `fit.rs`, `market/option_arb.rs`) use a different rule and stay.
+pub fn median(values: &[f64]) -> Option<f64> {
+    (!values.is_empty()).then(|| percentile(&sorted_copy(values), 50.0))
+}
+
 /// Several percentiles of `values` (one sort).
 pub fn percentiles(values: &[f64], qs: &[f64]) -> Vec<f64> {
     let s = sorted_copy(values);
