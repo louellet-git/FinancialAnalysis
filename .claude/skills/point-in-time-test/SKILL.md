@@ -31,6 +31,9 @@ test date. It makes a model look better than it is.
    and before the first run output of the study. Count each run and each variant.
 2. The reviewer checks the order: `git log --format='%h %ci %s' -- <design file> <code files> <outputs>`.
    A threshold that only a later commit holds is not pre-registered: say so in the result.
+3. A one-time logged run (a blind read): commit and push the pre-run record (binary hash, code commit, design
+   blob, store commit, the exact command) BEFORE the start; a record committed after the run is only a
+   statement. Do not commit to the checkout while the run is in progress: the page records `HEAD` at its end.
 
 ## Prove
 1. **Poison test.** Change a fact that is dated after the as-of date (make it absurd). The
