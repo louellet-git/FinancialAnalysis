@@ -851,12 +851,25 @@ mod tests {
                 module.pop();
             }
             let mut found: Vec<Vec<String>> = Vec::new(); // paths from the crate root
-            for kind in ["crate::", "super::"] {
+            // the child modules that this file declares (`mod x;`): a bare path `x::...` (also in `use` and `pub use`) is a path from here
+            let children: Vec<String> = text.lines().filter_map(|l| {
+                let l = l.trim();
+                let l = l.strip_prefix("pub(crate) ").or_else(|| l.strip_prefix("pub ")).unwrap_or(l);
+                let name = l.strip_prefix("mod ")?.strip_suffix(';')?.trim();
+                (!name.is_empty() && name.chars().all(ident)).then(|| name.to_string())
+            }).collect();
+            let mut kinds: Vec<String> = vec!["crate::".into(), "super::".into(), "self::".into()];
+            kinds.extend(children.iter().map(|c| format!("{c}::")));
+            for kind in &kinds {
+                let kind = kind.as_str();
+                let bare = !matches!(kind, "crate::" | "super::" | "self::");
                 for (pos, _) in text.match_indices(kind) {
-                    if text[..pos].chars().next_back().is_some_and(ident) {
-                        continue; // part of a longer name
+                    let prev = text[..pos].chars().next_back();
+                    if prev.is_some_and(ident) || (bare && prev == Some(':')) {
+                        continue; // part of a longer name, or a later segment of a longer path
                     }
-                    // the base: the crate root, or the parent module (one `super` for each `super::` in a row)
+                    // the base: the crate root, the parent module (one `super` for each `super::` in a row), or this module
+                    // (`self::` and a bare child path, which keeps its first segment)
                     let mut base: Vec<String> = Vec::new();
                     let mut rest = &text[pos..];
                     if kind == "super::" {
@@ -866,8 +879,13 @@ mod tests {
                             rest = r;
                         }
                         base = up;
-                    } else {
+                    } else if kind == "crate::" {
                         rest = &rest["crate::".len()..];
+                    } else if kind == "self::" {
+                        base = module.clone();
+                        rest = &rest["self::".len()..];
+                    } else {
+                        base = module.clone();
                     }
                     found.push(base.clone());
                     // the path: idents joined by '::', or a brace list of paths
@@ -942,6 +960,30 @@ mod tests {
             }).collect();
             assert!(hit.is_empty(), "the exclude list has {x}, which the score reaches by use crate:: ({hit:?}): do not exclude it");
         }
+    }
+
+    /// The walk follows a re-export (`pub use x::f`), a bare child path (`x::f()`) and `self::` of a module that the file declares
+    /// (`mod x;`), and it does not reach a file that no path names (QA finding on PR 488: sync/fresh.rs behind `pub use`).
+    #[test]
+    fn the_walk_follows_a_re_export_a_bare_child_path_and_self() {
+        let src = std::env::temp_dir().join(format!("fa-walk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&src);
+        std::fs::create_dir_all(src.join("m")).unwrap();
+        let write = |f: &str, t: &str| std::fs::write(src.join(f), t).unwrap();
+        write("a.rs", "pub fn f() { crate::m::g(); }\n");
+        write("m/mod.rs", "mod inner;\nmod other;\nmod third;\nmod fourth;\npub use inner::g;\nuse self::third::t;\nfn h() { other::k(); t(); }\n");
+        write("m/inner.rs", "pub fn g() {}\n");
+        write("m/other.rs", "pub fn k() {}\n");
+        write("m/third.rs", "pub fn t() {}\n");
+        write("m/fourth.rs", "pub fn u() {}\n");
+        write("m/unused.rs", "pub fn z() {}\n");
+        let reach = reached(&src, &["a.rs"], &[]);
+        for must in ["a.rs", "m/mod.rs", "m/inner.rs", "m/other.rs", "m/third.rs"] {
+            assert!(reach.contains(must), "{must} not reached: {reach:?}");
+        }
+        // a declared child that no path names, and a file that is not declared, are not reached
+        assert!(!reach.contains("m/fourth.rs") && !reach.contains("m/unused.rs"), "{reach:?}");
+        let _ = std::fs::remove_dir_all(&src);
     }
 
     /// The code of the key of `build.rs` (one copy, `score_key.rs`).
