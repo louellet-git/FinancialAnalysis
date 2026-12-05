@@ -3,6 +3,7 @@ id: T-20261123-miner-value-model-design
 title: Design a value model for a mining company (net asset value), one page, before any build
 area: engine
 status: done
+merged: PR 236 (the pull request that closed the ticket on the board)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental

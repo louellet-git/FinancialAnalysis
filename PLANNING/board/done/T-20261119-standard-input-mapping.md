@@ -3,6 +3,7 @@ id: T-20261119-standard-input-mapping
 title: Standardize the mapping from XBRL tags to DCF input variables
 area: importer
 status: done
+merged: PR 85 (the pull request that closed the ticket on the board)
 owner: louellet-git
 branch: claude/admiring-allen-f5aaeq
 created: 2026-11-19

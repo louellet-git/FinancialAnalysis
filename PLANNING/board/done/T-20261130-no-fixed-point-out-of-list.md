@@ -3,6 +3,7 @@ id: T-20261130-no-fixed-point-out-of-list
 title: Take a company refused for no fixed point of the equity weight out of the list median (A-039)
 area: engine
 status: done
+merged: PR 395 (the pull request that closed the ticket on the board)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental

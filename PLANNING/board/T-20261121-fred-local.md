@@ -7,6 +7,7 @@ owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 1
+story: E5.S2
 branch: claude/fred-primary
 created: 2026-11-21
 acceptance: Each series of `macro/fred` and `bonds/fred_*` has an original source with its terms, or a recorded decision to drop it; a series from a public-domain source equals the FRED values on the overlap; the readers use the new files; then the store has no FRED file.

@@ -3,6 +3,7 @@ id: T-20261119-estimates-earnings
 title: Get analyst estimates and earnings dates in Rust
 area: engine
 status: done
+merged: PR 85 (the pull request that closed the ticket on the board)
 owner: louellet-git
 branch: claude/estimates-earnings
 created: 2026-11-19

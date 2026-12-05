@@ -1079,3 +1079,107 @@ His words: "Is it an algorithm? Who's looking, it should be code"
   2026-12-04, -61 USD). The account is flat, equity 99,939.83 USD.
 - A session of a different project of his (AXIS AGENT, Quality and Risk) asked for our rules on the size of documents
   and on outside messages. I answered from public files only (the report style file).
+
+## 2026-12-05, 15:47 UTC: a question on market moves of the week
+
+- He asked why some stocks and funds went up or down this week. His exact words are not written here, because
+  the subject is his own affairs (a private matter goes in no file). The answer was given in the chat only, from
+  daily prices and public news. No instruction came from it, and no head got work from it.
+
+## 2026-12-05, 16:15 UTC: a one-page analysis with a buy, sell or hold view
+
+His words: "Can I have a one pager of analysis on the subject, I want to know if buy/sell/hold."
+
+- The subject is the question of the entry before this one (his own affairs). The page was given in the chat only.
+- What the page is: my opinion from prices, public news and risk. It is not a result of the model (the model failed
+  its blind test on 2026-12-03), and it did not go through the four-step review of a valuation report. I said so on
+  the page. He decides.
+
+## 2026-12-05, 16:36 UTC: a question on the outlook of one fund
+
+- He asked if one fund of the page before this entry will fall more. His exact words are not written (his own
+  affairs). My answer, in the chat only: no forecast of the direction; the measured range and the causes that decide it.
+
+## 2026-12-05, 16:39 UTC: a second question on the same fund
+
+- He asked for the level of the fund without the effect of one market theme. His exact words are not written (his
+  own affairs). My answer, in the chat only: a range from the prices of an earlier period with the same commodity
+  price, and its limits. No instruction.
+
+## 2026-12-05, 16:41 UTC: the causes of the uranium price and our projection
+
+His words: "What causes uranium to fluctuate? What are our projections of future uranium prices?"
+
+- No new instruction. My answer: the causes (slow demand, slow and concentrated supply, a thin spot market,
+  financial buyers), and what we have: no forecast of a level by decision (assumption record A-042: paths with no
+  drift from the spot, volatility 0.30 a year), the price that the stock of NexGen needs (US$84.8 a pound, page of
+  2026-11-30), and the forecasts of others, named as theirs.
+
+## 2026-12-05, 16:44 UTC: an epic for a macro model
+
+His words: "We need a macro model for things like this that we can operate/calibrate to the real market and real
+world economy. Not right now, but on the board as an epic."
+
+- Done in the same turn: epic E7 in `PLANNING/board/EPICS.md` (five stories, state hold) and chain row X5 (the
+  design page; it starts after the weekly reset and after the entry form of row A1). No head starts work now.
+- My reading (mine): "things like this" are the questions of this day: why a commodity price or a fund moves, and
+  which range to expect.
+
+## 2026-12-05, 17:21 UTC: his own investments stay out of the public repo
+
+His words: "Note that since this is a public repo (isn't it?) that the amounts/percent of how much funds I have
+invested shouldn't be available publicly"
+
+- A standing rule (it confirms the rule that I applied): no amount, no percent and no position of his own investments
+  goes in a file, a commit, a branch, a ticket, a pull request or a message to a head. Such an answer is given in the
+  chat only.
+- Check made in the same turn (mine): the repo is public. A search of main, of all remote branches and of the pull
+  requests for his amounts, his percents and for text that says what he holds found nothing. My temporary files hold
+  public prices only.
+- One item for his decision: the design capital of the option insurer (200,000 USD) is in public files as a design
+  number. It is not an amount that he invested. The git history keeps it also after a change of the text.
+
+## 2026-12-05, 20:57 UTC: run the refactoring
+
+His words: "Can you run a refactoring of the code base"
+
+- Done in the same turn: refactoring stage 1 (ticket T-20261202-rf-stage-1, the narrower score key) starts now at
+  Technology. This replaces my decision of 2026-12-03 that the refactoring waits for the weekly reset.
+- Why only stage 1 now (mine): the six sessions used about 680 of the 850 USD of the week (cost numbers of
+  20:56 UTC; my own cost is an estimate), and the paper firings of Monday to Wednesday are protected. Stage 2
+  starts after stage 1 if the cost permits, or at the reset of 2026-12-09. Stages 3 and 4 touch the trading code;
+  the gate of Quality and Risk keeps them until the stock sleeve has finished its first build.
+
+## 2026-12-05, 21:06 UTC: update the planning board
+
+His words: "We also just quickly fix up the /update the planning board."
+
+- Done in the same turn: 26 tickets whose pull request is merged are set to done and moved to
+  `PLANNING/board/done/` (each with its pull request). The state lines of epics E1 and E4 have the results of
+  this week. Left as they are: 13 tickets in progress that have open parts in their own text, and 1 in review
+  that waits for its smoke test.
+- Also in this entry (mine, 21:05 UTC): the first orders of the stock sleeve waited for a question that Quant
+  Research did not send. I decided it: a first build over the days that the rule gives is accepted if all 20 names
+  can be sent; if the request limit prevents it, the program is corrected first.
+
+## 2026-12-05, 21:19 UTC: a lean hook for each compaction; the dream pass and the team upkeep for all heads
+
+His words: "When you're compacted (add a lean hook) can you do a quick update of the the board? Add this to
+the-heads repo. Post compaction. If it's possible to have a book pre-compaction then I'd like the dream function to
+be applied to all heads. Same w the agent/skill update per team pre-compact (either manual compaction or auto
+compaction)."
+
+- My reading (mine): "book" is "hook". He wants, at each compaction (automatic or asked for) of each head: the dream
+  pass, the agent and skill upkeep of the team, and after the compaction a quick update of the board.
+- Done in the same turn: the hook and its rule text are in the-heads (pull request 3 of that repo, merged) and in
+  this repo (this pull request): `.claude/hooks/compact.sh`, two text files, `.claude/settings.json`,
+  `chiefs/ORIENTATION.md` section 8 item 7, `chiefs/MEMORY-HOWTO.md` sections 4 and 5.
+- What a hook can do (facts from the documentation, read today): a hook before a compaction exists (`PreCompact`,
+  manual and automatic); its text becomes instructions for the summary. It is a shell command, so it cannot make a
+  head do the dream pass before the summary. A hook after a compaction can give the head text (`SessionStart`,
+  source `compact`). So: the summary keeps what the pass needs, and the pass, the team line and the board update run
+  directly after the compaction, from the transcript file. The 75% rule for a pass before a compaction stays.
+- Not built, and why: a hook that refuses a compaction until the pass is done. A refused compaction at the context
+  limit can stop a session; the rule "Test before you constrict" asks for evidence first.
+- Open: in a session with more than one repository the documentation does not say which settings file gives the
+  hooks. Each head writes "hook seen" or "hook not seen" after its next compaction.

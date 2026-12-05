@@ -2,11 +2,12 @@
 id: T-20261121-blind-projection-test
 title: Test the blind projections of the DCF engine on prior data before the first weekly trade
 area: engine
-status: in-progress
+status: backlog
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 0.02
+story: E1.S1
 branch: claude/t1-revenue-band
 created: 2026-11-21
 acceptance: Before the first weekly trade (paper included, 2026-11-27), the four tests below run once as written, on point-in-time data only, and their results (pass or fail, each with its number and command) are in a findings file that passed the gate of the Head of Quality and Risk; each weekly write-up then states the backtested chance of a loss and the size of a bad outcome for its rule, so that a failed trade is one that the model gave a chance before the trade.
@@ -551,3 +552,5 @@ spend above 5% of revenue, 63% of the real values are below the P10. The cause i
 the whole deal, the model charges w times the mean spend (A-002). Against the like-for-like real value the low tail is
 8% to 13% (a diagnostic row, not the row of record). The pass of T1 stays the score of the forecasts frozen on
 2026-11-25. Ticket `T-20261130-fcf-low-side`.
+
+Board update 2026-12-05 (this head): back to `backlog`. T1 fails; the next step is the score of the frozen forecasts (PR 252, about 2027-04). The branch stays for that work.

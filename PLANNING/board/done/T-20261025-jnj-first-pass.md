@@ -3,6 +3,7 @@ id: T-20261025-jnj-first-pass
 title: JNJ first pass: a new stock through the pipeline
 area: ticker:JNJ
 status: done
+merged: PR 85 (the pull request that closed the ticket on the board)
 owner: merlan1996
 branch: jnj-first-pass
 created: 2026-10-25

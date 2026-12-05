@@ -2,7 +2,8 @@
 id: T-20261202-sec-float-proxy
 title: "SEC cover price proxy: public float / share count from the 10-K facts, a scale filter with no price, and a check against real prices"
 area: data
-status: in-progress
+status: done
+merged: PR 428
 owner: louellet-git
 requested_by: louellet-git
 head: technology

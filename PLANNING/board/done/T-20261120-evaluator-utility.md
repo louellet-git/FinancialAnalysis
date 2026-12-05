@@ -3,6 +3,7 @@ id: T-20261120-evaluator-utility
 title: Build the value model for utilities
 area: engine
 status: done
+merged: PR 395 (the pull request that closed the ticket on the board)
 owner: louellet-git
 head: fundamental
 order: 3

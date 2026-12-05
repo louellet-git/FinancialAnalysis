@@ -2,13 +2,13 @@
 id: T-20261123-commodity-series
 title: Load the uranium and gold series of the fund pages, each after a terms check
 area: importer
-status: in-progress
+status: backlog
 owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 2
 story: E3.S5
-branch: claude/imf-uranium
+branch:
 created: 2026-11-23
 acceptance: Each series below is in the store with a source note and its terms, or the ticket says that its terms forbid a stored copy (then the limit stays on the page); one real run for each loaded series.
 ---
@@ -45,3 +45,5 @@ Part 2 (2026-11-26, pull request 265): item 1 done as decided. `fa commodity sho
 (G001.PURAN.USD.M, SDMX-JSON) at each run, one request, keeps no copy, logs date, address, bytes, SHA-256 and month range
 in data/raw/commodity/imf/reads.log; `imf_pcps::read_logged(cache)` is the call for models. Real run 2026-11-26: 418
 months, 1992-01 to 2026-10. Gold row: the owner decision recorded. Open: item 2 (EIA annual, the cross-check), 3, 5, 6.
+
+Board update 2026-12-05 (Head of Staff): back to `backlog`. A part is merged (PR 265) and its branch is gone; the open parts are in the text above. The head sets `in-progress` with a new branch when work starts again.

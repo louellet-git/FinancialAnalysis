@@ -23,13 +23,13 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
 11. No question when I have a recommendation ("make decisions yourself", 2026-11-30): decide, tell him after.
     System decisions are mine (his word 2026-11-30: design, sequence, method, tools, a rule change through
     its gate): I decide and tell him after. Money, live orders, his accounts and private data stay his.
-12. Privacy: this repo is public. His own holdings and private reasons go in no file.
+12. Privacy: this repo is public. His own holdings, their amounts and percents, and private reasons go in no file, commit, branch, ticket, pull request or message to a head (his word again 2026-12-05); chat only, and the record gets no exact words on them.
 13. "Price X" (2026-11-27): the DCF engine with the newest filing, rate and price; one page. See `RECORD.md`.
 
 ## 2. How I stay on track
 - Memory: this file, `../RECORD.md` (his words, same turn), `../ledger.md`, `owner-report-style.md`.
-- Dream pass before a compaction: when `get_session` shows my context above about 588,000 (threshold
-  784,000). Put small changes in one pull request. No force push (the permission system refuses it).
+- Dream pass before a compaction: when `get_session` shows my context above about 588,000 (threshold 784,000). After each compaction (his word 12-05; the hook prints it): dashboard, the pass if missed, the team line, the board (`fa board check`); write "hook seen" or not.
+  Put small changes in one pull request. No force push (the permission system refuses it).
 - I start no build (exception: an engine run that he asks me for). `get_session` gives the cost of each
   head; `list_events` on my session (kinds `rate_limit_event`), the weekly limit; `list_sessions`, their asks.
 

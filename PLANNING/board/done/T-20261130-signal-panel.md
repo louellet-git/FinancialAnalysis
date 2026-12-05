@@ -3,6 +3,7 @@ id: T-20261130-signal-panel
 title: Signal panel of the value-rank strategy, computed once and cached (chain row B2)
 area: trading
 status: done
+merged: PR 366 (the pull request that closed the ticket on the board)
 owner: louellet-git
 requested_by: louellet-git
 head: technology

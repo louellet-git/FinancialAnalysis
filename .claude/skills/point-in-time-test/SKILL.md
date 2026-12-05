@@ -22,6 +22,9 @@ test date. It makes a model look better than it is.
    share against a past price needs the split factor between the filing date and the price date. A
    poison test and a truncation test do not find this trap (`docs/traps/`, the split look-ahead). Use the
    engine's share basis (`split_factor`, `docs/models/share-basis.md`); do not write a second one.
+7. A universe of a past date uses only facts filed by that date (a listing form, a file number). Write
+   the exact rule text before the code, then check it on seen years. A rule for missing data can select by
+   fate (a delisted company loses its data): print the share of each branch and list the gaps.
 
 ## Pre-register
 1. Commit the hypothesis, the gate and the decision rule in a commit before the first code commit

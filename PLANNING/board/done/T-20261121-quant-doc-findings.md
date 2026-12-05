@@ -2,7 +2,8 @@
 id: T-20261121-quant-doc-findings
 title: Defects and hidden choices that the quant model documents found
 area: engine
-status: in-progress
+status: done
+merged: PR 334
 owner: louellet-git
 head: quant
 story: E4.S4

@@ -3,6 +3,7 @@ id: T-20261120-dcf-acq-charge-limits
 title: Correct the two limits of the acquisition charge of the automatic model
 area: engine
 status: in-progress
+merged: PR 136 (the pull request that closed the ticket on the board)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental

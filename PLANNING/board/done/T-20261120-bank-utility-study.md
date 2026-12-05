@@ -3,6 +3,7 @@ id: T-20261120-bank-utility-study
 title: Study the data and the model form for banks and for utilities
 area: engine
 status: done
+merged: PR 85 (the pull request that closed the ticket on the board)
 owner: louellet-git
 branch: claude/bank-utility-study
 created: 2026-11-20

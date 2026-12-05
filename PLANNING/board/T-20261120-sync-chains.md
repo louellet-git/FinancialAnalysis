@@ -7,6 +7,7 @@ owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 3
+story: E5.S3
 branch:
 created: 2026-11-20
 acceptance: `fa sync --only chains` copies the SPX, SPY and VIX chains with `fa options archive` code when the last copy is older than 1 market day, and prints "not copied: the day is lost" when it runs after the close of a day that has no copy.

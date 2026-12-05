@@ -7,6 +7,7 @@ owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 2
+story: E5.S1
 branch:
 created: 2026-11-21
 acceptance: `mapcheck WAT --detail` flags the 10-Q filed 2026-08-11 (diluted shares 98,204,000,000 against about 59.5M in the other periods), the value is not given to the models for that period, and a fixed-answer test covers the rule.

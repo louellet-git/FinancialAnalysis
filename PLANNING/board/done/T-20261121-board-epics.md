@@ -2,7 +2,8 @@
 id: T-20261121-board-epics
 title: Give the board epics and stories, and keep the tickets clear
 area: planning
-status: in-progress
+status: done
+merged: PR 166
 owner: louellet-git
 requested_by: louellet-git
 head: staff
