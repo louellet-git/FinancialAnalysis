@@ -943,4 +943,36 @@ mod tests {
             assert!(hit.is_empty(), "the exclude list has {x}, which the score reaches by use crate:: ({hit:?}): do not exclude it");
         }
     }
+
+    /// The code of the key of `build.rs` (one copy, `score_key.rs`).
+    mod key_code {
+        include!("../../score_key.rs");
+    }
+
+    /// Refactoring stage 1, condition 2 of the gate: a change of an excluded file does not change the key; a change of a kept file
+    /// and a new line in the exclude list do (so a panel built before the change is refused by `check_use`: "build it again").
+    #[test]
+    fn the_key_ignores_an_excluded_file_and_changes_with_a_kept_file_and_with_the_exclude_list() {
+        let root = std::env::temp_dir().join(format!("fa-score-key-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for d in ["src/trading/algo", "src/dcf"] {
+            std::fs::create_dir_all(root.join(d)).unwrap();
+        }
+        let write = |f: &str, t: &str| std::fs::write(root.join(f), t).unwrap();
+        write("score_key_exclude.txt", "src/trading/algo\n");
+        write("src/trading/algo/paper.rs", "fn a() {}\n");
+        write("src/dcf/auto.rs", "fn b() {}\n");
+        let k0 = key_code::score_code_key(&root);
+        write("src/trading/algo/paper.rs", "fn a() { let x = 1; }\n");
+        assert_eq!(key_code::score_code_key(&root), k0, "a change of an excluded file changed the key");
+        write("src/dcf/auto.rs", "fn b() { let y = 2; }\n");
+        let k1 = key_code::score_code_key(&root);
+        assert_ne!(k1, k0, "a change of a kept file did not change the key");
+        write("score_key_exclude.txt", "src/trading/algo\nsrc/other\n");
+        assert_ne!(key_code::score_code_key(&root), k1, "a new line of the exclude list did not change the key");
+        let _ = std::fs::remove_dir_all(&root);
+        // the real tree: the code of the test gives the key of this build, and the order code of the sleeves is out of the key
+        assert_eq!(key_code::score_code_key(Path::new(env!("CARGO_MANIFEST_DIR"))), CODE_KEY);
+        assert!(exclude_list().iter().any(|x| x == "src/trading/algo"));
+    }
 }
