@@ -475,3 +475,4 @@
 | PR 488 (688fed5, RF stage 1 score key) | 2026-12-05 | FAIL (MAJ): guard walk misses re-exports and bare child paths; auto_cli.rs (reached) calls crate::sync::old_data_warning -> excluded sync/fresh.rs, config.rs, ledger.rs. Conditions: extend walk + test; remove hits or SKIP with reason and test |
 | PR 488 fix (f6f36a4, RF stage 1) | 2026-12-05 | PASS: walk follows mod children, bare paths, pub use, self::; walk test with mutant; 9 hits removed from list (11 trading entries stay, not reached); QA tests 1979/17/5/1, CI success |
 | PR 489 (HoT dream pass, skill PIT item 3, board) | 2026-12-05 | PASS: docs and board only; no test reads them; board check: 1 fault cleared by merge, 3 older faults not from this PR |
+| PR 490 (89db8e6, RF stage 2 family 1, opt helper) | 2026-12-05 | PASS after green CI: six letter-identical bodies to one; equal-output test is a record only; score key changes (expected). Family 3 medians: report, own gate if a number of record |
