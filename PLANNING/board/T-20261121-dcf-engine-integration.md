@@ -2,13 +2,13 @@
 id: T-20261121-dcf-engine-integration
 title: Put the new DCF work of 2026-11-21 into the engine, so that it runs as one set of commands, fast and with tests
 area: engine
-status: in-progress
+status: backlog
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 0.008
 story: E2.S4
-branch: claude/attribution-reality
+branch:
 created: 2026-11-21
 acceptance: Each item below is Rust code in `fa dcf` with a fixed-answer test, and no result of a study comes from a shell loop or an awk calculation; the full S&P 500 premium series runs in a stated time that is lower than now (about 45 to 70 minutes).
 ---
@@ -93,3 +93,5 @@ the URA page of the Head of Economics and of the S&P 10 and chip pages of this h
 the rest and its deviation into `fa dcf attribute` (a market series by option, for example the equal weight of a list or
 a fund such as URA). When R6 is built, both pages can cite a command and a run of record in place of a script. Not
 started; after the reset of 2026-11-25 and in the order of the week.
+
+Board update 2026-12-05 (this head): back to `backlog`. No work now and the branch is gone; the open parts are in the text above.
