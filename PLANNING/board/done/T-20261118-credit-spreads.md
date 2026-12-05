@@ -3,6 +3,7 @@ id: T-20261118-credit-spreads
 title: Get corporate bond yields and credit spreads for the cost of debt
 area: engine
 status: done
+merged: PR 85 (the pull request that closed the ticket on the board)
 owner: merlan1996
 branch: bonds-source
 created: 2026-11-18

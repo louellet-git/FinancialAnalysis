@@ -3,6 +3,7 @@ id: T-20261119-python-to-rust
 title: Move the remaining Python code to Rust
 area: engine
 status: done
+merged: PR 85 (the pull request that closed the ticket on the board)
 owner: louellet-git
 branch: claude/sec-contact-file
 created: 2026-11-19

@@ -3,6 +3,7 @@ id: T-20261120-chief-sessions
 title: Set up the head sessions and their message channel
 area: planning
 status: done
+merged: PR 85 (the pull request that closed the ticket on the board)
 owner: louellet-git
 branch: claude/chief-sessions
 created: 2026-11-20

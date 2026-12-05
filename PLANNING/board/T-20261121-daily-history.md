@@ -7,6 +7,7 @@ owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 3
+story: E5.S2
 branch:
 created: 2026-11-21
 acceptance: The owner decides yes or no from the terms table; if yes, a daily task writes the snapshots to a private place, and the first two days are in it.

@@ -3,6 +3,7 @@ id: T-20261119-price-history
 title: Get the daily price history of each ticker from more than one source, with a check
 area: engine
 status: done
+merged: PR 85 (the pull request that closed the ticket on the board)
 owner: louellet-git
 branch: claude/price-history
 created: 2026-11-19

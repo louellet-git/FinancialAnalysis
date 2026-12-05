@@ -3,6 +3,7 @@ id: T-20261120-data-store-prices
 title: Put the prices in the data store and write the update procedure
 area: importer
 status: done
+merged: PR 85 (the pull request that closed the ticket on the board)
 owner: louellet-git
 head: technology
 order: 0.7

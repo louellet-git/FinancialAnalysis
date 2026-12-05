@@ -7,6 +7,7 @@ owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 0.03
+story: E1.S4
 branch:
 created: 2026-11-21
 acceptance: Each Friday from 2026-11-27, three trade write-ups (`trading/journal/<date>-fundamental-<ticker>.md`, form of `trading/journal/README.md`, under 3 pages each) are ready for Luc, each from the valuation engine with a dated, reviewed rule of a side and size, and each passed the gate of the Head of Quality and Risk; Luc decides each trade and places it himself (the repo sends no order).

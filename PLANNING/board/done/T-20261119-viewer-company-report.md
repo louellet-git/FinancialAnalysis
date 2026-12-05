@@ -3,6 +3,7 @@ id: T-20261119-viewer-company-report
 title: Join the company report page with the local viewer
 area: engine
 status: done
+merged: PR 85 (the pull request that closed the ticket on the board)
 owner: louellet-git
 branch: claude/viewer-company-report
 created: 2026-11-19

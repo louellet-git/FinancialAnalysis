@@ -7,6 +7,7 @@ owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 1.5
+story: E1.S3
 branch:
 created: 2026-11-21
 acceptance: A record in `docs/assumptions/` (or a rule in `PLANNING/RULES.md`) defines the band and its reason, a tie rule (the rank of the close and its interval over seeds), the sims and the seed, the statistic, the named ranges of the judgment inputs, and the frame of the list test; it passes a review and is committed before the next ticker recommendation; it is not tuned on NVDA.

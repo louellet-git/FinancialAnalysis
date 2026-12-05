@@ -3,6 +3,7 @@ id: T-20261121-economics-premium-test-cmd
 title: Build the command fa macro premium-test for the frozen premium design
 area: engine
 status: done
+merged: PR 175 (the pull request that closed the ticket on the board)
 owner: louellet-git
 requested_by: louellet-git
 head: economics
