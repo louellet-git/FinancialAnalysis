@@ -1124,3 +1124,17 @@ world economy. Not right now, but on the board as an epic."
   design page; it starts after the weekly reset and after the entry form of row A1). No head starts work now.
 - My reading (mine): "things like this" are the questions of this day: why a commodity price or a fund moves, and
   which range to expect.
+
+## 2026-12-05, 17:21 UTC: his own investments stay out of the public repo
+
+His words: "Note that since this is a public repo (isn't it?) that the amounts/percent of how much funds I have
+invested shouldn't be available publicly"
+
+- A standing rule (it confirms the rule that I applied): no amount, no percent and no position of his own investments
+  goes in a file, a commit, a branch, a ticket, a pull request or a message to a head. Such an answer is given in the
+  chat only.
+- Check made in the same turn (mine): the repo is public. A search of main, of all remote branches and of the pull
+  requests for his amounts, his percents and for text that says what he holds found nothing. My temporary files hold
+  public prices only.
+- One item for his decision: the design capital of the option insurer (200,000 USD) is in public files as a design
+  number. It is not an amount that he invested. The git history keeps it also after a change of the text.
