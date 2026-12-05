@@ -20,3 +20,19 @@ src/portfolio/calibrate.rs
 src/portfolio/sleeve_report.rs
 src/portfolio/trades.rs
 src/portfolio/walkforward.rs
+# Refactoring stage 1 (T-20261202-rf-stage-1): the trading files that the walk of the imports does not reach (the walk also follows
+# a bare child path and a re-export, `use x::` and `pub use x::`, of a module that the file declares).
+# Not listed, because the walk reaches them: trading/{mod,calendar,chain,data,fetch,pricing,stats}.rs, all of sync (dcf/auto_cli.rs
+# calls crate::sync::old_data_warning, a re-export of sync/fresh.rs), and dcf/walkforward.rs with the wf, float and universe files
+# (dcf/auto_returns.rs calls walkforward::guard_scored_years).
+src/trading/algo
+src/trading/bots
+src/trading/cli.rs
+src/trading/engine.rs
+src/trading/grids.rs
+src/trading/metrics.rs
+src/trading/paper.rs
+src/trading/premium.rs
+src/trading/pricecheck.rs
+src/trading/strategy.rs
+src/trading/structures.rs
