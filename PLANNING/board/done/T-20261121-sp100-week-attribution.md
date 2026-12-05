@@ -3,6 +3,7 @@ id: T-20261121-sp100-week-attribution
 title: Valuation attribution of the drop of the S&P 100 in the week to 2026-11-20 (document of 3 pages or less)
 area: research
 status: done
+merged: PR 190
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental

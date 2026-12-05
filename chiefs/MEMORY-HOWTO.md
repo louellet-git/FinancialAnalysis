@@ -57,8 +57,26 @@ Do the pass BEFORE a compaction, while the full conversation is still there:
 - when the person wants to compact: the person says "dream" first, then compacts;
 - when the person says "clean up memory" or "dream".
 
-After a compaction (automatic or asked for), do only a short check: read the dashboard,
-correct a note that the summary disagrees with, then continue the work.
+After a compaction (automatic or asked for), do the four short steps of
+`chiefs/ORIENTATION.md`, section 8, item 7: the dashboard, the dream pass if it was not
+done before, the team line, the board. Then continue the work.
+
+**The compaction hook** (`.claude/settings.json`, `.claude/hooks/`; owner word 2026-12-05).
+It is lean: it only prints text, and it stops nothing.
+- Before a compaction (event `PreCompact`, automatic or `/compact`): the text of
+  `before-compact.md` becomes instructions for the summary. The summary then keeps the
+  exact words of the person, the open work and the paths that the pass needs.
+- After a compaction (event `SessionStart` with the source `compact`): the text of
+  `after-compact.md` goes to the head. It lists the four steps.
+- A hook is a shell command. It cannot make the head think before the summary starts. So
+  the pass before a compaction stays a rule of the head (the 75% rule above), and the hook
+  makes sure that a pass that was missed is done directly after, from the transcript file.
+- A hook can also refuse a compaction until the pass is done. This system does not do
+  that: a refused compaction at the context limit can stop the session. Such a hook needs
+  evidence first (`chiefs/ORIENTATION.md`, "Test before you constrict").
+- In a cloud session with more than one repository, the documentation does not say which
+  settings file gives the hooks. After your next compaction, write "hook seen" or "hook not
+  seen" in the dream line of your dashboard. The rule holds in both cases.
 
 1. Read the ground truth from the last pass to now: your conversation, your record, the
    merged pull requests.
@@ -81,7 +99,8 @@ mandatory. The limits are in `chiefs/ORIENTATION.md`, section 3.
   before you use an old note for a decision.
 - Memory does not replace the word of the person.
 - This repo is public: no secret, no personal contact detail, no private words.
-- No hook writes memory, and no clock starts the dream pass (a compaction is an event of the
+- No hook writes memory: the compaction hook only prints a reminder (section 4). No clock
+  starts the dream pass (a compaction is an event of the
   session, not a clock). The dashboard does not load
   the pages. Read a page when it is necessary.
 - The agents of your team have no memory. Put what an agent needs in its brief.
