@@ -1114,3 +1114,13 @@ His words: "What causes uranium to fluctuate? What are our projections of future
   financial buyers), and what we have: no forecast of a level by decision (assumption record A-042: paths with no
   drift from the spot, volatility 0.30 a year), the price that the stock of NexGen needs (US$84.8 a pound, page of
   2026-11-30), and the forecasts of others, named as theirs.
+
+## 2026-12-05, 16:44 UTC: an epic for a macro model
+
+His words: "We need a macro model for things like this that we can operate/calibrate to the real market and real
+world economy. Not right now, but on the board as an epic."
+
+- Done in the same turn: epic E7 in `PLANNING/board/EPICS.md` (five stories, state hold) and chain row X5 (the
+  design page; it starts after the weekly reset and after the entry form of row A1). No head starts work now.
+- My reading (mine): "things like this" are the questions of this day: why a commodity price or a fund moves, and
+  which range to expect.
