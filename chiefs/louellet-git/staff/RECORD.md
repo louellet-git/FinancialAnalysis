@@ -1099,3 +1099,9 @@ His words: "Can I have a one pager of analysis on the subject, I want to know if
 
 - He asked if one fund of the page before this entry will fall more. His exact words are not written (his own
   affairs). My answer, in the chat only: no forecast of the direction; the measured range and the causes that decide it.
+
+## 2026-12-05, 16:39 UTC: a second question on the same fund
+
+- He asked for the level of the fund without the effect of one market theme. His exact words are not written (his
+  own affairs). My answer, in the chat only: a range from the prices of an earlier period with the same commodity
+  price, and its limits. No instruction.
