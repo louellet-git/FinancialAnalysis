@@ -1,7 +1,7 @@
 # Dashboard: technology (louellet-git)
 For the next session of this head: how the environment and the sources behave, and what the person
 decided. Keep this file below 60 lines. Started 2026-11-20.
-Dream pass: 2026-12-05 22:40 UTC (before a compaction). Hook: not yet tested (no compaction since PR 485).
+Dream pass: 2026-12-05 22:40 UTC (before a compaction). Hook: hook not seen (compaction of 2026-12-05).
 Team line (2026-12-05): lesson: QA found a gap in the import walk of my own guard test (re-exports, bare
 child paths): a guard needs a test of its own walker; change: `point-in-time-test` skill, Pre-register 3.
 
