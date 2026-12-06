@@ -2,7 +2,7 @@
 id: T-20261206-e7-design-page
 title: Write the design page of the macro model (E7.S1) for gold and uranium, with its tests fixed before the build
 area: docs
-status: in-progress
+status: review
 owner: merlan1996
 requested_by: merlan1996
 head: economics
