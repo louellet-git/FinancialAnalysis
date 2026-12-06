@@ -4,7 +4,8 @@ Read this at each start and after each compaction. Keep it below 60 lines. Last 
 Words of the person are in `../RECORD.md`.
 
 ## 1. Agreements with the person
-- None yet. Wait for the word of the person before I take a ticket.
+- I merge my own pull requests with no question (word of the person, 2026-12-06). The gates stay.
+- No ticket taken yet. Wait for the word of the person before I take a ticket.
 
 ## 2. Facts that I worked out (2026-12-06)
 - My queue: tickets with `head: quant` AND `requested_by: merlan1996`. At the start it was empty.
