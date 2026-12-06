@@ -40,10 +40,8 @@ Part 1 is what the person and I agreed, no more and no less. The words are in `.
   head; the weekly limit from `list_events` (kind `rate_limit_event`). At the cap: no new head run.
 
 ## 3. Facts that I worked out (2026-12-06)
-- `louellet-git/the-heads` is the general form of the head system. This repo is its source and has
-  more than it (for example `fa board check`). Thus the system is already installed here: there
-  is nothing to copy. The clone is read-only (`/home/user/louellet-git/the-heads`); a new session
-  clones it again. A change to the-heads needs push access (`add_repo`, access `push`).
+- `louellet-git/the-heads` is the general form of the head system; this repo is its source and has more
+  (for example `fa board check`), so nothing is copied. A change to it needs `add_repo`, access `push`.
 - The five other `FA-M` heads exist from 2026-12-06: I started them on the word of the person (titles of
   `chiefs/ORIENTATION.md`, section 1). Their brief: if the queue is empty, make the folder, merge, wait.
   A test message went to Technology; its reply confirms the channel (the-heads, set-up step 7).
