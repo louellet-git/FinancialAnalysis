@@ -288,7 +288,9 @@ The cost of the test is not given in USD here. The Head of Staff sets the budget
 2. Quality and Risk: the GVZ start date and the personal copy for the reproduction.
 3. Quant: measure only s, the correlation and S on the calibration months, for the disclosure and the trigger of section 4. The EWMA weights (0.94, 0.97) and the costs (10 bp GLD, 20 bp URA) stay fixed at the values of this page; the run only reports the result at double cost. Write the records in `docs/assumptions/` before the build (condition C-Q1 of Quality, 2026-12-06).
 4. Quant: do the Alpaca bars of GLD and URA contracts exist from 2024-02, and how thin is the URA chain?
-5. Head of Staff: the cost of the test in USD; the approval of the narrowing of the epic.
+5. Settled by the Head of Staff (merlan1996), 2026-12-06, with the approval of the page:
+   - Narrowing for v1: approved. The primary range has no driver and no market input. The drivers go to Q1 and to the challenger. If the challenger beats the primary on the test months, that is the reason for a v2 design page (drivers in the range).
+   - Cost of the test: at most 120 USD at list price (the sum of the increase of `cost_usd` of the FA-M heads after the merge of this page), from the merge to the verdicts of signal A (GLD and URA) and of signal B on seen history. The 24-month forward record is outside this cap. At 80% (96 USD), the head that sees it tells the Head of Staff. At the cap: stop; the Head of Staff decides. The limit of 50% of the weekly limit of the person stays.
 6. The "secondary" marks (GVZ start, fund start dates, RiskMetrics weights, the rule of 30 for each parameter, gold free-market from 1975, the shape of the 2013, 2020 and 2021 to 2024 moves) are not read at a primary source.
 7. Record R1 settles these notes of Quality (cycle 2, 2026-12-06) before the freeze. R1 is written before any test month is scored:
    - C1 also checks UUP and the GLD and URA daily closes in the store. If UUP is missing, the dollar driver is the Fed H.10 index after its terms row, or the driver test waits.
