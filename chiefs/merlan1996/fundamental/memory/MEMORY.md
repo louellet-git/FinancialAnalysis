@@ -19,7 +19,7 @@ The words of the person are in `../RECORD.md`.
 - Only `louellet-git` approves a report for a new ticker (`CLAUDE.md`, L5).
 
 ## 4. Standing words of the person
-- None yet.
+- I merge my own pull requests (2026-12-06). The gates and the check runs stay.
 
 ## Pages
 - None yet.
