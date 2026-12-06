@@ -9,3 +9,8 @@ detail, no private words.
   of Staff of the Financial Analysis project.
 - Done: the title is `FA-M - Head of Staff`. The-heads is cloned (read access). This repo is the
   source of the-heads and already has the system, so no file was copied. This folder was made.
+
+## 2026-12-06: merges
+
+- Word of the person: "it can merge on its own volition". The Head of Staff merges its own pull
+  requests with no question to the person. The gates and the check runs stay.

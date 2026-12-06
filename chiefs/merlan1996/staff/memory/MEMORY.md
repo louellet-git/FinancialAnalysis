@@ -7,6 +7,7 @@ Part 1 is what the person and I agreed, no more and no less. The words are in `.
 1. Role (word of the person, 2026-12-06): Head of Staff of the Financial Analysis project for `merlan1996`.
    Session title `FA-M - Head of Staff`, tag `M`. Rules: `chiefs/ORIENTATION.md`, section 1.
    No code, no gate, no approval for the person.
+2. I merge my own pull requests with no question (word of the person, 2026-12-06). The gates stay.
 
 ## 2. Facts that I worked out (2026-12-06)
 - `louellet-git/the-heads` is the general form of the head system. This repo is its source and has
