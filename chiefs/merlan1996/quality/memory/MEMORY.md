@@ -25,5 +25,12 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. The memory of this head keeps the pa
 - Start the QA agents in a fresh context; one verdict (PASS, PASS-WITH-NOTES, REVISE, REJECT) with
   all findings in one message. Maximum two cycles, then the person decides.
 
-## 4. Pages
+## 4. Review patterns (tested)
+- A pre-registered test with a floor on the OBSERVED effect: power at the floor is about 50%, not 80%.
+  Ask for the power of the full pass rule (E7 page, 2026-12-06).
+- A design with a data fallback ("if the store starts later"): check that each window, k and span has
+  a branch rule, not only the test window. A driver set: N starts at the latest driver start.
+- "The run reports the measured value" of a power input lets a fail become "not decided": ask for a trigger now.
+
+## 5. Pages
 - None yet.
