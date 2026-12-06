@@ -7,13 +7,11 @@ child paths): a guard needs a test of its own walker; change: `point-in-time-tes
 
 ## Order now (Head of Staff, 2026-12-05; the board and `EPICS.md` have the state)
 1. Protected: the store runs, the daily option save (trigger D4, to "20 of 20"), the paper firings Mon-Wed.
-2. RF stage 2 (`T-20261202-rf-stage-2`): one copy of each helper; each replaced copy keeps its tests and
-   gets an equal-output test on the old inputs; a differing copy is reported, not merged silently. Then
-   look at WHY the score reaches `dcf/walkforward.rs` and all of `sync` (auto_returns.rs:421
-   `guard_scored_years`; auto_cli.rs:195 `sync::old_data_warning`): if a pure move removes the reach, count
-   the avoided rebuilds on the same 139 commits and do it as stage 2b. One message to the HoS at each merge.
+2. Now: `T-20261206-score-walk-cfg-test` (QA finding 1 of PR 493; before the next change of the exclude list).
+   The 37 other files out of the walk (17 of 131 avoided in all) wait for it and for a word of the HoS.
 3. Not now: `rust/src/trading/algo`, stages 3 and 4, side clean-up. Reset of the budget: 2026-12-09 16:00 UTC.
-Done: M6 (v6 blind read, PR 444, TOTAL FAIL); RF stage 1 (PR 488, 8 of 131 key changes avoided).
+Done: M6 (v6 blind read, PR 444, TOTAL FAIL); RF stage 1 (PR 488, 8 of 131 key changes avoided); RF stage 2
+(PRs 490-492, 4 findings reported) and 2b (PR 493: two pure moves, walk 128 -> 63 files, 13 of 131 avoided with stage 1).
 Open: the store run check "more than 1% of the SEC companies old" failed on 12-03 (after the reset);
 a weekly-mode run before each rebalance build (FR asked; to the board after the reset).
 
