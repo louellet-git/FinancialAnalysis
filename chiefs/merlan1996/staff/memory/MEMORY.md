@@ -14,8 +14,11 @@ Part 1 is what the person and I agreed, no more and no less. The words are in `.
   more than it (for example `fa board check`). Thus the system is already installed here: there
   is nothing to copy. The clone is read-only (`/home/user/louellet-git/the-heads`); a new session
   clones it again. A change to the-heads needs push access (`add_repo`, access `push`).
-- When I started, no other `FA-M` head session existed (`list_sessions`). Only a person starts a head
-  session. I start a session only on the word of the person.
+- The five other `FA-M` heads exist from 2026-12-06: I started them on the word of the person (titles of
+  `chiefs/ORIENTATION.md`, section 1). Their brief: if the queue is empty, make the folder, merge, wait.
+  A test message went to Technology; its reply confirms the channel (the-heads, set-up step 7).
+- `/grill-me` (with `grilling`): a copy of the MIT skills of Matt Pocock in `.claude/skills/` (PR 497).
+  I keep them (`chiefs/ORIENTATION.md`, section 3): copy the source again, do not edit the text.
 - My queue had no ticket with `requested_by: merlan1996`. One ticket has `owner: merlan1996`:
   `T-20261119-engine-fixed-answer-tests` (head `fundamental`; no `requested_by`, thus `louellet-git`).
 - The heads of `louellet-git` are in a different account. We cannot send messages to each other.

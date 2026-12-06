@@ -3,3 +3,4 @@
 | Run | Date | Scope | Subagent tokens (approx) | Notes |
 |---|---|---|---|---|
 | 1 | 2026-12-06 | Start: the-heads clone and comparison, the session check, this folder | 0 | No subagent |
+| 2 | 2026-12-06 | The grill-me skill (PR 497), the start of the five heads, the test message | 0 | No subagent |
