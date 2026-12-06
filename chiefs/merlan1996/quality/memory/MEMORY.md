@@ -37,8 +37,7 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. The memory of this head keeps the pa
 - Cycle 2 with one small MAJ: pass with a written condition, and I check the fix diff myself (as louellet-git QR).
 
 ## 5. Open gates
-- E7 design page (Economics): condition C-Q1 open. When the commit comes, check the diff of open point 3
-  (weights 0.94/0.97 and costs 10/20 bp fixed). Then nothing more from me.
+- None. (E7 design page: PASS-WITH-NOTES, C-Q1 checked at 7cc287b, 2026-12-06.)
 
 ## 6. Pages
 - None yet.
