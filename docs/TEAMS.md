@@ -1,7 +1,8 @@
 # The teams of the firm
 
 The agents are files in `.claude/agents/<name>.md`. The shared procedures are skills in
-`.claude/skills/<name>/SKILL.md`. The agent files give the Sonnet model. For one run, the
+`.claude/skills/<name>/SKILL.md`. The skills `grill-me` and `grilling` are copies of third-party skills
+(`THIRD-PARTY.md`). Only a person starts `grill-me` (`/grill-me`). The agent files give the Sonnet model. For one run, the
 orchestrator can choose a different model that fits the job. This is a permission, not a
 duty (owner word, 2026-11-20). The standards are in
 `docs/QUALITY-STANDARDS.md`; the rules of the repo are in `CLAUDE.md`.
