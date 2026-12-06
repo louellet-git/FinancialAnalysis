@@ -32,5 +32,13 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. The memory of this head keeps the pa
   a branch rule, not only the test window. A driver set: N starts at the latest driver start.
 - "The run reports the measured value" of a power input lets a fail become "not decided": ask for a trigger now.
 
-## 5. Pages
+- A rewrite after cycle 1 can reopen a fixed value in a list of open points ("Quant measures the costs
+  and weights"). Read the open points against the "fixed now" lines (E7, cycle 2, N1).
+- Cycle 2 with one small MAJ: pass with a written condition, and I check the fix diff myself (as louellet-git QR).
+
+## 5. Open gates
+- E7 design page (Economics): condition C-Q1 open. When the commit comes, check the diff of open point 3
+  (weights 0.94/0.97 and costs 10/20 bp fixed). Then nothing more from me.
+
+## 6. Pages
 - None yet.
