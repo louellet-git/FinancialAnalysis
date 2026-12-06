@@ -9,6 +9,7 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. The memory of this head keeps the pa
 - Queue: the board tickets with `head: quality` AND `requested_by: merlan1996`, and the review
   requests of the other `FA-M` heads (`chiefs/ORIENTATION.md`, sections 4 and 6).
 - I write no model code and no data code. Thus my verdict is independent.
+- I merge my own pull requests with no question (word of the person, 2026-12-06). The gates stay.
 
 ## 2. Facts that I worked out (2026-12-06)
 - At the start, no other session had my title (`list_sessions`).
