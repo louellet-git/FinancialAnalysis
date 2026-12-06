@@ -1183,3 +1183,18 @@ compaction)."
   limit can stop a session; the rule "Test before you constrict" asks for evidence first.
 - Open: in a session with more than one repository the documentation does not say which settings file gives the
   hooks. Each head writes "hook seen" or "hook not seen" after its next compaction.
+
+## 2026-12-06, 00:35 UTC: the refactoring, stages 1, 2 and 2b merged (no word of his)
+
+- Stage 1 (PR 488): a narrower score key. Stage 2 (PR 490, 491, 492): one copy of the option parser, of the date
+  conversion and of the main median rule. Stage 2b (PR 493, asked by me): two pure moves cut the reach of the score
+  code from 128 files to 63. Each with the gate of Quality and Risk, the same tests, the same IBM values of record
+  and an identical panel.
+- Measured gain on 139 past code changes: 13 panel rebuilds avoided of 131 (the plan said 44). The cost of stage 1
+  was about 16 USD for the two heads.
+- Four helper copies give different results in edge cases; they were reported and not merged. My decision: no
+  change now, one backlog ticket.
+- My decisions: the refactoring stops for this week; after the reset, the fix of the guard walk and the longer
+  exclude list; stages 3 and 4 wait for the stock sleeve.
+- Also: the first orders of the stock sleeve need a new list for 2026-12-07 (pull request 487 of Quant Research);
+  I gave Fundamental Research the confirmation of the 20 names, with the time limit of Monday 09:00 New York.
