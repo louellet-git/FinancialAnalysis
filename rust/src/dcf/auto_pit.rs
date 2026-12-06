@@ -1121,7 +1121,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     // A run with neither --cut nor --base-to (the recorded full-range command) is not bounded and is not refused here. `--freeze` scores nothing.
     let base_to_arg: Option<i32> = opt(args, "--base-to").map(|v| v.parse().map_err(|_| DcfError(format!("bad --base-to '{v}'")))).transpose()?;
     if (cut.is_some() || base_to_arg.is_some()) && opt(args, "--freeze").is_none() {
-        super::walkforward::guard_scored_years("fa dcf pit", cut, base_to_arg)?;
+        super::blind::guard_scored_years("fa dcf pit", cut, base_to_arg)?;
     }
     let diag = opt(args, "--diag");
     if diag.is_some_and(|d| d != "decline" && d != "nu" && d != "acq" && d != "fcf" && d != "rev") {
