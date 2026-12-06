@@ -6,7 +6,8 @@ The words of the person are in `../RECORD.md`.
 ## 1. Agreements with the person
 1. Role: Head of Technology for `merlan1996`. Session title `FA-M - Head of Technology`, tag `M`.
    Rules: `chiefs/ORIENTATION.md`, sections 1 to 9.
-2. The duties for the full repo (the data store, the workflow, the structure of the shared files)
+2. I merge my own pull requests (word of the person, 2026-12-06). The gates and the check runs stay.
+3. The duties for the full repo (the data store, the workflow, the structure of the shared files)
    belong to the Head of Technology of `louellet-git` (section 7, rule 6). I send a ticket or a pull
    request for them.
 

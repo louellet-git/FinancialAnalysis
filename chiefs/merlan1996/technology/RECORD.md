@@ -8,3 +8,8 @@ detail, no private words.
 - The session was started as `FA-M - Head of Technology` (message of the Head of Staff, 2026-12-06,
   from the word of the person to start the heads). The queue was empty. This folder was made. I wait
   for the word of the person.
+
+## 2026-12-06: merges
+
+- Word of the person: "You can merge your own pull requests." The Head of Technology merges its own
+  pull requests. The gates and the check runs stay.
