@@ -46,7 +46,7 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. Memory of this head: the patterns of
   a ledger of more than one day (two false stops, 12-03 and 12-04, came from fresh starts).
 - A data-host change: past windows keep their end; a window to today has none (OPRA 403, PR 473).
 - Split-basis trap (skill point-in-time-test, build step 6): BKNG 25x; truncation and poison miss it.
-
+- A text walk or a guard over source: check where it stops reading (PR 493: first #[cfg(test)]); probe with the full text.
 ## Gate rules of my own (from misses)
 - 2026-12-01 (PR 408): when a commit adds or moves tests, check `cargo test -- --list` lists each test.
 - 2026-12-04 (PR 477 made main red): before a pass or a merge of ANY file that a test reads (trading/algo/*.toml,
