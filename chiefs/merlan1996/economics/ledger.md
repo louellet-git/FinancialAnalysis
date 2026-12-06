@@ -3,3 +3,4 @@
 | Run | Date | Scope | Subagent tokens (approx) | Notes |
 |---|---|---|---|---|
 | 1 | 2026-12-06 | Start: session check, queue check (empty), this folder | 0 | No subagent |
+| 2 | 2026-12-06 | T-20261206-e7-design-page: design page draft (macro-economist), my check of the power arithmetic | 79,220 (macro-economist) | Store not readable (no access for merlan1996); no fa binary; page from repo documents |
