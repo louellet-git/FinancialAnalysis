@@ -2,13 +2,14 @@
 id: T-20261206-e7-design-page
 title: Write the design page of the macro model (E7.S1) for gold and uranium, with its tests fixed before the build
 area: docs
-status: review
+status: done
 owner: merlan1996
 requested_by: merlan1996
 head: economics
 order: 1
 story: E7.S1
 branch: claude/e7-design-page
+merged: PR 512 (2026-12-06)
 created: 2026-12-06
 acceptance: The design page is on main with a PASS of the Head of Quality and Risk (merlan1996) and the approval of the Head of Staff (merlan1996), and it fixes the questions, the series, the 1-month ranges, the two signals and the pass and fail rule of each test before any build.
 ---
