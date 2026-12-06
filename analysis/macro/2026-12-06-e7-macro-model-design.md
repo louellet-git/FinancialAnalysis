@@ -29,7 +29,7 @@ The monthly prices are averages of daily prices. They lag a month-end return by 
 
 **The drivers.** The set has **7 drivers**, one for each variable of E7.S1. There are no alternates and no lags to choose. The set is fixed now.
 
-Window of the driver test: 2007-05 to 2026-10. UUP starts 2007-02 (secondary), and each driver is a 3-month change. So the first month with all 7 drivers is 2007-05. The count is 19 years x 12, less 6 months = **N = 234 months**. The model has 8 parameters (7 drivers and the intercept). So N gives 29 months for each parameter. This is just below the usual rule of about 30 (secondary). The page accepts it. The guards against overfit are the placebo and the out-of-sample R2, not the count. A list longer than 7 is not allowed.
+Window of the driver test: 2007-05 to 2026-10. UUP starts 2007-02 (secondary), and each driver is a 3-month change. So the first month with all 7 drivers is 2007-05. The window 2007-05 to 2026-10 has **N = 234 months**. The model has 8 parameters (7 drivers and the intercept). So N gives 29 months for each parameter. This is just below the usual rule of about 30 (secondary). The page accepts it. The guards against overfit are the placebo and the out-of-sample R2, not the count. A list longer than 7 is not allowed.
 
 **Table 2: The drivers.** See the column "Lag": the value that the test uses at the end of month t.
 
@@ -55,7 +55,7 @@ Reading, not fact: the 7 stand for the E7.S1 list. A driver can stand for a wide
 ## 2. The 1-month ranges (Q2)
 
 **Method (primary, one only).** For month t, the 80% range is the 10% to 90% quantile interval of the next 1-month log return. The 50% range is the 25% to 75% interval.
-- Centre: zero. No drift, unless signal B passes (section 4).
+- Centre: zero. No drift, unless signal B passes (section 5).
 - Scale sigma(t): an exponentially weighted variance. Funds: daily log returns, weight 0.94, times the square root of 21 trading days. Monthly series: monthly log changes, weight 0.97. These weights are the RiskMetrics values (secondary), fixed now.
 - Shape: the empirical quantiles of the standardised return (return divided by the sigma of the month before). The quantiles use all months from the start of the calibration window to month t (expanding, point in time). The start of the test window does not change the scheme.
 - Fitted parameters: none.
@@ -155,7 +155,7 @@ The store snapshot of 2026-11-20 lists daily prices only for the S&P 500 list, n
 
 Arithmetic, GLD branch 1: SE = 0.20 / sqrt(142) = 0.0168. Threshold = max(0.05, 1.2816 x 0.0168 = 0.0215) = 0.05. Power at 5% = Phi(0) = 0.50. g80 = 0.05 + 0.8416 x 0.0168 = 0.0641.
 
-**Trigger for "not decided" (numeric, fixed now).** Before the test months are scored, compute s from the shape months only (engine and D on the shape months). Compute g80 from the measured s and the N of the test. If g80 is above 8.0%, the verdict is "not decided". The rule of 3 does not run. If g80 is 8.0% or less, the rule of 3 decides, and a fail is a fail. The run prints s, g80 and the verdict of the trigger before it opens the test months. With s = 0.20 the trigger gives: GLD GVZ decided (6.4%, 6.9%); GLD Alpaca and URA Alpaca not decided (9.3%). The trigger passes at N = 21 only if the measured s is 0.17 or less (g80 = 2.123 x s / sqrt(21) <= 8.0%, thus s <= 0.173). With 12 shape months, s is noisy. The Alpaca tests are checks. They do not decide.
+**Trigger for "not decided" (numeric, fixed now).** Before the test months are scored, compute s from the shape months only (engine and D on the shape months). Compute g80 from the measured s and the N of the test. If g80 is above 8.0%, the verdict is "not decided". The rule of 3 does not run. If g80 is 8.0% or less, the rule of 3 decides, and a fail is a fail. The run prints s, g80 and the verdict of the trigger before it opens the test months. With s = 0.20 the trigger gives: GLD GVZ decided (6.4%, 6.9%); GLD Alpaca and URA Alpaca not decided (9.3%). The trigger passes at N = 21 only if the measured s is 0.163 or less. At N = 21 and s near 0.16, 1.2816 x SE is below 5%, so the threshold is the 5% floor and g80 = 5% + 0.8416 x s / sqrt(21) <= 8.0% gives s <= 0.163. With 12 shape months, s is noisy. The Alpaca tests are checks. They do not decide.
 
 **What the page does when the verdict is "not decided".** URA: no decision on past data. The build stops at the range test of URA. No signal A order for URA. A forward paper record does not change this. 12 months of record find a gain of about 2.485 x 0.20 / sqrt(12) = 14% at best. A gain of 5% needs N = (2.485 x 0.20 / 0.05)^2 = 99 test months. With 12 shape months, that is 111 months from 2024-02, so about 2033. So the forward record is a control of the process. The data arrives, the ranges are logged before the month, and the result is scored. It is not a test, and no claim comes from it. GLD: the GVZ test decides. The Alpaca test of GLD is reported beside it. If the two disagree, the GVZ result decides, and the page says so.
 
@@ -217,7 +217,7 @@ The forward record at 12 months has SE = 0.671 / sqrt(1) = 0.67 for the Sharpe d
 | Why an edge can exist | The option market prices a margin above the realised volatility (X3, X4). The engine can price the state better in some months | The same, with a thin chain and noisy implied values |
 | Who pays | The option buyer pays the margin. The seller earns it and pays in crash months | The same |
 | Target edge | Mean pinball loss of the engine at least 5% below D | The same |
-| Power on our data | N = 142 (branch 1) or 82 (branch 2). Power 50% at a true 5%. 80% at 6.4% or 6.9% (s = 0.20, assumed) | N = 21. g80 = 9.3%. "Not decided" unless the measured s is 0.17 or less |
+| Power on our data | N = 142 (branch 1) or 82 (branch 2). Power 50% at a true 5%. 80% at 6.4% or 6.9% (s = 0.20, assumed) | N = 21. g80 = 9.3%. "Not decided" unless the measured s is 0.163 or less |
 | Cost of the test | One local run. One personal GVZ copy. One ticket for Quant | One ticket for the Alpaca reader. The same run |
 | Expected value for each unit of cost (queue order) | Power at the target (50%) x target (5%) / 1 ticket. First in the queue | Power at the target (45%) x 5% / 2 tickets, and the trigger probably stops it. Last in the queue |
 | Trial count | 25 for the page; 3 in signal A | The same |
@@ -268,7 +268,7 @@ The cost of the test is not given in USD here. The Head of Staff sets the budget
 | Implied volatility from indicative bars (model) | A noisy implied range, mostly for URA | Quant |
 | Cboe terms: GVZ gives words only | A reader trusts the local run that Quality reproduces | Quality |
 | Payrolls are revised: latest values, not real-time | The driver test is not a real-time test | Economics |
-| s = 0.20, correlation 0.8, S = 0.5, costs, EWMA weights are assumptions | The power numbers move with them. The run prints the measured values. For signal A the measured s feeds the trigger of section 4 | Quant |
+| s = 0.20, correlation 0.8, S = 0.5 are assumptions; the costs and the EWMA weights are fixed values, not measured | The power numbers move with s, the correlation and S. The run prints their measured values. The costs and the weights do not change after the data. For signal A the measured s feeds the trigger of section 4 | Quant |
 | The page names no trade and no price | These are readings, not forecasts | All |
 
 ## 9. What would make us stop
@@ -286,9 +286,16 @@ The cost of the test is not given in USD here. The Head of Staff sets the budget
 **Open points (not settled from the repo).**
 1. Technology: the GLD and URA close start dates (condition C1); a terms row for UUP (Nasdaq closes); the Fed H.10 dollar index; the World Bank crude oil column; the HQM history start.
 2. Quality and Risk: the GVZ start date and the personal copy for the reproduction.
-3. Quant: the assumptions s, correlation, S, costs and weights (measure them on the calibration months, write the records in `docs/assumptions/` before the build).
+3. Quant: measure only s, the correlation and S on the calibration months, for the disclosure and the trigger of section 4. The EWMA weights (0.94, 0.97) and the costs (10 bp GLD, 20 bp URA) stay fixed at the values of this page; the run only reports the result at double cost. Write the records in `docs/assumptions/` before the build (condition C-Q1 of Quality, 2026-12-06).
 4. Quant: do the Alpaca bars of GLD and URA contracts exist from 2024-02, and how thin is the URA chain?
 5. Head of Staff: the cost of the test in USD; the approval of the narrowing of the epic.
 6. The "secondary" marks (GVZ start, fund start dates, RiskMetrics weights, the rule of 30 for each parameter, gold free-market from 1975, the shape of the 2013, 2020 and 2021 to 2024 moves) are not read at a primary source.
+7. Record R1 settles these notes of Quality (cycle 2, 2026-12-06) before the freeze. R1 is written before any test month is scored:
+   - C1 also checks UUP and the GLD and URA daily closes in the store. If UUP is missing, the dollar driver is the Fed H.10 index after its terms row, or the driver test waits.
+   - R1 fixes the windows for each fund start, Alpaca start and GVZ start that the two branches do not cover. It uses the same shares as section 3.
+   - The minimum count of shape months for the trigger of section 4.
+   - The b window of the challenger (the later of the fund start and the spread start). The block, the draws and the seed of the bootstrap of the calibrated rule. The consequence of a forward pass.
+   - The window of the in-sample R2 of the true fit.
+8. Limits that this page accepts: circular shifts are weak placebos for persistent drivers (for example CPI). The cut years come from known history; the rule "at least 7 years, about 100 test months" does not fix them alone. The "secondary, from the coordinator" facts are settled by C1, not by this page.
 
 **Records.** R1 (condition C1, the branch of each fund): not written yet. A record has a date, the reason, and the proof that no data of the tests was read.
