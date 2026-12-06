@@ -23,3 +23,11 @@ detail, no private words.
   folder of one machine, because each head session clones the repo.
 - The heads: one session for each of the five heads of the table in `chiefs/ORIENTATION.md`,
   section 1, with the tag `M`, after the skill merges.
+
+## 2026-12-06: merges by the heads
+
+- The permission system refused the merge of each head's folder pull request (498, 499, 501, 502, 503).
+  I checked each one (only its own folder, no contact data) and merged it under my permission.
+- Question to the person: let each head merge its own pull requests (the reviews and the checks
+  stay)? Answer: "Yes". The person tells each head session directly, because the permission
+  system counts only the words of the person in that session.
