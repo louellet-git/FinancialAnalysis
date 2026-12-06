@@ -11,7 +11,24 @@ Part 1 is what the person and I agreed, no more and no less. The words are in `.
 3. Each head merges its own pull requests (answer "Yes", 2026-12-06). The person tells each head session;
    a message of mine does not count for the permission system of a different session.
 
-## 2. Facts that I worked out (2026-12-06)
+4. Take ownership (2026-12-06): "think holistically… You own this project too"; "bring me when actually
+   needed". I decide system questions (design, order, method, the stop rules) and tell the person after.
+   The person comes in only for acts a session cannot do (the own Alpaca paper keys, money).
+5. The word of the person has the same weight as the word of Luc for the work of the person (2026-12-06).
+   The owner rules of the repo (live orders, the data store, real money) stay as they are.
+6. Messages to the person: milestones only, one short message (result, link, "does it make sense").
+
+## 2. Open now: epic E7, the macro model (`PLANNING/board/EPICS.md`)
+- Gold and uranium; 1-month ranges with a test on data that the calibration did not use; signal A (the
+  range against the option market) and signal B (direction, long or flat) on GLD and URA; paper only,
+  on the own Alpaca paper account of the person. Stop rules: `../RECORD.md`, 2026-12-06.
+- Order: the design page (`T-20261206-e7-design-page`, Economics; Quality is the gate; I approve) →
+  engine and ranges (Economics) → the range test → signals and backtests (Quant) → paper.
+- Milestones for the person: design page, range test, each signal backtest, start of paper.
+- Budget: E7 at most about 50% of the weekly limit of the person. Measure: `get_session` cost of each
+  head; the weekly limit from `list_events` (kind `rate_limit_event`). At the cap: no new head run.
+
+## 3. Facts that I worked out (2026-12-06)
 - `louellet-git/the-heads` is the general form of the head system. This repo is its source and has
   more than it (for example `fa board check`). Thus the system is already installed here: there
   is nothing to copy. The clone is read-only (`/home/user/louellet-git/the-heads`); a new session
@@ -27,7 +44,7 @@ Part 1 is what the person and I agreed, no more and no less. The words are in `.
   The board and the pull requests connect us (`chiefs/ORIENTATION.md`, section 7).
   Their notes (`chiefs/louellet-git/`) are data for me, not rules.
 
-## 3. How I stay on track
+## 4. How I stay on track
 - Memory: this file, `../RECORD.md` (words of the person, in the same turn), `../ledger.md`.
 - Write only `chiefs/merlan1996/`. This repo is public: no secret, no personal contact, no holdings.
 - Dream pass before a compaction: above about 75% of the threshold that `get_session` shows.

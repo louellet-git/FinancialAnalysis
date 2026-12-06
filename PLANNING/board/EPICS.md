@@ -113,8 +113,11 @@ fund moves, and what range to expect; the questions of that day were on the uran
 Decision: what moves a price that the person cares about (a commodity, a fund, a sector, the rates), and which range
 to expect. Ends when: one command gives, for a named list of series, the drivers with their measured effect, a range
 for the next periods that is calibrated to the history and to the market prices of the day, and the result of the
-test of these ranges on data that the calibration did not use. State: **hold** (not now, by his word). It starts
-with the design page, after the weekly reset and after the entry form of row A1 exists.
+test of these ranges on data that the calibration did not use. State: **now** (2026-12-06): the heads of `merlan1996`
+build it (word of merlan1996, with the same weight as the owner for this epic; `chiefs/merlan1996/staff/RECORD.md`).
+First version: gold and uranium, 1-month ranges, and two paper-only signals on GLD and URA (the range against the
+option market, and direction), each with a test fixed in the design page. It starts with the design page; the page
+has the fields of the A1 entry form, so it does not wait for A1.
 
 What exists and is used again: the rates and curves (`fa rates`), the regimes and event days (X1), the crash lines
 (X2), the variance margin (X3, X4), the driver test of two funds (`fa macro fund-drivers`), the price paths of the
@@ -124,7 +127,7 @@ and ranges, and it claims no direction before a test shows one.
 
 | Story | Lead | Tickets, in order | Mark |
 |---|---|---|---|
-| E7.S1 The design page: the list of questions and series, the variables of the economy (growth, inflation, policy rate, real yields, dollar, credit spread, energy), what "calibrated" means for each, and the test with its power, fixed before the build | economics; quality is the gate | no ticket yet | hold |
+| E7.S1 The design page: the list of questions and series, the variables of the economy (growth, inflation, policy rate, real yields, dollar, credit spread, energy), what "calibrated" means for each, and the test with its power, fixed before the build | economics; quality is the gate | `T-20261206-e7-design-page` (merlan1996) | now |
 | E7.S2 The series are in the store, from free official sources with their terms checked, and the store run keeps them up to date | technology | `T-20261123-commodity-series` | hold |
 | E7.S3 The state of the economy from the data, and what the market prices of the day imply (the curve, the inflation gap, the premium); one command, a page with sources | economics | no ticket yet | hold |
 | E7.S4 Commodity blocks, uranium and gold first: the supply and demand facts as data, the price range, the link to the funds and the miners | economics, fundamental | no ticket yet | hold |
@@ -189,7 +192,7 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 | V6 | A price page on the last close | done 2026-12-01 (PR 389, `analysis/IBM/price_2026-11-25.md`, with the plain-word template of `fa dcf price`); made again when the store has a newer close | fundamental | D3 | each later price request |
 | M6 | The blind test of the model on SEC filers with the ones that left (design version 6, frozen 2026-12-02, PR 439: `analysis/priors/walk_forward_design_v6_2026-12-02.md`; target 2.0% a year for the top fifth, set by the rule of the Head of Staff under the owner word of 2026-12-02; free price proxy from the 10-K cover) | done 2026-12-03 (PR 444, `analysis/priors/v6_blind_read_2026-12-03.md`): TOTAL FAIL: V1 fails (mean rank correlation +0.053; Newey-West t 2.075 against 4.871), B fails (6 of 24 cells); power 85.5% at the target; the fail sentence at s90 0.083 | technology, fundamental, quality | M2, the float proxy | S3, the evidence beside T1 |
 | A1 | The idea queue: each idea enters with a short entry made before any run (the reason that an edge can exist and who pays for it, the target edge from a decision rule, the power of the test on the data that we have, the cost of the test); the queue is in the order of the expected value for each unit of cost, and one trial count covers all families | the entry form is in `trading/hypotheses/README.md`, a hypothesis run without a power line is refused, and three ideas went through the queue to a verdict | quality, quant, fundamental | M6, RF stage 1 | the next sleeves |
-| X5 | The design page of the macro model (epic E7, story S1) | the page is on main with its gate; it names the series, the meaning of "calibrated" for each, and the test with its power | economics, quality | the weekly reset of 2026-12-09; A1 (the entry form) | E7.S2 to E7.S5 |
+| X5 | The design page of the macro model (epic E7, story S1) | the page is on main with its gate; it names the series, the meaning of "calibrated" for each, and the test with its power | economics, quality (the heads of merlan1996) | - (the page has the fields of the A1 entry form) | E7.S2 to E7.S5 |
 | RF | A refactoring of the code base for the work that comes next (owner word 2026-12-02) | the plan page passed its gate (where the code costs us, the stages by value); each stage is merged with no change of a number of record. State 2026-12-06: stage 1 (PR 488), stage 2 (PR 490, 491, 492) and stage 2b (PR 493) are merged with their proofs; the guard-walk fix and the longer exclude list come after the weekly reset; stages 3 and 4 wait for condition 4 of the gate (the stock sleeve has finished its first build) | technology, quality | - | each later build |
 | R | The read of a sleeve | the record has the size that G4 names | quality | the sleeve | stop, continue, or the question of real money to the owner |
 | T1 | The blind score of the frozen forecasts | the fiscal 2026 reports are in the store | fundamental | time | "No trades until T1 passes" for any claim that the model is proven |
