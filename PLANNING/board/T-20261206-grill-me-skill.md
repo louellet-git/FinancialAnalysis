@@ -2,7 +2,7 @@
 id: T-20261206-grill-me-skill
 title: Add the grill-me skill (a copy of a third-party skill)
 area: docs
-status: in-progress
+status: review
 owner: merlan1996
 requested_by: merlan1996
 head: staff

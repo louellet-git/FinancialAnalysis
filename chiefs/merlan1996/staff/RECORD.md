@@ -14,3 +14,12 @@ detail, no private words.
 
 - Word of the person: "it can merge on its own volition". The Head of Staff merges its own pull
   requests with no question to the person. The gates and the check runs stay.
+
+## 2026-12-06: the heads and the grill-me skill
+
+- Word of the person: "I want you to start the heads but also install grill-me skill".
+- The skill: a copy of `grill-me` and `grilling` (Matt Pocock, MIT) in `.claude/skills/`, with the
+  license in `THIRD-PARTY.md` (ticket `T-20261206-grill-me-skill`). In the repo, not in the user
+  folder of one machine, because each head session clones the repo.
+- The heads: one session for each of the five heads of the table in `chiefs/ORIENTATION.md`,
+  section 1, with the tag `M`, after the skill merges.
