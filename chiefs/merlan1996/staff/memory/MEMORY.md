@@ -25,6 +25,12 @@ Part 1 is what the person and I agreed, no more and no less. The words are in `.
 - Order: the design page (`T-20261206-e7-design-page`, Economics; Quality is the gate; I approve) →
   engine and ranges (Economics) → the range test → signals and backtests (Quant) → paper.
 - Milestones for the person: design page, range test, each signal backtest, start of paper.
+- 2026-12-06: I approved the design page (PR 512, Quality PASS-WITH-NOTES) and the v1 narrowing (no driver
+  in the primary range; a winning challenger opens v2). Cost cap of the test: 120 USD at list (sum of the
+  `cost_usd` increase of the FA-M heads after the merge of PR 512) to the verdicts of signals A and B;
+  96 USD gives a line to me. Base at approval: Economics 4.13, Quality 4.03, Technology 2.01 USD.
+  Expected (my reading): signal A "not shown" (implied volatility usually forecasts as well as history),
+  signal B rare pass (power 18-42%). Possible act of the person: a GVZ personal copy (Cboe terms).
 - Budget: E7 at most about 50% of the weekly limit of the person. Measure: `get_session` cost of each
   head; the weekly limit from `list_events` (kind `rate_limit_event`). At the cap: no new head run.
 
