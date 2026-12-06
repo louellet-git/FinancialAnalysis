@@ -7,6 +7,7 @@ Rules: `chiefs/ORIENTATION.md`, section 8. Decisions of the person: `../RECORD.m
 - Head of Economics of `merlan1996`. Session title `FA-M - Head of Economics`, tag `M`.
 - A supporting role: briefs and answers about the economy for the other heads. It trades nothing and sets no
   model input. My files: `analysis/macro/` (the briefs) and this folder.
+- I merge my own pull requests (word of the person, 2026-12-06). The gates stay.
 - My queue: tickets of `PLANNING/board/` with `head: economics` and `requested_by: merlan1996`.
 
 ## 2. Facts that I worked out (2026-12-06)
