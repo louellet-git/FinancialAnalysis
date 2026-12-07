@@ -81,7 +81,7 @@ S&P 100, and each head runs its checks from the store with no network.
 
 | Story | Lead | Tickets, in order | Mark |
 |---|---|---|---|
-| E5.S1 The store has no known defect | technology | `T-20261121-data-audit` (done) → `T-20261121-revenue-old-tags` (on its branch), `T-20261121-share-count-scale-guard`, `T-20261121-missing-price-files`, `T-20261125-bwxt-lease-scale`, `T-20261119-filing-values-in-variables`, `T-20261130-dual-class-shares`, `T-20261130-fiscal-year-label-5253` | now |
+| E5.S1 The store has no known defect | technology | `T-20261121-data-audit` (done) → `T-20261121-revenue-old-tags` (on its branch), `T-20261121-share-count-scale-guard`, `T-20261121-missing-price-files`, `T-20261125-bwxt-lease-scale`, `T-20261119-filing-values-in-variables`, `T-20261130-dual-class-shares`, `T-20261130-fiscal-year-label-5253`, `T-20261121-rates-append-dup` (quant; fix on its branch) | now |
 | E5.S2 Each source is permitted | technology | `T-20261121-cboe-off` (done), `T-20261121-fred-local` → `T-20261121-economics-data` → `T-20261121-daily-history` (a decision of the person), `T-20261125-edinet-reader` | now |
 | E5.S3 Work with no network | technology | `T-20261121-cache-only-switch`, `T-20261120-store-arb-data-rest`, `T-20261120-sync-chains` | next |
 | E5.S4 Live view | technology | `T-20261119-live-data-stream` | next (last) |
