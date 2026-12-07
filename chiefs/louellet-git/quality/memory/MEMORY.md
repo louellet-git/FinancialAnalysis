@@ -14,11 +14,10 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. Memory of this head: the patterns of
 - OPEN for Luc: PR 463 (HoS merged two standards changes on its own record of the owner's words): paper stop
   rules (t <= -2 or control 4) and 6e (program controls replace the named person in the paper stage). Ask
   "approve 1/2" or "reverse" at the end of each reply until he answers.
-- OPEN: one dated line in QUALITY-STANDARDS section 5 (HoS 2026-12-04): a gate of a change to a file that a
-  test reads runs both suites on the PR head (CI path filter has no trading/** or PLANNING/**). Put it in
-  my next document PR.
+- OPEN: one dated line in QUALITY-STANDARDS section 5 (HoS 12-04): a change to a file that a test reads gets both
+  suites on the PR head (CI path filter has no trading/** or PLANNING/**). In my next document PR.
 - OPEN: Q&R writes the "Date of the first clean run" line of 6e in section 8 when Quant sends the run.
-- OPEN: dcf-stocks sends from 12-07 (PR 479 merged f89d5c6); each journal gives the filled share; FR decides
+- OPEN: dcf-stocks sends from 12-08 (12-07 lost: no --poll-secs 5; PR 517 merged by me 3c28249); filled share; FR decides
   if a partial first build is acceptable. PR 479 ticket waits for the smoke test (first start after a sale).
 - M2 v6 CLOSED 2026-12-03: one logged blind read, TOTAL FAIL, V1 FAIL (fail at s90 0.083). No new read.
 
@@ -49,6 +48,7 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. Memory of this head: the patterns of
 - A text walk or a guard over source: check where it stops reading (PR 493: first #[cfg(test)]); probe with the full text.
 ## Gate rules of my own (from misses)
 - 2026-12-01 (PR 408): when a commit adds or moves tests, check `cargo test -- --list` lists each test.
+- 2026-12-07 (PR 517): a release check uses a fresh target dir and a command with cd in each part (a stale dir gave a false error).
 - 2026-12-04 (PR 477 made main red): before a pass or a merge of ANY file that a test reads (trading/algo/*.toml,
   the envelope, data under trading/ or PLANNING/), run `cargo test --locked` on the head. CI does not run there.
 
