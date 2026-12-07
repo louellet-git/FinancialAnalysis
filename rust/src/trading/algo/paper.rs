@@ -6848,8 +6848,10 @@ sleeve = "spy-a"
             let e = plan_mode(&opts(cmd), &repo, &env, day, no_keys, boom).err().unwrap_or_else(|| panic!("not refused: {cmd}"));
             assert!(e.contains(word), "{cmd}: {e}");
         }
-        // Without --send the task name changes nothing: a dry run has no transport.
-        let m = plan_mode(&opts(&exact.replace(" --send", "")), &repo, &env, "2027-01-01", no_keys, boom).unwrap();
+        // Without --send the run is a rehearsal: the same task check (an ended task is refused), and no key and no transport.
+        let e = plan_mode(&opts(&exact.replace(" --send", "")), &repo, &env, "2027-01-01", no_keys, boom).err().unwrap();
+        assert!(e.contains("ended on"), "{e}");
+        let m = plan_mode(&opts(&exact.replace(" --send", "")), &repo, &env, "2026-11-30", no_keys, boom).unwrap();
         assert!(matches!(m, Some(Mode::DryRun)));
     }
 
@@ -6871,6 +6873,13 @@ sleeve = "spy-a"
         // The fixed command passes the task check and reaches the key read (no keys here: refused at that step, no transport).
         let e = plan_mode(&opts(fixed), &repo, &env, "2026-12-08", || None, boom).err().expect("no keys: refused");
         assert!(e.starts_with("--send needs ALPACA_PAPER_KEY_ID"), "{e}");
+        // The dry run is a rehearsal: the same commands without --send give the same task check, in any session, with no key and no transport.
+        let (mut cli, _) = host_env("dcf-cmd-dry", None, &["PATH", "CLAUDECODE"]);
+        cli.entrypoint = Some("cli".into());
+        let e = plan_mode(&opts(&old.replace(" --send", "")), &repo, &cli, "2026-12-08", no_keys, boom).err().expect("the dry run of the old command is refused");
+        assert!(e.contains("--poll-secs is 2, the task allows 5"), "{e}");
+        let m = plan_mode(&opts(&fixed.replace(" --send", "")), &repo, &cli, "2026-12-08", no_keys, boom).unwrap();
+        assert!(matches!(m, Some(Mode::DryRun)));
     }
 
     #[test]
