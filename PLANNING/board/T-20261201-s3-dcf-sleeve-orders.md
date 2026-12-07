@@ -7,7 +7,7 @@ owner: louellet-git
 head: quant
 story: E4.S5
 order: 1
-branch: claude/quant-s3-dcf-firing-cmd
+branch: claude/quant-s3-first-fills
 created: 2026-12-01
 requested_by: louellet-git
 acceptance: An order task for the rule trading/hypotheses/dcf-sleeve-paper-v1.toml is in trading/algo/order-tasks.toml and admitted by code through the gate of Quality and Risk ("Order code (paper only)"); a dry run with no --send is clean; then the first build with --send after Quality reads the journal lines. The scorecard does not score the build days; the forward test and the date-matched equal-weight benchmark start at the close of the day the build is complete.
