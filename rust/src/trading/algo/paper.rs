@@ -6761,7 +6761,7 @@ sleeve = "spy-a"
         let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(ORDER_TASKS_FILE)).unwrap();
         let want = OrderTask { name: "paper-spy-step-a".into(), owner_word: "2026-11-30".into(), end: "2026-12-31".into(), strategy: "demo".into(), symbol: "SPY".into(), broker: "alpaca-paper".into(), latest_until: Some("15:55".into()), window_reason: None, flat_at_close: false, poll_secs: 5.0, instrument: "stock".into(), sleeve: "spy-a".into(), first_build_date: None };
         let b = OrderTask { name: "paper-spy-option-b".into(), instrument: "option".into(), sleeve: "spy-opt-b".into(), ..want.clone() };
-        let c = OrderTask { name: "paper-dcf-stocks".into(), end: "2027-03-02".into(), strategy: STRATEGY_TARGETS.into(), symbol: String::new(), sleeve: SLEEVE_DCF.into(), first_build_date: Some("2026-12-07".into()), ..want.clone() };
+        let c = OrderTask { name: "paper-dcf-stocks".into(), end: "2027-03-02".into(), strategy: STRATEGY_TARGETS.into(), symbol: String::new(), sleeve: SLEEVE_DCF.into(), first_build_date: Some("2026-12-08".into()), ..want.clone() };
         assert_eq!(parse_order_tasks(&text).unwrap(), vec![want, b, c]);
         assert!(parse_order_tasks("task = 5").is_err());
         assert!(parse_order_tasks("").unwrap().is_empty());
@@ -6851,6 +6851,26 @@ sleeve = "spy-a"
         // Without --send the task name changes nothing: a dry run has no transport.
         let m = plan_mode(&opts(&exact.replace(" --send", "")), &repo, &env, "2027-01-01", no_keys, boom).unwrap();
         assert!(matches!(m, Some(Mode::DryRun)));
+    }
+
+    #[test]
+    fn the_firing_command_of_the_dcf_task_passes_the_task_check_only_with_the_task_poll_time() {
+        // 2026-12-07: the three dcf-stocks firings ran without --poll-secs 5; the default 2 s is not the task value, so the run stopped
+        // with exit 64 before any request. The firing text must carry --poll-secs 5.
+        use crate::trading::algo::cli::{parse_opts, plan_mode};
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let (mut env, _) = host_env("dcf-cmd", None, &["PATH", "CLAUDECODE", "CCR_SESSION_PROFILE"]);
+        env.entrypoint = Some("remote_trigger".into());
+        let opts = |s: &str| parse_opts(&s.split_whitespace().map(String::from).collect::<Vec<_>>()).unwrap();
+        let no_keys = || -> Option<PaperKeys> { panic!("the keys were read before the permission check") };
+        let boom = |_k: PaperKeys| -> Box<dyn Transport> { panic!("a transport was made") };
+        let old = "--strategy targets --broker alpaca-paper --send --order-task paper-dcf-stocks --until 11:48";
+        let e = plan_mode(&opts(old), &repo, &env, "2026-12-08", no_keys, boom).err().expect("the old firing command is refused");
+        assert!(e.contains("--poll-secs is 2, the task allows 5"), "{e}");
+        let fixed = "--strategy targets --broker alpaca-paper --poll-secs 5 --send --order-task paper-dcf-stocks --until 11:48";
+        // The fixed command passes the task check and reaches the key read (no keys here: refused at that step, no transport).
+        let e = plan_mode(&opts(fixed), &repo, &env, "2026-12-08", || None, boom).err().expect("no keys: refused");
+        assert!(e.starts_with("--send needs ALPACA_PAPER_KEY_ID"), "{e}");
     }
 
     #[test]
@@ -8870,7 +8890,7 @@ sleeve = "spy-a"
         let committed = tasks.iter().find(|t| t.sleeve == SLEEVE_DCF).expect("the task is back with the scorecard (phase 3)").clone();
         // The first build is admitted (PR 477, Quality and Risk, 2026-12-04). The rest of the task equals the example; the checks below
         // use the task without the date.
-        assert_eq!(committed.first_build_date.as_deref(), Some("2026-12-07"));
+        assert_eq!(committed.first_build_date.as_deref(), Some("2026-12-08"));
         let dcf = OrderTask { first_build_date: None, ..committed };
         assert_eq!(dcf, parse_order_tasks(DCF_TASK_EXAMPLE).unwrap().remove(0));
         admit(&dcf, &env, "2026-12-01").unwrap();

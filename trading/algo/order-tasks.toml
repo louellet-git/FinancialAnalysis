@@ -42,4 +42,4 @@ latest_until = "15:55"
 poll_secs = 5
 instrument = "stock"
 sleeve = "dcf-stocks"
-first_build_date = "2026-12-07"
+first_build_date = "2026-12-08"
