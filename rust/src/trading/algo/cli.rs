@@ -240,14 +240,18 @@ pub fn plan_mode_with(o: &Opts, repo: &Path, env: &paper::OrderEnv, today: &str,
         }
         return Ok(None);
     }
+    let task = o.order_task.as_deref().map(|name| paper::TaskRequest { name, strategy: &o.strategy, symbol: &o.symbol, broker: o.broker.as_deref(), poll_secs: o.poll_secs, until: &o.until, instrument: o.instrument, sleeve: if o.strategy == paper::STRATEGY_TARGETS { paper::SLEEVE_DCF } else { paper::sleeve_for(o.instrument) } });
+    let read = |p: &Path| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
     if o.send {
-        let task = o.order_task.as_deref().map(|name| paper::TaskRequest { name, strategy: &o.strategy, symbol: &o.symbol, broker: o.broker.as_deref(), poll_secs: o.poll_secs, until: &o.until, instrument: o.instrument, sleeve: if o.strategy == paper::STRATEGY_TARGETS { paper::SLEEVE_DCF } else { paper::sleeve_for(o.instrument) } });
-        paper::check_send_permission(env, repo, task.as_ref(), |p| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display())), today)?;
+        paper::check_send_permission(env, repo, task.as_ref(), read, today)?;
         admit()?;
         return paper::choose_mode(true, keys(), make).map(Some);
     }
-    if o.order_task.is_some() {
-        // A named task is admitted in a dry run too (a dry run of the task is the check of what a --send run would do), before any key is read.
+    if let Some(req) = task.as_ref() {
+        // A dry run of a named task is a rehearsal of the --send run: the same task check (arguments, dates, first_build_date) and the
+        // admission, before any key is read. Only the check of the session is not run, because a dry run sends nothing (2026-12-07:
+        // a dry run without this check passed a firing command that the --send run refused).
+        paper::check_order_task(req, &paper::parse_order_tasks(&read(&repo.join(paper::ORDER_TASKS_FILE))?)?, today)?;
         admit()?;
     }
     paper::choose_mode(false, None, make).map(Some)
@@ -1502,14 +1506,18 @@ mod tests {
         let keys_never = || -> Option<paper::PaperKeys> { panic!("the keys were read before the admission") };
         let boom = |_k: paper::PaperKeys| -> Box<dyn paper::Transport> { panic!("a transport was made") };
         let env = host_env("admit-dry", Some("box-1\n"), &["PATH"]);
-        let dry_task = opts("--strategy demo --broker alpaca-paper --order-task paper-spy-step-a");
-        let e = plan_mode_with(&dry_task, Path::new("/repo"), &env, TODAY, || Err("task x is NOT admitted".into()), keys_never, boom).err().unwrap();
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let dry_task = opts("--strategy demo --symbol SPY --broker alpaca-paper --poll-secs 5 --until 11:55 --order-task paper-spy-step-a");
+        let e = plan_mode_with(&dry_task, &root, &env, TODAY, || Err("task x is NOT admitted".into()), keys_never, boom).err().unwrap();
         assert!(e.contains("NOT admitted"), "{e}");
         let ran = std::cell::Cell::new(false);
-        let m = plan_mode_with(&dry_task, Path::new("/repo"), &env, TODAY, || { ran.set(true); Ok(()) }, keys_never, boom).unwrap();
+        let m = plan_mode_with(&dry_task, &root, &env, TODAY, || { ran.set(true); Ok(()) }, keys_never, boom).unwrap();
         assert!(matches!(m, Some(paper::Mode::DryRun)) && ran.get());
+        // The dry run is a rehearsal: the task check of the --send run comes first (here the default poll time 2 s), before the admission.
+        let other = opts("--strategy demo --symbol SPY --broker alpaca-paper --until 11:55 --order-task paper-spy-step-a");
+        let e = plan_mode_with(&other, &root, &env, TODAY, || panic!("the admission ran before the task check"), keys_never, boom).err().unwrap();
+        assert!(e.contains("--poll-secs is 2, the task allows 5"), "{e}");
         // The real admission: a task name that is not in the committed file is refused in a dry run before anything else.
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let read = |p: &Path| std::fs::read_to_string(p).map_err(|e| e.to_string());
         assert!(paper::admit_send(&root, Some("paper-spy-step-a"), TODAY, &read).is_ok());
         assert!(paper::admit_send(&root, Some("no-such-task"), TODAY, &read).unwrap_err().contains("no such task"));
