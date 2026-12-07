@@ -6,6 +6,7 @@ status: backlog
 owner: louellet-git
 requested_by: louellet-git
 head: quant
+story: E5.S1
 order: 1.0
 branch: claude/quant-rates-dup
 created: 2026-11-21
