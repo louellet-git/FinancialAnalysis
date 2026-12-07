@@ -18,3 +18,5 @@ Cause: each firing runs in a new container, so a later firing has no local journ
 Also in this branch: the two tests that read the committed order task file expect first_build_date 2026-12-04 (PR 477). Main failed these two tests after PR 477.
 
 PR 479 is merged (Quality and Risk PASS, with the added test through the mock broker: a sale of a position of an earlier day, then a start in a new container; stock +2.00, option -74.00, no stop). The smoke test is still open: the first firing B or C after a sale of a position of an earlier day must show the correct day_cash_flow in its paper_start line. Quant reads that firing and writes the result here.
+
+2026-12-07: no smoke result yet. No firing sold a position of an earlier day: both sleeves started the day flat, and no firing B or C showed a false stop (day P&L at the end: spy-a -1.40 USD, spy-opt-b -9.00 USD). The case comes on 2026-12-08: spy-a holds 1 SPY share overnight (firing C was refused its sell at the order cap, 9 of 10, a planned stop). If firing A sells it, firing B of 2026-12-08 is the smoke test.
