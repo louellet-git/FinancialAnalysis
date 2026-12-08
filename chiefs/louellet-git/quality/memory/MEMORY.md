@@ -17,8 +17,8 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. Memory of this head: the patterns of
 - OPEN: one dated line in QUALITY-STANDARDS section 5 (HoS 12-04): a change to a file that a test reads gets both
   suites on the PR head (CI path filter has no trading/** or PLANNING/**). In my next document PR.
 - OPEN: Q&R writes the "Date of the first clean run" line of 6e in section 8 when Quant sends the run.
-- OPEN: dcf-stocks sends from 12-08 (12-07 lost: no --poll-secs 5; PR 517 merged by me 3c28249); filled share; FR decides
-  if a partial first build is acceptable. PR 479 ticket waits for the smoke test (first start after a sale).
+- OPEN: dcf build 12-08: 18 of 20 filled (PR 517 me 3c28249, PR 520 0a92033); filled share to 12-11; FR decides
+  if partial is acceptable. PR 479 FAIL new container (partial journal): fix PR, gate before 11:45 NY 12-09.
 - M2 v6 CLOSED 2026-12-03: one logged blind read, TOTAL FAIL, V1 FAIL (fail at s90 0.083). No new read.
 
 ## How a review runs here
@@ -42,7 +42,7 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. Memory of this head: the patterns of
   data covers every row of the read (v6 control row was empty: survivor prices.json start 2016-11).
 - A mean of proxy returns: ask for outliers at both ends (v6 V2 -64%: the scale filter checks t0 only).
 - A start or restart change of the order code: ask for a test from a NEW container with no local journal and
-  a ledger of more than one day (two false stops, 12-03 and 12-04, came from fresh starts).
+  a ledger of more than one day, AND a PARTIAL journal (own firing only; PR 479 missed it, false stop 12-08).
 - A data-host change: past windows keep their end; a window to today has none (OPRA 403, PR 473).
 - Split-basis trap (skill point-in-time-test, build step 6): BKNG 25x; truncation and poison miss it.
 - A text walk or a guard over source: check where it stops reading (PR 493: first #[cfg(test)]); probe with the full text.
