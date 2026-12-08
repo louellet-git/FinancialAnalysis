@@ -1198,3 +1198,14 @@ compaction)."
   exclude list; stages 3 and 4 wait for the stock sleeve.
 - Also: the first orders of the stock sleeve need a new list for 2026-12-07 (pull request 487 of Quant Research);
   I gave Fundamental Research the confirmation of the 20 names, with the time limit of Monday 09:00 New York.
+
+## 2026-12-08, 17:11 UTC: the first fills of the stock sleeve (no word of his)
+
+- Broker read (mine): 8 stock positions of about 1,000 USD each (VIRT, ADT, JEF, CPB, PR, MGM, RYAN, CAG), all from
+  the first run of 2026-12-08. Chain row S3 is done.
+- The start slipped three times (2026-12-04, 12-05 and 12-07). Each cause was in the text around the program (a
+  question that was not sent, a list that could not be used on an extra day, a start command with one option
+  missing). Quant Research made two changes on my request: a dry run runs each check of a real run (pull request
+  517), and the start texts go into the repo with a test (a ticket, first in its queue).
+- A stop on the same day: the risk gate stopped every sleeve at 11:18 New York, because the broker refused a price
+  request with two symbols of the benchmark list. Pull request 520 corrects it; I put its gate first.
