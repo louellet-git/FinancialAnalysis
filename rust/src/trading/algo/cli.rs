@@ -485,12 +485,17 @@ fn report_prices(repo: &Path, data: &paper::ReportData, now: i64) -> Result<(sup
     names.sort();
     names.dedup();
     let mut stock_close = vec![];
-    for chunk in names.chunks(100) {
+    let by_symbol = alpaca_symbols_of(&names);
+    let symbols: Vec<String> = by_symbol.keys().cloned().collect();
+    for chunk in symbols.chunks(100) {
         let q = crate::market::alpaca::StockQuery { symbols: chunk, timeframe: "1Day", start: &start, to: &today, today: &today, adjustment: "raw", feed: &feed };
         match client.stock_bars(&q) {
             Ok(all) => {
                 for (sym, bars) in all {
-                    stock_close.extend(bars.iter().map(|b| (sym.clone(), ny_day(b.utc).0, b.c)));
+                    // The close is kept under each name that the symbol stands for (BF-B of a benchmark list and BF.B of an order).
+                    for name in by_symbol.get(&sym).map(|v| v.as_slice()).unwrap_or(std::slice::from_ref(&sym)) {
+                        stock_close.extend(bars.iter().map(|b| (name.clone(), ny_day(b.utc).0, b.c)));
+                    }
                 }
             }
             // One failed chunk does not empty the others.
@@ -498,6 +503,17 @@ fn report_prices(repo: &Path, data: &paper::ReportData, now: i64) -> Result<(sup
         }
     }
     Ok((super::scorecard::Prices { spy_raw, spy_total, option_close, stock_close }, errors))
+}
+
+/// The Alpaca symbol of each stock name, with the names it stands for. The store and the benchmark lists write `BF-B`, Alpaca writes `BF.B`: a
+/// name in the store form makes the whole request of its chunk HTTP 400 "invalid symbol" (2026-12-08: BF-B and MOG-A, the held names ADT, CAG and
+/// MGM had no close, STOP NOT CHECKABLE).
+fn alpaca_symbols_of(names: &[String]) -> std::collections::BTreeMap<String, Vec<String>> {
+    let mut m: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+    for n in names {
+        m.entry(crate::market::splits::to_alpaca_symbol(n)).or_default().push(n.clone());
+    }
+    m
 }
 
 fn read_envelope(repo: &Path) -> Result<paper::Envelope, String> {
@@ -1217,6 +1233,18 @@ mod tests {
 
     fn args(s: &str) -> Vec<String> {
         s.split_whitespace().map(String::from).collect()
+    }
+
+    #[test]
+    fn the_daily_closes_ask_alpaca_for_the_dot_form_and_keep_each_close_under_each_name() {
+        // 2026-12-08: BF-B and MOG-A of the benchmark list made two chunks HTTP 400 ("invalid symbol: BF-B"), and the held ADT, CAG and MGM had no close.
+        let names: Vec<String> = ["ADT", "BF-B", "BF.B", "MOG-A"].iter().map(|s| s.to_string()).collect();
+        let m = alpaca_symbols_of(&names);
+        assert_eq!(m.keys().cloned().collect::<Vec<_>>(), ["ADT", "BF.B", "MOG.A"]);
+        assert!(m.keys().all(|k| !k.contains('-')));
+        assert_eq!(m["BF.B"], ["BF-B", "BF.B"]);
+        assert_eq!(m["MOG.A"], ["MOG-A"]);
+        assert_eq!(m["ADT"], ["ADT"]);
     }
 
     #[test]
