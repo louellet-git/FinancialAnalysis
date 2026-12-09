@@ -5032,6 +5032,10 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
     lines.push(format!("risk report of {date} (the broker, GET only): our orders {} (filled {}, canceled {}, rejected {}, other {})", day.len(), count("filled"), count("canceled"), count("rejected"), day.len() - count("filled") - count("canceled") - count("rejected")));
     // The capital of the day: the history point of the date, else the nearest earlier point, else the equity now.
     let capital = d.history.iter().rfind(|(h, _)| h.as_str() <= date).map(|(_, x)| *x).or(d.equity);
+    // The capital of the 5% limit of an order: the equity at the close before the date (the `last_equity` of the order day), which the run sizes
+    // its buys with. The close of the date itself comes after the orders: it moves the limit of an order that was sent before it. No earlier
+    // point: the capital of the day.
+    let order_capital = d.history.iter().rfind(|(h, _)| h.as_str() < date).map(|(_, x)| *x).or(capital);
     // The checks for each sleeve (the sleeve is a part of the client id): the caps, the types and the sleeve limits.
     let mut groups: std::collections::BTreeMap<String, Vec<&ReportOrder>> = Default::default();
     for o in &day {
@@ -5125,7 +5129,7 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
                 if !e.task.time_in_force.contains(&o.tif) {
                     breaches.push(format!("order {} has the time in force '{}', not day", o.cid, o.tif));
                 }
-                if let (Some(l), Some(c), true) = (o.limit, capital, o.side == Side::Buy) {
+                if let (Some(l), Some(c), true) = (o.limit, order_capital, o.side == Side::Buy) {
                     let sleeve_capital = c * sl.capital_share_pct / 100.0;
                     let value = o.qty_units as f64 / UNITS_PER_SHARE as f64 * l;
                     if value > sleeve_capital * e.caps.max_order_pct_of_sleeve / 100.0 {
@@ -5173,9 +5177,9 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
             if o.qty < 1 || o.qty > max_qty {
                 breaches.push(format!("order {} has the quantity {}, sleeve {name} allows 1 to {max_qty}", o.cid, o.qty));
             }
-            match (o.limit, capital) {
+            match (o.limit, order_capital) {
                 (Some(l), Some(c)) => {
-                    // The capital of the percent limit is the sleeve capital: the share of the sleeve times the account equity of the day.
+                    // The capital of the percent limit is the sleeve capital: the share of the sleeve times the account equity at the close before the day.
                     let sleeve_capital = c * sl.capital_share_pct / 100.0;
                     let value = o.qty as f64 * l * mult as f64;
                     if o.side == Side::Buy && value > sleeve_capital * e.caps.max_order_pct_of_sleeve / 100.0 {
@@ -10740,6 +10744,33 @@ sleeve = "spy-a"
         let mut r = rig_on("units-whole", &w, Some("spy-a"));
         started(&mut r).unwrap();
         assert_eq!(r.h.broker_pos, 1);
+    }
+
+    #[test]
+    fn the_5_pct_limit_of_a_past_order_day_uses_the_close_before_the_day_not_the_close_of_the_day() {
+        // Invented, the form of 2026-12-08: the run sizes each dcf buy at 5% of 20% of `last_equity` (the close before the order day). The close of
+        // the order day comes after the orders: a report of that date on a later day must not measure the orders against it (a false breach).
+        let on = |n: usize, qty: i64, limit: f64| ReportOrder { cid: format!("fa-2027-03-22-dcf-stocks-targets-T{n}-{n:04}"), date: "2027-03-22".into(), status: "filled".into(), filled_units: qty * UNITS_PER_SHARE, ..rep_order(n, &format!("T{n}"), Side::Buy, qty, qty, limit, limit, 120 * n as i64) };
+        let mut d = rep_data();
+        d.now_secs = ny_ms("2027-03-23", 10, 0) / 1000;
+        d.targets = vec![("2027-03-22".into(), (0..20).map(|k| format!("T{k}")).collect())];
+        d.history = vec![("2027-03-19".into(), 100_000.0), ("2027-03-22".into(), 99_990.0)];
+        let over = |d: &ReportData| evaluate_report(d, "2027-03-22", &report_env(), None).breaches.into_iter().filter(|b| b.contains("over 5% of the sleeve capital")).collect::<Vec<_>>();
+        // 10 x 100.00 = 1000.00 USD = 5% of 20% of 100000 (the close of 03-19): no breach, also after the close of 03-22 (99990: 999.90 USD) is known.
+        d.orders = vec![on(1, 10, 100.0)];
+        assert!(over(&d).is_empty(), "{:?}", over(&d));
+        // The same report on the order day itself, before its close is in the history: the same answer.
+        let mut today = d.clone();
+        today.history.pop();
+        today.now_secs = ny_ms("2027-03-22", 15, 0) / 1000;
+        assert!(over(&today).is_empty(), "{:?}", over(&today));
+        // One cent above the limit of the close before the day: a BREACH, measured against 20000.00 USD.
+        d.orders = vec![on(2, 10, 100.001)];
+        assert!(over(&d).iter().any(|b| b.contains("the sleeve capital 20000.00 USD")), "{:?}", over(&d));
+        // No point before the date: the capital of the day (the point of the date), as before.
+        d.history = vec![("2027-03-22".into(), 99_990.0)];
+        d.orders = vec![on(1, 10, 100.0)];
+        assert!(over(&d).iter().any(|b| b.contains("the sleeve capital 19998.00 USD")), "{:?}", over(&d));
     }
 
     #[test]
