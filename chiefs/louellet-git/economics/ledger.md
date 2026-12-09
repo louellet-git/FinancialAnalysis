@@ -20,3 +20,6 @@
 | 16 | 2026-11-30 | M4 value history (French library; web-fetch terms, auditor); view engine first real run and QR condition | 90,000 | pending QR |
 | 17 | 2026-11-30 | M5 delisting returns (general-purpose literature search, auditor); JST reader started (valuation-quant) | 300,000 | pending QR |
 | 18 | 2026-11-30 | JST reader (valuation-quant x2, code-reviewer, test-engineer; records R0, R0b) | 450,000 | pending QR code gate |
+| 19 | 2026-11-30 | JST gate fixes (valuation-quant x2), xlsx `<t/>` fix (PR 376), R1 country lines (PR 379), inputs-only diagnosis (general-purpose), JST score page (PR 380, class Fail) | 600,000 | merged, QR PASS |
+| 20 | 2026-12-01 | Premium series on 82d749c: three container stops, resumable segments, 102 of 412 weeks; paused (harness limit); partial copy on branch econ/premium-series-partial (no PR) | 150,000 | paused, waits for the store Actions run |
+| 21 | 2026-12-09 | E7: X5 page already on main (merlan1996); Economics review of it and the offer for E7.S3 (ticket T-20261209-e7-design-review-economics) | 120,000 | review sent |
