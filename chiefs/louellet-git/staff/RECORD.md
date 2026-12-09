@@ -1245,3 +1245,14 @@ His words: "What's your goal for the week?"
   the three blocks that their first version does not have as questions (rates, the dollar, the equity market).
 - Measure 2 of my goal of the week is now: this review is delivered, and the next step of E7 is known.
 - My rule from it: I read `PLANNING/board/EPICS.md` on main before I give a row to a head.
+
+## 2026-12-09, 19:12 UTC: hold off work after 15% used
+
+His words: "Lets hold off work after 15% used"
+
+- My reading (mine): when 15% of the weekly token limit of his account is used, the work of the heads stops. I cannot
+  read the percent of the account; I read only the cost of each session.
+- Done in the same turn: each head that works got a hold: start nothing new. One piece in flight goes on, because
+  without it no paper sleeve starts on 2026-12-10: pull request 526 with its gate. The scheduled runs (the paper
+  firings, the store runs, the option save) stay as they are until he answers my two questions: if these runs go on
+  after 15%, and what the usage page shows now.
