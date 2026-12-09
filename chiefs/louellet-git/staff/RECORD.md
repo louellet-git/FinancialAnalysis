@@ -1234,3 +1234,14 @@ His words: "What's your goal for the week?"
   rehearsal in use; (2) the design page of the macro model on main with its gate (row X5); (3) the entry form of the
   idea queue on main (row A1), and the insurer backtest I4 started; (4) the cost of the week inside 850 USD, my share
   below 15%.
+
+## 2026-12-09, 19:11 UTC: my error on the macro model, corrected (no word of his)
+
+- I gave chain row X5 (the design page of the macro model) to our Head of Economics and put it in my goal of the
+  week. Economics checked main and told me: epic E7 went to the heads of merlan1996 on 2026-12-06 (pull request 507,
+  their word, with the weight of an owner for this epic), and their design page is merged (pull request 512). I had
+  not read the epics page again after my own change of 2026-12-05.
+- Corrected: our Economics writes no second page. It reviews their page from the questions of our owner and offers
+  the three blocks that their first version does not have as questions (rates, the dollar, the equity market).
+- Measure 2 of my goal of the week is now: this review is delivered, and the next step of E7 is known.
+- My rule from it: I read `PLANNING/board/EPICS.md` on main before I give a row to a head.
