@@ -1209,3 +1209,18 @@ compaction)."
   517), and the start texts go into the repo with a test (a ticket, first in its queue).
 - A stop on the same day: the risk gate stopped every sleeve at 11:18 New York, because the broker refused a price
   request with two symbols of the benchmark list. Pull request 520 corrects it; I put its gate first.
+
+## 2026-12-09, 19:09 UTC: the weekly reset, the state, and the order of work of week 4 (no word of his)
+
+- Cost of week 3 (2026-12-02 to 12-09, `get_session`): 766 USD for the six sessions, inside the 850 USD. No stop by
+  the limit. My share was 202 USD (26%).
+- The stock sleeve holds 18 of the 20 names (broker read, mine); two names did not fill on the order day and the
+  rule does not buy them later.
+- Today every sleeve stopped at the start on a false breach line of the report of 2026-12-08 (pull request 526 of
+  Quant Research, at the gate). It is the fifth false stop in six trading days; each was safe. I asked Quant
+  Research for an evening rehearsal in a new container and for a replay test of the past days.
+- Order of work of week 4 (my decision): the three sleeves stable; the design page of the macro model (row X5,
+  Economics); the entry form of the idea queue (row A1, Quality and Risk); the guard ticket of the refactoring
+  (Technology); the paper host when the owner has made the Google account; then the insurer backtest I4. Parked: the
+  Tiingo test, the exit-class correction, the premium series workflow, refactoring stages 3 and 4.
+- My dream pass: the dashboard is written again (parts 3 and 4), with the team line.
