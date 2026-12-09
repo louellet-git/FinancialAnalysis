@@ -17,9 +17,11 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. Memory of this head: the patterns of
 - OPEN: one dated line in QUALITY-STANDARDS section 5 (HoS 12-04): a change to a file that a test reads gets both
   suites on the PR head (CI path filter has no trading/** or PLANNING/**). In my next document PR.
 - OPEN: Q&R writes the "Date of the first clean run" line of 6e in section 8 when Quant sends the run.
-- OPEN: dcf build 12-08: 18 of 20 filled (PR 517 me 3c28249, PR 520 0a92033); filled share to 12-11; FR decides
-  if partial is acceptable. PR 479 FAIL new container (partial journal): fix PR, gate before 11:45 NY 12-09.
-- M2 v6 CLOSED 2026-12-03: one logged blind read, TOTAL FAIL, V1 FAIL (fail at s90 0.083). No new read.
+- OPEN: dcf build 12-08: 18 of 20 filled; extra days to 12-11; filled share to FR. Gates this week: PR 524 (day cash
+  flow, smoke = firing B/C after own fill), PR 526 (5% check basis = close before the order day; false breach 12-08).
+- OPEN (HoS 12-09): entry form of chain row A1 in trading/hypotheses/README.md (edge reason and payer, target edge
+  from a decision rule, power on our data, cost); gate the X5 macro design page; answer Quant on broker records as
+  replay fixtures (privacy, terms). Budget about 850 USD/week for six sessions; my week about 130.
 
 ## How a review runs here
 - One detached worktree for each review (`git worktree add --detach /home/user/qa-<name> <commit>`); own
@@ -27,7 +29,6 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. Memory of this head: the patterns of
 - A refactor or a merge: build the base too and ask for a byte comparison (`cmp`). Cheap and strong.
 - Data: fa-data is PRIVATE (checked 2026-12-05). Attach it read-only; name the store commit in each verdict.
 - No bulk download; harness in scratch only. My session gets HTTP 401 from data.alpaca.markets (12-03).
-- A release binary hash differs by build path: record the commit, check the author's hash only as a record.
 - An agent's verdict can disagree with its levels. Set the verdict from the levels, after "Proportion".
 - I merge only where a record makes my merge the act (S3 date PR = admission); merge with `gh api` PUT.
 
@@ -37,14 +38,12 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. Memory of this head: the patterns of
 - A fit: convergence and bound parameters. A new fallback tag: check other companies and old periods.
 - QA levels: MIN when no value, data or trade can change; say each level change in the verdict.
 - A weighted sum over a list: ask for the top weights and the excluded part (one 1000x share count).
-- Model change: model doc and records current; record number in its head's range (QR 230-249).
 - A design before a run: one primary test, a fixed rule, review before data. Before a FREEZE: check that the
   data covers every row of the read (v6 control row was empty: survivor prices.json start 2016-11).
 - A mean of proxy returns: ask for outliers at both ends (v6 V2 -64%: the scale filter checks t0 only).
 - A start or restart change of the order code: ask for a test from a NEW container with no local journal and
   a ledger of more than one day, AND a PARTIAL journal (own firing only; PR 479 missed it, false stop 12-08).
 - A data-host change: past windows keep their end; a window to today has none (OPRA 403, PR 473).
-- Split-basis trap (skill point-in-time-test, build step 6): BKNG 25x; truncation and poison miss it.
 - A text walk or a guard over source: check where it stops reading (PR 493: first #[cfg(test)]); probe with the full text.
 ## Gate rules of my own (from misses)
 - 2026-12-01 (PR 408): when a commit adds or moves tests, check `cargo test -- --list` lists each test.
@@ -53,7 +52,8 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. Memory of this head: the patterns of
   the envelope, data under trading/ or PLANNING/), run `cargo test --locked` on the head. CI does not run there.
 
 ## Team
-- 2026-12-05: lesson: my own small reproductions made the v6 passes cheap and exact. No change: both misses were my own checks.
+- 2026-12-09: lesson: five false stops in six days, all fail-closed, each from a state the tests did not hold (fresh
+  container, partial journal, symbol form, capital basis). Probes of my own found the chain double count. No change.
 
 ## Dream pass (before a compaction, above about 75% in `get_session`, or on "dream")
-Last pass: 2026-12-05 (dashboard rewritten from the 12-03 to 12-05 work). Compaction 12-05: hook seen; no new pass needed.
+Last pass: 2026-12-09 (context about 90%; goal and team updated from the 12-06 to 12-09 gates).
