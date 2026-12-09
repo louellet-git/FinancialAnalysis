@@ -1224,3 +1224,13 @@ compaction)."
   (Technology); the paper host when the owner has made the Google account; then the insurer backtest I4. Parked: the
   Tiingo test, the exit-class correction, the premium series workflow, refactoring stages 3 and 4.
 - My dream pass: the dashboard is written again (parts 3 and 4), with the team line.
+
+## 2026-12-09, 19:10 UTC: my goal for the week
+
+His words: "What's your goal for the week?"
+
+- My answer (a goal that he can check at the reset of 2026-12-16): the paper machine is reliable, and the next search
+  for an edge is on a tested path. Measures: (1) three trading days in a row with no false stop, with the evening
+  rehearsal in use; (2) the design page of the macro model on main with its gate (row X5); (3) the entry form of the
+  idea queue on main (row A1), and the insurer backtest I4 started; (4) the cost of the week inside 850 USD, my share
+  below 15%.
