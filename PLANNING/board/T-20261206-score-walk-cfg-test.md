@@ -1,6 +1,6 @@
 ---
 id: T-20261206-score-walk-cfg-test
-title: "The score-key guard walk reads the code after a test-only item"
+title: "The score-key guard walk reads the code after a test-only item; then the list of the 37 files out of the walk"
 area: engine
 status: in-progress
 owner: louellet-git
@@ -10,13 +10,16 @@ order: 6
 story: E6.S6
 branch: claude/score-walk-cfg-test
 created: 2026-12-06
-acceptance: "`reached()` in rust/src/portfolio/panel.rs stops reading a file only at a `#[cfg(test)]` that a `mod` item or a `#[path]` line follows (or the guard test fails when a reached file has a `#[cfg(test)]` on an item that is not a module). A mutant test: production code after an early `#[cfg(test)] fn` that names a listed module must be reached. The guard test passes on main with the same exclude list. Do this before the next change of rust/score_key_exclude.txt."
+acceptance: "Part 1: `reached()` in rust/src/portfolio/panel.rs stops reading a file only at a `#[cfg(test)]` that a module follows; a mutant test shows that production code after an early `#[cfg(test)] fn` is reached; the guard test passes on main with the same exclude list. Part 2 (after part 1): the 37 files that the walk does not reach go into rust/score_key_exclude.txt, with the proof of stage 2b and a full-text walk run; Quality and Risk gates it."
 ---
-Finding 1 of the QA gate of PR 493 (RF stage 2b, 2026-12-06). Today `reached()` reads a file up to its first `#[cfg(test)]`
-(`full.split("#[cfg(test)]").next()`). No reached file has a `#[cfg(test)]` on an item that is not a module (QA checked each file
-of the full-text walk), so the exclude list is correct today. Such items exist in files that the walk does not reach now
-(dcf/market_jst_score.rs, walkforward.rs, wf_v6.rs, wf_power.rs, trading/algo/paper.rs). If an edit makes one of them reached, a
-call from the code after that item to a listed module is not seen: the key does not change for a changed score code, and an old
-panel is accepted.
-After this ticket: a separate pull request may list the 37 other files that the walk does not reach (17 of 131 key changes
-avoided in all, against 13 now), with the same proof as stage 2b and a full-text walk run (QA gates it).
+Decision of the Head of Staff (2026-12-06): starts after the reset of 2026-12-09, after the paper host; the fix comes first,
+because a wrong exclusion gives an old panel with no warning.
+Part 1 is finding 1 of the QA gate of PR 493. Today `reached()` reads a file up to its first `#[cfg(test)]`. No reached file
+has a `#[cfg(test)]` on an item that is not a module (QA checked each file of the full-text walk), so the list is correct
+today. Such items exist in files that the walk does not reach now (dcf/market_jst_score.rs, walkforward.rs, wf_v6.rs,
+wf_power.rs, trading/algo/paper.rs).
+Code of part 1 (not merged, no pull request yet): branch claude/score-walk-cfg-test, commit 9cc6f13 (`score_text`; mutant test
+`the_walk_reads_the_code_after_a_test_only_item_and_not_a_test_module`, which fails with the old rule; the reach is 62 files
+with both rules today). Merge main into it before the pull request, and run both suites again.
+Part 2: on the 139 commits of stage 1, the full list gives 106 key changes against 118 with the list of PR 493 (12 more
+avoided). PR 493 also moved `print_rows`, so `dcf/assumptions.rs` left the walk too: measure the count again.

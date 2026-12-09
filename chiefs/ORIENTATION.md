@@ -180,6 +180,7 @@ Rules for a change:
 | `data-source-onboarding`, `release-checks`, `ticket-workflow`, `secrets-and-privacy` | Technology |
 | `point-in-time-test`, `investigation-report` | Fundamental Research |
 | `model-validation`, `number-audit`, `valuation-report-review`, `ste-writing` | Quality and Risk |
+| `grill-me`, `grilling` (copies of third-party skills; keep the text of the source) | Staff |
 
 A new skill belongs to the head that writes it.
 

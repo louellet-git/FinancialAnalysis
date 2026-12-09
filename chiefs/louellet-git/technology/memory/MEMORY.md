@@ -1,17 +1,17 @@
 # Dashboard: technology (louellet-git)
 For the next session of this head: how the environment and the sources behave, and what the person
 decided. Keep this file below 60 lines. Started 2026-11-20.
-Dream pass: 2026-12-05 22:40 UTC (before a compaction). Hook: hook not seen (compaction of 2026-12-05).
-Team line (2026-12-05): lesson: QA found a gap in the import walk of my own guard test (re-exports, bare
-child paths): a guard needs a test of its own walker; change: `point-in-time-test` skill, Pre-register 3.
+Dream pass: 2026-12-09 19:15 UTC (before a compaction). Hook: hook not seen (compaction of 2026-12-05).
+Team line (2026-12-09): lesson: I sent the HoS a reach count from a simulation (63, real 62) and a gain with no base
+(the HoS read 4, real 12); change: tested rule below (a number of record comes from the real tree, with its base).
 
-## Order now (Head of Staff, 2026-12-05; the board and `EPICS.md` have the state)
-1. Protected: the store runs, the daily option save (trigger D4, to "20 of 20"), the paper firings Mon-Wed.
-2. Now: `T-20261206-score-walk-cfg-test` (QA finding 1 of PR 493; before the next change of the exclude list).
-   The 37 other files out of the walk (17 of 131 avoided in all) wait for it and for a word of the HoS.
-3. Not now: `rust/src/trading/algo`, stages 3 and 4, side clean-up. Reset of the budget: 2026-12-09 16:00 UTC.
+## Order now (Head of Staff, 2026-12-09; budget of FA about 850 USD a week for six sessions; I used about 225)
+1. Protected: the store runs, the daily option save (trigger D4, to "20 of 20"; 6 of 20 on 12-08).
+2. The paper host first, on the day the owner has the Google account (guide ready). Else: `T-20261206-score-walk-cfg-test`
+   (part 1 the walk fix, part 2 the 37 files), each with the QA gate; one message to the HoS for each merge or a blocker.
+3. Parked until the HoS says: Tiingo test, exit-class correction, premium series workflow, RF stages 3 and 4.
 Done: M6 (v6 blind read, PR 444, TOTAL FAIL); RF stage 1 (PR 488, 8 of 131 key changes avoided); RF stage 2
-(PRs 490-492, 4 findings reported) and 2b (PR 493: two pure moves, walk 128 -> 63 files, 13 of 131 avoided with stage 1).
+(PRs 490-492; 4 findings in T-20261206-helper-rule-differences) and 2b (PR 493: walk 128 -> 62 files, 13 of 131 avoided).
 Open: the store run check "more than 1% of the SEC companies old" failed on 12-03 (after the reset);
 a weekly-mode run before each rebalance build (FR asked; to the board after the reset).
 
@@ -48,3 +48,5 @@ a weekly-mode run before each rebalance build (FR asked; to the board after the 
 - Push to the store in parts below 40 MB compressed or 70 MB of text. Windows check: `cargo check --target
   x86_64-pc-windows-gnu`.
 - GitHub: `gh api` REST only; GraphQL and `gh pr` fail.
+- A number for the HoS or a PR comes from the real tree, not a simulation, and names its base ("12 more than the list of
+  PR 493"). Perl `s|..|..|` with `\|` in the pattern makes an alternation: use `#` or a script with `\Q..\E`. No `/usr/bin/time`.

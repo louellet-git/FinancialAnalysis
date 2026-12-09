@@ -48,3 +48,35 @@ The `PCG64` generator (XSL-RR 128/64, `src/pcg64/pcg64.h` and `pcg64.c` in numpy
 work of Melissa O'Neill (2014) and Robert Kern (2015), under the Apache License 2.0
 (http://www.apache.org/licenses/LICENSE-2.0). `nprandom.rs` is a new Rust program of the
 same algorithm: the multiplier, the step, the output function and the seeding.
+
+## grill-me and grilling (skills)
+
+`.claude/skills/grill-me/SKILL.md` and `.claude/skills/grilling/SKILL.md` are copies, with no
+change, of the skills of Matt Pocock (`skills/productivity/grill-me` and
+`skills/productivity/grilling`, commit `f72828b`). Only a person starts `grill-me` (`/grill-me`); it
+calls `grilling`. Keep the text of the source. To update, copy the new files of the source again.
+Source: https://github.com/mattpocock/skills
+
+The skills are licensed under the MIT License:
+
+    MIT License
+
+    Copyright (c) 2026 Matt Pocock
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.

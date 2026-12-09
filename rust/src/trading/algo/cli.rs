@@ -240,14 +240,18 @@ pub fn plan_mode_with(o: &Opts, repo: &Path, env: &paper::OrderEnv, today: &str,
         }
         return Ok(None);
     }
+    let task = o.order_task.as_deref().map(|name| paper::TaskRequest { name, strategy: &o.strategy, symbol: &o.symbol, broker: o.broker.as_deref(), poll_secs: o.poll_secs, until: &o.until, instrument: o.instrument, sleeve: if o.strategy == paper::STRATEGY_TARGETS { paper::SLEEVE_DCF } else { paper::sleeve_for(o.instrument) } });
+    let read = |p: &Path| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
     if o.send {
-        let task = o.order_task.as_deref().map(|name| paper::TaskRequest { name, strategy: &o.strategy, symbol: &o.symbol, broker: o.broker.as_deref(), poll_secs: o.poll_secs, until: &o.until, instrument: o.instrument, sleeve: if o.strategy == paper::STRATEGY_TARGETS { paper::SLEEVE_DCF } else { paper::sleeve_for(o.instrument) } });
-        paper::check_send_permission(env, repo, task.as_ref(), |p| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display())), today)?;
+        paper::check_send_permission(env, repo, task.as_ref(), read, today)?;
         admit()?;
         return paper::choose_mode(true, keys(), make).map(Some);
     }
-    if o.order_task.is_some() {
-        // A named task is admitted in a dry run too (a dry run of the task is the check of what a --send run would do), before any key is read.
+    if let Some(req) = task.as_ref() {
+        // A dry run of a named task is a rehearsal of the --send run: the same task check (arguments, dates, first_build_date) and the
+        // admission, before any key is read. Only the check of the session is not run, because a dry run sends nothing (2026-12-07:
+        // a dry run without this check passed a firing command that the --send run refused).
+        paper::check_order_task(req, &paper::parse_order_tasks(&read(&repo.join(paper::ORDER_TASKS_FILE))?)?, today)?;
         admit()?;
     }
     paper::choose_mode(false, None, make).map(Some)
@@ -481,12 +485,17 @@ fn report_prices(repo: &Path, data: &paper::ReportData, now: i64) -> Result<(sup
     names.sort();
     names.dedup();
     let mut stock_close = vec![];
-    for chunk in names.chunks(100) {
+    let by_symbol = alpaca_symbols_of(&names);
+    let symbols: Vec<String> = by_symbol.keys().cloned().collect();
+    for chunk in symbols.chunks(100) {
         let q = crate::market::alpaca::StockQuery { symbols: chunk, timeframe: "1Day", start: &start, to: &today, today: &today, adjustment: "raw", feed: &feed };
         match client.stock_bars(&q) {
             Ok(all) => {
                 for (sym, bars) in all {
-                    stock_close.extend(bars.iter().map(|b| (sym.clone(), ny_day(b.utc).0, b.c)));
+                    // The close is kept under each name that the symbol stands for (BF-B of a benchmark list and BF.B of an order).
+                    for name in by_symbol.get(&sym).map(|v| v.as_slice()).unwrap_or(std::slice::from_ref(&sym)) {
+                        stock_close.extend(bars.iter().map(|b| (name.clone(), ny_day(b.utc).0, b.c)));
+                    }
                 }
             }
             // One failed chunk does not empty the others.
@@ -494,6 +503,17 @@ fn report_prices(repo: &Path, data: &paper::ReportData, now: i64) -> Result<(sup
         }
     }
     Ok((super::scorecard::Prices { spy_raw, spy_total, option_close, stock_close }, errors))
+}
+
+/// The Alpaca symbol of each stock name, with the names it stands for. The store and the benchmark lists write `BF-B`, Alpaca writes `BF.B`: a
+/// name in the store form makes the whole request of its chunk HTTP 400 "invalid symbol" (2026-12-08: BF-B and MOG-A, the held names ADT, CAG and
+/// MGM had no close, STOP NOT CHECKABLE).
+fn alpaca_symbols_of(names: &[String]) -> std::collections::BTreeMap<String, Vec<String>> {
+    let mut m: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+    for n in names {
+        m.entry(crate::market::splits::to_alpaca_symbol(n)).or_default().push(n.clone());
+    }
+    m
 }
 
 fn read_envelope(repo: &Path) -> Result<paper::Envelope, String> {
@@ -1216,6 +1236,18 @@ mod tests {
     }
 
     #[test]
+    fn the_daily_closes_ask_alpaca_for_the_dot_form_and_keep_each_close_under_each_name() {
+        // 2026-12-08: BF-B and MOG-A of the benchmark list made two chunks HTTP 400 ("invalid symbol: BF-B"), and the held ADT, CAG and MGM had no close.
+        let names: Vec<String> = ["ADT", "BF-B", "BF.B", "MOG-A"].iter().map(|s| s.to_string()).collect();
+        let m = alpaca_symbols_of(&names);
+        assert_eq!(m.keys().cloned().collect::<Vec<_>>(), ["ADT", "BF.B", "MOG.A"]);
+        assert!(m.keys().all(|k| !k.contains('-')));
+        assert_eq!(m["BF.B"], ["BF-B", "BF.B"]);
+        assert_eq!(m["MOG.A"], ["MOG-A"]);
+        assert_eq!(m["ADT"], ["ADT"]);
+    }
+
+    #[test]
     fn the_simulator_files_of_a_day_carry_the_sleeve_and_the_stop_file_stays_one() {
         let dir = Path::new("/r/data/processed/algo/2026-12-01");
         let a = sim_file(dir, "demo", paper::sleeve_for(Instrument::Stock), "inputs.jsonl");
@@ -1502,14 +1534,18 @@ mod tests {
         let keys_never = || -> Option<paper::PaperKeys> { panic!("the keys were read before the admission") };
         let boom = |_k: paper::PaperKeys| -> Box<dyn paper::Transport> { panic!("a transport was made") };
         let env = host_env("admit-dry", Some("box-1\n"), &["PATH"]);
-        let dry_task = opts("--strategy demo --broker alpaca-paper --order-task paper-spy-step-a");
-        let e = plan_mode_with(&dry_task, Path::new("/repo"), &env, TODAY, || Err("task x is NOT admitted".into()), keys_never, boom).err().unwrap();
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let dry_task = opts("--strategy demo --symbol SPY --broker alpaca-paper --poll-secs 5 --until 11:55 --order-task paper-spy-step-a");
+        let e = plan_mode_with(&dry_task, &root, &env, TODAY, || Err("task x is NOT admitted".into()), keys_never, boom).err().unwrap();
         assert!(e.contains("NOT admitted"), "{e}");
         let ran = std::cell::Cell::new(false);
-        let m = plan_mode_with(&dry_task, Path::new("/repo"), &env, TODAY, || { ran.set(true); Ok(()) }, keys_never, boom).unwrap();
+        let m = plan_mode_with(&dry_task, &root, &env, TODAY, || { ran.set(true); Ok(()) }, keys_never, boom).unwrap();
         assert!(matches!(m, Some(paper::Mode::DryRun)) && ran.get());
+        // The dry run is a rehearsal: the task check of the --send run comes first (here the default poll time 2 s), before the admission.
+        let other = opts("--strategy demo --symbol SPY --broker alpaca-paper --until 11:55 --order-task paper-spy-step-a");
+        let e = plan_mode_with(&other, &root, &env, TODAY, || panic!("the admission ran before the task check"), keys_never, boom).err().unwrap();
+        assert!(e.contains("--poll-secs is 2, the task allows 5"), "{e}");
         // The real admission: a task name that is not in the committed file is refused in a dry run before anything else.
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let read = |p: &Path| std::fs::read_to_string(p).map_err(|e| e.to_string());
         assert!(paper::admit_send(&root, Some("paper-spy-step-a"), TODAY, &read).is_ok());
         assert!(paper::admit_send(&root, Some("no-such-task"), TODAY, &read).unwrap_err().contains("no such task"));
