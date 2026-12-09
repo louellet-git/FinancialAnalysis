@@ -45,7 +45,7 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
 - Standards PR 463 (his word 12-03: "If you think you should approve then you approve"): a paper sleeve stops at t <= -2 or control 4; control 6e paper stage starts when Quality writes the date of the first clean close-only run.
 - "It should be code" (12-03): the paper host (a free Google machine) is the next build of Technology; it waits for his Google account.
 - Waits for him: the Google account; the tag of 515ad21; two Alpaca secrets in `fa-data`; his GitHub plan and minutes; the EDINET key; the R floor of the insurer (at I5).
-- Epic E7, the macro model (12-05): row X5, the design page, at Economics in week 4. Row A1, the idea queue: the entry form at Quality. The insurer backtest I4 at Quant after the sleeves are stable.
+- Epic E7, the macro model (12-05): the heads of merlan1996 build it (their word, 12-06; design page PR 512). Our Economics reviews their page; it writes no second page. Read `EPICS.md` on main before I give a row to a head (my error 12-09). Row A1, the idea queue: the entry form at Quality. The insurer backtest I4 at Quant after the sleeves are stable.
 - Refactoring (12-05: "run a refactoring"): stages 1, 2, 2b merged; the guard ticket and the 37-file list at Technology; stages 3 and 4 wait for condition 4 of the gate.
 - The compaction hook (12-05) is in the-heads and here; each head writes "hook seen" or not after its next compaction.
 - His own affairs (12-02, 12-05): answers in the chat only (item 12 of part 1).
