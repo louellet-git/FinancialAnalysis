@@ -1256,3 +1256,15 @@ His words: "Lets hold off work after 15% used"
   without it no paper sleeve starts on 2026-12-10: pull request 526 with its gate. The scheduled runs (the paper
   firings, the store runs, the option save) stay as they are until he answers my two questions: if these runs go on
   after 15%, and what the usage page shows now.
+
+## 2026-12-10, 14:55 UTC: the hold stays; a start stop with a new cause (no word of his)
+
+- He has not answered my two questions on the hold (if the scheduled runs go on after 15%, and what the usage page
+  shows). The hold stays: no new work, no code.
+- The 09:35 starts of 2026-12-10 stopped (safe, no order): three held stocks had no trade yet on the free price feed
+  at 09:38. Pull request 526 is merged, and the report gave RISK PASS at 09:54. My decision: no code now; Quant
+  Research moves the first start to 09:50 if this is only a schedule change; the code fix (a held name with no bar of
+  today uses its last close, with the agreement of Quality and Risk on the control) is first when the hold ends.
+- A fact on my cost numbers: `get_session` showed for my session only 0.31 USD more after about 25 tool calls and
+  two restarts of the worker. So the session costs can be too low after a restart. They are a lower bound; the usage
+  page of his account is the true number.
