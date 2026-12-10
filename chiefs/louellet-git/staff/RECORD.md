@@ -1268,3 +1268,16 @@ His words: "Lets hold off work after 15% used"
 - A fact on my cost numbers: `get_session` showed for my session only 0.31 USD more after about 25 tool calls and
   two restarts of the worker. So the session costs can be too low after a restart. They are a lower bound; the usage
   page of his account is the true number.
+
+## 2026-12-10, 21:12 UTC: a real stop, and an order after the stop (no word of his)
+
+- 11:49 New York: the stock sleeve reached its daily loss stop (399.56 USD, 2% of the sleeve) on a market day of
+  about -1.8%. The control acted as written.
+- 13:49 New York (18:49 UTC, broker read, mine): a new run in a new container measured the stop again and bought
+  VNOM (23.6 shares at 41.78 USD, about 987 USD) before the stop came back. This is a paper order after a stop of
+  control 4: the stop did not hold across containers. It is the most serious finding of the paper stage.
+- Also: since the stock build, the share sleeve cannot buy, because its exposure check counts the positions of the
+  stock sleeve (safe, no loss).
+- My decisions (a tightening; they do not wait for the end of the hold): the stock sleeve and the share sleeve send
+  no order until Quality and Risk has decided and the two fixes are on main (the kill file or the firings off); the
+  option sleeve goes on; no code under the hold; the two fixes are first after the hold.
