@@ -1281,3 +1281,15 @@ His words: "Lets hold off work after 15% used"
 - My decisions (a tightening; they do not wait for the end of the hold): the stock sleeve and the share sleeve send
   no order until Quality and Risk has decided and the two fixes are on main (the kill file or the firings off); the
   option sleeve goes on; no code under the hold; the two fixes are first after the hold.
+
+## 2026-12-11, 17:33 UTC: paydays and stock returns
+
+His words: "I want to know, when do people get paid I.e when do people get their paychecks? Is there a correlation in
+stock return of say S&P500 and the average day that people recieve their paycheck how can we leverage this"
+
+- No instruction to a head (the hold is in force). I answered in the chat with public facts (the pay periods of the
+  US labor office) and one measurement of mine on public prices: the S&P 500 fund, 2016-01 to 2026-12, daily. The
+  4 days at the month turn gave 24% of the return in 19% of the days (t 0.34): no effect that the data can show.
+  The mid-month payday gave 21 basis points against 4.5 (t 1.81), one of eight looks, so not a result.
+- My proposal: an entry for the idea queue (row A1) when the hold ends: the month turn on small companies, where the
+  published work finds the effect, with a test fixed before the data.
