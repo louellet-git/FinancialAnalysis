@@ -1,0 +1,15 @@
+CLEARED 2026-12-11 by the Head of Quality and Risk (louellet-git).
+
+Breach of the report of 2026-12-11 (fa algo report --date 2026-12-11, GET only, 16:20 New York):
+  sleeve dcf-stocks: the daily loss 501.61 USD is over 2% of its value at the previous close 19490.93 USD
+
+Check:
+- The cause is a market move. The sleeve sent no order on 2026-12-11: firing A stopped at 09:38 before any order,
+  and firings B and C were off (Head of Staff decision, 2026-12-10).
+- The account loss was 495.14 USD (-0.50%), under the account stop.
+- This was the only breach line of the report.
+- All three dcf-stocks firings are off. The stock sleeve sends no order until the stop fix of the
+  2026-12-10 control 4 deviation is merged with a gate of Quality and Risk and the firings are admitted again.
+
+This file clears only the date 2026-12-11. It does not clear any other date.
+Record: chiefs/louellet-git/quality/ledger.md, rows of 2026-12-10 and 2026-12-11.
