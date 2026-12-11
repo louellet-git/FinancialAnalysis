@@ -40,3 +40,4 @@
 | M2 design v6, amendment 5 (G3, a dated listing rule) | 2026-12-03 | the dated rule, the table population, the scope words, the class rule, the counts, the seen years measured again, the code test (QR conditions 1-4), no agent | head only | rule fixed before the read; counts wait for Technology |
 | M2 design v6, amendment 6 (a listing rule for companies with no listing form: the 001- file number of the 10-K at f) | 2026-12-03 | the fact from Technology, the rule fixed before any count, no agent | head only | rule fixed; waits for the gates |
 | Dream pass, team line and board (HoS word 2026-12-05) | 2026-12-05 | the dashboard written again, one skill line (point-in-time-test, Build 7), four tickets, no agent | head only | follow-ups to done; three tickets to backlog |
+| Sleeve v1: decision on the build of 19 of 20 | 2026-12-11 | the rule text (rules 3, 6, 8; A-118), two messages, no agent | head only | accepted as a recorded deviation, with four conditions |

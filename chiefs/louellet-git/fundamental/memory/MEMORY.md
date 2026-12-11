@@ -12,8 +12,8 @@ text and a seen check before the code (the title test missed 5 titles); change: 
    logged blind read. The validated read goes to the Head of Staff FIRST. A fail is stated at s90 (grid rule).
 2. Cost cap (HoS 12-03): 250 USD for Technology, this head and Quality before the validated read; above it, a pause
    to 2026-12-09. No new study or variant. Next message to the HoS: the validated read or a real blocker only.
-3. Sleeve v1 live: first build 2026-12-04 (PR 476 equal to my runs on b6109ad + 515ad21, store 3f5a8d5). The tag
-   of 515ad21 waits for the owner. The store step after 12-09 goes to Technology and Quant.
+3. Sleeve v1 live: first build 2026-12-08 (PR 517; data cut 12-04, same 20 names as my rebuilds), 19 of 20 bought.
+   The tag of 515ad21 waits for the owner. The store step after 12-09 goes to Technology and Quant.
 4. T1 fails; the frozen forecasts (PR 252) are scored about 2027-04. No weekly trade until T1 passes (Luc).
 5. Since 2026-11-30 the Head of Staff takes the system decisions (Luc's delegation).
 
@@ -22,6 +22,8 @@ text and a seen check before the code (the title test missed 5 titles); change: 
 - The value at the means is deterministic and is NOT the expected value (the mean is higher).
 - M2 listing rule: the latest of 8-A12B / 25 / 25-NSE / 15-12B by f; no form or a delisting form: the 10-K at f
   needs a 001- file number. Scope sentence of the HoS is fixed in the design; quote it, do not rewrite it.
+- Sleeve v1 (2026-12-11): the first build of 19 of 20 (DVA had no order on 12-08) is accepted; the forward test starts.
+  No DVA purchase before March; the cause is in the run record; the scorecard uses the same cash; reports say "build incomplete".
 
 ## Lessons (tested)
 - Write the exact rule text (whole words, the first security word decides) before the code; then a seen check.
