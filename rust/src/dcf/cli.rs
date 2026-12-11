@@ -643,7 +643,7 @@ pub fn run(repo: &Path, args: &[String]) -> u8 {
         Some("classic") => classic(repo, &args[1..]),
         Some("scenarios") => scenarios(repo, &args[1..]),
         Some("calibrate") => super::calib_report::command(repo, &args[1..]).map(|_| ()),
-        Some("auto") => return super::auto_cli::auto(repo, &args[1..]),
+        Some("auto") => return super::auto_cmd::auto(repo, &args[1..]),
         Some("screen") => return super::auto_cli::screen(repo, &args[1..]),
         Some("implied") => return super::auto_implied::command(repo, &args[1..]),
         Some("price") => return super::auto_price::command(repo, &args[1..]),

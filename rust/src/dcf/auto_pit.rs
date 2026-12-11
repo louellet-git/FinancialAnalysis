@@ -24,7 +24,7 @@ use super::calibrate::{estimate_table, Ar1Params, FadeCell, ProcessTable, TableM
 use super::paths::{Mods, PathEngine, F_FCFF, F_REV};
 use super::panel::{bucket, build_panel, clean_series, CompanyPanel, RuleCounts, BUCKET_LABELS};
 use super::process::PathsSpec;
-use super::stats::{percentile, sorted_copy};
+use super::stats::{median, percentile, sorted_copy};
 use super::DcfError;
 use mapcheck::checks::filer_template;
 use mapcheck::facts::{period_ends, Forms};
@@ -495,14 +495,6 @@ pub fn ticker_half(ticker: &str) -> u64 {
     h & 1
 }
 
-fn median_of(mut v: Vec<f64>) -> Option<f64> {
-    if v.is_empty() {
-        return None;
-    }
-    v.sort_by(|a, b| a.total_cmp(b));
-    Some(percentile(&v, 50.0))
-}
-
 /// Growth of year `T+1+h` as the model (P50 ratio) and as the real revenue: `(model, real)`.
 fn step_growth(o: &PitObs, h: usize) -> (f64, f64) {
     if h == 0 {
@@ -561,7 +553,7 @@ pub fn render_acq_persistence(obs: &[PitObs]) -> String {
         let v: Vec<&PitObs> = obs.iter().filter(|o| o.acq_past >= lo && o.acq_past < hi).collect();
         let ratios: Vec<f64> = v.iter().filter(|o| o.acq_past > 0.0).map(|o| o.acq_next / o.acq_past).collect();
         let (mp, mn) = (mean(&v, &|o| o.acq_past), mean(&v, &|o| o.acq_next));
-        t.push_str(&format!("  {label:<22} {:>5}  {:>8.2}%  {:>8.2}%  {:>14.2}  {:>6.2}\n", v.len(), mp * 100.0, mn * 100.0, mn / mp, median_of(ratios).unwrap_or(f64::NAN)));
+        t.push_str(&format!("  {label:<22} {:>5}  {:>8.2}%  {:>8.2}%  {:>14.2}  {:>6.2}\n", v.len(), mp * 100.0, mn * 100.0, mn / mp, median(&ratios).unwrap_or(f64::NAN)));
     }
     t
 }
@@ -582,7 +574,7 @@ pub fn render_decline(obs: &[PitObs]) -> String {
         if set.is_empty() {
             return None;
         }
-        let med = |f: &dyn Fn(&PitObs) -> f64| median_of(set.iter().map(|o| f(o)).collect());
+        let med = |f: &dyn Fn(&PitObs) -> f64| median(&set.iter().map(|o| f(o)).collect::<Vec<f64>>());
         let mut s = format!("  {:<22} {:>5} {} {} {}  ", label, set.len(), pc(med(&|o| o.g_last.unwrap_or(0.0))), pc(med(&|o| o.g_mu)), pc(med(&|o| o.g_start)));
         for h in 0..HORIZON {
             let _ = write!(s, " {} /{}        ", pc(med(&|o| step_growth(o, h).0)), pc(med(&|o| step_growth(o, h).1)));
@@ -973,9 +965,7 @@ pub fn parse_rules(text: &str) -> R<Rules> {
     Ok(r)
 }
 
-fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str)
-}
+use crate::args::opt;
 
 /// The companies, the parameter table and the fade cells of one point-in-time test (they do not depend on the rules).
 pub struct PitSetup {
@@ -1131,7 +1121,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     // A run with neither --cut nor --base-to (the recorded full-range command) is not bounded and is not refused here. `--freeze` scores nothing.
     let base_to_arg: Option<i32> = opt(args, "--base-to").map(|v| v.parse().map_err(|_| DcfError(format!("bad --base-to '{v}'")))).transpose()?;
     if (cut.is_some() || base_to_arg.is_some()) && opt(args, "--freeze").is_none() {
-        super::walkforward::guard_scored_years("fa dcf pit", cut, base_to_arg)?;
+        super::blind::guard_scored_years("fa dcf pit", cut, base_to_arg)?;
     }
     let diag = opt(args, "--diag");
     if diag.is_some_and(|d| d != "decline" && d != "nu" && d != "acq" && d != "fcf" && d != "rev") {

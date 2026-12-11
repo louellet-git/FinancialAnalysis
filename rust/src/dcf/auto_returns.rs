@@ -396,9 +396,7 @@ LIMITS
   - The parameter table was estimated on all years (also the years after T).
   - The 3-year returns of the years in sequence overlap: the observations of near years are not independent.";
 
-fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str)
-}
+use crate::args::opt;
 
 /// The first year scored when `--years` is not given (the blind years 2012 to 2015 stay out).
 pub const DEFAULT_FIRST_YEAR: i32 = 2016;
@@ -418,7 +416,7 @@ pub fn scored_years(spec: Option<&str>) -> R<(i32, Option<i32>)> {
             (a, Some(b))
         }
     };
-    super::walkforward::guard_scored_years("fa dcf returns", Some(lo), hi)?;
+    super::blind::guard_scored_years("fa dcf returns", Some(lo), hi)?;
     Ok((lo, hi))
 }
 
@@ -540,7 +538,7 @@ mod tests {
     fn returns_years_default_excludes_the_blind_years() {
         let (lo, hi) = scored_years(None).unwrap();
         assert_eq!((lo, hi), (2016, None));
-        assert!(super::super::walkforward::blind_years_in(Some(lo), hi).is_empty());
+        assert!(super::super::blind::blind_years_in(Some(lo), hi).is_empty());
     }
 
     #[test]

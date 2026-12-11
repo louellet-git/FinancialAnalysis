@@ -43,7 +43,6 @@ use super::auto_cli::{cache_dir, curve_and_index, jobs_of, load_table, map_input
 use super::auto_premium::{anchor_of, curve_source, CurveSource};
 use super::auto_reality;
 use super::auto_implied::{groups_of, list_premium, NO_VALUE, point, point_at_premium, point_with, read_groups, solve, Bound, Failure, Found, ImpliedConfig, ERP_RANGE, GROWTH_RANGE};
-use super::stats::percentile;
 use super::DcfError;
 use rayon::prelude::*;
 use std::collections::{BTreeMap, HashMap};
@@ -1120,13 +1119,10 @@ pub struct GroupMedians {
     pub x2: f64,
 }
 
-fn median(mut v: Vec<f64>) -> f64 {
+/// `stats::median` of the finite values; NaN when no value is finite.
+pub(super) fn median(mut v: Vec<f64>) -> f64 {
     v.retain(|x| x.is_finite());
-    if v.is_empty() {
-        return f64::NAN;
-    }
-    v.sort_by(|a, b| a.total_cmp(b));
-    percentile(&v, 50.0)
+    super::stats::median(&v).unwrap_or(f64::NAN)
 }
 
 fn medians(name: String, sel: &[&Attribution], view: View) -> GroupMedians {

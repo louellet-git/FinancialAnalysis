@@ -17,7 +17,7 @@ use super::auto::*;
 use super::auto_cli::map_inputs_raw;
 use super::calibrate::{fit_ar1, mean_variance_factor, Pair, MIN_OBS, MIN_UNITS};
 use super::excess_return::{Excess, ExcessError, Parts, Sim};
-use super::stats::{percentile, sorted_copy};
+use super::stats::{median, percentile, sorted_copy};
 use std::path::Path;
 
 /// The years of the own payout (the median of the last years).
@@ -336,7 +336,7 @@ pub fn own_fit(series: &[RoeYear], class: &UtilityClass) -> OwnFit {
     let roe_mean = if roes.is_empty() { class.median_roe } else { roes.iter().sum::<f64>() / roes.len() as f64 };
     let mu = weight * roe_mean + (1.0 - weight) * class.median_roe;
     let own: Vec<f64> = series.iter().rev().take(PAYOUT_YEARS).filter_map(|y| y.payout).collect();
-    let payout_own = median_of(&own);
+    let payout_own = median(&own);
     OwnFit {
         roe_n: roes.len(),
         roe_mean,
@@ -350,10 +350,6 @@ pub fn own_fit(series: &[RoeYear], class: &UtilityClass) -> OwnFit {
 
 fn pct(x: f64) -> String {
     format!("{:.2}%", x * 100.0)
-}
-
-fn median_of(v: &[f64]) -> Option<f64> {
-    (!v.is_empty()).then(|| percentile(&sorted_copy(v), 50.0))
 }
 
 /// Make the model of a utility. `Err`: the same refusals as the path model (currency, data, FAIL), no class numbers, no common

@@ -20,3 +20,44 @@ src/portfolio/calibrate.rs
 src/portfolio/sleeve_report.rs
 src/portfolio/trades.rs
 src/portfolio/walkforward.rs
+# Refactoring stage 1 (T-20261202-rf-stage-1): the trading files that the walk of the imports does not reach (the walk also follows
+# a bare child path and a re-export, `use x::` and `pub use x::`, of a module that the file declares).
+# Not listed, because the walk reaches them: trading/{mod,calendar,chain,data,fetch,pricing,stats}.rs, all of sync (dcf/auto_cli.rs
+# calls crate::sync::old_data_warning, a re-export of sync/fresh.rs), and dcf/walkforward.rs with the wf, float and universe files
+# (dcf/auto_returns.rs calls walkforward::guard_scored_years).
+src/trading/algo
+src/trading/bots
+src/trading/cli.rs
+src/trading/engine.rs
+src/trading/grids.rs
+src/trading/metrics.rs
+src/trading/paper.rs
+src/trading/premium.rs
+src/trading/pricecheck.rs
+src/trading/strategy.rs
+src/trading/structures.rs
+# Refactoring stage 2b (T-20261202-rf-stage-2): two pure moves cut the reach. The blind-year guard moved from dcf/walkforward.rs to
+# dcf/blind.rs, and the `fa dcf auto` command moved from dcf/auto_cli.rs (which the score reads for load_table) to dcf/auto_cmd.rs.
+# Before, auto_cli.rs reached sync (old_data_warning) and dcf/paths_cli.rs -> dcf/cli.rs (the dispatcher of all `fa dcf` commands).
+# Listed: the files of the candidate scope of the gate that the walk does not reach now. Not listed (out of that scope, the walk does
+# not reach them either): 37 more dcf, market and futures files; trading/{mod,calendar}.rs stay reached.
+src/sync
+src/dcf/walkforward.rs
+src/dcf/wf_float.rs
+src/dcf/wf_power.rs
+src/dcf/wf_seen.rs
+src/dcf/wf_stats.rs
+src/dcf/wf_v6.rs
+src/dcf/float_level_rank.rs
+src/dcf/float_persist.rs
+src/dcf/float_proxy.rs
+src/dcf/float_proxy_check.rs
+src/market/universe_cli.rs
+src/market/universe_exchange.rs
+src/market/universe_facts.rs
+src/market/universe_hole.rs
+src/trading/chain.rs
+src/trading/data.rs
+src/trading/fetch.rs
+src/trading/pricing.rs
+src/trading/stats.rs

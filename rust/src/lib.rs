@@ -15,6 +15,7 @@
 //! # Ok::<(), financial_analysis::FaError>(())
 //! ```
 
+pub mod args;
 pub mod dcf;
 pub mod board_check;
 pub mod usage;

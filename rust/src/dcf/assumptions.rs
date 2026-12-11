@@ -12,7 +12,7 @@
 use super::auto::{ExplainRow, Rules};
 use super::auto_cli::{load_table, map_inputs, read_prices, screen_rows, ScreenConfig, ScreenRow};
 use super::auto_pit::{ticker_half, coverage, median_error, parse_rules, pit_observations, pit_setup, PitObs, Series, HORIZON};
-use super::stats::percentile;
+use super::stats::median;
 use super::DcfError;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -203,18 +203,10 @@ pub struct ScreenNumbers {
     pub nonpositive: usize,
 }
 
-fn median(mut v: Vec<f64>) -> Option<f64> {
-    if v.is_empty() {
-        return None;
-    }
-    v.sort_by(|a, b| a.total_cmp(b));
-    Some(percentile(&v, 50.0))
-}
-
 pub fn screen_numbers(rows: &[ScreenRow]) -> ScreenNumbers {
     let values: Vec<_> = rows.iter().filter_map(|r| r.outcome.as_ref().ok()).collect();
     let ratios: Vec<f64> = values.iter().filter_map(|v| v.price.filter(|p| *p > 0.0).map(|p| v.p50 / p)).collect();
-    ScreenNumbers { n_values: values.len(), n_priced: ratios.len(), median_ratio: median(ratios), nonpositive: values.iter().filter(|v| v.p50 <= 0.0).count() }
+    ScreenNumbers { n_values: values.len(), n_priced: ratios.len(), median_ratio: median(&ratios), nonpositive: values.iter().filter(|v| v.p50 <= 0.0).count() }
 }
 
 /// The median of `ln(new / old)` of the P50 over the tickers that have a positive P50 in both runs: (median, n).
@@ -222,7 +214,7 @@ pub fn median_log_change(old: &[ScreenRow], new: &[ScreenRow]) -> (Option<f64>, 
     let p50 = |r: &ScreenRow| r.outcome.as_ref().ok().map(|v| v.p50).filter(|x| *x > 0.0);
     let v: Vec<f64> = old.iter().zip(new).filter(|(a, b)| a.ticker == b.ticker).filter_map(|(a, b)| Some((p50(b)? / p50(a)?).ln())).collect();
     let n = v.len();
-    (median(v), n)
+    (median(&v), n)
 }
 
 /// The numbers of the point-in-time test of one run.
@@ -369,7 +361,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     let seed: u64 = value_of(args, "--seed").map_or(Ok(7), |v| v.parse().map_err(|_| bad("--seed", v)))?;
     let cut: Option<i32> = value_of(args, "--cut").map(|v| v.parse().map_err(|_| bad("--cut", v))).transpose()?;
     if cut.is_some() {
-        super::walkforward::guard_scored_years("fa dcf assumptions --effect", cut, None)?; // the pit test scores the base years from the cut on
+        super::blind::guard_scored_years("fa dcf assumptions --effect", cut, None)?; // the pit test scores the base years from the cut on
     }
     let half: Option<u64> = value_of(args, "--half").map(|v| match v { "0" => Ok(0), "1" => Ok(1), _ => Err(bad("--half", v)) }).transpose()?;
     let jobs: Option<usize> = value_of(args, "--jobs").map(|v| v.parse().map_err(|_| bad("--jobs", v))).transpose()?;

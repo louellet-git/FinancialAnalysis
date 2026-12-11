@@ -2361,13 +2361,18 @@ impl PaperHook {
         let adv = if closing { adv.ok() } else { Some(adv.map_err(|e| format!("the 20-day dollar volume is not known ({e}): the liquidity limit cannot be checked"))?) };
         // Merge with the local journal (a second record). The events and adjustments of today are in neither, so both get them.
         let broker_cf: f64 = st.today.iter().map(DayOrder::cash_flow).sum::<f64>() + other_today_cash;
-        let journal_cf = self.cash_flow + other_today_cash;
         let opt = self.is_option();
-        let journal_has_fills = self.prior_cash.values().any(|(o, _)| *o == opt);
-        if (broker_cf - journal_cf).abs() > 0.005 && journal_has_fills {
-            self.log_soft(json!({"kind": "paper_note", "note": "the fills of the local journal and of the broker differ: the lower cash flow is used", "journal_cash_flow": journal_cf, "broker_cash_flow": broker_cf}));
+        // The journal knows only the orders of its own container: compare it with the broker's fills of the same client ids (2026-12-08), and only
+        // the ids of no other sleeve (the client id prefix decides the sleeve; an id of no known sleeve stays in: fail closed).
+        let sleeve = self.sleeve_name();
+        let mine: std::collections::BTreeMap<&String, f64> = self.prior_cash.iter().filter(|(cid, (o, _))| *o == opt && known_sleeve_of(cid).is_none_or(|x| x == sleeve.as_str())).map(|(cid, (_, c))| (cid, *c)).collect();
+        let journal_has_fills = !mine.is_empty();
+        let journal_cf: f64 = mine.values().sum();
+        let broker_cf_ids: f64 = st.today.iter().filter(|o| mine.contains_key(&o.client_order_id)).map(DayOrder::cash_flow).sum();
+        if (broker_cf_ids - journal_cf).abs() > 0.005 && journal_has_fills {
+            self.log_soft(json!({"kind": "paper_note", "note": "the fills of the local journal and of the broker differ for the same orders: the lower cash flow is used", "journal_cash_flow": journal_cf, "broker_cash_flow_same_orders": broker_cf_ids, "broker_cash_flow": broker_cf}));
         }
-        self.cash_flow = start_day_cash_flow(broker_cf, journal_cf, journal_has_fills) + carried_adjust;
+        self.cash_flow = start_day_cash_flow(broker_cf, broker_cf_ids, journal_cf, journal_has_fills) + carried_adjust;
         self.broker_pos = qty;
         self.start_position = entry.map(|e| (qty, e));
         self.orders_today = self.orders_today.max(counted_orders(&st.today));
@@ -5027,6 +5032,10 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
     lines.push(format!("risk report of {date} (the broker, GET only): our orders {} (filled {}, canceled {}, rejected {}, other {})", day.len(), count("filled"), count("canceled"), count("rejected"), day.len() - count("filled") - count("canceled") - count("rejected")));
     // The capital of the day: the history point of the date, else the nearest earlier point, else the equity now.
     let capital = d.history.iter().rfind(|(h, _)| h.as_str() <= date).map(|(_, x)| *x).or(d.equity);
+    // The capital of the 5% limit of an order: the equity at the close before the date (the `last_equity` of the order day), which the run sizes
+    // its buys with. The close of the date itself comes after the orders: it moves the limit of an order that was sent before it. No earlier
+    // point: the capital of the day.
+    let order_capital = d.history.iter().rfind(|(h, _)| h.as_str() < date).map(|(_, x)| *x).or(capital);
     // The checks for each sleeve (the sleeve is a part of the client id): the caps, the types and the sleeve limits.
     let mut groups: std::collections::BTreeMap<String, Vec<&ReportOrder>> = Default::default();
     for o in &day {
@@ -5120,7 +5129,7 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
                 if !e.task.time_in_force.contains(&o.tif) {
                     breaches.push(format!("order {} has the time in force '{}', not day", o.cid, o.tif));
                 }
-                if let (Some(l), Some(c), true) = (o.limit, capital, o.side == Side::Buy) {
+                if let (Some(l), Some(c), true) = (o.limit, order_capital, o.side == Side::Buy) {
                     let sleeve_capital = c * sl.capital_share_pct / 100.0;
                     let value = o.qty_units as f64 / UNITS_PER_SHARE as f64 * l;
                     if value > sleeve_capital * e.caps.max_order_pct_of_sleeve / 100.0 {
@@ -5168,9 +5177,9 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
             if o.qty < 1 || o.qty > max_qty {
                 breaches.push(format!("order {} has the quantity {}, sleeve {name} allows 1 to {max_qty}", o.cid, o.qty));
             }
-            match (o.limit, capital) {
+            match (o.limit, order_capital) {
                 (Some(l), Some(c)) => {
-                    // The capital of the percent limit is the sleeve capital: the share of the sleeve times the account equity of the day.
+                    // The capital of the percent limit is the sleeve capital: the share of the sleeve times the account equity at the close before the day.
                     let sleeve_capital = c * sl.capital_share_pct / 100.0;
                     let value = o.qty as f64 * l * mult as f64;
                     if o.side == Side::Buy && value > sleeve_capital * e.caps.max_order_pct_of_sleeve / 100.0 {
@@ -5521,13 +5530,16 @@ pub fn breach_gate(d: &ReportData, e: &Envelope, dates: &[String], exists: &mut 
     Ok(())
 }
 
-/// The cash flow of today at the start of a run. The broker's fills are the record. The local journal is a second record: when it has fills of
-/// today, the lower of the two is used (the larger loss). A journal with no fill of today (a new cloud container of a later firing has no
-/// journal) is no record: the broker's cash flow is used alone. Before 2026-12-04 the lower of the two was used also then, so a positive cash
-/// flow (a sale of a position of an earlier day) became 0, and the day loss was the whole value of that position (a false stop).
-pub fn start_day_cash_flow(broker_cf: f64, journal_cf: f64, journal_has_fills: bool) -> f64 {
+/// The cash flow of today at the start of a run. The broker's fills are the record. The local journal is a second record, but only of the orders
+/// that it knows: a new cloud container of a later firing has the fills of its own firing only. So the journal is compared with the broker's fills
+/// of the SAME client ids (`broker_cf_of_journal_ids`), and a lower journal figure (a larger loss) lowers the broker's day cash flow by the
+/// difference. A journal with no fill of today is no record: the broker's cash flow is used alone.
+/// Before 2026-12-04 the lower of the two whole figures was used also with no journal fill (a positive cash flow became 0: a false stop); until
+/// 2026-12-08 it was used with a partial journal (2026-12-08, spy-a firing C: the journal had only buy 0008 at 724.05, the broker the whole day
+/// at +0.55; the minimum dropped the fills of firings A and B and gave -1445.19 instead of -720.59: a false stop).
+pub fn start_day_cash_flow(broker_cf: f64, broker_cf_of_journal_ids: f64, journal_cf: f64, journal_has_fills: bool) -> f64 {
     if journal_has_fills {
-        broker_cf.min(journal_cf)
+        broker_cf + (journal_cf - broker_cf_of_journal_ids).min(0.0)
     } else {
         broker_cf
     }
@@ -5752,10 +5764,12 @@ mod tests {
         last_equity: Option<f64>,
         /// Every request gets this HTTP status (for example 429).
         status_all: Option<u16>,
+        /// The `lastday_price` of the held SPY position (the close of the day before).
+        lastday: String,
     }
 
     fn world() -> Rc<RefCell<World>> {
-        Rc::new(RefCell::new(World { pos: 0, cash: 100_000.0, equity: 100_000.0, status: "ACTIVE", orders: vec![], fill: true, fill_on_get: false, post_override: None, get_override: None, fail_all: false, clock_open: true, on_post: vec![], calendar_close: Some("16:00".into()), fill_on_cancel: false, last_equity: None, status_all: None, history: (200, json!({"timestamp": [1, 2, 3, 4], "equity": [99_000.0, 100_000.0, null, 100_000.0], "timeframe": "1D"}).to_string()), all_override: None }))
+        Rc::new(RefCell::new(World { pos: 0, cash: 100_000.0, equity: 100_000.0, status: "ACTIVE", orders: vec![], fill: true, fill_on_get: false, post_override: None, get_override: None, fail_all: false, clock_open: true, on_post: vec![], calendar_close: Some("16:00".into()), fill_on_cancel: false, last_equity: None, status_all: None, history: (200, json!({"timestamp": [1, 2, 3, 4], "equity": [99_000.0, 100_000.0, null, 100_000.0], "timeframe": "1D"}).to_string()), all_override: None, lastday: "699.00".into() }))
     }
 
     struct Mock {
@@ -5786,7 +5800,7 @@ mod tests {
                 (Method::Get, "/v2/clock") => ok(json!({"is_open": w.clock_open, "next_open": "2026-09-22T09:30:00-04:00"}).to_string()),
                 (Method::Get, "/v2/account") => ok(json!({"status": w.status, "trading_blocked": false, "account_blocked": false, "currency": "USD", "equity": w.equity.to_string(), "cash": w.cash.to_string(), "last_equity": w.last_equity.unwrap_or(w.equity).to_string(), "account_number": ACCOUNT_NUMBER}).to_string()),
                 (Method::Get, "/v2/positions") => {
-                    let list = if w.pos == 0 { vec![] } else { vec![json!({"symbol": "SPY", "qty": w.pos.to_string(), "market_value": (w.pos as f64 * 700.0).to_string(), "avg_entry_price": "700.00", "lastday_price": "699.00", "account_number": ACCOUNT_NUMBER})] };
+                    let list = if w.pos == 0 { vec![] } else { vec![json!({"symbol": "SPY", "qty": w.pos.to_string(), "market_value": (w.pos as f64 * 700.0).to_string(), "avg_entry_price": "700.00", "lastday_price": w.lastday, "account_number": ACCOUNT_NUMBER})] };
                     ok(Value::Array(list).to_string())
                 }
                 (Method::Get, p) if p.starts_with("/v2/account/portfolio/history") => Ok(Reply { status: w.history.0, body: w.history.1.clone() }),
@@ -6761,7 +6775,7 @@ sleeve = "spy-a"
         let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(ORDER_TASKS_FILE)).unwrap();
         let want = OrderTask { name: "paper-spy-step-a".into(), owner_word: "2026-11-30".into(), end: "2026-12-31".into(), strategy: "demo".into(), symbol: "SPY".into(), broker: "alpaca-paper".into(), latest_until: Some("15:55".into()), window_reason: None, flat_at_close: false, poll_secs: 5.0, instrument: "stock".into(), sleeve: "spy-a".into(), first_build_date: None };
         let b = OrderTask { name: "paper-spy-option-b".into(), instrument: "option".into(), sleeve: "spy-opt-b".into(), ..want.clone() };
-        let c = OrderTask { name: "paper-dcf-stocks".into(), end: "2027-03-02".into(), strategy: STRATEGY_TARGETS.into(), symbol: String::new(), sleeve: SLEEVE_DCF.into(), first_build_date: Some("2026-12-04".into()), ..want.clone() };
+        let c = OrderTask { name: "paper-dcf-stocks".into(), end: "2027-03-02".into(), strategy: STRATEGY_TARGETS.into(), symbol: String::new(), sleeve: SLEEVE_DCF.into(), first_build_date: Some("2026-12-08".into()), ..want.clone() };
         assert_eq!(parse_order_tasks(&text).unwrap(), vec![want, b, c]);
         assert!(parse_order_tasks("task = 5").is_err());
         assert!(parse_order_tasks("").unwrap().is_empty());
@@ -6848,8 +6862,37 @@ sleeve = "spy-a"
             let e = plan_mode(&opts(cmd), &repo, &env, day, no_keys, boom).err().unwrap_or_else(|| panic!("not refused: {cmd}"));
             assert!(e.contains(word), "{cmd}: {e}");
         }
-        // Without --send the task name changes nothing: a dry run has no transport.
-        let m = plan_mode(&opts(&exact.replace(" --send", "")), &repo, &env, "2027-01-01", no_keys, boom).unwrap();
+        // Without --send the run is a rehearsal: the same task check (an ended task is refused), and no key and no transport.
+        let e = plan_mode(&opts(&exact.replace(" --send", "")), &repo, &env, "2027-01-01", no_keys, boom).err().unwrap();
+        assert!(e.contains("ended on"), "{e}");
+        let m = plan_mode(&opts(&exact.replace(" --send", "")), &repo, &env, "2026-11-30", no_keys, boom).unwrap();
+        assert!(matches!(m, Some(Mode::DryRun)));
+    }
+
+    #[test]
+    fn the_firing_command_of_the_dcf_task_passes_the_task_check_only_with_the_task_poll_time() {
+        // 2026-12-07: the three dcf-stocks firings ran without --poll-secs 5; the default 2 s is not the task value, so the run stopped
+        // with exit 64 before any request. The firing text must carry --poll-secs 5.
+        use crate::trading::algo::cli::{parse_opts, plan_mode};
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let (mut env, _) = host_env("dcf-cmd", None, &["PATH", "CLAUDECODE", "CCR_SESSION_PROFILE"]);
+        env.entrypoint = Some("remote_trigger".into());
+        let opts = |s: &str| parse_opts(&s.split_whitespace().map(String::from).collect::<Vec<_>>()).unwrap();
+        let no_keys = || -> Option<PaperKeys> { panic!("the keys were read before the permission check") };
+        let boom = |_k: PaperKeys| -> Box<dyn Transport> { panic!("a transport was made") };
+        let old = "--strategy targets --broker alpaca-paper --send --order-task paper-dcf-stocks --until 11:48";
+        let e = plan_mode(&opts(old), &repo, &env, "2026-12-08", no_keys, boom).err().expect("the old firing command is refused");
+        assert!(e.contains("--poll-secs is 2, the task allows 5"), "{e}");
+        let fixed = "--strategy targets --broker alpaca-paper --poll-secs 5 --send --order-task paper-dcf-stocks --until 11:48";
+        // The fixed command passes the task check and reaches the key read (no keys here: refused at that step, no transport).
+        let e = plan_mode(&opts(fixed), &repo, &env, "2026-12-08", || None, boom).err().expect("no keys: refused");
+        assert!(e.starts_with("--send needs ALPACA_PAPER_KEY_ID"), "{e}");
+        // The dry run is a rehearsal: the same commands without --send give the same task check, in any session, with no key and no transport.
+        let (mut cli, _) = host_env("dcf-cmd-dry", None, &["PATH", "CLAUDECODE"]);
+        cli.entrypoint = Some("cli".into());
+        let e = plan_mode(&opts(&old.replace(" --send", "")), &repo, &cli, "2026-12-08", no_keys, boom).err().expect("the dry run of the old command is refused");
+        assert!(e.contains("--poll-secs is 2, the task allows 5"), "{e}");
+        let m = plan_mode(&opts(&fixed.replace(" --send", "")), &repo, &cli, "2026-12-08", no_keys, boom).unwrap();
         assert!(matches!(m, Some(Mode::DryRun)));
     }
 
@@ -8870,7 +8913,7 @@ sleeve = "spy-a"
         let committed = tasks.iter().find(|t| t.sleeve == SLEEVE_DCF).expect("the task is back with the scorecard (phase 3)").clone();
         // The first build is admitted (PR 477, Quality and Risk, 2026-12-04). The rest of the task equals the example; the checks below
         // use the task without the date.
-        assert_eq!(committed.first_build_date.as_deref(), Some("2026-12-04"));
+        assert_eq!(committed.first_build_date.as_deref(), Some("2026-12-08"));
         let dcf = OrderTask { first_build_date: None, ..committed };
         assert_eq!(dcf, parse_order_tasks(DCF_TASK_EXAMPLE).unwrap().remove(0));
         admit(&dcf, &env, "2026-12-01").unwrap();
@@ -10443,15 +10486,22 @@ sleeve = "spy-a"
     fn a_start_with_no_local_journal_keeps_a_positive_cash_flow_of_the_broker() {
         // 2026-12-04, firing B of spy-a in a new container: today sell 733.42, buy 729.07, sell 731.65 (cash flow +736.00), flat; the share of
         // the day before has the base 739.03. The day P&L is 736.00 - 739.03 = -3.03, not -739.03 (the false stop of that day).
-        let cf = start_day_cash_flow(736.00, 0.0, false) - 739.03;
+        let cf = start_day_cash_flow(736.00, 0.0, 0.0, false) - 739.03;
         assert!((cf + 3.03).abs() < 1e-9, "{cf}");
         // The option sleeve: the call of the day before (base 2.05 x 100) sold at 1.31: -74, not -205.
-        assert!((start_day_cash_flow(131.0, 0.0, false) - 205.0 + 74.0).abs() < 1e-9);
-        // With fills in the local journal, the lower cash flow stays (the larger loss).
-        assert_eq!(start_day_cash_flow(736.0, 700.0, true), 700.0);
-        assert_eq!(start_day_cash_flow(-700.0, -650.0, true), -700.0);
+        assert!((start_day_cash_flow(131.0, 0.0, 0.0, false) - 205.0 + 74.0).abs() < 1e-9);
+        // A journal that knows every order of the day: the lower cash flow stays (the larger loss).
+        assert_eq!(start_day_cash_flow(736.0, 736.0, 700.0, true), 700.0);
+        assert_eq!(start_day_cash_flow(-700.0, -700.0, -650.0, true), -700.0);
         // No journal and a negative cash flow (a buy of today): the broker's figure, as before.
-        assert_eq!(start_day_cash_flow(-700.0, 0.0, false), -700.0);
+        assert_eq!(start_day_cash_flow(-700.0, 0.0, 0.0, false), -700.0);
+        // 2026-12-08, spy-a firing C in a new container: the broker's day is +0.55 net (8 fills), the journal has only buy 0008 at 724.05, and its
+        // broker figure is the same -724.05; the carried share has the base 721.14. The day cash flow is +0.55 - 721.14 = -720.59, not -1445.19.
+        let cf = start_day_cash_flow(0.55, -724.05, -724.05, true) - 721.14;
+        assert!((cf + 720.59).abs() < 1e-9, "{cf}");
+        // The same partial journal, but its one fill lower than the broker's (a larger loss in the journal): only the difference lowers the day.
+        let cf = start_day_cash_flow(0.55, -724.05, -725.05, true);
+        assert!((cf + 0.45).abs() < 1e-9, "{cf}");
     }
 
     #[test]
@@ -10487,6 +10537,85 @@ sleeve = "spy-a"
         r.h.poll(&spy(T0 + 1000));
         assert!((r.h.day_pnl() + 74.0).abs() < 1e-9, "{}", r.h.day_pnl());
         assert!(r.h.stop_request().is_none(), "{:?}", r.h.stop_request());
+    }
+
+    #[test]
+    fn a_new_container_whose_journal_has_only_its_own_fill_keeps_the_fills_of_the_earlier_firings() {
+        // The pattern of 2026-12-08 (spy-a firing C), invented values: day 1 (09-18) a buy of 1 share at 700. Today (09-21) firing A sells it at
+        // 703 (0002); firing C, in a new container, buys 1 at 702 (0003), and its journal has only 0003. The next start of firing C: broker day
+        // +703 - 702 = +1; the share is held, so the carried base is the broker's close of the day before (lastday_price 699 in the mock): day cash
+        // flow +1 - 699 = -698, day P&L +4 at the mark 702. Before the fix the minimum of the whole broker day (+1) and the partial journal (-702)
+        // gave -702 - 699 = -1401 and a day P&L of -699: a false stop at the limit of 300.
+        let w = world();
+        sleeve_order(&w, "fa-2026-09-18-spy-a-demo-SPY-0001", "buy", "filled");
+        w.borrow_mut().orders.push(Ord1 { id: "g5-2".into(), cid: "fa-2026-09-21-spy-a-demo-SPY-0002".into(), side: "sell".into(), qty: 1, limit: "703.00".into(), status: "filled".into() });
+        w.borrow_mut().orders.push(Ord1 { id: "g5-3".into(), cid: "fa-2026-09-21-spy-a-demo-SPY-0003".into(), side: "buy".into(), qty: 1, limit: "702.00".into(), status: "filled".into() });
+        w.borrow_mut().pos = 1;
+        let journal = json!({"kind": "paper_order", "client_order_id": "fa-2026-09-21-spy-a-demo-SPY-0003", "broker": {"symbol": "SPY", "side": "buy", "filled_qty": "1", "filled_avg_price": "702.00"}}).to_string();
+        let closes = |_: &[String], _: &str, _: &str| -> Result<Vec<(String, String, f64)>, String> { Ok(vec![("SPY".into(), "2026-09-18".into(), 701.0)]) };
+        let (log, buf, dir) = (Rc::new(RefCell::new(vec![])), Buf::default(), tmp("daycf-partial-journal"));
+        let mode = Mode::Send(Box::new(Mock { log: log.clone(), w: w.clone() }), vec![KEY.into(), SECRET.into()]);
+        let h = PaperHook::new(mode, "SPY", "demo", dir.join("STOP"), Box::new(buf.clone()), &journal, 90).with_sleeve("spy-a").with_closes(Box::new(closes));
+        let mut r = Rig { h, buf, log, w: w.clone(), dir };
+        started(&mut r).unwrap();
+        let start = r.buf.lines().into_iter().find(|v| v["kind"] == "paper_start").unwrap();
+        assert!((start["day_cash_flow"].as_f64().unwrap() + 698.0).abs() < 1e-9, "{start}");
+        assert_eq!(r.h.broker_pos, 1);
+        r.h.day_loss_limit = 300.0;
+        r.h.poll(&inp(T0 + 1000, 701.9, 702.1));
+        assert!((r.h.day_pnl() - 4.0).abs() < 1e-9, "{}", r.h.day_pnl());
+        assert!(r.h.stop_request().is_none(), "{:?}", r.h.stop_request());
+    }
+
+    /// The spy-a day of 2026-12-08 at the broker (dates moved to the mock day 09-21): the share of the day before (close 721.14), then 8 fills of
+    /// firings A and C (net +0.55), 1 share held. A start in a new container whose journal has `journal` (lines of `paper_order`).
+    fn day_1208_start(name: &str, journal: &[(&str, &str, &str, &str)]) -> (Rig, f64) {
+        let w = world();
+        sleeve_order(&w, "fa-2026-09-18-spy-a-demo-SPY-0001", "buy", "filled");
+        for (i, (side, px)) in [("sell", "724.37"), ("buy", "722.50"), ("sell", "722.72"), ("buy", "721.86"), ("sell", "721.12"), ("buy", "719.66"), ("sell", "720.41"), ("buy", "724.05")].iter().enumerate() {
+            w.borrow_mut().orders.push(Ord1 { id: format!("d-{i}"), cid: format!("fa-2026-09-21-spy-a-demo-SPY-{:04}", i + 2), side: (*side).into(), qty: 1, limit: (*px).into(), status: "filled".into() });
+        }
+        {
+            let mut b = w.borrow_mut();
+            b.pos = 1;
+            b.lastday = "721.14".into();
+        }
+        let text: String = journal.iter().map(|(cid, sym, side, px)| json!({"kind": "paper_order", "client_order_id": cid, "broker": {"symbol": sym, "side": side, "filled_qty": "1", "filled_avg_price": px}}).to_string() + "\n").collect();
+        let (log, buf, dir) = (Rc::new(RefCell::new(vec![])), Buf::default(), tmp(name));
+        let mode = Mode::Send(Box::new(Mock { log: log.clone(), w: w.clone() }), vec![KEY.into(), SECRET.into()]);
+        let h = PaperHook::new(mode, "SPY", "demo", dir.join("STOP"), Box::new(buf.clone()), &text, 90).with_sleeve("spy-a");
+        let mut r = Rig { h, buf, log, w: w.clone(), dir };
+        started(&mut r).unwrap();
+        let cf = r.buf.lines().into_iter().find(|v| v["kind"] == "paper_start").unwrap()["day_cash_flow"].as_f64().unwrap();
+        (r, cf)
+    }
+
+    #[test]
+    fn the_start_of_firing_c_of_2026_12_08_gives_the_true_day_cash_flow_for_each_kind_of_journal() {
+        const C: &str = "fa-2026-09-21-spy-a-demo-SPY-0009";
+        // 1. New container, the journal has only its own buy 0009 (724.05), the broker the whole day: +0.55 - 721.14 = -720.59 (the old rule:
+        //    min(+0.55, -724.05) - 721.14 = -1445.19, the false stop of 12-08). No stop at the limit of 300.01 and the mid 724.00.
+        let (mut r, cf) = day_1208_start("d1208-partial", &[(C, "SPY", "buy", "724.05")]);
+        assert!((cf + 720.59).abs() < 1e-6, "{cf}");
+        r.h.day_loss_limit = 300.01;
+        r.h.poll(&inp(T0 + 1000, 723.99, 724.01));
+        assert!((r.h.day_pnl() - 3.41).abs() < 1e-6, "{}", r.h.day_pnl());
+        assert!(r.h.stop_request().is_none(), "{:?}", r.h.stop_request());
+        // 3. The journal has a larger loss for the same id (a fill at 725.05 that the broker shows at 724.05): the larger loss is kept, -1.00 more.
+        let (_, cf) = day_1208_start("d1208-larger", &[(C, "SPY", "buy", "725.05")]);
+        assert!((cf + 721.59).abs() < 1e-6, "{cf}");
+        // A journal figure that is HIGHER than the broker for the same id does not raise the day.
+        let (_, cf) = day_1208_start("d1208-higher", &[(C, "SPY", "buy", "723.05")]);
+        assert!((cf + 720.59).abs() < 1e-6, "{cf}");
+        // 4. One container for the whole day (the journal has every id of today): the result is the old rule, min(broker, journal).
+        let all: Vec<(String, &str, &str)> = [("sell", "724.37"), ("buy", "722.50"), ("sell", "722.72"), ("buy", "721.86"), ("sell", "721.12"), ("buy", "719.66"), ("sell", "720.41"), ("buy", "724.05")].iter().enumerate().map(|(i, (sd, px))| (format!("fa-2026-09-21-spy-a-demo-SPY-{:04}", i + 2), *sd, *px)).collect();
+        let lines: Vec<(&str, &str, &str, &str)> = all.iter().map(|(c, sd, px)| (c.as_str(), "SPY", *sd, *px)).collect();
+        let (_, cf) = day_1208_start("d1208-all", &lines);
+        let old_rule = 0.55f64.min(0.55) - 721.14;
+        assert!((cf - old_rule).abs() < 1e-6 && (cf + 720.59).abs() < 1e-6, "{cf}");
+        // 5. Ids of the other sleeves in the journal (a dcf-stocks stock fill and a spy-opt-b option fill) do not change the spy-a number.
+        let (_, cf) = day_1208_start("d1208-others", &[(C, "SPY", "buy", "724.05"), ("fa-2026-09-21-dcf-stocks-targets-VIRT-0001", "VIRT", "buy", "1000.00"), ("fa-2026-09-21-spy-opt-b-demo-SPYOPT-0001", OSYM, "buy", "5.00")]);
+        assert!((cf + 720.59).abs() < 1e-6, "{cf}");
     }
 
     #[test]
@@ -10615,6 +10744,33 @@ sleeve = "spy-a"
         let mut r = rig_on("units-whole", &w, Some("spy-a"));
         started(&mut r).unwrap();
         assert_eq!(r.h.broker_pos, 1);
+    }
+
+    #[test]
+    fn the_5_pct_limit_of_a_past_order_day_uses_the_close_before_the_day_not_the_close_of_the_day() {
+        // Invented, the form of 2026-12-08: the run sizes each dcf buy at 5% of 20% of `last_equity` (the close before the order day). The close of
+        // the order day comes after the orders: a report of that date on a later day must not measure the orders against it (a false breach).
+        let on = |n: usize, qty: i64, limit: f64| ReportOrder { cid: format!("fa-2027-03-22-dcf-stocks-targets-T{n}-{n:04}"), date: "2027-03-22".into(), status: "filled".into(), filled_units: qty * UNITS_PER_SHARE, ..rep_order(n, &format!("T{n}"), Side::Buy, qty, qty, limit, limit, 120 * n as i64) };
+        let mut d = rep_data();
+        d.now_secs = ny_ms("2027-03-23", 10, 0) / 1000;
+        d.targets = vec![("2027-03-22".into(), (0..20).map(|k| format!("T{k}")).collect())];
+        d.history = vec![("2027-03-19".into(), 100_000.0), ("2027-03-22".into(), 99_990.0)];
+        let over = |d: &ReportData| evaluate_report(d, "2027-03-22", &report_env(), None).breaches.into_iter().filter(|b| b.contains("over 5% of the sleeve capital")).collect::<Vec<_>>();
+        // 10 x 100.00 = 1000.00 USD = 5% of 20% of 100000 (the close of 03-19): no breach, also after the close of 03-22 (99990: 999.90 USD) is known.
+        d.orders = vec![on(1, 10, 100.0)];
+        assert!(over(&d).is_empty(), "{:?}", over(&d));
+        // The same report on the order day itself, before its close is in the history: the same answer.
+        let mut today = d.clone();
+        today.history.pop();
+        today.now_secs = ny_ms("2027-03-22", 15, 0) / 1000;
+        assert!(over(&today).is_empty(), "{:?}", over(&today));
+        // One cent above the limit of the close before the day: a BREACH, measured against 20000.00 USD.
+        d.orders = vec![on(2, 10, 100.001)];
+        assert!(over(&d).iter().any(|b| b.contains("the sleeve capital 20000.00 USD")), "{:?}", over(&d));
+        // No point before the date: the capital of the day (the point of the date), as before.
+        d.history = vec![("2027-03-22".into(), 99_990.0)];
+        d.orders = vec![on(1, 10, 100.0)];
+        assert!(over(&d).iter().any(|b| b.contains("the sleeve capital 19998.00 USD")), "{:?}", over(&d));
     }
 
     #[test]

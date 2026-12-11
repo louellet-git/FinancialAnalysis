@@ -48,17 +48,9 @@ pub fn days_from_civil(y: i64, m: i64, d: i64) -> Day {
     era * 146_097 + doe - 719_468
 }
 
+/// Day number -> (year, month, day): the one copy is `mapcheck::dates::civil_from_days` (RF stage 2).
 pub fn civil_from_days(z: Day) -> (i64, i64, i64) {
-    let z = z + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
-    (y, m, d)
+    mapcheck::dates::civil_from_days(z)
 }
 
 pub fn days_in_month(y: i64, m: i64) -> i64 {
@@ -575,6 +567,42 @@ pub fn continuous_to_semi(r: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The body of `civil_from_days` in this file before RF stage 2.
+    fn old_civil_from_days(z: Day) -> (i64, i64, i64) {
+        let z = z + 719_468;
+        let era = z.div_euclid(146_097);
+        let doe = z - era * 146_097;
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let d = doy - (153 * mp + 2) / 5 + 1;
+        let m = if mp < 10 { mp + 3 } else { mp - 9 };
+        let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
+        (y, m, d)
+    }
+
+    /// RF stage 2 finding: this copy and `mapcheck::dates::days_from_civil` are equal for the months -20 to 14 (all valid months and the
+    /// month 13 and 14 of a month step) and differ for a month of 15 or more or of -21 or less. Both stay; Quality and Risk decides.
+    #[test]
+    fn days_from_civil_and_the_mapcheck_copy_differ_only_for_a_month_out_of_minus_20_to_14() {
+        for y in -1200..=3200 {
+            for m in -20..=14 {
+                for d in -2..=33 {
+                    assert_eq!(days_from_civil(y, m, d), mapcheck::dates::days_from_civil(y, m, d), "{y}-{m}-{d}");
+                }
+            }
+        }
+        assert_ne!(days_from_civil(2024, 15, 1), mapcheck::dates::days_from_civil(2024, 15, 1));
+        assert_ne!(days_from_civil(2024, -21, 1), mapcheck::dates::days_from_civil(2024, -21, 1));
+    }
+
+    #[test]
+    fn civil_from_days_gives_the_same_output_as_before_rf_stage_2() {
+        for z in (-1_000_000..=1_500_000).chain(-5..=5) {
+            assert_eq!(civil_from_days(z), old_civil_from_days(z), "{z}");
+        }
+    }
 
     fn d(s: &str) -> Day {
         parse_iso(s).unwrap()

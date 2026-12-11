@@ -36,8 +36,8 @@ pub fn parse(text: &str) -> Option<i64> {
     Some(days_from_civil(year, month, day))
 }
 
-/// Day number -> "YYYY-MM-DD".
-pub fn format(days: i64) -> String {
+/// Day number -> (year, month, day) of the proleptic Gregorian calendar.
+pub fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
     let doe = z - era * 146_097;
@@ -47,6 +47,12 @@ pub fn format(days: i64) -> String {
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + if month <= 2 { 1 } else { 0 };
+    (year, month, day)
+}
+
+/// Day number -> "YYYY-MM-DD".
+pub fn format(days: i64) -> String {
+    let (year, month, day) = civil_from_days(days);
     format!("{year:04}-{month:02}-{day:02}")
 }
 
@@ -62,6 +68,27 @@ pub fn today() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The body of `format` before RF stage 2 (it held the arithmetic that `civil_from_days` now holds).
+    fn old_format(days: i64) -> String {
+        let z = days + 719_468;
+        let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+        let doe = z - era * 146_097;
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let day = doy - (153 * mp + 2) / 5 + 1;
+        let month = if mp < 10 { mp + 3 } else { mp - 9 };
+        let year = yoe + era * 400 + if month <= 2 { 1 } else { 0 };
+        format!("{year:04}-{month:02}-{day:02}")
+    }
+
+    #[test]
+    fn format_gives_the_same_output_as_before_rf_stage_2() {
+        for days in (-1_000_000..=1_500_000).step_by(7).chain(-800..=800) {
+            assert_eq!(format(days), old_format(days), "{days}");
+        }
+    }
 
     #[test]
     fn round_trip() {

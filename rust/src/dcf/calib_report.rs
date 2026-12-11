@@ -26,9 +26,7 @@ fa dcf calibrate [OPTIONS]
   --table FILE --lookup REVENUE,TEMPLATE
                      print the parameters of a company from a table (no cache needed)";
 
-fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str)
-}
+use crate::args::opt;
 
 fn flag(args: &[String], name: &str) -> bool {
     args.iter().any(|a| a == name)

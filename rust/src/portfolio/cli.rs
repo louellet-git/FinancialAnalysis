@@ -102,9 +102,7 @@ LIMITS
     not read). The template of the filer and the list of tickers with facts come from today's facts. The parameter table
     was estimated on all years of the cache: an in-sample parameter table, not out of sample.";
 
-pub(super) fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str)
-}
+pub(super) use crate::args::opt;
 
 pub(super) fn day_of(args: &[String], name: &str) -> Result<Option<i64>, String> {
     match opt(args, name) {

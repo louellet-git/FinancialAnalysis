@@ -75,8 +75,9 @@ fn pct(v: &[f64], q: f64) -> f64 {
     percentile(&sorted_copy(v), q)
 }
 
+/// `stats::median`; an empty list panics, as before RF stage 2.
 pub fn median(v: &[f64]) -> f64 {
-    pct(v, 50.0)
+    super::stats::median(v).expect("median of an empty list")
 }
 
 /// The statistics of a list of log ratios (`None` when empty).
