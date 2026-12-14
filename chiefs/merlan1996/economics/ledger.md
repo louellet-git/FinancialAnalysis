@@ -14,3 +14,4 @@
 | 10 | 2026-12-14 | T-20261214-e7-range-engine: conditions C-R1 to C-R3 and MIN 1-4, 6 (rates-credit-quant); my check (20 ranges tests, smoke) | 130,527 (rates-credit-quant) | |
 | 11 | 2026-12-14 | T-20261214-e7-range-engine: run of record (fa macro ranges, full), results page (by me) | 0 | URA calibrated; gold not calibrated; uranium, GLD not shown |
 | 12 | 2026-12-14 | T-20261214-e7-range-engine: condition C-S1 (wording), PR | 0 | Gate E7.S5 PASS-WITH-NOTES |
+| 13 | 2026-12-14 | PR 540 merged; range-engine ticket done | 0 | Session cost_usd 16.10 (11.39 since the E7 baseline of 4.71) |
