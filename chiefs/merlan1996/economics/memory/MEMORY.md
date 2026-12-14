@@ -27,6 +27,9 @@ Rules: `chiefs/ORIENTATION.md`, section 8. Decisions of the person: `../RECORD.m
   At 96 USD, send one line to the Head of Staff.
 - Approvals of E7 pages: the Head of Staff (the person gave it this approval). Messages to the person: milestones only.
 
+- E7 results 2026-12-14 (PR 540): URA calibrated (p 0.003); gold, uranium, GLD not calibrated. No signal A in v1.
+  Next for me: the challenger and the driver test, after the Technology readers (HQM, H.10). Quant has signal B.
+
 ## 4. Tested rules
 - Check each power number myself before review. The shortcut g80 = 2.123 x SE holds only when 1.2816 x SE > the 5%
   floor (I got this wrong once; Quality caught it).
