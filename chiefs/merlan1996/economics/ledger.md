@@ -12,3 +12,5 @@
 | 8 | 2026-12-14 | PR 534 merged (R1, freeze); R1 ticket done; three E7 build tickets | 0 | |
 | 9 | 2026-12-14 | T-20261214-e7-range-engine: fa macro ranges (rates-credit-quant), my smoke run (calibration only, 4 series), record R2 | 95,545 (rates-credit-quant) | Store clone 64c699b8; fa tests 2002 pass |
 | 10 | 2026-12-14 | T-20261214-e7-range-engine: conditions C-R1 to C-R3 and MIN 1-4, 6 (rates-credit-quant); my check (20 ranges tests, smoke) | 130,527 (rates-credit-quant) | |
+| 11 | 2026-12-14 | T-20261214-e7-range-engine: run of record (fa macro ranges, full), results page (by me) | 0 | URA calibrated; gold not calibrated; uranium, GLD not shown |
+| 12 | 2026-12-14 | T-20261214-e7-range-engine: condition C-S1 (wording), PR | 0 | Gate E7.S5 PASS-WITH-NOTES |
