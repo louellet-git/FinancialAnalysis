@@ -9,3 +9,4 @@
 | 5 | 2026-12-06 | Gate: E7 record R1 (Economics), 931a208: PASS-WITH-NOTES | about 145k (validator and document reviewer resumed) | Store commit not checked (no local clone) |
 | 6 | 2026-12-14 | Gate: E7 range engine (Economics), cb0cfe81: PASS-WITH-NOTES, conditions C-R1 to C-R3 before the run of record; model doc e7-ranges and A-230 to A-233 | about 340k (validator resumed, code-reviewer, model-documenter; Sonnet) | Tests 2002 passed; store 64c699b8 |
 | 7 | 2026-12-14 | E7 range engine: my check of C-R1 to C-R3 at dbfa3c38 (tests, two calibration runs, hash): closed | 0 | No subagent |
+| 8 | 2026-12-14 | Gate E7.S5: run of record (bcecd40e): PASS-WITH-NOTES, condition C-S1 (wording) | about 165k (validator resumed, auditor fresh) | My reproduction identical; hash eb82f182 |
