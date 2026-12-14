@@ -31,8 +31,8 @@ Part 1 is what the person and I agreed, no more and no less. The words are in `.
   96 USD gives a line to me. Base at approval: Economics 4.13, Quality 4.03, Technology 2.01 USD.
   Expected (my reading): signal A "not shown" (implied volatility usually forecasts as well as history),
   signal B rare pass (power 18-42%).
-- PR 512 merged (page `analysis/macro/2026-12-06-e7-macro-model-design.md`). Next: R1, the freeze
-  (`T-20261206-e7-r1-freeze`, Economics with Technology C1), then the build.
+- PR 512 merged. R1 (the freeze) is on branch `claude/e7-r1`. Lesson 12-14: a head that hits the usage
+  limit stops and does NOT resume (Economics and Quality stopped 12-06 02:47; 8 days lost). After a limit, check `list_sessions`.
 - Act of the person, ask only when Quant reaches signal A of GLD: a personal copy of the Cboe GVZ daily
   history from 2016-11 or earlier (Cboe terms: local only, never in a repo or the store). Give the steps:
   download it from the Cboe site, upload it into the Quant session (and Quality's, for the reproduction).
