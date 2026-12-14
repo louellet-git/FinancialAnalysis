@@ -2,7 +2,7 @@
 id: T-20261214-e7-range-engine
 title: E7 range engine and its calibration run (gold, uranium, GLD, URA; 1-month ranges)
 area: model
-status: in-progress
+status: review
 owner: merlan1996
 requested_by: merlan1996
 head: economics
