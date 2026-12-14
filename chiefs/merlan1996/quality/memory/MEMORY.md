@@ -41,7 +41,9 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. The memory of this head keeps the pa
 - A record that "fills" a design page can also add rules: ask which rules the page delegated.
 
 ## 5. Open gates
-- None. (E7 design page: PASS-WITH-NOTES, C-Q1 checked at 7cc287b, 2026-12-06.)
+- E7 range engine: PASS-WITH-NOTES; C-R1 to C-R3 checked at dbfa3c38 (2026-12-14). Merge PR 536 (model docs)
+  after the code PR. Then the run of record; its results come to me for the gate E7.S5.
+- Pattern: a "proof of order" unit test that only tests the date filter proves the cut, not the absence of look-ahead.
 
 ## 6. Pages
 - None yet.
