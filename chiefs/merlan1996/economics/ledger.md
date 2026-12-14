@@ -11,3 +11,4 @@
 | 7 | 2026-12-14 | T-20261206-e7-r1-freeze: Quality notes 1 to 9 on R1 fixed by me (R1 and a dated page record); PR | 0 | Resumed after the 5-hour limit stop of 2026-12-06 |
 | 8 | 2026-12-14 | PR 534 merged (R1, freeze); R1 ticket done; three E7 build tickets | 0 | |
 | 9 | 2026-12-14 | T-20261214-e7-range-engine: fa macro ranges (rates-credit-quant), my smoke run (calibration only, 4 series), record R2 | 95,545 (rates-credit-quant) | Store clone 64c699b8; fa tests 2002 pass |
+| 10 | 2026-12-14 | T-20261214-e7-range-engine: conditions C-R1 to C-R3 and MIN 1-4, 6 (rates-credit-quant); my check (20 ranges tests, smoke) | 130,527 (rates-credit-quant) | |

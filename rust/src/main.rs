@@ -72,8 +72,8 @@ USAGE:
   fa macro premium-test --series FILE [--dfii10 FILE] [--t10yie FILE] [--cache DIR] [--out FILE] [--exclude-from D --exclude-to D] [--list sp500|sp100]
                                                   frozen test of the weekly change of the implied premium (fa macro premium-test --help)
   fa macro fund-drivers [--cache DIR] [--out FILE]  frozen layer-3 study of URA and GLD against outside drivers (design 2026-11-25-fund-drivers)
-  fa macro ranges [--cache DIR] [--calibration-only]   1-month ranges of gold, uranium, GLD, URA and their tests (design 2026-12-06-e7)
   fa macro fund-drivers --rest [--cache DIR] [--wgc FILE] [--exclude-event D] [--out FILE]   the three tests of design 2026-11-30-fund-rest
+  fa macro ranges [--cache DIR] [--calibration-only]   1-month ranges of gold, uranium, GLD, URA and their tests (design 2026-12-06-e7)
   fa recon bonds [--date D] [--out FILE]          bond values from our rates vs market prices (see: fa recon help)
   fa recon bills [--date D]                       tests of each cause of the bill difference of recon bonds
   fa recon rich-cheap [--date D] [--out FILE]     fitted NSS curve, difference of each security, rich and cheap candidates
