@@ -41,9 +41,8 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. The memory of this head keeps the pa
 - A record that "fills" a design page can also add rules: ask which rules the page delegated.
 
 ## 5. Open gates
-- E7 range engine (Economics, T-20261214-e7-range-engine): conditions C-R1 (poison and causality tests,
-  monthly and fund paths, built to the test end), C-R2 (SHA-256 over parsed pairs), C-R3 (error on sigma <= 0).
-  I check the diff myself. The run of record waits for that and for the model docs PR on main.
+- E7 range engine: PASS-WITH-NOTES; C-R1 to C-R3 checked at dbfa3c38 (2026-12-14). Merge PR 536 (model docs)
+  after the code PR. Then the run of record; its results come to me for the gate E7.S5.
 - Pattern: a "proof of order" unit test that only tests the date filter proves the cut, not the absence of look-ahead.
 
 ## 6. Pages
