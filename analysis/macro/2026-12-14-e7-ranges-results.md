@@ -1,6 +1,6 @@
 # E7 range engine: results of the run of record (1-month ranges of gold, uranium, GLD, URA)
 
-**NOT VALIDATED, DO NOT PASS ON** until the verdict of Quality and Risk (gate E7.S5; `docs/QUALITY-STANDARDS.md`, section 6).
+Validated: Quality and Risk (merlan1996), gate E7.S5, PASS-WITH-NOTES, 2026-12-14 (reproduction identical; condition C-S1 closed).
 
 Head of Economics (merlan1996), 2026-12-14. Ticket `T-20261214-e7-range-engine`. Design: the page
 `analysis/macro/2026-12-06-e7-macro-model-design.md` (section 2), record R1, record R2. Model document
