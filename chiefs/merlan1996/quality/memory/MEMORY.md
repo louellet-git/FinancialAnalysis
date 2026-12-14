@@ -41,9 +41,12 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. The memory of this head keeps the pa
 - A record that "fills" a design page can also add rules: ask which rules the page delegated.
 
 ## 5. Open gates
-- E7 range engine: PASS-WITH-NOTES; C-R1 to C-R3 checked at dbfa3c38 (2026-12-14). Merge PR 536 (model docs)
-  after the code PR. Then the run of record; its results come to me for the gate E7.S5.
+- E7.S5 run of record: PASS-WITH-NOTES, condition C-S1 (wording: no 'correct coverage', one label word,
+  count beside p, readings marked, no board status). I check the diff; then the page may go to Staff.
 - Pattern: a "proof of order" unit test that only tests the date filter proves the cut, not the absence of look-ahead.
+
+- Pattern: with the store linked under data/raw, the files can sit one level down (data/raw/fa-data). Check the
+  --cache path before a 'not read' looks like a defect.
 
 ## 6. Pages
 - None yet.
