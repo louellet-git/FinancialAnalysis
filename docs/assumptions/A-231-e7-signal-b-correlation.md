@@ -27,7 +27,7 @@ A fixed value changes only with a new design page and a new trial count (R1, sec
 
 ## Why this choice
 The page reasons that the rule and buy and hold share the months when the rule is long (page, section 5). It gives
-no source for 0.8 and calls it an assumption. The source of the value is not known.
+no source for 0.8 and calls it an assumption. The source of the value is not known. The author of the page chose a round value for the power arithmetic, with no source and no sensitivity run (Head of Economics, merlan1996, 2026-12-14).
 
 ## Effect on the result
 With S = 0.5 and correlation 0.8, SE(difference) = 0.671 / sqrt(T) (page, section 5). Table 8: GLD branch 1

@@ -14,7 +14,7 @@ calibrated (design page, section 2, Q2). It is a test of a range. It gives no fo
 | Input | Source | Note |
 |---|---|---|
 | Gold | World Bank Pink Sheet, newest file in the cache (`commodity::newest`) | USD per troy ounce, monthly average. The source changes in 2025-06 (`GOLD_BREAK_MONTH`; page, Table 1) |
-| Uranium | IMF PCPS `G001.PURAN.USD.M`, read at run time (`market::imf_pcps::read_logged`) | No copy. The run prints the read date and the SHA-256 (page, Table 1). Cache-only mode stops the read |
+| Uranium | IMF PCPS `G001.PURAN.USD.M`, read at run time (`market::imf_pcps::read_logged`) | No copy. The run prints the read date and a SHA-256 of a canonical text of the parsed (month, value) pairs; a hash of the raw bytes is only a read stamp (R2, section 2; condition C-R2). Cache-only mode stops the read |
 | GLD and URA closes | Store, `GLD/prices.json` and `URA/prices.json` in `data/raw` (R1, Table 1) | Daily, Nasdaq, split-adjusted. Both start 2016-11 |
 
 ## Method (short)

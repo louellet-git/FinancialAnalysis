@@ -29,7 +29,7 @@ A fixed value changes only with a new design page and a new trial count (R1, sec
 
 ## Why this choice
 The page needs a number for the power arithmetic before any data is read. The page gives no source for 0.20
-(page, section 4: "This is an assumption"). The source of the value is not known.
+(page, section 4: "This is an assumption"). The source of the value is not known. The author of the page chose a round value for the power arithmetic, with no source and no sensitivity run (Head of Economics, merlan1996, 2026-12-14).
 
 ## Effect on the result
 Power of signal A at s = 0.20 (page, Table 7): GLD with GVZ, N = 82, g80 = 6.9%. GLD and URA with Alpaca, N = 21,
