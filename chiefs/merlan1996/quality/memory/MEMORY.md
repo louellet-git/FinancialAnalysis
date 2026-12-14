@@ -41,8 +41,7 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. The memory of this head keeps the pa
 - A record that "fills" a design page can also add rules: ask which rules the page delegated.
 
 ## 5. Open gates
-- E7.S5 run of record: PASS-WITH-NOTES, condition C-S1 (wording: no 'correct coverage', one label word,
-  count beside p, readings marked, no board status). I check the diff; then the page may go to Staff.
+- None. (E7.S5 run of record: PASS-WITH-NOTES, C-S1 checked at fad54eb1, 2026-12-14. E7 v1: no signal A.)
 - Pattern: a "proof of order" unit test that only tests the date filter proves the cut, not the absence of look-ahead.
 
 - Pattern: with the store linked under data/raw, the files can sit one level down (data/raw/fa-data). Check the
