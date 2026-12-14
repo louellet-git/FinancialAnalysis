@@ -2,13 +2,13 @@
 id: T-20261214-e7-range-engine
 title: E7 range engine and its calibration run (gold, uranium, GLD, URA; 1-month ranges)
 area: model
-status: backlog
-owner:
+status: review
+owner: merlan1996
 requested_by: merlan1996
 head: economics
 order: 3
 story: E7.S3
-branch:
+branch: claude/e7-range-engine
 created: 2026-12-14
 acceptance: One command gives the primary range, the challenger and the static range for the four series, and the coverage and pinball tests of section 2 of the page on the fixed windows of R1; one run of record and one results page, each number with its N and its power; the gate of Quality passes.
 ---
