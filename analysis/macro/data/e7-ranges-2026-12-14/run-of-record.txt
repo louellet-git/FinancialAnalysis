@@ -1,0 +1,51 @@
+fa macro ranges: 1-month ranges, E7 design page section 2 and R1. FULL RUN.
+Primary: zero centre, EWMA scale, expanding empirical shape (normal below 24 standardised returns). Log returns; ranges are for log returns. Last full month 2026-10.
+gold: /home/user/FinancialAnalysis/rust/../data/raw/commodity/worldbank/CMO-Historical-Data-Monthly_2026-11-26.xlsx (802 months, 1960-01 to 2026-10); source break 2025-06
+uranium: IMF PCPS G001.PURAN.USD.M read 2026-12-14 ; SHA-256 of the canonical (month,value) text eb82f1822ca00ea4cc31bc41dedd92329d492e91496f874645a46a29380a304f ; 419 months ; read stamp (raw bytes, changes at each read) 1e8e57a82bdf5e82316619bc2e9602e65fe31cc94dde7f5f11517f77a580fe5a
+
+== gold (World Bank, as published) == calibration 1975-01 to 2009-12, test 2010-01 to 2026-10 (202 months)
+  calibration months with a range: 420 (page count 420); first range: 1975-01
+  coverage on the calibration months (descriptive, expanding shape, no verdict): 80% range 76.4% (band 76.2% to 83.8%); 50% range 45.2% (band 45.2% to 54.8%); SE 0.020 / 0.024
+  test months N = 202
+  coverage 80%: 76.2% (band 74.5% to 85.5%, SE 0.028; smallest miscoverage found 7.9 points) inside
+  coverage 50%: 40.1% (band 43.1% to 56.9%, SE 0.035; smallest miscoverage found 9.9 points) OUTSIDE
+  mean pinball loss (9 deciles, log-return units): primary 0.01103, static 0.01105; mean d (static - primary) 0.00002; one-sided p 0.3948 (block 3, 10000 draws, seed 20261206)
+  verdict: not calibrated / not shown
+
+== gold (check: to 2025-05) == calibration 1975-01 to 2009-12, test 2010-01 to 2025-05 (185 months)
+  calibration months with a range: 420 (page count 420); first range: 1975-01
+  coverage on the calibration months (descriptive, expanding shape, no verdict): 80% range 76.4% (band 76.2% to 83.8%); 50% range 45.2% (band 45.2% to 54.8%); SE 0.020 / 0.024
+  test months N = 185
+  coverage 80%: 77.3% (band 74.2% to 85.8%, SE 0.029; smallest miscoverage found 8.2 points) inside
+  coverage 50%: 41.6% (band 42.8% to 57.2%, SE 0.037; smallest miscoverage found 10.3 points) OUTSIDE
+  mean pinball loss (9 deciles, log-return units): primary 0.01036, static 0.01040; mean d (static - primary) 0.00003; one-sided p 0.3203 (block 3, 10000 draws, seed 20261206)
+  verdict: not calibrated / not shown
+
+== uranium (IMF) == calibration 1992-01 to 2012-12, test 2013-01 to 2026-10 (166 months)
+  calibration months with a range: 239 (page count 252); first range: 1993-02
+  flat months (zero change) in the calibration window: 17
+  coverage on the calibration months (descriptive, expanding shape, no verdict): 80% range 74.1% (band 74.9% to 85.1%); 50% range 41.4% (band 43.7% to 56.3%); SE 0.026 / 0.032
+  flat months in the test window: 0
+  test months N = 166
+  coverage 80%: 78.9% (band 73.9% to 86.1%, SE 0.031; smallest miscoverage found 8.7 points) inside
+  coverage 50%: 48.8% (band 42.4% to 57.6%, SE 0.039; smallest miscoverage found 10.9 points) inside
+  mean pinball loss (9 deciles, log-return units): primary 0.01929, static 0.01932; mean d (static - primary) 0.00003; one-sided p 0.3992 (block 3, 10000 draws, seed 20261206)
+  verdict: not calibrated / not shown
+
+== GLD (branch 2) == calibration 2016-12 to 2019-12, test 2020-01 to 2026-10 (82 months)
+  calibration months with a range: 34 (page count 37); first range: 2017-03
+  coverage on the calibration months (descriptive, expanding shape, no verdict): 80% range 79.4% (band 66.6% to 93.4%); 50% range 41.2% (band 33.2% to 66.8%); SE 0.069 / 0.086
+  test months N = 82
+  coverage 80%: 78.0% (band 71.3% to 88.7%, SE 0.044; smallest miscoverage found 12.4 points) inside
+  coverage 50%: 48.8% (band 39.2% to 60.8%, SE 0.055; smallest miscoverage found 15.5 points) inside
+  mean pinball loss (9 deciles, log-return units): primary 0.01563, static 0.01597; mean d (static - primary) 0.00034; one-sided p 0.2148 (block 3, 10000 draws, seed 20261206)
+  verdict: not calibrated / not shown
+
+== URA (branch 2) == calibration 2016-12 to 2020-12, test 2021-01 to 2026-10 (70 months)
+  calibration months with a range: 46 (page count 49); first range: 2017-03
+  coverage on the calibration months (descriptive, expanding shape, no verdict): 80% range 78.3% (band 68.4% to 91.6%); 50% range 41.3% (band 35.6% to 64.4%); SE 0.059 / 0.074
+  test months N = 70
+  coverage 80%: 82.9% (band 70.6% to 89.4%, SE 0.048; smallest miscoverage found 13.4 points) inside
+  coverage 50%: 48.6% (band 38.3% to 61.7%, SE 0.060; smallest miscoverage found 16.7 points) inside
+  mean pinball loss (9 deciles, log-return units): primary 0.03524, static 0.03745; mean d (static - primary) 0.00221; one-sided p 0.0027 (block 3, 10000 draws, seed 20261206)
+  verdict: calibrated (no miscoverage above the power limit found; primary beats static)
