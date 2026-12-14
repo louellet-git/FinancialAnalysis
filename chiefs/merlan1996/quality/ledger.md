@@ -7,3 +7,4 @@
 | 3 | 2026-12-06 | Gate cycle 2: E7 design page, 424a80b: PASS-WITH-NOTES on condition C-Q1 (fixed weights and costs) | about 137k (validator and document reviewer resumed) | I check the C-Q1 diff myself |
 | 4 | 2026-12-06 | E7 gate: my own check of the C-Q1 diff (7cc287b): closed, final PASS-WITH-NOTES | 0 | No subagent |
 | 5 | 2026-12-06 | Gate: E7 record R1 (Economics), 931a208: PASS-WITH-NOTES | about 145k (validator and document reviewer resumed) | Store commit not checked (no local clone) |
+| 6 | 2026-12-14 | Gate: E7 range engine (Economics), cb0cfe81: PASS-WITH-NOTES, conditions C-R1 to C-R3 before the run of record; model doc e7-ranges and A-230 to A-233 | about 340k (validator resumed, code-reviewer, model-documenter; Sonnet) | Tests 2002 passed; store 64c699b8 |
