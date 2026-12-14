@@ -1,6 +1,6 @@
 # Head of Staff file (merlan1996)
 
-Read this at each start and after each compaction. Keep it below 60 lines. Last dream pass: none yet.
+Read this at each start and after each compaction. Keep it below 60 lines. Last dream pass: 2026-12-06 (02:45 UTC).
 Part 1 is what the person and I agreed, no more and no less. The words are in `../RECORD.md`.
 
 ## 1. Agreements with the person
@@ -30,15 +30,18 @@ Part 1 is what the person and I agreed, no more and no less. The words are in `.
   `cost_usd` increase of the FA-M heads after the merge of PR 512) to the verdicts of signals A and B;
   96 USD gives a line to me. Base at approval: Economics 4.13, Quality 4.03, Technology 2.01 USD.
   Expected (my reading): signal A "not shown" (implied volatility usually forecasts as well as history),
-  signal B rare pass (power 18-42%). Possible act of the person: a GVZ personal copy (Cboe terms).
+  signal B rare pass (power 18-42%).
+- PR 512 merged (page `analysis/macro/2026-12-06-e7-macro-model-design.md`). Next: R1, the freeze
+  (`T-20261206-e7-r1-freeze`, Economics with Technology C1), then the build.
+- Act of the person, ask only when Quant reaches signal A of GLD: a personal copy of the Cboe GVZ daily
+  history from 2016-11 or earlier (Cboe terms: local only, never in a repo or the store). Give the steps:
+  download it from the Cboe site, upload it into the Quant session (and Quality's, for the reproduction).
 - Budget: E7 at most about 50% of the weekly limit of the person. Measure: `get_session` cost of each
   head; the weekly limit from `list_events` (kind `rate_limit_event`). At the cap: no new head run.
 
 ## 3. Facts that I worked out (2026-12-06)
-- `louellet-git/the-heads` is the general form of the head system. This repo is its source and has
-  more than it (for example `fa board check`). Thus the system is already installed here: there
-  is nothing to copy. The clone is read-only (`/home/user/louellet-git/the-heads`); a new session
-  clones it again. A change to the-heads needs push access (`add_repo`, access `push`).
+- `louellet-git/the-heads` is the general form of the head system; this repo is its source and has more
+  (for example `fa board check`), so nothing is copied. A change to it needs `add_repo`, access `push`.
 - The five other `FA-M` heads exist from 2026-12-06: I started them on the word of the person (titles of
   `chiefs/ORIENTATION.md`, section 1). Their brief: if the queue is empty, make the folder, merge, wait.
   A test message went to Technology; its reply confirms the channel (the-heads, set-up step 7).

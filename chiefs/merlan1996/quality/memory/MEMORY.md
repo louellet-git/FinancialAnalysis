@@ -36,6 +36,10 @@ Form and purpose: `chiefs/MEMORY-HOWTO.md`. The memory of this head keeps the pa
   and weights"). Read the open points against the "fixed now" lines (E7, cycle 2, N1).
 - Cycle 2 with one small MAJ: pass with a written condition, and I check the fix diff myself (as louellet-git QR).
 
+- A QA agent can rate a correct number as a defect when it compares it with an old line of the source
+  (R1 0.16 vs page 0.173). Check the direction before I pass a finding on.
+- A record that "fills" a design page can also add rules: ask which rules the page delegated.
+
 ## 5. Open gates
 - None. (E7 design page: PASS-WITH-NOTES, C-Q1 checked at 7cc287b, 2026-12-06.)
 
