@@ -1245,3 +1245,62 @@ His words: "What's your goal for the week?"
   the three blocks that their first version does not have as questions (rates, the dollar, the equity market).
 - Measure 2 of my goal of the week is now: this review is delivered, and the next step of E7 is known.
 - My rule from it: I read `PLANNING/board/EPICS.md` on main before I give a row to a head.
+
+## 2026-12-09, 19:12 UTC: hold off work after 15% used
+
+His words: "Lets hold off work after 15% used"
+
+- My reading (mine): when 15% of the weekly token limit of his account is used, the work of the heads stops. I cannot
+  read the percent of the account; I read only the cost of each session.
+- Done in the same turn: each head that works got a hold: start nothing new. One piece in flight goes on, because
+  without it no paper sleeve starts on 2026-12-10: pull request 526 with its gate. The scheduled runs (the paper
+  firings, the store runs, the option save) stay as they are until he answers my two questions: if these runs go on
+  after 15%, and what the usage page shows now.
+
+## 2026-12-10, 14:55 UTC: the hold stays; a start stop with a new cause (no word of his)
+
+- He has not answered my two questions on the hold (if the scheduled runs go on after 15%, and what the usage page
+  shows). The hold stays: no new work, no code.
+- The 09:35 starts of 2026-12-10 stopped (safe, no order): three held stocks had no trade yet on the free price feed
+  at 09:38. Pull request 526 is merged, and the report gave RISK PASS at 09:54. My decision: no code now; Quant
+  Research moves the first start to 09:50 if this is only a schedule change; the code fix (a held name with no bar of
+  today uses its last close, with the agreement of Quality and Risk on the control) is first when the hold ends.
+- A fact on my cost numbers: `get_session` showed for my session only 0.31 USD more after about 25 tool calls and
+  two restarts of the worker. So the session costs can be too low after a restart. They are a lower bound; the usage
+  page of his account is the true number.
+
+## 2026-12-10, 21:12 UTC: a real stop, and an order after the stop (no word of his)
+
+- 11:49 New York: the stock sleeve reached its daily loss stop (399.56 USD, 2% of the sleeve) on a market day of
+  about -1.8%. The control acted as written.
+- 13:49 New York (18:49 UTC, broker read, mine): a new run in a new container measured the stop again and bought
+  VNOM (23.6 shares at 41.78 USD, about 987 USD) before the stop came back. This is a paper order after a stop of
+  control 4: the stop did not hold across containers. It is the most serious finding of the paper stage.
+- Also: since the stock build, the share sleeve cannot buy, because its exposure check counts the positions of the
+  stock sleeve (safe, no loss).
+- My decisions (a tightening; they do not wait for the end of the hold): the stock sleeve and the share sleeve send
+  no order until Quality and Risk has decided and the two fixes are on main (the kill file or the firings off); the
+  option sleeve goes on; no code under the hold; the two fixes are first after the hold.
+
+## 2026-12-11, 17:33 UTC: paydays and stock returns
+
+His words: "I want to know, when do people get paid I.e when do people get their paychecks? Is there a correlation in
+stock return of say S&P500 and the average day that people recieve their paycheck how can we leverage this"
+
+- No instruction to a head (the hold is in force). I answered in the chat with public facts (the pay periods of the
+  US labor office) and one measurement of mine on public prices: the S&P 500 fund, 2016-01 to 2026-12, daily. The
+  4 days at the month turn gave 24% of the return in 19% of the days (t 0.34): no effect that the data can show.
+  The mid-month payday gave 21 basis points against 4.5 (t 1.81), one of eight looks, so not a result.
+- My proposal: an entry for the idea queue (row A1) when the hold ends: the month turn on small companies, where the
+  published work finds the effect, with a test fixed before the data.
+
+## 2026-12-15, 21:24 UTC: the stock sleeve near its 10% stop; one correction after the reset (no word of his)
+
+- Broker read (mine): the 19 stocks are 7.39% below their buy cost (-1,401 USD). In the same days the S&P 500 fund
+  lost 4.98% and the small-company fund 4.75%. No order was sent. The option sleeve holds no position.
+- Quality and Risk asked: if the 10% stop of the sleeve fires, the code of today blocks every sleeve each day until a
+  cleared file. My decision: the hold stays to the weekly reset of 2026-12-16 16:00 UTC; after the reset, one
+  correction only (the stop of a sleeve holds across containers; a sleeve stop does not block the other sleeves; the
+  report shows an order after a stop), by Quant Research with the gate of Quality and Risk.
+- His rule "hold off work after 15% used" has no answer yet on its two open points (the scheduled runs; the percent
+  that his usage page shows). I read it as a rule for each week: work is permitted in the first part of a new week.
