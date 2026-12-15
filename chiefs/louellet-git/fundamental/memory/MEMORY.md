@@ -24,6 +24,7 @@ text and a seen check before the code (the title test missed 5 titles); change: 
   needs a 001- file number. Scope sentence of the HoS is fixed in the design; quote it, do not rewrite it.
 - Sleeve v1 (2026-12-11): the first build of 19 of 20 (DVA had no order on 12-08) is accepted; the forward test starts.
   No DVA purchase before March; the cause is in the run record; the scorecard uses the same cash; reports say "build incomplete".
+  All rule-owner decisions: `trading/runs/dcf-sleeve-paper-v1/RULE-OWNER-DECISIONS.md` (12-15: positions stay after a stop).
 
 ## Lessons (tested)
 - Write the exact rule text (whole words, the first security word decides) before the code; then a seen check.
