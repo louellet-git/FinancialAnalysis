@@ -1293,3 +1293,14 @@ stock return of say S&P500 and the average day that people recieve their paychec
   The mid-month payday gave 21 basis points against 4.5 (t 1.81), one of eight looks, so not a result.
 - My proposal: an entry for the idea queue (row A1) when the hold ends: the month turn on small companies, where the
   published work finds the effect, with a test fixed before the data.
+
+## 2026-12-15, 21:24 UTC: the stock sleeve near its 10% stop; one correction after the reset (no word of his)
+
+- Broker read (mine): the 19 stocks are 7.39% below their buy cost (-1,401 USD). In the same days the S&P 500 fund
+  lost 4.98% and the small-company fund 4.75%. No order was sent. The option sleeve holds no position.
+- Quality and Risk asked: if the 10% stop of the sleeve fires, the code of today blocks every sleeve each day until a
+  cleared file. My decision: the hold stays to the weekly reset of 2026-12-16 16:00 UTC; after the reset, one
+  correction only (the stop of a sleeve holds across containers; a sleeve stop does not block the other sleeves; the
+  report shows an order after a stop), by Quant Research with the gate of Quality and Risk.
+- His rule "hold off work after 15% used" has no answer yet on its two open points (the scheduled runs; the percent
+  that his usage page shows). I read it as a rule for each week: work is permitted in the first part of a new week.
