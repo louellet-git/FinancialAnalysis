@@ -1,0 +1,13 @@
+# The stops of a day that the runs recorded only in their local journals, before the stop markers of the broker (control 4, item 2).
+# A stop holds its sleeve (an account stop: every sleeve) for the rest of its New York day. The report gives a BREACH for an order that
+# opens or adds, submitted after the stop on the same day. Since the markers (`fa-stop-<sleeve or account>-<date>`, a watchlist of the
+# paper account), a run records its own stops; this file keeps the earlier days. Only the Head of Quality and Risk merges a change.
+# Fields: date (YYYY-MM-DD, New York), sleeve (a sleeve, or "account"), time (HH:MM or HH:MM:SS, New York), reason, by_whom (a GitHub login).
+# An unknown field, a bad date or time, or an empty reason or name stops every run (fail closed).
+
+[[stop]]
+date = "2026-12-10"
+sleeve = "dcf-stocks"
+time = "11:49"
+reason = "the daily loss stop of firing B: value 19435.71 USD against 19835.27 USD at the previous close (the journal of the firing); firing C, in a new container, then bought VNOM at 13:49"
+by_whom = "louellet-git"

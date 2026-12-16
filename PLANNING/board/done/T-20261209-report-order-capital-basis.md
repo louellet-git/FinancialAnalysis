@@ -2,7 +2,7 @@
 id: T-20261209-report-order-capital-basis
 title: The 5% check of the risk report measures an order against the close before its day, not the close of its day
 area: trading
-status: in-progress
+status: done
 owner: louellet-git
 head: quant
 story: E4.S7
