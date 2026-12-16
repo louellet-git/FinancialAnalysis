@@ -1304,3 +1304,10 @@ stock return of say S&P500 and the average day that people recieve their paychec
   report shows an order after a stop), by Quant Research with the gate of Quality and Risk.
 - His rule "hold off work after 15% used" has no answer yet on its two open points (the scheduled runs; the percent
   that his usage page shows). I read it as a rule for each week: work is permitted in the first part of a new week.
+
+## 2026-12-16, 17:37 UTC: the correction of the stop is on main (no word of his)
+
+- Pull request 545 is merged with the PASS of Quality and Risk (the stop of a sleeve holds across containers; a
+  sleeve stop is a stop of that sleeve only; the report shows an order after a stop). The clearance of 2026-12-10 is
+  merged (pull request 546). The proof on a real start comes with the next run that sends orders.
+- The hold goes on for all other work. My dashboard has the state of today.
