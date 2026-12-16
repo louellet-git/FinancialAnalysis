@@ -1746,6 +1746,8 @@ pub struct PaperHook {
     now_ms: i64,
     api_errors: usize,
     stopped: bool,
+    /// The scope of a stop that holds for the day (the sleeve, or `account`): `stop` writes its marker (control 4, item 2).
+    stop_scope: Option<String>,
     /// True after `start` completed. Before that the hook cancels nothing: the open orders may be the person's own.
     started: bool,
     failed: Option<String>,
@@ -1959,6 +1961,7 @@ impl PaperHook {
             now_ms: 0,
             api_errors: 0,
             stopped: false,
+            stop_scope: None,
             started: false,
             failed: None,
             broker_pos: 0,
@@ -2270,6 +2273,16 @@ impl PaperHook {
         }
         // The stops that refuse a run do not refuse a close by a person (that is when a person closes): they are notes then.
         let mut notes: Vec<String> = vec![];
+        // Control 4 (item 2): a stop of this sleeve, or an account stop, earlier today (in any container) holds the sleeve for the day: no order that
+        // opens or adds. A close by a person and the close-only run of 6 e may run. The markers not readable: no start.
+        let today_ny = crate::market::alpaca::ny_day(now_secs).0;
+        let marks = self.call(Method::Get, "/v2/watchlists", None).and_then(|v| parse_stop_markers(&v)).map_err(|e| format!("the stop markers are not readable ({e}): no start (control 4)"))?;
+        if let Some(why) = stop_mark_refusal(&marks, &self.sleeve_name(), &today_ny) {
+            if !closing && !self.close_only {
+                return Err(why);
+            }
+            notes.push(format!("{why}: a close may run"));
+        }
         // The account daily loss stop (on the sum of the sleeves): its base must be known.
         if acct.last_equity.is_none() {
             let why = "the account has no readable equity of the day before (last_equity): the account daily loss stop cannot be checked".to_string();
@@ -2280,6 +2293,7 @@ impl PaperHook {
         }
         if let Some(why) = account_loss_stop(&acct) {
             if !closing {
+                self.record_stop(ACCOUNT_SCOPE);
                 return Err(why);
             }
             notes.push(format!("{why}: a close by a person may run after the account stop"));
@@ -2436,6 +2450,7 @@ impl PaperHook {
         if numbers.drawdown_stop() {
             let why = format!("the sleeve stop of {sleeve}: its value {:.2} USD is {:.2} USD below its peak {:.2} USD, at least {}% of the peak (its start capital {start_capital:.2} USD; only this sleeve stops)", numbers.value, numbers.peak_value - numbers.value, numbers.peak_value, LIMITS.sleeve_stop_pct);
             if !closing {
+                self.record_stop(&sleeve);
                 return Err(why);
             }
             notes.push(format!("{why}: a close by a person may run after the sleeve stop"));
@@ -2570,11 +2585,30 @@ impl PaperHook {
         Some(self.sleeve_capital(last_equity) - own - open_buys)
     }
 
+    /// Control 4 (item 2): write the marker of a stop that holds for the day, so that a later start in any container reads it. Not confirmed after
+    /// `STOP_MARKER_TRIES`: the run stays stopped and writes the ALERT line. A dry run writes nothing.
+    fn record_stop(&mut self, scope: &str) {
+        if self.tr.is_none() {
+            return;
+        }
+        let today = crate::market::alpaca::ny_day(self.now_ms.div_euclid(1000)).0;
+        let r = write_stop_marker(&mut |m: Method, p: &str, b: Option<&str>| self.call_critical(m, p, b), scope, &today);
+        match r {
+            Ok(()) => self.log_soft(json!({"kind": "paper_stop_marker", "marker": stop_marker_name(scope, &today)})),
+            Err(e) => {
+                let line = stop_marker_alert(scope, self.now_ms.div_euclid(1000), &e);
+                println!("  {line}");
+                self.log_soft(json!({"kind": "paper_alert", "alert": line}));
+            }
+        }
+    }
+
     /// The account daily loss stop: it stops this run (each sleeve's run reads it, so all sleeves stop).
     fn account_stop_check(&mut self, a: &Account) {
         if let Some(why) = account_loss_stop(a) {
             if self.failed.is_none() {
                 self.log_soft(json!({"kind": "paper_error", "stage": "account daily loss stop", "error": why}));
+                self.stop_scope = Some(ACCOUNT_SCOPE.into());
             }
             self.failed.get_or_insert(why);
         }
@@ -2596,6 +2630,7 @@ impl PaperHook {
         let pnl = self.sleeve_pnl();
         let value = self.start_capital + pnl;
         if self.failed.is_none() && self.prev_close_value - value > self.day_loss_limit {
+            self.stop_scope = Some(self.sleeve_name());
             self.failed = Some(format!("paper daily loss stop of sleeve {}: its value {value:.2} USD is {:.2} USD below its value at the previous close {:.2} USD, more than {}% of it (only this sleeve stops)", self.sleeve_name(), self.prev_close_value - value, self.prev_close_value, LIMITS.day_loss_pct));
         }
         self.sleeve_pnl_peak = self.sleeve_pnl_peak.max(pnl);
@@ -2605,6 +2640,7 @@ impl PaperHook {
             self.write_peak();
         }
         if self.failed.is_none() && self.sleeve_pnl_peak - pnl >= self.sleeve_stop_usd {
+            self.stop_scope = Some(self.sleeve_name());
             self.failed = Some(format!("the sleeve stop of {}: its value {value:.2} USD is {:.2} USD below its peak {:.2} USD ({}% of the peak; only this sleeve stops)", self.sleeve_name(), self.sleeve_pnl_peak - pnl, self.start_capital + self.sleeve_pnl_peak, LIMITS.sleeve_stop_pct));
         }
     }
@@ -4069,6 +4105,9 @@ impl OrderHook for PaperHook {
         }
         println!("  STOP ({}): cancel all open orders, keep the position, send no new order", why.label());
         let cancelled = self.cancel_all(why.label());
+        if let Some(scope) = self.stop_scope.clone() {
+            self.record_stop(&scope);
+        }
         for i in 0..self.tracked.len() {
             if self.tracked[i].open() {
                 if let Some(bid) = self.tracked[i].broker_id.clone() {
@@ -4906,6 +4945,8 @@ pub struct ReportData {
     /// The market calendar of the broker for the report window (`GET /v2/calendar`): the close window of a call (control 6 e) starts at T-1. Empty when
     /// it was not read: the close window then starts 7 days before the expiry (fail closed, `option::close_window_from`).
     pub calendar: option::MarketCalendar,
+    /// The stops of a day (control 4, item 2): the markers of the broker (`GET /v2/watchlists`) and the entries of `trading/algo/stops.toml`.
+    pub stop_marks: Vec<StopMark>,
 }
 
 /// Days of orders and of equity history that the report reads: a task lives at most 92 days, and the breach gate looks at every date since the
@@ -4998,7 +5039,9 @@ pub fn fetch_report_data(get: &mut dyn FnMut(&str) -> Result<Value, String>, now
     // early fallback of `option::close_window_from` (fail closed) and says so.
     let (from, to) = (iso_days_from(now_secs, -REPORT_LOOKBACK_DAYS), iso_days_from(now_secs, REPORT_CALENDAR_AHEAD_DAYS));
     let calendar = get(&format!("/v2/calendar?start={from}&end={to}")).and_then(|v| option::MarketCalendar::parse(&v)).unwrap_or_default();
-    Ok(ReportData { now_secs, equity: Some(account.equity), last_equity: num(&acct["last_equity"]).filter(|x| *x > 0.0), history, orders, positions, notices, prices: Default::default(), events, adjustments: vec![], targets: vec![], benchmarks: vec![], price_errors: vec![], calendar })
+    // The stop markers: not readable is an error (fail closed: the report cannot say whether an order came after a stop).
+    let stop_marks = get("/v2/watchlists").and_then(|v| parse_stop_markers(&v)).map_err(|e| format!("the stop markers (watchlists): {e}"))?;
+    Ok(ReportData { now_secs, equity: Some(account.equity), last_equity: num(&acct["last_equity"]).filter(|x| *x > 0.0), history, orders, positions, notices, prices: Default::default(), events, adjustments: vec![], targets: vec![], benchmarks: vec![], price_errors: vec![], calendar, stop_marks })
 }
 
 /// The result of the report of one date.
@@ -5006,6 +5049,9 @@ pub fn fetch_report_data(get: &mut dyn FnMut(&str) -> Result<Value, String>, now
 pub struct Report {
     pub lines: Vec<String>,
     pub breaches: Vec<String>,
+    /// The stops of one sleeve on a market move (its daily loss or its fall of 10% from its peak, with no order of it after the stop): a STOP of
+    /// that sleeve only, not a BREACH. The run of that sleeve holds the stop; the other sleeves start (Quality and Risk, item 2, 2026-12-15).
+    pub stops: Vec<String>,
 }
 
 impl Report {
@@ -5025,6 +5071,7 @@ impl Report {
 pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option<&str>) -> Report {
     let mut lines = vec![];
     let mut breaches: Vec<String> = vec![];
+    let mut stops: Vec<String> = vec![];
     let today = crate::market::alpaca::ny_day(d.now_secs).0;
     let mut day: Vec<&ReportOrder> = d.orders.iter().filter(|o| o.date == date).collect();
     day.sort_by(|a, b| (a.submitted_secs, &a.cid).cmp(&(b.submitted_secs, &b.cid)));
@@ -5240,7 +5287,8 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
             breaches.push(format!("the equity {c:.2} USD is {}% or more below the peak {peak:.2} USD (the sleeve stop)", e.stops.sleeve_drawdown_pct));
         }
     }
-    // The stops of each sleeve from its own history (the daily loss of 2% and the fall of 10% from the peak, of its start capital), the same path
+    // The stops of each sleeve from its own history (the daily loss of 2% of its value at the previous close and the fall of 10% from its own peak
+    // value), the same path
     // as the stops of the run. An account move without a sleeve move does not change them.
     for name in KNOWN_SLEEVES {
         let Some(h) = sleeve_history(d, e, name, date) else { continue };
@@ -5258,11 +5306,36 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
         // ONE basis with the run (`sleeve_stop_numbers`).
         let n = sleeve_stop_numbers(cap, &h.path, now, date, 0.0);
         lines.push(format!("  sleeve {name}: its own P&L {now:+.2} USD, its value {:.2} USD (at the previous close {:.2} USD; its peak {:.2} USD) from a start capital of {cap:.2} USD ({})", n.value, n.prev_value, n.peak_value, h.start));
+        // A sleeve stop on a market move is a STOP of that sleeve only (item 2); an order of the sleeve after its stop is a BREACH (below).
         if n.day_stop() {
-            breaches.push(format!("sleeve {name}: the daily loss {:.2} USD is over {}% of its value at the previous close {:.2} USD", n.prev_value - n.value, e.stops.daily_loss_pct, n.prev_value));
+            stops.push(format!("sleeve {name}: the daily loss {:.2} USD is over {}% of its value at the previous close {:.2} USD", n.prev_value - n.value, e.stops.daily_loss_pct, n.prev_value));
         }
         if n.drawdown_stop() {
-            breaches.push(format!("sleeve {name}: its value {:.2} USD is {:.2} USD below its peak {:.2} USD, at least {}% of the peak (the sleeve stop)", n.value, n.peak_value - n.value, n.peak_value, e.stops.sleeve_drawdown_pct));
+            stops.push(format!("sleeve {name}: its value {:.2} USD is {:.2} USD below its peak {:.2} USD, at least {}% of the peak (the sleeve stop)", n.value, n.peak_value - n.value, n.peak_value, e.stops.sleeve_drawdown_pct));
+        }
+        // The fall of 10% at the previous close holds the whole date: a buy of the sleeve on the date is an order after its stop.
+        let prev_n = h.path.iter().rfind(|(dd, _)| dd.as_str() < date).map(|(dd, x)| sleeve_stop_numbers(cap, &h.path, *x, dd, 0.0));
+        if let Some(p) = prev_n.filter(StopNumbers::drawdown_stop) {
+            for o in day.iter().filter(|o| sleeve_of_cid(&o.cid, e).as_deref() == Some(name) && o.side == Side::Buy) {
+                breaches.push(format!("sleeve {name}: order {} on {date} after its sleeve stop (its value {:.2} USD at the previous close was at least {}% below its peak {:.2} USD)", o.cid, p.value, e.stops.sleeve_drawdown_pct, p.peak_value));
+            }
+        }
+    }
+    // Control 4 (item 2): a stop holds its sleeve (an account stop: every sleeve) for the rest of its New York day. An order that opens or adds (a buy:
+    // the sleeves are long only), submitted after the stop, is a BREACH. An order with no submit time counts as after (fail closed).
+    for m in d.stop_marks.iter().filter(|m| m.date == date) {
+        lines.push(format!("  stop of {} on {date} at {:02}:{:02}:{:02} New York ({})", m.scope, m.second / 3600, m.second % 3600 / 60, m.second % 60, m.source));
+    }
+    for o in day.iter().filter(|o| o.side == Side::Buy) {
+        let Some(sleeve) = sleeve_of_cid(&o.cid, e) else { continue };
+        let Some(m) = stop_mark_for(&d.stop_marks, &sleeve, date) else { continue };
+        let after = o.submitted_secs.is_none_or(|t| {
+            let (od, os) = crate::market::alpaca::ny_day(t);
+            od.as_str() > date || (od == date && os > m.second)
+        });
+        if after {
+            let at = o.submitted_secs.map(|t| crate::market::alpaca::ny_day(t).1).map_or("an unknown time".to_string(), |x| format!("{:02}:{:02}:{:02}", x / 3600, x % 3600 / 60, x % 60));
+            breaches.push(format!("sleeve {sleeve}: order {} submitted at {at} New York on {date}, after the stop of {} at {:02}:{:02}:{:02} ({}): no order opens or adds after a stop on its day", o.cid, m.scope, m.second / 3600, m.second % 3600 / 60, m.second % 60, m.source));
         }
     }
     // Control 6 e: an exercise or assignment notice on this date (a notice with no date counts for today).
@@ -5403,7 +5476,7 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
             lines.push(format!("  scorecard {name}: {none} market day(s) with no evidence of a run (no order and no fill), counted apart from the scored days"));
         }
     }
-    Report { lines, breaches }
+    Report { lines, breaches, stops }
 }
 
 /// The option contracts that a sleeve holds at the end of the New York date `date`, from the ledger of the orders, the broker events and the
@@ -5528,6 +5601,142 @@ pub fn breach_gate(d: &ReportData, e: &Envelope, dates: &[String], exists: &mut 
         }
     }
     Ok(())
+}
+
+// ---------------------------------------------------------------- the stop record of a day (control 4, item 2)
+
+/// The name of a stop marker starts with this. A marker is a watchlist of the paper account with no symbol (`POST /v2/watchlists`, not an order):
+/// `fa-stop-<sleeve or account>-<New York date>`. The local journal does not go to the next container; the marker does (Quality and Risk,
+/// 2026-12-16). Markers are never deleted: they are the record.
+pub const STOP_MARKER_PREFIX: &str = "fa-stop-";
+/// The scope of the account stops: a marker of this scope stops every sleeve for the day.
+pub const ACCOUNT_SCOPE: &str = "account";
+/// The committed record of the stops of the days before the markers (from the logs of the firings). Only Quality and Risk merges a change.
+pub const STOPS_FILE: &str = "trading/algo/stops.toml";
+/// Writes of a marker before the run gives up (each write is checked with a read of the list).
+pub const STOP_MARKER_TRIES: usize = 3;
+
+/// One stop of a day: its scope (a sleeve, or `account`), its New York date and its New York second of that day, and its source.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StopMark {
+    pub scope: String,
+    pub date: String,
+    pub second: i64,
+    pub source: String,
+}
+
+/// The name of the marker of a stop.
+pub fn stop_marker_name(scope: &str, date: &str) -> String {
+    format!("{STOP_MARKER_PREFIX}{scope}-{date}")
+}
+
+fn stop_scope_ok(scope: &str) -> bool {
+    scope == ACCOUNT_SCOPE || KNOWN_SLEEVES.contains(&scope)
+}
+
+/// The stop markers of `GET /v2/watchlists` (a list of `{id, account_id, name, created_at, updated_at}`). Other watchlists are not ours and are
+/// skipped. A reply that is not a list, or a marker with a bad name or no readable `created_at`, is an error (fail closed). The time is
+/// `created_at`, and its New York date must be the date of the name.
+pub fn parse_stop_markers(v: &Value) -> Result<Vec<StopMark>, String> {
+    let list = v.as_array().ok_or("the watchlists: the reply is not a list")?;
+    let mut out = vec![];
+    for w in list {
+        let name = w["name"].as_str().ok_or("the watchlists: an entry has no name")?;
+        let Some(rest) = name.strip_prefix(STOP_MARKER_PREFIX) else { continue };
+        let bad = || format!("the stop marker '{name}' is not {STOP_MARKER_PREFIX}<sleeve or {ACCOUNT_SCOPE}>-<YYYY-MM-DD> with a created_at of that New York date (fail closed)");
+        let (scope, date) = rest.len().checked_sub(11).and_then(|k| Some((rest.get(..k)?, rest.get(k..)?.strip_prefix('-')?))).ok_or_else(bad)?;
+        if !stop_scope_ok(scope) || crate::trading::calendar::parse_iso(date).is_none() {
+            return Err(bad());
+        }
+        let utc = w["created_at"].as_str().and_then(crate::market::alpaca::parse_rfc3339).ok_or_else(bad)?;
+        let (d, second) = crate::market::alpaca::ny_day(utc);
+        if d != date {
+            return Err(bad());
+        }
+        out.push(StopMark { scope: scope.into(), date: date.into(), second, source: format!("marker {name}") });
+    }
+    Ok(out)
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StopsFile {
+    #[serde(default)]
+    stop: Vec<StopEntry>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StopEntry {
+    date: String,
+    sleeve: String,
+    /// New York time of the stop, `HH:MM` or `HH:MM:SS`.
+    time: String,
+    reason: String,
+    by_whom: String,
+}
+
+/// The stops of `trading/algo/stops.toml`. An unknown field, a bad date or time, an unknown sleeve or an empty reason or name is an error
+/// (fail closed: no run starts and the report has a BREACH).
+pub fn parse_stops_file(text: &str) -> Result<Vec<StopMark>, String> {
+    let list = toml::from_str::<StopsFile>(text).map_err(|e| format!("{STOPS_FILE}: {e}"))?.stop;
+    let mut out = vec![];
+    for x in list {
+        let bad = |what: &str| format!("{STOPS_FILE}: the stop of {} for {}: {what} (fail closed)", x.date, x.sleeve);
+        if crate::trading::calendar::parse_iso(&x.date).is_none() {
+            return Err(bad("the date is not YYYY-MM-DD"));
+        }
+        if !stop_scope_ok(&x.sleeve) {
+            return Err(bad(&format!("the sleeve is not one of {KNOWN_SLEEVES:?} or {ACCOUNT_SCOPE}")));
+        }
+        let parts: Vec<Option<i64>> = x.time.split(':').map(|p| (p.len() == 2).then(|| p.parse::<i64>().ok()).flatten()).collect();
+        let second = match parts.as_slice() {
+            [Some(h), Some(m)] if *h < 24 && *m < 60 => h * 3600 + m * 60,
+            [Some(h), Some(m), Some(s)] if *h < 24 && *m < 60 && *s < 60 => h * 3600 + m * 60 + s,
+            _ => return Err(bad("the time is not HH:MM or HH:MM:SS (New York)")),
+        };
+        if x.reason.trim().is_empty() || x.by_whom.trim().is_empty() {
+            return Err(bad("the reason and by_whom must not be empty"));
+        }
+        out.push(StopMark { scope: x.sleeve, date: x.date, second, source: STOPS_FILE.into() });
+    }
+    Ok(out)
+}
+
+/// The first stop of `date` that holds sleeve `sleeve`: its own stop or an account stop.
+pub fn stop_mark_for<'a>(marks: &'a [StopMark], sleeve: &str, date: &str) -> Option<&'a StopMark> {
+    marks.iter().filter(|m| m.date == date && (m.scope == sleeve || m.scope == ACCOUNT_SCOPE)).min_by_key(|m| m.second)
+}
+
+/// The refusal of a start of `sleeve` when a stop of today holds it (no order that opens or adds; a close of 6 e or 6 f, or by a person, may run).
+pub fn stop_mark_refusal(marks: &[StopMark], sleeve: &str, today: &str) -> Option<String> {
+    stop_mark_for(marks, sleeve, today).map(|m| format!("a stop of {} at {:02}:{:02}:{:02} New York today ({}) holds sleeve {sleeve} for the rest of the day: no order that opens or adds (control 4)", m.scope, m.second / 3600, m.second % 3600 / 60, m.second % 60, m.source))
+}
+
+/// One call of the paper API: `(method, path, body)` to the JSON reply or an error text.
+pub type PaperCall<'a> = dyn FnMut(Method, &str, Option<&str>) -> Result<Value, String> + 'a;
+
+/// Write the marker of a stop of `scope` on `date`, then read the list and confirm it. A write that the broker refuses because the name is used
+/// (HTTP 422: a second firing of the same day) counts as written when the list shows the marker. At most `STOP_MARKER_TRIES` tries; `Err` when the
+/// marker is still not confirmed (the caller stays stopped and writes the ALERT line).
+pub fn write_stop_marker(call: &mut PaperCall, scope: &str, date: &str) -> Result<(), String> {
+    let body = json!({ "name": stop_marker_name(scope, date) }).to_string();
+    let mut last = String::new();
+    for _ in 0..STOP_MARKER_TRIES {
+        let posted = call(Method::Post, "/v2/watchlists", Some(&body));
+        match call(Method::Get, "/v2/watchlists", None).and_then(|v| parse_stop_markers(&v)) {
+            Ok(m) if m.iter().any(|x| x.scope == scope && x.date == date) => return Ok(()),
+            Ok(_) => last = posted.err().unwrap_or_else(|| "the marker is not in the list after the write".into()),
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
+}
+
+/// The ALERT line of a marker that was not written (Quality and Risk sends it on the day).
+pub fn stop_marker_alert(scope: &str, now_secs: i64, why: &str) -> String {
+    let (d, s) = crate::market::alpaca::ny_day(now_secs);
+    format!("ALERT STOP MARKER NOT WRITTEN {scope} {d} {:02}:{:02}:{:02} New York: {why}", s / 3600, s % 3600 / 60, s % 60)
 }
 
 /// The cash flow of today at the start of a run. The broker's fills are the record. The local journal is a second record, but only of the orders
@@ -5701,6 +5910,57 @@ pub fn market_gate(t: &mut dyn Transport) -> Result<Option<String>, String> {
     })
 }
 
+/// The stop markers of a test broker (`/v2/watchlists`): the list, a failed read, a failed write. A write of a name that exists gets HTTP 422 (the
+/// reply of the broker for a used name, documentation of `POST /v2/watchlists`). `created_at` is the date of the name at `time` UTC.
+#[cfg(test)]
+pub mod marker_mock {
+    use super::{json, Method, Reply, Value};
+
+    #[derive(Debug, Clone)]
+    pub struct Markers {
+        /// `(name, created_at)`.
+        pub list: Vec<(String, String)>,
+        pub get_fails: bool,
+        pub post_fails: bool,
+        pub posts: usize,
+        pub time: String,
+    }
+
+    impl Default for Markers {
+        fn default() -> Markers {
+            Markers { list: vec![], get_fails: false, post_fails: false, posts: 0, time: "16:00:00".into() }
+        }
+    }
+
+    impl Markers {
+        /// The reply of a watchlist call; `None` for any other path.
+        pub fn reply(&mut self, method: Method, path: &str, body: Option<&str>) -> Option<Reply> {
+            if !path.starts_with("/v2/watchlists") {
+                return None;
+            }
+            let r = |status: u16, body: String| Some(Reply { status, body });
+            match method {
+                Method::Get if self.get_fails => r(500, "{\"message\":\"internal error\"}".into()),
+                Method::Get => r(200, Value::Array(self.list.iter().map(|(n, c)| json!({"id": format!("wl-{n}"), "account_id": "acct-test", "name": n, "created_at": c, "updated_at": c})).collect()).to_string()),
+                Method::Post => {
+                    self.posts += 1;
+                    if self.post_fails {
+                        return r(500, "{\"message\":\"internal error\"}".into());
+                    }
+                    let name = serde_json::from_str::<Value>(body.unwrap_or("{}")).ok().and_then(|v| v["name"].as_str().map(String::from)).unwrap_or_default();
+                    if self.list.iter().any(|(n, _)| *n == name) {
+                        return r(422, "{\"message\":\"watchlist name already used\"}".into());
+                    }
+                    let created = format!("{}T{}Z", name.get(name.len().saturating_sub(10)..).unwrap_or(""), self.time);
+                    self.list.push((name.clone(), created.clone()));
+                    r(200, json!({"id": format!("wl-{name}"), "name": name, "created_at": created}).to_string())
+                }
+                _ => r(405, "{}".into()),
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5713,9 +5973,9 @@ mod tests {
     static ENV_LOCK: Mutex<()> = Mutex::new(());
     const T0: i64 = 1_790_000_000_000; // 2026-09-21 10:13:20 New York, a Monday
     const ACCOUNT_NUMBER: &str = "PASECRETNUMBER999";
-    /// The requests of a start on a flat account: the account, the calendar, the portfolio history, the positions, the orders (the history), the
-    /// option events, the open orders.
-    const START_REQUESTS: usize = 7;
+    /// The requests of a start on a flat account: the account, the stop markers, the calendar, the portfolio history, the positions, the orders (the
+    /// history), the option events, the open orders.
+    const START_REQUESTS: usize = 8;
     const KEY: &str = "KEYIDVALUE123";
     const SECRET: &str = "SECRETVALUE456";
 
@@ -5766,10 +6026,11 @@ mod tests {
         status_all: Option<u16>,
         /// The `lastday_price` of the held SPY position (the close of the day before).
         lastday: String,
+        markers: super::marker_mock::Markers,
     }
 
     fn world() -> Rc<RefCell<World>> {
-        Rc::new(RefCell::new(World { pos: 0, cash: 100_000.0, equity: 100_000.0, status: "ACTIVE", orders: vec![], fill: true, fill_on_get: false, post_override: None, get_override: None, fail_all: false, clock_open: true, on_post: vec![], calendar_close: Some("16:00".into()), fill_on_cancel: false, last_equity: None, status_all: None, history: (200, json!({"timestamp": [1, 2, 3, 4], "equity": [99_000.0, 100_000.0, null, 100_000.0], "timeframe": "1D"}).to_string()), all_override: None, lastday: "699.00".into() }))
+        Rc::new(RefCell::new(World { pos: 0, cash: 100_000.0, equity: 100_000.0, status: "ACTIVE", orders: vec![], fill: true, fill_on_get: false, post_override: None, get_override: None, fail_all: false, clock_open: true, on_post: vec![], calendar_close: Some("16:00".into()), fill_on_cancel: false, last_equity: None, status_all: None, history: (200, json!({"timestamp": [1, 2, 3, 4], "equity": [99_000.0, 100_000.0, null, 100_000.0], "timeframe": "1D"}).to_string()), all_override: None, lastday: "699.00".into(), markers: Default::default() }))
     }
 
     struct Mock {
@@ -5795,6 +6056,9 @@ mod tests {
                 return Ok(Reply { status: code, body: "{\"message\":\"too many requests\"}".into() });
             }
             let path = url.strip_prefix(PAPER_HOST).unwrap_or("NOT-PAPER").to_string();
+            if let Some(r) = w.markers.reply(method, &path, body) {
+                return Ok(r);
+            }
             let ok = |b: String| Ok(Reply { status: 200, body: b });
             match (method, path.as_str()) {
                 (Method::Get, "/v2/clock") => ok(json!({"is_open": w.clock_open, "next_open": "2026-09-22T09:30:00-04:00"}).to_string()),
@@ -7424,6 +7688,7 @@ sleeve = "spy-a"
         race_status: u16,
         /// The `submitted_at` of each order of the mock (a takeover test sets a fresh time so the 5-minute reprice rule is tested).
         submitted_at: String,
+        markers: super::marker_mock::Markers,
     }
 
     /// The weekdays from 2026-09-01 to 2027-03-31 with the close 16:00 and no holiday (an invented calendar for the fixtures).
@@ -7450,6 +7715,9 @@ sleeve = "spy-a"
             self.log.borrow_mut().push(Req { method, url: url.to_string(), body: body.map(String::from) });
             let mut w = self.w.borrow_mut();
             let path = url.strip_prefix(PAPER_HOST).unwrap_or("NOT-PAPER").to_string();
+            if let Some(r) = w.markers.reply(method, &path, body) {
+                return Ok(r);
+            }
             let ok = |b: String| Ok(Reply { status: 200, body: b });
             match (method, path.as_str()) {
                 (Method::Get, "/v2/account") => ok(json!({"status": "ACTIVE", "trading_blocked": false, "account_blocked": false, "currency": "USD", "equity": w.equity.to_string(), "cash": w.cash.to_string(), "last_equity": w.equity.to_string(), "account_number": ACCOUNT_NUMBER}).to_string()),
@@ -7576,7 +7844,7 @@ sleeve = "spy-a"
     }
 
     fn oworld() -> Rc<RefCell<OWorld>> {
-        Rc::new(RefCell::new(OWorld { pos: 0, avg_entry: 0.0, extra_positions: vec![], cash: 100_000.0, equity: 1_000_000.0, orders: vec![], notices: vec![], reply_symbol: None, calendar: Some(plain_calendar()), hold: false, patch_timeout: None, race_cid: None, race_status: 422, submitted_at: "2026-09-21T14:13:20Z".into() }))
+        Rc::new(RefCell::new(OWorld { pos: 0, avg_entry: 0.0, extra_positions: vec![], cash: 100_000.0, equity: 1_000_000.0, orders: vec![], notices: vec![], reply_symbol: None, calendar: Some(plain_calendar()), hold: false, patch_timeout: None, race_cid: None, race_status: 422, submitted_at: "2026-09-21T14:13:20Z".into(), markers: Default::default() }))
     }
 
     fn orig_with(name: &str, contracts: Vec<crate::market::alpaca::ContractInfo>, quotes: Vec<crate::market::alpaca::ChainItem>, w: Rc<RefCell<OWorld>>, start: bool) -> (ORig, Result<Vec<String>, String>) {
@@ -8143,6 +8411,7 @@ sleeve = "spy-a"
             benchmarks: vec![],
             price_errors: vec![],
             calendar: Default::default(),
+            stop_marks: vec![],
         }
     }
 
@@ -9533,6 +9802,10 @@ sleeve = "spy-a"
         let e = started(&mut a2).unwrap_err();
         assert!(e.contains("the sleeve stop of spy-a") && e.contains("only this sleeve stops"), "{e}");
         assert!(started(&mut rig_on("g5-sstop-b2", &w, Some("dcf-stocks"))).is_ok());
+        // The refused start of A2 wrote the marker of its sleeve stop; B2 started (a marker of another sleeve does not hold B). The marker is taken
+        // away here to test the stop in the run alone.
+        assert_eq!(w.borrow().markers.list.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), vec!["fa-stop-spy-a-2026-09-21"]);
+        w.borrow_mut().markers.list.clear();
         // In the run: a local peak of 1,600 USD (a peak value of 16,600; 10% is 1,660; the start passes: 1,601 below) and a fall of the share to 598: the P&L is about -102, 1,702
         // below the peak.
         let a3 = rig_on("g5-sstop-a3", &w, Some("spy-a"));
@@ -10343,6 +10616,8 @@ sleeve = "spy-a"
         assert!(!sleeve_peak_path(&r.dir.join("peak.json"), "spy-a").exists(), "a new container");
         let e = started(&mut r).unwrap_err();
         assert!(e.contains("the sleeve stop of spy-a") && e.contains("its peak 16800.00"), "{e}");
+        // The refused start wrote the marker of the stop; it is taken away to test the next cases alone.
+        w.borrow_mut().markers.list.clear();
         // A failed read of the closes: no start (fail closed).
         let mut r = rig_build("m1-fail", &w, "spy-a", |h| h.with_closes(Box::new(|_: &[String], _: &str, _: &str| Err("HTTP 500".into()))));
         assert!(started(&mut r).unwrap_err().contains("cannot be rebuilt"));
@@ -10995,5 +11270,200 @@ sleeve = "spy-a"
         // A buy above a sleeve's own cash is refused whatever the account cash (the account cash is the second guard).
         assert!(check_order(&buy1(700.0), &Facts { sleeve_cash: Some(own[0].min(699.0)), ..good_facts() }, true).0.iter().any(|m| m.contains("the sleeve's own cash")));
     }
-}
+    // ---------------------------------------------------------------- control 4, item 2: the stop of a day holds across containers
 
+    fn marker(name: &str, created: &str) -> Value {
+        json!({"id": "wl-1", "account_id": "acct-test", "name": name, "created_at": created, "updated_at": created})
+    }
+
+    #[test]
+    fn the_stop_markers_are_read_from_the_watchlists_and_a_bad_marker_fails_closed() {
+        // 15:49:16 UTC on 2026-12-10 is 10:49:16 New York (EST).
+        let v = json!([marker("Primary Watchlist", "2026-12-01T10:00:00Z"), marker("fa-stop-dcf-stocks-2026-12-10", "2026-12-10T15:49:16.5Z"), marker("fa-stop-account-2026-12-11", "2026-12-11T20:59:00Z")]);
+        let m = parse_stop_markers(&v).unwrap();
+        assert_eq!(m.iter().map(|x| (x.scope.as_str(), x.date.as_str(), x.second)).collect::<Vec<_>>(), vec![("dcf-stocks", "2026-12-10", 10 * 3600 + 49 * 60 + 16), ("account", "2026-12-11", 15 * 3600 + 59 * 60)], "another watchlist is not ours and is skipped");
+        for bad in [json!({}), json!([marker("fa-stop-mystery-2026-12-10", "2026-12-10T15:49:16Z")]), json!([marker("fa-stop-dcf-stocks-2026-13-40", "2026-12-10T15:49:16Z")]), json!([marker("fa-stop-dcf-stocks-2026-12-10", "2026-12-11T15:49:16Z")]), json!([{"name": "fa-stop-dcf-stocks-2026-12-10"}]), json!([{"created_at": "2026-12-10T15:49:16Z"}])] {
+            assert!(parse_stop_markers(&bad).is_err(), "{bad}");
+        }
+        assert_eq!(stop_marker_name("spy-a", "2026-12-10"), "fa-stop-spy-a-2026-12-10");
+        // A sleeve is held by its own marker and by an account marker of the day, not by the marker of another sleeve or of another day.
+        let held = |name: &str, sleeve: &str, day: &str| stop_mark_refusal(&parse_stop_markers(&json!([marker(name, "2026-12-10T15:49:16Z")])).unwrap(), sleeve, day).is_some();
+        assert!(held("fa-stop-dcf-stocks-2026-12-10", "dcf-stocks", "2026-12-10"));
+        assert!(held("fa-stop-account-2026-12-10", "spy-a", "2026-12-10") && held("fa-stop-account-2026-12-10", "spy-opt-b", "2026-12-10"));
+        assert!(!held("fa-stop-spy-a-2026-12-10", "dcf-stocks", "2026-12-10"));
+        assert!(!held("fa-stop-dcf-stocks-2026-12-10", "dcf-stocks", "2026-12-11"), "the next New York day starts clean");
+    }
+
+    #[test]
+    fn the_committed_stops_file_has_the_stop_of_2026_12_10_and_a_bad_file_fails_closed() {
+        let committed = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(STOPS_FILE)).unwrap();
+        let m = parse_stops_file(&committed).unwrap();
+        assert_eq!(m, vec![StopMark { scope: "dcf-stocks".into(), date: "2026-12-10".into(), second: 11 * 3600 + 49 * 60, source: STOPS_FILE.into() }]);
+        let row = |extra: &str, time: &str, sleeve: &str| format!("[[stop]]\ndate = \"2026-12-10\"\nsleeve = \"{sleeve}\"\ntime = \"{time}\"\nreason = \"r\"\nby_whom = \"louellet-git\"\n{extra}");
+        assert_eq!(parse_stops_file(&row("", "09:35:07", "account")).unwrap()[0].second, 9 * 3600 + 35 * 60 + 7);
+        assert!(parse_stops_file(&row("price = 1.0\n", "11:49", "dcf-stocks")).unwrap_err().contains("unknown field"));
+        for (time, sleeve) in [("11:60", "dcf-stocks"), ("1149", "dcf-stocks"), ("11:49:5", "dcf-stocks"), ("11:49", "mystery")] {
+            assert!(parse_stops_file(&row("", time, sleeve)).is_err(), "{time} {sleeve}");
+        }
+        assert!(parse_stops_file("[[stop]]\ndate = \"2026-12-10\"\nsleeve = \"spy-a\"\ntime = \"11:49\"\nreason = \" \"\nby_whom = \"louellet-git\"\n").is_err());
+        assert_eq!(parse_stops_file("").unwrap(), vec![]);
+    }
+
+    #[test]
+    fn a_marker_write_is_confirmed_by_a_read_a_used_name_counts_as_written_and_a_failed_write_is_tried_three_times() {
+        let mut m = super::marker_mock::Markers::default();
+        let call = |m: &mut super::marker_mock::Markers, method: Method, p: &str, b: Option<&str>| -> Result<Value, String> {
+            let r = m.reply(method, p, b).unwrap();
+            if (200..300).contains(&r.status) { Ok(serde_json::from_str(&r.body).unwrap()) } else { Err(format!("HTTP {}: {}", r.status, r.body)) }
+        };
+        write_stop_marker(&mut |me, p, b| call(&mut m, me, p, b), "spy-a", "2026-09-21").unwrap();
+        assert_eq!((m.posts, m.list.len()), (1, 1));
+        // A second firing of the same day: the broker refuses the used name (HTTP 422); the list shows the marker: written.
+        write_stop_marker(&mut |me, p, b| call(&mut m, me, p, b), "spy-a", "2026-09-21").unwrap();
+        assert_eq!((m.posts, m.list.len()), (2, 1));
+        // The write fails each time: three tries, then an error (the run stays stopped and writes the ALERT line).
+        m.post_fails = true;
+        let e = write_stop_marker(&mut |me, p, b| call(&mut m, me, p, b), "account", "2026-09-21").unwrap_err();
+        assert_eq!(m.posts, 2 + STOP_MARKER_TRIES);
+        assert!(e.contains("HTTP 500"), "{e}");
+        assert!(stop_marker_alert("account", T0 / 1000, &e).starts_with("ALERT STOP MARKER NOT WRITTEN account 2026-09-21 10:13:20 New York: HTTP 500"));
+    }
+
+    #[test]
+    fn a_sleeve_stop_in_one_container_holds_the_sleeve_in_a_fresh_container_and_writes_its_marker_on_the_paper_host() {
+        // Invented: spy-a holds 1 SPY (close before 699). Container 1: SPY falls to 398, the daily loss stop of spy-a; the stop writes the marker.
+        let w = world();
+        sleeve_order(&w, "fa-2026-09-18-spy-a-demo-SPY-0001", "buy", "filled");
+        w.borrow_mut().pos = 1;
+        let mut a = rig_on("i2-c1", &w, Some("spy-a"));
+        started(&mut a).unwrap();
+        a.h.poll(&inp(T0 + 5_000, 398.0, 398.1));
+        assert!(a.h.stop_request().unwrap().contains("daily loss stop of sleeve spy-a"));
+        a.h.stop(Stop::Broker, &inp(T0 + 5_000, 398.0, 398.1), None);
+        assert_eq!(w.borrow().markers.list.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), vec!["fa-stop-spy-a-2026-09-21"]);
+        assert!(a.log.borrow().iter().any(|q| q.method == Method::Post && q.url == "https://paper-api.alpaca.markets/v2/watchlists" && q.body.as_deref() == Some("{\"name\":\"fa-stop-spy-a-2026-09-21\"}")), "{:?}", a.log.borrow());
+        assert!(a.buf.lines().iter().any(|v| v["kind"] == "paper_stop_marker"));
+        // Container 2 (a new process, no journal, no peak file), the quotes back: the marker refuses the start; nothing is sent.
+        let mut a2 = rig_on("i2-c2", &w, Some("spy-a"));
+        let e = started(&mut a2).unwrap_err();
+        assert!(e.contains("holds sleeve spy-a") && e.contains("fa-stop-spy-a-2026-09-21"), "{e}");
+        assert!(a2.log.borrow().iter().all(|q| q.method == Method::Get), "{:?}", a2.log.borrow());
+        // Another sleeve is not held by the marker of spy-a.
+        assert!(started(&mut rig_on("i2-c2-dcf", &w, Some("dcf-stocks"))).is_ok());
+        // The markers not readable: no start.
+        w.borrow_mut().markers.get_fails = true;
+        assert!(started(&mut rig_on("i2-c3", &w, Some("dcf-stocks"))).unwrap_err().contains("stop markers are not readable"));
+        w.borrow_mut().markers.get_fails = false;
+        // An account marker holds every sleeve.
+        w.borrow_mut().markers.list = vec![("fa-stop-account-2026-09-21".into(), "2026-09-21T14:00:00Z".into())];
+        for sl in KNOWN_SLEEVES {
+            let e = started(&mut rig_on(&format!("i2-acct-{sl}"), &w, Some(sl))).unwrap_err();
+            assert!(e.contains(&format!("a stop of account at 10:00:00 New York today (marker fa-stop-account-2026-09-21) holds sleeve {sl}")), "{e}");
+        }
+    }
+
+    #[test]
+    fn a_failed_marker_write_gives_the_alert_line_and_the_run_stays_stopped() {
+        let w = world();
+        sleeve_order(&w, "fa-2026-09-18-spy-a-demo-SPY-0001", "buy", "filled");
+        w.borrow_mut().pos = 1;
+        let mut a = rig_on("i2-alert", &w, Some("spy-a"));
+        started(&mut a).unwrap();
+        w.borrow_mut().markers.post_fails = true;
+        a.h.poll(&inp(T0 + 5_000, 398.0, 398.1));
+        a.h.stop(Stop::Broker, &inp(T0 + 5_000, 398.0, 398.1), None);
+        assert_eq!(w.borrow().markers.posts, STOP_MARKER_TRIES);
+        assert!(a.buf.lines().iter().any(|v| v["kind"] == "paper_alert" && v["alert"].as_str().unwrap().starts_with("ALERT STOP MARKER NOT WRITTEN spy-a 2026-09-21 10:13:25")), "{}", a.buf.text());
+        assert!(a.h.stop_request().is_some() && a.h.stopped);
+        let n = a.log.borrow().iter().filter(|q| q.url.ends_with("/v2/orders") && q.method == Method::Post).count();
+        decide(&mut a.h, 0, Side::Buy, 1, &inp(T0 + 6_000, 699.0, 699.1));
+        assert_eq!(a.log.borrow().iter().filter(|q| q.url.ends_with("/v2/orders") && q.method == Method::Post).count(), n, "no order after the stop");
+    }
+
+    #[test]
+    fn the_marker_write_goes_to_the_paper_host_whatever_the_base_url_setting() {
+        let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let var = crate::market::alpaca::TRADING_BASE_ENV;
+        let old = std::env::var(var).ok();
+        for (k, setting) in [("live", live_host()), ("lookalike", "https://paper-api.alpaca-markets.com".to_string())] {
+            std::env::set_var(var, &setting);
+            let mut r = rig(&format!("i2-env-{k}"));
+            r.h.record_stop(ACCOUNT_SCOPE);
+            let log = r.log.borrow();
+            assert!(log.iter().any(|q| q.method == Method::Post && q.url.ends_with("/v2/watchlists")), "{log:?}");
+            assert!(log.iter().all(|q| q.url.starts_with("https://paper-api.alpaca.markets/v2/") && !q.url.contains(&setting)), "{log:?}");
+        }
+        match old {
+            Some(v) => std::env::set_var(var, v),
+            None => std::env::remove_var(var),
+        }
+    }
+
+    #[test]
+    fn a_sleeve_stop_on_a_market_move_is_a_stop_of_that_sleeve_and_not_a_breach() {
+        // Invented: an account of 10,000 USD; spy-a has 15% (1,500 USD) and holds 1 SPY bought at 700 on 09-18 (close 700); SPY closes at 650 on
+        // 09-21: a daily loss of 50 USD, over 2% of 1,500 (30). No order on 09-21.
+        let mut d = rep_data();
+        d.orders = vec![ReportOrder { cid: "fa-2026-09-18-spy-a-demo-SPY-0001".into(), date: "2026-09-18".into(), ..rep_order(1, "SPY", Side::Buy, 1, 1, 700.0, 700.0, -86_400 * 3) }];
+        d.positions = vec![("SPY".into(), UNITS_PER_SHARE)];
+        d.history = vec![("2026-09-17".into(), 10_000.0), ("2026-09-18".into(), 10_000.0)];
+        d.equity = Some(9_950.0);
+        d.last_equity = Some(10_000.0);
+        let px = vec![("2026-09-18".to_string(), 700.0), ("2026-09-21".to_string(), 650.0)];
+        d.prices = scorecard::Prices { spy_raw: px.clone(), spy_total: px, ..Default::default() };
+        let r = evaluate_report(&d, "2026-09-21", &report_env(), None);
+        assert_eq!(r.stops, vec!["sleeve spy-a: the daily loss 50.00 USD is over 2% of its value at the previous close 1500.00 USD".to_string()]);
+        assert_eq!(r.verdict(), "RISK PASS", "{:?}", r.breaches);
+        // The start gate of the other sleeves passes on this date (no CLEARED file is asked for).
+        let gate = breach_gate(&d, &report_env(), &["2026-09-21".to_string()], &mut |f| Err(format!("no file is read: {f}")));
+        assert!(gate.is_ok(), "{gate:?}");
+        // A fall of 10% at the previous close holds the next date: a buy of spy-a on 09-21 is an order after its stop. The close of 09-17 was 900
+        // (a peak value of 1,700) and of 09-18 700 (1,500: 11.8% below the peak).
+        let mut d2 = d.clone();
+        d2.orders[0] = ReportOrder { cid: "fa-2026-09-17-spy-a-demo-SPY-0001".into(), date: "2026-09-17".into(), ..rep_order(1, "SPY", Side::Buy, 1, 1, 700.0, 700.0, -86_400 * 4) };
+        d2.orders.push(rep_order(2, "SPY", Side::Buy, 1, 0, 0.0, 650.0, 0));
+        d2.history.insert(0, ("2026-09-16".into(), 10_000.0));
+        let px = vec![("2026-09-17".to_string(), 900.0), ("2026-09-18".to_string(), 700.0), ("2026-09-21".to_string(), 700.0)];
+        d2.prices = scorecard::Prices { spy_raw: px.clone(), spy_total: px, ..Default::default() };
+        let r2 = evaluate_report(&d2, "2026-09-21", &report_env(), None);
+        assert!(r2.breaches.iter().any(|b| b.starts_with("sleeve spy-a: order fa-2026-09-21-spy-a-demo-SPY-0002 on 2026-09-21 after its sleeve stop")), "{:?}", r2.breaches);
+        assert!(r2.stops.iter().any(|x| x.contains("below its peak 1700.00")), "{:?}", r2.stops);
+    }
+
+    #[test]
+    fn an_order_submitted_after_a_stop_of_its_day_is_a_breach_and_one_before_it_is_not() {
+        // The order of rep_data is a buy of spy-opt-b at 10:13:20 New York on 2026-09-21.
+        let base = rep_data();
+        let after = |marks: Vec<StopMark>| {
+            let mut d = base.clone();
+            d.stop_marks = marks;
+            evaluate_report(&d, "2026-09-21", &report_env(), None).breaches.into_iter().filter(|b| b.contains("after the stop")).collect::<Vec<_>>()
+        };
+        let mark = |scope: &str, date: &str, second: i64| StopMark { scope: scope.into(), date: date.into(), second, source: "marker x".into() };
+        assert_eq!(after(vec![mark("spy-opt-b", "2026-09-21", 10 * 3600)]), vec!["sleeve spy-opt-b: order fa-2026-09-21-spy-opt-b-demo-SPYOPT-0001 submitted at 10:13:20 New York on 2026-09-21, after the stop of spy-opt-b at 10:00:00 (marker x): no order opens or adds after a stop on its day".to_string()]);
+        assert_eq!(after(vec![mark("account", "2026-09-21", 10 * 3600)]).len(), 1, "an account stop holds every sleeve");
+        assert!(after(vec![mark("spy-opt-b", "2026-09-21", 10 * 3600 + 13 * 60 + 21)]).is_empty(), "an order before the stop");
+        assert!(after(vec![mark("spy-a", "2026-09-21", 10 * 3600)]).is_empty(), "the stop of another sleeve");
+        assert!(after(vec![mark("spy-opt-b", "2026-09-18", 10 * 3600)]).is_empty(), "a stop of another day");
+        // A sell (a close) after the stop is not a breach.
+        let mut d = base.clone();
+        d.orders.iter_mut().for_each(|o| o.side = Side::Sell);
+        d.stop_marks = vec![mark("spy-opt-b", "2026-09-21", 10 * 3600)];
+        assert!(evaluate_report(&d, "2026-09-21", &report_env(), None).breaches.iter().all(|b| !b.contains("after the stop")));
+    }
+
+    #[test]
+    fn the_report_of_2026_12_10_finds_the_vnom_order_after_the_stop_of_11_49() {
+        // The order of firing C of 2026-12-10: submitted 18:49:16 UTC (13:49:16 New York). The stop of firing B: 11:49 (trading/algo/stops.toml).
+        let committed = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(STOPS_FILE)).unwrap();
+        let t = crate::market::alpaca::parse_rfc3339("2026-12-10T18:49:16Z").unwrap();
+        let mut d = ReportData { now_secs: t + 7_200, ..rep_data() };
+        d.orders = vec![ReportOrder { cid: "fa-2026-12-10-dcf-stocks-targets-VNOM-0001".into(), date: "2026-12-10".into(), symbol: "VNOM".into(), submitted_secs: Some(t), ..rep_order(1, "VNOM", Side::Buy, 23, 23, 41.78, 41.82, 0) }];
+        let without = evaluate_report(&d, "2026-12-10", &report_env(), None);
+        assert!(without.breaches.iter().all(|b| !b.contains("after the stop")));
+        d.stop_marks = parse_stops_file(&committed).unwrap();
+        let r = evaluate_report(&d, "2026-12-10", &report_env(), None);
+        assert!(r.breaches.contains(&"sleeve dcf-stocks: order fa-2026-12-10-dcf-stocks-targets-VNOM-0001 submitted at 13:49:16 New York on 2026-12-10, after the stop of dcf-stocks at 11:49:00 (trading/algo/stops.toml): no order opens or adds after a stop on its day".to_string()), "{:?}", r.breaches);
+        assert!(r.lines.iter().any(|l| l == "  stop of dcf-stocks on 2026-12-10 at 11:49:00 New York (trading/algo/stops.toml)"));
+    }
+}

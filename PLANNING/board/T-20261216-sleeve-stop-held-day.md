@@ -2,7 +2,7 @@
 id: T-20261216-sleeve-stop-held-day
 title: Keep a sleeve stop for the whole day across containers, split a sleeve STOP from a BREACH, and find an order after a stop
 area: trading
-status: in-progress
+status: review
 owner: louellet-git
 head: quant
 story: E4.S7
@@ -19,3 +19,7 @@ container, bought VNOM at 13:49 and stopped again. The local journal does not go
 2026-12-16: the minute bars of the broker do not rebuild the stop of the run (12-10: stop line 19438.56 USD; the run saw 19432.70 USD with
 quote mids; the lowest value from the bars is 19443.81 to 19450.17 USD). So the stop state must be a record of the run. The source of
 the record is a question to Quality and Risk.
+
+2026-12-16: Quality and Risk accepted a watchlist marker of the broker as the record (A to D, with conditions). The fix is on the branch.
+Smoke (the real `fa algo report`, GET only, the branch as origin/main): 2026-12-10 gives the BREACH for VNOM after the stop of 11:49;
+2026-12-11 gives a `STOP:` line and RISK PASS; 2026-12-15 RISK PASS.
