@@ -13,11 +13,13 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
 - Daily: a one-shot reminder at 16:22 NY runs `fa algo report --date <today>` (GET only); a BREACH line goes to
   Quality the same day; then the next reminder. 12-15: dcf-stocks 7.09% under its peak (the 10% stop is at 17994.13).
 - Merged: PR 526 (the 5% check uses the close before the order day); PR 545 (item 2: stop markers `fa-stop-<scope>-<date>`
-  on the paper watchlists, STOP/BREACH split, `trading/algo/stops.toml`). The report of 12-10 is now a BREACH (VNOM):
-  each --send start is refused until Quality writes CLEARED-2026-12-10. PR 530 (`fa algo gate`, draft) waits.
+  on the paper watchlists, STOP/BREACH split, `trading/algo/stops.toml`). Quality PASS and merge; CLEARED-2026-12-10
+  is on main (PR 546), so no start is refused. PR 530 (`fa algo gate`, draft) waits.
 
 ## Next
 - Item 2 is done (PR 545). Send each "ALERT STOP MARKER NOT WRITTEN" line to Quality on its day (16:22 check).
+- Smoke for Quality: send the first --send start line of spy-a or spy-opt-b after PR 545 (marker read, gate pass).
+- February: tell Quality if dcf-stocks is under its 10% stop; a March rebalance under a stop needs a code path first.
 - On hold: the gross check (item 1, after item 2), the bid mark for STOP NOT CHECKABLE, the FR conditions 2 and 3, PR 530 and the evening rehearsal, the replay fixtures, the firing texts ticket, I4.
 
 ## Rules learned (tested)
