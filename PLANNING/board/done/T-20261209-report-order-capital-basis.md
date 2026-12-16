@@ -8,6 +8,7 @@ head: quant
 story: E4.S7
 order: 1
 branch: claude/quant-breach-capital-basis
+merged: PR 526 (2026-12-09)
 created: 2026-12-09
 requested_by: louellet-git
 acceptance: In `evaluate_report`, the 5% limit of a buy uses the account equity at the close before the order date (the `last_equity` of the order day, the base that the run sizes with). With no earlier point, it uses the capital of the day, as before. A test with invented numbers gives no breach for an order of exactly 5% after the close of its day is in the history, and a breach one cent above. Smoke: `fa algo report --date 2026-12-08` gives RISK PASS, and the first firing of 2026-12-10 passes the start gate.

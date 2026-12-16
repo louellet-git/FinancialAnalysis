@@ -2,12 +2,13 @@
 id: T-20261216-sleeve-stop-held-day
 title: Keep a sleeve stop for the whole day across containers, split a sleeve STOP from a BREACH, and find an order after a stop
 area: trading
-status: review
+status: done
 owner: louellet-git
 head: quant
 story: E4.S7
 order: 1
 branch: claude/quant-stop-held-day
+merged: PR 545 (2026-12-16)
 created: 2026-12-16
 requested_by: louellet-git
 acceptance: A stop of a sleeve in container 1 stops a start of the same sleeve in container 2 on the same New York day (no order), a start with no readable stop state is refused, and the next day starts clean; a sleeve stop with no order after it is a STOP of that sleeve only (the other sleeves start); `fa algo report --date 2026-12-10` gives a BREACH for the VNOM order after the stop of 11:49. Each part has a test with a fixed answer.
@@ -23,3 +24,5 @@ the record is a question to Quality and Risk.
 2026-12-16: Quality and Risk accepted a watchlist marker of the broker as the record (A to D, with conditions). The fix is on the branch.
 Smoke (the real `fa algo report`, GET only, the branch as origin/main): 2026-12-10 gives the BREACH for VNOM after the stop of 11:49;
 2026-12-11 gives a `STOP:` line and RISK PASS; 2026-12-15 RISK PASS.
+
+2026-12-16: merged, PR 545 (merge b107d119, 17:36 UTC); CI green on head dda1dd8. After the merge, the breach gate refuses each --send start until Quality writes CLEARED-2026-12-10.
