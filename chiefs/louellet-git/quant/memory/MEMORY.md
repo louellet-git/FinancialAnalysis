@@ -2,7 +2,7 @@
 What the next session of this head must know. Keep this file below 60 lines. Started 2026-11-20.
 Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: `PLANNING/board/EPICS.md` (E4.S7).
 
-## State on 2026-12-16 16:30 UTC
+## State on 2026-12-16 17:40 UTC
 - Owner words: "Full steam"; full session 09:30-16:00 NY; a firm with sleeves and a scorecard; an option insurer at
   200,000 USD design capital; Cboe: no value in a public file. 2026-12-09: "hold off work after 15% used" (weekly
   limit): only the work that the Head of Staff names, in the first part of a week.
@@ -12,14 +12,15 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
   last_run.session_id (cse_X = session_X) -> list_events kinds ["result"].
 - Daily: a one-shot reminder at 16:22 NY runs `fa algo report --date <today>` (GET only); a BREACH line goes to
   Quality the same day; then the next reminder. 12-15: dcf-stocks 7.09% under its peak (the 10% stop is at 17994.13).
-- Merged: PR 526 (the 5% check uses the close before the order day). PR 530 (`fa algo gate`, draft) waits.
+- Merged: PR 526 (the 5% check uses the close before the order day); PR 545 (item 2: stop markers `fa-stop-<scope>-<date>`
+  on the paper watchlists, STOP/BREACH split, `trading/algo/stops.toml`). Quality PASS and merge; CLEARED-2026-12-10
+  is on main (PR 546), so no start is refused. PR 530 (`fa algo gate`, draft) waits.
 
 ## Next
-- T-20261216-sleeve-stop-held-day (Head of Staff order of 12-15, the only work): the stop held across containers,
-  the STOP/BREACH split, a BREACH for an order after a stop (12-10 VNOM). The bars do not rebuild the run's stop:
-  the record source waits for Quality's word. Then one message to the Head of Staff at the merge.
-- On hold: the gross check (item 1, after item 2), the bid mark for STOP NOT CHECKABLE, the comment at paper.rs:5243,
-  the FR conditions 2 and 3, PR 530 and the evening rehearsal, the replay fixtures, the firing texts ticket, I4.
+- Item 2 is done (PR 545). Send each "ALERT STOP MARKER NOT WRITTEN" line to Quality on its day (16:22 check).
+- Smoke for Quality: send the first --send start line of spy-a or spy-opt-b after PR 545 (marker read, gate pass).
+- February: tell Quality if dcf-stocks is under its 10% stop; a March rebalance under a stop needs a code path first.
+- On hold: the gross check (item 1, after item 2), the bid mark for STOP NOT CHECKABLE, the FR conditions 2 and 3, PR 530 and the evening rehearsal, the replay fixtures, the firing texts ticket, I4.
 
 ## Rules learned (tested)
 - A dry run without --send does not run the --send checks (task arguments, keys). Test the exact firing command
