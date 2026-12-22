@@ -3,6 +3,7 @@ id: T-20261208-held-closes-first
 title: A symbol that Alpaca refuses does not hide the close of a held name
 area: trading
 status: in-progress
+branch: claude/quant-targets-batch
 owner: louellet-git
 head: quant
 story: E4.S7
