@@ -420,7 +420,7 @@ result is not evidence for a live result.
 - A restart on the same day resets the simulator max loss to 0 (the broker day loss stop reads the fills from the broker).
 - The report and the run stop each sleeve on its own value since S3 (ticket T-20261130-scorecard-sleeve-history); a held name with no price in the report is "STOP NOT CHECKABLE" (a stop of that sleeve only since 2026-12-22). Since 2026-12-16 a sleeve stop with no order after it is a `STOP:` line, not a BREACH; the stop holds its sleeve for the day through the stop marker (T-20261216-sleeve-stop-held-day).
 - The fields of the option events (`activity_type`, `date`, `symbol`, `qty`) are from the Alpaca documentation; no real expiry or exercise of this account has been read yet. An event that does not have them stops the start (fail closed). On paper the events come "at the start of the following day" (facts note, key OT).
-- `dcf-stocks` (the targets run) has no gross check; its own-cash check bounds what it pays. Open buy orders are not in the gross exposure of a check. The gross check of the other sleeves: section "The sleeves run at the same time", "On the sum".
+- `dcf-stocks` (the targets run) has a gross check only for a buy ahead of a sell with no usable quote; in the other cases its own-cash check bounds what it pays. Open buy orders are not in the gross exposure of a check. The gross check of the other sleeves: section "The sleeves run at the same time", "On the sum".
 
 ## Backtest: none applies, because the demo rule is a pipe test with no claim of return, and the paper fills are a forward measurement of costs.
 
