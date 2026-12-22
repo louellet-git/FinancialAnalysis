@@ -14,7 +14,7 @@
 //! cannot run this rule, and the file is not changed.
 
 use super::cli::{day_of, load_inputs, opt, write_new, Inputs};
-use super::harness::{sha256_hex, UNIVERSE_LABEL};
+use super::harness::{self, sha256_hex, LastDay, Scope, UNIVERSE_LABEL};
 use super::panel::{PanelRow, Provenance, Want};
 use super::risk::{self, Risk};
 use super::{rebalance_days, Config, Prices, Rebalance, Report, Strategy, View};
@@ -28,7 +28,11 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 /// The options of `--strategy dcf-sleeve`. Each takes one value.
-pub const OPTIONS: [&str; 14] = ["--strategy", "--cache", "--start", "--end", "--rebalance", "--panel", "--rule", "--checks-out", "--names-out", "--page", "--out", "--shuffle", "--placebo-seeds", "--factors"];
+pub const OPTIONS: [&str; 16] =
+    ["--strategy", "--cache", "--start", "--end", "--rebalance", "--panel", "--rule", "--checks-out", "--names-out", "--page", "--out", "--shuffle", "--placebo-seeds", "--factors", "--read-window", "--read-reason"];
+
+/// The family of the hypothesis files whose windows apply to this report.
+const FAMILY: &str = "dcf-sleeve";
 
 /// The default rule file, from the repository root.
 pub const RULE_FILE: &str = "trading/hypotheses/dcf-sleeve-paper-v1.toml";
@@ -40,6 +44,8 @@ fa portfolio backtest --strategy dcf-sleeve --panel FILE --start D [--end D] [OP
   --panel FILE       the panel (fa portfolio panel --rebalance days of the sleeve): built with the inputs of the rule file (paths, seed,
                      table, tickers file). A panel with other inputs, or of another store or code, is refused with the name of the field.
   --start D          first day, YYYY-MM-DD (use the start of the panel)         --end D  last day (default: the last SPY day)
+  --read-window ID --read-reason TEXT   as for backtest: the windows of the family dcf-sleeve apply. The report refuses a run
+                     that reaches one and does not name it; with no --end it ends on the day before the first one.
   --rebalance sleeve the only calendar (default)
   --cache DIR        the data store (default <repo>/data/raw): the SEC facts and the prices of the data check of rule 7
   --rule FILE        the rule file (default trading/hypotheses/dcf-sleeve-paper-v1.toml); its id must be dcf-sleeve-paper-v1.
@@ -747,6 +753,22 @@ pub fn run(repo: &Path, args: &[String]) -> Result<(), String> {
     let panel_file = PathBuf::from(opt(args, "--panel").ok_or("--panel is needed (the report reads the model values of a panel; fa portfolio panel)")?);
     let start = day_of(args, "--start")?.ok_or("--start is needed")?;
     let cache: PathBuf = opt(args, "--cache").map(PathBuf::from).unwrap_or_else(|| repo.join("data").join("raw"));
+    // the registered windows of the rule, before any price or model value is read
+    let asked_end = day_of(args, "--end")?;
+    let permit = harness::guard_windows(repo, Scope::Family(FAMILY), start, asked_end.map_or(LastDay::Open, LastDay::Asked), args)?;
+    // the record of each window that the run reads is written BEFORE any data is read (also a run that fails leaves it)
+    let read_files = if permit.reads.is_empty() {
+        Vec::new()
+    } else {
+        let (code, dirty) = harness::code_state(repo);
+        let run = serde_json::json!({
+            "code": { "commit": code, "dirty": dirty },
+            "run": { "start": mapcheck::dates::format(start), "end": permit.known_end(asked_end).map(mapcheck::dates::format) },
+            "strategy": "dcf-sleeve", "command": harness::log_args(repo, args), "store": "<store>",
+            "history_incomplete": harness::history_state(repo),
+        });
+        harness::record_window_reads(repo, &permit, &harness::utc_stamp(harness::now_secs()), &run)?
+    };
     let factors = match opt(args, "--factors") {
         Some(dir) => Some(super::french::load_factors(&PathBuf::from(dir))?),
         None => None,
@@ -761,9 +783,9 @@ pub fn run(repo: &Path, args: &[String]) -> Result<(), String> {
     let load_args = vec!["--tickers-file".to_string(), universe_path.to_string_lossy().into_owned()];
     let Inputs { tickers, prices, .. } = load_inputs(&load_args, &cache)?;
     let spy_days: Vec<i64> = prices.0["SPY"].iter().map(|x| x.0).collect();
-    let end = match day_of(args, "--end")? {
-        Some(d) => d,
-        None => *spy_days.last().ok_or("SPY has no prices")?,
+    let (end, cut_note) = match asked_end {
+        Some(d) => (d, None),
+        None => permit.open_end(*spy_days.last().ok_or("SPY has no prices")?),
     };
     let in_run: Vec<i64> = spy_days.iter().copied().filter(|d| *d >= start && *d <= end).collect();
     let dates = rebalance_days(&in_run, start, end, Rebalance::Sleeve);
@@ -841,6 +863,7 @@ pub fn run(repo: &Path, args: &[String]) -> Result<(), String> {
         mapcheck::dates::format(start),
         mapcheck::dates::format(end)
     );
+    let run_line = cut_note.iter().cloned().chain(read_files.iter().map(|p| format!("window read recorded: {p} (commit it with your work)"))).fold(run_line, |t, l| format!("{t}\n{l}"));
     let page = shuffle.map_or(String::new(), |seed| format!("PLACEBO (--shuffle {seed}): the P50 / close of the eligible names is shuffled inside each date; the rank has no information, so the excess of the sleeve over the benchmark must be near 0 (a check of the harness, not a result)\n")) + &render(&PageInput { sleeve: &report, bench: &bench, plans: &plans, price_line: price_line(&cache), run_line, cost_bp: rule.cost_bp, trials: trials(&rule) }) + &placebo_text(&placebo, report.fund.annual - bench.fund.annual) + &factor_part + &contributions_page(&report, &bench, &prices, end);
 
     let mut series = String::from("date,sleeve,benchmark,spy\n");

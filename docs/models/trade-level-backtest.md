@@ -44,6 +44,11 @@ of survivors, not a proof (see Limits).
    same procedure on the placebo trades: |t| below 2.0), P3 (the mean excess above 0 in the signals before 2022 and from
    2022), P4 (200 trades or more), P5 (SURVIVOR BIAS: the total is "NOT A PASS: SURVIVOR BIAS" while the list is today's list).
 
+**The window of a run with no hypothesis file.** The last day of a walk-forward run is the latest signal day or exit
+day of the trades files. The command refuses a run that reaches a registered `trade-walkforward` window, unless the call
+names the window (`trading/runs/README.md`, "The windows and an exploratory run"). `fa portfolio trades` does not use this
+rule.
+
 ## Outputs
 - `--out` of `trades`: one row for each trade (rule, ticker, side, dates, prices, reason, days, return, equal-weight return,
   excess); a header with the keys of the panel and the rules; a footer with the count. `--summary`: one row for each rule.

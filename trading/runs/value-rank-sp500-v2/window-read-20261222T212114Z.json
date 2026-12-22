@@ -1,0 +1,35 @@
+{
+  "code": {
+    "commit": "e259899dc031b7af0aaecb3afed57722c7b799ee",
+    "dirty": true
+  },
+  "command": [
+    "--strategy",
+    "value-rank",
+    "--panel",
+    "<path outside the repository>",
+    "--tickers-file",
+    "<path outside the repository>",
+    "--cache",
+    "<store>",
+    "--start",
+    "2026-11-02",
+    "--paths",
+    "100",
+    "--live-closes"
+  ],
+  "history_incomplete": "the clone is shallow (get the full history first: `git fetch --unshallow origin`, or a bounded `git fetch --depth=100000 origin main`)",
+  "kind": "window-read",
+  "run": {
+    "end": "2026-12-21",
+    "start": "2026-11-02"
+  },
+  "run_time_utc": "20261222T212114Z",
+  "store": "<store>",
+  "strategy": "value-rank",
+  "window": {
+    "owner": "value-rank-sp500-v1",
+    "read_hypothesis": "value-rank-sp500-v2",
+    "start": "2023-01-01"
+  }
+}
