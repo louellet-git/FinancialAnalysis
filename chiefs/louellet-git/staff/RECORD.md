@@ -1356,3 +1356,19 @@ stock return of say S&P500 and the average day that people recieve their paychec
      Staff 1). Each head closes them in batches by value for the path. A ticket with no value now comes to me
      with a reason; I decide the closure and tell him. No ticket closes with no record.
 - Not changed: paper account only; "No trades until T1 passes"; no purchase; the Google account is his.
+
+## 2026-12-22, 16:28 UTC: my decisions on the 9 owner tickets of Fundamental Research (no word of his)
+
+- Under his word of 16:25 UTC ("Please take ownership ..."). Fundamental Research sent a proposal for each ticket.
+- Close, replaced by a named result: `T-20261121-blind-projection-test` (the tests of 2026-11-21 and row M6; row
+  T1 stays), `T-20261130-two-values-test` (the two values give almost the same order of the stocks; the record
+  says exactly what was measured), `T-20261121-trade-side-rule` (V5: no rule passed).
+- Close, no value now: `T-20261121-weekly-trade-proposals` (opens again with a rule that passed a fixed test and
+  his end of "No trades until T1 passes"), `T-20261121-premium-company-part` (part 3 not done, part 4 not run).
+- Close with what is not built in the record: `T-20261121-dcf-engine-integration`.
+- Close with one new ticket: `T-20261121-dcf-engine-from-tickers`. The new ticket: the base revenue of the
+  automatic model comes from the last four quarters (a fast grower is wrong at its base today).
+- Stay open: `T-20261121-rates-balance-sheet` (I did not accept "no value": a measurement that is not reviewed
+  shows a material effect for 29 of 86 companies), `T-20261121-evaluator-captive-finance` (needs the bank model).
+- Idea queue: the month turn on small companies is refused at entry (power 27% to 32% at an edge of 2% a year:
+  a fail would say nothing). The candidate of Fundamental Research, low net share issues, goes to the entry form.
