@@ -1372,3 +1372,18 @@ stock return of say S&P500 and the average day that people recieve their paychec
   shows a material effect for 29 of 86 companies), `T-20261121-evaluator-captive-finance` (needs the bank model).
 - Idea queue: the month turn on small companies is refused at entry (power 27% to 32% at an edge of 2% a year:
   a fail would say nothing). The candidate of Fundamental Research, low net share issues, goes to the entry form.
+
+## 2026-12-22, 16:29 UTC: the macro model
+
+- His words (chat, 16:29 UTC): "We also need our macro model up and running too"
+- What I read on main: the heads of merlan1996 froze the design (record R1) and built the range engine
+  (`fa macro ranges`; run of record 2026-12-14: URA is calibrated; gold, uranium and GLD are not). Open: the
+  readers (our Technology), the two signals (our Quant), the state of the economy (S3) and the commodity blocks
+  (S4), which have no ticket. The range engine does not answer his first questions (why a price moves).
+- My reading of "up and running": one command gives the state of the economy, the drivers with their measured
+  effect and the range for the named series, and a scheduled run with no agent keeps it current.
+- What I did: the readers run beside B3 (Technology); signal B starts beside the insurer work (Quant); our
+  Economics agrees the split of S3 and S4 with the Head of Economics of merlan1996 before a build (my proposal:
+  ours builds S3); the epics page has the state of today and row X5 is done.
+- Open with him: signal A on GLD needs his own copy of the GVZ index history (Cboe terms: a personal copy, a
+  local run, no value in the repo). I ask when Quant reaches that step.
