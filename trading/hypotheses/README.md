@@ -29,6 +29,46 @@ of the gate of `docs/QUALITY-STANDARDS.md`). Other heads do not need it: explora
   `oos_clean`. The window is not clean if `oos_prior_exposure = true`, if `oos_inherits` is set, if an earlier run of the
   family read it, or if the strategy is value-rank (the parameter table is fitted on all years through 2025).
 
+## The entry of the idea queue (row A1)
+
+Each idea enters the queue with an entry before any run on its data. The entry is the `[entry]` table of the hypothesis
+file (the form below) and one row in `QUEUE.md`. Write it before you look at the result of the idea on our data. A number
+that you found with a run on the test data is not an entry value.
+
+The entry has four parts:
+
+1. **The reason for the edge, and who pays.** Why can the edge exist (a risk premium, a constraint of other traders, a
+   behavior, a structure of the market), and which trader loses the money that we get. If no trader pays, write that the
+   edge is a risk premium and name the risk. An idea with no reason does not enter the queue.
+2. **The target edge, from a decision rule.** The smallest effect that changes what we do, and the rule that gives it. For
+   example: "we trade the idea if its net excess return is at least 2% a year at the design capital, because a smaller
+   edge does not pay for the work and the risk of a model error". The target comes from the rule, not from a result or a
+   paper.
+3. **The power on our data.** The probability that the test finds the target edge if it is real, on the data that we have,
+   at the significance level of the test. Write the inputs: the count of independent observations `n`, the noise `sd` of
+   one observation, the target `d`, the level (two-sided 5% unless you write a reason). For a test of a mean:
+   power = Φ(d·√n / sd − 1.96). The `n` for a power of 0.8 is 7.84·sd²/d². If the observations overlap or depend on
+   each other, use the count of independent ones.
+4. **The cost.** The cost of the test in USD (sessions and data), and the time to a verdict.
+
+Power rules:
+- A hypothesis run with no power line is refused (the harness reads `entry.power` and `entry.power_value`). Only the five files
+  that were on main before 2026-12-22 are exempt, by their id (`ENTRY_EXEMPT` in `rust/src/portfolio/harness.rs`). The date in
+  the file does not give an exemption. An entry that is there is checked in every file.
+- A test that does not go through the harness (another command, for example a signal or an insurer backtest) puts the same
+  `[entry]` table in its design or its file, and its trials go into the total of `QUEUE.md` by hand.
+- Power below 0.5: the run is refused. A result of such a test cannot support a decision: a miss says nothing, and a hit
+  overstates the edge. Get more data, or choose a larger target with a reason from the decision rule.
+- Power from 0.5 to 0.8: the run is permitted. The verdict says "low power" and gives the value.
+
+The queue order is the expected value for each unit of cost:
+`prior_real × value_if_real × power_value / cost_usd`. `prior_real` is your probability that the edge is real before the
+test (from the reason and from published work, not from our data). `value_if_real` is the value in USD a year at the design
+capital if the edge is real and at the target. The best value is first.
+
+One trial count covers all families. `QUEUE.md` keeps the total of the variants of all ideas, also of the ideas that failed.
+Each verdict gives this total next to its result.
+
 ## Form
 
 ```toml
@@ -54,6 +94,16 @@ paths = 300
 seed = 7
 rebalance = "monthly"
 cost_bp = 10
+
+[entry]                        # needed in each new file (row A1)
+edge_reason = "text: why the edge can exist"
+who_pays = "text: which trader loses the money, or the risk of the premium"
+target_edge = "text: the smallest effect that changes what we do, and the decision rule that gives it"
+power = "text: n, sd, d, the level, the formula"
+power_value = 0.81             # 0 to 1; below 0.5 the run is refused
+cost_usd = 40                  # the cost of the test
+prior_real = 0.3               # 0 to 1, before the test
+value_if_real = 4000           # USD a year at the design capital
 ```
 
 The run uses the strategy, the params and the universe of the file. A value on the command line that differs from
