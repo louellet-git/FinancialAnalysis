@@ -22,7 +22,7 @@ a weekly-mode run before each rebalance build (FR asked; to the board after the 
 - A done message to the Head of Staff for each result; no status report. Questions for Luc go to the Head
   of Staff (one yes/no with research first); a permission refusal is mine to filter; urgent only direct.
 - Lean: "not obsessive and tight fisted"; "Let's not get overly complicated".
-- Agents use Sonnet; heads orchestrate and delegate; parallel work when the files do not overlap.
+- The model of an agent follows its role (owner word 2026-12-22, PR 569): use the model of the agent file; write a different model in the ledger row. Heads orchestrate and delegate; parallel work when the files do not overlap.
 - The store `louellet-git/fa-data` is PRIVATE, written only by me; read the visibility before each action.
   No Cboe file in the store. Each person has own Alpaca keys.
 - Not stored (terms): FRED, ICE, Moody's, NFCI, Cboe delayed quotes, Sprott.

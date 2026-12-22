@@ -12,7 +12,7 @@ below 0.5 gives no verdict (row A1), and each output line says so.
 |---|---|
 | The policy and its choices | `trading/hypotheses/insurer-put-spread-v1.toml`, read from HEAD. The command refuses a file that is not committed |
 | SPY, ^VIX and ^IRX daily closes | The trading cache (`TRADING_DATA_DIR`), read at run time. The output has no volatility index value |
-| Option bars from 2024-02 | Alpaca, local cache `data/raw/alpaca_option_bars` (`--fetch`, 34 requests). Not in git and not in the store |
+| Option bars from 2024-02 | Alpaca, local cache `data/local/alpaca_option_bars` (`--fetch`, 34 requests). Not in git and not in the store |
 | Crash windows | `analysis/macro/calendar/catastrophes.csv`. A description, not an input of the policy |
 
 ## Method (short)
