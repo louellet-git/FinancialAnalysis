@@ -29,3 +29,32 @@ On 2026-12-15 the sleeve was 7.09% under its peak (a market move). The sleeve st
    it does not use the performance of the sleeve. Quality and Risk decides (control 4).
 3. If Quality and Risk does not clear the rebalance, the forward test ends on the date of the stop. Each later
    report says "test ended by control 4, not by the rule", and the result covers only the days to that date.
+
+## 2026-12-22: late SEC facts at the build of 12-08 (request of the Head of Staff; verdict of Quality and Risk: open)
+**Fault.** The daily update of the data store did not load new SEC facts for some companies. Store commit 385e6c48e
+loaded 135 files again.
+
+**Method.** The pinned engine (515ad21) ran two times for the date 2026-12-08, data cut 2026-12-04: on the store of
+the build (aeb4c51), and on the same store with only the 135 repaired files. The engine reads only facts filed on or
+before the data cut. The first run gives the committed targets and the committed benchmark list again. For the full
+ranking, the engine had one local change that prints all ranked names; the change is not in the repo.
+
+| Question | Answer |
+|---|---|
+| Of the 135 companies, how many had a 10-K or 10-Q filed by 12-04 that the build did not have? | 56, all in the universe |
+| Of the 579 ranked (eligible) names, how many were among the 135? | 69; for 35 of them the late report changed the value, and 2 more lose the value |
+| Held names among the 135 | CPB only. Its late 10-Q was filed on 12-09, after the build: its value at the build is correct |
+| The 20 names, ranks and P50 on the repaired facts | equal, byte for byte |
+| The nearest late name to the list | SJM, rank 35 to 36. It needs a ratio 27% higher to enter |
+| Largest moves of the ratio P50 / close | J +157% (rank 403 to 126), ADI +52%, IESC +43%, BDX -29%, UGI -67% (rank 58 to 345) |
+| Benchmark | SYM and WMG lose their value (the mapping fails on the new 10-K): 577 names, not 579 |
+
+**What this does not show.** For 43 companies the SEC facts file itself has no last 10-Q, so no run can use it. Ten of
+them are ranked: CNM 55, AEP 168, ROST 400, ETR 420, FE 478, SWX 518, WMB 525, PEG 558, RYN 570, SO 572. CNM, the
+nearest, needs a ratio 46% higher to enter. The 24 late 10-Qs of this check moved the ratio by -9% to +9%; the large moves came
+from 10-Ks. So an entry of one of the ten is not probable, but it is not excluded.
+
+**Proposal of the rule owner.** A note of the fault, not a new start: the fault changed no name, rank or weight. The
+benchmark keeps its committed list of 579 names, because a change after the start is a choice with knowledge of the
+returns. No order. Condition for the March rebalance: before the targets file, a check lists each company of the
+universe whose last 10-K or 10-Q at the SEC is not in the facts, and the record gives that list.
