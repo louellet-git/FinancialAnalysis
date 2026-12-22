@@ -26,7 +26,8 @@ choices = """
 FIXED 1, policy: control 6f after its change, as in insurer-put-spread-hold-v1 (no distance exit; the time and extrinsic exits stay).
 FIXED 2, width: 37 USD at a SPY price of 730.20 (5% of the price). One width only, so this is one trial. Reason: the costs of a spread do
 not grow with its width. In the table of design 6.2 with the measured costs of 24.6 USD, they take 21% of the credit at 5 USD, 9% at
-15 USD and 5% at 37 USD. This width needs a change of the 5 USD limit of 6f, and 50 x L is about 156,000 USD.
+15 USD and 5% at 37 USD. This width needs a change of the 5 USD limit of 6f, and a sleeve capital of at least 185,000 USD
+(50 x the width x 100), close to the whole design capital of 200,000 USD.
 FIXED 3, hedged result: the result of the spread less the sum over its days of (delta of the spread at the close of the day before) x (move
 of SPY on the day). The delta is from the model at the close, so it uses no later data. The hedge is a calculation that
 compares the spread with the same risk in SPY. The policy does not trade it, so it has no cost in the tested result. For information, the
@@ -40,7 +41,8 @@ FIXED 5, prices, costs, level: as in insurer-put-spread-v1 (choices 8 to 10).
 limits = """
 The hedge does not remove a jump inside a day, a change of the volatility, or an error of the model delta. The premium of the years before
 2024 is a model premium: its skew is a constant, and no quote of those years is in our data. The credit cut comes from 2024 to 2026
-and is used for all years: we cannot test that. A pass of this test is thus a pass on model prices with a cut, not proof of income.
+and is used for all years: we cannot test that. A pass of this test is thus a pass on model prices with a cut, not proof of income. The results
+page repeats this beside any pass.
 """
 
 [steps]
@@ -52,7 +54,9 @@ error (Newey-West, 5 lags). No result of a spread is calculated. A price measure
 """
 two = """
 The noise, blind: the program prints the standard error of the mean hedged result on the full history, and it does not print or log the
-mean, the total or the sign. A test shows that the output has no such number.
+mean, the total, the sign, a t value or the line with the hedge cost. A test shows that the output and the log have no such number. The code
+passes the gate of Quality and Risk before it runs. It runs once, and its output is committed as it is. This is a blind estimate of the
+noise and not a trial (Quality and Risk, 2026-12-22).
 """
 decision = """
 Then power = Phi(44.7 / sqrt(se_one^2 + se_two^2) - 3.05). At 0.5 or more, the value goes into this file, Quality and Risk accepts it, and

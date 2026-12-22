@@ -32,8 +32,9 @@ FIXED 1, policy: control 6f after its change (verdict of Quality and Risk, 2026-
 97% of the price, expiry nearest to 35 days, one open spread, entry days and costs as in insurer-put-spread-v1. The distance exit is gone.
 The time exit (12:00 on the last trading day before the expiry) and the extrinsic exit stay as in 6f, because SPY options settle in
 shares: a spread that ends with only the short put in the money is an assignment of 100 shares. The daily loss stop and the sleeve stop
-of control 4 act at a sleeve capital of 50 x L (L = the largest loss of one spread, with the model credit): about 19,800 USD for the
-5 USD width, 58,800 USD for 15 USD and 156,000 USD for 37 USD. The last one is close to the whole design capital of 200,000 USD.
+of control 4 act at a sleeve capital of at least 50 x the width x 100 (a spread with a missing quote is marked at its full width):
+25,000 USD for the 5 USD width, 75,000 USD for 15 USD and 185,000 USD for 37 USD. The last one is close to the whole design capital of
+200,000 USD. (Corrected on 2026-12-22, before any run: the first text had 50 x L.)
 FIXED 2, widths: 5, 15 and 37 USD at a SPY price of 730.20 (0.7%, 2% and 5% of the price, the widths of the design page). No other width.
 Control 6f permits 5 USD at most. A paper order with 15 or 37 USD needs a second change of 6f by Quality and Risk.
 FIXED 3, credit cut: the model credit of each width is reduced by the mean gap at entry between the model credit and the Alpaca bars from
