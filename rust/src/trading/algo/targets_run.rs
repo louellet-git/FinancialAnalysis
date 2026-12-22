@@ -72,6 +72,8 @@ pub struct TargetsRun {
     /// Names with an order of the rule today (one order a name a day).
     done_today: BTreeSet<String>,
     alerted: BTreeSet<String>,
+    /// The names whose buy waits for a sell with no usable quote (one journal line a name).
+    wait_logged: BTreeSet<String>,
     pub orders_today: usize,
     pub cap: usize,
     pub order_day: Option<i32>,
@@ -144,6 +146,7 @@ impl TargetsRun {
             whole_names: BTreeSet::new(),
             done_today: BTreeSet::new(),
             alerted: BTreeSet::new(),
+            wait_logged: BTreeSet::new(),
             orders_today: 0,
             cap: 0,
             order_day: None,
@@ -572,6 +575,16 @@ impl TargetsRun {
         self.quotes.get(n).map(|q| (q.1 + q.2) / 2.0).or_else(|| self.fill_prices.get(n).copied())
     }
 
+    /// The held names with no usable quote that the rule sells (not in the file, or worth more than their target at the last known price; a name with
+    /// no known price counts too).
+    fn sells_with_no_quote(&self) -> Vec<String> {
+        let over = |n: &String, u: i64| {
+            let goal = self.targets.iter().find(|t| t.ticker == *n).map_or(0.0, |t| t.weight * self.capital);
+            self.mark(n).is_none_or(|m| m * u as f64 / UNITS_PER_SHARE as f64 > goal)
+        };
+        self.held.iter().filter(|(n, u)| **u > 0 && self.no_quote.contains(*n) && !self.done_today.contains(*n) && over(n, **u)).map(|(n, _)| n.clone()).collect()
+    }
+
     fn mid(&self, n: &str) -> Option<f64> {
         let (t, b, a) = *self.quotes.get(n)?;
         (self.now_ms - t <= super::source::STALE_SECS * 1000).then_some((a + b) / 2.0)
@@ -787,6 +800,24 @@ impl TargetsRun {
             // loss of a held name is never counted as cash.
             let open_buys: f64 = self.open.iter().filter(|o| !o.sell).map(|o| (o.units - o.filled) as f64 / UNITS_PER_SHARE as f64 * self.mark(&o.ticker).unwrap_or(0.0)).sum();
             let own_cash = self.start_capital + self.cash_all - open_buys;
+            // A buy ahead of a sell that waits for a quote (6 g, Quality and Risk, 2026-12-22): the name to sell counts as still held, at its full value,
+            // in the sleeve's cash and in its gross exposure. A buy that does not fit waits for the sell; it is not a refusal of the day.
+            let waiting = self.sells_with_no_quote();
+            if !waiting.is_empty() {
+                let gross: Option<f64> = self.held.iter().filter(|(_, u)| **u != 0).map(|(s, u)| self.mark(s).map(|m| m * *u as f64 / UNITS_PER_SHARE as f64)).sum();
+                let why = match gross {
+                    None => Some("a held name has no known price".to_string()),
+                    Some(g) if g + open_buys + value > self.capital * paper::LIMITS.gross_pct / 100.0 => Some(format!("the gross exposure {g:.2} USD plus {open_buys:.2} USD of open buys plus {value:.2} USD is over the sleeve capital {:.2} USD", self.capital)),
+                    Some(_) if value > own_cash => Some(format!("the sleeve's own cash: {value:.2} USD is over {own_cash:.2} USD")),
+                    Some(_) => None,
+                };
+                if let Some(why) = why {
+                    if self.wait_logged.insert(n.to_string()) {
+                        self.log(json!({"kind": "targets_note", "ticker": n, "note": format!("the buy waits for the sell of {}, which has no usable quote: {why}", waiting.join(", "))}));
+                    }
+                    return;
+                }
+            }
             if value > own_cash {
                 return refuse(self, format!("the sleeve's own cash: {value:.2} USD is over {own_cash:.2} USD"), true);
             }
@@ -2000,6 +2031,49 @@ mod tests {
         // The quotes come back: the sell of OLD and the buy of VVV go.
         loop_for(&mut r, ms(T, 10, 10), 20);
         assert_eq!(ordered(&b), ["AAA", "CCC", "OLD", "VVV"]);
+    }
+
+    #[test]
+    fn a_buy_ahead_of_a_sell_with_no_quote_counts_the_unsold_name_at_its_full_value() {
+        // Invented: the sleeve capital is 20,000 USD. OLD (not in the file, no usable quote) was bought at 100. A buy of AAA is 9.9950 x 100.05 = 1,000.00 USD.
+        let day = |old: &str, px: &str| {
+            let b = broker();
+            hist(&b, "fa-2027-03-19-dcf-stocks-targets-OLD-0001", "OLD", "buy", old, old, "filled", px);
+            b.borrow_mut().positions.push(("OLD".into(), old.into()));
+            let buf = Buf::default();
+            let mut r = run(&b, vec![target("AAA", 0.05)], &buf);
+            r.start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap();
+            for k in 0..20 {
+                let t = ms(T, 10, 0) + k * 5_000;
+                r.step(t, &mut quotes_but(t, &["OLD"]));
+            }
+            (b, buf, r)
+        };
+        let notes = |buf: &Buf| buf.lines().iter().filter(|v| v["kind"] == "targets_note" && v["note"].as_str().unwrap().contains("the buy waits for the sell of OLD")).count();
+        // OLD at 19,000 USD: 19,000 plus 1,000 is inside 20,000, so AAA goes ahead of the sell.
+        let (b, buf, _) = day("190", "100");
+        assert_eq!((ordered(&b), notes(&buf)), (vec!["AAA".to_string()], 0));
+        // OLD at 19,100 USD: AAA does not fit. It waits, with one journal line and no refusal.
+        let (b, buf, mut r) = day("191", "100");
+        assert_eq!((ordered(&b), notes(&buf)), (vec![], 1));
+        assert!(refusals(&buf).is_empty(), "{:?}", refusals(&buf));
+        // The quote of OLD comes back: the sell goes first, then AAA gets its order on the same day.
+        loop_for(&mut r, ms(T, 10, 10), 20);
+        assert_eq!(posts(&b).iter().map(|o| o["symbol"].as_str().unwrap().to_string()).collect::<Vec<_>>(), ["OLD", "AAA"]);
+        // The gross alone: 150 OLD bought at 100 (own cash 5,000 USD) with an old quote at 130: 19,500 plus 1,000 is over 20,000. At 120 AAA goes.
+        for (px, want) in [(130.0, vec![]), (120.0, vec!["AAA".to_string()])] {
+            let b = broker();
+            hist(&b, "fa-2027-03-19-dcf-stocks-targets-OLD-0001", "OLD", "buy", "150", "150", "filled", "100");
+            b.borrow_mut().positions.push(("OLD".into(), "150".into()));
+            let buf = Buf::default();
+            let mut r = run(&b, vec![target("AAA", 0.05)], &buf);
+            r.start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap();
+            for k in 0..20 {
+                let t = ms(T, 10, 0) + k * 5_000;
+                r.step(t, &mut |s: &str| if s == "OLD" { Ok((t - 60_000, px, px)) } else { quotes(t)(s) });
+            }
+            assert_eq!((ordered(&b), notes(&buf)), (want.clone(), usize::from(want.is_empty())), "{px}");
+        }
     }
 
     #[test]

@@ -306,7 +306,9 @@ result is not evidence for a live result.
   phase 1 (sells first, one order a name a day, a held name not in the file sold in full), sized at the ask; a sell at least the bid
   (`cents_up`), a buy at most the ask (`cents_down`); a fractional quantity for a fractionable name, else whole shares. The quote checks:
   at most 10 s old, not crossed, a spread at most 1% of the mid (else the name is not traded that day). A name whose last quote read gave no
-  fresh two-sided quote is left out of the plan until a good read; the other names go on, also the buys after such a sell. The first order of
+  fresh two-sided quote is left out of the plan until a good read; the other names go on, also the buys after such a sell. For such a buy the name to sell counts as still held, at its full value (its last
+  known price): the buy must fit in the sleeve's own cash, and the held names, the open buys and the buy must be at most the sleeve capital. A buy that
+  does not fit waits for the sell (one journal line, not a refusal). The first order of
   a run on the order day waits until each name was asked for once, not until each name has a quote. For the cap, a held name with no quote is
   sized at its last fill or position price, and a name of the file that is not held and has no price is off its target. A buy: at most 5% of the sleeve
   capital, inside the sleeve's own cash (the marks: the last quote mid, else the last fill price) and the cash of the account. A fractional
