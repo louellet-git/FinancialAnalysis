@@ -254,9 +254,9 @@ pub fn guard_not_store(dir: &Path) -> Result<(), String> {
         if dot_git.exists() {
             let cfg = git_config_of(&dot_git)
                 .and_then(|c| std::fs::read_to_string(c).ok())
-                .ok_or_else(|| format!("cannot read the git config of {}; refused (it may be the public store fa-data)", d.display()))?;
+                .ok_or_else(|| format!("cannot read the git config of {}; refused (it may be the shared store fa-data)", d.display()))?;
             if remote_urls(&cfg).iter().any(|u| u.contains("fa-data")) {
-                return Err(format!("{} is inside the work tree {} of the public store fa-data; a file here would be published. Use data/local (the default).", dir.display(), d.display()));
+                return Err(format!("{} is inside the work tree {} of the shared store fa-data; a file here could go into it. Use data/local (the default).", dir.display(), d.display()));
             }
         }
         cur = d.parent().map(Path::to_path_buf);

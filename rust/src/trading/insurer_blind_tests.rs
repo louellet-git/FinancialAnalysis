@@ -108,6 +108,15 @@ fn the_standard_error_and_the_power_have_fixed_answers() {
 }
 
 #[test]
+fn the_text_of_step_two_is_fixed() {
+    let text = render_noise(&Noise { spreads: 1500, weeks: 1700, se: 10.5 }, 44.7, 6.88, 22);
+    assert_eq!(text, "step two (blind): 1500 spreads in 1700 weeks; standard error 10.50 USD a spread\nstandard error of the credit cut 6.88 USD; target 44.7 USD; 22 trials: power 0.69: the run may be asked for\n");
+    // The rule: below a power of 0.5 the run is refused. The limit for this credit cut is 12.93 USD.
+    let refused = |se: f64| render_noise(&Noise { spreads: 1500, weeks: 1700, se }, 44.7, 6.88, 22).contains("the run is refused");
+    assert!(!refused(12.8) && refused(13.0));
+}
+
+#[test]
 fn step_one_reads_entry_prices_only() {
     let p = policy();
     let days = path(20, 0.01, 0.03);

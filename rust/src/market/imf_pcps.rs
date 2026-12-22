@@ -124,6 +124,8 @@ pub fn get() -> Result<i32, String> {
 pub struct RunRead {
     pub parsed: Parsed,
     pub read_date: String,
+    /// The time of the read, UTC ("YYYY-MM-DDTHH:MMZ").
+    pub read_time: String,
     pub sha256: String,
 }
 
@@ -131,13 +133,16 @@ pub struct RunRead {
 pub fn read_logged(cache: &Path) -> Result<RunRead, String> {
     let (body, parsed) = read()?;
     let read_date = today_iso();
+    let read_time = super::options::utc_stamp(crate::portfolio::harness::now_secs()).0;
     append_log(cache, &log_line(&read_date, &body, &parsed))?;
-    Ok(RunRead { sha256: crate::portfolio::harness::sha256_hex(&body), parsed, read_date })
+    Ok(RunRead { sha256: crate::portfolio::harness::sha256_hex(&body), parsed, read_date, read_time })
 }
 
 pub fn show(cache: &Path, from: Option<&str>) -> Result<i32, String> {
-    let RunRead { parsed, .. } = read_logged(cache)?;
+    let RunRead { parsed, read_time, sha256, .. } = read_logged(cache)?;
     eprintln!("fa: IMF PCPS uranium, read now: {} months, IMF update {}; logged in {}", parsed.months.len(), parsed.updated, dir(cache).join("reads.log").display());
+    eprintln!("fa: read time {read_time}; SHA-256 of the bytes {sha256}");
+    eprintln!("fa: uranium: {}", super::commodity::span_line(&parsed.months));
     eprintln!("fa: definition: {DEFINITION}");
     eprintln!("fa: {ATTRIBUTION}");
     print!("{}", format_rows(&parsed, from));
@@ -164,6 +169,16 @@ mod tests {
         assert_eq!(p.months["2026-10"], 33.5);
         assert_eq!(p.updated, "2026-11-26T01:26:56Z");
         assert_eq!(format_rows(&p, Some("2026-09")), "month        USD/lb\n2026-09       22.25\n2026-10       33.50\n");
+    }
+
+    #[test]
+    fn a_month_with_no_value_is_missing_and_the_unit_is_dollars_a_pound() {
+        // The middle month has a null value: no entry, no fill.
+        let p = parse(&ANSWER.replace("\"22.25\"", "null")).unwrap();
+        assert_eq!(p.months.len(), 2);
+        assert_eq!(crate::market::commodity::missing_months(&p.months), ["2026-09"]);
+        assert_eq!(format_rows(&p, None), "month        USD/lb\n2026-08       11.12\n2026-10       33.50\n");
+        assert!(DEFINITION.contains("US$ per pound"));
     }
 
     #[test]
