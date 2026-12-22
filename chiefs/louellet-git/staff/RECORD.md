@@ -1687,3 +1687,15 @@ What I did (23:07 to 23:20 UTC):
 - Not done: the cost test, "do not wait" for the two tickets, and "full speed" need messages to the heads. I did
   not start the head sessions, so the rule of the message stops me. I asked the owner for his word in my session.
 
+## 2026-12-22, 23:34 UTC: the cobalt pilot of the supply map is complete (my decisions; no new word of his)
+
+- Economics (pull request 603, gate PASS): the owner page `analysis/macro/2026-12-22-cobalt-supply-map.md` with
+  `sites.csv` and `events.csv`. I checked the sums of Tables 4 and 5 and the shares of CMOC and Glencore. I sent
+  him the page.
+- The event test cannot give a verdict from history: 4 episodes enter, only 1 (the stop of 2026-11-30) was not
+  seen, and a verdict needs 3 (pull requests 608 and 609). The first clean outcome comes in March 2027.
+- My decisions: no reader of the DRC tables (a pass by hand costs 5 to 10 USD a quarter against 40 to 60 USD for
+  a reader; estimates of Economics); no test code; no Eurostat reader (I took back my order to Technology); a
+  ticket with a date for the look in March 2027. A second commodity starts only on his word.
+- Cost: about 30 USD of session cost of Economics for the cobalt work (its number), against the limit of 300.
+
