@@ -403,7 +403,11 @@ pub fn resolve_period_with(registry: &Registry, facts: &CompanyFacts, end: &str,
                     continue;
                 }
                 // The share is for a year; a quarter has about a quarter of it.
-                let year_share = if forms == Forms::Annual { 1.0 } else { 0.25 };
+                let year_share = match forms {
+                    Forms::Annual => 1.0,
+                    Forms::Quarterly => 0.25,
+                    Forms::Ytd { start } => crate::dates::parse(end).map_or(0.25, |e| ((e - start) as f64 / 365.0).clamp(0.25, 1.0)),
+                };
                 let small = |v: f64| assets.is_some_and(|a| v.abs() < year_share * variable.scoped_min_assets_share * a);
                 let Some(sel) = select(facts.entries(tag, &variable.unit), end, forms, variable.period) else { continue };
                 if small(sel.value) {
@@ -495,7 +499,8 @@ pub fn resolve_period_with(registry: &Registry, facts: &CompanyFacts, end: &str,
     let filed = revenue_filed.or_else(|| filed_dates.iter().flatten().max().cloned());
 
     let mut raw_extras = BTreeMap::new();
-    if let Some(gaap) = facts.facts.get("us-gaap") {
+    // (not for a year-to-date period: no reader uses them there)
+    if let Some(gaap) = facts.facts.get("us-gaap").filter(|_| !matches!(forms, Forms::Ytd { .. })) {
         for (name, concept) in gaap {
             let full = format!("us-gaap/{name}");
             if registry.canonical.contains(&full) {
@@ -544,6 +549,8 @@ pub struct Company {
     pub name: String,
     pub annual: Vec<PeriodData>,
     pub quarterly: Vec<PeriodData>,
+    /// The year-to-date periods of the quarter of the latest 10-Q, when it is newer than the last fiscal year (`ytd_chain`; else empty).
+    pub ytd: Vec<Option<YtdPeriod>>,
     /// The currency of the values ("USD"; for an ifrs-full filer its reporting currency; "unknown" if that is not known). No conversion.
     pub currency: String,
 }
@@ -558,6 +565,7 @@ pub fn map_company_with(registry: &Registry, facts: &CompanyFacts, n_periods: us
         name: facts.entity_name.clone().unwrap_or_default(),
         annual: Vec::new(),
         quarterly: Vec::new(),
+        ytd: Vec::new(),
         currency: facts.currency().unwrap_or_else(|| "unknown".to_string()),
     };
     for forms in [Forms::Annual, Forms::Quarterly] {
@@ -565,12 +573,73 @@ pub fn map_company_with(registry: &Registry, facts: &CompanyFacts, n_periods: us
             let period = resolve_period_with(registry, facts, &end, forms, fill);
             match forms {
                 Forms::Annual => out.annual.push(period),
-                Forms::Quarterly => out.quarterly.push(period),
+                _ => out.quarterly.push(period),
             }
+        }
+    }
+    if let (Some(y), Some(q)) = (out.annual.last(), out.quarterly.last()) {
+        if q.end > y.end {
+            let ends: Vec<String> = out.annual.iter().map(|p| p.end.clone()).collect();
+            out.ytd = ytd_chain(registry, facts, &ends, &q.end);
         }
     }
     out
 }
+
+/// The flows from the first day of a fiscal year to the end of a quarter, and the balances of that quarter end.
+#[derive(Debug, Clone)]
+pub struct YtdPeriod {
+    pub data: PeriodData,
+    /// Days from the end of the fiscal year before to the end of the quarter.
+    pub days: i64,
+    /// The revenue of the same period in the first filing that gives it, and the date of that filing. It differs from the revenue of
+    /// `data` (the latest filing) when the filer gave the old period again with a different scope.
+    pub revenue_first: Option<(f64, String)>,
+}
+
+/// The year-to-date periods of one quarter, back in time: item 0 is the period after the last of `annual_ends` up to `q_end`, item i
+/// is the same quarter i fiscal years before (`annual_ends.len() + 1` items at most). The same quarter: the quarter end with the
+/// nearest number of days after its fiscal year end, at most 45 days different (the caller sets its own smaller limit).
+/// `None`: the filer has no such quarter.
+pub fn ytd_chain(registry: &Registry, facts: &CompanyFacts, annual_ends: &[String], q_end: &str) -> Vec<Option<YtdPeriod>> {
+    let day = |x: &str| crate::dates::parse(x);
+    let mut fy: Vec<i64> = annual_ends.iter().filter_map(|e| day(e)).collect();
+    let (Some(&last), Some(&first), Some(q)) = (fy.last(), fy.first(), day(q_end)) else { return Vec::new() };
+    let length = q - last;
+    if fy.len() != annual_ends.len() || length <= 0 {
+        return Vec::new();
+    }
+    fy.insert(0, first - 365); // the fiscal year before the first one: only its length is assumed
+    let quarters: Vec<(String, i64)> = period_ends(facts, &registry.anchors, Forms::Quarterly, None).into_iter().filter_map(|e| day(&e).map(|d| (e, d))).collect();
+    fy.iter()
+        .rev()
+        .map(|&year_end| {
+            let (end, d) = quarters.iter().filter(|(_, d)| *d > year_end).min_by_key(|(_, d)| (d - year_end - length).abs())?;
+            let days = d - year_end;
+            if (days - length).abs() > 45 {
+                return None;
+            }
+            let start = year_end + 1;
+            let data = resolve_period_with(registry, facts, end, Forms::Ytd { start }, None);
+            let revenue_first = REVENUE_NAMES
+                .iter()
+                .filter_map(|name| registry.try_var(name))
+                .flat_map(|i| registry.variables[i].tags.iter().map(move |t| (t, &registry.variables[i].unit)))
+                .filter_map(|(tag, unit)| crate::facts::first_ytd(facts.entries(tag, unit), end, start))
+                .reduce(|a, b| if b.1 < a.1 { b } else { a });
+            Some(YtdPeriod { data, days, revenue_first })
+        })
+        .collect()
+}
+
+/// The date of the first 10-Q for the quarter that ends on `end` (from the anchor facts).
+pub fn first_10q(registry: &Registry, facts: &CompanyFacts, end: &str) -> Option<String> {
+    let of = |t| facts.entries(t, "USD").iter().filter(|e| e.end == end && Forms::Quarterly.has(e.form.as_deref())).filter_map(|e| e.filed.clone());
+    registry.anchors.iter().flat_map(of).min()
+}
+
+/// The variables of the revenue, in the order in which a reader takes them.
+const REVENUE_NAMES: [&str; 3] = ["revenue", "revenue_from_contracts", "revenue_total_pre2018"];
 
 #[cfg(test)]
 mod tests {
@@ -1298,5 +1367,52 @@ mod tests {
         assert!(!facts.has_us_gaap_statements());
         let p = resolve_period(&registry, &facts, "2025-12-31", Forms::Annual);
         assert_eq!(p.get(&registry, "revenue"), Some(7.0));
+    }
+
+    /// Three fiscal years and the nine months of each: the chain takes the year-to-date fact, not the quarter or the last twelve months,
+    /// the latest filing for the value and the first filing for `revenue_first`.
+    fn ytd_company() -> crate::facts::CompanyFacts {
+        let mut rev = Vec::new();
+        for (k, (fy, nine, q3)) in [(100.0, 74.0, 26.0), (120.0, 88.0, 30.0), (150.0, 110.0, 38.0)].iter().enumerate() {
+            let y = 2022 + k;
+            rev.push(fact(Some(&format!("{y}-01-01")), &format!("{y}-12-31"), *fy, "10-K", &format!("{}-02-01", y + 1)));
+            rev.push(fact(Some(&format!("{y}-01-01")), &format!("{y}-09-30"), *nine, "10-Q", &format!("{y}-10-25")));
+            rev.push(fact(Some(&format!("{y}-07-01")), &format!("{y}-09-30"), *q3, "10-Q", &format!("{y}-10-25")));
+        }
+        rev.push(fact(Some("2025-01-01"), "2025-09-30", 160.0, "10-Q", "2025-10-24"));
+        rev.push(fact(Some("2025-07-01"), "2025-09-30", 55.0, "10-Q", "2025-10-24"));
+        rev.push(fact(Some("2024-10-01"), "2025-09-30", 201.0, "10-Q", "2025-10-24"));
+        // the 10-Q of 2025 gives the nine months of 2024 again, 10% lower (a sold business)
+        rev.push(fact(Some("2024-01-01"), "2024-09-30", 99.0, "10-Q", "2025-10-24"));
+        company(vec![("Revenues", rev)])
+    }
+
+    #[test]
+    fn the_chain_of_the_year_to_date() {
+        let registry = Registry::embedded().unwrap();
+        let c = map_company(&registry, &ytd_company(), 10);
+        let got: Vec<_> = c.ytd.iter().map(|p| p.as_ref().map(|p| (p.data.end.clone(), p.days, p.data.get(&registry, "revenue"), p.revenue_first.clone()))).collect();
+        let row = |end: &str, days: i64, v: f64, first: f64, on: &str| Some((end.to_string(), days, Some(v), Some((first, on.to_string()))));
+        assert_eq!(
+            got,
+            vec![
+                row("2025-09-30", 273, 160.0, 160.0, "2025-10-24"),
+                row("2024-09-30", 274, 99.0, 110.0, "2024-10-25"),
+                row("2023-09-30", 273, 88.0, 88.0, "2023-10-25"),
+                row("2022-09-30", 273, 74.0, 74.0, "2022-10-25"),
+            ]
+        );
+    }
+
+    /// No look-ahead: on the day before the 10-Q the chain is empty (the last filing is the 10-K); on the day it is not.
+    #[test]
+    fn the_chain_uses_only_the_filings_up_to_the_date() {
+        let registry = Registry::embedded().unwrap();
+        let on = |d: &str| map_company(&registry, &ytd_company().filed_up_to(d), 10).ytd;
+        assert!(on("2025-10-23").is_empty());
+        assert_eq!(on("2025-10-24").len(), 4);
+        // one year before, the nine months of 2024 have their first value
+        let old = on("2024-10-25");
+        assert_eq!(old[0].as_ref().unwrap().data.get(&registry, "revenue"), Some(110.0));
     }
 }

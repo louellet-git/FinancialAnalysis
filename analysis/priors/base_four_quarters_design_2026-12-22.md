@@ -43,14 +43,32 @@ The data are not blind: this area read these companies before. There is one rule
 | Q1 fixed answers | A company made by hand: rolled revenue, flows, dates and growth equal the hand values to 1e-9. One case for each reason of return to the fiscal year, and one for a quarter of 14 weeks |
 | Q2 no other change | Rule off: the output is byte-equal to the engine of `main` for the tickers of Table 3. Rule on, with a model date before the first 10-Q of the year: also byte-equal |
 | Q3 no look-ahead | A false fact filed after the model date changes nothing. The same fact filed on the date changes the value |
-| Q4 smaller error (the score) | Base dates: each first, second and third quarter from 2015; the model date is the filing date of the 10-Q; process table from data before 2015. Actual: revenue of the 4 quarters that end 1 year and 2 years after the base. New: the P50 of the rolled model. Old: the P50 of the fiscal-year model, read at the same end date between its two years (linear in the logarithm). Error: absolute value of ln(P50 / actual), the same company and date in both. **Pass: (new - old) is below 0 by the limit at 1 year, and not above 0 by the limit at 2 years** |
+| Q4 smaller error (the score) | Base dates: each first, second and third quarter from 2017; the model date is the filing date of the 10-Q; process table from the fiscal years to 2015. Actual: revenue of the 4 quarters that end 1 year and 2 years after the base. New: the P50 of the rolled model. Old: the P50 of the fiscal-year model, read at the same end date between its two years (linear in the logarithm). Error: absolute value of ln(P50 / actual), the same company and date in both. **Pass: (new - old) is below 0 by the limit at 1 year, and not above 0 by the limit at 2 years** |
 | Q4b the roll against a move of the level | Third arm, "level moved": the P50 of year h of the fiscal-year model x (rolled revenue / fiscal-year revenue), h = 1 and 2. It uses the same later facts in the simplest way. Pass: (new - level moved) is not above 0 by the limit at 1 year and at 2 years. If only this test fails, the rule can go on, and the record says "a move of the level does as well" |
 | Q5 free cash flow | The same dates. Error: absolute difference / base revenue of the rolled year. Pass: (new - old) is not above 0 by the limit at 1 year and at 2 years |
 | Q6 width of the bands | The share of the actuals inside P10 to P90, revenue and free cash flow, 1 to 3 years, on the rolled bases, against the fiscal-year bases of the same companies and years. Pass: no row is farther from 80% than the fiscal-year row by more than 2 points |
 
 **The limit for Q4, Q4b and Q5:** one mean difference for each calendar year of the base; then a t test on these G means, with G - 1 degrees of
-freedom, at the 97.5% point (2.306 for G = 9, 2.262 for 10, 2.228 for 11). G counts the calendar years from 2015 with 20 or more companies. The
+freedom, at the 97.5% point (2.447 for G = 7, 2.365 for 8, 2.306 for 9). G counts the calendar years from 2017 with 20 or more companies. The
 command counts G and prints it before the scores.
+
+**Choices of the score command, written before its first run:**
+- Companies: all tickers of the store with the template `standard`, as in `fa dcf pit`. The table is estimated from the years to 2015.
+- **The reserved years 2012 to 2015 are not scored** (`rust/src/dcf/blind.rs`; standing rule: no run on the blind cuts of M6). The first text said
+  "from 2015", which was wrong. A base in 2016 has 2015 as its last fiscal year, so the first scored base is in 2017, with 2016 as its last fiscal
+  year. The command calls the same guard as `fa dcf pit`.
+- A base counts when its 10-Q was filed 100 days or less after the quarter end and the 10-K of the year before is public. The mapping reads only facts
+  filed on or before the model date. A base that does not roll has two equal models: it is counted by reason and not scored.
+- The actual value of the four quarters comes from the facts of today, with the same rule. When it cannot roll (a flow or the scope),
+  there is no actual value.
+- The scope limit looks at the revenue, and only in the base year. For the base year, the 10-Q can have the new scope while the 10-K still has the
+  old one. For an older year, later filings gave both the fiscal year and its quarters again. My first code used the limit in each
+  old year; then one old restatement cut the history, and 281 of 897 bases of a check with 47 companies did not roll (42 without the limit). I
+  changed this before any score was printed.
+- A year of the history needs the revenue only; the base year needs the three necessary flows.
+- Free cash flow: the quantity of `fa dcf pit` for the rules of the model, with the tax rate of each model. Between two years, the P50 of the old model is
+  linear for free cash flow.
+- 2,000 paths, seed 7.
 
 If Q1, Q2 or Q3 fails, the code is wrong and is corrected. If Q4, Q5 or Q6 fails, the rule stays off by default, the result goes on record, and
 no price page changes. Q4 can pass almost by its form, because the new model reads later facts. So Q4 shows only that the
