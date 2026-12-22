@@ -268,7 +268,7 @@ the algo strat explicitly states otherwise. Full steam."):
       the Head of Quality and Risk, 2026-11-30, with a risk-compliance review). It is in force only when all of
       these are on main: the code of f with its tests, after a code gate of this head; the envelope with the
       spread keys (gate "Paper order envelope"); the control 0 records below. Until then, a is the only option
-      order. The values 3%, 0.10 USD, 5 USD and 50 x L are conventions, not fitted. The distance close (SPY at or below
+      order. The values 3%, 0.10 USD, 5 USD and 50 x the width x 100 are conventions, not fitted. The distance close (SPY at or below
       the short strike plus 1%) was removed on 2026-12-22 (review of Quality and Risk with a risk-compliance review,
       `chiefs/louellet-git/quality/RECORD.md`): it is a choice that cuts losses, not a control of a risk.
       Entry:
@@ -282,10 +282,13 @@ the algo strat explicitly states otherwise. Full steam."):
       - The maximum loss is (the width less the credit) times 100. It is the order value for the 5% cap. The code
         refuses the order if the cash of the account (not the buying power) is less than the short strike times
         100 (the cash for an assignment). This cash test holds each day while the spread is open, not only at the
-        entry; a failed test is a stop of control 4 of the spread sleeve, and an ALERT.
-      - The spread is in its own sleeve of the envelope, with a capital of at least 50 x L of its spread (so that one
-        spread cannot reach the daily loss stop of 2% of the sleeve). No spread order before that sleeve is in the
-        envelope (gate "Paper order envelope").
+        entry. A failed test is a stop of the close list below: the code sends the one closing order of the
+        spread, writes an ALERT, and opens no new spread.
+      - The spread is in its own sleeve of the envelope, with a capital of at least 50 x the width x 100. The daily
+        loss stop of control 4 measures the fall from the value at the previous close, and the largest fall of one
+        spread in one day is the width x 100 (a quote that is missing marks it at the width). So one spread cannot
+        reach the daily loss stop of 2% of the sleeve. No spread order before that sleeve is in the envelope (gate
+        "Paper order envelope").
       - Before the first order, the code reads the option level of the account and refuses if the level does not
         permit the spread.
       - The expiry is 7 to 45 calendar days out (d). The code opens no spread on a Friday or on the trading day

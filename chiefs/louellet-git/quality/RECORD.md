@@ -317,11 +317,16 @@ while in the money) is the direct trigger for an early assignment: a binomial ch
 early exercise becomes rational at 1 to 35 days; a gap across that point stays possible, and then the long put bounds
 the loss. The time close still tests the closing order of the pipe. Decision: remove the distance close, with nothing
 in its place, and add five controls found by the review: (1) the spread has its own sleeve with a capital of at least
-50 x L (the option sleeve of 5% could not hold it, and the 2% daily stop of a small sleeve was a second early exit that
-no run modelled; decision of the Head of Staff on the sleeve); (2) the closing limit is at most the lower of the natural
+50 x the width x 100 (the option sleeve of 5% could not hold it, and the 2% daily stop of a small sleeve was a second
+early exit that no run modelled; decision of the Head of Staff on the sleeve; my first text said 50 x L, and the read of
+the Head of Staff showed that the daily stop measures the fall of one day, which can be the full width when a quote is
+missing, so the base is the width); (2) the closing limit is at most the lower of the natural
 price and the width; (3) after an assignment, a person acts by 15:00 on the last trading day before the expiry of the
 long put, else an ALERT and an account stop; (4) the stale-quote rule of the extrinsic close is written as the code does
 it (a stale SPY price meets it; a stale put quote meets it while the put is in the money); (5) the cash test for an
-assignment holds each day. Control 0 adds whether the paper account simulates an early assignment. Paper stage only; a
+assignment holds each day, and a failed test sends the one closing order of the spread (a stop of the close list). Control 0 adds whether the paper account simulates an early assignment. Paper stage only; a
 live order stays outside. The registered measurement insurer-put-spread-v1 keeps its policy (its code and its test
 `the_registered_policy_is_control_6f` describe 6f as it was on 2026-12-22 before this change).
+Open condition of I5 (from the read of the Head of Staff): before row S5 (the book), the close of the stock and the
+long put at the deadline after an assignment is code, through my gate (owner direction of 2026-12-03, "it should be
+code"). For the paper stage the deadline with an ALERT and an account stop is accepted.
