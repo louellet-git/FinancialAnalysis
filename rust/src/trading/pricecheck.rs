@@ -163,7 +163,7 @@ fn read_sample(path: &Path) -> Vec<Sampled> {
         .collect()
 }
 
-fn read_bars(path: &Path) -> Vec<BarRow> {
+pub(crate) fn read_bars(path: &Path) -> Vec<BarRow> {
     let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
     let mut seen = BTreeSet::new();
     text.lines()
@@ -176,7 +176,7 @@ fn read_bars(path: &Path) -> Vec<BarRow> {
         .collect()
 }
 
-fn append(path: &Path, header: &str, lines: &[String]) -> Result<(), String> {
+pub(crate) fn append(path: &Path, header: &str, lines: &[String]) -> Result<(), String> {
     use std::io::Write;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;

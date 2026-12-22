@@ -807,6 +807,30 @@ mod tests {
     /// The files (paths from `src`, with '/') that `use crate::..` and `super::..` paths reach from `roots`, through the files
     /// themselves (a path is resolved to the module files on its way: `dcf/mod.rs`, then `dcf/auto.rs`). Test files are not walked.
     /// `skip`: pairs (file, file) whose edge is not followed.
+    /// The code of a file that the walk reads: the text up to the first `#[cfg(test)]` that a module follows (`mod x`, `pub mod x`,
+    /// also with other attributes between them, for example `#[path = ".."]`). A `#[cfg(test)]` on another item (a fn, a use, a
+    /// const) does not stop the walk: that item and the code after it are walked (QA finding 1 of PR 493). A known limit: code after
+    /// a test module is not walked; the test modules are at the end of the files.
+    fn score_text(full: &str) -> &str {
+        let mut from = 0;
+        while let Some(i) = full[from..].find("#[cfg(test)]") {
+            let at = from + i;
+            let mut rest = full[at + "#[cfg(test)]".len()..].trim_start();
+            while rest.starts_with("#[") {
+                match rest.find(']') {
+                    Some(end) => rest = rest[end + 1..].trim_start(),
+                    None => break,
+                }
+            }
+            let item = rest.strip_prefix("pub(crate) ").or_else(|| rest.strip_prefix("pub(super) ")).or_else(|| rest.strip_prefix("pub ")).unwrap_or(rest);
+            if item.starts_with("mod ") {
+                return &full[..at];
+            }
+            from = at + 1;
+        }
+        full
+    }
+
     fn reached(src: &Path, roots: &[&str], skip: &[(&str, &str)]) -> std::collections::BTreeSet<String> {
         // the module files on the way of a path (segments from the crate root)
         let resolve = |segs: &[String]| -> Vec<String> {
@@ -844,7 +868,7 @@ mod tests {
             }
             let Ok(full) = std::fs::read_to_string(src.join(&f)) else { continue };
             // the test module at the end of a file is not code of the score
-            let text = full.split("#[cfg(test)]").next().unwrap_or("");
+            let text = score_text(&full);
             // the module path of the file
             let mut module: Vec<String> = f.trim_end_matches(".rs").split('/').map(str::to_string).collect();
             if module.last().map(String::as_str) == Some("mod") {
@@ -983,6 +1007,28 @@ mod tests {
         }
         // a declared child that no path names, and a file that is not declared, are not reached
         assert!(!reach.contains("m/fourth.rs") && !reach.contains("m/unused.rs"), "{reach:?}");
+        let _ = std::fs::remove_dir_all(&src);
+    }
+
+    /// QA finding 1 of PR 493 (the mutant): code after an early `#[cfg(test)]` on a fn is score code and is walked; a test module
+    /// (also one with a `#[path]` line) is not walked. With the old rule (cut at the first `#[cfg(test)]`), `m.rs` is not reached.
+    #[test]
+    fn the_walk_reads_the_code_after_a_test_only_item_and_not_a_test_module() {
+        let src = std::env::temp_dir().join(format!("fa-walk-cfg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&src);
+        std::fs::create_dir_all(&src).unwrap();
+        let write = |f: &str, t: &str| std::fs::write(src.join(f), t).unwrap();
+        write("a.rs", "#[cfg(test)]\nfn helper() {}\npub fn f() { crate::m::g(); }\n#[cfg(test)]\n#[allow(dead_code)]\nmod tests {\n    fn t() { crate::n::h(); }\n}\n");
+        write("b.rs", "pub fn f() { crate::p::q(); }\n#[cfg(test)]\n#[path = \"b_more.rs\"]\npub(crate) mod more;\n");
+        write("b_more.rs", "fn t() { crate::n::h(); }\n");
+        for f in ["m.rs", "n.rs", "p.rs"] {
+            write(f, "pub fn g() {}\n");
+        }
+        let reach = reached(&src, &["a.rs", "b.rs"], &[]);
+        assert!(reach.contains("m.rs") && reach.contains("p.rs"), "{reach:?}");
+        assert!(!reach.contains("n.rs") && !reach.contains("b_more.rs"), "{reach:?}");
+        assert_eq!(score_text("fn a() {}\n#[cfg(test)]\nuse x::y;\nfn b() {}\n"), "fn a() {}\n#[cfg(test)]\nuse x::y;\nfn b() {}\n");
+        assert_eq!(score_text("fn a() {}\n#[cfg(test)]\nmod tests {}\n"), "fn a() {}\n");
         let _ = std::fs::remove_dir_all(&src);
     }
 

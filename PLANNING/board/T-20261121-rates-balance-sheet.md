@@ -55,3 +55,10 @@ columns of `fa dcf attribute` (`T-20261121-premium-company-part`, an agent); the
 (846 + 17 + 1).
 
 **Board note (2026-11-21 about 20:50 UTC):** the measurement is done; the next step (the bridge at market value) is item 4 of `T-20261121-dcf-engine-integration`. Back to the backlog.
+
+**Board update 2026-12-22: it stays open in the backlog, with no work now.** Decided by the Head of Staff on 2026-12-22 (owner word of the same day on owner tickets).
+- Reason: the measurement of 2026-11-21 (not reviewed) shows an effect of only -0.093 points on the S&P 100 sum, but 29 of 86
+  non-financial companies are above the threshold (T -1.87, DUK -1.54, CMCSA -1.45, VZ -1.23, SO -1.15, NEE -0.89 points of the
+  equity value). That is a known error of single values, and the owner uses price pages.
+- First step when the work starts: a review of the measurement. Then item 3 (the bridge at market value), with its record and its
+  point-in-time test written before the run. `T-20261121-dcf-engine-integration` is closed, so this ticket has the whole step.
