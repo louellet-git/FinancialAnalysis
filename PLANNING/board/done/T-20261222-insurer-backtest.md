@@ -2,7 +2,8 @@
 id: T-20261222-insurer-backtest
 title: I4 - the backtest of the option insurer, with real option bars from 2024 and model prices for the older crashes
 area: trading
-status: in-progress
+status: done
+merged: PR 566
 owner: louellet-git
 head: quant
 story: E4.S6
@@ -23,4 +24,5 @@ goes into the total of `trading/hypotheses/QUEUE.md`. Benchmark: cash is permitt
 page: aggregates of model USD amounts only; no row of one spread, no option bar and no bar price of a spread in the repo.
 
 2026-12-22, the one registered run is done (`analysis/options/2026-12-22-insurer-measurement.md`): measurement, no verdict on the edge. The policy lost 8.4 USD a
-spread after costs with model prices, and the result on the bars is negative too. The gate of Quality and Risk is open. Row B3 (the report form) follows later.
+spread after costs with model prices, and the result on the bars is negative too. The gate of Quality and Risk passed (PR 566). Condition before the next
+`fa trade insurer --fetch`: the default bar cache goes to `data/local`, outside the clone of the data store. Row B3 (the report form) follows later.

@@ -1,6 +1,6 @@
 # The first policy of the option insurer: a measurement (row I4)
 
-Not reviewed yet: the gate of Quality and Risk is open. Head of Quant Research (louellet-git), 2026-12-22. Ticket
+Gate of Quality and Risk: PASS, 2026-12-22 (PR 566). Head of Quant Research (louellet-git), 2026-12-22. Ticket
 `T-20261222-insurer-backtest`. Hypothesis file: `trading/hypotheses/insurer-put-spread-v1.toml`.
 
 **This is a measurement. It gives no verdict on the edge.** The registered power is 0.22 for the full history and 0.05 for the
