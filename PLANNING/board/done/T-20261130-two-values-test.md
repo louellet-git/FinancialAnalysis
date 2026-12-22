@@ -2,7 +2,8 @@
 id: T-20261130-two-values-test
 title: Test the position of the price between the two values against later returns (Table 3 of the design)
 area: engine
-status: backlog
+status: done
+merged: PR 555 (replaced by a named result)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
@@ -32,3 +33,11 @@ values (the order of the design, decision 1, with its condition of the gate).
 
 What can start this test again: a signal that is not the rank of one date (for example the change of the position of
 one stock in time), with its own design and pass rule.
+
+**Closed 2026-12-22: replaced by a named result.** Decided by the Head of Staff on 2026-12-22 (owner word of the same day on owner tickets).
+- What the check measured: only the ORDER of the stocks. For 3 dates it compared the order by mark-to-market value / price
+  with the order by internal value / price (rank correlation 0.9966 to 0.9996). The two orders are almost the same, and
+  pull request 136 tested the order by internal value / price against later returns: no edge.
+- What was NOT tested: the position of the price between the two values, (price - lower value) / (higher value - lower
+  value). Table 3 of the design reports the position and does not score it. No statement about its use is possible.
+- It opens again only as a new entry of the idea queue (row A1), with its own design, pass rule and power.

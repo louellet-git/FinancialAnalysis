@@ -19,7 +19,7 @@ higher bucket (revenue of exactly 10B is in "10B to 50B"). The names are in `BUC
 Not known. The ticket names no other edges and no other measure of size (market value, real dollars).
 
 ## Why this choice
-The ticket (`PLANNING/board/T-20261121-dcf-engine-integration.md`, item R1) says: "nominal dollars; fixed now". It gives
+The ticket (`PLANNING/board/done/T-20261121-dcf-engine-integration.md`, item R1) says: "nominal dollars; fixed now". It gives
 no reason for the three edge values. No source for the values is known.
 
 ## Effect on the result
