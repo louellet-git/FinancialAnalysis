@@ -153,6 +153,10 @@ fa estimates get IBM MSFT [--tickers-file F] [--endpoints forecast,surprise,targ
 fa commodity get gold [--cache DIR]   # World Bank Pink Sheet monthly file into data/raw/commodity/worldbank (2 requests; CC BY 4.0; network)
 fa commodity show uranium [--from YYYY-MM]   # IMF PCPS uranium, USD per pound, read at each run from api.imf.org (1 request, no copy kept; log line in data/raw/commodity/imf/reads.log; network)
 fa commodity show gold [--from YYYY-MM]   # monthly gold price, USD per troy ounce, 1960 to the last month of the file (cache only)
+fa commodity show oil [--from YYYY-MM]    # monthly crude oil average, USD per barrel, from the same World Bank file (cache only)
+fa macro hqm-spread [--from YYYY-MM]      # monthly HQM 10Y less UST 10Y, from 1990-01 (downloads a missing Treasury year file)
+fa macro dollar [--from YYYY-MM]          # H.10 broad dollar index at each month end (Federal Reserve Board; 1 request, no copy; network)
+APCA_API_SECRET_KEY=... fa macro option-bars GLD URA   # Alpaca option bars at each month end from 2024-02 into data/raw (local only; network)
 fa estimates show IBM [--price P]                 # consensus by period, revisions, forward P/E, target against the last close, next report date
 fa earnings calendar [IBM...] [--tickers-file F] [--from D] [--days 60]   # Nasdaq earnings calendar scan, next report date of each ticker (network)
 fa earnings dates IBM JNJ [--tolerance 1]         # past report dates against the SEC 8-K list (mapcheck fetch --submissions TICKER)
