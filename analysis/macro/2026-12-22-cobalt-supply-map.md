@@ -53,7 +53,7 @@ In the DRC, cobalt is a by-product of copper. In Indonesia and in most other cou
 | Kambove | Town not found | CNMC (China) 60%, Gécamines 40% | 528 | 0.2% |
 | Ruashi | Haut-Katanga; near Lubumbashi | Jinchuan 70%, Gécamines 25%, State 5% | 130 | 0.0% |
 
-Sources: CMOC annual report 2025; Glencore production report 2025 (the output numbers); ERG, Jinchuan and China Nonferrous Mining reports 2025, and the owner shares of the Glencore and Jinchuan sites (read by an agent); locations from the USGS Minerals Yearbook 2022, DRC chapter. Gécamines is the state mining company of the DRC.
+Sources: CMOC annual report 2025; Glencore production report 2025; ERG, Jinchuan and China Nonferrous Mining reports 2025 (the output numbers: checked by the head in the files); the owner shares of the Glencore and Jinchuan sites (read by an agent); locations from the USGS Minerals Yearbook 2022, DRC chapter. Gécamines is the state mining company of the DRC.
 
 Other DRC sites have no company number for 2025 that we found. The USGS chapter of 2022 gives their place and capacity: Deziwa (CNMC 51%, Lualaba), Sicomines (China Railway and Sinohydro 68%, Lualaba), Pumpi (Wanbao 75%, Lualaba), the Kolwezi Mine of COMMUS (Zijin), Boss Mining (ERG 51%, near Kakanda), Etoile (Chemaf, near Lubumbashi), the Big Hill tailings plant (Gécamines, Lubumbashi), the plants of Congo Dongfang (Huayou 98%), Metal Mines, Comika and Somika (Haut-Katanga). The full list with owners and capacity is in `data/e7-cobalt-map-2026-12-22/sites.csv`.
 
@@ -180,7 +180,7 @@ Sources: company reports (output); ARECOMS decision 005 of 2025-10-10 (the quota
 |---|---|---|---|
 | The DRC export numbers are "provisoires et partielles", and the destination table covers 43% of the tonnes | The shares by destination are an indication only | Economics | 2026-12-22 |
 | Many places and owner shares come from the USGS chapter of 2022; a site can have a new owner | Table 2 and the sites file mark the year; the yearly pass of an agent brings them up to date | Economics | each year |
-| Company numbers of five reports were read by an agent and not checked by the head (ERG, Jinchuan, CNMC, Lygend, Nickel Industries) | Quality and Risk checks them at the gate | Quality and Risk | at the gate |
+| The company numbers of Table 3 (Lygend, Nickel Industries, Huayou, Sherritt, Managem) and the owner shares of the Glencore and Jinchuan sites were read by an agent and not checked by the head | Economics checks them again at the source before any of these numbers is used in a test or a decision | Economics | before the use |
 | The acts of ARECOMS were read as copies; the ARECOMS site did not answer | A wrong copy is possible but two or more sources agree for each row with tonnes | Economics | 2026-12-22 |
 | The event test of the design page (T1) asks that the act gives the tonnes. No ban act gives tonnes | The rule excludes both bans as written. A change of the rule needs the gate before the test | Economics, Quality and Risk | before the test |
 | No price is on this page (the price series is LME material; its terms were not read) | The page cannot show the events beside the price | Economics | - |

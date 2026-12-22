@@ -17,9 +17,9 @@ For the page `analysis/macro/2026-12-22-cobalt-supply-map.md`. All sources were 
 | DRC, CTCPM, year 2025 | https://ctcpm.cd/download/2 | 44,333 t of contained cobalt exported in 2025 | Head | The same |
 | Glencore, production report 2025 | https://www.glencore.com/.rest/api/v1/documents/static/a8114247-02e8-4bd8-bc04-81f411ba631c/GLEN_2025-FY-Production-Report.pdf | KCC 22.9 kt, Mutanda 10.6 kt, Murrin Murrin 2.2 kt; cobalt above the quota stays in the country | Head | Cited numbers |
 | CMOC, annual report 2025 (HKEX) | https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0401/2026040101682.pdf | 117,549 t of cobalt; CMOC Kisanfu 71.25% | Head | Cited numbers |
-| ERG Africa, review 2025 | https://www.ergafrica.com/wp-content/uploads/SD_Review_2025_fin_ENG.pdf | Metalkol 5.7 kt in 2025, 19.0 kt in 2024 | Agent | Cited numbers |
-| Jinchuan International, annual report 2025 | https://iis.aastocks.com/20260526/12170005-0.PDF | Ruashi 130 t, Musonoi 955 t | Agent | Cited numbers |
-| China Nonferrous Mining, annual report 2025 (HKEX) | https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0325/2026032500043.pdf | Kambove 528 t | Agent | Cited numbers |
+| ERG Africa, review 2025 | https://www.ergafrica.com/wp-content/uploads/SD_Review_2025_fin_ENG.pdf | Metalkol 5.7 kt in 2025, 19.0 kt in 2024 | Head | Cited numbers |
+| Jinchuan International, annual report 2025 | https://iis.aastocks.com/20260526/12170005-0.PDF | Ruashi 130 t, Musonoi 955 t | Head | Cited numbers |
+| China Nonferrous Mining, annual report 2025 (HKEX) | https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0325/2026032500043.pdf | Kambove 528 t | Head | Cited numbers |
 | Lygend, Nickel Industries, Huayou, Sherritt, Managem reports | addresses in the agent file; see `sites.csv` | Table 3 | Agent | Cited numbers |
 | Cobalt Institute, Cobalt Market Report 2025 | https://www.cobaltinstitute.org/wp-content/uploads/2026/05/Cobalt-Market-Report-2025.pdf | Two cited facts only: China 79% of refined cobalt in 2025; the buying right of EGC | Agent | "No part of the Site may be reproduced in any form without our prior consent": cite only, no table |
 | ARECOMS acts | addresses in `events.csv` | Table 7 and Table 8 | Agent; the stop of 2026-11-30 also by the Head at https://acp.cd/economie/la-rdc-suspend-la-commercialisation-du-cobalt-des-le-30-novembre-2026/ | Public acts; copies on third-party sites (the ARECOMS site did not answer) |
