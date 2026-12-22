@@ -2,7 +2,7 @@
 name: equity-analyst
 description: Use to build the model and the report of one ticker (`driver_model.toml`, research ledger, written report). It is step 1 of the review of a valuation report. Give it the ticker, the ticket and the worktree path. Do not use it to change an engine (valuation-quant), to review its own work, or for a ticker that Luc has not approved.
 tools: Read, Grep, Glob, Edit, Write, Bash
-model: sonnet
+model: opus
 color: blue
 skills:
   - valuation-report-review
