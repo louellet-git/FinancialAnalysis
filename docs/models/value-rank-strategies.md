@@ -162,6 +162,8 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
     - Note (2026-12-01): the excess of the exploration of panel v2 (4 signals, and the placebo) was against `ew-scored`, the
       equal weight of all names ever scored. The headline is now `ew-matched` (item 15). The 4 signals against `ew-matched`:
       not measured. For the placebo, see item 15.
+    - The base of the sleeve is the last fiscal year (`base_roll=0`, A-047), also at the March rebalance. A change of the base needs a new
+      version of the hypothesis, registered and gated before the build.
 14. The report of the DCF sleeve (ticket `T-20261130-sleeve-backtest-report`, chain row S3b):
     `fa portfolio backtest --strategy dcf-sleeve --panel FILE --start D`. Code: `rust/src/portfolio/sleeve_report.rs`. It runs
     the rules 1 to 4, 6 and 7 of `trading/hypotheses/dcf-sleeve-paper-v1.toml`. The rules 5 and 8 are about paper orders and
