@@ -52,6 +52,11 @@ Affected: each signal after 2026-12-15 and the targets file of March; the price 
 Parts: (1) the rule, the clauses, the trap and the source table: this branch, documents only. (2) The code of the run-time read
 and point 6: a next pull request, with the key change.
 
+Found at the build of part 2 (2026-12-22):
+- The targets of March come from `fa dcf sleeve`, and the rule `dcf-sleeve-paper-v1` runs only in a build of commit b6109ad. Each
+  later build refuses the rule. So `--live-closes` cannot give these targets. The Head of Quant Research needs a decision.
+- The store is not all at 2026-12-16: `BF-B` had a Yahoo update to 2026-12-21 (store 2b3d5f1b2).
+
 ## The weekly market premium (Head of Economics, 2026-12-22)
 - The stored point `series/premium/079b22470980/2026-12-18` has the anchor 2026-12-15: it is a value of 12-15. Do not use it as a point of
   12-18. A folder is written one time and not changed, so the rerun gets a new engine folder.

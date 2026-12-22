@@ -189,6 +189,8 @@ pub struct ShowInput<'a> {
     pub snapshots: &'a [ConsensusEstimates],
     pub price: Option<(f64, String)>,
     pub surprises: &'a [SurpriseRow],
+    /// The date of the surprise file (`None`: no file).
+    pub surprises_date: Option<&'a str>,
     pub next: Option<NextDate>,
 }
 
@@ -278,7 +280,10 @@ pub fn render_show(input: &ShowInput) -> String {
         out += &format!("ratings: {} buy, {} hold, {} sell\n", fmt(r("buy"), 0), fmt(r("hold"), 0), fmt(r("sell"), 0));
     }
 
-    out += "\nlast surprises:\n";
+    out += &match input.surprises_date {
+        Some(d) => format!("\nlast surprises ({}):\n", consensus::date_words(Some(d))),
+        None => "\nlast surprises:\n".to_string(),
+    };
     if input.surprises.is_empty() {
         out += "  none in the cache (run `fa estimates get` with the endpoint surprise)\n";
     }
@@ -313,10 +318,12 @@ fn estimates_show(repo: &Path, rest: &[String]) -> Result<i32, String> {
         eprintln!("fa: {w}");
     }
     let today = today_iso();
-    let surprises = estimates_cache::load_surprises(&cache, t).map(|f| f.rows).unwrap_or_default();
+    let surprise_file = estimates_cache::load_surprises(&cache, t);
+    let surprises_date = surprise_file.as_ref().map(|f| f.fetched.clone());
+    let surprises = surprise_file.map(|f| f.rows).unwrap_or_default();
     let next = earnings_dates::resolve_next(&cache, t, &today);
     use std::io::Write;
-    let text = render_show(&ShowInput { snapshots: &snapshots, price, surprises: &surprises, next });
+    let text = render_show(&ShowInput { snapshots: &snapshots, price, surprises: &surprises, surprises_date: surprises_date.as_deref(), next });
     let _ = std::io::stdout().write_all(text.as_bytes()); // a closed pipe (| head) is not an error
     Ok(0)
 }
@@ -485,7 +492,7 @@ mod tests {
         let snaps = vec![snapshot("2026-11-05", 0.98), snapshot("2026-11-19", 1.0)];
         let surprises = nq::parse_surprises(include_bytes!("../../tests/fixtures/market/nasdaq/surprise_MSFT.json")).unwrap();
         let next = Some(NextDate { date: "2027-01-27".into(), time: "after-hours".into(), fiscal_quarter: "2026-12".into(), eps_forecast: Some(4.86), estimates: Some(14.0), source: "nasdaq calendar".into() });
-        let text = render_show(&ShowInput { snapshots: &snaps, price: Some((400.0, "2026-11-18, nasdaq".into())), surprises: &surprises, next });
+        let text = render_show(&ShowInput { snapshots: &snaps, price: Some((400.0, "2026-11-18, nasdaq".into())), surprises: &surprises, surprises_date: Some("2026-11-19"), next });
         assert!(text.contains("MSFT: consensus of 2026-11-19 (source nasdaq"), "{text}");
         // Year 0y: mean 19.91, forward P/E 400 / 19.91 = 20.1, no growth for the first year; +1y: growth 19.6%.
         assert!(text.contains("19.91") && text.contains("20.1"), "{text}");
@@ -496,9 +503,12 @@ mod tests {
         assert!(text.contains("mean 632.48 (+58.1%)") && text.contains("34 buy, 4 hold, 0 sell"), "{text}");
         assert!(text.contains("revenue estimates: none"), "{text}");
         assert!(text.contains("2026-10-28 quarter 2026-09  EPS   4.89 consensus   4.71 surprise  +3.82%"), "{text}");
+        // the dates of the estimates that the command used: the snapshot in the first line, the surprise file in its block
+        assert!(text.starts_with("MSFT: consensus of 2026-11-19"), "{text}");
+        assert!(text.contains("last surprises (estimates of 2026-11-19):"), "{text}");
         assert!(text.contains("next earnings: 2027-01-27 (after-hours)"), "{text}");
         // Without a price and with one snapshot the text says so and does not invent numbers.
-        let one = render_show(&ShowInput { snapshots: &snaps[1..], price: None, surprises: &[], next: None });
+        let one = render_show(&ShowInput { snapshots: &snaps[1..], price: None, surprises: &[], surprises_date: None, next: None });
         assert!(one.contains("no price in the cache") && one.contains("one snapshot only") && one.contains("next earnings: not known") && one.contains("none in the cache"), "{one}");
         assert!(!one.contains("fwd P/E 2"), "{one}");
     }
@@ -522,7 +532,7 @@ mod tests {
         let est = |end: &str, kind: &str, revenue: f64| EarningsEstimate { period_end: end.into(), period_type: kind.into(), estimated_eps: None, estimated_revenue: Some(revenue), number_of_analysts: Some(20.0) };
         let n = consensus::merge_revenue(&mut s, &[est("2027-06-30", "annual", 3.2e11), est("2026-12-31", "quarterly", 8.1e10), est("2028-06-30", "annual", 3.6e11), est("2027-12-31", "annual", 1.0)]);
         assert_eq!(n, 3);
-        let text = render_show(&ShowInput { snapshots: std::slice::from_ref(&s), price: None, surprises: &[], next: None });
+        let text = render_show(&ShowInput { snapshots: std::slice::from_ref(&s), price: None, surprises: &[], surprises_date: None, next: None });
         assert!(text.contains("revenue estimates (FMP): 0q 81.00B 0y 320.00B +1y 360.00B"), "{text}");
         assert!(s.endpoints.contains(&"fmp-revenue".to_string()));
     }

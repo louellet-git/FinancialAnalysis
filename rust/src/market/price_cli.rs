@@ -40,7 +40,9 @@ pub fn cached_price(repo: &Path, ticker: &str) -> Result<(f64, String), String> 
     let l = price_cache::last_close(&cache_dir(repo), &t).ok_or_else(|| format!("no price for {t}: give --price P, or run: fa prices get {t}"))?;
     let age = price_cache::weekdays_between(&l.date, &today_iso()).unwrap_or(0);
     let warn = if age > price_cache::STALE_WEEKDAYS { format!(" WARNING: {age} weekdays old; run: fa prices get {t}") } else { String::new() };
-    Ok((l.close, format!("price ${:.2}: last close of {} ({}, data/raw/{t}/prices.json){warn}", l.close, l.date, l.source)))
+    // a close of the run-time read (`--live-closes`) is not in the file
+    let file = if l.source == super::live_closes::SOURCE_SHORT { String::new() } else { format!(", data/raw/{t}/prices.json") };
+    Ok((l.close, format!("price ${:.2}: last close of {} ({}{file}){warn}", l.close, l.date, l.source)))
 }
 
 #[derive(Debug)]

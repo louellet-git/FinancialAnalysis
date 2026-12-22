@@ -27,3 +27,7 @@ avoided). PR 493 also moved `print_rows`, so `dcf/assumptions.rs` left the walk 
 Part 1 tested on 2026-12-22 with main merged in (4f1d644): `cargo test --locked` for `rust/` 2,049 passed, 0 failed, 5 ignored; `rust/mapcheck`
 182 passed. The diff has one new test and removes none. The walk reaches 62 files with the old rule and with the new rule.
 Part 2 comes on a new branch after the merge of part 1 (condition of Quality and Risk).
+
+Part 2 measured again on 2026-12-22, in one key change with the run-time read (branch claude/live-closes, `T-20261222-price-source-stop`):
+59 files, not 37, one line each in `rust/score_key_exclude.txt`. The walk reaches 66 files. `src/lib.rs` stays in the key.
+

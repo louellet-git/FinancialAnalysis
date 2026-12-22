@@ -1179,7 +1179,7 @@ mod tests {
     fn a_panel_built_with_other_inputs_is_refused_with_the_name_of_the_field() {
         let rule = parse_rule("id = \"dcf-sleeve-paper-v1\"\nuniverse = \"u.txt\"\nprior_variants = 22\n[params]\npaths = 1000\nseed = 7\ntable = \"t.toml\"\ncost_bp = 10\n").unwrap();
         assert_eq!((rule.paths, rule.seed, rule.cost_bp), (1000, 7, 10.0));
-        let now = Provenance { code_key: "k1".into(), store: "s1".into(), store_dirty: "false".into(), splits_sha256: "h1".into(), splits_commit: "c1".into() };
+        let now = Provenance { code_key: "k1".into(), store: "s1".into(), store_dirty: "false".into(), splits_sha256: "h1".into(), splits_commit: "c1".into(), live_closes: String::new() };
         let want = rule_want(&rule, "tick".into(), "tab".into(), d("2019-01-02"), d("2020-12-31"));
         let mut h = Header::default();
         for (k, v) in [("code_key", "k1"), ("store", "s1"), ("store_dirty", "false"), ("splits_sha256", "h1"), ("splits_commit", "c1"), ("tickers_sha256", "tick"), ("table_sha256", "tab"), ("paths", "1000"), ("seed", "7"), ("start", "2018-01-01"), ("end", "2021-06-30")] {

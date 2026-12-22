@@ -10,7 +10,7 @@
 //! (`check_use`) refuses a file whose key differs from the run. The code key is a hash of the source files of the score
 //! (`build.rs`, `score_code_key`), not the commit of the repository.
 
-use super::cli::{check_options, day_of, load_inputs, load_vr_parts, opt, table_file_of, value_rank_years, write_new, Inputs};
+use super::cli::{check_options, day_of, load_inputs, load_vr_parts, opt, read_live, table_file_of, value_rank_years, write_new, Inputs};
 use super::harness::{git, sha256_hex, store_state};
 use super::strategies::{Pick, ValueRank};
 use super::{rebalance_days, Prices, Rebalance, View};
@@ -31,6 +31,9 @@ fa portfolio panel --tickers-file F --start D [OPTIONS]
   --tickers-file F   the universe (the text is hashed into the header)
   --start D          first day, YYYY-MM-DD       --end D  last day (default: the last SPY day)
   --cache DIR        the data store (default <repo>/data/raw). The command only reads it.
+  --live-closes      add the closes after the last store row from Alpaca (feed sip), in memory only; keys APCA_API_KEY_ID and
+                     APCA_API_SECRET_KEY. The header then says live_closes, live_newest and live_missing, the default name ends
+                     in _live, and the file stays local (not in the data cache or a git work tree).
   --table FILE       parameter table (default analysis/priors/process_priors_2026-11-19.toml)
   --paths N (300)    paths of each model (100 or more)        --seed S (7)
   --out FILE         the panel (default <repo>/data/processed/panel_<start>_<end>_<8 characters of the tickers hash>.csv;
@@ -160,7 +163,12 @@ pub struct Provenance {
     pub store_dirty: String,
     pub splits_sha256: String,
     pub splits_commit: String,
+    /// The source of the closes of a run-time read (`--live-closes`); empty: the store closes only.
+    pub live_closes: String,
 }
+
+/// The header value of a panel (or of a run) with closes of a run-time read.
+pub const LIVE_CLOSES_KEY: &str = "alpaca_sip";
 
 fn text_or_none(x: Option<String>) -> String {
     x.filter(|s| !s.is_empty()).unwrap_or_else(|| "none".to_string())
@@ -177,12 +185,25 @@ impl Provenance {
             store_dirty: dirty.map_or("unknown".to_string(), |d| d.to_string()),
             splits_sha256: std::fs::read(&splits).map(|b| sha256_hex(&b)).unwrap_or_else(|_| "none".into()),
             splits_commit: text_or_none(git(cache, &["log", "-1", "--format=%H", "--", "_corporate/splits.csv"])),
+            live_closes: String::new(),
         }
+    }
+
+    /// The provenance of a run with `--live-closes` (`on`), or the same one.
+    pub(super) fn with_live_closes(mut self, on: bool) -> Provenance {
+        if on {
+            self.live_closes = LIVE_CLOSES_KEY.to_string();
+        }
+        self
     }
 
     pub(super) fn put(&self, h: &mut Header) {
         for (k, v) in [("code_key", &self.code_key), ("store", &self.store), ("store_dirty", &self.store_dirty), ("splits_sha256", &self.splits_sha256), ("splits_commit", &self.splits_commit)] {
             h.0.insert(k.to_string(), v.clone());
+        }
+        // only a run with the run-time read has the key: a store-only header is the same as before
+        if !self.live_closes.is_empty() {
+            h.0.insert("live_closes".to_string(), self.live_closes.clone());
         }
     }
 }
@@ -229,6 +250,10 @@ pub fn check_use(h: &Header, now: &Provenance, want: &Want) -> Result<(), String
     cmp("table_sha256", &want.table_sha256);
     cmp("paths", &want.paths.to_string());
     cmp("seed", &want.seed.to_string());
+    if h.get("live_closes") != now.live_closes {
+        let text = |x: &str| if x.is_empty() { "store only".to_string() } else { x.to_string() };
+        bad.push(format!("live_closes: panel {}, run {} (a panel with closes of a run-time read is not a store-only panel: use it only with --live-closes, never for a run of record)", text(h.get("live_closes")), text(&now.live_closes)));
+    }
     if now.code_key.is_empty() {
         bad.push("code_key: this binary has no key of the score code".to_string());
     }
@@ -430,6 +455,8 @@ const KNOWN: [&str; 8] = ["--tickers-file", "--cache", "--start", "--end", "--ta
 
 /// `fa portfolio panel`.
 pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
+    let (without, live_on) = crate::market::live_closes::take_flag(args);
+    let args: &[String] = &without;
     check_options(args, &KNOWN)?;
     let cache: PathBuf = opt(args, "--cache").map(PathBuf::from).unwrap_or_else(|| repo.join("data").join("raw"));
     let num = |name: &str, default: u64| -> Result<u64, String> { opt(args, name).map_or(Ok(default), |v| v.parse().map_err(|_| format!("{name} '{v}': a whole number"))) };
@@ -443,14 +470,18 @@ pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
         return Err("--tickers-file is needed (the panel of a whole cache is not a default)".into());
     }
     let t0 = std::time::Instant::now();
+    let live = if live_on { Some(read_live(repo, args, &cache)?) } else { None };
     let Inputs { tickers, raw, prices, universe_text, bars } = load_inputs(args, &cache)?;
     let tickers_sha = sha256_hex(universe_text.unwrap_or_default().as_bytes());
     let spy_last = prices.0["SPY"].last().map(|x| x.0).ok_or("SPY has no prices")?;
     let end = day_of(args, "--end")?.unwrap_or(spy_last);
     let out_path = match opt(args, "--out") {
         Some(p) => PathBuf::from(p),
-        None => repo.join("data").join("processed").join(format!("panel_{}_{}_{}.csv", mapcheck::dates::format(start), mapcheck::dates::format(end), &tickers_sha[..8])),
+        None => repo.join("data").join("processed").join(format!("panel_{}_{}_{}{}.csv", mapcheck::dates::format(start), mapcheck::dates::format(end), &tickers_sha[..8], if live_on { "_live" } else { "" })),
     };
+    if live_on {
+        crate::market::live_closes::refuse_tracked_output(&cache, &[&out_path.to_string_lossy()])?;
+    }
     if out_path.exists() {
         return Err(format!("{}: the file exists; the command does not replace a file", out_path.display()));
     }
@@ -467,9 +498,13 @@ pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
     let (rows, beta) = build_rows(&vr, &prices, &bars, &universe, &days);
     let secs = t_model.elapsed().as_secs_f64();
 
-    let prov = Provenance::current(&cache);
+    let prov = Provenance::current(&cache).with_live_closes(live_on);
     let mut h = Header::default();
     prov.put(&mut h);
+    if let Some(s) = &live {
+        h.0.insert("live_newest".to_string(), s.newest.clone().unwrap_or_else(|| "none".into()));
+        h.0.insert("live_missing".to_string(), s.missing_names());
+    }
     let table_file = table_file_of(repo, args);
     for (k, v) in [
         ("table_sha256", std::fs::read(&table_file).map(|b| sha256_hex(&b)).unwrap_or_else(|_| "none".into())),
@@ -490,6 +525,10 @@ pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     write_new(&out_path.to_string_lossy(), &format!("{}\n{}", h.line(), rows_csv(&rows)))?;
+    if let Some(s) = &live {
+        print!("{}", s.text());
+        println!("This panel has closes of the run-time read: keep it local. A backtest takes it only with --live-closes; a run of record does not take it.");
+    }
     print!("{}", parts.split_note);
     println!(
         "panel written: {} ({} rows, {} tickers, {} days). Models {:.1} s on {} threads; with the loading {:.1} s.",
@@ -624,7 +663,7 @@ mod tests {
     }
 
     fn now() -> Provenance {
-        Provenance { code_key: "k1".into(), store: "s1".into(), store_dirty: "false".into(), splits_sha256: "h1".into(), splits_commit: "c1".into() }
+        Provenance { code_key: "k1".into(), store: "s1".into(), store_dirty: "false".into(), splits_sha256: "h1".into(), splits_commit: "c1".into(), live_closes: String::new() }
     }
 
     fn want() -> Want {
@@ -664,6 +703,23 @@ mod tests {
             let e = check_use(&bad, &now(), &want()).unwrap_err();
             assert!(e.contains(&format!("{key}: panel {value}")) && e.contains("build it again"), "{key}: {e}");
         }
+    }
+
+    #[test]
+    fn a_panel_with_closes_of_a_run_time_read_is_not_taken_as_a_store_only_panel() {
+        // the header of a store-only run has no word of the run-time read: the same bytes as before the option
+        let mut store = Header::default();
+        now().put(&mut store);
+        assert!(!store.line().contains("live_closes"), "{}", store.line());
+        assert_eq!(now().with_live_closes(false), now());
+        let live = now().with_live_closes(true);
+        let mut h = header();
+        live.put(&mut h);
+        assert_eq!(h.get("live_closes"), LIVE_CLOSES_KEY);
+        let e = check_use(&h, &now(), &want()).unwrap_err();
+        assert!(e.contains("live_closes: panel alpaca_sip, run store only") && e.contains("run of record"), "{e}");
+        assert!(check_use(&h, &live, &want()).is_ok());
+        assert!(check_use(&header(), &live, &want()).unwrap_err().contains("live_closes: panel store only"));
     }
 
     #[test]

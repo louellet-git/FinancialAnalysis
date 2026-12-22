@@ -71,6 +71,7 @@ cargo run --release --bin fa -- analyze IBM
 cargo build --release --manifest-path rust/Cargo.toml   # one time: the `fa` program
 rust/target/release/fa prices get IBM                   # daily prices into data/raw/IBM/prices.json (Tiingo, Yahoo, Nasdaq, Alpaca; Alpaca last)
 rust/target/release/fa verdict IBM [--price 228.53]
+rust/target/release/fa verdict IBM --live-closes         # with the closes after the store, from Alpaca (see "Closes after the store")
 
 # 3. Make the one-page HTML report. Output: data/processed/IBM_dcf.html
 rust/target/release/fa report IBM [--price 228.53]
@@ -167,7 +168,7 @@ fa sync [IBM MSFT...] [--tickers-file F] [--only A,B] [--skip A,B] [--force] [--
 fa usage show --week [--since RFC3339] [--head NAME]   # tokens and USD at list price for each ticket since the last weekly reset (Wednesday 16:00 UTC); with --head: the share, the use and the rest from PLANNING/board/EPICS.md
 fa sync --status [IBM...]                         # one line for each data set: current, old, no data; no request
 fa board check [--json]                         # the rule faults of the ticket board, for each head; reads git only (run `git fetch` first), changes no file, exit 0
-fa verdict IBM [--price 228.53] [--simulations 10000] [--seed 7] [--rf-date today] [--rf-base-date 2026-07-16] [--rating A-]
+fa verdict IBM [--price 228.53] [--simulations 10000] [--seed 7] [--rf-date today] [--rf-base-date 2026-07-16] [--rating A-] [--live-closes]
 fa rates [snapshot|yield|curve|history|nyfed|inflation|fred|check] [--date D]   # JSON
 fa bonds [snapshot|step|yield|over10y|hqm] [--rating A-] [--date D]   # JSON
 fa bonds hqm get [--force]                        # the Treasury HQM files into data/raw/bonds/treasury_hqm/
@@ -188,6 +189,31 @@ snapshots, because the source gives only current data. A run on the same day rea
 disk; `fa analyze --refresh` gets new data. Prices come from the Yahoo chart endpoint. Yahoo
 often answers HTTP 429 (too many requests) to a cloud container: then the program says so and
 keeps the cache file. The forward consensus (EPS, price targets, ratings), the surprises and the earnings dates come from the Nasdaq site API (no key): `fa estimates get` and `fa earnings calendar` write the cache, `fa analyze` reads it (see `docs/HIDDEN-ASSUMPTIONS.md`, #215 to #229). Revenue estimates need `FMP_API_KEY`.
+
+### Closes after the store (`--live-closes`)
+
+The daily closes of the data store stopped on 2026-12-16. With `--live-closes`, a command reads the later closes from Alpaca
+at run time and keeps them in memory. It writes no file with an Alpaca bar (`docs/DATA-SOURCES.md`, "Alpaca stock closes").
+The option is off by default: without it, the output is from the store only.
+
+```bash
+fa verdict IBM --live-closes
+fa report IBM --live-closes                       # the page has Alpaca closes: keep it on your machine
+fa dcf implied --tickers-file rust/mapcheck/universe/sp500.txt --live-closes
+fa dcf premium-series --tickers-file F --start D1 --end D2 --out FILE --values-out FILE --live-closes   # the close column is empty
+fa portfolio panel --tickers-file F --start D --live-closes          # the panel stays on your machine
+fa portfolio backtest --strategy value-rank --panel FILE --start D --live-closes
+```
+
+- Keys: `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` (environment or `.env`). Without a key, the command stops.
+- The command asks for the consolidated feed (`sip`), split adjusted, from 10 days before the last store row to the day before today.
+- The overlap days must agree with the store to 0.5%. If all differ by one split ratio, the store rows get that ratio in memory.
+  For any other difference (for example a spin-off), the ticker gets no new row.
+- The output gives the source, the newest date, and each ticker that does not have it.
+- A file with closes (a panel, `--out`, `--trades`, a report page) cannot go into the data cache or into a git work tree, except
+  into a folder that git ignores (`data/processed/`).
+- A registered run (`--hypothesis`), `--strategy dcf-sleeve`, `fa portfolio trades` and `fa dcf sleeve` do not take the option.
+  A registered run, the `dcf-sleeve` report and `fa portfolio trades` do not accept a panel that was made with it.
 
 ### Golden cases (`fa selftest golden`)
 
@@ -481,7 +507,7 @@ More detail: `docs/ARCHITECTURE.md`.
 
 ## The company report
 
-`fa report TICKER [--price P] [--out FILE]` writes one HTML page for a ticker (default file:
+`fa report TICKER [--price P] [--out FILE] [--live-closes]` writes one HTML page for a ticker (default file:
 `data/processed/<TICKER>_dcf.html`). The sections, in this order: header band (price,
 market cap, scenario P50 values), price and valuation, fundamentals, aggregate DCF
 scenarios (the classic engine: fan, distribution, waterfall, tornado, summary table),

@@ -1253,7 +1253,7 @@ mod tests {
         for (k, v) in [("code_key", "old"), ("store", "s1"), ("store_dirty", "false"), ("splits_sha256", "x"), ("splits_commit", "y"), ("panel_start", "2018-01-05"), ("panel_end", "2020-01-03"), ("panel_paths", "1000"), ("panel_seed", "7"), ("panel_tickers_sha256", "t"), ("panel_table_sha256", "u")] {
             m.0.insert(k.into(), v.into());
         }
-        let now = Provenance { code_key: "new".into(), store: "s1".into(), store_dirty: "false".into(), splits_sha256: "x".into(), splits_commit: "y".into() };
+        let now = Provenance { code_key: "new".into(), store: "s1".into(), store_dirty: "false".into(), splits_sha256: "x".into(), splits_commit: "y".into(), live_closes: String::new() };
         let e = check_fresh(&m.as_panel_header(), &now).unwrap_err();
         assert!(e.contains("code_key"), "{e}");
         let same = Provenance { code_key: "old".into(), ..now };

@@ -99,7 +99,13 @@ pub struct LastClose {
 pub fn last_close(cache: &Path, ticker: &str) -> Option<LastClose> {
     let rows = history(cache, ticker)?;
     let last = rows.iter().rev().find(|r| r.close.is_finite() && r.close > 0.0)?;
-    let source = valid_meta(cache, ticker, &rows).map_or_else(|| "cache (no source record)".to_string(), |m| m.source);
+    // a row of the run-time read (`--live-closes`) is not a row of the source of the file
+    let live = super::prices::live(&prices_path(cache, ticker)).is_some_and(|l| l.rows.iter().any(|r| r.date == last.date));
+    let source = match valid_meta(cache, ticker, &rows) {
+        _ if live => super::live_closes::SOURCE_SHORT.to_string(),
+        Some(m) => m.source,
+        None => "cache (no source record)".to_string(),
+    };
     Some(LastClose { date: last.date.clone(), close: last.close, source })
 }
 
@@ -195,6 +201,7 @@ fn load_existing(cache: &Path, ticker: &str) -> Existing {
 }
 
 fn save(cache: &Path, ticker: &str, rows: &[PricePoint], meta: &Meta) -> Result<(), String> {
+    super::prices::refuse_write_of_live(&prices_path(cache, ticker))?;
     write_atomic(&prices_path(cache, ticker), &serde_json::to_string(rows).map_err(|e| e.to_string())?)?;
     write_atomic(&meta_path(cache, ticker), &serde_json::to_string_pretty(meta).map_err(|e| e.to_string())?)
 }
