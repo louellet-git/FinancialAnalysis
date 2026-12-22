@@ -1,0 +1,16 @@
+---
+id: T-20261222-insurer-order-code
+title: S4 - the order code of the option insurer on paper (a put credit spread, control 6f)
+area: trading
+status: backlog
+owner: louellet-git
+head: quant
+story: E4.S6
+order: 2
+created: 2026-12-22
+requested_by: louellet-git
+acceptance: The paper run opens and closes one SPY put credit spread under control 6f, with the insurer report (premium, claims, costs, capital ratio), and passes the gate "Order code (paper only)" of Quality and Risk before any `--send`. Lessons of four closed tickets of the SPY demo tasks, each with a test. (1) A dry run applies the same caps and the same strike search as a run with `--send` (T-20261202-option-dry-run-cap). (2) Each order line and the JOURNAL show the quote feed (T-20261203-option-feed-name). (3) The summary line shows the broker position and fills, not the simulator ones (T-20261203-summary-shows-broker). (4) A close line shows the true days to the expiry (T-20261204-option-close-days).
+---
+Row S4 of `docs/models/option-insurer-design.md`, section 9. Needs: the gate of the measurement (`T-20261222-insurer-backtest`), the report form
+(`T-20261222-one-report-form`), and the paper rehearsals of E4.S7. The measurement of 2026-12-22 gave a loss after costs for the first policy
+(measurement, no verdict on the edge): a paper run of this policy tests the order pipe and is not a source of income.
