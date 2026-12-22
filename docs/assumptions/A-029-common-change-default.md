@@ -22,7 +22,7 @@ Model document: `docs/models/implied-and-attribute.md`.
 
 ## Why this choice
 Owner request, 2026-11-21: the implied premium and growth are part of the attribution. The median is robust and
-has the same form as the S1 of the list (median-based). Design: `PLANNING/board/T-20261121-premium-company-part.md`,
+has the same form as the S1 of the list (median-based). Design: `PLANNING/board/done/T-20261121-premium-company-part.md`,
 design changes 1 to 3. No other source is known.
 
 ## Effect on the result

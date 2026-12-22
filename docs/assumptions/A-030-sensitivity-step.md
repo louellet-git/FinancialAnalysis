@@ -25,7 +25,7 @@ convention.
 Not known. No test of other steps exists.
 
 ## Who decided and when
-Head of Fundamental Research, 2026-11-21 (`PLANNING/board/T-20261121-premium-company-part.md`, design item 1(a)).
+Head of Fundamental Research, 2026-11-21 (`PLANNING/board/done/T-20261121-premium-company-part.md`, design item 1(a)).
 
 ## When to examine it again
 When a value of D changes by a large amount for a smaller step, or when the value is not smooth near x1.

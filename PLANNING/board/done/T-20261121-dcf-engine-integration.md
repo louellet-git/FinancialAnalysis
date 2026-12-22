@@ -2,7 +2,8 @@
 id: T-20261121-dcf-engine-integration
 title: Put the new DCF work of 2026-11-21 into the engine, so that it runs as one set of commands, fast and with tests
 area: engine
-status: backlog
+status: done
+merged: PR 555 (closed, with a list of what is not built)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
@@ -95,3 +96,10 @@ a fund such as URA). When R6 is built, both pages can cite a command and a run o
 started; after the reset of 2026-11-25 and in the order of the week.
 
 Board update 2026-12-05 (this head): back to `backlog`. No work now and the branch is gone; the open parts are in the text above.
+
+**Closed 2026-12-22, with a list of what is not built.** Decided by the Head of Staff on 2026-12-22 (owner word of the same day on owner tickets).
+- Built: `fa dcf baserates`; `fa dcf attribute` with `--reality`, `--top`, `--prior-window`, `--curve auto` and the common and
+  company parts; `fa dcf premium-series --per-ticker`.
+- NOT built: item 4, the bridge at market value (it stays with `T-20261121-rates-balance-sheet`); R6, the stock move against its
+  beta (no ticket, until a head asks for it).
+- NOT measured: item 5, the time of the full S&P 500 series before and after. No record of the two times was found.
