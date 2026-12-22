@@ -1409,3 +1409,15 @@ stock return of say S&P500 and the average day that people recieve their paychec
   at run time. The heads of merlan1996 read with their own key. I bring him no question on the closes.
 - For him: the daily option quotes are saved in the shared store under his word of 2026-11-21 ("Shared store, I
   accept"). Section 30 is a new fact for that word. Until he decides, his acceptance stands and the save goes on.
+
+## 2026-12-22, 16:47 UTC: results of the first hour, and one risk for the goal of a firm (no word of his)
+
+- Economics: pull request 529 merged (its review of the E7 design, Quality PASS); the split of S3 and S4 is
+  proposed to merlan1996 (ticket `T-20261222-e7-split-s3-s4`, answer asked to the end of 2026-12-23).
+- Quality and Risk: condition 4 of the refactoring gate is met (stage 4 may start; stage 3 on the trading code
+  only between the pull requests of Quant); pull request 559 PASS (the price source stop of Technology).
+- A risk that Quality and Risk named for the goal "a small profitable firm": Alpaca gives its market data to
+  non-professional customers for personal and noncommercial use. Trading for a business, for other people or
+  with pooled money can change the subscriber class, the data fees and the broker rules. He decides before any
+  such step, with the terms read again. No head assumes it.
+- I asked him in the chat which of four options he wants for the saved option quotes (the dialog closed twice).
