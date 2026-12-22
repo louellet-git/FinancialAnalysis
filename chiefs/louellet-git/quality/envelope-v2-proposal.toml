@@ -74,7 +74,7 @@ cash_at_least_short_strike_x100 = true      # the cash for an assignment, not th
 check_option_level = true
 no_open_friday_or_pre_holiday = true
 mark = "cost_to_close"        # short ask less long bid; the width when a quote is missing
-close_distance_pct = 1.0      # close when SPY <= short strike + 1% of SPY
+# close_distance_pct: removed 2026-12-22 (6f; RECORD.md). The spread sleeve needs a capital of at least 50 x L.
 close_extrinsic_below_usd = 0.10   # stale or missing quote: the trigger counts as met
 close_from_new_york = "12:00" # on the last trading day before the expiry
 cancel_unfilled_close_new_york = "15:00"    # then ALERT; a person closes

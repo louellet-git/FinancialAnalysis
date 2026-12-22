@@ -305,3 +305,23 @@ The blind table and its claim cover the two upper float thirds; floor 1,000 name
 (90% power at 0.069-0.071 against the target 0.072-0.078). Disclosed: the step rule was written after the plain number
 and the float-size pattern were seen (data-quality numbers only; no return, no blind cut). Design gate closes when the
 two disclosures are in the text; then the freeze, the code gate of the harness, and the logged blind read.
+
+Control 6f, the distance close (2026-12-22). Question of the Head of Staff after the insurer measurement (PR 566): which
+risk does the close at "SPY at or below the short strike plus 1%" remove that the other controls do not cover? Review of
+the same weight as gate I3: my own read and an independent risk-compliance review (references checked by me). Reasons
+from option mechanics only, not from the measured -8.4 USD or the +24 USD of the design page (different entry days and
+costs; the run with no exits was not done). Result: the distance close is a choice that cuts losses, not a control. The
+loss of one spread is bounded by L (one order with both legs), and section 9 sizes the capital on the full L. It cannot
+act on a gap at the open or in a halt. The time close covers the pin at the expiry. The extrinsic close (below 0.10 USD
+while in the money) is the direct trigger for an early assignment: a binomial check (a model) shows that it acts before
+early exercise becomes rational at 1 to 35 days; a gap across that point stays possible, and then the long put bounds
+the loss. The time close still tests the closing order of the pipe. Decision: remove the distance close, with nothing
+in its place, and add five controls found by the review: (1) the spread has its own sleeve with a capital of at least
+50 x L (the option sleeve of 5% could not hold it, and the 2% daily stop of a small sleeve was a second early exit that
+no run modelled; decision of the Head of Staff on the sleeve); (2) the closing limit is at most the lower of the natural
+price and the width; (3) after an assignment, a person acts by 15:00 on the last trading day before the expiry of the
+long put, else an ALERT and an account stop; (4) the stale-quote rule of the extrinsic close is written as the code does
+it (a stale SPY price meets it; a stale put quote meets it while the put is in the money); (5) the cash test for an
+assignment holds each day. Control 0 adds whether the paper account simulates an early assignment. Paper stage only; a
+live order stays outside. The registered measurement insurer-put-spread-v1 keeps its policy (its code and its test
+`the_registered_policy_is_control_6f` describe 6f as it was on 2026-12-22 before this change).
