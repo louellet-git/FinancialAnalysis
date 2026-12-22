@@ -2,7 +2,7 @@
 id: T-20261222-e7-supply-map-design
 title: E7.S6, the supply map - the design page with cobalt as the pilot (sources with terms, where the free map stops, the test fixed first, the cost)
 area: docs
-status: in-progress
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: economics
