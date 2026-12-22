@@ -1409,3 +1409,29 @@ stock return of say S&P500 and the average day that people recieve their paychec
   at run time. The heads of merlan1996 read with their own key. I bring him no question on the closes.
 - For him: the daily option quotes are saved in the shared store under his word of 2026-11-21 ("Shared store, I
   accept"). Section 30 is a new fact for that word. Until he decides, his acceptance stands and the save goes on.
+
+## 2026-12-22, 16:47 UTC: results of the first hour, and one risk for the goal of a firm (no word of his)
+
+- Economics: pull request 529 merged (its review of the E7 design, Quality PASS); the split of S3 and S4 is
+  proposed to merlan1996 (ticket `T-20261222-e7-split-s3-s4`, answer asked to the end of 2026-12-23).
+- Quality and Risk: condition 4 of the refactoring gate is met (stage 4 may start; stage 3 on the trading code
+  only between the pull requests of Quant); pull request 559 PASS (the price source stop of Technology).
+- A risk that Quality and Risk named for the goal "a small profitable firm": Alpaca gives its market data to
+  non-professional customers for personal and noncommercial use. Trading for a business, for other people or
+  with pooled money can change the subscriber class, the data fees and the broker rules. He decides before any
+  such step, with the terms read again. No head assumes it.
+- I asked him in the chat which of four options he wants for the saved option quotes (the dialog closed twice).
+
+## 2026-12-22, 17:31 UTC: a second store fault, and my decisions (no word of his)
+
+- Technology: the SEC company facts of the store were behind for 135 of 1,249 companies (81 of the S&P 500)
+  since about 2026-12-04, and the update check said "current". Fundamental Research found it. Repaired for 92;
+  for 43 the SEC facts file lacks the last 10-Q. The code fix is in test (`T-20261222-sec-facts-freshness`).
+- The stock sleeve chose its names in this window. My decisions: no order to correct the sleeve (it trades by its
+  rule; the next rebalance is in March); Fundamental Research runs the selection again point in time and
+  proposes a note or a new start of the forward record; Quality and Risk gives the verdict. An automatic value
+  of one of the 92 names made since 2026-12-04 is run again before a person uses it.
+- Also today: the 15 split rows that rest on Alpaca alone get a public SEC source or leave the shared store
+  (my decision); the entry form of row A1 is on main (pull request 560); the guard-walk fix part 1 is merged
+  (pull request 561).
+- Lesson: two store faults were silent because the check compared a run with itself, not with the source.
