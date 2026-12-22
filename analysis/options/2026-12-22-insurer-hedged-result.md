@@ -1,6 +1,6 @@
 # The low-noise test of the option insurer: FAIL
 
-Head of Quant Research (louellet-git), 2026-12-22. Gate of Quality and Risk on this page: open. Ticket `T-20261222-insurer-hedged-entry`.
+Head of Quant Research (louellet-git), 2026-12-22. Gate of Quality and Risk on this page: PASS, 2026-12-22 (PR 590). Ticket `T-20261222-insurer-hedged-entry`.
 Hypothesis file: `trading/hypotheses/insurer-put-spread-hedged-v1.toml` (trial 22 of its family).
 
 **Answer first.** The test fails. After its share of the SPY move, after costs and after the measured error of the model credit, one SPY
@@ -27,8 +27,9 @@ order pipe.
 | Target (a PASS needs M at or above it) | 44.7 |
 
 Both conditions of a PASS fail. The usual 95% range of M is -46.4 to -1.4 USD. The range at the limit of 22 trials (3.05) is -58.9 to +11.1 USD.
-The target is above both ranges, 6.0 standard errors from M. So this is not a result of low power: under the assumptions of the test, a premium of the size of the target
-is not there.
+The target is above both ranges, 6.0 standard errors from M. So this is not a result of low power: under the assumptions of the test, a premium of the size of the
+target is not there. The most important assumptions are that the cut of 2024 to 2026 holds for all years and that the bar closes are fair prices of the spread.
+The z of -2.08 is not significant at the level of 22 trials in either direction, so it is not evidence of a premium below 0.
 
 ## 3. What the result depends on
 **The credit cut decides the verdict.** Without it the result is 67.6 USD a spread, more than 7 standard errors above 0, and above the target. A model

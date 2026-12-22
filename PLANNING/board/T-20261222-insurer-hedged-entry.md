@@ -15,4 +15,4 @@ acceptance: `trading/hypotheses/insurer-put-spread-hedged-v1.toml` is on main an
 Quality and Risk accepted the idea as a new id on 2026-12-22 (gate of PR 574). The hold entry has too little power, because most of the noise of a spread is the move of SPY.
 
 2026-12-22, the one run (code of PR 584): FAIL. M = -23.9 USD a spread, standard error 11.49, target 44.7. Page:
-`analysis/options/2026-12-22-insurer-hedged-result.md`, at the gate of Quality and Risk.
+`analysis/options/2026-12-22-insurer-hedged-result.md`, PASS of Quality and Risk (PR 590).
