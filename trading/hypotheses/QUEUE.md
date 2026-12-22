@@ -8,7 +8,7 @@ Total trials of all ideas (the variants of all families, also of the ideas that 
 
 | Order | Idea (hypothesis id) | Head | Entry date | power_value | Value per USD | Status | Verdict |
 |---|---|---|---|---|---|---|---|
-| 1 | One SPY put credit spread at a time, control 6f (`insurer-put-spread-v1`, 1 run; trial 21 of its family) | Quant | 2026-12-22 | 0.22 (permitted as a measurement) | 0.53 | `verdict` | Measurement, no verdict on the edge: -8.4 USD a spread after costs in the model (`analysis/options/2026-12-22-insurer-measurement.md`) |
+| 1 | One SPY put credit spread at a time, control 6f (`insurer-put-spread-v1`, 1 run; trial 21 of its family; a later test of the family uses 21 or more earlier trials) | Quant | 2026-12-22 | 0.22 (permitted as a measurement) | 0.53 | `verdict` | Measurement, no verdict on the edge: -8.4 USD a spread after costs in the model (`analysis/options/2026-12-22-insurer-measurement.md`) |
 | 2 | Long or flat on GLD and URA, two trend rules (`e7-signal-b-v1`, 4 trials) | Quant | 2026-12-22 | 0.18 (permitted: the design is older than row A1) | 0.10 | `verdict` | All four tests fail, low power. The rules are removed for both funds (`analysis/macro/2026-12-22-e7-signal-b-results.md`) |
 
 Status: `entry` (the entry is written), `run` (the run is registered), `verdict` (the result is written), `refused` (the
