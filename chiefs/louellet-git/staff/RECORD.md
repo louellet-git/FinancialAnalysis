@@ -1421,3 +1421,17 @@ stock return of say S&P500 and the average day that people recieve their paychec
   with pooled money can change the subscriber class, the data fees and the broker rules. He decides before any
   such step, with the terms read again. No head assumes it.
 - I asked him in the chat which of four options he wants for the saved option quotes (the dialog closed twice).
+
+## 2026-12-22, 17:31 UTC: a second store fault, and my decisions (no word of his)
+
+- Technology: the SEC company facts of the store were behind for 135 of 1,249 companies (81 of the S&P 500)
+  since about 2026-12-04, and the update check said "current". Fundamental Research found it. Repaired for 92;
+  for 43 the SEC facts file lacks the last 10-Q. The code fix is in test (`T-20261222-sec-facts-freshness`).
+- The stock sleeve chose its names in this window. My decisions: no order to correct the sleeve (it trades by its
+  rule; the next rebalance is in March); Fundamental Research runs the selection again point in time and
+  proposes a note or a new start of the forward record; Quality and Risk gives the verdict. An automatic value
+  of one of the 92 names made since 2026-12-04 is run again before a person uses it.
+- Also today: the 15 split rows that rest on Alpaca alone get a public SEC source or leave the shared store
+  (my decision); the entry form of row A1 is on main (pull request 560); the guard-walk fix part 1 is merged
+  (pull request 561).
+- Lesson: two store faults were silent because the check compared a run with itself, not with the source.
