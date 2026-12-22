@@ -19,10 +19,10 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
 1. `T-20261222-sleeve-start-safe` (A-119): PR 562, PASS of Quality. The merge waits for the owner's word: do not merge it.
    After it: Quality clears the dates; tell the Head of Staff which programs read a store close as a current price (only
    the selection, `fa dcf sleeve`; the report and the paper runs read Alpaca).
-2. The insurer. I4 is done (PR 566): -8.4 USD a spread after costs in the model, so 6f is a pipe test, not income.
-   The test after the SPY share (`insurer-put-spread-hedged-v1`): FAIL, -23.9 USD a spread against a target of 44.7. Do not
-   change the test for a different answer. S4 (`T-20261222-insurer-order-code`): part 1 is PR 585 (no order). Part 2 (the
-   wiring) and the quote record: Quant advises a stop of both; the Head of Staff decides.
+2. The option insurer (SPY put spreads) is stopped (Head of Staff, 12-22): the one test is a FAIL, -23.9 USD a spread against
+   44.7. The credit cut decides it (without it +67.6; from bars of 2024 to 2026). PR 585 is closed; its branch stays, with
+   five open changes in `done/T-20261222-insurer-order-code`. Next idea: `trading/research/2026-12-22-queue-candidates.md`
+   (none of the three is worth a run; two filters). No backtest of a stock strategy before the window guard.
 3. `T-20261214-e7-signals`: signal B failed all four tests (PR 565, merged). Signal A is "not decided"; only
    GLD with the GVZ file of the owner can change it (last day 2027-01-31). No Alpaca checks (Head of Staff).
 4. One order-code PR after 562: branch claude/quant-targets-batch (gross check, six targets-run tickets, firing texts with
@@ -53,7 +53,7 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
 - "whatever is repeatable ... is built into the correct engine" (2026-11-21).
 
 ## Team line (2026-12-22)
-Lesson: the model credit of a wide spread was 91.5 USD (17%) above the traded prices, two times the target. A model price
-needs its error measured before a test uses it. Change: a new entry names the price error in its power line.
+Lesson: a model price needs its error measured before a test uses it (the insurer). A live index can answer before a run does.
+Change: a new entry names the price error and the live record.
 
 Dream pass: 2026-12-22 20:55 UTC, after the second compaction; hook not seen. Next: before the next compaction.

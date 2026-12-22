@@ -2,7 +2,8 @@
 id: T-20261222-insurer-hedged-entry
 title: The queue entry of the low-noise test of the insurer (the spread after its share of the SPY move) and its two blind steps
 area: trading
-status: review
+status: done
+merged: PR 590
 owner: louellet-git
 head: quant
 story: E4.S6
