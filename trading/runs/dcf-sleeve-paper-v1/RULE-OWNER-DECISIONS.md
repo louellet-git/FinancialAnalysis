@@ -30,7 +30,7 @@ On 2026-12-15 the sleeve was 7.09% under its peak (a market move). The sleeve st
 3. If Quality and Risk does not clear the rebalance, the forward test ends on the date of the stop. Each later
    report says "test ended by control 4, not by the rule", and the result covers only the days to that date.
 
-## 2026-12-22: late SEC facts at the build of 12-08 (request of the Head of Staff; verdict of Quality and Risk: open)
+## 2026-12-22: late SEC facts at the build of 12-08 (request of the Head of Staff; verdict of Quality and Risk: accepted 2026-12-22)
 **Fault.** The daily update of the data store did not load new SEC facts for some companies. Store commit 385e6c48e
 loaded 135 files again.
 
@@ -56,5 +56,14 @@ from 10-Ks. So an entry of one of the ten is not probable, but it is not exclude
 
 **Proposal of the rule owner.** A note of the fault, not a new start: the fault changed no name, rank or weight. The
 benchmark keeps its committed list of 579 names, because a change after the start is a choice with knowledge of the
-returns. No order. Condition for the March rebalance: before the targets file, a check lists each company of the
-universe whose last 10-K or 10-Q at the SEC is not in the facts, and the record gives that list.
+returns. No order.
+
+**Verdict of Quality and Risk, 2026-12-22: accepted.** A note of the fault, no new start, no order; the benchmark keeps its
+list. It reproduced the two outputs (byte-equal, and equal to the committed targets). It did not reproduce the full
+ranking: the rows on SJM, J, ADI, IESC, BDX, UGI and the 69 names are numbers of the rule owner only.
+
+**Conditions for the March rebalance:**
+1. Before the targets file, a check lists each company of the universe whose last 10-K or 10-Q at the SEC is not in the
+   facts, and each company whose mapping fails on its latest filing (as SYM and WMG). The record gives both lists.
+2. A company of one of the lists that could enter the 20 is named in the record before the build.
+3. The ten ranked companies with no last 10-Q in the SEC facts (CNM and the nine others) are named again.
