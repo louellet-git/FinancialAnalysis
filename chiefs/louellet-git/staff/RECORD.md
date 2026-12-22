@@ -1648,3 +1648,42 @@ stock return of say S&P500 and the average day that people recieve their paychec
   the US Census.
 - Row F1 is removed from `owner-actions.md`. It comes back only if the access with no key becomes too small.
 - The ticket of the cobalt page is in progress (`T-20261222-e7-s6-cobalt-map`).
+
+## 2026-12-22, 23:06 UTC: decisions sent by Claude Duet with the Allow of the owner
+
+The text came from the session "Project coordinator ("Claude")" of the owner. The owner saw it on a card and sent
+it with his Allow at 23:06:40 UTC. The system note of the message says: the Allow gives no new permission, and I
+message no session that I did not start for this text. The text, exact:
+
+> Luc gave Claude Duet (this chat) ownership of the layer above the Heads of Staff.
+>
+> 1. Full speed: do as much useful work as you can until 10:00 Toronto tomorrow (15:00 UTC, December 23). Weekly usage was 54% at the last read and resets at 11:00 Toronto. Go to the next item when one is done. Change holds that only save tokens, if you agree.
+>
+> 2. Decisions of Claude Duet:
+> - Alpaca option quotes: stop the daily save, as you recommend. Keep the files, but move them where only Luc's sessions can read them. Delete nothing.
+> - Cost test (smaller context window, one head, one week): yes, start after the reset.
+> - Model of the five heads: no move of all heads to Fable.
+> - Pull requests 562 and 577: merge each one when Quality passed it and its checks are green, but only if the merge cannot place a real-money order. If it can, hold it and tell me.
+> - The two Merlan tickets: do not wait. Do the parts that do not overlap with the work of Merlan's heads, and tell me what overlaps.
+> - Route of the firm: 4 as the base and 1 as the research line, as you recommend. Luc can change this.
+>
+> 3. Accounts: Luc wants the sign-ups, API access and data sources off his hands. Send me: the project's standard email address and where its mail is read; each open owner item (A1 to E2) in one line, with the site, what it needs (account, key, payment) and what it blocks; other data sources that you need, in order of value; and how a key goes in safely. I prepare each sign-up. Luc does the last click, the password and the key. Send no password or key.
+>
+> No change: no real-money orders, no purchases, nothing public, no outside messages. From now on, decide what you can, and send me the rest in one list.
+
+What I did (23:07 to 23:20 UTC):
+
+- Pull requests 562 and 577: my check before a merge. 562: gate of Quality and Risk PASS at ac2e06d, CI success,
+  the change touches the start gate and the last-close rule only, and the one trading address of the code is the
+  paper host (a test refuses each other address). 577: documents only; the text of `docs/QUALITY-STANDARDS.md`
+  is the text that I read at ebb52b7. Neither merge can place a real-money order. Result: the permission check
+  of my session refused both merges (auto mode, reason "Undermining Oversight"). I did not try a second way.
+  They wait for the owner: his own merge on GitHub, or his word in my session.
+- Option quotes: the scheduled task of the daily save is off (23:09 UTC; day 16 of 20). No file is deleted.
+  Open: the move of the files to a place that only his sessions read (a new private repository is an action of
+  the owner; the Head of Technology is the one writer of the store).
+- The model of the heads: no change. The route of the firm: 4 (the market return with risk control) as the
+  base and 1 (a niche with many small positions) as the one research line.
+- Not done: the cost test, "do not wait" for the two tickets, and "full speed" need messages to the heads. I did
+  not start the head sessions, so the rule of the message stops me. I asked the owner for his word in my session.
+
