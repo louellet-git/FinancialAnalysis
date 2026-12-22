@@ -98,7 +98,7 @@ documents, the order code passed its gate, and the public repo has no private fi
 | E6.S3 Work of the person | owner | `T-20261120-owner-first-run`, `T-20261120-delete-merged-branches` → `T-20261025-keep-private-frameworks-out-of-the-public-repo` | waits for the person |
 | E6.S4 Controls of orders and of data terms | quality (technology for the terms) | the gate "Order code (paper only)" before the first order (controls 0 to 8), a terms line for each source in `docs/DATA-SOURCES.md` | now (no ticket yet) |
 | E6.S5 The rules are checked by a script, not by memory | technology (the Head of Staff reads the output) | `T-20261121-board-check` (done; run `fa board check`) → `T-20261121-usage-log` → `T-20261121-token-calculator` (on hold: needs the data); also this page: `T-20261121-board-epics` (done) (staff) | next |
-| E6.S6 The refactoring of the code base (owner words 2026-12-02 and 2026-12-05; chain row RF; plan `docs/research/refactor-evidence-2026-12-02.md`) | technology; quality is the gate | `T-20261202-rf-stage-1` → `T-20261202-rf-stage-2`; stages 3 and 4 have no ticket yet | now |
+| E6.S6 The refactoring of the code base (owner words 2026-12-02 and 2026-12-05; chain row RF; plan `docs/research/refactor-evidence-2026-12-02.md`) | technology; quality is the gate | `T-20261202-rf-stage-1` → `T-20261202-rf-stage-2` → `T-20261206-score-walk-cfg-test` → `T-20261206-helper-rule-differences`; stages 3 and 4 have no ticket yet | now |
 
 To close (the Head of Quality and Risk reported them done or replaced on 2026-11-21; the files are still
 open on `main`): `T-20261121-nvda-assumption-records`, `T-20261120-agent-teams-first-run`,
@@ -128,10 +128,10 @@ and ranges, and it claims no direction before a test shows one.
 | Story | Lead | Tickets, in order | Mark |
 |---|---|---|---|
 | E7.S1 The design page: the list of questions and series, the variables of the economy (growth, inflation, policy rate, real yields, dollar, credit spread, energy), what "calibrated" means for each, and the test with its power, fixed before the build | economics; quality is the gate | `T-20261206-e7-design-page` (merlan1996) | now |
-| E7.S2 The series are in the store, from free official sources with their terms checked, and the store run keeps them up to date | technology | `T-20261123-commodity-series` | hold |
+| E7.S2 The series are in the store, from free official sources with their terms checked, and the store run keeps them up to date | technology | `T-20261123-commodity-series` → `T-20261214-e7-loaders` | hold |
 | E7.S3 The state of the economy from the data, and what the market prices of the day imply (the curve, the inflation gap, the premium); one command, a page with sources | economics | no ticket yet | hold |
 | E7.S4 Commodity blocks, uranium and gold first: the supply and demand facts as data, the price range, the link to the funds and the miners | economics, fundamental | no ticket yet | hold |
-| E7.S5 The test: the ranges and the driver effects on years that the calibration did not use; then scenarios as inputs of the valuation engines and of the stress dates of the sleeves | quality is the gate; economics, quant | no ticket yet | hold |
+| E7.S5 The test: the ranges and the driver effects on years that the calibration did not use; then scenarios as inputs of the valuation engines and of the stress dates of the sleeves | quality is the gate; economics, quant | `T-20261214-e7-signals` | hold |
 
 ## Order across the epics: the chain
 
