@@ -1599,3 +1599,16 @@ stock return of say S&P500 and the average day that people recieve their paychec
 - Economics, my decision: the weekly premium series gets one new version on the new base (the last four
   quarters, A-047), run one time in chunks in a small session by Technology; the stored series is labelled
   "old base" until then.
+
+## 2026-12-22, 22:06 UTC: two filters for the idea queue (my decision; no word of his)
+
+- Quant wrote three candidates with the power first (pull request 596) and advised to run none: momentum of
+  large US stocks and of US sectors have a power of 0.65 and 0.60 on the history from 1927 but 0.27 and 0.25 on
+  1994 to 2026; a rule of value, momentum and quality together has a live MSCI index since 2015 that is 1.84%
+  a year behind MSCI USA over 10 years (95% range -4.7% to +1.1%).
+- My decision: yes to two filters for each entry, in row A1 through Quality and Risk: (1) the search for a live
+  fund or index with the rule first; (2) the power of 0.5 or more holds on the years after the publication.
+  Each entry names its evidence class: an own test, a live record, or published evidence only.
+- My reading for the goal of a profitable firm: one rule on one market is too noisy for our free data to show
+  an edge of 2% a year. The next search is for ideas with many small independent positions.
+- The rows S4, I5 and S5 of the chain are "stopped" (pull request 590 is merged).
