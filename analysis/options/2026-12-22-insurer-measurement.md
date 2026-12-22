@@ -8,9 +8,10 @@ bar part, below the 0.5 of row A1.
 
 **Answer first.** One SPY put credit spread at a time, by the rules of control 6f, lost money after costs in the measurement:
 -4,119 USD on 490 closed spreads from 1993 to 2026, or -8.4 USD a spread (model prices; measurement, no verdict on the edge).
-The result does not include the interest on the cash for the assignment. That cash alone earned 59,267 USD in the same months. With the
-policy, the cash and the spreads together earned 55,125 USD. So the policy did not earn more than its benchmark, cash. The premium was larger than the claims by 16.2 USD a spread, but the
-costs were 24.6 USD a spread. This policy is a test of the order pipe. It is not a source of income.
+The result does not include the interest on the cash for the assignment. That cash alone earned 59,267 USD in the same months
+(the policy strike x 100, scaled to a SPY price of 730.20, on each day with or without a spread). With the spreads the sum is
+55,148 USD. So the policy did not earn more than its benchmark, cash. The premium was larger than the claims by 16.2 USD a
+spread, but the costs were 24.6 USD a spread. This policy is a test of the order pipe. It is not a source of income.
 
 ## 1. The run
 - Command: `fa trade insurer --bars`, cache only. One run, 2026-12-22. Hypothesis commit `7f77f22c`, code commit `2c338200`,
