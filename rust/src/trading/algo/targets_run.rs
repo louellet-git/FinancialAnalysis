@@ -118,6 +118,8 @@ pub struct TargetsRun {
     last_account_ms: i64,
     last_poll_ms: i64,
     stopped: bool,
+    /// The scope of a stop that holds for the day (the sleeve, or `account`): `stop` writes its marker (control 4, item 2).
+    pub stop_scope: Option<String>,
 }
 
 impl TargetsRun {
@@ -170,6 +172,7 @@ impl TargetsRun {
             last_account_ms: 0,
             last_poll_ms: 0,
             stopped: false,
+            stop_scope: None,
         }
     }
 
@@ -234,7 +237,17 @@ impl TargetsRun {
         let today = self.today.clone();
         let acct = self.get("/v2/account").and_then(|v| paper::parse_paper_account(&v)).map_err(|e| format!("account check failed (paper: no): {e}. No order was sent"))?;
         let last = acct.last_equity.ok_or("the account has no readable equity of the day before (last_equity): no start")?;
+        // Control 4 (item 2): a stop of this sleeve, or an account stop, earlier today (in any container) holds the sleeve for the day. The markers
+        // not readable: no start. A close by a person may run after a stop.
+        let marks = self.get("/v2/watchlists").and_then(|v| paper::parse_stop_markers(&v)).map_err(|e| format!("the stop markers are not readable ({e}): no start (control 4)"))?;
+        if let Some(why) = paper::stop_mark_refusal(&marks, paper::SLEEVE_DCF, &today) {
+            if self.person.is_none() {
+                return Err(why);
+            }
+            self.log(json!({"kind": "targets_note", "note": format!("{why}: a close by a person may run")}));
+        }
         if let Some(why) = paper::account_loss_stop(&acct).filter(|_| self.person.is_none()) {
+            self.record_stop(paper::ACCOUNT_SCOPE);
             return Err(why);
         }
         self.capital = last * paper::SLEEVE_DCF_SHARE_PCT / 100.0;
@@ -359,6 +372,7 @@ impl TargetsRun {
         self.prev_close_value = numbers.prev_value;
         self.peak_pnl = numbers.peak_value - self.start_capital;
         if (numbers.day_stop() || numbers.drawdown_stop()) && self.person.is_none() {
+            self.record_stop(paper::SLEEVE_DCF);
             return Err(format!("a stop of sleeve dcf-stocks: its value {:.2} USD (at the previous close {:.2} USD, its peak {:.2} USD): the daily loss of 2% or the fall of 10% from the peak (only this sleeve stops)", numbers.value, numbers.prev_value, numbers.peak_value));
         }
         self.stop_numbers = Some(numbers);
@@ -402,6 +416,7 @@ impl TargetsRun {
                 // A close by a person may run after the account stop.
                 if let Some(why) = paper::account_loss_stop(&a).filter(|_| self.person.is_none()) {
                     self.failed = Some(why);
+                    self.stop_scope = Some(paper::ACCOUNT_SCOPE.into());
                     return;
                 }
             }
@@ -409,6 +424,7 @@ impl TargetsRun {
             if self.person.is_none() {
                 if let Some(why) = self.sleeve_stop_now() {
                     self.failed = Some(why);
+                    self.stop_scope = Some(paper::SLEEVE_DCF.into());
                     return;
                 }
             }
@@ -912,7 +928,28 @@ impl TargetsRun {
             self.orders_today += 1;
             self.log(json!({"kind": "targets_cancel", "client_order_id": cid, "reason": why, "ok": r.is_ok()}));
         }
+        if let Some(scope) = self.stop_scope.clone() {
+            self.record_stop(&scope);
+        }
         self.log(json!({"kind": "targets_stop", "reason": why, "held": self.held.iter().map(|(s, u)| (s.clone(), paper::fmt_units(*u))).collect::<BTreeMap<_, _>>(), "note": "the positions are kept; a person closes a position"}));
+    }
+
+    /// Control 4 (item 2): write the marker of a stop that holds for the day, so that a later start in any container reads it. Not confirmed after
+    /// `STOP_MARKER_TRIES`: the run stays stopped and writes the ALERT line. A dry run writes nothing.
+    fn record_stop(&mut self, scope: &str) {
+        if !self.send {
+            return;
+        }
+        let today = self.today.clone();
+        let r = paper::write_stop_marker(&mut |m: Method, p: &str, b: Option<&str>| self.call(m, p, b, true), scope, &today);
+        match r {
+            Ok(()) => self.log(json!({"kind": "targets_stop_marker", "marker": paper::stop_marker_name(scope, &today)})),
+            Err(e) => {
+                let line = paper::stop_marker_alert(scope, self.now_ms.div_euclid(1000), &e);
+                println!("  {line}");
+                self.log(json!({"kind": "targets_alert", "alert": line}));
+            }
+        }
     }
 
     /// The end of the run: a part below one share that did not close is an ALERT (a person closes it).
@@ -1009,6 +1046,7 @@ mod tests {
         no_avg: bool,
         /// A whole-share order is rejected (HTTP 403, a plain refusal).
         reject_whole: bool,
+        markers: paper::marker_mock::Markers,
     }
 
     struct Mock(Rc<RefCell<Broker>>);
@@ -1021,6 +1059,9 @@ mod tests {
             let ok = |v: Value| Ok(paper::Reply { status: 200, body: v.to_string() });
             if let Some(code) = b.status_all {
                 return Ok(paper::Reply { status: code, body: "{\"message\":\"too many requests\"}".into() });
+            }
+            if let Some(r) = b.markers.reply(method, &path, body) {
+                return Ok(r);
             }
             match (method, path.as_str()) {
                 (Method::Get, "/v2/account") => ok(json!({"status": "ACTIVE", "trading_blocked": false, "account_blocked": false, "currency": "USD", "equity": b.equity.to_string(), "cash": b.cash.to_string(), "last_equity": b.last_equity.to_string()})),
@@ -1117,7 +1158,7 @@ mod tests {
     }
 
     fn posts(b: &Rc<RefCell<Broker>>) -> Vec<Value> {
-        b.borrow().log.iter().filter(|x| x.0 == Method::Post).map(|x| serde_json::from_str(x.2.as_deref().unwrap()).unwrap()).collect()
+        b.borrow().log.iter().filter(|x| x.0 == Method::Post && x.1.ends_with("/v2/orders")).map(|x| serde_json::from_str(x.2.as_deref().unwrap()).unwrap()).collect()
     }
 
     fn loop_for(r: &mut TargetsRun, from: i64, steps: i64) {
@@ -1798,5 +1839,85 @@ mod tests {
         assert!(p[0]["client_order_id"].as_str().unwrap().contains("-closecap-"));
         assert!(buf.lines().iter().any(|v| v["kind"] == "targets_alert" && v["alert"].as_str().unwrap().contains("cannot go on")), "{:?}", buf.lines().iter().filter(|v| v["kind"] == "targets_alert").collect::<Vec<_>>());
     }
-}
+    // ---------------------------------------------------------------- control 4, item 2: the stop of a day holds across containers
 
+    fn markers(b: &Rc<RefCell<Broker>>) -> Vec<String> {
+        b.borrow().markers.list.iter().map(|x| x.0.clone()).collect()
+    }
+
+    #[test]
+    fn a_daily_loss_stop_in_container_1_holds_the_sleeve_in_a_fresh_container_2_on_the_same_day_and_not_on_the_next_day() {
+        // The case of 2026-12-10, with invented values: 100 OLD bought at 100; the close before was 105 (value 20,500; 2% is 410).
+        let b = broker();
+        hist(&b, "fa-2027-03-19-dcf-stocks-targets-OLD-0001", "OLD", "buy", "100", "100", "filled", "100");
+        b.borrow_mut().positions.push(("OLD".into(), "100".into()));
+        b.borrow_mut().prices.insert("OLD".into(), 105.0);
+        let closes = || -> paper::DailyCloses { Box::new(|_: &[String], _: &str, _: &str| Ok(vec![("OLD".to_string(), "2027-03-26".to_string(), 105.0)])) };
+        const D: &str = "2027-03-29";
+        // Container 1: the quote falls to 100 (value 20,000): the daily loss stop; the stop writes the marker of the sleeve.
+        let buf = Buf::default();
+        let mut r = run(&b, vec![target("OLD", 0.05)], &buf).with_closes(closes());
+        r.start(ms(D, 10, 0), &[], &BTreeSet::new()).unwrap();
+        for k in 0..10 {
+            let t = ms(D, 11, 49) + k * 5_000;
+            r.step(t, &mut |_s: &str| Ok((t - 500, 99.95, 100.05)));
+        }
+        let why = r.failed.clone().unwrap();
+        assert!(why.contains("the daily loss stop of sleeve dcf-stocks"), "{why}");
+        r.stop(&why);
+        assert_eq!(markers(&b), vec!["fa-stop-dcf-stocks-2027-03-29".to_string()]);
+        assert!(buf.lines().iter().any(|v| v["kind"] == "targets_stop_marker"));
+        // Container 2 (a new run, no journal), the quote back at 105 (no stop now): the marker refuses the start, and nothing is sent.
+        let n = b.borrow().log.len();
+        let buf2 = Buf::default();
+        let mut r2 = run(&b, vec![target("OLD", 0.05)], &buf2).with_closes(closes());
+        let e = r2.start(ms(D, 13, 45), &[], &BTreeSet::new()).unwrap_err();
+        assert!(e.contains("a stop of dcf-stocks at 12:00:00 New York today (marker fa-stop-dcf-stocks-2027-03-29) holds sleeve dcf-stocks"), "{e}");
+        assert!(b.borrow().log[n..].iter().all(|x| x.0 == Method::Get), "only reads: {:?}", &b.borrow().log[n..]);
+        // A close by a person may run after the stop (a note).
+        let mut rp = run(&b, vec![], &Buf::default()).with_closes(closes()).with_person_close(vec!["OLD".into()], false);
+        assert!(rp.start(ms(D, 14, 0), &[], &BTreeSet::new()).is_ok());
+        // The next New York day starts clean.
+        let mut r3 = run(&b, vec![target("OLD", 0.05)], &Buf::default()).with_closes(closes());
+        assert!(r3.start(ms("2027-03-30", 10, 0), &[], &BTreeSet::new()).is_ok());
+        // The markers not readable: no start.
+        b.borrow_mut().markers.get_fails = true;
+        let mut r4 = run(&b, vec![target("OLD", 0.05)], &Buf::default()).with_closes(closes());
+        assert!(r4.start(ms("2027-03-30", 10, 0), &[], &BTreeSet::new()).unwrap_err().contains("the stop markers are not readable"));
+    }
+
+    #[test]
+    fn an_account_stop_writes_the_account_marker_and_a_marker_of_another_sleeve_does_not_hold_this_one() {
+        // A marker of spy-a of today: the dcf sleeve starts.
+        let b = broker();
+        b.borrow_mut().markers.list.push(("fa-stop-spy-a-2027-03-22".into(), "2027-03-22T14:00:00Z".into()));
+        assert!(run(&b, vec![target("AAA", 0.05)], &Buf::default()).start(ms(T, 10, 0), &[], &BTreeSet::new()).is_ok());
+        // The account daily loss stop at the start: the account marker is written, so that every sleeve stops for the day.
+        b.borrow_mut().equity = 98_000.0;
+        let e = run(&b, vec![target("AAA", 0.05)], &Buf::default()).start(ms(T, 10, 5), &[], &BTreeSet::new()).unwrap_err();
+        assert!(e.contains("account daily loss stop"), "{e}");
+        assert_eq!(markers(&b), vec!["fa-stop-spy-a-2027-03-22".to_string(), "fa-stop-account-2027-03-22".to_string()]);
+        b.borrow_mut().equity = 100_000.0;
+        let e = run(&b, vec![target("AAA", 0.05)], &Buf::default()).start(ms(T, 10, 10), &[], &BTreeSet::new()).unwrap_err();
+        assert!(e.contains("a stop of account") && e.contains("holds sleeve dcf-stocks"), "{e}");
+    }
+
+    #[test]
+    fn a_failed_marker_write_of_the_dcf_run_gives_the_alert_line_and_the_run_stays_stopped() {
+        let b = broker();
+        b.borrow_mut().markers.post_fails = true;
+        let buf = Buf::default();
+        let mut r = run(&b, vec![target("AAA", 0.05)], &buf);
+        r.start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap();
+        r.stop_scope = Some(paper::SLEEVE_DCF.into());
+        r.failed = Some("the daily loss stop of sleeve dcf-stocks (a test)".into());
+        r.stop("the daily loss stop of sleeve dcf-stocks (a test)");
+        assert_eq!(b.borrow().markers.posts, paper::STOP_MARKER_TRIES);
+        assert!(buf.lines().iter().any(|v| v["kind"] == "targets_alert" && v["alert"].as_str().unwrap().starts_with("ALERT STOP MARKER NOT WRITTEN dcf-stocks 2027-03-22 10:00:00")), "{:?}", buf.lines().iter().filter(|v| v["kind"] == "targets_alert").collect::<Vec<_>>());
+        for k in 0..5 {
+            let t = ms(T, 10, 1) + k * 5_000;
+            r.step(t, &mut quotes(t));
+        }
+        assert!(posts(&b).is_empty(), "no order after the stop");
+    }
+}

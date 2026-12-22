@@ -300,4 +300,9 @@ The cost of the test is not given in USD here. The Head of Staff sets the budget
    - The window of the in-sample R2 of the true fit.
 8. Limits that this page accepts: circular shifts are weak placebos for persistent drivers (for example CPI). The cut years come from known history; the rule "at least 7 years, about 100 test months" does not fix them alone. The "secondary, from the coordinator" facts are settled by C1, not by this page.
 
-**Records.** R1 (condition C1, the branch of each fund): not written yet. A record has a date, the reason, and the proof that no data of the tests was read.
+**Records.** A record has a date, the reason, and the proof that no data of the tests was read.
+- R1, 2026-12-06: `analysis/macro/2026-12-06-e7-r1.md` (condition C1; both funds are branch 2; the items of open point 7).
+- Page record, 2026-12-14 (notes of Quality on R1; no test data read):
+  - R1 makes two rules that this page did not give to it: the shift of the driver window when H.10 starts after 2007-02, and the floor of 200 months for the driver test. This record accepts both.
+  - Section 2, "No drift, unless signal B passes": a pass of signal B puts no drift in the range. A drift needs a new design page. The forward record is paper orders, not a shadow record (R1, item 4).
+  - Limit: the static benchmark comes from 34 calm months (2017 to 2019) for GLD. A pass against it is easy. The decision of signal A is against D, not against the static range.

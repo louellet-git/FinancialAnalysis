@@ -1,0 +1,17 @@
+CLEARED 2026-12-10 by the Head of Quality and Risk (louellet-git).
+
+Breach of the report of 2026-12-10 (found by the check of PR 545, control 4, item 2):
+  sleeve dcf-stocks: order fa-2026-12-10-dcf-stocks-targets-VNOM-0001, a buy submitted between 13:45 and 13:49 New York (filled at 13:49),
+  after the daily loss stop of the same sleeve at 11:49 New York on the same day.
+
+Check:
+- This is the control 4 deviation of 2026-12-10. Quality and Risk recorded it on 2026-12-10
+  (chiefs/louellet-git/quality/ledger.md). The cause: a new container measured the stop again and did not
+  know the stop of the earlier firing.
+- The order was a planned build order (the remaining quantity of the order day), about 987 USD, inside every
+  other limit. The position is kept (a sale would be one more order).
+- The cure is PR 545 (merged after this file): a stop is held for its New York day in every container (stop markers at the broker,
+  trading/algo/stops.toml for this date), and an order after a stop of its day is a BREACH.
+- The Head of Staff stopped the dcf-stocks firings on 2026-12-10. They stay off.
+
+This file clears only the date 2026-12-10. It does not clear any other date.
