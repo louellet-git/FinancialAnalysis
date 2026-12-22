@@ -479,7 +479,7 @@ fn report_data(repo: &Path, now: i64) -> Result<paper::ReportData, String> {
     data.targets = remote_targets_all(&mut git_runner(repo.to_path_buf(), 60))?;
     data.benchmarks = remote_benchmarks(repo, &mut git_runner(repo.to_path_buf(), 60), &data.targets);
     // The prices (the data host, a read). Each chunk is read on its own; a failed read is kept in `price_errors`: a sleeve that holds a name with
-    // no close is a BREACH "STOP NOT CHECKABLE" (gate cycle 1), never a silent fill price.
+    // no close makes the stop of its own sleeve "STOP NOT CHECKABLE" (gate cycle 1; A-119 for one day with no IEX trade), never a silent fill price.
     match report_prices(repo, &data, now) {
         Ok((p, errors)) => {
             data.prices = p;
