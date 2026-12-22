@@ -1489,3 +1489,15 @@ stock return of say S&P500 and the average day that people recieve their paychec
   that our data cannot show an edge of the size that matters, and the insurer stays a test of the order pipe.
 - Also: two old Cboe option files (IBM, JNJ, 2026-11-19) left the current state of the store on my yes (store
   commit 31ae414b8; the history is not changed). Quality counts the failed first reviews by week from today.
+
+## 2026-12-22, 19:18 UTC: my read of the 6f change, and a correction of my own decision (no word of his)
+
+- Quality and Risk asked me for the independent read of pull request 577 (the change of control 6f). I named
+  two faults. Fault 1: "capital of at least 50 x L" does not keep one spread below the daily stop, because the
+  stop measures the fall from the previous close and a spread can fall by the width x 100 in one day. My own
+  decision of 18:58 UTC had the same error; I took the number from a message with no check. Corrected text:
+  at least 50 x the width x 100. Fault 2: the failed cash test now names its stop (the one closing order).
+- At commit ebb52b7 I accepted. An open condition of I5 is recorded by Quality: the close of the stock with the
+  long put after an assignment is code before row S5 (his direction "it should be code").
+- Decisions on the owner tickets of Technology (19 open): 3 close with a record, 3 are parked, 1 goes into
+  refactoring stage 4; its order of the others is agreed. The SEC facts fix is on main (pull request 575).
