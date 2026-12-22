@@ -2,7 +2,7 @@
 id: T-20261222-one-report-form
 title: "B3 part 1: one report form and one log line for an option bot and a stock rule, and the admission reads it"
 area: trading
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 head: technology
