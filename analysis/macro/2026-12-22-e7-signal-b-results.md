@@ -1,6 +1,6 @@
 # E7 signal B: result of the registered test (long or flat on GLD and URA)
 
-Not reviewed yet: the gate of Quality and Risk is open. Head of Quant Research (louellet-git), 2026-12-22. Ticket
+Gate of Quality and Risk: PASS, 2026-12-22 (PR 565). Head of Quant Research (louellet-git), 2026-12-22. Ticket
 `T-20261214-e7-signals`. Design: `2026-12-06-e7-macro-model-design.md`, section 5, and record R1. Hypothesis file:
 `trading/hypotheses/e7-signal-b-v1.toml`.
 
