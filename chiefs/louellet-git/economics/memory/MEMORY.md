@@ -10,9 +10,11 @@ Change: no agent file changed; the rule is in "Tested rules" (ask for the full s
   `T-20261222-e7-split-s3-s4`, answer asked to the end of 2026-12-23 (a scheduled check at 21:00 UTC).
   Agreed: tell the Head of Staff, then the S3 ticket (`fa macro state`) with its test fixed first, the
   gate, the real command. No answer after one working day: one line to the Head of Staff.
-- E7.S6 supply map (I lead). Design page `analysis/macro/2026-12-22-e7-supply-map-design.md`, PR 594,
-  PASS of Quality and Risk. Next: the build order of its section 6, after the next order and the tickets.
-  Ask for the owner: two free registrations (UN Comtrade, US Census Bureau), one key each, by the form.
+- E7.S6 cobalt pilot: closed on my side (Head of Staff, 2026-12-22). Product: the owner page
+  `analysis/macro/2026-12-22-cobalt-supply-map.md`, `sites.csv`, `events.csv`, `t1-episodes.md`. No test code,
+  no command, no reader, no second commodity until the owner asks. Next look: ticket
+  `T-20261222-e7-s6-cobalt-events-look` (March 2027, or a new act). No key registration is needed (Comtrade
+  works with no key).
 - Premium series, new base (A-047): Technology runs it (`T-20261222-premium-series-new-base`) after the
   two answers of Fundamental Research. Then I write the page (no-fixed-point flag, G4 with and without the
   utility-model names, the last date on both bases), correct `2026-11-30-market-premium.md` under G1 to G4,
@@ -37,7 +39,9 @@ Change: no agent file changed; the rule is in "Tested rules" (ask for the full s
 - Data terms. Cboe: no value in the repo or the store. French: aggregates with the citation. JST: local
   copy `/home/user/jst-local`, aggregates, the CC notice, "research use". SPF: results only. Comtrade:
   private store only. CTCPM: cited numbers only. IMF: one series at each run, no copy. Cobalt price
-  (LME material): no level and no series on a public page; test statistics only.
+  (LME material): no level and no series on a public page; test statistics only. Do not read the cobalt
+  price after 2026-11-23 (me or an agent) before the test code is on main: it keeps the 2026-11 episode clean.
+- An episode before 2026 is "seen" for a language model (general price knowledge): no verdict from history.
 - Owner money: no amount, no percent and no position in any file, ticket, PR or message. No data purchase.
 - Keys: the secure form only. Alpaca closes: read at run time; no copy in the store.
 - A long run: a tracked background command stops at 2 hours and must not start again; the container stops
