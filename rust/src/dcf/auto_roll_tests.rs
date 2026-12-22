@@ -108,7 +108,7 @@ fn a_quarter_of_14_weeks_rolls() {
 #[test]
 fn with_no_later_10q_the_model_file_is_the_same() {
     use super::super::auto::{build, AutoInputs, BuildOptions, Market, Rules};
-    let table = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(super::super::auto_pit::DEFAULT_TABLE);
+    let table = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(super::super::auto::DEFAULT_TABLE);
     let (table, fade) = super::super::auto_cli::load_table(&table).unwrap();
     let scale = |mut y: YearData| {
         for v in [&mut y.revenue, &mut y.operating_cash_flow, &mut y.capex, &mut y.sbc] {
