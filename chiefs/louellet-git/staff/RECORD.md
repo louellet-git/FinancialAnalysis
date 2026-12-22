@@ -1501,3 +1501,19 @@ stock return of say S&P500 and the average day that people recieve their paychec
   long put after an assignment is code before row S5 (his direction "it should be code").
 - Decisions on the owner tickets of Technology (19 open): 3 close with a record, 3 are parked, 1 goes into
   refactoring stage 4; its order of the others is agreed. The SEC facts fix is on main (pull request 575).
+
+## 2026-12-22, 20:42 UTC: a data fault in past backtests, a read of registered windows, two merges that wait (no word of his)
+
+- Technology, finding: the filer COP reported its shares 1,000 times too small for 2017 to 2019. Past stock
+  backtests ranked it first at 39,733 USD a share on 165 dates (2019 to 2022). The fix removes it. The values of
+  today and the running paper list do not change. Quant and Fundamental Research check which results of record
+  held it; until they answer, the past numbers of the stock strategy are not final (the +8.27% of row S3b first).
+- Technology, its own error: one exploratory backtest with no end date read three registered test windows (two
+  that were read before, and the forward window of the paper stock sleeve from 2026-12-01). It uses no result;
+  Quality and Risk decides what it means. My order: a guard in code (a run that reaches a registered window
+  refuses unless the call names the window and writes a row to its read log).
+- Pull requests 562 (order code) and 577 (the change of control 6f) have their gate and wait for his merge: the
+  permission check of the Quality session refused both merges, and no head merges them in its place.
+- Other results: the macro readers are on main (pull request 576); the Alpaca chain of the paper trader is done
+  (pull request 579); the hedged insurer test is registered (pull request 578; target 44.7 USD a spread, power
+  0.35 to 0.89 before two blind steps); E7 signal A is "not decided" (the GVZ file is his, optional, to 2027-01-31).
