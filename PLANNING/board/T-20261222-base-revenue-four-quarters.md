@@ -31,8 +31,8 @@ grows fast, the base is old at the time of the price page. NVDA, 2026-11-21: 215
 **Frozen things that must not change:** the paper sleeve `dcf-sleeve-paper-v1` runs on its pinned engine; the frozen forecasts of T1
 (PR 252) keep their values.
 
-**Start 2026-12-22.** Design with the pass rules, before any code: `analysis/priors/base_four_quarters_design_2026-12-22.md`. It waits for the read of
-Quality and Risk.
+**Start 2026-12-22.** Design with the pass rules, before any code: `analysis/priors/base_four_quarters_design_2026-12-22.md`. Quality and Risk
+read it on 2026-12-22: it may go to code, with four changes, now in the design.
 
 **Also in this change (`fa dcf price`, found 2026-12-22):** the page says "the price source had no newer row when the store was last updated". The
 engine cannot know this: on 2026-12-22 the store had old closes because the update did not get them. The new text states only the fact: the
