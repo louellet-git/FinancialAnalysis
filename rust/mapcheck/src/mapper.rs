@@ -592,9 +592,21 @@ pub struct YtdPeriod {
     pub data: PeriodData,
     /// Days from the end of the fiscal year before to the end of the quarter.
     pub days: i64,
-    /// The revenue of the same period in the first filing that gives it, and the date of that filing. It differs from the revenue of
-    /// `data` (the latest filing) when the filer gave the old period again with a different scope.
-    pub revenue_first: Option<(f64, String)>,
+    /// The other filed values of the revenue; a reader sees with them if the fiscal year and this period have one scope.
+    pub scope: ScopeRevenue,
+}
+
+/// A quarter is given two times: in its 10-Q, and in the 10-Q one year later. The value of `YtdPeriod::data` is the latest one, of the
+/// filing date D. If it is equal to the first one, its scope is that of the last 10-K before D (`year_before`). If the filer gave it again
+/// with a different scope, the first 10-K after D has that scope (`year_after`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ScopeRevenue {
+    /// The revenue of the year to date in its first filing.
+    pub first: Option<f64>,
+    /// The revenue of the whole fiscal year in the last 10-K filed on or before D (when there is none: in its first 10-K).
+    pub year_before: Option<f64>,
+    /// The revenue of the whole fiscal year in the first 10-K filed after D.
+    pub year_after: Option<f64>,
 }
 
 /// The year-to-date periods of one quarter, back in time: item 0 is the period after the last of `annual_ends` up to `q_end`, item i
@@ -621,15 +633,36 @@ pub fn ytd_chain(registry: &Registry, facts: &CompanyFacts, annual_ends: &[Strin
             }
             let start = year_end + 1;
             let data = resolve_period_with(registry, facts, end, Forms::Ytd { start }, None);
-            let revenue_first = REVENUE_NAMES
-                .iter()
-                .filter_map(|name| registry.try_var(name))
-                .flat_map(|i| registry.variables[i].tags.iter().map(move |t| (t, &registry.variables[i].unit)))
-                .filter_map(|(tag, unit)| crate::facts::first_ytd(facts.entries(tag, unit), end, start))
-                .reduce(|a, b| if b.1 < a.1 { b } else { a });
-            Some(YtdPeriod { data, days, revenue_first })
+            let year = annual_ends.iter().find(|e| day(e).is_some_and(|x| x > *d));
+            let scope = scope_revenue(
+                &revenue_filings(registry, facts, |f| crate::facts::filed_ytd(f, end, start)),
+                &year.map(|y| revenue_filings(registry, facts, |f| crate::facts::filed_annual(f, y))).unwrap_or_default(),
+            );
+            Some(YtdPeriod { data, days, scope })
         })
         .collect()
+}
+
+/// The filed values of the revenue by filing date. When one filing has more than one revenue variable, the first of `REVENUE_NAMES` counts.
+fn revenue_filings(registry: &Registry, facts: &CompanyFacts, of: impl Fn(&[crate::facts::Fact]) -> Vec<(String, f64)>) -> BTreeMap<String, f64> {
+    let mut out = BTreeMap::new();
+    for i in REVENUE_NAMES.iter().filter_map(|name| registry.try_var(name)) {
+        let v = &registry.variables[i];
+        for (filed, value) in v.tags.iter().flat_map(|t| of(facts.entries(t, &v.unit))) {
+            out.entry(filed).or_insert(value);
+        }
+    }
+    out
+}
+
+/// `ytd` and `year`: the filed values of the year to date and of its fiscal year, by filing date.
+fn scope_revenue(ytd: &BTreeMap<String, f64>, year: &BTreeMap<String, f64>) -> ScopeRevenue {
+    let date = ytd.last_key_value().map_or("", |x| x.0.as_str());
+    ScopeRevenue {
+        first: ytd.first_key_value().map(|x| *x.1),
+        year_before: year.iter().rfind(|x| x.0.as_str() <= date).or_else(|| year.first_key_value()).map(|x| *x.1),
+        year_after: year.iter().find(|x| x.0.as_str() > date).map(|x| *x.1),
+    }
 }
 
 /// The date of the first 10-Q for the quarter that ends on `end` (from the anchor facts).
@@ -1370,7 +1403,7 @@ mod tests {
     }
 
     /// Three fiscal years and the nine months of each: the chain takes the year-to-date fact, not the quarter or the last twelve months,
-    /// the latest filing for the value and the first filing for `revenue_first`.
+    /// the latest filing for the value, and the other filed values in `scope`.
     fn ytd_company() -> crate::facts::CompanyFacts {
         let mut rev = Vec::new();
         for (k, (fy, nine, q3)) in [(100.0, 74.0, 26.0), (120.0, 88.0, 30.0), (150.0, 110.0, 38.0)].iter().enumerate() {
@@ -1391,17 +1424,39 @@ mod tests {
     fn the_chain_of_the_year_to_date() {
         let registry = Registry::embedded().unwrap();
         let c = map_company(&registry, &ytd_company(), 10);
-        let got: Vec<_> = c.ytd.iter().map(|p| p.as_ref().map(|p| (p.data.end.clone(), p.days, p.data.get(&registry, "revenue"), p.revenue_first.clone()))).collect();
-        let row = |end: &str, days: i64, v: f64, first: f64, on: &str| Some((end.to_string(), days, Some(v), Some((first, on.to_string()))));
+        let got: Vec<_> = c.ytd.iter().map(|p| p.as_ref().map(|p| (p.data.end.clone(), p.days, p.data.get(&registry, "revenue"), p.scope.clone()))).collect();
+        let row = |end: &str, days: i64, v: f64, first: f64, year: [Option<f64>; 2]| Some((end.to_string(), days, Some(v), ScopeRevenue { first: Some(first), year_before: year[0], year_after: year[1] }));
         assert_eq!(
             got,
             vec![
-                row("2025-09-30", 273, 160.0, 160.0, "2025-10-24"),
-                row("2024-09-30", 274, 99.0, 110.0, "2024-10-25"),
-                row("2023-09-30", 273, 88.0, 88.0, "2023-10-25"),
-                row("2022-09-30", 273, 74.0, 74.0, "2022-10-25"),
+                row("2025-09-30", 273, 160.0, 160.0, [None, None]),
+                row("2024-09-30", 274, 99.0, 110.0, [Some(150.0), None]),
+                row("2023-09-30", 273, 88.0, 88.0, [Some(120.0); 2]),
+                row("2022-09-30", 273, 74.0, 74.0, [Some(100.0); 2]),
             ]
         );
+    }
+
+    /// The 10-K of 2025 gives 2024 and 2023 again without the sold business. The nine months of 2024 have the new scope, so their year is the
+    /// value after them (135); the nine months of 2023 have the old scope, so their year is the value before them (120), not the last (108).
+    #[test]
+    fn the_scope_values_of_a_year_that_a_later_10k_gives_again() {
+        let registry = Registry::embedded().unwrap();
+        let mut c = ytd_company();
+        let rev = c.facts.get_mut("us-gaap").unwrap().get_mut("Revenues").unwrap().units.get_mut("USD").unwrap();
+        for (y, v) in [(2025, 215.0), (2024, 135.0), (2023, 108.0)] {
+            rev.push(fact(Some(&format!("{y}-01-01")), &format!("{y}-12-31"), v, "10-K", "2026-02-01"));
+        }
+        for (y, v) in [(2026, 170.0), (2025, 160.0)] {
+            rev.push(fact(Some(&format!("{y}-01-01")), &format!("{y}-09-30"), v, "10-Q", "2026-10-24"));
+        }
+        rev.push(fact(Some("2023-01-01"), "2023-09-30", 88.0, "10-Q", "2024-10-25"));
+        rev.push(fact(Some("2026-07-01"), "2026-09-30", 58.0, "10-Q", "2026-10-24"));
+        let got = map_company(&registry, &c, 10).ytd;
+        let scope = |i: usize| got[i].as_ref().unwrap().scope.clone();
+        assert_eq!(scope(1), ScopeRevenue { first: Some(160.0), year_before: Some(215.0), year_after: None });
+        assert_eq!(scope(2), ScopeRevenue { first: Some(110.0), year_before: Some(150.0), year_after: Some(135.0) });
+        assert_eq!(scope(3), ScopeRevenue { first: Some(88.0), year_before: Some(120.0), year_after: Some(108.0) });
     }
 
     /// No look-ahead: on the day before the 10-Q the chain is empty (the last filing is the 10-K); on the day it is not.

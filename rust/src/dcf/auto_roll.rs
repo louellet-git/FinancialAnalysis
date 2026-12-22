@@ -6,13 +6,14 @@
 //! nothing else of the model changes. When the roll is not possible, the fiscal years stay, with the reason.
 
 use super::auto::YearData;
+use mapcheck::mapper::ScopeRevenue;
 
 /// The limits of the roll. Fixed by judgment in the design, before the data (record A-047).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RollLimits {
     /// The two year-to-date periods differ by this many days at most.
     pub days: i64,
-    /// The old year-to-date revenue may differ from its first filed value by this share of it at most (a different scope).
+    /// The fiscal-year revenue may differ from the fiscal-year revenue in the scope of the year to date by this share at most.
     pub scope: f64,
     /// The rolled history may be this many years shorter than the fiscal history.
     pub shorter: usize,
@@ -30,7 +31,8 @@ pub struct YtdYear {
     /// Flows from the start of the fiscal year; balances and counts of the quarter end.
     pub y: YearData,
     pub days: i64,
-    pub revenue_first: Option<f64>,
+    /// The other filed values of the revenue of this period and of its fiscal year.
+    pub scope: ScopeRevenue,
 }
 
 /// Why the model keeps the fiscal years.
@@ -49,9 +51,21 @@ impl NoRoll {
             NoRoll::NoLater10Q => "no 10-Q after the last fiscal year",
             NoRoll::MissingFlow => "a year-to-date value of the revenue, the operating cash flow or the capex is missing",
             NoRoll::Length => "the two year-to-date periods do not have the same length",
-            NoRoll::Scope => "the filer gave the old year to date again with a different revenue (a different scope)",
+            NoRoll::Scope => "the fiscal year and its year to date do not have the same scope (the filer gave one of them again with a different revenue)",
             NoRoll::ShortHistory => "the rolled history is too short",
         }
+    }
+}
+
+impl YtdYear {
+    /// The factor that brings the revenue of this period to the scope of `fy_revenue`, the revenue of its fiscal year that the model reads:
+    /// that revenue over the fiscal-year revenue in the scope of this period. 1 when the two are equal inside the limit. `None`: no 10-K has it.
+    fn to_scope_of(&self, fy_revenue: Option<f64>, l: &RollLimits) -> Option<f64> {
+        let same = |a: f64, b: f64| (a - b).abs() <= l.scope * b.abs();
+        let restated = !same(self.y.revenue?, self.scope.first?);
+        let year = if restated { self.scope.year_after } else { self.scope.year_before }.filter(|y| *y > 0.0)?;
+        let fy = fy_revenue.filter(|r| *r > 0.0)?;
+        Some(if same(year, fy) { 1.0 } else { fy / year })
     }
 }
 
@@ -68,11 +82,6 @@ pub fn roll_one(fy: &YearData, now: Option<&YtdYear>, old: Option<&YtdYear>, lat
     }
     if (now.days - old.days).abs() > l.days {
         return Err(NoRoll::Length);
-    }
-    let old_revenue = old.y.revenue.unwrap_or(0.0);
-    // only the base year can mix two scopes: its 10-K has no newer filing yet, while the 10-Q gives the old quarter in the new scope
-    if latest && old.revenue_first.is_some_and(|first| (old_revenue - first).abs() > l.scope * first.abs()) {
-        return Err(NoRoll::Scope);
     }
     // a flow with no year-to-date value keeps its share of the revenue of the fiscal year
     let or_share = |f: &dyn Fn(&YearData) -> Option<f64>| sum(f).or_else(|| f(fy).map(|v| v * revenue / fy_revenue));
@@ -105,6 +114,17 @@ pub fn roll_one(fy: &YearData, now: Option<&YtdYear>, old: Option<&YtdYear>, lat
 /// The rolled years, oldest first. `ytd[i]` is the year to date after the fiscal year `years[n - 1 - i]` (`mapcheck::mapper::ytd_chain`).
 /// The history stops at the first year that cannot roll. `chain_len` gives the number of years in sequence that the model can use.
 pub fn roll(years: &[YearData], ytd: &[Option<YtdYear>], min_years: usize, l: &RollLimits, chain_len: &dyn Fn(&[YearData]) -> usize) -> Result<Vec<YearData>, NoRoll> {
+    // each year to date has the scope of its fiscal year: the base year as filed, an older year with the factor on its revenue
+    let mut ytd = ytd.to_vec();
+    for (i, fy) in years.iter().rev().enumerate() {
+        let Some(p) = ytd.get_mut(i + 1) else { break };
+        match p.as_ref().and_then(|p| p.to_scope_of(fy.revenue, l)) {
+            Some(f) if i > 0 => p.iter_mut().for_each(|p| p.y.revenue = p.y.revenue.map(|r| r * f)),
+            Some(1.0) => {}
+            _ if i == 0 && p.as_ref().is_some_and(|p| p.y.revenue.is_some()) => return Err(NoRoll::Scope),
+            _ => *p = None,
+        }
+    }
     let at = |i: usize| ytd.get(i).and_then(Option::as_ref);
     let mut out = Vec::new();
     for (i, fy) in years.iter().rev().enumerate() {

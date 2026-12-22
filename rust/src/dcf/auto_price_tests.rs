@@ -120,7 +120,7 @@ fn the_position_uses_the_lower_and_the_higher_value() {
 
 #[test]
 fn the_page_has_the_title_the_answer_the_two_tables_and_the_status() {
-    let m = PageMeta { price_date: "2026-11-27".into(), close: "close of 2026-11-27 (last on or before 2026-11-27)".into(), list: "S&P 500".into(), weight_fixed_point: false, curve: "par 2026-11-27 (10-year zero 4.90%)".into(), fiscal_end: "2025-12-31".into(), filed: "2026-02-24".into(), balance: "2026-09-30 (10-Q)".into(), engine: "abc1234".into(), store: "2d4619d".into(), newest_close_old: false };
+    let m = PageMeta { price_date: "2026-11-27".into(), close: "close of 2026-11-27 (last on or before 2026-11-27)".into(), list: "S&P 500".into(), weight_fixed_point: false, curve: "par 2026-11-27 (10-year zero 4.90%)".into(), curve_after_close: None, fiscal_end: "2025-12-31".into(), filed: "2026-02-24".into(), balance: "2026-09-30 (10-Q)".into(), engine: "abc1234".into(), store: "2d4619d".into(), newest_close_old: false };
     let p = page_text(&two(100.0, Some(150.0), 125.0), &m);
     assert!(p.starts_with("# Price Check: ACME\n\n*"));
     assert!(p.contains("**between the two values**: 50% of the way from the internal value to the mark-to-market value."));
@@ -132,7 +132,7 @@ fn the_page_has_the_title_the_answer_the_two_tables_and_the_status() {
     assert!(p.contains("**Table 1: ") && p.contains("**Table 2: The stock against the median of the list") && p.contains("never becomes an input"));
     assert!(p.contains("| Price, close of 2026-11-27 | | US$125.00 |"), "the close label has no repeat");
     assert!(p.contains("against its close of 2026-11-27, from"));
-    assert!(!p.contains("has no newer row"));
+    assert!(!p.contains("last close in the data store") && !p.contains("different dates"));
     assert!(p.contains("business equipment (BusEq), 40 stocks; the sector by the SIC code of today"));
     // 150 / 125 = 1.20 against the median 0.91 of the sector: more value for each dollar, so priced LOWER than the median
     assert!(p.contains("ACME (1.20) is above the median of its sector (0.91): against the model, ACME is priced lower than the median stock of its sector."));
@@ -151,11 +151,11 @@ fn the_page_has_the_title_the_answer_the_two_tables_and_the_status() {
     assert!(page_text(&two(100.0, None, 100.0), &m).contains("no value at the market premium"));
     // above both values: the gap in words and the plain answer (the IBM case of 2026-11-25: 243.47 against 227.38 and 187.24)
     let ibm = TwoValues { large_acquirer: true, ..two(187.24, Some(227.38), 243.47) };
-    let q = page_text(&ibm, &PageMeta { newest_close_old: true, ..m.clone() });
+    let q = page_text(&ibm, &PageMeta { newest_close_old: true, curve_after_close: Some("2026-12-01".into()), ..m.clone() });
     assert!(q.contains("**above both values**: 40% of the gap between the two values above the higher value."), "{q}");
     assert!(q.contains("At this close the engine gives no reason to buy: the price is 7% above the value at the market's own premium and 30% above our internal value. A measurement, not a recommendation."));
     assert!(q.contains("The model also warns \"large acquirer\""));
-    assert!(q.contains("The page is on the close of 2026-11-27: the price file of the store has no newer row"));
+    assert!(q.contains("The page is on the close of 2026-11-27, the last close in the data store.\n\nThe yield curve is of 2026-12-01, later than the close of 2026-11-27: the values and the price have different dates.\n"));
     // below both values
     assert!(page_text(&two(150.0, Some(140.0), 130.0), &m).contains("**below both values**: 100% of the gap between the two values below the lower value."));
 }

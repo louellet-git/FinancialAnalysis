@@ -26,8 +26,8 @@ quarters are 361.8 billion USD.
 | Point in time | Only facts filed on or before the model date |
 | Necessary flows | Revenue, operating cash flow and capex: each needs both year-to-date values, with lengths that differ by 10 days or less |
 | Other flows | Purchases of businesses: no value in the 10-Q counts as 0 (as in the 10-K now). Pay in shares, interest, tax and the rest: with no value in the 10-Q, the share of revenue of the fiscal year stays, with a warning |
-| Change of scope | A 10-Q can give the old year to date again with a different scope (a sold business). When this value differs from the first filed value by more than 1% of it, the roll mixes two scopes |
-| Return to the fiscal year | The model uses the fiscal years, as now, and prints the reason, when: no 10-Q is later than the 10-K; a necessary flow is not complete; the scope changed; or the rolled history has fewer years than the model needs, or is more than 2 years shorter than the fiscal history |
+| Change of scope | A 10-Q can give the old year to date again with a different scope (a sold business). Then the roll mixes two scopes. The rule is in the list of choices in section 3 ("One scope in each year") |
+| Return to the fiscal year | The model uses the fiscal years, as now, and prints the reason, when: no 10-Q is later than the 10-K; a necessary flow is not complete; the base year has two scopes; or the rolled history has fewer years than the model needs, or is more than 2 years shorter than the fiscal history |
 
 No number of this rule comes from a fit or from a price. The limits (10 days, 1%, 2 years) are fixed here. The growth and margin table of the
 panel stays: it is made from steps of one year, and the rolled years also have steps of one year.
@@ -61,10 +61,21 @@ command counts G and prints it before the scores.
   filed on or before the model date. A base that does not roll has two equal models: it is counted by reason and not scored.
 - The actual value of the four quarters comes from the facts of today, with the same rule. When it cannot roll (a flow or the scope),
   there is no actual value.
-- The scope limit looks at the revenue, and only in the base year. For the base year, the 10-Q can have the new scope while the 10-K still has the
-  old one. For an older year, later filings gave both the fiscal year and its quarters again. My first code used the limit in each
-  old year; then one old restatement cut the history, and 281 of 897 bases of a check with 47 companies did not roll (42 without the limit). I
-  changed this before any score was printed.
+- **One scope in each year** (condition of Quality and Risk, 2026-12-22). A filer gives a fiscal year three times, but a quarter only two times: in
+  its 10-Q and in the 10-Q one year later. So an old fiscal year can have a newer scope than its year to date. For each year the code
+  finds the fiscal-year revenue that has the scope of the year to date: the last 10-K before the last filing of the quarter; or the first
+  10-K after it, when the filer gave the quarter again with a revenue that differs by more than the limit.
+  - Base year: if that revenue differs from the fiscal-year revenue by more than 1%, or no 10-K has it, the base does not roll.
+  - Older year: the year-to-date revenue is multiplied by (fiscal-year revenue that the model reads) / (fiscal-year revenue in the
+    scope of the quarter). The assumption: the changed part has the same share of the quarter as of the year. If no 10-K has it, the history stops.
+  - The other flows stay as filed: many filers do not give the cash flow again.
+- **Seen before the score: counts only** (47 companies, bases from 2017; no error and no score was printed):
+  | Scope rule | Bases that roll | Too short a history |
+  |---|---:|---:|
+  | limit on each old year, history stops (first code) | 538 | 281 |
+  | no check of an old year (the text that Quality and Risk read) | 805 | 42 |
+  | one scope, the history stops at a mixed year | 618 | 206 |
+  | one scope, with the factor (this rule) | 808 | 42 |
 - A year of the history needs the revenue only; the base year needs the three necessary flows.
 - Free cash flow: the quantity of `fa dcf pit` for the rules of the model, with the tax rate of each model. Between two years, the P50 of the old model is
   linear for free cash flow.

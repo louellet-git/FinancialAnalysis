@@ -11,7 +11,7 @@ quarter: `rolled(k) = fiscal year(k) + year to date(k+1) - year to date(k)`. Thr
 | Limit | Value | When the limit is broken |
 |---|---|---|
 | Difference in length of the two year-to-date periods | 10 days | the fiscal years stay |
-| Difference of the old year-to-date revenue from its first filed value (base year only) | 1% | the fiscal years stay |
+| Difference of scope between the fiscal year and its year to date, in revenue | 1% | base year: the fiscal years stay; older year: the year-to-date revenue gets the factor of the two fiscal-year values |
 | Years that the rolled history can be shorter than the fiscal history | 2 | the fiscal years stay |
 
 ## Where used

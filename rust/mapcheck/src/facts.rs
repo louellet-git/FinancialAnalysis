@@ -403,10 +403,14 @@ pub fn select_ytd(entries: &[Fact], end: &str, start: i64) -> Option<Selected> {
     Some(Selected { value: best.val?, filed: best.filed().to_string(), accn: best.accn.clone().unwrap_or_default(), note: "" })
 }
 
-/// The same value in the FIRST filing that gives it: (value, filing date).
-pub fn first_ytd(entries: &[Fact], end: &str, start: i64) -> Option<(f64, String)> {
-    let best = entries.iter().filter(|e| is_ytd(e, end, start)).min_by(|a, b| a.filed().cmp(b.filed()))?;
-    Some((best.val?, best.filed().to_string()))
+/// Each filed value of the year to date to `end`: (filing date, value).
+pub fn filed_ytd(entries: &[Fact], end: &str, start: i64) -> Vec<(String, f64)> {
+    entries.iter().filter(|e| is_ytd(e, end, start)).filter_map(|e| Some((e.filed().to_string(), e.val?))).collect()
+}
+
+/// Each filed value of the fiscal year that ends on `end`: (filing date, value).
+pub fn filed_annual(entries: &[Fact], end: &str) -> Vec<(String, f64)> {
+    entries.iter().filter(|e| e.end == end && Forms::Annual.has(e.form.as_deref()) && within(e.days(), ANNUAL_DAYS)).filter_map(|e| Some((e.filed().to_string(), e.val?))).collect()
 }
 
 pub fn select(entries: &[Fact], end: &str, forms: Forms, period: Period) -> Option<Selected> {

@@ -5,7 +5,9 @@ fn y(end: &str, rev: f64, ocf: f64, capex: f64) -> YearData {
 }
 
 fn q(end: &str, days: i64, rev: f64, ocf: f64, capex: f64) -> Option<YtdYear> {
-    Some(YtdYear { y: y(end, rev, ocf, capex), days, revenue_first: Some(rev) })
+    // the fiscal year of the same calendar year, in one scope
+    let year = years().iter().find(|f| f.end[..4] == end[..4]).and_then(|f| f.revenue);
+    Some(YtdYear { y: y(end, rev, ocf, capex), days, scope: ScopeRevenue { first: Some(rev), year_before: year, year_after: None } })
 }
 
 fn years() -> Vec<YearData> {
@@ -74,14 +76,10 @@ fn each_reason_to_keep_the_fiscal_years() {
     a[0].as_mut().unwrap().days = 284; // 10 days: permitted
     assert!(go(&years(), &a).is_ok());
     let mut a = ytd();
-    a[1].as_mut().unwrap().revenue_first = Some(142.0); // 1.4% lower now
+    a[1].as_mut().unwrap().scope.first = Some(142.0); // 1.4% lower now, and no 10-K has the new scope yet
     assert_eq!(go(&years(), &a), Err(NoRoll::Scope));
-    a[1].as_mut().unwrap().revenue_first = Some(141.0); // 0.7%: permitted
+    a[1].as_mut().unwrap().scope.first = Some(141.0); // 0.7%: permitted
     assert!(go(&years(), &a).is_ok());
-    // a restated quarter of an older year does not stop the roll
-    let mut a = ytd();
-    a[2].as_mut().unwrap().revenue_first = Some(200.0);
-    assert_eq!(go(&years(), &a).unwrap().len(), 4);
     // two rolled years are not enough
     let mut a = ytd();
     a[3] = None;
@@ -120,8 +118,26 @@ fn with_no_later_10q_the_model_file_is_the_same() {
     let model = |i: &AutoInputs, on: bool| build(i, &table, &fade, &Market::default(), &Rules { base_roll: on, ..Rules::default() }, BuildOptions { valuation: false }).unwrap();
     assert_eq!(model(&inputs, true).toml, model(&inputs, false).toml);
     assert_eq!(model(&inputs, true).warnings, model(&inputs, false).warnings);
-    let wide = |p: Option<YtdYear>| p.map(|p| YtdYear { revenue_first: p.revenue_first.map(|r| r * 1e8), y: scale(p.y), ..p });
+    let wide = |p: Option<YtdYear>| p.map(|p| YtdYear { scope: ScopeRevenue { first: p.scope.first.map(|r| r * 1e8), year_before: p.scope.year_before.map(|r| r * 1e8), year_after: None }, y: scale(p.y), ..p });
     inputs.ytd = ytd().into_iter().map(wide).collect();
     assert!((model(&inputs, true).summary.base_revenue - 250e8).abs() < 1.0);
     assert!((model(&inputs, false).summary.base_revenue - 200e8).abs() < 1.0);
+}
+
+/// An old year has one scope (condition of Quality and Risk, 2026-12-22). The fiscal year 2023 that the model reads is 150; the nine months
+/// of 2023 are 110. They go into the rolled year 2023 (150 + 140 - x) and into the rolled year 2022 (120 + x - 88).
+#[test]
+fn an_old_year_rolls_with_a_year_to_date_of_its_scope() {
+    let with = |scope: ScopeRevenue| {
+        let mut a = ytd();
+        a[2].as_mut().unwrap().scope = scope;
+        let r = roll(&years(), &a, 1, &RollLimits::default(), &|v| v.len()).unwrap_or_default();
+        r.iter().map(|y| (y.revenue.unwrap() * 100.0).round() / 100.0).collect::<Vec<_>>()
+    };
+    // the quarter was given again (130 -> 110) and a later 10-K gave the year again (175 -> 150): the pair 150 and 110 is one scope
+    assert_eq!(with(ScopeRevenue { first: Some(130.0), year_before: Some(175.0), year_after: Some(150.0) }), [114.0, 142.0, 180.0, 250.0]);
+    // the year was given again later (175 -> 150), the quarter was not: the quarter in the new scope is 110 x 150 / 175 = 94.29
+    assert_eq!(with(ScopeRevenue { first: Some(110.0), year_before: Some(175.0), year_after: Some(150.0) }), [114.0, 126.29, 195.71, 250.0]);
+    // the quarter was given again and no later 10-K has the year: the history stops, and one year is too short
+    assert!(with(ScopeRevenue { first: Some(130.0), year_before: Some(150.0), year_after: None }).is_empty());
 }

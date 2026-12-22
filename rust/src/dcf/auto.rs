@@ -480,7 +480,7 @@ pub fn is_usd(currency: &str) -> bool {
 
 /// The year-to-date periods of `mapcheck` in the variables of the model.
 pub(super) fn ytd_years(registry: &Registry, ytd: &[Option<mapcheck::mapper::YtdPeriod>], basis: &super::share_basis::Basis) -> Vec<Option<super::auto_roll::YtdYear>> {
-    let one = |p: &mapcheck::mapper::YtdPeriod| super::auto_roll::YtdYear { y: YearData::from_period(registry, &p.data, basis), days: p.days, revenue_first: p.revenue_first.as_ref().map(|x| x.0) };
+    let one = |p: &mapcheck::mapper::YtdPeriod| super::auto_roll::YtdYear { y: YearData::from_period(registry, &p.data, basis), days: p.days, scope: p.scope.clone() };
     ytd.iter().map(|p| p.as_ref().map(one)).collect()
 }
 
