@@ -21,3 +21,10 @@ Row B3 of `EPICS.md`. Quant's row I4 (the backtest of the option insurer) and ro
 - Not in part 1: value-rank and momentum (they need `portfolio/cli.rs`, which is in the score key; do them with the key
   change of refactoring stage 3), and the algo replay. I4 writes the form itself.
 - Open, for Quant: no engine tests a stock rule on SPY today; S1b needs one.
+
+**Built, 2026-12-22.** Two decisions of the Head of Technology:
+1. A report form that is refused stops only a run that can open a position. `fa algo close` and a `--close-only` run do not read the form.
+2. A task of the sleeve `dcf-stocks` runs the strategy `targets`; its form must have the strategy `dcf-sleeve` (the name of the backtest).
+
+Limit: the check does not prove that an engine wrote the form. The commands write the verdict `none`, so a person or a reviewed
+change must write `pass` and the hypothesis. No task names a report today, so nothing changes for the three paper tasks.
