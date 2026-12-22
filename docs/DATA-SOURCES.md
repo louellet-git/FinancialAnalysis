@@ -238,6 +238,20 @@ Not read: a separate agreement for market data (IEX quotes) beyond these terms; 
 - **Alpaca data in the shared store.** The owner decided on 2026-11-21: "Shared store, I accept". The daily
   save of the Alpaca SPX, SPY and VIX chains goes into the private store, which a second person
   (merlan1996) reads. The owner accepts this terms risk. Only results go into the public repo.
+- **Alpaca stock closes: no stored copy (rule of the Head of Staff, 2026-12-22).** No program writes an Alpaca stock bar to the
+  store, to the repo or to a place that a second person reads. A program that needs a close after the last store date reads it at run
+  time with the key of its own account, and adds it in memory. The heads of `merlan1996` use their own key. An output prints
+  the source and the date of the close. The two clauses, read at the source on 2026-12-22:
+  - *Terms and Conditions* (files.alpaca.markets, "Alpaca Terms and Conditions"): "Content is provided exclusively for personal and
+    noncommercial access and use. No part of the Service or Content may be copied, reproduced, republished, uploaded, posted,
+    publicly displayed, encoded, translated, transmitted or distributed in any way (including “mirroring”) to any other computer,
+    server, web site or other medium for publication or distribution or for any commercial enterprise, without Alpaca’s express
+    prior written consent."
+  - *Customer agreement*, section 30 (files.alpaca.markets, AcctAppMarginAndCustAgmt.pdf): "I agree not to reproduce, distribute, sell or
+    commercially exploit the market data in any manner without written consent from Alpaca."
+  - *Not in the documents:* a sentence on a private stored copy, or on a second reader. We take the strict reading.
+  - *Open:* the saved option chains (the entry above) have the same question. The Head of Staff asks the owner; his word of 2026-11-21
+    stands until then, and nothing in the store changes.
 
 ## Facts not confirmed
 

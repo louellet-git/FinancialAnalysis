@@ -38,7 +38,7 @@ Reported by the Head of Fundamental Research, 2026-12-22.
 The paper runs and the risk report read their closes from Alpaca at run time (`daily_closes`, `rust/src/trading/algo/cli.rs`).
 Affected: each signal after 2026-12-15 and the targets file of March; the price pages and the market premium.
 
-## Design of the run-time read (the build waits for the decision of the Head of Staff on the design)
+## Design of the run-time read (approved by the Head of Staff, 2026-12-22: the rule, not an interim; the build is open)
 1. An option `--live-closes` (off by default: a run of record stays reproducible from the store). It asks Alpaca one time for the
    tickers of the run, from 10 days before the last store row, split adjusted, feed `sip`, and keeps the rows in memory.
 2. The one reader of the price files (`rust/src/market/prices.rs`) adds the rows after the last store row. It writes no file.
@@ -47,3 +47,7 @@ Affected: each signal after 2026-12-15 and the targets file of March; the price 
 4. The output prints the source and the newest date, and how many tickers do not have it. No key: the run stops with that reason.
 5. The files are in the score key: do this in one key change with the exclude list (part 2 of `T-20261206-score-walk-cfg-test`),
    so that the cached panel is built again one time.
+6. Until a new source of estimates exists, each command that reads the estimates prints their date (Head of Staff, 2026-12-22).
+
+Parts: (1) the rule, the clauses, the trap and the source table: this branch, documents only. (2) The code of the run-time read
+and point 6: a next pull request, with the key change.
