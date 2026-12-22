@@ -29,6 +29,7 @@ a weekly-mode run before each rebalance build (FR asked; to the board after the 
 - Programs may send orders to the Alpaca PAPER account only, controls 0 to 8, never in a cloud session.
 - Condition of Quality and Risk (2026-12-22): propose no change to the rule, list or dates of `dcf-sleeve-paper-v1` before its forward test ends (I read its window by error).
 - No backtest without `--end` before a registered window; the guard is `T-20261222-window-guard`.
+- Messages to the Head of Staff (2026-12-22): only a decision that is theirs, a blocker, an alarm, an error of a control, or an ask for the owner. The title of a merged pull request is the report.
 - Record numbers: Technology A-200 to A-229. No model name in any repo file or git ref.
 - When a head rule changes here, make the general change in `louellet-git/the-heads` too.
 
