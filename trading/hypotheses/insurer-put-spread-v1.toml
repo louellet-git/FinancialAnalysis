@@ -1,0 +1,155 @@
+# Registered before the first run (see README.md in this folder). Do not change this file after its first run:
+# a change is a new id. Chain row I4, ticket PLANNING/board/T-20261222-insurer-backtest.md.
+# The command `fa trade insurer` reads this file from HEAD. It takes every value of the policy from [policy], and it
+# refuses to run when the file is not committed. A line that starts with "CHOICE" is a choice made before the run,
+# where the documents leave more than one option.
+
+id = "insurer-put-spread-v1"
+family = "insurer-put-spread"
+date = "2026-12-22"
+strategy = "insurer-put-spread"
+universe = "SPY"
+oos_start = "2024-02-01"
+# Not blind. The design page (docs/models/option-insurer-design.md, 6.2 and 7.1) already showed a model result of this
+# strike and width on the same SPY history, and `fa trade pricecheck` already compared model prices with the bars of
+# 2024-02 to 2026-11. No clean out-of-sample window exists. A forward record is the only clean test.
+oos_prior_exposure = true
+# Count: 15 cells of the strike and width grid (6.2: 5 strikes x 3 widths; the cell of this policy is one of them) and
+# 5 bins of the VIX level (6.4). This gives 20. This run is trial 21. The count is "at least 20": it does not include
+# the fit of the ATM scale 0.95 (B2, more than one value was compared) or the short-premium bots s05, s10 and s11.
+prior_variants = 20
+
+hypothesis = """
+MEASUREMENT, NO VERDICT ON THE EDGE. One SPY put credit spread at a time, as control 6f of docs/QUALITY-STANDARDS.md
+permits it: what is its result after costs, above cash, with model prices over the full history, and how far are the
+model prices from the Alpaca historical bars from 2024-02? The cash is the benchmark: the result of the spread after
+costs is the excess over cash.
+"""
+
+success = """
+No PASS and no FAIL. The power of the test of the edge is 0.22 (see [entry]), below the 0.5 of row A1. So the run
+says neither "the policy earns more than cash" nor "it does not".
+Fixed before the run, what is printed and read:
+A. Model prices, full history (the record of this file): the mean monthly result after costs, its Newey-West t (5
+   lags, a month with no position counts as 0) and the total.
+B. The same with the implied volatility of both legs 2.35 vol points lower (the low side of the model-error band of the
+   design page 6.3): the total.
+C. Alpaca historical bars, 2024-02-01 to the end: the gap between model price and bar close, and the result on the
+   bars. This part measures the price error. It gives no verdict on the edge.
+"""
+
+outcomes = """
+No result of this run sends the policy to a paper sleeve as a source of income, and no result stops a paper run that
+tests the order pipe. The result tells: the size of the premium, claims and costs in the model; the losses in the past
+crashes; the capital that the policy uses; and whether the model price can stand for the bar price (the gap against the
+model error of 12 USD a spread). No value of this file is changed after the run. A new strike, width, tenor or exit is
+a new id of this family, with this run in its count. A test with a verdict needs more independent observations (a
+longer record, or more lines that are not one risk) or a target above 20 USD a spread from a decision rule.
+"""
+
+choices = """
+CHOICE 1, benchmark: cash at ^IRX, on the assignment cash of 6f (short strike x 100). Reason: 6f holds that cash, the
+largest loss of the spread is under 1% of it, and design 7.1 measures the excess over cash. SPY total return (price
+and a fixed yield of 1.04%) on the same cash is printed beside it. It is not a test. The paper sleeve rule of section 8
+names SPY total return or the equal weight of a universe: a paper sleeve record must still follow that rule.
+CHOICE 2, strikes: the short strike is the whole dollar at or below 97% of the SPY price. The long strike is 5 USD
+lower (6f: width at most 5 USD; design: "3% below the price, width 5 USD").
+CHOICE 3, expiry: the listed Friday nearest to 35 calendar days after the entry (the session before it when that
+Friday is a holiday). Weekly expiries did not exist in the old years: the model part assumes them.
+CHOICE 4, entry: at the close of the first day that 6f permits (no Friday, not the trading day before a market
+holiday, one open spread, one new spread in a Monday-to-Sunday week), and not on the day of a close.
+CHOICE 5, exits: tested once a day, at the close. 6f acts inside the day: the time close is at 12:00, the others are
+continuous. A gap through the trigger is taken at the close price of that day. The daily loss stop and the sleeve stop
+of control 4 are not applied: one spread of 500 USD width is below 2% of a sleeve that holds the assignment cash.
+CHOICE 6, rule not to write (section 9 point 2, design 8): no spread when the natural credit is below 3 x the
+model error of the credit. The model error is the larger change of the model credit when the implied volatility of
+both legs moves by +2.35 or -2.35 vol points. The same rule acts on the bar part.
+CHOICE 7, stop of a line (section 9 point 2): counted and printed, not applied. A gate (a person) opens a line again.
+CHOICE 8, implied volatility of the model part: the ^VIX daily close of the trading cache (Yahoo, _VIX_1d.csv), read
+at run time on the machine that runs. No value of it is printed or written to a file. The model prices with the
+pricer of rust/src/trading/pricing.rs: ATM = VIX x 0.95 (A-140), skew A-141, dividend yield 1.04% (A-159), rate ^IRX
+(floor 0), time A-146. The VIX1D series is not used (it starts in 2023). The VIX close is 15 minutes after the SPY
+close; the model takes it as the volatility of the same close.
+CHOICE 9, price level of the model part: each spread is priced on a price path scaled to 730.20 at its entry, as in
+design 6.2. So the strikes, the 5 USD width and the costs in USD keep their weight of today in all years. The bar part
+and the gap use the real prices and strikes.
+CHOICE 10, costs, the same in the model part and in the bar part: a half-spread of 0.055 USD for each leg on each
+trade (the median indicative spread 0.11 USD of 2026-11-30, design 5 and 6.1) and 0.65 USD for each contract on each
+trade (A-143). The fill is the natural price: sell at bid, buy at ask. The value of a spread is limited to 0 and the
+width. A settlement at expiry pays the fee and no half-spread.
+CHOICE 11, bar part: the price of a leg is the close of its daily bar. An entry needs a bar of both legs with a volume
+of 10 or more (the default of `fa trade pricecheck`). A close needs a bar of both legs; with no bar it waits for the
+next day; at expiry the spread settles at its payoff. The tests of 6c (open interest, quoted spread) cannot be made
+for a past day.
+CHOICE 12, row A1 (the entry and its power): the power is below 0.5 for the model history and for the bar part, so the
+file registers a measurement with no verdict (measurement_only = true). The command then prints no PASS and no FAIL.
+No target is chosen to get over 0.5. Quality and Risk decides if row A1 permits this run.
+"""
+
+metric = """
+The monthly result after costs in USD for one spread, from a daily mark at the cost to close. Also printed: by year,
+by crash window of analysis/macro/calendar/catastrophes.csv (peak to 21 sessions after the trough), premium, claims,
+expenses, loss ratio, combined ratio, the capital numbers of section 9, the deflated Sharpe ratio for 21 trials (a
+report, not a test), and the gap between the model price and the bar close for each leg and for the spread (the same
+contracts and dates).
+"""
+
+limits = """
+Model prices are not market prices. Alpaca historical bars are closes of the last trade (feed of our plan: probably
+indicative, not OPRA), not quotes; no past bid and ask exists. The two legs of a bar spread can trade at different
+times of the day. The history holds few large falls. The 1987 crash is before the SPY data. Early exercise, an
+assignment, pin risk and a one-leg fill are not modelled. The ATM scale 0.95 was fitted on 2024 to 2026 and is used
+for 1993 to 2023.
+"""
+
+# The entry of the idea queue (row A1, trading/hypotheses/README.md). Written before any run of the policy.
+[entry]
+edge_reason = """
+The variance risk premium: implied volatility was above the volatility that then came in most months (published work;
+analysis/macro/2026-11-30-variance-margin.md in words). Put buyers pay more for the far side (the skew). The long put
+of the spread gives back a large part of this margin.
+"""
+who_pays = """
+Holders of the index who buy cover against a fall. The edge, if there is one, is a risk premium: we are paid to take the
+loss of a fast or long fall of SPY (the spread loses up to its width less the credit, and all such losses come together).
+"""
+target_edge = """
+12 USD a spread after costs, above cash. Rule: an edge smaller than the model error of the credit of one spread (about
+12 USD, design 6.3, a price measurement) cannot change what we do, because the model history cannot tell it from its own
+error (read B). A second route agrees: 2% of the design capital a year, earned by a book of this form at A = 10% (about
+50 spreads, about 10 a year each), is about 8 USD a spread. No result of the policy sets this target.
+"""
+power = """
+Test of a mean, two-sided 5%. n = 350 spreads that do not overlap (design 6.1, the whole history 1993 to 2026; the
+rule not to write lowers it, to about 290). sd = 190 USD (two-point estimate from design 6.2 for this strike and width:
+loss in 16.6%, win 101 USD, loss 405 USD; the 6f exits are not in it). d = 12 USD. power = Phi(d x sqrt(n) / sd - 1.96)
+= 0.22 (0.19 with n = 290; 0.41 if sd were 130). n for 0.8: about 1,970 spreads. Smallest d with power 0.5 at n = 350:
+20 USD. The bar part from 2024-02 has n = 30 at most: power 0.05.
+"""
+power_value = 0.22
+cost_usd = 20                  # one session; the data has no fee. An estimate, not measured
+prior_real = 0.4
+value_if_real = 120            # USD a year: 12 USD x about 10 spreads, one open spread (the 6f limit)
+
+[policy]
+underlying = "SPY"
+start = "1993-01-29"
+end = "2026-11-18"              # the last day of trading/SPY_1d.csv, _VIX_1d.csv and _IRX_1d.csv of the store
+bars_start = "2024-02-01"
+contracts = 1
+short_below = 0.03              # 6f: the short strike at least 3% below the SPY price
+width_usd = 5.0                 # 6f: at most 5 USD
+target_days = 35                # design section 4; 6f: 7 to 45 days
+close_distance = 0.01           # 6f: close when SPY is at or below the short strike plus 1% of SPY
+extrinsic_floor = 0.10          # 6f: close when the extrinsic value of an in-the-money short put is below this
+half_spread_usd = 0.055         # CHOICE 10
+fee_usd = 0.65                  # A-143, for each contract and each trade
+model_error_vol = 0.0235        # design 6.3
+credit_error_multiple = 3.0     # section 9 point 2
+model_level = 730.20            # CHOICE 9
+min_bar_volume = 10.0           # CHOICE 11
+design_capital_usd = 200000.0   # section 9 point 2
+appetite = 0.10                 # section 9, A
+nw_lags = 5
+trials = 21
+measurement_only = true         # power below 0.5 (row A1): the run prints no verdict
