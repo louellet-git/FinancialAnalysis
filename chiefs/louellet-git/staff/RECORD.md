@@ -1624,3 +1624,18 @@ stock return of say S&P500 and the average day that people recieve their paychec
 - For him: where to search next is a question of the goal of the firm. I put three routes to him: breadth
   (many small positions) or a niche where we hold facts that others do not; an edge accepted on outside
   evidence; income from the tools. No head work waits for his answer.
+
+## 2026-12-22, 22:22 UTC: the build order of the supply map (my decision; no new word of his)
+
+- Economics (pull request 594, gate of Quality and Risk: PASS): the design page of E7.S6, cobalt pilot. Free
+  sources give the country, the town, the mine, the operator and the kg by operator and by pair of countries
+  each month. They stop before one shipment (ship, container, buyer): that data is sold. The test of the events
+  on the price has low power (2 episodes known; 3 episodes find only a move of about 33%).
+- My read: accepted. My change: the page for the owner comes before any reader. Order: 1 sites, events and the
+  cited kg by operator (Economics, no reader); 2 the Eurostat reader by code (Technology, after the window
+  guard); 3 the DRC table reader only if it costs less than the agent pass; 4 Comtrade and US Census after a
+  check of the access with no key (my memory, not read at the source: both give a limited access with no key);
+  5 the command and the tests. Limit 300 USD, a message at 150 USD. No second commodity before he has read the
+  cobalt page.
+- For him: the two free registrations (UN Comtrade, US Census) are row F1 of `owner-actions.md`, only if the
+  access with no key is too small. No price level of cobalt goes on a public page (LME material).
