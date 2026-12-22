@@ -50,7 +50,7 @@ fn close(a: f64, b: f64, tol: f64) {
 #[test]
 fn the_registered_policy_is_control_6f() {
     let p = policy();
-    assert_eq!((p.short_below, p.width_usd, p.target_days, p.close_distance, p.extrinsic_floor), (0.03, 5.0, 35, 0.01, 0.10));
+    assert_eq!((p.short_below, p.width_usd, p.target_days, p.close_distance, p.extrinsic_floor), (0.03, 5.0, 35, Some(0.01), 0.10));
     assert_eq!((p.contracts, p.half_spread_usd, p.fee_usd, p.credit_error_multiple, p.trials), (1, 0.055, 0.65, 3.0, 21));
     assert!(Policy::from_hypothesis(&HYPOTHESIS_TEXT.replace("contracts = 1", "contracts = 2")).is_err());
     assert!(Policy::from_hypothesis("id = \"x\"").is_err());
@@ -103,7 +103,7 @@ fn each_exit_rule() {
     assert_eq!(exit_trigger(&p, date("2026-04-09"), 700.0, &s, Some(1.0)), Some(Exit::Time));
     // Extrinsic. With a distance of 1% each in-the-money put is inside the distance first, so the test moves the
     // distance out of the way. Put at 9.05 with 9 of intrinsic value: extrinsic 0.05 < 0.10.
-    let q = Policy { close_distance: -0.05, ..p };
+    let q = Policy { close_distance: Some(-0.05), ..p };
     assert_eq!(exit_trigger(&q, early, 670.0, &s, Some(9.05)), Some(Exit::Extrinsic));
     assert_eq!(exit_trigger(&q, early, 670.0, &s, Some(9.20)), None);
     assert_eq!(exit_trigger(&q, early, 670.0, &s, None), Some(Exit::Extrinsic)); // no quote: the trigger counts as met

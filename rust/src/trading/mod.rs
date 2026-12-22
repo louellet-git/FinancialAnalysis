@@ -25,6 +25,7 @@ pub mod engine;
 pub mod fetch;
 pub mod grids;
 pub mod insurer;
+pub mod insurer_blind;
 pub mod metrics;
 pub mod paper;
 pub mod premium;
