@@ -42,6 +42,9 @@ Source: `analysis/priors/base_four_quarters_result_2026-12-22.md`.
 - S&P 500 list, 2026-12-15: 330 companies roll. Median change of the P50: 0.0%; P10 -19.7%, P90 +42.4%. MRNA loses its value; CEG, HOOD
   and OKTA get one.
 - List premium of 2026-12-15 (`fa dcf implied`): 3.47% -> 3.65%.
+- The premium series (decision of the Head of Staff, 2026-12-22): every stored row of `fa dcf premium-series` to this date is on the old base
+  (the last fiscal year) and carries the label "old base (fiscal year)". A row on the new base exists only in the new version of the series
+  (ticket `T-20261222-premium-series-new-base`, all weeks in one run). The two are never joined, and no page compares them.
 - Not changed: `fa dcf pit`, `fa dcf returns`, `fa dcf walkforward` and the strategy `value-rank` (their inputs have fiscal years only), `fa dcf premium-series`
   (default `base_roll=0`), the utility model.
 
