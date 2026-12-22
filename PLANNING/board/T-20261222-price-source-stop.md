@@ -8,7 +8,7 @@ requested_by: louellet-git
 head: technology
 order: 1
 story: E5.S1
-branch: claude/price-source-stop
+branch: claude/live-closes
 created: 2026-12-22
 acceptance: "Each sp500 ticker and SPY has the close of the last market day in the store; or a run-time read gives it to each program that needs it, from a source whose terms permit that use; the rows to 2026-12-16 are unchanged; a run that adds few rows is red and a person hears of it on the same day."
 ---
