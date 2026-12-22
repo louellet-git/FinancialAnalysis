@@ -14,3 +14,6 @@ acceptance: The paper run opens and closes one SPY put credit spread under contr
 Row S4 of `docs/models/option-insurer-design.md`, section 9. Needs: the gate of the measurement (`T-20261222-insurer-backtest`), the report form
 (`T-20261222-one-report-form`), and the paper rehearsals of E4.S7. The measurement of 2026-12-22 gave a loss after costs for the first policy
 (measurement, no verdict on the edge): a paper run of this policy tests the order pipe and is not a source of income.
+
+2026-12-22, finding of the Head of Technology: `Client::contracts` (`rust/src/market/alpaca.rs`) asks for `type=call` only, and the paper option run
+(`rust/src/trading/algo/option.rs`) uses it. S4 needs puts: use `Client::contracts_of_type` (branch `claude/e7-loaders`), with a test that the list has puts.
