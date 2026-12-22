@@ -49,6 +49,10 @@ impl Ledger {
         self.map.insert(key(set, item), date.to_string());
     }
 
+    pub fn remove(&mut self, set: &str, item: &str) {
+        self.map.remove(&key(set, item));
+    }
+
     /// Write the file in one step (the old file stays when the write fails).
     pub fn save(&self) -> Result<(), String> {
         let Some(path) = &self.path else { return Ok(()) };
