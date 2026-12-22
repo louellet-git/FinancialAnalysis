@@ -1,0 +1,67 @@
+# The entry of an idea (row A1). NO RUN YET: step 1 waits for the window guard on main (Head of Staff, 2026-12-22). No return of these portfolios was read by its author.
+# The harness does not run this file: the test is on portfolios of the French library, not in the harness. Its trial goes into QUEUE.md by hand.
+# Ticket PLANNING/board/T-20261222-net-issues-entry.md. The first text is chiefs/louellet-git/fundamental/idea-entries-draft-2026-12-22.md.
+
+id = "low-net-issues-french-v1"
+date = "2026-12-22"
+strategy = "low-net-issues"
+universe = "the free French portfolios formed on net share issues, US stocks, value weight"
+oos_start = "2009-01-01"        # the first year after the publication (Pontiff and Woodgate, 2008)
+# Not blind: the result of the fund PKW for 2016-12-22 to 2026-12-21 is known. It is not the same rule, but it is the same idea.
+oos_prior_exposure = true
+prior_variants = 6              # the total of all families in QUEUE.md on this date; this test is trial 7
+
+hypothesis = """
+The fifth of the US companies with the lowest net share issues of the last year (the net buyers of their own shares) earns more than the US market by value.
+"""
+
+success = """
+On 2009-01 to the last month of the file, the mean monthly return of the lowest fifth less the market is above 0 at a two-sided 5%, and it is at least the
+target. The page also gives the result at the level of 7 trials (z = 2.69). A pass is evidence for the signal. It is not a permission to trade.
+"""
+
+choices = """
+FIXED 1, benchmark: the US market by value (the market factor plus the bill rate of the same library). Reason: without this idea the firm holds the plain SPY fund,
+which is weighted by value. A result against an equal-weight line is information only, with no pass rule.
+FIXED 2, portfolio: the lowest fifth of the library's own five portfolios, value weight. If the lowest group of the file is "negative issues", the test uses that group.
+The choice is made from the header of the file, before a return is read.
+FIXED 3, step 1: only the months up to 2008-12 are read. They give the tracking error (the standard deviation of the monthly difference x the square root of 12).
+If it is above 4.3% a year, the power is below 0.5 and the test stops there. No later month is read.
+FIXED 4, step 2: one run on the months from 2009-01.
+FIXED 5, costs: the library has no costs. A cost of 0.3% a year is subtracted (an assumption: about 60% turnover a year on each side at 25 basis points).
+"""
+
+limits = """
+The portfolios of the library hold hundreds of names, and small ones too. Our own copy would hold fewer names and have more noise.
+The live record of PKW is against the idea (see [entry]).
+"""
+
+[entry]
+evidence_class = "published evidence before 2009, one live fund with a near rule after it; no own test"
+edge_reason = """
+Managers know more than the market about their company. They sell shares when the price is high and buy when it is low. A part of the edge can stay after the publication,
+because companies also trade their own shares for other reasons (pay in shares, deals, taxes), and an index fund cannot refuse new shares. This is an argument, not a measurement.
+"""
+who_pays = """
+The buyers of the new shares, and the holders who sell to the company at a low price.
+"""
+live_record = """
+The Invesco fund PKW holds US companies that bought back their shares. 2016-12-22 to 2026-12-21, with dividends: 11.96% a year; SPY 14.26%; RSP (equal weight) 11.33%
+(trading/research/2026-12-22-breadth.md, one secondary site). It is 2.3 points a year behind the benchmark of this entry, after a fee of about 0.62%.
+Its tracking error was not measured. If it is 7% or less, a true edge of 2% a year for the fund is outside the 95% range of this record. Two differences: the fund has its
+own rule, and it charges a fee. The S&P 500 Buyback Index is a second record; its pages were not readable.
+"""
+target_edge = """
+2% a year above the market after costs. We trade the idea if it earns 4,000 USD a year at the design capital of 200,000 USD. A smaller edge does not pay for the work and
+the risk of a model error (the rule of trading/research/2026-12-22-queue-candidates.md).
+"""
+power = """
+Test of a mean, two-sided 5%, 17.9 years (2009-01 to 2026-11), d = 2% a year. Power = Phi(2% x sqrt(17.9) / tracking error - 1.96).
+Tracking error 3%, 4%, 5%: 0.81, 0.56, 0.39. A power of 0.5 needs 4.3% or less; a power of 0.8 needs 3.0% or less.
+At the level of 7 trials (z = 2.69): 0.55, 0.28, 0.16.
+The tracking error is not known. 4% is an assumption; step 1 measures it on the years up to 2008. The power is for the years after the publication only.
+"""
+power_value = 0.56              # at the assumed tracking error of 4%; step 1 replaces it
+cost_usd = 30                   # one download by Technology and two short steps. An estimate
+prior_real = 0.05               # judgement: published edges fall by 58% on average after publication, and the live fund is behind the market
+value_if_real = 4000            # USD a year at the design capital

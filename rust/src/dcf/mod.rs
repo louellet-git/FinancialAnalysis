@@ -20,6 +20,8 @@ pub mod auto_price;
 pub mod auto_utility;
 pub mod auto_utility_cli;
 pub mod auto_pit;
+pub mod auto_roll;
+pub mod auto_roll_score;
 pub mod auto_premium;
 pub mod assumptions;
 pub mod auto_reality;

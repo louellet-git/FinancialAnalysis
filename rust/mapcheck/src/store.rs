@@ -3,6 +3,8 @@
 //! The valuation code (`fa`: engines, backtest, report) reads this file. Rust is
 //! the only program that makes the standard variables; it writes them here.
 
+use crate::dates;
+use crate::facts::Forms;
 use crate::mapper::Company;
 use crate::registry::Registry;
 use serde_json::{json, Map, Value};
@@ -16,6 +18,10 @@ pub fn store_json(registry: &Registry, ticker: &str, cik: &str, company: &Compan
         let mut entry = Map::new();
         entry.insert("ticker".into(), json!(ticker));
         entry.insert("period_end".into(), json!(period.end));
+        // the filer's own number of the fiscal year (annual rows only)
+        if period.forms == Forms::Annual {
+            entry.insert("fiscal_year".into(), json!(dates::fiscal_year_of_end(&period.end).map(|y| y + company.fiscal_year_offset)));
+        }
         entry.insert("form".into(), json!(period.form_label()));
         entry.insert("filed_date".into(), json!(period.filed.clone().unwrap_or_else(|| period.end.clone())));
         entry.insert("currency".into(), json!(company.currency));
@@ -79,5 +85,24 @@ mod tests {
         assert!(annual["total_debt"].is_null());
         assert_eq!(annual["raw_extras"]["us-gaap/SomeCompanyDetail"], 3.0);
         assert_eq!(store["company_name"], "ACME");
+    }
+
+    #[test]
+    fn each_annual_row_has_the_fiscal_year_of_the_filer() {
+        let registry = Registry::embedded().unwrap();
+        // a 52/53-week filer: two year ends in the calendar year 2023
+        let facts = company(vec![("Revenues", vec![
+            fact(Some("2022-01-03"), "2023-01-01", 90.0, "10-K", "2023-02-16"),
+            fact(Some("2023-01-02"), "2023-12-31", 100.0, "10-K", "2024-02-16"),
+            fact(Some("2023-10-02"), "2023-12-31", 26.0, "10-Q", "2024-02-16"),
+        ])]);
+        let mut mapped = map_company(&registry, &facts, 12);
+        let labels = |m: &Company| -> Vec<(String, Option<i64>)> {
+            store_json(&registry, "ACME", "1", m)["periods"].as_array().unwrap().iter().map(|p| (p["form"].as_str().unwrap().into(), p["fiscal_year"].as_i64())).collect()
+        };
+        assert_eq!(labels(&mapped), [("10-K".into(), Some(2022)), ("10-K".into(), Some(2023)), ("10-Q".into(), None)]);
+        // a filer that names a year one low
+        mapped.fiscal_year_offset = -1;
+        assert_eq!(labels(&mapped)[1], ("10-K".into(), Some(2022)));
     }
 }

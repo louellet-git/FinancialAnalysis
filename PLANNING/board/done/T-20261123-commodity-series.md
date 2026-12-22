@@ -2,7 +2,7 @@
 id: T-20261123-commodity-series
 title: Load the uranium and gold series of the fund pages, each after a terms check
 area: importer
-status: backlog
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: technology
@@ -47,3 +47,9 @@ in data/raw/commodity/imf/reads.log; `imf_pcps::read_logged(cache)` is the call 
 months, 1992-01 to 2026-10. Gold row: the owner decision recorded. Open: item 2 (EIA annual, the cross-check), 3, 5, 6.
 
 Board update 2026-12-05 (Head of Staff): back to `backlog`. A part is merged (PR 265) and its branch is gone; the open parts are in the text above. The head sets `in-progress` with a new branch when work starts again.
+
+**Closed.** Decision of the Head of Staff, 2026-12-22 (owner tickets of the Head of Technology).
+- Done: item 4 (gold, World Bank, in the store) and item 1 (uranium, IMF, read at each run, no stored copy). Crude oil came with `T-20261214-e7-loaders`.
+- Not done, needs a consent: item 3 (Sprott Physical Uranium Trust: a stored copy needs its written consent).
+- Not done, no model reads them: item 2 (US EIA annual uranium report), item 5 (World Gold Council files), item 6 (the holdings file of GLD).
+  Open a new ticket when a design names one of them.

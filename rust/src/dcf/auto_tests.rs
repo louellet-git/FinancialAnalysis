@@ -1860,3 +1860,32 @@ fn the_like_for_like_free_cash_flow_adds_back_the_part_not_charged() {
         assert!((d - (1.0 - f) * 9e9).abs() < 1.0, "{h}: {d}");
     }
 }
+
+/// Ticket T-20261130-dual-class-shares: a dual-class filer (CrowdStrike, the facts of its filings up to 2020-04-17 and one
+/// count of 2026). The facts of that date hold no diluted count that a variable reads: the line with no share class says 0.
+/// The model gives a named refusal, never a value on 0 shares, and the count of a later filing does not get in.
+#[test]
+fn a_dual_class_filer_with_no_count_at_the_date_is_refused_by_name() {
+    let cache = std::env::temp_dir().join(format!("fa_dual_class_{}", std::process::id()));
+    std::fs::create_dir_all(cache.join("CRWD")).unwrap();
+    std::fs::write(cache.join("CRWD/company_facts.json"), include_str!("../../tests/fixtures/dual_class/company_facts.json")).unwrap();
+    let registry = mapcheck::registry::Registry::embedded().unwrap();
+    let day = mapcheck::dates::parse("2020-04-17").unwrap();
+    let inputs_of = |cut: Option<&str>| {
+        let r = mapcheck::run::check_ticker_filed(&registry, &cache, "CRWD", 10, day, true, cut);
+        inputs_from_report(&registry, &r, &[], "")
+    };
+    let at_date = inputs_of(Some("2020-04-17"));
+    let all_filings = inputs_of(None);
+    std::fs::remove_dir_all(&cache).unwrap();
+
+    let balance = at_date.balance.as_ref().unwrap();
+    assert_eq!(balance.end, "2020-01-31");
+    assert!(!balance.shares.is_some_and(|s| s > 0.0), "{:?}", balance.shares);
+    match build(&at_date, &table(), &[], &market(), &plain_rules(), BuildOptions::default()) {
+        Err(Refusal::Missing(v)) => assert_eq!(v, ["shares_diluted"]),
+        other => panic!("{:?}", other.err()),
+    }
+    // the count of 2026 is in the facts of all filings only: `fa dcf auto --as-of` reads these (no date cut)
+    assert_eq!(all_filings.balance.and_then(|b| b.shares), Some(1_044_469_000.0));
+}

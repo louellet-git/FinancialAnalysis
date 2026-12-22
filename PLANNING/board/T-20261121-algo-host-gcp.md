@@ -2,13 +2,13 @@
 id: T-20261121-algo-host-gcp
 title: Set up the always-on host of the quant algo engine on a free Google Cloud e2-micro
 area: trading
-status: in-progress
+status: backlog
 owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 2
 story: E4.S1
-branch: claude/algo-host-script
+branch:
 created: 2026-11-21
 acceptance: A setup guide (at most 2 pages) that the person follows to make the machine; `fa algo run` runs there as a service in market hours; the journal reaches git with a key that can push only the journal; the cost after the first day is known (0 or the IPv4 charge) and written here.
 ---
