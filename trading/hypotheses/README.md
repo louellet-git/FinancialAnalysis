@@ -52,8 +52,11 @@ The entry has four parts:
 4. **The cost.** The cost of the test in USD (sessions and data), and the time to a verdict.
 
 Power rules:
-- A hypothesis run with no power line is refused (the harness reads `entry.power` and `entry.power_value`; files registered
-  before 2026-12-22 are exempt, like files without `prior_variants`).
+- A hypothesis run with no power line is refused (the harness reads `entry.power` and `entry.power_value`). Only the five files
+  that were on main before 2026-12-22 are exempt, by their id (`ENTRY_EXEMPT` in `rust/src/portfolio/harness.rs`). The date in
+  the file does not give an exemption. An entry that is there is checked in every file.
+- A test that does not go through the harness (another command, for example a signal or an insurer backtest) puts the same
+  `[entry]` table in its design or its file, and its trials go into the total of `QUEUE.md` by hand.
 - Power below 0.5: the run is refused. A result of such a test cannot support a decision: a miss says nothing, and a hit
   overstates the edge. Get more data, or choose a larger target with a reason from the decision rule.
 - Power from 0.5 to 0.8: the run is permitted. The verdict says "low power" and gives the value.
@@ -92,7 +95,7 @@ seed = 7
 rebalance = "monthly"
 cost_bp = 10
 
-[entry]                        # needed for a file registered on or after 2026-12-22 (row A1)
+[entry]                        # needed in each new file (row A1)
 edge_reason = "text: why the edge can exist"
 who_pays = "text: which trader loses the money, or the risk of the premium"
 target_edge = "text: the smallest effect that changes what we do, and the decision rule that gives it"

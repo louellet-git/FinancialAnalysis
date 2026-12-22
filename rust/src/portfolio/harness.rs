@@ -79,8 +79,9 @@ pub struct Hypothesis {
     pub entry: Option<Entry>,
 }
 
-/// The first registration date that needs the `[entry]` table (row A1, Quality and Risk, 2026-12-22).
-pub const ENTRY_FROM: &str = "2026-12-22";
+/// The files on main before row A1 (2026-12-22): only these ids run with no `[entry]` table. The exemption is by id, not by the
+/// date that the author types (a new file with an old date needs the entry too).
+pub const ENTRY_EXEMPT: [&str; 5] = ["a009-weekly-hold-v1", "dcf-sleeve-paper-v1", "trade-walkforward-v1", "value-rank-sp500-v1", "value-rank-sp500-v2"];
 /// Below this power the run is refused; from it to `POWER_OK` the run prints a low-power warning.
 pub const POWER_MIN: f64 = 0.5;
 pub const POWER_OK: f64 = 0.8;
@@ -137,8 +138,8 @@ impl Hypothesis {
         }
         match &h.entry {
             Some(e) => e.check()?,
-            None if h.date.as_str() >= ENTRY_FROM => {
-                return Err(format!("hypothesis file: the [entry] table with its power line is needed for a file registered on or after {ENTRY_FROM} (row A1; trading/hypotheses/README.md)"));
+            None if !ENTRY_EXEMPT.contains(&h.id.as_str()) => {
+                return Err(format!("hypothesis file: the [entry] table with its power line is needed (row A1; trading/hypotheses/README.md); only the files on main before 2026-12-22 are exempt: {}", ENTRY_EXEMPT.join(", ")));
             }
             None => {}
         }
@@ -833,7 +834,7 @@ cost_bp = 10
         assert_eq!(Hypothesis::parse(&GOOD.replace("strategy = \"value-rank\"", "strategy = \"value-rank-weekly\"")).unwrap().strategy, "value-rank-weekly");
         assert!(Hypothesis::parse(&GOOD.replace("paths = 300", "pathz = 300")).is_err());
         assert!(Hypothesis::parse(&format!("{GOOD}\nextra = 1")).is_err());
-        assert!(Hypothesis::parse(GOOD).unwrap().power_note().is_none(), "a file before 2026-12-22 needs no entry");
+        assert!(Hypothesis::parse(GOOD).unwrap().power_note().is_none(), "an exempt id (a file on main before 2026-12-22) needs no entry");
         assert!(Hypothesis::parse(&GOOD.replace("oos_start = \"2023-01-01\"", "")).is_err());
         // prior_variants is needed
         assert!(Hypothesis::parse(&GOOD.replace("prior_variants = 4", "")).unwrap_err().contains("prior_variants"));
@@ -903,7 +904,7 @@ cost_bp = 10
         std::fs::create_dir_all(hypotheses_dir(&repo)).unwrap();
         let put = |id: &str, extra: &str, oos: &str| {
             let t = GOOD.replace("value-rank-sp500-v1", id).replace("2023-01-01", oos).replace("prior_variants = 4", &format!("prior_variants = 4\n{extra}"));
-            std::fs::write(hypotheses_dir(&repo).join(format!("{id}.toml")), t).unwrap();
+            std::fs::write(hypotheses_dir(&repo).join(format!("{id}.toml")), format!("{t}{ENTRY}")).unwrap();
         };
         put("a", "family = \"vr\"", "2023-01-01");
         put("b", "parent = \"a\"\noos_inherits = \"a\"", "2025-06-01");
@@ -914,7 +915,7 @@ cost_bp = 10
         let a = resolve(&repo, &load("a")).unwrap();
         assert_eq!((a.family.as_str(), a.window_id.as_str(), a.chain.len()), ("vr", "a", 1));
         // no family in the file or in the ancestors: the strategy name
-        std::fs::write(hypotheses_dir(&repo).join("z.toml"), GOOD.replace("value-rank-sp500-v1", "z")).unwrap();
+        std::fs::write(hypotheses_dir(&repo).join("z.toml"), format!("{}{ENTRY}", GOOD.replace("value-rank-sp500-v1", "z"))).unwrap();
         assert_eq!(resolve(&repo, &load("z")).unwrap().family, "value-rank");
         // a loop is an error
         put("p", "parent = \"q\"", "2023-01-01");
@@ -1027,7 +1028,7 @@ cost_bp = 10
         std::fs::create_dir_all(hypotheses_dir(&repo)).unwrap();
         let put = |id: &str, extra: &str| {
             let t = GOOD.replace("value-rank-sp500-v1", id).replace("prior_variants = 4", &format!("prior_variants = 4\n{extra}"));
-            std::fs::write(hypotheses_dir(&repo).join(format!("{id}.toml")), t).unwrap();
+            std::fs::write(hypotheses_dir(&repo).join(format!("{id}.toml")), format!("{t}{ENTRY}")).unwrap();
         };
         put("a", "family = \"one\"");
         put("b", "parent = \"a\"\nfamily = \"two\"");
@@ -1332,15 +1333,20 @@ prior_real = 0.3
 value_if_real = 4000
 "#;
 
+    /// A NEW file (id not exempt) with the given date and entry text.
     fn dated(date: &str, entry: &str) -> String {
-        format!("{}{entry}", GOOD.replace("date = \"2026-11-21\"", &format!("date = \"{date}\"")))
+        format!("{}{entry}", GOOD.replace("date = \"2026-11-21\"", &format!("date = \"{date}\"")).replace("id = \"value-rank-sp500-v1\"", "id = \"new-idea-v1\""))
     }
 
     #[test]
-    fn a_file_from_2026_12_22_without_its_entry_or_its_power_line_is_refused() {
+    fn a_new_file_without_its_entry_or_its_power_line_is_refused_whatever_its_date() {
         let e = Hypothesis::parse(&dated("2026-12-22", "")).unwrap_err();
-        assert!(e.contains("[entry]") && e.contains("2026-12-22"), "{e}");
-        assert!(Hypothesis::parse(&dated("2026-12-21", "")).is_ok(), "a file registered before the rule is exempt");
+        assert!(e.contains("[entry]") && e.contains("value-rank-sp500-v1"), "{e}");
+        assert!(Hypothesis::parse(&dated("2026-12-21", "")).unwrap_err().contains("[entry]"), "an old date typed in a new file does not exempt it");
+        assert!(Hypothesis::parse(&dated("2020-01-01", "")).is_err());
+        for id in ENTRY_EXEMPT {
+            assert!(Hypothesis::parse(&GOOD.replace("value-rank-sp500-v1", id)).is_ok(), "{id} is exempt");
+        }
         let no_power = ENTRY.lines().filter(|l| !l.starts_with("power ")).collect::<Vec<_>>().join("\n");
         assert!(Hypothesis::parse(&dated("2026-12-22", &no_power)).unwrap_err().contains("power"), "no power line: refused");
         let empty = ENTRY.replace("power = \"n 480, sd 1.5%, d 0.15%, 5% two-sided\"", "power = \" \"");
@@ -1360,6 +1366,6 @@ value_if_real = 4000
         for bad in [("0.81", "1.2"), ("prior_real = 0.3", "prior_real = -0.1"), ("cost_usd = 40", "cost_usd = 0"), ("value_if_real = 4000", "value_if_real = -1")] {
             assert!(Hypothesis::parse(&dated("2026-12-22", &ENTRY.replace(bad.0, bad.1))).is_err(), "{bad:?}");
         }
-        assert!(Hypothesis::parse(&dated("2026-12-21", &ENTRY.replace("0.81", "0.49"))).is_err(), "an entry that is there is checked also before the date");
+        assert!(Hypothesis::parse(&format!("{GOOD}{}", ENTRY.replace("0.81", "0.49"))).is_err(), "an entry that is there is checked also in an exempt file");
     }
 }
