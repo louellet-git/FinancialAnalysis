@@ -2,7 +2,7 @@
 id: T-20261121-paper-alpaca-chain
 title: An Alpaca chain for the paper trader (in place of the Cboe chain)
 area: trading
-status: in-progress
+status: review
 owner: louellet-git
 head: quant
 story: E4.S5

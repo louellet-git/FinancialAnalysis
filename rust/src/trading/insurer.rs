@@ -14,11 +14,12 @@
 
 use super::calendar::{civil_from_days, days_from_civil, is_holiday, is_session, iso, parse_iso, session_offset, weekday, Date};
 use super::data::Store;
-use super::pricecheck::{append, implied_vol, occ_symbol, read_bars};
+use super::pricecheck::{append, bar_cache, implied_vol, occ_symbol, read_bars};
 use super::pricing::{bs_price, dividend_yield, year_fraction, SyntheticPricer, VolSnapshot, CLOSE_MINUTE};
 use super::stats::{deflated_sharpe, nw_mean_t, skew_kurt};
 use crate::market::alpaca::{Client, Keys};
 use crate::market::keys::read_key;
+use crate::market::members_cli::guard_not_store;
 use crate::portfolio::harness::{code_state, prove_committed, store_state};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -40,7 +41,7 @@ USAGE:
   fa trade insurer --fetch [--cache DIR]         read the option bars of --plan into the local cache (Alpaca keys)
 
   --data DIR    the daily files SPY_1d.csv, _VIX_1d.csv, _IRX_1d.csv (default: $TRADING_DATA_DIR, else data/raw/trading)
-  --cache DIR   the local bar cache (default: data/raw/alpaca_option_bars in the repository)
+  --cache DIR   the local bar cache (default: data/local/alpaca_option_bars in the repository; not in the clone of the data store)
 
 The policy is trading/hypotheses/insurer-put-spread-v1.toml. A run that prints a result needs that file committed.
 Model prices are model prices. Alpaca historical bars are closes (feed of our plan: probably indicative), not quotes.";
@@ -931,6 +932,7 @@ fn load_bars(p: &Policy, cache: &Path) -> Result<BarPrices, String> {
 }
 
 fn fetch(repo: &Path, p: &Policy, days: &[MarketDay], cache: &Path) -> Result<String, String> {
+    guard_not_store(cache)?;
     crate::cache_only::refuse_fetch("fa trade insurer --fetch")?;
     let id = read_key(repo, "APCA_API_KEY_ID").ok_or("no APCA_API_KEY_ID: --fetch needs the Alpaca key")?;
     let secret = read_key(repo, "APCA_API_SECRET_KEY").unwrap_or_else(|| "set-by-proxy".into());
@@ -995,7 +997,7 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
     let entry = check_entry(&text, p.measurement_only)?;
     let store = a.data.clone().map_or_else(|| Store::from_env(repo), Store::new);
     let day = |s: &str| parse_iso(s).unwrap_or_else(|| days_from_civil(1970, 1, 1));
-    let cache = a.cache.clone().unwrap_or_else(|| repo.join("data/raw/alpaca_option_bars"));
+    let cache = bar_cache(repo, a.cache.as_deref());
     if a.plan || a.fetch {
         let (days, _) = load_days(&store, day(&p.bars_start), day(&p.end))?;
         if a.fetch {

@@ -355,3 +355,14 @@ fn a_run_without_the_committed_file_is_refused() {
     assert!(parse_args(&["--send".into()]).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_fetch_refuses_a_cache_in_the_store_clone() {
+    let clone = std::env::temp_dir().join(format!("fa-insurer-cache-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&clone);
+    std::fs::create_dir_all(clone.join(".git")).unwrap();
+    std::fs::write(clone.join(".git/config"), "[remote \"origin\"]\n\turl = https://github.com/louellet-git/fa-data\n").unwrap();
+    let e = fetch(&clone, &policy(), &[], &clone.join("alpaca_option_bars")).unwrap_err();
+    assert!(e.contains("fa-data") && e.contains("data/local"), "{e}");
+    let _ = std::fs::remove_dir_all(&clone);
+}
