@@ -266,7 +266,8 @@ fn a_stale_close_at_an_anchor_leaves_the_bridge_of_the_series() {
 fn the_series_keeps_the_fiscal_year_base_unless_the_user_changes_it() {
     let base = |t: &str| super::super::auto_pit::parse_rules(&series_rules(t)).unwrap();
     assert!(super::super::auto::Rules::default().base_roll);
-    assert!(!base("").base_roll);
+    assert!(!base("").base_roll && !base("").bank_model);
+    assert!(base("bank_model=1").bank_model);
     let r = base("erp=0.05");
     assert!(!r.base_roll && (r.erp.0 - 0.05).abs() < 1e-12, "the other rules of the user stay");
     assert!(base("base_roll=1").base_roll);

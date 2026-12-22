@@ -47,7 +47,7 @@ pub struct Origin {
 /// The history that a base year knows: the last `MAP_PERIODS` fiscal years up to it (the window of the model).
 fn window(years: &[BankYear], b: usize) -> Vec<RoeYear> {
     let plain: Vec<YearData> = years[(b + 1).saturating_sub(MAP_PERIODS)..=b].iter().map(|y| y.y.clone()).collect();
-    roe_years(&plain)
+    roe_years_in(&plain, BANK_ROE_LIMITS)
 }
 
 /// The base years of a company from `cut` on: the next `PIT_H` fiscal years are in sequence, the history has `min_years`
@@ -72,7 +72,7 @@ pub fn origins(years: &[BankYear], cut: i32, rules: &Rules) -> Vec<Origin> {
         for h in 0..PIT_H {
             let later = &rows[b + 1 + h];
             change = change.zip(later.star).map(|(a, s)| a + s);
-            o.roe[h] = later.roe.roe;
+            o.roe[h] = later.roe_real;
             o.star[h] = change.map(|c| c / b0);
             o.equity[h] = later.roe.equity.filter(|x| *x > 0.0).map(|e| e / b0 - 1.0);
         }
@@ -121,6 +121,11 @@ impl Scores {
     /// Mean absolute error over all company-years of T+1 to T+3.
     pub fn mae_all(&self, forecast: usize) -> f64 {
         self.abs[forecast].iter().sum::<f64>() / self.n.iter().sum::<usize>() as f64
+    }
+
+    /// B3 at one cut: each horizon of the ROE and of B* passes (the reading of the test U3 of the utilities).
+    pub fn b3(&self) -> bool {
+        self.cells[..2].iter().flatten().all(Cell::passes)
     }
 
     /// B4 at one cut: the error of the median of the model is below that of each simple rule.
@@ -223,8 +228,11 @@ fn pct(x: f64) -> String {
     format!("{:.2}", x * 100.0)
 }
 
-/// The tables of B3 and B4 for one set of scores.
-fn tables(s: &mut String, scores: &Scores) {
+/// The label of the row of the three horizons together (no pass rule).
+const POOLED: &str = "1 to 3";
+
+/// The tables of B3 and B4 for one set of scores. `judge`: print the pass rule (one cut); the pooled rows have none.
+fn tables(s: &mut String, scores: &Scores, judge: bool) {
     let _ = writeln!(s, "\nB3 | quantity | T+h | tests | below P10 % | inside P10-P90 % | above P90 % | below P50 % | pass rule (inside 75-85, each tail 5-15)");
     for (q, name) in QUANTITIES.iter().enumerate() {
         let mut total = Cell::default();
@@ -236,9 +244,9 @@ fn tables(s: &mut String, scores: &Scores) {
             total.above += c.above;
             total.below_p50 += c.below_p50;
         }
-        for (h, c) in rows.chain(std::iter::once(("1 to 3".to_string(), total))) {
+        for (h, c) in rows.chain(std::iter::once((POOLED.to_string(), total))) {
             let p = |x: usize| x as f64 / c.n.max(1) as f64 * 100.0;
-            let verdict = if q == 2 { "none" } else if c.passes() { "pass" } else { "FAIL" };
+            let verdict = if q == 2 || !judge || h == POOLED { "none" } else if c.passes() { "pass" } else { "FAIL" };
             let _ = writeln!(s, "B3 | {name} | {h} | {} | {:.1} | {:.1} | {:.1} | {:.1} | {verdict}", c.n, p(c.below), p(c.inside), p(c.above), p(c.below_p50));
         }
     }
@@ -267,7 +275,7 @@ pub fn pit_report(cache: &Path, cuts: &[i32], paths: usize, seed: u64, rules: &R
     let _ = writeln!(s, "POINT-IN-TIME TEST of the bank model (B3 and B4){}. OUT OF SAMPLE: the class numbers of a cut come from the fiscal years up to the cut only; the base years are the cut and later.", if counts_only { ", COUNTS ONLY: no score is computed" } else { "" });
     let _ = writeln!(s, "Command: fa dcf pit --template bank{} --paths {paths} --seed {seed}{}", if cuts.len() == 1 { format!(" --cut {}", cuts[0]) } else { String::new() }, if counts_only { " --counts-only" } else { "" });
     let mut pooled = Scores::default();
-    let mut b4 = Vec::new();
+    let (mut b3, mut b4) = (Vec::new(), Vec::new());
     for &cut in cuts {
         let (members, rejected) = members_at(&loaded, cut);
         let base: Vec<Vec<Origin>> = members.iter().map(|(_, y)| origins(y, cut, rules)).collect();
@@ -284,7 +292,7 @@ pub fn pit_report(cache: &Path, cuts: &[i32], paths: usize, seed: u64, rules: &R
                 let count = |h: usize| base.iter().flatten().filter(|o| [o.roe, o.star, o.equity][get][h].is_some()).count();
                 let _ = writeln!(s, "Observations of {name}: T+1 {}, T+2 {}, T+3 {}", count(0), count(1), count(2));
             }
-            for limits in [ROE_LIMITS, (-0.50, 0.60)] {
+            for limits in [ROE_LIMITS, BANK_ROE_LIMITS] {
                 let (out, all) = outside(&members, cut, limits);
                 let _ = writeln!(s, "ROE ratios up to the cut outside {:.0}% to {:.0}%: {out} of {all}", limits.0 * 100.0, limits.1 * 100.0);
             }
@@ -298,14 +306,17 @@ pub fn pit_report(cache: &Path, cuts: &[i32], paths: usize, seed: u64, rules: &R
         let results: Vec<Scores> = members.par_iter().map(|(_, y)| company_scores(y, &class, cut, paths, seed, rules)).collect();
         let mut total = Scores::default();
         results.iter().for_each(|r| total.add(r));
-        tables(&mut s, &total);
+        tables(&mut s, &total, true);
+        let _ = writeln!(s, "B3 at the cut {cut}: each horizon of (a) and (b) passes: {}", if total.b3() { "yes" } else { "NO" });
+        b3.push(total.b3());
         let _ = writeln!(s, "B4 at the cut {cut}: the median of the model has a lower error than each of the two simple rules (mean of T+1 to T+3): {}", if total.b4() { "yes" } else { "NO" });
         b4.push(total.b4());
         pooled.add(&total);
     }
     if !counts_only && cuts.len() > 1 {
         let _ = writeln!(s, "\n=== ALL CUTS POOLED (a company-year of both cuts counts two times; no pass rule is on this table) ===");
-        tables(&mut s, &pooled);
+        tables(&mut s, &pooled, false);
+        let _ = writeln!(s, "B3 (at BOTH cuts): {}", if b3.iter().all(|x| *x) { "pass" } else { "FAIL" });
         let _ = writeln!(s, "B4 (at BOTH cuts): {}", if b4.iter().all(|x| *x) { "pass" } else { "FAIL" });
     }
     let _ = writeln!(s, "\nLIMITS");

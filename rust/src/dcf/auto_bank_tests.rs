@@ -143,7 +143,7 @@ fn the_class_numbers_of_x_are_the_values_of_a_known_set() {
                     let year = 2011 + t as i32;
                     let roe = RoeYear { end: format!("{year}-12-31"), filed: format!("{}-02-15", year + 1), year, roe: Some(0.08 + 0.001 * (c % 5) as f64 + 0.002 * (t % 3) as f64), payout: Some(0.5), net_payout: Some(0.5), equity: Some(1.0), shares: None };
                     let x = if year % 2 == 0 { 0.01 } else { 0.03 } + if c.is_multiple_of(2) { 0.02 } else { -0.02 };
-                    BankRow { roe, x: Some(x), star: None }
+                    BankRow { roe_real: roe.roe, roe, x: Some(x), star: None }
                 })
                 .collect();
             (format!("B{c:02}"), rows)
@@ -536,4 +536,24 @@ fn b2_the_set_of_the_store() {
     let want: std::collections::BTreeSet<&str> = deposit.split_whitespace().chain(["BNY", "STT", "NTRS"]).collect();
     assert_eq!(want.len(), 38);
     assert_eq!(got, want, "not in the set: {:?}; extra: {:?}", want.difference(&got).collect::<Vec<_>>(), got.difference(&want).collect::<Vec<_>>());
+}
+
+/// The estimates leave out a ROE outside -50% to +60%; the real value of the test keeps it (amendment 1 of the design). ROE by hand:
+/// -45 / 100 = -45% (in both); 130 / 100 = 130% (real only).
+#[test]
+fn the_real_roe_of_the_test_has_no_limits() {
+    let y = |end: &str, ni: f64| BankYear { y: YearData { end: end.into(), filed: end.into(), net_income_common: Some(ni), equity_common: Some(100.0), ..Default::default() }, ..Default::default() };
+    let rows = bank_rows(&[y("2020-12-31", 10.0), y("2021-12-31", -45.0), y("2022-12-31", 130.0)]);
+    assert_eq!((rows[1].roe.roe, rows[1].roe_real), (Some(-0.45), Some(-0.45)));
+    assert_eq!((rows[2].roe.roe, rows[2].roe_real), (None, Some(1.3)));
+}
+
+/// `bank_model=0` gives the refusal of an engine with no bank model, also for a member of the set.
+#[test]
+fn with_the_rule_off_a_member_of_the_set_has_no_model() {
+    let mut i = AutoInputs { ticker: "T".into(), template: "bank".into(), ..Default::default() };
+    i.bank = Some(Box::new(Err("a reason".into())));
+    let get = |on: bool| build(&i, &super::auto::tests::table(), &[], &Market::default(), &Rules { bank_model: on, ..Rules::default() }, BuildOptions { valuation: true, ..BuildOptions::default() }).unwrap_err();
+    assert_eq!(get(false), Refusal::Template("bank".into()));
+    assert_eq!(get(true), Refusal::BankSet("a reason".into()));
 }

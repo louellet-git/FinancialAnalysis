@@ -1,22 +1,25 @@
 # A-046: The set of the bank model
 
 Updated: 2026-12-22. Commit: the pull request of `T-20261119-evaluator-bank`.
-Status: the design was read by Quality and Risk on 2026-12-22.
+Status: open. The design was read by Quality and Risk on 2026-12-22; the tests B3 and B4 are not run.
 
 ## Choice
+`bank_model` on (`--rules bank_model=1`): the banks of the set have a value. The stored premium series (`fa dcf premium-series`) has
+`bank_model=0` as its default, so its list does not change until a new version of the series.
+
 A company is in the set when all three are true on the date of the model:
 - the template is `bank` (`mapcheck::checks::filer_template`);
 - the SIC code is 6021 or 6022 (commercial banks);
 - net interest income / total assets of the last fiscal year is known and is not above 5% (0.05).
 
 The class numbers come from the members of the two universe lists (`sp500.txt`, `next500.txt`). A ticker outside the lists that
-passes the three rules gets a value too (a reading of the design; open). Each other company of the template `bank` gets no value
+passes the three rules gets a value too. Each other company of the template `bank` gets no value
 and a reason.
 
 ## Where used
 | Model | File | Parameter name |
 |---|---|---|
-| Bank model | `rust/src/dcf/auto_bank.rs` | `SIC_CODES`, `NII_ASSETS_MAX`, `set_rule` |
+| Bank model | `rust/src/dcf/auto_bank.rs` | `SIC_CODES`, `NII_ASSETS_MAX`, `set_rule`; `Rules::bank_model` |
 
 ## Alternatives considered
 | Alternative | Why not chosen |

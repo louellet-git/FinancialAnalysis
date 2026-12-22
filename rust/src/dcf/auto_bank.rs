@@ -24,6 +24,9 @@ use std::path::Path;
 pub const SIC_CODES: [u32; 2] = [6021, 6022];
 /// Net interest income over total assets of the last fiscal year: a bank above this value is a lender and is not in the set.
 pub const NII_ASSETS_MAX: f64 = 0.05;
+/// A ROE outside these limits is not used in an estimate (the limits of the study of 2026-11-20). The real values of the
+/// point-in-time test have no limits (`BankRow::roe_real`).
+pub const BANK_ROE_LIMITS: (f64, f64) = (-0.50, 0.60);
 /// The label of the output while the tests B3 and B4 are not run.
 pub const BANNER_BANK: &str = "B3 and B4 (the point-in-time tests) not run: a screen, not for a decision. The price is for comparison only.";
 
@@ -98,6 +101,8 @@ pub(super) fn sic_of(cache: &Path, ticker: &str) -> Option<u32> {
 pub struct BankRow {
     /// The ROE and the payout (the definitions of `roe_years`, with the dividends to common).
     pub roe: RoeYear,
+    /// The ROE with no limits: the real value that the point-in-time test scores.
+    pub roe_real: Option<f64>,
     /// Other comprehensive income over the common equity of the year before.
     pub x: Option<f64>,
     /// The change of the book equity of the model, `B*(t) - B*(t-1)`: net income to common + other comprehensive income
@@ -107,7 +112,8 @@ pub struct BankRow {
 
 pub fn bank_rows(years: &[BankYear]) -> Vec<BankRow> {
     let plain: Vec<YearData> = years.iter().map(|b| b.y.clone()).collect();
-    roe_years(&plain)
+    let real = roe_years_in(&plain, (f64::NEG_INFINITY, f64::INFINITY));
+    roe_years_in(&plain, BANK_ROE_LIMITS)
         .into_iter()
         .enumerate()
         .map(|(i, roe)| {
@@ -118,7 +124,7 @@ pub fn bank_rows(years: &[BankYear]) -> Vec<BankRow> {
                 (Some(n), Some(o), Some(d)) => Some(n + o - d - b.y.buybacks.unwrap_or(0.0)),
                 _ => None,
             };
-            BankRow { roe, x, star }
+            BankRow { roe, roe_real: real[i].roe, x, star }
         })
         .collect()
 }
@@ -361,6 +367,7 @@ pub fn build_bank(inputs: &AutoInputs, market: &Market, rules: &Rules) -> Result
         kind: "bank",
         class: class.map(|c| &c.base),
         no_class: "no class numbers of the banks on this date (fewer company-years than the least cell of the table)",
+        roe_limits: BANK_ROE_LIMITS,
         weight_cap: class.map(|c| c.slope),
         sigma_x: class.map_or(0.0, |c| c.sigma_x),
         model_text: "excess return on common equity (bank: deposit and custody banks)",

@@ -103,3 +103,16 @@ may go to code. Its two additions are here: B4 must pass at both cuts, and the r
 **The mean of x.** The model sets the mean of the other comprehensive income x to 0. That is an assumption (pension, currency and hedge
 items need not return to 0), and record A-045 says so. The code prints the class mean of x before the cut, with a t value on the year
 means. If the t value is more than 2 from 0, the results page says so. The rule does not change after the run.
+
+## Amendment 1 (2026-12-22, before the first run of B3 and B4)
+
+The code showed points where this design has two readings or no rule. This head decided them after a read of the code. Seen at that time:
+the counts of the test (35 banks and 210 base years at cut 2017; 36 and 108 at cut 2020), the class numbers of today (slope 0.283, class mean of `x` -0.43%, t -0.62) and the values of
+JPM and PNFP. Not seen: a score, a coverage or an error of B3 or B4.
+1. **B3 needs each horizon.** Pass: T+1, T+2 and T+3, for (a) the ROE and (b) `B*`, at both cuts (12 cells). This is the reading of test U3 of the
+   utilities, and it is the stricter reading. The pooled rows are printed with no pass rule.
+2. **The real ROE of the test has no limits.** The first code used the limits of the utilities (-30% to +40%) for the real values too, so an extreme outcome
+   (FCNCA 2023, +130%) was not counted. This made the test easier.
+3. **The estimates use the limits of the study of the banks, -50% to +60%.** They keep HBAN 2009 (-45%, a real credit loss).
+4. **The banks do not enter the stored premium series** (`bank_model=0` in `fa dcf premium-series`) until its owner makes a new version.
+5. All other choices are in record A-045. They follow the utility model.

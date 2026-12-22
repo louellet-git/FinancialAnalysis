@@ -41,6 +41,7 @@ fa dcf auto TICKER [OPTIONS]
   --table FILE    parameter table (default analysis/priors/process_priors_2026-11-19.toml)
   --as-of DATE    date of the model and of the yield curve (default today)
   --rules K=V,..  change a rule of the builder (a flag is 0 or 1):
+                  banks: bank_model (default 1: the banks of the set have a value; 0: no company of the template bank has a model)
                   base: base_roll (default 1: the four quarters to the last 10-Q; 0: the last fiscal year), roll_days, roll_scope,
                   roll_shorter (the limits of the roll, A-047)
                   growth and fade: history_organic, own_sigma_nu, level_kappa, fade_to_cap, long_cap (the level of the

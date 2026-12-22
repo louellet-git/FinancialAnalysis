@@ -15,28 +15,28 @@ The model of `docs/models/bank-excess-return.md` (10 explicit years). Values of 
 - `g = min(A-001, mu (1 - pi))`; no value when `k - g` is below 1 point. `k` = 10-year zero yield + beta x 4.41%; no floor.
 - Full fade (second view): the ROE goes from the ROE of year 1 to `k` in year 10 in a straight line; no terminal value.
 
-Choices of the build where the design has two readings or no rule (open):
+Choices for the points where the design has two readings or no rule. The head decided them on 2026-12-22, before the first run of B3 and B4
+(amendment 1 of the design):
 
-| Point | Choice in the code |
+| Point | Choice |
 |---|---|
-| Limits of a ROE value | -30% to +40%, the limits of the shared evaluator (the utility rule; the design names none) |
+| Limits of a ROE value in the estimates | -50% to +60%, the limits of the study of the banks (`BANK_ROE_LIMITS`). They keep HBAN 2009 (-45%, a real loss) and leave out FCNCA 2023 (+130%, a gain on a purchase) |
+| Limits of a real ROE in B3 and B4 | none: the test counts each real outcome (`BankRow::roe_real`) |
+| B3: pass rule | each of the horizons T+1, T+2 and T+3, for (a) and for (b), at both cuts (the reading of U3 of the utilities). The pooled rows have no pass rule |
 | Middle year of the slope halves (odd number of years) | second half; one value in each half is enough for a bank |
 | `sigma_x` | sample standard deviation around the mean of `x` (not around 0) |
 | "Filed before the cut" in `fa dcf pit` | fiscal-year label up to the cut (the rule of `--cut`), not the filing date |
 | No own payout value | the class median (the rule of the utility model) |
 | Dividends to common | `dividends_paid` less `preferred_dividends` only when the tag is `PaymentsOfDividends` (all classes) |
 | Start of the full fade | the ROE of year 1 at the means; `k` in year 10 |
-| B3: pass rule | printed for each horizon and for T+1 to T+3 pooled; the design does not say which decides |
 | Base year of B3 and B4 | needs the 3 later fiscal years (the rule of the utility test) |
-
-The ROE limits remove 2 company-years of the set (raw 10-K facts, store of 2026-12-22): HBAN 2009 (-45%) and FCNCA 2023 (+130%).
 
 ## Where used
 | Model | File | Parameter name |
 |---|---|---|
 | Form | `rust/src/dcf/excess_return.rs` | `Excess::sigma_x`, `MIN_K_MINUS_G` |
 | Class numbers | `rust/src/dcf/auto_bank.rs` | `bank_class`, `half_slope`, `full_fade` |
-| Evaluator | `rust/src/dcf/auto_utility.rs` | `build_excess`, `own_fit_capped`, `ROE_LIMITS`, `PAYOUT_YEARS` |
+| Evaluator | `rust/src/dcf/auto_utility.rs` | `build_excess`, `own_fit_capped`, `PAYOUT_YEARS`; `BANK_ROE_LIMITS` is in `auto_bank.rs` |
 
 ## Alternatives considered
 | Alternative | Why not chosen |
@@ -54,7 +54,7 @@ The design `analysis/priors/bank_value_model_design_2026-12-22.md` and the study
 Not known as a sensitivity table. `fa dcf auto TICKER` prints the measures of B6.
 
 ## Who decided and when
-The Head of Fundamental Research, 2026-12-22, after the read of Quality and Risk (design). The open choices: not decided.
+The Head of Fundamental Research, 2026-12-22, after the read of Quality and Risk (design). The choices of the table: the same head, the same day, before the run.
 
 ## When to examine it again
 After the result of B3 and B4.

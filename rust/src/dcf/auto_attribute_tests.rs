@@ -1132,7 +1132,8 @@ fn the_csv_with_the_reality_columns_has_the_old_columns_in_their_places() {
 #[test]
 fn a_premium_history_needs_the_base_of_the_series() {
     let on = Rules::default();
-    let off = Rules { base_roll: false, ..Rules::default() };
+    let off = Rules { base_roll: false, bank_model: false, ..Rules::default() };
+    assert!(one_base(&Rules { base_roll: false, ..Rules::default() }, true).is_err(), "the banks are not in the series");
     assert!(one_base(&on, true).unwrap_err().0.contains("base_roll=0"));
     assert!(one_base(&off, true).is_ok() && one_base(&on, false).is_ok());
 }

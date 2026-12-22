@@ -141,7 +141,7 @@ fa dcf attribute [--tickers-file FILE | TICKER ...] --from D1 --to D2 [OPTIONS]
                   same function, point in time). A measurement, never an input of the model
   --baserate-list FILE  with --reality: the tickers of the base rates (default: the tickers of the run before --top)
   --premium-history FILE  with --reality: a CSV of `fa dcf premium-series`; the premium that the list of the run (before --top)
-                  implies at D1 and at D2 (needs --rules base_roll=0, the base of the series) is put against the s1 of the rows with an anchor before D1 (percentile; rows of D1 and
+                  implies at D1 and at D2 (needs --rules base_roll=0,bank_model=0, the rules of the series) is put against the s1 of the rows with an anchor before D1 (percentile; rows of D1 and
                   later are not used). Use a history of the same list
   --jobs N       threads (default: all); the result does not depend on N";
 
@@ -2087,10 +2087,10 @@ fn date_of(o: &Opts, key: &str) -> R<(String, i64)> {
     }
 }
 
-/// The stored premium series has the fiscal-year base (`auto_premium::series_rules`): no number combines the two bases (A-047).
+/// The stored premium series has the fiscal-year base (`auto_premium::series_rules`): no number combines two rule sets (A-046, A-047).
 fn one_base(rules: &Rules, history: bool) -> R<()> {
-    if rules.base_roll && history {
-        return e("--premium-history: the stored series has the base of the last fiscal year; add --rules base_roll=0, so that both premiums have one base");
+    if (rules.base_roll || rules.bank_model) && history {
+        return e("--premium-history: the stored series has the base of the last fiscal year and no banks; add --rules base_roll=0,bank_model=0, so that both premiums have one rule set");
     }
     Ok(())
 }

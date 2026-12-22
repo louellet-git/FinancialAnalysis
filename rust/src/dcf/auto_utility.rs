@@ -74,11 +74,16 @@ pub(super) fn gap_days(from: &str, to: &str) -> Option<i64> {
 
 /// The ROE and the payout of each fiscal year (oldest first, one row for each year of `years`).
 pub fn roe_years(years: &[YearData]) -> Vec<RoeYear> {
+    roe_years_in(years, ROE_LIMITS)
+}
+
+/// `roe_years` with the limits of a class: a ROE outside `limits` is not used.
+pub fn roe_years_in(years: &[YearData], limits: (f64, f64)) -> Vec<RoeYear> {
     let mut out = Vec::with_capacity(years.len());
     for (i, y) in years.iter().enumerate() {
         let before = i.checked_sub(1).map(|j| &years[j]).filter(|p| gap_days(&p.end, &y.end).is_some_and(|g| (350..=380).contains(&g)));
         let roe = match (y.net_income_common, before.and_then(|p| p.equity_common)) {
-            (Some(ni), Some(b)) if b > 0.0 => Some(ni / b).filter(|r| *r > ROE_LIMITS.0 && *r < ROE_LIMITS.1),
+            (Some(ni), Some(b)) if b > 0.0 => Some(ni / b).filter(|r| *r > limits.0 && *r < limits.1),
             _ => None,
         };
         let (payout, net_payout) = match (y.net_income_common, y.dividends) {
@@ -364,6 +369,8 @@ pub struct ExcessSpec<'a> {
     /// The class numbers (`None`: not available on the date; `no_class` is the text of the refusal).
     pub class: Option<&'a UtilityClass>,
     pub no_class: &'a str,
+    /// A ROE outside these limits is not used.
+    pub roe_limits: (f64, f64),
     /// The cap of the weight of the own mean (`own_fit_capped`).
     pub weight_cap: Option<f64>,
     /// The standard deviation of the shock `x` of the class (0: no shock).
@@ -384,6 +391,7 @@ pub fn build_utility(inputs: &AutoInputs, market: &Market, rules: &Rules) -> Res
         kind: "utility",
         class: inputs.utility_class.as_ref(),
         no_class: "no class numbers of the utilities on this date (fewer company-years than the least cell of the table)",
+        roe_limits: ROE_LIMITS,
         weight_cap: None,
         sigma_x: 0.0,
         model_text: "excess return on common equity (template utility)",
@@ -413,7 +421,7 @@ pub fn build_excess(inputs: &AutoInputs, market: &Market, rules: &Rules, spec: &
     let balance = inputs.balance.as_ref().ok_or_else(|| Refusal::Missing(vec!["balance sheet".into()]))?;
     let mut warnings: Vec<String> = Vec::new();
     // the history: the years filed on or before the date of the model
-    let series: Vec<RoeYear> = roe_years(&inputs.years).into_iter().filter(|y| market.as_of.is_empty() || (!y.filed.is_empty() && y.filed.as_str() <= market.as_of.as_str())).collect();
+    let series: Vec<RoeYear> = roe_years_in(&inputs.years, spec.roe_limits).into_iter().filter(|y| market.as_of.is_empty() || (!y.filed.is_empty() && y.filed.as_str() <= market.as_of.as_str())).collect();
     if series.len() < rules.min_years {
         return Err(Refusal::ShortHistory(format!("{} fiscal years filed on or before the date; {} are needed", series.len(), rules.min_years)));
     }
@@ -479,7 +487,7 @@ pub fn build_excess(inputs: &AutoInputs, market: &Market, rules: &Rules, spec: &
         "ROE: history",
         format!("{} values, mean {}; last {}", roe_n, pct(roe_mean), series.last().and_then(|y| y.roe).map_or("none".into(), pct)),
         "net_income_to_common over the equity of the year before, fiscal years filed on or before the date",
-        "a value outside -30% to +40% is not used",
+        &format!("a value outside {:+.0}% to {:+.0}% is not used", spec.roe_limits.0 * 100.0, spec.roe_limits.1 * 100.0),
     );
     row("ROE: long run mu", pct(mu), "own mean and class median", &format!("{} = {w:.3}; mu = w own mean + (1 - w) class median", spec.weight_rule));
     row("ROE: process", format!("phi {:.3}, sigma {}, first value {}", class.phi, pct(class.sigma), pct(phi_first(&ex))), "class numbers", "r(t) = mu + phi (r(t-1) - mu) + e, e ~ N(0, sigma^2)");

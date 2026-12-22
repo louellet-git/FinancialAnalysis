@@ -110,6 +110,8 @@ pub struct Rules {
     /// The equity weight is the fixed point of the model's own equity value at the means: w = E(w) / (E(w) + debt), cut
     /// to 0.2 to 1.0; a model equity at or below 0 gives 0.2. Default on (A-039); off: the close x the shares (`--rules ew_fixed_point=0`).
     pub ew_fixed_point: bool,
+    /// Value the banks of the set (`auto_bank.rs`, record A-046). Off: each company of the template `bank` has no model.
+    pub bank_model: bool,
     /// The mean terminal growth is the 10-year zero yield (the long-run growth of the implied ERP of Damodaran).
     pub terminal_rf: bool,
     /// The level that the company growth fades to. `None`: the 10-year zero yield.
@@ -243,6 +245,7 @@ impl Default for Rules {
             equity_weight_one: false,
             ew_value: None,
             ew_fixed_point: true,
+            bank_model: true,
             terminal_rf: false,
             long_cap: None,
             long_run: Some(LONG_RUN_GROWTH),
@@ -1217,7 +1220,7 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
         return super::auto_utility::build_utility(inputs, market, rules);
     }
     // a bank after the bank step (`auto_bank.rs`): the excess-return model, or the reason why it is not in the set
-    if opts.valuation && inputs.template == "bank" && inputs.bank.is_some() {
+    if opts.valuation && inputs.template == "bank" && inputs.bank.is_some() && rules.bank_model {
         return super::auto_bank::build_bank(inputs, market, rules);
     }
     if !(rules.ew_fixed_point && opts.valuation) {

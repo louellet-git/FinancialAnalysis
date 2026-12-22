@@ -921,6 +921,7 @@ pub fn parse_rules(text: &str) -> R<Rules> {
             "equity_weight_one" => r.equity_weight_one = x != 0.0,
             "ew_value" => r.ew_value = if x > 0.0 { Some(x) } else { None },
             "ew_fixed_point" => r.ew_fixed_point = x != 0.0,
+            "bank_model" => r.bank_model = x != 0.0,
             "terminal_rf" => r.terminal_rf = x != 0.0,
             "long_cap" => r.long_cap = Some(x),
             "long_run" => r.long_run = if x > 0.0 { Some(x) } else { None },
