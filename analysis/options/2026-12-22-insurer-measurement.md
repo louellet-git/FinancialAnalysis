@@ -28,8 +28,8 @@ costs were 24.6 USD a spread. This policy is a test of the order pipe. It is not
 | Costs | 12,054 (expense ratio 19.7%) | 24.6 |
 | Result after costs | -4,119 (combined ratio 106.7%) | -8.4 |
 
-- Mean month -10.18 USD, Newey-West t -1.76, 407 months. With the volatility 2.35 points lower (the low side of the model
-  error), the total is -7,368 USD.
+- Mean month -10.18 USD, Newey-West t -1.76, 407 months. With the open spread at its mark the total is -4,142 USD. With the
+  volatility 2.35 points lower (the low side of the model error) it is -7,368 USD.
 - 252 spreads closed at the distance trigger and 238 at the last day. No spread had its full loss.
 - 190 permitted entry days gave no entry, because the credit was below 3 times the model error.
 - The largest fall of the cumulative result was 5,054 USD. The 2000-2002 window lost 2,498 USD and the 2007-2009 window 1,451 USD.
