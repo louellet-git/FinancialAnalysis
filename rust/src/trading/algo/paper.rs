@@ -44,7 +44,7 @@ pub const SYMBOLS: [&str; 1] = ["SPY"];
 /// times the equity of the paper account, read before the run (decision of Quality and Risk, 2026-11-30, gate G3 of step B).
 pub struct Limits {
     /// Gross exposure at most this percent (no leverage): the sleeve's own positions plus the order against the sleeve capital, and the positions
-    /// of the whole account plus the order against the account equity.
+    /// of the whole account plus the order against the smaller of the account equity and the sum of the sleeve capitals (`account_gross_limit`).
     pub gross_pct: f64,
     /// One position at entry, percent of the capital.
     pub position_entry_pct: f64,
@@ -328,11 +328,12 @@ pub fn check_order(req: &OrderReq, f: &Facts, strict: bool) -> (Vec<String>, Vec
                         no.push(format!("gross exposure {:.2} USD plus {value:.2} USD is over {}% of the capital", f.gross.unwrap_or(0.0), LIMITS.gross_pct));
                     }
                 }
-                // The account limit: the positions of the whole account plus the order, against the account equity.
+                // The account limit: the positions of the whole account plus the order. It catches a position that is in no sleeve.
                 if !need("the gross exposure of the account", f.account_gross.is_none(), &mut no) && !need("the account equity", f.account_equity.is_none(), &mut no) {
                     let (all, equity) = (f.account_gross.unwrap_or(0.0), f.account_equity.unwrap_or(0.0));
-                    if all + value > equity * LIMITS.gross_pct / 100.0 {
-                        no.push(format!("account gross exposure {all:.2} USD plus {value:.2} USD is over {}% of the account equity {equity:.2} USD", LIMITS.gross_pct));
+                    let limit = account_gross_limit(equity);
+                    if all + value > limit {
+                        no.push(format!("account gross exposure {all:.2} USD plus {value:.2} USD is over {limit:.2} USD, the smaller of the account equity {equity:.2} USD and the capital of the sleeves that run {:.2} USD", equity * RUNNING_SHARE_PCT / 100.0));
                     }
                 }
                 if !need("the 20-day dollar volume", f.adv.is_none(), &mut no) {
@@ -405,6 +406,12 @@ pub struct Account {
 /// S3 (Quality and Risk, gate cycle 1): the 3 sleeves run: 15 + 5 + 20 = 40% of the account.
 pub const RUNNING_SLEEVES: [&str; 3] = [SLEEVE_STOCK, SLEEVE_OPTION, SLEEVE_DCF];
 pub const RUNNING_SHARE_PCT: f64 = SLEEVE_STOCK_SHARE_PCT + SLEEVE_OPTION_SHARE_PCT + SLEEVE_DCF_SHARE_PCT;
+
+/// The most that all positions of the account may be worth after a buy: the smaller of the account equity and the sum of the capitals of the
+/// sleeves that run (Quality and Risk, 2026-12-22). Each sleeve is inside its own capital, so this limit catches a position of no sleeve.
+pub fn account_gross_limit(equity: f64) -> f64 {
+    equity * (RUNNING_SHARE_PCT / 100.0).min(1.0)
+}
 
 /// The account daily loss stop (on the sum of the sleeves, section 8 control 4 and G5; decision of Quality and Risk, 2026-11-30): its base is the SUM
 /// of the capitals of the sleeves that run (20% of the equity of the day before), so the stop is a loss of more than 2% of that sum (0.4% of the
@@ -10788,10 +10795,10 @@ sleeve = "spy-a"
         assert!(check_order(&buy, &Facts { gross: Some(14_078.44), ..f.clone() }, true).0.is_empty());
         let no = check_order(&buy, &Facts { gross: Some(14_078.45), ..f.clone() }, true).0;
         assert_eq!(no, vec!["gross exposure 14078.45 USD plus 689.56 USD is over 100% of the capital".to_string()]);
-        // The account limit is exact too: 97,763.78 plus 689.56 is the equity.
-        assert!(check_order(&buy, &Facts { account_gross: Some(97_763.78), ..f.clone() }, true).0.is_empty());
-        let no = check_order(&buy, &Facts { account_gross: Some(97_763.79), ..f.clone() }, true).0;
-        assert_eq!(no, vec!["account gross exposure 97763.79 USD plus 689.56 USD is over 100% of the account equity 98453.34 USD".to_string()]);
+        // The account limit: 40% of the equity (15 + 5 + 20) is 39,381.34 USD, less than the equity. 38,691.77 plus 689.56 is 39,381.33.
+        assert!(check_order(&buy, &Facts { account_gross: Some(38_691.77), ..f.clone() }, true).0.is_empty());
+        let no = check_order(&buy, &Facts { account_gross: Some(38_691.79), ..f.clone() }, true).0;
+        assert_eq!(no, vec!["account gross exposure 38691.79 USD plus 689.56 USD is over 39381.34 USD, the smaller of the account equity 98453.34 USD and the capital of the sleeves that run 39381.34 USD".to_string()]);
         for (unknown, word) in [(Facts { gross: None, ..f.clone() }, "the gross exposure is not known"), (Facts { account_gross: None, ..f.clone() }, "the gross exposure of the account is not known"), (Facts { account_equity: None, ..f.clone() }, "the account equity is not known")] {
             assert!(check_order(&buy, &unknown, true).0.iter().any(|m| m.contains(word)), "{word}");
         }
@@ -10804,17 +10811,17 @@ sleeve = "spy-a"
 
     #[test]
     fn the_account_gross_limit_still_refuses_a_buy_of_a_sleeve_that_holds_nothing() {
-        // dcf-stocks holds 141 SPY at 700 = 98,700 USD of an account of 99,000 USD: 98,700 + 700.10 is over the account equity.
+        // dcf-stocks holds 56 SPY at 700 = 39,200 USD of an account of 99,000 USD: 39,200 + 700.10 is over 39,600, the capital of the sleeves that run.
         let w = world();
         sleeve_order(&w, "fa-2026-09-18-dcf-stocks-demo-SPY-0001", "buy", "filled");
-        w.borrow_mut().orders[0].qty = 141;
-        w.borrow_mut().pos = 141;
+        w.borrow_mut().orders[0].qty = 56;
+        w.borrow_mut().pos = 56;
         w.borrow_mut().equity = 99_000.0;
         let mut r = rig_on("account-gross", &w, Some("spy-a"));
         started(&mut r).unwrap();
         decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
         assert!(posts(&r).is_empty());
-        assert!(r.buf.text().contains("account gross exposure 98700.00 USD plus"), "{}", r.buf.text());
+        assert!(r.buf.text().contains("account gross exposure 39200.00 USD plus"), "{}", r.buf.text());
     }
 
     #[test]
