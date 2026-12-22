@@ -546,6 +546,8 @@ pub struct Company {
     pub quarterly: Vec<PeriodData>,
     /// The currency of the values ("USD"; for an ifrs-full filer its reporting currency; "unknown" if that is not known). No conversion.
     pub currency: String,
+    /// The filer's naming of its fiscal years (`CompanyFacts::fiscal_year_offset`).
+    pub fiscal_year_offset: i32,
 }
 
 /// The latest `n_periods` fiscal years and `n_periods` quarters.
@@ -559,6 +561,7 @@ pub fn map_company_with(registry: &Registry, facts: &CompanyFacts, n_periods: us
         annual: Vec::new(),
         quarterly: Vec::new(),
         currency: facts.currency().unwrap_or_else(|| "unknown".to_string()),
+        fiscal_year_offset: facts.fiscal_year_offset(),
     };
     for forms in [Forms::Annual, Forms::Quarterly] {
         for end in period_ends(facts, &registry.anchors, forms, Some(n_periods)) {

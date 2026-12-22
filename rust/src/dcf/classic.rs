@@ -21,6 +21,9 @@ pub struct Period {
     /// ISO date of the filing that the figures come from (the backtest uses it).
     #[serde(default)]
     pub filed_date: String,
+    /// The filer's own number of the fiscal year (`fa import`); read it with `fy()`.
+    #[serde(default)]
+    pub fiscal_year: Option<i32>,
     #[serde(default)]
     pub revenue: Option<f64>,
     /// Shown in the fundamentals table of the report.
@@ -51,6 +54,13 @@ pub struct Period {
 }
 
 impl Period {
+    /// The fiscal-year label of an annual period: the number of the store, else (a store file of an older `fa import`, a
+    /// test file) the shared rule of the period end (`mapcheck::dates::fiscal_year_of_end`). 0 for a period end that is
+    /// not a date.
+    pub fn fy(&self) -> i32 {
+        self.fiscal_year.or_else(|| mapcheck::dates::fiscal_year_of_end(&self.period_end)).unwrap_or(0)
+    }
+
     pub fn is_annual(&self) -> bool {
         self.form == "10-K" || self.form == "10-K/A"
     }
