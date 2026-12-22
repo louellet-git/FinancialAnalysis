@@ -76,6 +76,10 @@ command counts G and prints it before the scores.
   | no check of an old year (the text that Quality and Risk read) | 805 | 42 |
   | one scope, the history stops at a mixed year | 618 | 206 |
   | one scope, with the factor (this rule) | 808 | 42 |
+- Quality and Risk accepted the factor (2026-12-22, before the score) with three conditions: the record A-047 names the assumption; the
+  command prints the number of bases with a factor and the P10, P50 and P90 of the factors before the scores; and a report line with no pass
+  rule gives Q4 and Q4b on the bases with every factor equal to 1. No limit on the factor is added after the score.
+- Correction before the score: the real four quarters had no scope check after the change above. They have it again (785 bases in the same check).
 - A year of the history needs the revenue only; the base year needs the three necessary flows.
 - Free cash flow: the quantity of `fa dcf pit` for the rules of the model, with the tax rate of each model. Between two years, the P50 of the old model is
   linear for free cash flow.

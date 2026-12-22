@@ -132,6 +132,9 @@ fn an_old_year_rolls_with_a_year_to_date_of_its_scope() {
         let mut a = ytd();
         a[2].as_mut().unwrap().scope = scope;
         let r = roll(&years(), &a, 1, &RollLimits::default(), &|v| v.len()).unwrap_or_default();
+        // three older years stay in the history of four; only 2023 can have a factor that is not 1
+        let f = factors(&years(), &a, r.len(), &RollLimits::default());
+        assert!(r.is_empty() || (f.len() == 3 && f[1..] == [1.0, 1.0] && (f[0] == 1.0) == (r[2].revenue == Some(180.0))), "{f:?}");
         r.iter().map(|y| (y.revenue.unwrap() * 100.0).round() / 100.0).collect::<Vec<_>>()
     };
     // the quarter was given again (130 -> 110) and a later 10-K gave the year again (175 -> 150): the pair 150 and 110 is one scope

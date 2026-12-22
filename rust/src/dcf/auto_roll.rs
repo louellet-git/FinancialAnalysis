@@ -60,7 +60,7 @@ impl NoRoll {
 impl YtdYear {
     /// The factor that brings the revenue of this period to the scope of `fy_revenue`, the revenue of its fiscal year that the model reads:
     /// that revenue over the fiscal-year revenue in the scope of this period. 1 when the two are equal inside the limit. `None`: no 10-K has it.
-    fn to_scope_of(&self, fy_revenue: Option<f64>, l: &RollLimits) -> Option<f64> {
+    pub fn to_scope_of(&self, fy_revenue: Option<f64>, l: &RollLimits) -> Option<f64> {
         let same = |a: f64, b: f64| (a - b).abs() <= l.scope * b.abs();
         let restated = !same(self.y.revenue?, self.scope.first?);
         let year = if restated { self.scope.year_after } else { self.scope.year_before }.filter(|y| *y > 0.0)?;
@@ -109,6 +109,11 @@ pub fn roll_one(fy: &YearData, now: Option<&YtdYear>, old: Option<&YtdYear>, lat
         // the balances and the counts are those of the quarter end
         ..now.y.clone()
     })
+}
+
+/// The factors on the year-to-date revenue of the older years of the rolled history (`rolled`: its number of years), newest first.
+pub fn factors(years: &[YearData], ytd: &[Option<YtdYear>], rolled: usize, l: &RollLimits) -> Vec<f64> {
+    years.iter().rev().zip(ytd.iter().skip(1)).take(rolled).skip(1).filter_map(|(fy, p)| p.as_ref()?.to_scope_of(fy.revenue, l)).collect()
 }
 
 /// The rolled years, oldest first. `ytd[i]` is the year to date after the fiscal year `years[n - 1 - i]` (`mapcheck::mapper::ytd_chain`).

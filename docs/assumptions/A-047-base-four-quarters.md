@@ -14,6 +14,10 @@ quarter: `rolled(k) = fiscal year(k) + year to date(k+1) - year to date(k)`. Thr
 | Difference of scope between the fiscal year and its year to date, in revenue | 1% | base year: the fiscal years stay; older year: the year-to-date revenue gets the factor of the two fiscal-year values |
 | Years that the rolled history can be shorter than the fiscal history | 2 | the fiscal years stay |
 
+The factor on an older year: a filer can give an old fiscal year again with a different scope, and not its quarter. The year-to-date
+revenue of that year is then multiplied by (fiscal-year revenue in use) / (fiscal-year revenue in the scope of the quarter).
+**Assumption:** the changed part has the same share of the quarter as of the year. The factor is on the revenue only and has no limit.
+
 ## Where used
 | Model | File | Parameter name |
 |---|---|---|
@@ -23,6 +27,7 @@ quarter: `rolled(k) = fiscal year(k) + year to date(k+1) - year to date(k)`. Thr
 | Alternative | Why not chosen |
 |---|---|
 | The last fiscal year (the default now) | The model forecasts quarters that are already reported (trap 194) |
+| Stop the history at a year with two scopes | It removes the companies that restated: 618 bases roll in place of 808 (47 companies) |
 | The old forecast, with its level moved to the last four quarters | It is the third arm of the score (Q4b) |
 
 ## Why this choice

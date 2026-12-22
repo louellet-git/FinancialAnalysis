@@ -53,6 +53,8 @@ pub struct Base {
     pub fcf: [Option<[f64; 2]>; 2],
     /// The place of the real value in P10 to P90 (-1 below, 0 inside, 1 above): rolled revenue, old revenue, rolled cash flow, old cash flow.
     pub place: [[Option<i8>; HORIZON]; 4],
+    /// The factors on the older years of its history that are not 1 (`auto_roll::factors`).
+    pub factors: Vec<f64>,
 }
 
 /// P10, P50 and P90 of the revenue and of the free cash flow of the years 1 to `HORIZON`.
@@ -174,6 +176,8 @@ fn company(job: &Job, ticker: &str, facts: &CompanyFacts) -> Out {
             .entry((k, q.clone()))
             .or_insert_with(|| {
                 let y: Vec<Option<YtdYear>> = ytd_years(reg, &ytd_chain(reg, facts, &ends[k.saturating_sub(1)..=k], q), &basis);
+                // two scopes: no actual value (design, section 3)
+                y.get(1)?.as_ref()?.to_scope_of(all_years[k].revenue, &limits).filter(|f| *f == 1.0)?;
                 roll_one(&all_years[k], y.first()?.as_ref(), y.get(1)?.as_ref(), false, &limits).ok()
             })
             .clone()
@@ -204,10 +208,14 @@ fn company(job: &Job, ticker: &str, facts: &CompanyFacts) -> Out {
             ..Default::default()
         };
         let on = Rules { base_roll: true, ..job.rules.clone() };
-        if let Err(why) = super::auto_roll::roll(&inputs.years, &inputs.ytd, on.min_years, &on.roll_limits, &super::auto::chain_len) {
-            *out.no_roll.entry(why).or_default() += 1;
-            continue;
-        }
+        let rolled = match super::auto_roll::roll(&inputs.years, &inputs.ytd, on.min_years, &on.roll_limits, &super::auto::chain_len) {
+            Ok(y) => y.len(),
+            Err(why) => {
+                *out.no_roll.entry(why).or_default() += 1;
+                continue;
+            }
+        };
+        let factors = super::auto_roll::factors(&inputs.years, &inputs.ytd, rolled, &on.roll_limits).into_iter().filter(|f| *f != 1.0).collect();
         let model = |r: &Rules| build(&inputs, job.table, job.fade, &Market::default(), r, BuildOptions { valuation: false }).ok();
         let (Some(new), Some(old)) = (model(&on), model(&Rules { base_roll: false, ..job.rules.clone() })) else {
             out.refused += 1;
@@ -220,7 +228,7 @@ fn company(job: &Job, ticker: &str, facts: &CompanyFacts) -> Out {
         let w = length as f64 / 365.25;
         let (rn, ro) = (new.summary.base_revenue, old.summary.base_revenue);
         let p50 = |b: &Bands, k: usize| -> Vec<f64> { b[k].iter().map(|x| x[1]).collect() };
-        let mut row = Base { ticker: ticker.into(), end: q.clone(), year, rev: [None; 2], fcf: [None; 2], place: [[None; HORIZON]; 4] };
+        let mut row = Base { ticker: ticker.into(), end: q.clone(), year, rev: [None; 2], fcf: [None; 2], place: [[None; HORIZON]; 4], factors };
         for h in 1..=HORIZON {
             let real = actual(j + h, length);
             let real_rev = real.as_ref().and_then(|y| y.revenue).filter(|r| *r > 0.0);
@@ -304,6 +312,16 @@ fn report(bases: &[Base]) -> String {
     s
 }
 
+/// The bases with a factor on an older year, and the size of these factors.
+fn factor_line(bases: &[Base]) -> String {
+    let f = sorted_copy(&bases.iter().flat_map(|b| b.factors.iter().copied()).collect::<Vec<_>>());
+    let n = bases.iter().filter(|b| !b.factors.is_empty()).count();
+    if f.is_empty() {
+        return "bases with a factor not equal to 1 on an older year: 0".into();
+    }
+    format!("bases with a factor not equal to 1 on an older year: {n}; these {} factors: P10 {:.3}, P50 {:.3}, P90 {:.3}", f.len(), percentile(&f, 10.0), percentile(&f, 50.0), percentile(&f, 90.0))
+}
+
 fn csv(bases: &[Base]) -> String {
     let mut s = String::from("ticker,quarter_end,rev1_new,rev1_old,rev1_level,rev2_new,rev2_old,rev2_level,fcf1_new,fcf1_old,fcf2_new,fcf2_old\n");
     let c = |v: Option<f64>| v.map_or(String::new(), |v| format!("{v:.6}"));
@@ -368,11 +386,16 @@ fn run(repo: &Path, args: &[String]) -> R<()> {
     for (why, n) in &no_roll {
         println!("  {n}: {}", why.text());
     }
+    println!("{}", factor_line(&bases));
     if limit.is_some() {
         println!("no scores: the score is read one time, on all companies");
         return Ok(());
     }
     print!("{}", report(&bases));
+    // a report with no pass rule (condition of Quality and Risk): Q4 and Q4b on the bases with no factor
+    let plain: Vec<Base> = bases.iter().filter(|b| b.factors.is_empty()).cloned().collect();
+    println!("report only, no pass rule: the {} bases with every factor equal to 1", plain.len());
+    report(&plain).lines().skip_while(|l| !l.starts_with("Q4")).take_while(|l| !l.starts_with("Q5")).for_each(|l| println!("  {}", l.replace(": PASS", "").replace(": FAIL", "")));
     if let Some(f) = opt(args, "--out") {
         std::fs::write(f, csv(&bases)).map_err(|x| DcfError(format!("{f}: {x}")))?;
     }
