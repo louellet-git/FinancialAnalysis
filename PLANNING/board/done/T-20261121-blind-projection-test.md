@@ -2,13 +2,14 @@
 id: T-20261121-blind-projection-test
 title: Test the blind projections of the DCF engine on prior data before the first weekly trade
 area: engine
-status: backlog
+status: done
+merged: the pull request of 2026-12-22 that closed 7 owner tickets (replaced by a named result)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 0.02
 story: E1.S1
-branch: claude/t1-revenue-band
+branch:
 created: 2026-11-21
 acceptance: Before the first weekly trade (paper included, 2026-11-27), the four tests below run once as written, on point-in-time data only, and their results (pass or fail, each with its number and command) are in a findings file that passed the gate of the Head of Quality and Risk; each weekly write-up then states the backtested chance of a loss and the size of a bad outcome for its rule, so that a failed trade is one that the model gave a chance before the trade.
 ---
@@ -554,3 +555,10 @@ the whole deal, the model charges w times the mean spend (A-002). Against the li
 2026-11-25. Ticket `T-20261130-fcf-low-side`.
 
 Board update 2026-12-05 (this head): back to `backlog`. T1 fails; the next step is the score of the frozen forecasts (PR 252, about 2027-04). The branch stays for that work.
+
+**Closed 2026-12-22: replaced by a named result.** Decided by the Head of Staff on 2026-12-22 (owner word of the same day on owner tickets).
+- The four tests ran one time on 2026-11-21: T1 failed, T2 to T4 passed (`analysis/priors/blind_projection_test_2026-11-21.md`).
+- Later evidence on the same question, on companies that include the ones that left: the blind read M6 of 2026-12-03,
+  TOTAL FAIL (`analysis/priors/v6_blind_read_2026-12-03.md`).
+- What stays: the score of the frozen forecasts (PR 252, about 2027-04) is row T1 of the chain in `EPICS.md`. The branch
+  `claude/t1-revenue-band` keeps its work. "No trades until T1 passes" stays in force.

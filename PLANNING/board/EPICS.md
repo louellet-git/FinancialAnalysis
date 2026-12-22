@@ -21,8 +21,8 @@ the model failed on 2026-12-03, row M6), and the person said "No trades until T1
 |---|---|---|---|
 | E1.S1 The engine is proven on past data | fundamental | `T-20261121-blind-projection-test` (T1 fails on revenue) → `T-20261121-trade-level-backtest`, `T-20261130-m3-pre2009-sources`, `T-20261202-gone-return-hole`, `T-20261201-fundamental-followups` | hold (the person paused it for E2.S1) |
 | E1.S2 The backtest is fair | technology | `T-20261121-backtest-environment-2`, `T-20261121-backtest-10ka-vintage` | next |
-| E1.S3 A rule for the side and the size | fundamental | `T-20261121-trade-side-rule` | hold (needs E1.S1) |
-| E1.S4 Weekly proposals | fundamental | `T-20261121-weekly-trade-proposals` | hold (needs E1.S1 and E1.S3) |
+| E1.S3 A rule for the side and the size | fundamental | `T-20261121-trade-side-rule` | closed 2026-12-22 (replaced by V5: no rule passed) |
+| E1.S4 Weekly proposals | fundamental | `T-20261121-weekly-trade-proposals` | closed 2026-12-22 (no value now; it opens again with a rule that passed and the end of "No trades until T1 passes") |
 
 Gap: no ticket says what the next candidate rule is after A-009. It comes from E1.S1.
 
@@ -36,7 +36,7 @@ move (new facts, time, rates, premium, growth, no model) for a list of stocks, a
 | E2.S1 The week to 2026-11-20 (report of 3 pages) | fundamental | `T-20261121-sp100-week-attribution` (done) | now (at the gate; waits for the go-ahead of the person) |
 | E2.S2 The parts that the report leaves open | fundamental | `T-20261121-premium-company-part` → `T-20261121-rates-balance-sheet` | now, next |
 | E2.S3 The common part comes from Economics, not from the prices | economics | `T-20261121-economics-view-engine` (done) (needs the SPF loader, pull request 160) → `T-20261121-economics-premium-macro` (done) → `T-20261121-economics-jst-design` (done) | now |
-| E2.S4 The study is engine code, not a script | fundamental | `T-20261121-dcf-engine-integration` | now |
+| E2.S4 The study is engine code, not a script | fundamental | `T-20261121-dcf-engine-integration` | closed 2026-12-22 |
 | E2.S5 The AI build-out: its financing and its limits (a report of 1 to 2 pages for the person) | economics (fundamental gives the filing numbers) | the ticket of the Head of Economics (2026-11-23) | now |
 | E2.S6 Why a fund or a sector is at its level: one-page answers for the person (first: URA, 2026-11-23) | economics (fundamental gives the implied numbers) | the ticket of the Head of Economics | now |
 
@@ -48,7 +48,7 @@ a recorded reason for no model, and each report that the person uses passed the 
 | Story | Lead | Tickets, in order | Mark |
 |---|---|---|---|
 | E3.S1 Models for the classes that the cash-flow model does not fit | fundamental | `T-20261119-evaluator-bank` → `T-20261120-evaluator-utility` → `T-20261119-evaluator-insurer` → `T-20261119-evaluator-reit` → `T-20261121-evaluator-captive-finance` → `T-20261119-evaluator-other-classes` (the fund look-through is in E3.S5) | next |
-| E3.S2 The judgments of the ticker models become rules | fundamental | `T-20261121-dcf-engine-from-tickers` | next |
+| E3.S2 The judgments of the ticker models become rules | fundamental | `T-20261121-dcf-engine-from-tickers` (closed) → `T-20261222-base-revenue-four-quarters` | now |
 | E3.S3 Ticker reports | fundamental | `T-20261025-ibm-q2-grading`, `T-20261119-duol-depth` (a decision of the person), `T-20261025-orcl-frontier-run` | next |
 | E3.S4 Old tickets | fundamental | `T-20261119-engine-fixed-answer-tests` (names Pytest; the repo has no Python), `T-20261025-v3-reproducibility-drift` (names a Python module) | old |
 | E3.S5 Value what a fund holds: remove the limits of the URA page (owner word 2026-11-23) | technology (data), fundamental (models) | dated fund holdings from the SEC form N-PORT → a scout of which holdings our SEC data can read (foreign filers) → the uranium prices and the physical trust in the store → a design of a value model for a miner → `T-20261119-evaluator-etf-fund` (the look-through) | now (the small parts), next (after the token reset) |

@@ -2,7 +2,8 @@
 id: T-20261121-dcf-engine-from-tickers
 title: Make the judgments of the ticker models into rules of the automatic model, one at a time
 area: engine
-status: backlog
+status: done
+merged: the pull request of 2026-12-22 that closed 7 owner tickets (closed, one new ticket)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
@@ -52,3 +53,10 @@ Each line is a judgment of the NVDA model (`analysis/NVDA/`) that could be a rul
 11. **The charge fades with the growth** (record A-002). Agree with the decision of the Head. Evidence: the ou fade with the half-life of the growth has a mean of 58% in years 1 to 3, close to the panel factor 0.55 (study 2.1); a ramp of 10 years is $5.5 of P50 lower. The engine cannot share one half-life between two processes: a candidate feature (a process that takes the half-life of another).
 12. **Equity weight from the price.** The screen takes the equity weight from the price (0.991). This model fixes it at 1.0 so that no input comes from the price. The effect is small (under 0.1 point of cost of capital), but the rule "no input from the price" is cleaner. Disagree with the screen here; low priority.
 13. **A beta that is a draw.** This model draws the beta with its standard error (0.088); the screen and IBM fix it. Evidence: a beta of 1.2 moves the P50 by $28. A draw widens the bands by little. Not a priority, but a test of the band coverage of the point-in-time test would show it.
+
+**Closed 2026-12-22: 13 candidates are too many for one ticket.** Decided by the Head of Staff on 2026-12-22 (owner word of the same day on owner tickets).
+- Candidate 1 (base revenue from the last four quarters) goes to the new ticket `T-20261222-base-revenue-four-quarters`.
+- The other candidates get "no value now". The list above stays as a record. A candidate comes back as its own ticket, with a
+  reason that does not use the price.
+- Already in the engine or the mapping: the equity weight does not read the price (candidate 12 of the notes, A-039);
+  `DebtSecuritiesCurrent` is in the registry (candidate 6).

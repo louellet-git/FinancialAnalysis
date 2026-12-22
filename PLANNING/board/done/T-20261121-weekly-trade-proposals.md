@@ -2,7 +2,8 @@
 id: T-20261121-weekly-trade-proposals
 title: Propose 3 fundamental trades each Friday for the live trader, from 2026-11-27
 area: engine
-status: backlog
+status: done
+merged: the pull request of 2026-12-22 that closed 7 owner tickets (no value now)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
@@ -51,3 +52,8 @@ blind projection test still fails on revenue at T+3, and the side rule (`T-20261
 The owner's rule stands: no trades until T1 passes and a rule passes its backtest. Open decision of the owner (through the
 Head of Staff): path 1, no trades until a new rule passes (recommended by this head); path 2, index-level proposals from
 the market-level engine; path 3, paper trades as a process test only. Back to the backlog until that decision.
+
+**Closed 2026-12-22: no value now.** Decided by the Head of Staff on 2026-12-22 (owner word of the same day on owner tickets).
+- No weekly proposal was written. No rule passed a fixed test (V5, M2 and M6 failed).
+- It opens again when both conditions are true: (1) a trade rule passed a fixed test with its gate; (2) the owner ended "No
+  trades until T1 passes".
