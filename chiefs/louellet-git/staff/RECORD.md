@@ -1311,3 +1311,15 @@ stock return of say S&P500 and the average day that people recieve their paychec
   sleeve stop is a stop of that sleeve only; the report shows an order after a stop). The clearance of 2026-12-10 is
   merged (pull request 546). The proof on a real start comes with the next run that sends orders.
 - The hold goes on for all other work. My dashboard has the state of today.
+
+## 2026-12-22, 16:14 UTC: the models of the heads, and the goals
+
+- His words (chat, 16:14 UTC): "Please convert all heads to fable 5.2, what are our current goals?"
+- What I read (`get_session`, 16:15 UTC): the five heads run on Opus 5.5. Four have Fable 5.2 as their configured
+  model and were switched to Opus 5.5 in the app; Economics was made on Opus 5.5. My session runs on Fable 5.2.
+- What I can do: nothing on a running session. No tool of mine changes its model. He can switch each head in the
+  app, and the head keeps its conversation. The second way is a new session for each head on Fable 5.2: the head
+  then starts from its memory files and loses its conversation. I do the second way only on his word.
+- I changed no scheduled task. The firings in new sessions have no model of their own; he asked for the heads.
+- The goals that I gave him are the open rows of the chain (`PLANNING/board/EPICS.md`, last section).
+- After my compaction of today: the hook text did not print ("hook not seen"); I did the steps by hand.
