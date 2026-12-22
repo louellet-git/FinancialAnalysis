@@ -85,6 +85,8 @@ date. 2019-01-11 uses the cut-2016 table.**
 - The two rises of "not monotone" have one reason: VRTX and ABNB had no value with the old base, so they had no search. With the new base they
   have a value near zero (2% and 9% of the price), and the searches for the premium and the growth are not monotone there. They have no number in the quartiles.
 - The screen uses the facts of today with the curve of the date. `fa dcf implied` uses the facts of the date.
+- Data fault: on 2020-04-17 the share count of COP is 1,000 times too small in the SEC facts, so its value / price is 1,979 with both bases (about 2 when
+  corrected). It is above 1 in both cases, so the list premium does not change. The score has no share count and no price.
 - Refused companies are not in the list premium: the size of the list is the count with a value and a price (346 -> 350, 367 -> 368,
   382 -> 384, 416 -> 418).
 
