@@ -70,17 +70,17 @@ fn the_hedged_result_is_the_result_less_the_spy_share_above_cash() {
     }
     let costs = 4.0 * 0.055 * 100.0 + 4.0 * 0.65;
     let want = (value(0) - value(last) - hedge) * 100.0 - costs;
-    let got = hedged_result(&p, &days, 0).unwrap();
+    let got = outcome(&p, &days, 0).unwrap().hedged();
     assert!((got - want).abs() < 0.05, "{got} {want}");
     // The days end before the exit: no result.
-    assert_eq!(hedged_result(&p, &days[..last], 0), None);
+    assert_eq!(outcome(&p, &days[..last], 0), None);
 }
 
 #[test]
 fn the_output_of_step_two_does_not_depend_on_the_result() {
     let p = policy();
     let days = path(400, 0.01, 0.03);
-    let weekly: Vec<Option<f64>> = entry_days(&days).into_iter().map(|i| hedged_result(&p, &days, i)).collect();
+    let weekly: Vec<Option<f64>> = entry_days(&days).into_iter().map(|i| outcome(&p, &days, i).map(|o| o.hedged())).collect();
     assert!(weekly.iter().flatten().count() > 40);
     let show = |f: &dyn Fn(f64) -> f64| render_noise(&noise(&weekly.iter().map(|v| v.map(f)).collect::<Vec<_>>(), p.nw_lags), 44.7, 5.0, 22);
     let text = show(&|x| x);
@@ -148,4 +148,38 @@ fn step_two_needs_step_one() {
     let a = |v: &[&str]| parse_args(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
     assert!(a(&["--noise"]).is_err() && a(&["--cut", "--cut-se", "3"]).is_err() && a(&["--cut", "--noise", "--cut-se", "3"]).is_err() && a(&["--noise", "--cut-se", "-1"]).is_err());
     assert_eq!(a(&["--noise", "--cut-se", "3.5"]).unwrap().cut_se, Some(3.5));
+}
+
+#[test]
+fn the_verdict_needs_the_level_and_the_target() {
+    // Two values around the mean, no lags, n = 4: standard error 5; with the cut error 12 the total is 13.
+    let v = |mean: f64, cut: f64, target: f64| verdict(&[Some(mean - 10.0), Some(mean + 10.0), Some(mean - 10.0), Some(mean + 10.0)], 0, cut, 12.0, target, 22);
+    let a = v(140.0, 100.0, 39.0);
+    assert!((a.m - 40.0).abs() < 1e-12 && (a.se - 13.0).abs() < 1e-12 && (a.limit - 3.0516).abs() < 1e-3);
+    assert!(a.pass); // z = 3.077
+    assert!(!v(139.0, 100.0, 39.0).pass); // z = 3.0
+    assert!(!v(140.0, 100.0, 41.0).pass); // below the target
+    assert!(!v(-140.0, 100.0, 39.0).pass);
+}
+
+#[test]
+fn the_run_shows_its_parts() {
+    let p = policy();
+    let v: toml::Value = toml::from_str(TEXT).unwrap();
+    let rule: RunRule = v["run"].clone().try_into().unwrap();
+    assert_eq!((rule.credit_cut_usd, rule.credit_cut_se), (91.5, 6.88));
+    let days = path(300, 0.01, 0.03);
+    let o: Vec<Outcome> = entry_days(&days).into_iter().filter_map(|i| outcome(&p, &days, i)).collect();
+    let m = |f: &dyn Fn(&Outcome) -> f64| o.iter().map(f).sum::<f64>() / o.len() as f64;
+    let text = render_run(&p, &days, &rule, 44.7);
+    assert!(text.contains(&format!("M = {:.1} after the credit cut of 91.5", m(&|o| o.net - o.hedge) - 91.5)), "{text}");
+    assert!(text.contains(&format!("before the cut {:.1}; share of SPY above cash {:.1}; cost of the hedge at 0.01 USD a share {:.1}", m(&|o| o.net), m(&|o| o.hedge), m(&|o| o.shares) * 0.01)), "{text}");
+    assert!(text.contains(&format!("2015 to 2026: {:.1} ({} spreads)", m(&|o| o.net - o.hedge) - 91.5, o.len())), "{text}");
+    // A hedge trades its first delta, each change, and the last delta.
+    let s = spread_for(&p, days[0].date, p.model_level);
+    let k = p.model_level / days[0].spot;
+    let end = days.iter().position(|d| d.date >= session_offset(s.expiry, -1, false)).unwrap();
+    let d: Vec<f64> = (0..end).map(|i| 100.0 * seller_delta(&days[i], days[i].spot * k, &s)).collect();
+    let want = d[0] + d.windows(2).map(|w| (w[1] - w[0]).abs()).sum::<f64>() + d[end - 1];
+    assert!((outcome(&p, &days, 0).unwrap().shares - want).abs() < 1e-9);
 }

@@ -69,11 +69,37 @@ mean, the total, the sign, a t value or the line with the hedge cost. A test sho
 passes the gate of Quality and Risk before it runs. It runs once, and its output is committed as it is. This is a blind estimate of the
 noise and not a trial (Quality and Risk, 2026-12-22).
 """
+two_result = """
+2026-12-22, `fa trade insurer blind --noise --cut-se 6.88`, code and file of commit aeac90ae, one run, the output as it is:
+step two (blind): 1425 spreads in 1764 weeks; standard error 9.20 USD a spread
+standard error of the credit cut 6.88 USD; target 44.7 USD; 22 trials: power 0.80: the run may be asked for
+"""
 decision = """
 Then power = Phi(44.7 / sqrt(se_one^2 + se_two^2) - 3.05). At 0.5 or more, the value goes into this file, Quality and Risk accepts it, and
 the one run is done. Below 0.5, the row becomes `refused`, and no width, sample, hedge or target is changed to reach
 0.5. Then we say plainly: our data cannot show an edge of the size that matters. The insurer stays a test of the order pipe, and a size
 above one spread is a decision of the owner on evidence from outside (rule of the Head of Staff, 2026-12-22).
+"""
+
+[run]                           # fixed on 2026-12-22, before the run and with no result known
+command = "fa trade insurer blind --run"
+credit_cut_usd = 91.5           # step one
+credit_cut_se = 6.88
+verdict = """
+M = the mean hedged result after costs of the weekly sample (step two: 1425 spreads) less the credit cut of 91.5 USD.
+SE = sqrt(9.20^2 + 6.88^2) = 11.49 USD, calculated again by the run. PASS: M / SE is at least 3.05 (two-sided 5% / 22) and M is at least 44.7 USD.
+Each other result is a FAIL: the premium that pays for this book is not shown. After a FAIL the row in QUEUE.md becomes `verdict`, the
+insurer stays a test of the order pipe, and no width, sample, hedge, cut or period is changed to get a different answer.
+A PASS is a pass on model prices with a cut. It permits an entry for a forward record on broker quotes. It permits no size and no real money.
+"""
+information = """
+Printed beside the verdict, with no weight in it: the mean result before the hedge, the mean of the SPY share, the mean cost of a hedge at
+0.01 USD a share, and M for the entries of 1993 to 2003, 2004 to 2014 and 2015 to 2026.
+"""
+limits = """
+The cut comes from 81 weekly entries of 2024 to 2026 on which both legs traded; 66 weeks have no pair of bars, and the two closes can have
+different times. The cut is on the credit at entry only: the model price at the exit has no cut. The premium before 2024 is a model
+premium with a constant skew.
 """
 
 [entry]
@@ -95,7 +121,7 @@ most 14.6 USD. With the first simulation the credit cut may have a standard erro
 small enough. So the power is not known before the two steps.
 For the widths 5 and 15 USD the same calculation gives 0.42 and 0.47 at best.
 """
-power_value = 0.35              # the low case, provisional: the two steps replace it
+power_value = 0.80              # from the two steps: 44.7 / sqrt(9.20^2 + 6.88^2) - 3.05. The simulated values before the steps: 0.35 to 0.89
 cost_usd = 60                   # three sessions, an estimate
 prior_real = 0.3
 value_if_real = 2800            # USD a year at the design capital, as in the parent. It needs the book of gate I5
