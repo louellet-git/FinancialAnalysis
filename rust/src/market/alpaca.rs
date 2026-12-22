@@ -439,6 +439,8 @@ pub struct ChainItem {
     pub ask: Option<f64>,
     pub last: Option<f64>,
     pub iv: Option<f64>,
+    /// `greeks.delta` of the snapshot.
+    pub delta: Option<f64>,
     pub volume: Option<f64>,
     /// The time of the latest quote (`latestQuote.t`), UTC seconds.
     pub quote_t: Option<i64>,
@@ -462,6 +464,7 @@ pub fn parse_chain(page: &Value) -> Result<Vec<ChainItem>, String> {
             ask: pos(&s["latestQuote"]["ap"]),
             last: pos(&s["latestTrade"]["p"]),
             iv: s["impliedVolatility"].as_f64().filter(|x| x.is_finite()),
+            delta: s["greeks"]["delta"].as_f64().filter(|x| x.is_finite()),
             volume: s["dailyBar"]["v"].as_f64(),
             quote_t: s["latestQuote"]["t"].as_str().and_then(parse_rfc3339),
             open_interest: number(&s["openInterest"]).filter(|x| x.is_finite() && *x >= 0.0),
