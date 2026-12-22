@@ -3,6 +3,7 @@ id: T-20261208-one-sided-quote-blocks-day
 title: A one-sided quote of one name does not block the order day of the targets run
 area: trading
 status: in-progress
+branch: claude/quant-targets-batch
 owner: louellet-git
 head: quant
 story: E4.S7

@@ -7,7 +7,7 @@ owner: louellet-git
 head: quant
 story: E4.S7
 order: 1
-branch: claude/quant-firing-texts
+branch: claude/quant-targets-batch
 created: 2026-12-07
 requested_by: merlan1996
 acceptance: Each firing text of each order task is a file in the repo. A test reads the `fa algo run` command of each file and passes it through `check_order_task` on a date in the task window: each command is accepted. A changed option in a file makes the test fail. Each scheduled firing is a copy of its file. Done before the next new firing of any sleeve.
