@@ -18,7 +18,7 @@ Request of the Head of Economics (2026-11-21, not urgent).
   FRED needs a key. In a cloud session the key goes through the secure credential form (never a file or a
   chat); ask the person first. Check the FRED terms for a public copy of each series (some ICE series have
   limits), and keep a series out of the public store if the terms do not permit it.
-- EFFR and SOFR of 2025: with item 1 of `T-20261120-store-arb-data-rest` (a cache file for `fa rates nyfed`).
+- EFFR and SOFR of 2025: a cache file for `fa rates nyfed` (it moved here from the closed `T-20261120-store-arb-data-rest`).
 - Cboe VX settlement files of more dates (at least 2026-08-20 and 2026-10-06): with item 2 of the same ticket.
 - Done on 2026-11-21: the Treasury nominal and real files of 2025 (store commit 33d673b).
 
@@ -38,3 +38,6 @@ The files are small (monthly or annual): one request each, no bulk download.
 Prices of `sp500.txt` and `next500.txt` from 2009-01-01 (the Nasdaq files start on 2016-11-18; Nasdaq gives at
 most 10 years; Yahoo refuses the cloud). The person said no to Tiingo (its terms forbid a public copy) and asked
 for a better source. Research of free sources with open terms is running.
+
+2026-12-22 (Head of Technology): the Cboe VX settlement files of this ticket are out: no Cboe file is permitted in the store. Do this
+ticket together with `T-20261121-fred-local`: each series from its original publisher.

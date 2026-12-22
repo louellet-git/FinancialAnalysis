@@ -7,6 +7,7 @@
 //! - Do the statements agree?         balance_sheet_identity, rollup_mismatch,
 //!                                    change_in_cash, net_income_identity
 //! - Are the periods correct?         fiscal_year_spacing, quarters_exceed_year, stale_annual
+//! - Is a value of the wrong size?    scale_error
 //! - Can the DCF use the inputs?      core_missing_critical, filled_from_filing, sign, short_history,
 //!                                    core_approximate, source_switch, revenue_small,
 //!                                    share_count_identity, share_count_scaled
@@ -640,6 +641,20 @@ pub fn check_company(registry: &Registry, company: &Company, as_of: i64) -> Vec<
 
 pub fn check_company_as(registry: &Registry, company: &Company, as_of: i64, template: &str) -> Vec<Finding> {
     let mut out = Vec::new();
+    // The periods for which a fact with a scale error of the filer was corrected or removed (scale.rs).
+    let mut scaled = Vec::new();
+    for period in company.annual.iter().chain(company.quarterly.iter()) {
+        for (variable, source) in registry.variables.iter().zip(&period.sources) {
+            if let Some(source) = source.as_deref().filter(|s| s.contains(crate::scale::NOTE)) {
+                let at = source.find(crate::scale::NOTE).unwrap_or(0);
+                scaled.push(format!("{} {} {}: {}", variable.name, period.form_label(), period.end, source[at..].trim_end_matches(')')));
+            }
+        }
+    }
+    if !scaled.is_empty() {
+        out.push(finding(Severity::Warn, "scale_error", format!("{} values: {}", scaled.len(), scaled.join(" | "))));
+    }
+
     let Some(latest) = company.annual.last() else {
         out.push(finding(Severity::Fail, "no_annual_period", "no fiscal year with an anchor fact in a 10-K"));
         return out;
