@@ -204,7 +204,7 @@ impl Store {
         Ok(loaded)
     }
 
-    fn need(&self, symbol: &str, interval: &str) -> Result<Arc<Series>, String> {
+    pub(super) fn need(&self, symbol: &str, interval: &str) -> Result<Arc<Series>, String> {
         self.get(symbol, interval)?
             .ok_or_else(|| format!("no cache file for {symbol} {interval} in {} (run `fa trade fetch`)", self.dir.display()))
     }

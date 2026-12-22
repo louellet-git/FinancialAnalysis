@@ -24,6 +24,7 @@ pub mod data;
 pub mod engine;
 pub mod fetch;
 pub mod grids;
+pub mod insurer;
 pub mod metrics;
 pub mod paper;
 pub mod premium;
