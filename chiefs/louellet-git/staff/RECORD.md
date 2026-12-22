@@ -1599,3 +1599,52 @@ stock return of say S&P500 and the average day that people recieve their paychec
 - Economics, my decision: the weekly premium series gets one new version on the new base (the last four
   quarters, A-047), run one time in chunks in a small session by Technology; the stored series is labelled
   "old base" until then.
+
+## 2026-12-22, 22:06 UTC: two filters for the idea queue (my decision; no word of his)
+
+- Quant wrote three candidates with the power first (pull request 596) and advised to run none: momentum of
+  large US stocks and of US sectors have a power of 0.65 and 0.60 on the history from 1927 but 0.27 and 0.25 on
+  1994 to 2026; a rule of value, momentum and quality together has a live MSCI index since 2015 that is 1.84%
+  a year behind MSCI USA over 10 years (95% range -4.7% to +1.1%).
+- My decision: yes to two filters for each entry, in row A1 through Quality and Risk: (1) the search for a live
+  fund or index with the rule first; (2) the power of 0.5 or more holds on the years after the publication.
+  Each entry names its evidence class: an own test, a live record, or published evidence only.
+- My reading for the goal of a profitable firm: one rule on one market is too noisy for our free data to show
+  an edge of 2% a year. The next search is for ideas with many small independent positions.
+- The rows S4, I5 and S5 of the chain are "stopped" (pull request 590 is merged).
+
+## 2026-12-22, 22:19 UTC: the search through published stock signals stops (my decision; no word of his)
+
+- Quant (pull requests 598 and 599): ten years to 2026-12-21, one fund for each known signal, against SPY
+  (14.26% a year): momentum +0.49 points, not different from chance; quality, value, dividends, buybacks, equal
+  weight and low volatility are 0.6 to 3.9 points a year behind (returns from one secondary site). An edge of
+  2% a year needs 110 or more names on 18 years of data for an even chance to see it.
+- My decision: the search of Quant through published stock signals stops. The net share issues test of
+  Fundamental Research goes on. Quant goes to the replay test, the rehearsal and the March steps.
+- For him: where to search next is a question of the goal of the firm. I put three routes to him: breadth
+  (many small positions) or a niche where we hold facts that others do not; an edge accepted on outside
+  evidence; income from the tools. No head work waits for his answer.
+
+## 2026-12-22, 22:22 UTC: the build order of the supply map (my decision; no new word of his)
+
+- Economics (pull request 594, gate of Quality and Risk: PASS): the design page of E7.S6, cobalt pilot. Free
+  sources give the country, the town, the mine, the operator and the kg by operator and by pair of countries
+  each month. They stop before one shipment (ship, container, buyer): that data is sold. The test of the events
+  on the price has low power (2 episodes known; 3 episodes find only a move of about 33%).
+- My read: accepted. My change: the page for the owner comes before any reader. Order: 1 sites, events and the
+  cited kg by operator (Economics, no reader); 2 the Eurostat reader by code (Technology, after the window
+  guard); 3 the DRC table reader only if it costs less than the agent pass; 4 Comtrade and US Census after a
+  check of the access with no key (my memory, not read at the source: both give a limited access with no key);
+  5 the command and the tests. Limit 300 USD, a message at 150 USD. No second commodity before he has read the
+  cobalt page.
+- For him: the two free registrations (UN Comtrade, US Census) are row F1 of `owner-actions.md`, only if the
+  access with no key is too small. No price level of cobalt goes on a public page (LME material).
+
+## 2026-12-22, 22:26 UTC: no registration is necessary for the supply map now
+
+- Economics (its check at the source, 22:26 UTC): UN Comtrade answers with no key (the public preview address,
+  one period for each call), and that is enough for the cobalt codes. The US Census API refuses a call with no
+  key, but the US monthly rows are in Comtrade (to 2026-06). My memory was correct for Comtrade and wrong for
+  the US Census.
+- Row F1 is removed from `owner-actions.md`. It comes back only if the access with no key becomes too small.
+- The ticket of the cobalt page is in progress (`T-20261222-e7-s6-cobalt-map`).
