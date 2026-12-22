@@ -2,7 +2,8 @@
 id: T-20261222-a1-entry-form
 title: Write the entry form of the idea queue and the rule that refuses a hypothesis run with no power line
 area: docs
-status: review
+status: done
+merged: 2026-12-22 (#560, 6305c4c)
 owner: louellet-git
 requested_by: louellet-git
 head: quality
