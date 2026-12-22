@@ -464,6 +464,9 @@ pub struct AutoInputs {
     /// The class numbers of the template `utility` on the date of the model (`auto_utility::attach_class`). `None` for any
     /// other template, and for a utility before the attach step.
     pub utility_class: Option<super::auto_utility::UtilityClass>,
+    /// The bank step of the template `bank` (`auto_bank::attach_bank`): the data of a member of the set, or the reason why the
+    /// company is not in it. `None` for any other template, and for a bank before the attach step.
+    pub bank: Option<Box<super::auto_bank::BankAttach>>,
 }
 
 /// True for dollars: an empty currency (an input made by hand or by a test) or `USD`.
@@ -842,7 +845,8 @@ pub struct AutoModel {
     pub rows: Vec<ExplainRow>,
     pub warnings: Vec<String>,
     pub summary: Summary,
-    /// The excess-return model of a company with the template `utility` (then `toml` is empty: there is no path model file).
+    /// The excess-return model of a utility or of a bank of the set (`summary.size` says which; then `toml` is empty: there is
+    /// no path model file).
     pub utility: Option<Box<super::auto_utility::UtilityModel>>,
 }
 
@@ -865,8 +869,10 @@ pub enum Refusal {
     Currency(String),
     /// The equity weight has no fixed point with a positive model equity (A-039), with the cause.
     NoEquityWeight(NoFixedPoint),
-    /// The excess-return model of a utility has no value (`k - g` below 1 point, or no positive common equity).
+    /// The excess-return model of a utility or a bank has no value (`k - g` below 1 point, or no positive common equity).
     Excess(String),
+    /// A company of the template `bank` that is not in the set of the bank model (`auto_bank::set_rule`), with the reason.
+    BankSet(String),
 }
 
 impl Refusal {
@@ -882,6 +888,7 @@ impl Refusal {
             Refusal::Currency(c) => format!("reporting currency {c}"),
             Refusal::NoEquityWeight(_) => "no fixed point of the equity weight".to_string(),
             Refusal::Excess(_) => "excess-return model: no value".to_string(),
+            Refusal::BankSet(_) => "template bank: no model".to_string(),
         }
     }
 }
@@ -898,6 +905,7 @@ impl fmt::Display for Refusal {
             Refusal::Currency(c) => write!(f, "reporting currency {c}, no conversion"),
             Refusal::NoEquityWeight(c) => write!(f, "no fixed point of the equity weight with a positive model equity: {c}"),
             Refusal::Excess(m) => write!(f, "the excess-return model has no value: {m}"),
+            Refusal::BankSet(m) => write!(f, "no model for this bank: {m}"),
         }
     }
 }
@@ -1187,6 +1195,10 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
     // a regulated utility has its own model: the excess return on book equity (`auto_utility.rs`)
     if opts.valuation && inputs.template == "utility" {
         return super::auto_utility::build_utility(inputs, market, rules);
+    }
+    // a bank after the bank step (`auto_bank.rs`): the excess-return model, or the reason why it is not in the set
+    if opts.valuation && inputs.template == "bank" && inputs.bank.is_some() {
+        return super::auto_bank::build_bank(inputs, market, rules);
     }
     if !(rules.ew_fixed_point && opts.valuation) {
         return build_once(inputs, table, fade, market, rules, opts);

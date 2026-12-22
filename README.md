@@ -132,6 +132,7 @@ fa dcf screen --tickers-file rust/mapcheck/universe/sp500.txt [--cache DIR] [--o
 fa dcf pit [--cache DIR] [--cut YEAR] [--rules K=V,..] [--out FILE]   # point-in-time test of the automatic model: real revenue and free cash flow against the bands
 fa dcf pit --template utility --cut YEAR [--cache DIR] [--paths N] [--seed S]   # point-in-time test of the utility model: real ROE and growth of the common equity at T+1 to T+3 against the bands
 fa dcf utility [TICKER ... | --tickers-file F] [--cache DIR] [--as-of D] [--class-only]   # the excess-return value of the regulated utilities (template utility) and their class numbers; no network
+fa dcf pit --template bank [--cut YEAR] [--counts-only] [--cache DIR] [--paths N] [--seed S]   # point-in-time test of the bank model (ROE and book equity bands, error of the median ROE); without --cut the cuts 2017 and 2020; --counts-only computes no score
 fa dcf assumptions [--md]   # the register of the assumptions of the automatic model: id, rule key, default (read from the code), state, record, code place
 fa dcf assumptions --effect K=V[,K=V] --tickers-file F --cache DIR --as-of D [--cut Y] [--half H]   # the screen and the point-in-time test with the default rules and with the rules: one block for a record
 fa dcf returns [--cache DIR] [--rules K=V,..] [--lag DAYS] [--out FILE]   # the point-in-time model value (P50 / price) against the later 1-year and 3-year returns

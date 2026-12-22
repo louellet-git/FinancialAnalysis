@@ -599,6 +599,8 @@ fn map_inputs_with(cache: &Path, tickers: &[String], as_of_day: i64, filed_cut: 
     let (mut inputs, secs) = map_inputs_raw(cache, tickers, as_of_day, filed_cut, periods, jobs)?;
     // a utility needs the class numbers of the utilities on the date (computed from the facts filed on or before it)
     super::auto_utility::attach_class(&mut inputs, cache, as_of_day, jobs);
+    // a bank needs the set rules and the class numbers of the banks on the date
+    super::auto_bank::attach_bank(&mut inputs, cache, as_of_day, jobs);
     Ok((inputs, secs))
 }
 
@@ -703,8 +705,10 @@ fn screen_inner(repo: &Path, args: &[String]) -> R<()> {
     }
     println!("\nTIME by stage ({} threads): mapping {map_s:.2} s | models {:.3} s | simulation {:.2} s | total {:.2} s", jobs.unwrap_or_else(rayon::current_num_threads), timing.model_s, timing.sim_s, map_s + timing.model_s + timing.sim_s);
     // a utility (excess-return model) has no growth, margin or enterprise value: it is in the lines of the value for each share only
-    println!("\nSANITY (tickers with a value; the growth, margin and EV lines have the path-model tickers only; {} utilities with the excess-return model)", values.iter().filter(|v| v.size == "utility").count());
-    let values_paths: Vec<&ScreenValue> = values.iter().copied().filter(|v| v.size != "utility").collect();
+    let banks = values.iter().filter(|v| v.size == "bank").count();
+    let banks_text = if banks > 0 { format!(", {banks} banks") } else { String::new() };
+    println!("\nSANITY (tickers with a value; the growth, margin and EV lines have the path-model tickers only; {} utilities{banks_text} with the excess-return model)", values.iter().filter(|v| v.size == "utility").count());
+    let values_paths: Vec<&ScreenValue> = values.iter().copied().filter(|v| v.size != "utility" && v.size != "bank").collect();
     println!("  EV at the P50 over base revenue: {}", quantile_text(values_paths.iter().map(|v| v.ev_revenue).collect(), 2));
     println!("  P50 value per share: {}", quantile_text(values.iter().map(|v| v.p50).collect(), 2));
     println!("  P90 / P10 of the value: {}", quantile_text(values.iter().filter(|v| v.p10 > 0.0).map(|v| v.p90 / v.p10).collect(), 2));

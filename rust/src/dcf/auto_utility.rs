@@ -68,7 +68,7 @@ pub struct RoeYear {
     pub shares: Option<f64>,
 }
 
-fn gap_days(from: &str, to: &str) -> Option<i64> {
+pub(super) fn gap_days(from: &str, to: &str) -> Option<i64> {
     Some(mapcheck::dates::parse(to.get(..10)?)? - mapcheck::dates::parse(from.get(..10)?)?)
 }
 
@@ -331,8 +331,13 @@ pub struct OwnFit {
 /// The own numbers of a company from its fiscal years (oldest first; the caller has cut the years that are not known on the
 /// date). `mu = w own mean + (1 - w) class median`; the payout is the own median of the last years cut to the class P10 and P90.
 pub fn own_fit(series: &[RoeYear], class: &UtilityClass) -> OwnFit {
+    own_fit_capped(series, class, None)
+}
+
+/// `own_fit` with a cap of the weight of the own mean (the bank model: the slope of the two halves; `None`: no cap).
+pub fn own_fit_capped(series: &[RoeYear], class: &UtilityClass, cap: Option<f64>) -> OwnFit {
     let roes: Vec<f64> = series.iter().filter_map(|y| y.roe).collect();
-    let weight = class.own_weight(roes.len());
+    let weight = cap.map_or(class.own_weight(roes.len()), |c| class.own_weight(roes.len()).min(c));
     let roe_mean = if roes.is_empty() { class.median_roe } else { roes.iter().sum::<f64>() / roes.len() as f64 };
     let mu = weight * roe_mean + (1.0 - weight) * class.median_roe;
     let own: Vec<f64> = series.iter().rev().take(PAYOUT_YEARS).filter_map(|y| y.payout).collect();
@@ -352,9 +357,48 @@ fn pct(x: f64) -> String {
     format!("{:.2}%", x * 100.0)
 }
 
+/// The texts and the numbers that a class of companies gives to the excess-return evaluator (`build_excess`).
+pub struct ExcessSpec<'a> {
+    /// `utility` or `bank`: the size of the summary.
+    pub kind: &'static str,
+    /// The class numbers (`None`: not available on the date; `no_class` is the text of the refusal).
+    pub class: Option<&'a UtilityClass>,
+    pub no_class: &'a str,
+    /// The cap of the weight of the own mean (`own_fit_capped`).
+    pub weight_cap: Option<f64>,
+    /// The standard deviation of the shock `x` of the class (0: no shock).
+    pub sigma_x: f64,
+    pub model_text: &'a str,
+    pub model_doc: &'a str,
+    pub formula: &'a str,
+    pub class_source: &'a str,
+    pub payout_source: &'a str,
+    /// The rule of the weight of the own mean.
+    pub weight_rule: &'a str,
+}
+
 /// Make the model of a utility. `Err`: the same refusals as the path model (currency, data, FAIL), no class numbers, no common
 /// equity above 0, no share count, a history shorter than `rules.min_years`, or `k - g` below 1 point (`Refusal::Excess`).
 pub fn build_utility(inputs: &AutoInputs, market: &Market, rules: &Rules) -> Result<AutoModel, Refusal> {
+    let spec = ExcessSpec {
+        kind: "utility",
+        class: inputs.utility_class.as_ref(),
+        no_class: "no class numbers of the utilities on this date (fewer company-years than the least cell of the table)",
+        weight_cap: None,
+        sigma_x: 0.0,
+        model_text: "excess return on common equity (template utility)",
+        model_doc: "docs/models/utility-excess-return.md",
+        formula: "V = B0 + sum (r(t) - k) B(t-1) / (1 + k)^t + TV / (1 + k)^N; TV = B(N) (mu - k) / (k - g)",
+        class_source: "the utilities of the two universe lists, fiscal years filed on or before the date",
+        payout_source: "(dividends_paid + repurchases_common_stock) / net income to common, the last 5 years (gross: share issues are not counted)",
+        weight_rule: "w = tau^2 / (tau^2 + sigma^2 mvf)",
+    };
+    build_excess(inputs, market, rules, &spec)
+}
+
+/// The class-neutral evaluator: the excess-return model of a company from its fiscal years (`AutoInputs::years`), its balance
+/// sheet and the numbers of its class (`ExcessSpec`).
+pub fn build_excess(inputs: &AutoInputs, market: &Market, rules: &Rules, spec: &ExcessSpec) -> Result<AutoModel, Refusal> {
     if !is_usd(&inputs.currency) {
         return Err(Refusal::Currency(inputs.currency.clone()));
     }
@@ -365,7 +409,7 @@ pub fn build_utility(inputs: &AutoInputs, market: &Market, rules: &Rules) -> Res
         let fails: Vec<String> = inputs.findings.iter().filter(|x| x.severity == "FAIL").map(|x| format!("{} ({})", x.code, x.detail)).collect();
         return Err(Refusal::Fail(fails.join("; ")));
     }
-    let class = inputs.utility_class.as_ref().ok_or_else(|| Refusal::NoPriors("no class numbers of the utilities on this date (fewer company-years than the least cell of the table)".into()))?;
+    let class = spec.class.ok_or_else(|| Refusal::NoPriors(spec.no_class.into()))?;
     let balance = inputs.balance.as_ref().ok_or_else(|| Refusal::Missing(vec!["balance sheet".into()]))?;
     let mut warnings: Vec<String> = Vec::new();
     // the history: the years filed on or before the date of the model
@@ -387,7 +431,7 @@ pub fn build_utility(inputs: &AutoInputs, market: &Market, rules: &Rules) -> Res
     let shares = share_count(balance, rules.shares_latest, &mut warnings);
 
     // the ROE process: the own mean shrunk to the class median, the first step from the last ROE; the payout
-    let OwnFit { roe_n, roe_mean, weight: w, mu, r0, payout_own, payout } = own_fit(&series, class);
+    let OwnFit { roe_n, roe_mean, weight: w, mu, r0, payout_own, payout } = own_fit_capped(&series, class, spec.weight_cap);
     let r0 = r0.unwrap_or(mu);
     if roe_n < 3 {
         warnings.push(format!("the ROE history has {roe_n} values: the long-run ROE is mostly the class median"));
@@ -410,7 +454,7 @@ pub fn build_utility(inputs: &AutoInputs, market: &Market, rules: &Rules) -> Res
     };
     let k = rf + beta * rules.erp.0;
     let g_cap = terminal_mean_growth(rules, rf_long);
-    let ex = Excess { b0, r0, mu, phi: class.phi, sigma: class.sigma, payout, k, g_cap, years: rules.years };
+    let ex = Excess { b0, r0, mu, phi: class.phi, sigma: class.sigma, sigma_x: spec.sigma_x, payout, k, g_cap, years: rules.years };
     let last = series.last().expect("the history is not empty");
     let revenue = inputs.years.iter().rev().find(|y| y.end == last.end).and_then(|y| y.revenue).unwrap_or(0.0);
     let model = UtilityModel { ex, shares, class: class.clone(), roe_n, roe_mean, weight: w, payout_own, beta, rf, erp: rules.erp.0, revenue, end: last.end.clone(), balance_end: balance.end.clone() };
@@ -422,8 +466,8 @@ pub fn build_utility(inputs: &AutoInputs, market: &Market, rules: &Rules) -> Res
     let g = ex.growth();
     let mut rows: Vec<ExplainRow> = Vec::new();
     let mut row = |input: &str, value: String, source: &str, rule: &str| rows.push(ExplainRow { input: input.into(), value, source: source.into(), rule: rule.into() });
-    row("model", "excess return on common equity (template utility)".into(), "docs/models/utility-excess-return.md", "V = B0 + sum (r(t) - k) B(t-1) / (1 + k)^t + TV / (1 + k)^N; TV = B(N) (mu - k) / (k - g)");
-    row("class numbers", class.text(), "the utilities of the two universe lists, fiscal years filed on or before the date", "computed by the code on the date (no number of the study is copied)");
+    row("model", spec.model_text.into(), spec.model_doc, spec.formula);
+    row("class numbers", class.text(), spec.class_source, "computed by the code on the date (no number of the study is copied)");
     row(
         "common equity B0",
         format!("${:.2}B at {}", b0 / 1e9, balance.end),
@@ -437,12 +481,12 @@ pub fn build_utility(inputs: &AutoInputs, market: &Market, rules: &Rules) -> Res
         "net_income_to_common over the equity of the year before, fiscal years filed on or before the date",
         "a value outside -30% to +40% is not used",
     );
-    row("ROE: long run mu", pct(mu), "own mean and class median", &format!("w = tau^2 / (tau^2 + sigma^2 mvf) = {w:.3}; mu = w own mean + (1 - w) class median"));
+    row("ROE: long run mu", pct(mu), "own mean and class median", &format!("{} = {w:.3}; mu = w own mean + (1 - w) class median", spec.weight_rule));
     row("ROE: process", format!("phi {:.3}, sigma {}, first value {}", class.phi, pct(class.sigma), pct(phi_first(&ex))), "class numbers", "r(t) = mu + phi (r(t-1) - mu) + e, e ~ N(0, sigma^2)");
     row(
         "payout",
         format!("{:.3} (own median {}; class P10 {:.3}, P90 {:.3})", payout, payout_own.map_or("none".into(), |x| format!("{x:.3}")), class.payout_p10, class.payout_p90),
-        "(dividends_paid + repurchases_common_stock) / net income to common, the last 5 years (gross: share issues are not counted)",
+        spec.payout_source,
         "the own median, cut to the class P10 and P90",
     );
     row(
@@ -459,7 +503,7 @@ pub fn build_utility(inputs: &AutoInputs, market: &Market, rules: &Rules) -> Res
         shares,
         beta,
         equity_weight: 1.0,
-        size: "utility".into(),
+        size: spec.kind.into(),
         growth_obs: roe_n,
         rf,
         erp: rules.erp.0,

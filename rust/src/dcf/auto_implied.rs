@@ -519,7 +519,7 @@ fn searches(b: &Base, p: &Point, sm: &Summary, cfg: &ImpliedConfig) -> ImpliedVa
         notes: Vec::new(),
     };
     let Some(price) = b.market.price else { return v };
-    let utility = sm.size == "utility";
+    let utility = sm.size == "utility" || sm.size == "bank";
     // 1. the premium (a higher premium gives a lower value)
     let erp_search = solve(|x| Ok(point_at_premium(b.inp, cfg, &b.market, x)?.map_or(NO_VALUE, |p| p.value)), ERP_RANGE.0, ERP_RANGE.1, price, false, Some((sm.erp, p.value)));
     match erp_search {
@@ -537,7 +537,7 @@ fn searches(b: &Base, p: &Point, sm: &Summary, cfg: &ImpliedConfig) -> ImpliedVa
     }
     // a utility has no growth or margin input (the ROE and the payout come from the class): the two searches do not apply
     if utility {
-        v.notes.push("utility:no growth or margin search".into());
+        v.notes.push(format!("{}:no growth or margin search", sm.size));
         return v;
     }
     // 2. the growth (a higher growth gives a higher value)

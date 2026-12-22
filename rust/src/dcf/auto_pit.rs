@@ -62,7 +62,10 @@ fa dcf pit [OPTIONS]
   --min-end DATE   with --freeze: only companies whose last fiscal year ends on or after DATE (default 2025-01-01)
   --template utility  test the utilities (template `utility`) instead of the standard template: the bands of the ROE and of
                    the growth of the book value for each share at T+1 to T+3 of the excess-return model, with the class numbers of the
-                   utilities from the fiscal years up to --cut (needed); the other options of this test do not apply";
+                   utilities from the fiscal years up to --cut (needed); the other options of this test do not apply
+  --template bank  the tests B3 and B4 of the bank model (the bands of the ROE and of B*, the error of the median ROE against the
+                   last ROE and the class median); without --cut the cuts 2017 and 2020. --counts-only: the set and the number of
+                   observations only, no score";
 
 /// One base year of one company, with the model band and the real values.
 #[derive(Debug, Clone, PartialEq)]
@@ -1102,7 +1105,9 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     let known = ["--cache", "--table", "--cut", "--paths", "--seed", "--rules", "--out", "--limit", "--half", "--diag", "--base-to", "--freeze", "--min-end", "--template"];
     let mut i = 0;
     while i < args.len() {
-        if known.contains(&args[i].as_str()) {
+        // the one option with no value
+        if args[i] == "--counts-only" {
+        } else if known.contains(&args[i].as_str()) {
             i += 1;
         } else {
             return Err(DcfError(format!("unknown option '{}'", args[i])));
@@ -1128,8 +1133,21 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         return Err(DcfError("--diag: the names are decline, nu, acq, fcf and rev".into()));
     }
 
+    let counts_only = args.iter().any(|a| a == "--counts-only");
+    if counts_only && opt(args, "--template") != Some("bank") {
+        return Err(DcfError("--counts-only needs --template bank".into()));
+    }
     match opt(args, "--template") {
         None | Some("standard") => {}
+        Some("bank") => {
+            let cuts = cut.map_or_else(|| super::auto_bank_cli::CUTS.to_vec(), |c| vec![c]);
+            let text = super::auto_bank_cli::pit_report(&cache, &cuts, paths, seed, &rules, counts_only)?;
+            print!("{text}");
+            if let Some(path) = opt(args, "--out") {
+                std::fs::write(path, &text).map_err(|x| DcfError(format!("{path}: {x}")))?;
+            }
+            return Ok(());
+        }
         Some("utility") => {
             let cut = cut.ok_or_else(|| DcfError("--template utility needs --cut YEAR".into()))?;
             let text = super::auto_utility_cli::pit_report(&cache, cut, paths, seed, &rules)?;
@@ -1139,7 +1157,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
             }
             return Ok(());
         }
-        Some(t) => return Err(DcfError(format!("--template: '{t}' is not standard or utility"))),
+        Some(t) => return Err(DcfError(format!("--template: '{t}' is not standard, utility or bank"))),
     }
     let t0 = Instant::now();
     let base_to: Option<i32> = opt(args, "--base-to").map(|v| v.parse().map_err(|_| DcfError(format!("bad --base-to '{v}'")))).transpose()?;
