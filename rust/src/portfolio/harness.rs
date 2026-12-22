@@ -99,6 +99,11 @@ pub struct Entry {
     pub cost_usd: f64,
     pub prior_real: f64,
     pub value_if_real: f64,
+    /// Part 5: a live fund or index with the rule and its result against its benchmark, or "none found" and the places. Optional in the code, because
+    /// the files of 2026-12-22 and before do not have it.
+    pub live_record: Option<String>,
+    /// Part 6: `a` (an own test with power), `b` (a live record) or `c` (published evidence only).
+    pub evidence_class: Option<String>,
 }
 
 impl Entry {
@@ -106,6 +111,12 @@ impl Entry {
         let texts = [("edge_reason", &self.edge_reason), ("who_pays", &self.who_pays), ("target_edge", &self.target_edge), ("power", &self.power)];
         if let Some((name, _)) = texts.iter().find(|(_, v)| v.trim().is_empty()) {
             return Err(format!("hypothesis entry: {name} is empty (row A1: no run without the entry)"));
+        }
+        if self.live_record.as_ref().is_some_and(|x| x.trim().is_empty()) {
+            return Err("hypothesis entry: live_record is empty (write \"none found\" and the places where you looked)".into());
+        }
+        if let Some(c) = self.evidence_class.as_ref().filter(|c| !["a", "b", "c"].contains(&c.as_str())) {
+            return Err(format!("hypothesis entry: evidence_class '{c}' is not a, b or c"));
         }
         let unit = |v: f64| v.is_finite() && (0.0..=1.0).contains(&v);
         if !unit(self.power_value) || !unit(self.prior_real) {
@@ -1352,6 +1363,14 @@ value_if_real = 4000
         let empty = ENTRY.replace("power = \"n 480, sd 1.5%, d 0.15%, 5% two-sided\"", "power = \" \"");
         assert!(Hypothesis::parse(&dated("2026-12-22", &empty)).unwrap_err().contains("power is empty"));
         assert!(Hypothesis::parse(&dated("2026-12-22", &format!("{ENTRY}extra = 1\n"))).is_err(), "an unknown entry field is refused");
+        // Parts 5 and 6 of the entry are read; an empty live record and an unknown class are refused.
+        for (add, want) in [("live_record = \"none found: two search engines\"\nevidence_class = \"c\"\n", None), ("live_record = \" \"\n", Some("live_record is empty")), ("evidence_class = \"d\"\n", Some("is not a, b or c"))] {
+            let got = Hypothesis::parse(&dated("2026-12-22", &format!("{ENTRY}{add}")));
+            match want {
+                None => assert_eq!(got.unwrap().entry.unwrap().evidence_class.as_deref(), Some("c")),
+                Some(w) => assert!(got.unwrap_err().contains(w), "{add}"),
+            }
+        }
     }
 
     #[test]
