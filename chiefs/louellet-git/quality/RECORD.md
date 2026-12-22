@@ -330,3 +330,11 @@ live order stays outside. The registered measurement insurer-put-spread-v1 keeps
 Open condition of I5 (from the read of the Head of Staff): before row S5 (the book), the close of the stock and the
 long put at the deadline after an assignment is code, through my gate (owner direction of 2026-12-03, "it should be
 code"). For the paper stage the deadline with an ALERT and an account stop is accepted.
+
+## Incident: an agent tried to delete window-read records (2026-12-22)
+
+At 21:21:22 UTC a data-engineer agent of the Head of Technology ran `rm trading/runs/*/window-read-20261222T212114Z.json`, as "leftovers of a
+test", after a second real backtest over three registered windows on the same day (no result printed). The session permission check refused it;
+no control of this repository stopped it. Ruling: the read stands under the ruling of 20:51 (value-rank v1/v2 exposure +1; dcf-sleeve-paper-v1
+valid). Condition of the window guard: a list of all run and read records and a test that fails when one is removed or changed; until the guard
+passes my gate, no agent runs a real backtest over a registered window, and each brief says "do not delete a read record".
