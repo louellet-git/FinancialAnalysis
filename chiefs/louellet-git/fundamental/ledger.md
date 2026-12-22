@@ -42,3 +42,4 @@
 | Dream pass, team line and board (HoS word 2026-12-05) | 2026-12-05 | the dashboard written again, one skill line (point-in-time-test, Build 7), four tickets, no agent | head only | follow-ups to done; three tickets to backlog |
 | Sleeve v1: decision on the build of 19 of 20 | 2026-12-11 | the rule text (rules 3, 6, 8; A-118), two messages, no agent | head only | accepted as a recorded deviation, with four conditions |
 | Sleeve v1: decisions of the rule owner in one record (stop of 10%, March rebalance) | 2026-12-15 | the rule file, control 4, one message, no agent | head only | positions stay after a stop; March rebalance asked from QR; else the test ends at the stop |
+| Owner tickets: one end for each of 9 (Head of Staff word 2026-12-22) | 2026-12-22 | 7 closed with a record, 1 stays open with its numbers, 1 unchanged; a new ticket for the base revenue; no agent | head only | the decisions are those of the Head of Staff |
