@@ -2,13 +2,13 @@
 id: T-20261125-bwxt-lease-scale
 title: Find the cause of the BWXT mapping FAIL (operating lease liabilities 44.221B against total liabilities 3.038B)
 area: importer
-status: backlog
+status: in-progress
 owner: louellet-git
 requested_by: louellet-git
 head: technology
 story: E5.S1
 order: 3
-branch:
+branch: claude/share-scale-guard
 created: 2026-11-25
 acceptance: The cause is known (an error of scale of the filer, or a wrong tag or period in mapcheck); `mapcheck BWXT --detail` gives no FAIL, or the FAIL stays with a recorded reason; the 2 earlier fiscal years with the same FAIL are explained.
 ---
