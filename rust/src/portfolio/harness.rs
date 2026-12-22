@@ -74,6 +74,55 @@ pub struct Hypothesis {
     /// The success criterion, written before the run.
     #[serde(default)]
     pub success: Option<String>,
+    /// The entry of the idea queue (row A1): needed in a file registered on or after `ENTRY_FROM`.
+    #[serde(default)]
+    pub entry: Option<Entry>,
+}
+
+/// The first registration date that needs the `[entry]` table (row A1, Quality and Risk, 2026-12-22).
+pub const ENTRY_FROM: &str = "2026-12-22";
+/// Below this power the run is refused; from it to `POWER_OK` the run prints a low-power warning.
+pub const POWER_MIN: f64 = 0.5;
+pub const POWER_OK: f64 = 0.8;
+
+/// The entry of the idea queue (`trading/hypotheses/README.md`, row A1): the reason for the edge and who pays, the target
+/// edge from a decision rule, the power on our data, the cost, and the inputs of the queue order.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Entry {
+    pub edge_reason: String,
+    pub who_pays: String,
+    pub target_edge: String,
+    pub power: String,
+    pub power_value: f64,
+    pub cost_usd: f64,
+    pub prior_real: f64,
+    pub value_if_real: f64,
+}
+
+impl Entry {
+    fn check(&self) -> Result<(), String> {
+        let texts = [("edge_reason", &self.edge_reason), ("who_pays", &self.who_pays), ("target_edge", &self.target_edge), ("power", &self.power)];
+        if let Some((name, _)) = texts.iter().find(|(_, v)| v.trim().is_empty()) {
+            return Err(format!("hypothesis entry: {name} is empty (row A1: no run without the entry)"));
+        }
+        let unit = |v: f64| v.is_finite() && (0.0..=1.0).contains(&v);
+        if !unit(self.power_value) || !unit(self.prior_real) {
+            return Err("hypothesis entry: power_value and prior_real are from 0 to 1".into());
+        }
+        if !(self.cost_usd.is_finite() && self.cost_usd > 0.0) || !(self.value_if_real.is_finite() && self.value_if_real >= 0.0) {
+            return Err("hypothesis entry: cost_usd must be more than 0 and value_if_real at least 0".into());
+        }
+        if self.power_value < POWER_MIN {
+            return Err(format!("hypothesis entry: power {:.2} is below {POWER_MIN}: the run is refused (a miss says nothing and a hit overstates the edge; get more data or a larger target from the decision rule)", self.power_value));
+        }
+        Ok(())
+    }
+
+    /// The order of the queue: the expected value for each USD of the test.
+    pub fn value_per_usd(&self) -> f64 {
+        self.prior_real * self.value_if_real * self.power_value / self.cost_usd
+    }
 }
 
 /// The parameters that a hypothesis file can set, and the option of the command for each.
@@ -86,7 +135,24 @@ impl Hypothesis {
         if h.prior_variants.is_none() {
             return Err("hypothesis file: prior_variants is needed (the number of variants tried before this file, even if 0)".into());
         }
+        match &h.entry {
+            Some(e) => e.check()?,
+            None if h.date.as_str() >= ENTRY_FROM => {
+                return Err(format!("hypothesis file: the [entry] table with its power line is needed for a file registered on or after {ENTRY_FROM} (row A1; trading/hypotheses/README.md)"));
+            }
+            None => {}
+        }
         Ok(h)
+    }
+
+    /// The line that the run prints about the power of its entry: a WARNING below `POWER_OK`, none without an entry.
+    pub fn power_note(&self) -> Option<String> {
+        let e = self.entry.as_ref()?;
+        Some(if e.power_value < POWER_OK {
+            format!("WARNING: low power {:.2} (below {POWER_OK}): the verdict must say \"low power\" ({})", e.power_value, e.power)
+        } else {
+            format!("power {:.2} ({}); value per USD {:.1}", e.power_value, e.power, e.value_per_usd())
+        })
     }
 
     /// Parse an ancestor or another file of the folder: a file that was registered before `prior_variants` existed
@@ -767,6 +833,7 @@ cost_bp = 10
         assert_eq!(Hypothesis::parse(&GOOD.replace("strategy = \"value-rank\"", "strategy = \"value-rank-weekly\"")).unwrap().strategy, "value-rank-weekly");
         assert!(Hypothesis::parse(&GOOD.replace("paths = 300", "pathz = 300")).is_err());
         assert!(Hypothesis::parse(&format!("{GOOD}\nextra = 1")).is_err());
+        assert!(Hypothesis::parse(GOOD).unwrap().power_note().is_none(), "a file before 2026-12-22 needs no entry");
         assert!(Hypothesis::parse(&GOOD.replace("oos_start = \"2023-01-01\"", "")).is_err());
         // prior_variants is needed
         assert!(Hypothesis::parse(&GOOD.replace("prior_variants = 4", "")).unwrap_err().contains("prior_variants"));
@@ -1251,5 +1318,48 @@ cost_bp = 10
         poison_facts(&mut facts, "2020-12-31", 1000.0);
         let v: Vec<Option<f64>> = facts.facts["us-gaap"]["Revenues"].units["USD"].iter().map(|f| f.val).collect();
         assert_eq!(v, [Some(100.0), Some(120_000.0), Some(130_000.0), Some(140.0)]);
+    }
+
+    const ENTRY: &str = r#"
+[entry]
+edge_reason = "a constraint of other traders"
+who_pays = "funds that must rebalance at the month end"
+target_edge = "2% a year net, from the decision rule"
+power = "n 480, sd 1.5%, d 0.15%, 5% two-sided"
+power_value = 0.81
+cost_usd = 40
+prior_real = 0.3
+value_if_real = 4000
+"#;
+
+    fn dated(date: &str, entry: &str) -> String {
+        format!("{}{entry}", GOOD.replace("date = \"2026-11-21\"", &format!("date = \"{date}\"")))
+    }
+
+    #[test]
+    fn a_file_from_2026_12_22_without_its_entry_or_its_power_line_is_refused() {
+        let e = Hypothesis::parse(&dated("2026-12-22", "")).unwrap_err();
+        assert!(e.contains("[entry]") && e.contains("2026-12-22"), "{e}");
+        assert!(Hypothesis::parse(&dated("2026-12-21", "")).is_ok(), "a file registered before the rule is exempt");
+        let no_power = ENTRY.lines().filter(|l| !l.starts_with("power ")).collect::<Vec<_>>().join("\n");
+        assert!(Hypothesis::parse(&dated("2026-12-22", &no_power)).unwrap_err().contains("power"), "no power line: refused");
+        let empty = ENTRY.replace("power = \"n 480, sd 1.5%, d 0.15%, 5% two-sided\"", "power = \" \"");
+        assert!(Hypothesis::parse(&dated("2026-12-22", &empty)).unwrap_err().contains("power is empty"));
+        assert!(Hypothesis::parse(&dated("2026-12-22", &format!("{ENTRY}extra = 1\n"))).is_err(), "an unknown entry field is refused");
+    }
+
+    #[test]
+    fn the_power_of_the_entry_refuses_below_one_half_and_warns_below_0_8() {
+        let h = Hypothesis::parse(&dated("2026-12-22", ENTRY)).unwrap();
+        let note = h.power_note().unwrap();
+        assert!(note.starts_with("power 0.81") && note.contains("value per USD 24.3"), "{note}");
+        let low = Hypothesis::parse(&dated("2026-12-22", &ENTRY.replace("0.81", "0.62"))).unwrap();
+        assert!(low.power_note().unwrap().starts_with("WARNING: low power 0.62"));
+        let e = Hypothesis::parse(&dated("2026-12-22", &ENTRY.replace("0.81", "0.49"))).unwrap_err();
+        assert!(e.contains("power 0.49 is below 0.5") && e.contains("refused"), "{e}");
+        for bad in [("0.81", "1.2"), ("prior_real = 0.3", "prior_real = -0.1"), ("cost_usd = 40", "cost_usd = 0"), ("value_if_real = 4000", "value_if_real = -1")] {
+            assert!(Hypothesis::parse(&dated("2026-12-22", &ENTRY.replace(bad.0, bad.1))).is_err(), "{bad:?}");
+        }
+        assert!(Hypothesis::parse(&dated("2026-12-21", &ENTRY.replace("0.81", "0.49"))).is_err(), "an entry that is there is checked also before the date");
     }
 }
