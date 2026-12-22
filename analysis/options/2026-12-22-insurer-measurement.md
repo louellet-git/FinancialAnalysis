@@ -8,7 +8,8 @@ bar part, below the 0.5 of row A1.
 
 **Answer first.** One SPY put credit spread at a time, by the rules of control 6f, lost money after costs in the measurement:
 -4,119 USD on 490 closed spreads from 1993 to 2026, or -8.4 USD a spread (model prices; measurement, no verdict on the edge).
-The policy did not earn more than its benchmark, cash. The premium was larger than the claims by 16.2 USD a spread, but the
+The result does not include the interest on the cash for the assignment. That cash alone earned 59,267 USD in the same months. With the
+policy, the cash and the spreads together earned 55,125 USD. So the policy did not earn more than its benchmark, cash. The premium was larger than the claims by 16.2 USD a spread, but the
 costs were 24.6 USD a spread. This policy is a test of the order pipe. It is not a source of income.
 
 ## 1. The run
@@ -26,7 +27,8 @@ costs were 24.6 USD a spread. This policy is a test of the order pipe. It is not
 | Premium | 61,132 | 124.8 |
 | Claims | 53,197 (loss ratio 87.0%) | 108.6 |
 | Costs | 12,054 (expense ratio 19.7%) | 24.6 |
-| Result after costs | -4,119 (combined ratio 106.7%) | -8.4 |
+| Result after costs, without interest on cash | -4,119 (combined ratio 106.7%) | -8.4 |
+| For comparison: interest on the assignment cash, same months (^IRX) | 59,267 | not applicable |
 
 - Mean month -10.18 USD, Newey-West t -1.76, 407 months. With the open spread at its mark the total is -4,142 USD. With the
   volatility 2.35 points lower (the low side of the model error) it is -7,368 USD.
@@ -69,7 +71,8 @@ I did not run the policy without the exits. That is a new trial, and it needs it
   causes to study. Both are controls of Quality and Risk. A change needs their review, a new hypothesis id and a power of at
   least 0.5.
 - The run also gives a better number for the next power line: the standard deviation of the result of one spread is about 103 USD
-  (the entry assumed 190). This number is known only after the run, so it does not change the class of this run.
+  (the entry assumed 190), and the history has 490 spreads (the entry assumed 350). These numbers are known only after the run, so they do
+  not change the class of this run. The next entry of this family must use them, and it must count at least 21 earlier trials.
 
 ## 6. Check
 A second calculation with separate code gives the same spreads, premium, claims, costs, result, exits and refused days for both rows of the
