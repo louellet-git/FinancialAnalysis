@@ -1,12 +1,13 @@
 # Model: automatic path model
 
-Updated: 2026-11-30.
+Updated: 2026-12-22.
 
 Changes of the defaults that move old numbers: 2026-11-30, A-038 (`band_q`, PR 277): the P50 of a screen moves by a
 median +5.7% and the P10 to P90 width by -14% (S&P 500 list), because a narrower draw moves the median of the paths;
 the value at the means does not change. 2026-11-30, A-039 (the equity weight, this change): the value at the means
 moves by a median +0.05% (P10 -9.7%, P90 +14.3%), 28 companies with no positive model equity get no value (for
-example AMZN and NEE), and the close of a stock no longer enters its own value.
+example AMZN and NEE), and the close of a stock no longer enters its own value. 2026-12-22, A-047 (the base, `base_roll`): the model
+starts from the four quarters to the last 10-Q; the effect is in `analysis/priors/base_four_quarters_result_2026-12-22.md`.
 
 Backtest: `fa dcf pit` (the point-in-time test of the projections, T1 of `T-20261121-blind-projection-test`) and `fa portfolio backtest --strategy value-rank` (pull request 136: no evidence of an edge on split-corrected prices).
 
@@ -27,6 +28,8 @@ valuation. Do not use it alone for a trade (`CLAUDE.md`, "Review of a valuation 
 ## Method (short)
 1. Map the company facts. Refuse a ticker with mapping status FAIL, fewer than 3
    fiscal years, or a template other than `standard` (bank, insurer, REIT, fund, foreign).
+   The years of the history then end at the quarter of the last 10-Q: fiscal year + year to date - the same period one year
+   before (A-047). When this is not possible, the fiscal years stay, with a warning.
 2. Growth: an AR(1) around a company mean that is shrunk to the cell mean. The mean fades
    by year 10 to L, the lower of the 10-year zero yield and 4.0% (A-001). A mean below L
    stays. L is also the mean of the terminal growth.
@@ -65,6 +68,7 @@ value, 3 no value, 2 an error. `fa dcf screen` gives one CSV row for each ticker
 | A-026 | SBC | A cost of the model | IBM review F5 |
 | A-011 | Cost of debt spread | 1.50% | Judgment; no source. Equity weight limited to 0.2 to 1.0 |
 | A-039 | Equity weight | the fixed point of the model's own equity value at the means (`--rules ew_fixed_point=0`: the close x the shares) | The close of the stock does not set its own value; no positive model equity at the fixed point: no value (a refusal). Study `analysis/priors/equity_weight_study_2026-11-30.md` |
+| A-047 | Base of the model | the four quarters to the last 10-Q (`--rules base_roll=0`: the last fiscal year) | Limits: 10 days, 1.0% of the revenue, 2 years. Score: `analysis/priors/base_four_quarters_score_2026-12-22.txt` |
 | A-012 | Age of a price | 10 days (curve flag: 3 days) | Conventions |
 | A-013 | Design of the process table | 60% jump, buckets, 150 obs | `docs/models/process-calibration.md` |
 | A-020 | Smaller builder conventions | `min_years` 3, `own_sigma_nu` 4, others | One record for many rows |
