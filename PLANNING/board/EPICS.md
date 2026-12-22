@@ -150,7 +150,7 @@ deliverable met proceed to next". So the order is a chain of deliverables, not a
 |---|---|---|---|---|---|
 | D1 | The store updates itself each market day (public sets) | done 2026-11-30 | technology | - | D3 |
 | D2 | The store is private | done 2026-11-30 (the owner set it; Technology read it private) | **owner** (no agent can) | - | D3, D4, D5, D6, V6 |
-| D3 | Daily closes and estimates in the store | a run adds the closes of the day for both lists | technology | D2 | V6, the weekly premium |
+| D3 | Daily closes and estimates in the store | a run adds the closes of the day for both lists. State 2026-12-22: the Nasdaq site refuses our client; the store has the closes to 2026-12-16 and the estimates to 2026-12-12 at best. Decision of the Head of Staff: a later close is read from Alpaca at run time and is not stored (the Alpaca terms give no permission for a stored copy or a second reader); the estimates have no source now (ticket `T-20261222-price-source-stop`) | technology | D2 | V6, the weekly premium |
 | D4 | Option bid and ask quotes saved each day | the store has quotes for 20 market days | technology | D2 | spreads in the backtest (the real trade prices from February 2024 come from the Alpaca data API at run time, with no need of the store) |
 | D5 | A permanent log of the paper orders | the daily report writes to the store | technology, quant | D2 | counts of clean days as a rule |
 | D6 | The market premium as a weekly series | the run writes one row for a new Friday | technology | D3 | the market gauge |
