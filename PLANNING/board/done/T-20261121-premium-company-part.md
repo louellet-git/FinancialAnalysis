@@ -2,7 +2,8 @@
 id: T-20261121-premium-company-part
 title: What explains the company part of the change of the implied premium (the change of a company less the common change)
 area: research
-status: backlog
+status: done
+merged: PR 555 (no value now)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
@@ -156,3 +157,11 @@ of Economics. STILL OPEN on this ticket: a cut parameter table; a truncation tes
 long sentences of premium-series.md; the register rows of `assumptions.rs` for A-027 to A-037.
 
 Board update 2026-12-05 (this head): back to `backlog`. No work now and the branch is gone; the open parts are in the text above.
+
+**Closed 2026-12-22: no value now.** Decided by the Head of Staff on 2026-12-22 (owner word of the same day on owner tickets).
+- Done: part 1 (the design before the analysis) and part 2 (the beta of each date and the premium sensitivity, and the split into
+  a common and a company step, in `fa dcf attribute`).
+- NOT DONE: part 3. No record of the table and of the variance shares (a), (b), (c) for the week of 2026-11-20 was found.
+- NOT RUN: part 4, the test on the weekly history. No design of it exists.
+- Also open in the text above: a parameter table cut before 2019 and a truncation test of the base rates in the suite.
+- Reason: the work explains past moves and gives no trade and no change of a value.
