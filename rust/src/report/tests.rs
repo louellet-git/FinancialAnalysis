@@ -176,6 +176,9 @@ fn jnj_texts_tables_and_chips_equal_the_python_page() {
     // Reference change of ticket T-20261121-backtest-10ka-vintage: the backtest chips (coverage 8/14, bias)
     // and the rows of the last vintage (2025-03-29) of the backtest table come from the Rust code; the
     // reason is in `jnj_figures_equal_the_python_figures`. The rest of the page is the Python page.
+    // Reference change of ticket T-20261130-fiscal-year-label-5253: the FY labels of the rows whose period ends
+    // in January (2017-01-01 is FY2016), and the backtest chips and rows: the rows that two year ends with one
+    // label had lost are back. Figures 2, 13 and 14 change in the same way. Values: docs/models/vintage-backtest.md.
     check_skeleton("JNJ");
 }
 
@@ -545,4 +548,16 @@ fn the_page_uses_the_blueprint_tokens() {
     // the same tokens as the Python page: ground, cards with square corners, one solid chip
     assert!(STYLE.contains("--bg:#f4f4f5") && STYLE.contains("border-radius:0"));
     assert!(STYLE.contains(".chip.accent{background:var(--accent-deep)"));
+}
+
+#[test]
+fn the_two_jnj_year_ends_in_2023_are_two_fiscal_years() {
+    let (repo, ticker, _, _) = setup("JNJ");
+    let company = crate::dcf::classic::Company::load(&repo.root.join("data/processed"), &ticker).unwrap();
+    let rows: Vec<(String, i32)> = clean_annuals(&company).iter().filter(|p| p.period_end.starts_with("2023-")).map(|p| (p.period_end.clone(), p.fy())).collect();
+    assert_eq!(rows, [("2023-01-01".to_string(), 2022), ("2023-12-31".to_string(), 2023)]);
+    // the number of the store wins over the rule of the date (a filer that names a year one low)
+    let mut p = clean_annuals(&company)[0].clone();
+    p.fiscal_year = Some(1999);
+    assert_eq!(p.fy(), 1999);
 }

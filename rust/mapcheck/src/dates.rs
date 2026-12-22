@@ -56,6 +56,18 @@ pub fn format(days: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
+/// The most days after 31 December at which a 52/53-week year can end and still be the year of that December.
+pub const FISCAL_YEAR_SPILL_DAYS: i64 = 10;
+
+/// The calendar year of a fiscal year that ends on `end` ("YYYY-MM-DD"): the year of the end date, but an end in the first ten
+/// days of January is of the year before (a 52/53-week year: 2023-01-01 is the year 2022). This is the one rule of all
+/// fiscal-year labels of the store, the backtest and the report. The filer's naming is added to it
+/// (`CompanyFacts::fiscal_year_offset`).
+pub fn fiscal_year_of_end(end: &str) -> Option<i32> {
+    let day = parse(end.get(..10)?)?;
+    i32::try_from(civil_from_days(day - FISCAL_YEAR_SPILL_DAYS).0).ok()
+}
+
 /// Today (UTC) as a day number.
 pub fn today() -> i64 {
     let secs = std::time::SystemTime::now()
@@ -115,5 +127,18 @@ mod tests {
         assert!(parse("2024-02-29").is_some() && parse("2000-02-29").is_some());
         assert_eq!(parse("2026-02-28").map(|d| d + 1), parse("2026-03-01"));
         assert_eq!(parse("2026-01-00"), None);
+    }
+
+    #[test]
+    fn a_year_end_in_the_first_days_of_january_is_of_the_year_before() {
+        // Johnson & Johnson: two year ends in the calendar year 2023
+        assert_eq!(fiscal_year_of_end("2023-01-01"), Some(2022));
+        assert_eq!(fiscal_year_of_end("2023-12-31"), Some(2023));
+        assert_eq!(fiscal_year_of_end("2022-01-02"), Some(2021));
+        assert_eq!(fiscal_year_of_end("2021-01-10"), Some(2020));
+        assert_eq!(fiscal_year_of_end("2021-01-11"), Some(2021));
+        assert_eq!(fiscal_year_of_end("2024-01-28"), Some(2024));
+        assert_eq!(fiscal_year_of_end("2024-12-31T00:00:00"), Some(2024));
+        assert_eq!(fiscal_year_of_end("2024"), None);
     }
 }
