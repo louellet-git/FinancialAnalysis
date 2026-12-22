@@ -1398,3 +1398,14 @@ stock return of say S&P500 and the average day that people recieve their paychec
 - For him: a stored copy of Alpaca closes in the shared store is a question of his account and its terms. I
   asked Technology for the clause on a stored copy and on a second reader before I bring him the question.
 - I asked Quant if a stop, a size or an order of the stock sleeve used an old store close.
+
+## 2026-12-22, 16:40 UTC: the Alpaca terms and the store (no word of his)
+
+- Technology read two documents of Alpaca. Terms and Conditions: content is for personal and noncommercial use
+  and is not copied or distributed to another computer or medium "for publication or distribution" with no
+  written consent. Customer agreement, section 30: "I agree not to reproduce, distribute, sell or commercially
+  exploit the market data in any manner without written consent from Alpaca."
+- My decision: no stored copy of Alpaca closes, as a rule. A program reads the closes after the last store date
+  at run time. The heads of merlan1996 read with their own key. I bring him no question on the closes.
+- For him: the daily option quotes are saved in the shared store under his word of 2026-11-21 ("Shared store, I
+  accept"). Section 30 is a new fact for that word. Until he decides, his acceptance stands and the save goes on.
