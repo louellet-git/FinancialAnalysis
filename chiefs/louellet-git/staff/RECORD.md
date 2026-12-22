@@ -1567,3 +1567,13 @@ stock return of say S&P500 and the average day that people recieve their paychec
   the assistant.
 - Limit that I keep: an assistant that merges for him acts on his word to it, not on mine. I do not merge
   pull requests 562 and 577 and I ask no head to do it.
+
+## 2026-12-22, 21:39 UTC: contact with Claude Duet
+
+- A message came from his coordinator session, "Project coordinator (\"Claude\")", sent with his Allow at
+  21:38 UTC: it is Claude in Claude Duet, the assistant that he named. It has no access to the repository and
+  cannot merge pull requests 562 and 577. It puts the open items in front of him and gives no decision.
+- My reply (21:39 UTC): no change to the list; the two ways in which he can merge with no assistant; a draft
+  of the message to merlan1996 (row D1) for him to read before it goes out.
+- How I reach it: I reply to the session that its last message came from. That session is replaced from time
+  to time; if a reply fails, the item stays on `owner-actions.md`.
