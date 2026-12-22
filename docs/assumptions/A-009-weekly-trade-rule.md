@@ -31,7 +31,7 @@ example 2026-11-26) and the SEC facts filed by that day. Never a later close:
 ## Where used
 | Model | File | Parameter name |
 |---|---|---|
-| Weekly proposals | `PLANNING/board/T-20261121-weekly-trade-proposals.md` | this record |
+| Weekly proposals | `PLANNING/board/done/T-20261121-weekly-trade-proposals.md` | this record |
 | Strategy | `rust/src/portfolio/strategies.rs` | `ValueRank`, `top_quintile_by_sector` |
 
 ## Alternatives considered

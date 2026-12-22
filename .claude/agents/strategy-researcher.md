@@ -2,7 +2,7 @@
 name: strategy-researcher
 description: Use for the option bots, the backtest (`fa trade backtest`), the paper trader (`fa trade paper`) and the research notes in `trading/research/`. Give it the ticket and the worktree path. Do not use it for option pricing models (volatility-derivatives-quant) or for any code that sends a live order.
 tools: Read, Grep, Glob, Edit, Write, Bash
-model: sonnet
+model: opus
 color: blue
 skills:
   - point-in-time-test

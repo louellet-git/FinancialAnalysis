@@ -1,0 +1,41 @@
+hypothesis trading/hypotheses/e7-signal-b-v1.toml commit 45c66ecd77189de9ab96a7125198b0936ba1324c (2026-12-22T17:17:01+00:00); code 45c66ecd77189de9ab96a7125198b0936ba1324c; store commit ca85264931b7841035226b3864834c621084d5da
+E7 signal B, seen history (NOT blind), holding months 2017-12 to 2026-10. Price closes; costs assumed, not measured.
+Pass: Sharpe difference >= 0.20 AND p < 0.0125 (paired block bootstrap, block 6, 10000 draws, seed 20261206).
+Trials: 25 on the page, 4 in signal B; prior_variants 2. Power 18% at a true gain of 0.30 (page, Table 8, assumed S and correlation).
+
+== GLD == cost 10 bp a switch (double 20 bp); month ends 2016-11 to 2026-10
+  R1 (12-month return): N = 107 months, 81 long (75.7%), 11 switches
+    Sharpe rule 0.517, buy and hold 0.676, difference -0.159; one-sided p 0.8637; bootstrap SE 0.139, t -1.15
+    max drawdown (month ends): rule 26.5%, buy and hold 26.5%
+    deflated Sharpe ratio of the rule (25 trials): 0.325 (monthly SR0 0.193); reported, does not decide
+    double cost: difference -0.167, p 0.8713 (does not decide)
+    calibration months 2017-12 to 2019-12 (25), disclosure only: S of buy and hold 0.59 (assumed 0.5), correlation 0.90 (assumed 0.8)
+    VERDICT GLD R1 (12-month return): FAIL: the rule is removed for this fund; low power: 42% GLD, 31% URA (branch 1), 18% branch 2 (this run), at a true Sharpe gain of 0.30 (page, Table 8).
+  R2 (10-month mean): N = 107 months, 78 long (72.9%), 18 switches
+    Sharpe rule 0.588, buy and hold 0.676, difference -0.088; one-sided p 0.6717; bootstrap SE 0.183, t -0.48
+    max drawdown (month ends): rule 27.0%, buy and hold 26.5%
+    deflated Sharpe ratio of the rule (25 trials): 0.404 (monthly SR0 0.193); reported, does not decide
+    double cost: difference -0.102, p 0.6970 (does not decide)
+    calibration months 2017-12 to 2019-12 (25), disclosure only: S of buy and hold 0.59 (assumed 0.5), correlation 0.89 (assumed 0.8)
+    VERDICT GLD R2 (10-month mean): FAIL: the rule is removed for this fund; low power: 42% GLD, 31% URA (branch 1), 18% branch 2 (this run), at a true Sharpe gain of 0.30 (page, Table 8).
+  Both rules fail: signal B is removed for GLD; no direction is claimed.
+
+== URA == cost 20 bp a switch (double 40 bp); month ends 2016-11 to 2026-10
+  R1 (12-month return): N = 107 months, 64 long (59.8%), 22 switches
+    Sharpe rule 0.128, buy and hold 0.366, difference -0.238; one-sided p 0.9063; bootstrap SE 0.175, t -1.36
+    max drawdown (month ends): rule 42.0%, buy and hold 42.1%
+    deflated Sharpe ratio of the rule (25 trials): 0.052 (monthly SR0 0.193); reported, does not decide
+    double cost: difference -0.254, p 0.9174 (does not decide)
+    with distributions: Sharpe rule 0.213, buy and hold 0.448, difference -0.235, p 0.9037 (does not decide)
+    calibration months 2017-12 to 2020-12 (37), disclosure only: S of buy and hold 0.16 (assumed 0.5), correlation 0.68 (assumed 0.8)
+    VERDICT URA R1 (12-month return): FAIL: the rule is removed for this fund; low power: 42% GLD, 31% URA (branch 1), 18% branch 2 (this run), at a true Sharpe gain of 0.30 (page, Table 8).
+  R2 (10-month mean): N = 107 months, 57 long (53.3%), 18 switches
+    Sharpe rule 0.300, buy and hold 0.366, difference -0.066; one-sided p 0.6445; bootstrap SE 0.159, t -0.42
+    max drawdown (month ends): rule 42.6%, buy and hold 42.1%
+    deflated Sharpe ratio of the rule (25 trials): 0.129 (monthly SR0 0.193); reported, does not decide
+    double cost: difference -0.080, p 0.6707 (does not decide)
+    with distributions: Sharpe rule 0.393, buy and hold 0.448, difference -0.055, p 0.6131 (does not decide)
+    calibration months 2017-12 to 2020-12 (37), disclosure only: S of buy and hold 0.16 (assumed 0.5), correlation 0.73 (assumed 0.8)
+    VERDICT URA R2 (10-month mean): FAIL: the rule is removed for this fund; low power: 42% GLD, 31% URA (branch 1), 18% branch 2 (this run), at a true Sharpe gain of 0.30 (page, Table 8).
+  Both rules fail: signal B is removed for URA; no direction is claimed.
+
