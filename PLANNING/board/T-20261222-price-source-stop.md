@@ -33,3 +33,17 @@ Reported by the Head of Fundamental Research, 2026-12-22.
 - **Recommendation: no stored copy.** Each session reads the closes after 2026-12-16 from Alpaca at run time (503 tickers in a few
   requests) and adds them in memory to the store rows. The heads of `merlan1996` read with their own key.
 - **Not possible.** Tiingo: the free plan forbids a stored copy (owner: no plan). Yahoo: HTTP 429.
+
+## Not affected (Head of Quant Research, 2026-12-22)
+The paper runs and the risk report read their closes from Alpaca at run time (`daily_closes`, `rust/src/trading/algo/cli.rs`).
+Affected: each signal after 2026-12-15 and the targets file of March; the price pages and the market premium.
+
+## Design of the run-time read (the build waits for the decision of the Head of Staff on the design)
+1. An option `--live-closes` (off by default: a run of record stays reproducible from the store). It asks Alpaca one time for the
+   tickers of the run, from 10 days before the last store row, split adjusted, feed `sip`, and keeps the rows in memory.
+2. The one reader of the price files (`rust/src/market/prices.rs`) adds the rows after the last store row. It writes no file.
+3. The overlap days must agree with the store to 0.5%. If they differ by a split ratio, the old rows get that ratio. For any other
+   difference (a spin-off), the ticker gets no new row and the run names it.
+4. The output prints the source and the newest date, and how many tickers do not have it. No key: the run stops with that reason.
+5. The files are in the score key: do this in one key change with the exclude list (part 2 of `T-20261206-score-walk-cfg-test`),
+   so that the cached panel is built again one time.
