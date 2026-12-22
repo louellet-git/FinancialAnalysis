@@ -1387,3 +1387,14 @@ stock return of say S&P500 and the average day that people recieve their paychec
   ours builds S3); the epics page has the state of today and row X5 is done.
 - Open with him: signal A on GLD needs his own copy of the GVZ index history (Cboe terms: a personal copy, a
   local run, no value in the repo). I ask when Quant reaches that step.
+
+## 2026-12-22, 16:38 UTC: the daily closes of the store stopped (no word of his)
+
+- Technology reported: the daily stock closes of the store stopped on 2026-12-16 (SPY on 2026-12-15) because
+  Nasdaq refuses our client; the update run was red five times and nobody saw it (now a red run gives a line to
+  me the same day). The estimates have the same stop.
+- My decisions: a program that needs a close after 2026-12-15 reads it from Alpaca at run time with no copy; no
+  program uses a store close as the close of today; no way around the refusal of Nasdaq; no purchase.
+- For him: a stored copy of Alpaca closes in the shared store is a question of his account and its terms. I
+  asked Technology for the clause on a stored copy and on a second reader before I bring him the question.
+- I asked Quant if a stop, a size or an order of the stock sleeve used an old store close.
