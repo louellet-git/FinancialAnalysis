@@ -140,7 +140,7 @@ pub struct PageMeta {
 }
 
 /// The base of the model in words, with the state of the rule. Only the standard model rolls (a utility has its own evaluator).
-fn base_text(inp: Option<&AutoInputs>, rules: &Rules) -> String {
+pub(super) fn base_text(inp: Option<&AutoInputs>, rules: &Rules) -> String {
     let fiscal = |why: String| format!("the last fiscal year ({why})");
     if !rules.base_roll {
         return fiscal("rule base_roll off".into());

@@ -94,7 +94,7 @@ date. 2019-01-11 uses the cut-2016 table.**
 
 - **The market premium moves with the base.** The row of 2026-12-18 of the weekly series is 3.57% with the old base and 3.78% with the new base.
   The series keeps the old base (`fa dcf premium-series` has `base_roll=0` as its default) until the Head of Economics makes a new version.
-- `fa dcf price` and `fa dcf attribute` make their premium in the same run with the same rule. The price page names the base. `fa dcf attribute
+- `fa dcf price` and `fa dcf attribute` make their premium in the same run with the same rule. The price page and the attribution page name the base. `fa dcf attribute
   --premium-history` stops when the base of the run is not the base of the series.
 - 43 companies had no last 10-Q in the SEC facts file on 2026-12-22. Their four quarters end one quarter earlier. `--explain` prints the date.
 - The paper sleeve and the frozen forecasts of T1 do not change: they run on pinned engines.
