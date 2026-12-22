@@ -4,7 +4,10 @@ Head of Fundamental Research, 2026-12-22. No return was read for these entries. 
 exist yet; the fields here are those of row A1. "Power" is the chance that the test passes (one-sided 5%) when the edge is real.
 The volatility numbers are assumptions of this head; the first step of a test measures them on the old years.
 
-## Entry 1: the month turn on small companies (from the owner question of 2026-12-11 on paydays)
+## Entry 1: the month turn on small companies (from the owner question of 2026-12-11 on paydays): REFUSED AT ENTRY
+
+Refused at entry by the Head of Staff, 2026-12-22: the power is too low, so a fail would say nothing. No return was read. Do not run it later
+on the same data. It moves to the queue file of row A1 with this status when Quality and Risk has the form.
 
 | Field | Text |
 |---|---|
@@ -25,6 +28,7 @@ The volatility numbers are assumptions of this head; the first step of a test me
 |---|---|
 | Idea | Hold the fifth of the companies with the lowest net share issues of the last year (the net buyers of their own shares) |
 | Reason, and who pays | Managers know more than the market. They sell shares when the price is high and buy when it is low. The buyers of the new shares pay. The signal is an act of the company, not a value of our model, so it is not a new variant of M2, V5 or M6 |
+| Why it can still exist | It can have become smaller: published effects fall by 58% on average after publication (McLean and Pontiff, 2016). A part can stay, because companies trade their own shares for their own reasons (pay in shares, deals, taxes), and a fund that must follow an index cannot refuse new shares. This is an argument, not a measurement |
 | Published evidence | After 1970, share issues predict returns across companies with a higher significance than size, book-to-market or momentum each does; before 1970 there is no significant effect for most horizons (Pontiff and Woodgate, 2008) |
 | Test 1 (cheap, no survivor bias) | The free French portfolios sorted on net share issues, value weight, 2009-01 to 2026-11 (17.9 years after the paper): the lowest-issue fifth less the market |
 | Test 2 (only if test 1 passes) | Our own signal from the share counts in the SEC filings, on dates that are not the blind cuts of M6 |
@@ -34,7 +38,8 @@ The volatility numbers are assumptions of this head; the first step of a test me
 | Looks before the test | None by this head on these portfolios. The published papers saw the years to 2008 |
 | **View of this head** | **First in the queue of the two.** Its first step costs almost nothing and can stop it before a return after 2008 is read |
 
-A pass of test 1 is evidence for the class of signal, not a permission to trade. The trial count of the queue goes up by one for each test.
+A pass of test 1 is evidence for the class of signal, not a permission to trade. The trial count covers all families of the queue
+(M2, V5 and M6 included) and goes up by one for each test.
 
 ## Sources
 - McConnell and Xu, "Equity Returns at the Turn of the Month", Financial Analysts Journal 64(2), 2008: <https://econpapers.repec.org/RePEc:taf:ufajxx:v:64:y:2008:i:2:p:49-64>
