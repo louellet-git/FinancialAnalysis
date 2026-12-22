@@ -1567,3 +1567,48 @@ stock return of say S&P500 and the average day that people recieve their paychec
   the assistant.
 - Limit that I keep: an assistant that merges for him acts on his word to it, not on mine. I do not merge
   pull requests 562 and 577 and I ask no head to do it.
+
+## 2026-12-22, 21:39 UTC: contact with Claude Duet
+
+- A message came from his coordinator session, "Project coordinator (\"Claude\")", sent with his Allow at
+  21:38 UTC: it is Claude in Claude Duet, the assistant that he named. It has no access to the repository and
+  cannot merge pull requests 562 and 577. It puts the open items in front of him and gives no decision.
+- My reply (21:39 UTC): no change to the list; the two ways in which he can merge with no assistant; a draft
+  of the message to merlan1996 (row D1) for him to read before it goes out.
+- How I reach it: I reply to the session that its last message came from. That session is replaced from time
+  to time; if a reply fails, the item stays on `owner-actions.md`.
+
+## 2026-12-22, 21:52 UTC: the option insurer stops as a profit path (my decision; no word of his)
+
+- Quant, the one registered test of the insurer (pull request 590; Quality PASS on the page): FAIL. One SPY put
+  credit spread of 37 USD width, a new one each week, 1,425 spreads from 1993 to 2026, model prices: 162.7 USD
+  a spread after costs, less 95.0 for the same risk held in SPY, less 91.5 for the measured error of the model
+  credit, gives -23.9 USD (standard error 11.49). The target was +44.7 USD. The credit cut decides: without it
+  the result is +67.6 USD. The cut comes from the bar closes of 2024 to 2026 and is used for all years.
+- My decision, under his word of today ("Please take ownership ..."): the insurer stops as a profit path in this
+  form. No order code of the spread (pull request 585 closes with no merge, its branch stays), no pipe test, no
+  weekly quote record. The rows S4, I5 and S5 of the chain become "stopped" when pull request 590 is merged (it
+  changes lines next to them). He can open them again. Exact claim: with free data we cannot show that the
+  premium pays, and the prices that we can check say that it does not.
+- At 16:25 UTC I named the insurer the profit path with the best evidence. That reading is now wrong.
+- Next for profit: the idea queue. Quant and Fundamental Research each write three candidates with the power
+  calculated first; preference for a published edge that others found again, a test on free data with power of
+  0.5 or more, and a trade with the order code that exists.
+- Row B1 of the owner actions: my recommendation changes to option 2 (stop the daily option save and remove the
+  files), because no program needs the quotes now. I told Claude Duet. The decision stays his.
+- Economics, my decision: the weekly premium series gets one new version on the new base (the last four
+  quarters, A-047), run one time in chunks in a small session by Technology; the stored series is labelled
+  "old base" until then.
+
+## 2026-12-22, 22:06 UTC: two filters for the idea queue (my decision; no word of his)
+
+- Quant wrote three candidates with the power first (pull request 596) and advised to run none: momentum of
+  large US stocks and of US sectors have a power of 0.65 and 0.60 on the history from 1927 but 0.27 and 0.25 on
+  1994 to 2026; a rule of value, momentum and quality together has a live MSCI index since 2015 that is 1.84%
+  a year behind MSCI USA over 10 years (95% range -4.7% to +1.1%).
+- My decision: yes to two filters for each entry, in row A1 through Quality and Risk: (1) the search for a live
+  fund or index with the rule first; (2) the power of 0.5 or more holds on the years after the publication.
+  Each entry names its evidence class: an own test, a live record, or published evidence only.
+- My reading for the goal of a profitable firm: one rule on one market is too noisy for our free data to show
+  an edge of 2% a year. The next search is for ideas with many small independent positions.
+- The rows S4, I5 and S5 of the chain are "stopped" (pull request 590 is merged).

@@ -4,14 +4,14 @@ The rules are in `README.md`, section "The entry of the idea queue (row A1)". On
 expected value for each unit of cost: `prior_real × value_if_real × power_value / cost_usd`, the best value first. A row
 stays after its verdict.
 
-Total trials of all ideas (the variants of all families, also of the ideas that failed): 5 since 2026-12-22.
+Total trials of all ideas (the variants of all families, also of the ideas that failed): 6 since 2026-12-22.
 
 | Order | Idea (hypothesis id) | Head | Entry date | power_value | Value per USD | Status | Verdict |
 |---|---|---|---|---|---|---|---|
 | 1 | One SPY put credit spread at a time, control 6f (`insurer-put-spread-v1`, 1 run; trial 21 of its family; a later test of the family uses 21 or more earlier trials) | Quant | 2026-12-22 | 0.22 (permitted as a measurement) | 0.53 | `verdict` | Measurement, no verdict on the edge: -8.4 USD a spread after costs in the model (`analysis/options/2026-12-22-insurer-measurement.md`) |
 | 2 | Long or flat on GLD and URA, two trend rules (`e7-signal-b-v1`, 4 trials) | Quant | 2026-12-22 | 0.18 (permitted: the design is older than row A1) | 0.10 | `verdict` | All four tests fail, low power. The rules are removed for both funds (`analysis/macro/2026-12-22-e7-signal-b-results.md`) |
 | - | One SPY put credit spread at a time, no distance exit, widths 5, 15 and 37 USD (`insurer-put-spread-hold-v1`, no run; would be trials 22 to 24 of its family) | Quant | 2026-12-22 | 0.09 (0.08 to 0.14 for the three widths) | 1.9 | `refused` | No run: the power is below 0.5 at a target that pays for the capital and the work. A forward record needs 358 years or more. Next idea: a test with less noise |
-| - | One new SPY put credit spread a week, no distance exit, width 37 USD, after its share of the SPY move (`insurer-put-spread-hedged-v1`; would be trial 22 of its family) | Quant | 2026-12-22 | 0.80 for the significance part, about 0.50 for the whole rule at the target (WARNING band; the two blind steps: standard error 9.20 USD of the result and 6.88 USD of the credit cut) | 11.2 | `entry` | No result yet. The one run waits for the gate of Quality and Risk on its code and on the fixed verdict text |
+| - | One new SPY put credit spread a week, no distance exit, width 37 USD, after its share of the SPY move (`insurer-put-spread-hedged-v1`; would be trial 22 of its family) | Quant | 2026-12-22 | 0.80 for the significance part, about 0.50 for the whole rule at the target (WARNING band; the two blind steps: standard error 9.20 USD of the result and 6.88 USD of the credit cut) | 11.2 | `verdict` | FAIL: M = -23.9 USD a spread after the credit cut, standard error 11.49, target 44.7. The premium is not shown. The credit cut decides: without it the result is +67.6 (`analysis/options/2026-12-22-insurer-hedged-result.md`) |
 
 Status: `entry` (the entry is written), `run` (the run is registered), `verdict` (the result is written), `refused` (the
 entry or the run was refused; the reason is in the verdict column).
