@@ -1,6 +1,6 @@
 # A-047: the base of the automatic model is the last four quarters
 
-Updated: 2026-12-22. Status: open. The rule is off by default until the score is read.
+Updated: 2026-12-22. Status: decided 2026-12-22 by the pass rules of the design. On by default.
 
 ## Choice
 `base_roll` on (`--rules base_roll=1`). The limits: 10 days, 1.0% of the revenue, 2 years.
