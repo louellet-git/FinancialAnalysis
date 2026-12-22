@@ -54,3 +54,9 @@ keys, the journal repo, the bill.
 Result 2026-12-22: the script and its test exist (10 checks pass with the store build `bin/fa-linux-x86_64`, in a container
 with Ubuntu glibc 2.39), and guide sections 2 to 5 use the script. Not tested: a real machine with systemd running (the
 user, the time zone, the timer start). Open: the Google account (owner), the journal push, the cost after day 1.
+
+2026-12-22: the setup script is on main (pull request 571, Quality and Risk PASS). Do these three points with the first run on a real machine:
+1. The script writes the timer file again on each run, so a change of the timer by a person is lost. Keep it, as the service file.
+2. The program and its checksum come from the same place: this shows that the file is not damaged, not that it is ours. Add a step to the
+   guide: compare the checksum with a second source (a line on main, or the log of the build).
+3. Say in the guide: run the script outside the market hours, or stop the timer first, because a second run replaces the program.
