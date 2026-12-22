@@ -2,7 +2,8 @@
 id: T-20261222-insurer-hold-entry
 title: The queue entry of the insurer policy held to the expiry, with the power at a target that pays for the capital and the work
 area: trading
-status: in-progress
+status: done
+merged: PR 574
 owner: louellet-git
 head: quant
 story: E4.S6
