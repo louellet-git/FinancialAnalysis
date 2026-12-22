@@ -3,7 +3,7 @@ id: T-20261121-dcf-engine-from-tickers
 title: Make the judgments of the ticker models into rules of the automatic model, one at a time
 area: engine
 status: done
-merged: the pull request of 2026-12-22 that closed 7 owner tickets (closed, one new ticket)
+merged: PR 555 (closed, one new ticket)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental

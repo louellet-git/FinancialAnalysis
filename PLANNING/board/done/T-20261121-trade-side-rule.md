@@ -3,7 +3,7 @@ id: T-20261121-trade-side-rule
 title: A dated, reviewed rule for the side of a fundamental trade recommendation
 area: engine
 status: done
-merged: the pull request of 2026-12-22 that closed 7 owner tickets (replaced by a named result)
+merged: PR 555 (replaced by a named result)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental

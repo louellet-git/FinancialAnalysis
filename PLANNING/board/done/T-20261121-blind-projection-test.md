@@ -3,7 +3,7 @@ id: T-20261121-blind-projection-test
 title: Test the blind projections of the DCF engine on prior data before the first weekly trade
 area: engine
 status: done
-merged: the pull request of 2026-12-22 that closed 7 owner tickets (replaced by a named result)
+merged: PR 555 (replaced by a named result)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental

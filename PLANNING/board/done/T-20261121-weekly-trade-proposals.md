@@ -3,7 +3,7 @@ id: T-20261121-weekly-trade-proposals
 title: Propose 3 fundamental trades each Friday for the live trader, from 2026-11-27
 area: engine
 status: done
-merged: the pull request of 2026-12-22 that closed 7 owner tickets (no value now)
+merged: PR 555 (no value now)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental

@@ -3,7 +3,7 @@ id: T-20261130-two-values-test
 title: Test the position of the price between the two values against later returns (Table 3 of the design)
 area: engine
 status: done
-merged: the pull request of 2026-12-22 that closed 7 owner tickets (replaced by a named result)
+merged: PR 555 (replaced by a named result)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental

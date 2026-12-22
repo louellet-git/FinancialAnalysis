@@ -3,7 +3,7 @@ id: T-20261121-premium-company-part
 title: What explains the company part of the change of the implied premium (the change of a company less the common change)
 area: research
 status: done
-merged: the pull request of 2026-12-22 that closed 7 owner tickets (no value now)
+merged: PR 555 (no value now)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental

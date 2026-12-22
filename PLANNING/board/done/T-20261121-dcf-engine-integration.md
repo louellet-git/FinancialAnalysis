@@ -3,7 +3,7 @@ id: T-20261121-dcf-engine-integration
 title: Put the new DCF work of 2026-11-21 into the engine, so that it runs as one set of commands, fast and with tests
 area: engine
 status: done
-merged: the pull request of 2026-12-22 that closed 7 owner tickets (closed, with a list of what is not built)
+merged: PR 555 (closed, with a list of what is not built)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
