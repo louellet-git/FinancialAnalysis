@@ -21,3 +21,6 @@ no verdict on the edge" next to each number, and the power (0.22 full history, 0
 after a result, a second variant is a new trial; (c) no result sends 6f to paper as a source of income and no result changes the size of 6f; (d) the run
 goes into the total of `trading/hypotheses/QUEUE.md`. Benchmark: cash is permitted for this measurement, with SPY total return on the same lines. Public
 page: aggregates of model USD amounts only; no row of one spread, no option bar and no bar price of a spread in the repo.
+
+2026-12-22, the one registered run is done (`analysis/options/2026-12-22-insurer-measurement.md`): measurement, no verdict on the edge. The policy lost 8.4 USD a
+spread after costs with model prices, and the result on the bars is negative too. The gate of Quality and Risk is open. Row B3 (the report form) follows later.
