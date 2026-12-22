@@ -63,6 +63,12 @@ pub fn t_mean(a: &[f64]) -> f64 {
 /// variance of the masked deviations over the whole series (it handles overlapping windows and
 /// gaps). `lag` is the number of lags. Returns (mean, t, count).
 pub fn nw_mean_t(x: &[f64], mask: &[bool], lag: usize) -> (f64, f64, usize) {
+    let (m, se, n) = nw_mean_se(x, mask, lag);
+    (m, m / se, n)
+}
+
+/// As `nw_mean_t`, with the standard error in place of t (NaN when the variance is not above 0).
+pub fn nw_mean_se(x: &[f64], mask: &[bool], lag: usize) -> (f64, f64, usize) {
     let n_s = mask.iter().filter(|&&m| m).count();
     if n_s < 2 {
         return (f64::NAN, f64::NAN, n_s);
@@ -76,7 +82,7 @@ pub fn nw_mean_t(x: &[f64], mask: &[bool], lag: usize) -> (f64, f64, usize) {
         omega += 2.0 * (1.0 - l as f64 / (lag as f64 + 1.0)) * gamma(l);
     }
     let var = omega * t as f64 / (n_s as f64 * n_s as f64);
-    (m, if var > 0.0 { m / var.sqrt() } else { f64::NAN }, n_s)
+    (m, if var > 0.0 { var.sqrt() } else { f64::NAN }, n_s)
 }
 
 /// Inverse of the normal CDF by bisection (p in (0,1)).

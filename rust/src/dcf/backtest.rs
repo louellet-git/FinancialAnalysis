@@ -45,10 +45,6 @@ pub fn data_flag(ticker: &str, year: i32) -> Option<&'static str> {
     }
 }
 
-fn year_of(date: &str) -> i32 {
-    date.get(..4).and_then(|y| y.parse().ok()).unwrap_or(0)
-}
-
 /// `date + days` for an ISO date text.
 pub fn add_days(date: &str, days: i64) -> String {
     let p: Vec<i64> = date.split('-').filter_map(|x| x.parse().ok()).collect();
@@ -75,7 +71,7 @@ fn annuals_filed_by<'a>(company: &'a Company, as_of: Option<&str>) -> Vec<&'a Pe
     rows.sort_by(|a, b| (&a.period_end, &a.filed_date).cmp(&(&b.period_end, &b.filed_date)));
     let mut by_fy: BTreeMap<i32, &Period> = BTreeMap::new();
     for p in rows {
-        by_fy.insert(year_of(&p.period_end), p);
+        by_fy.insert(p.fy(), p);
     }
     by_fy.into_values().collect()
 }
@@ -120,7 +116,7 @@ pub fn mechanical_params(periods: &[&Period], ticker: &str, as_of: Option<&str>)
     sorted.sort_by(|a, b| a.period_end.cmp(&b.period_end));
     let window = &sorted[sorted.len().saturating_sub(PARAM_LOOKBACK)..];
     let (first, last) = (window[0], window[window.len() - 1]);
-    let span = year_of(&last.period_end) - year_of(&first.period_end);
+    let span = last.fy() - first.fy();
     let first_rev = first.revenue.unwrap_or(0.0);
     if span <= 0 || first_rev == 0.0 || first_rev <= 0.0 {
         return Err(DcfError(format!(
@@ -146,14 +142,14 @@ pub fn mechanical_params(periods: &[&Period], ticker: &str, as_of: Option<&str>)
         )));
     }
     let ticker = ticker.to_uppercase();
-    let window_years: Vec<i32> = window.iter().map(|p| year_of(&p.period_end)).collect();
+    let window_years: Vec<i32> = window.iter().map(|p| p.fy()).collect();
     let mut flags: Vec<String> = window_years.iter().filter_map(|y| data_flag(&ticker, *y)).map(str::to_string).collect();
     flags.sort();
     flags.dedup();
     Ok(VintageParams {
         ticker,
         as_of: as_of.map(str::to_string),
-        base_fiscal_year: year_of(&last.period_end),
+        base_fiscal_year: last.fy(),
         base_revenue: last_rev,
         growth,
         growth_std,
@@ -261,7 +257,7 @@ impl BacktestResult {
 /// Walk-forward backtest: one vintage for each clean fiscal-year-end.
 pub fn run_backtest(company: &Company, horizon: usize, n: usize, seed: u64) -> BacktestResult {
     let clean = clean_annuals(company);
-    let actuals: BTreeMap<i32, &Period> = clean.iter().map(|p| (year_of(&p.period_end), *p)).collect();
+    let actuals: BTreeMap<i32, &Period> = clean.iter().map(|p| (p.fy(), *p)).collect();
     let mut vintages = Vec::new();
     let mut skipped = Vec::new();
     for anchor in &clean {

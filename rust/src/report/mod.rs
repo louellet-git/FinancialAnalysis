@@ -244,7 +244,7 @@ fn fundamentals_table(annuals: &[&Period]) -> String {
         let margin = p.fcf_margin().map_or(DASH.to_string(), |m| pct(m, 1));
         rows += &format!(
             "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{margin}</td></tr>",
-            &p.period_end[..4],
+            p.fy(),
             money_b(p.revenue, 1),
             money_b(p.net_income, 1),
             money_b(p.operating_cash_flow, 1),
@@ -265,7 +265,7 @@ fn fundamentals_section(doc: &mut Doc, company: &Company) -> String {
             &card("Annual fundamentals", "From SEC EDGAR 10-K periods", &note("Fundamentals not available \u{2014} no annual periods with revenue in the store."), true),
         );
     }
-    let span = format!("FY{}\u{2013}FY{}", &annuals[0].period_end[..4], &annuals[annuals.len() - 1].period_end[..4]);
+    let span = format!("FY{}\u{2013}FY{}", annuals[0].fy(), annuals[annuals.len() - 1].fy());
     let mut cards = card(
         "Revenue, free cash flow & margin",
         &format!("Annual (10-K) periods, {span} \u{2014} margin on its own scale below"),
@@ -571,8 +571,8 @@ fn actuals_by_year(company: &Company, metric: &str) -> BTreeMap<i32, f64> {
     let mut out = BTreeMap::new();
     for p in clean_annuals(company) {
         let v = if metric == "revenue" { p.revenue } else { p.free_cash_flow() };
-        if let (Some(v), Ok(y)) = (v, p.period_end[..4].parse::<i32>()) {
-            out.insert(y, v);
+        if let Some(v) = v {
+            out.insert(p.fy(), v);
         }
     }
     out
@@ -886,7 +886,7 @@ pub fn build(company: &Company, inputs: &Inputs) -> Result<Built, String> {
     let cache = cache_dir(inputs.repo);
     let scenarios = scenarios_for(&company.ticker);
     let cap = capital_structure_for(company).map_err(|e| e.0)?;
-    let base_year: i32 = latest_annual(company).map_err(|e| e.0)?.period_end[..4].parse().map_err(|_| "bad period_end".to_string())?;
+    let base_year: i32 = latest_annual(company).map_err(|e| e.0)?.fy();
     let base = scenarios.iter().find(|s| s.key == "base").ok_or("no base scenario")?;
     let mut runs = Vec::new();
     for sc in &scenarios {
