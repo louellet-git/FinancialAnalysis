@@ -28,8 +28,9 @@ FIXED 2, width: 37 USD at a SPY price of 730.20 (5% of the price). One width onl
 not grow with its width. In the table of design 6.2 with the measured costs of 24.6 USD, they take 21% of the credit at 5 USD, 9% at
 15 USD and 5% at 37 USD. This width needs a change of the 5 USD limit of 6f, and 50 x L is about 156,000 USD.
 FIXED 3, hedged result: the result of the spread less the sum over its days of (delta of the spread at the close of the day before) x (move
-of SPY on the day). The delta is from the model at the close, so it uses no later data. The hedge is a calculation. No SPY order is
-sent, and it has no cost in the result.
+of SPY on the day). The delta is from the model at the close, so it uses no later data. The hedge is a calculation that
+compares the spread with the same risk in SPY. The policy does not trade it, so it has no cost in the tested result. For information, the
+run also prints the result with a cost of 0.01 USD for each share of SPY that the hedge would trade (an assumption).
 FIXED 4, sample: one new spread on the first permitted entry day of each week, up to five open at the same time. This is a sample to
 measure the premium. It is not the policy of a sleeve: 6f permits one open spread. The standard error is Newey-West on the weekly
 results with 5 lags, because the spreads overlap.
@@ -55,14 +56,17 @@ mean, the total or the sign. A test shows that the output has no such number.
 """
 decision = """
 Then power = Phi(44.7 / sqrt(se_one^2 + se_two^2) - 3.05). At 0.5 or more, the value goes into this file, Quality and Risk accepts it, and
-the one run is done. Below 0.5, the row becomes `refused`.
+the one run is done. Below 0.5, the row becomes `refused`, and no width, sample, hedge or target is changed to reach
+0.5. Then we say plainly: our data cannot show an edge of the size that matters. The insurer stays a test of the order pipe, and a size
+above one spread is a decision of the owner on evidence from outside (rule of the Head of Staff, 2026-12-22).
 """
 
 [entry]
 edge_reason = "The variance risk premium and the skew: put buyers pay more than the mean loss that they insure, also after the return of SPY is taken out."
 who_pays = "Holders of the index who buy cover against a fall. We are paid for the risk of a jump and of a fast rise of the volatility."
 target_edge = """
-44.7 USD a spread, the target of insurer-put-spread-hold-v1 for this width: 6% a year on the loss of the worst year (30,000 USD at
+The smallest edge that changes the decision (rule of the Head of Staff, 2026-12-22): the premium that stays after the same risk in SPY is
+taken out must pay the costs of capital and of the work. This is 44.7 USD a spread, as in insurer-put-spread-hold-v1 for this width: 6% a year on the loss of the worst year (30,000 USD at
 A = 10%) plus 1,000 USD of work a year, over 63 spreads a year. If the premium after the SPY share is smaller, the firm holds SPY or cash and
 not this book.
 """
