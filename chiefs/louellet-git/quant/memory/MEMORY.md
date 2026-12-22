@@ -16,16 +16,20 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
   `stop-not-checkable-journal.md` (branch claude/quant-snc-journal). A different BREACH: the exact line to Quality.
 
 ## Next (order of the Head of Staff, 2026-12-22)
-1. `T-20261222-sleeve-start-safe` (A-119): coded, on its branch; then the gate of Quality. Then Quality clears the dates.
-2. `T-20261222-insurer-backtest` (row I4), then S4. The hypothesis file is committed before the first real run.
+1. `T-20261222-sleeve-start-safe` (A-119): PR 562, at the gate of Quality. Then Quality clears the dates.
+2. `T-20261222-insurer-backtest` (row I4), then S4. The rules file and the engine are pushed, not run: Quality rules on
+   the power (0.22), the benchmark and the publication of the model amounts first.
    B3 (one report form) is in build at Technology. `T-20261121-paper-alpaca-chain` is on this path.
-3. `T-20261214-e7-signals`: signal B first (same rule: hypothesis file first). Signal A waits for the loaders and GVZ.
-4. `T-20261222-own-sleeve-gross`; then the firing texts with a test, the evening rehearsal (PR 530, draft), the replay test.
+3. `T-20261214-e7-signals`: signal B failed all four tests (branch claude/quant-e7-signal-b; the PR adds its QUEUE.md row
+   after PR 560). Signal A waits for the loaders and GVZ.
+4. `T-20261222-own-sleeve-gross` (coded, PR after 562); then the firing texts with a test, the evening rehearsal (PR 530, draft), the replay test.
 5. The owner tickets of E4.S5 and E4.S7 in batches: one PR for a group of related faults, each with its test. A ticket
    with no value now: its id and one line of reason to the Head of Staff, who decides.
 - February: tell Quality if dcf-stocks is under its 10% stop; a March rebalance under a stop needs a code path first.
 
 ## Rules learned (tested)
+- A mutant copy that shares CARGO_TARGET_DIR with the branch replaces its test binary. Give each copy its own folder.
+- Test builds of a team run: CARGO_PROFILE_TEST_OPT_LEVEL=0; the repo profile only for the suite before the PR.
 - A dry run without --send does not run the --send checks (task arguments, keys). Test the exact firing command
   with a unit test (plan_mode with entrypoint remote_trigger) before the first --send firing.
 - A firing text must print the `fa:` line first: the usage text after it is longer than a tail of 80 lines.
