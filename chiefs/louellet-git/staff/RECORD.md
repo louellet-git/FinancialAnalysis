@@ -1338,3 +1338,21 @@ stock return of say S&P500 and the average day that people recieve their paychec
   Quality: the gates, then the entry form of row A1. Fundamental: its next chain row and ideas for the queue.
   Economics: pull request 529 through its gate.
 - The board check after my compaction: 7 faults, 4 corrected (pull request 551); 3 are tickets of Quant.
+
+## 2026-12-22, 16:25 UTC: ownership, the goal of a small profitable firm, the owner tickets
+
+- His words (chat, 16:25 UTC): "Please take ownership, and bring us towards our goal of a small profitable firm +
+  addressing tickets logged by owners (me)"
+- My reading: the open question on the six scheduled tasks is mine to decide; the order of work serves profit
+  first; the tickets that he asked for get an end.
+- My decisions, same turn:
+  1. I switched off six firings that could send no order (option firings A, B, C and close-only of
+     paper-spy-option-b; firings A and B of paper-spy-step-a). Before that I read the broker: 19 stock positions,
+     no SPY share, no option, no open order.
+  2. The profit path with the best evidence is the option insurer (the variance margin of row X3). Order: B3
+     (Technology), I4 and S4 (Quant), with the safe start of a sleeve before any new start. The idea queue (A1)
+     is the second path. The stock sleeve goes on as a forward test.
+  3. The board has 49 open tickets with `requested_by: louellet-git` (Quant 20, Technology 19, Fundamental 9,
+     Staff 1). Each head closes them in batches by value for the path. A ticket with no value now comes to me
+     with a reason; I decide the closure and tell him. No ticket closes with no record.
+- Not changed: paper account only; "No trades until T1 passes"; no purchase; the Google account is his.
