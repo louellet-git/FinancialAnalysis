@@ -67,3 +67,5 @@ ranking: the rows on SJM, J, ADI, IESC, BDX, UGI and the 69 names are numbers of
    facts, and each company whose mapping fails on its latest filing (as SYM and WMG). The record gives both lists.
 2. A company of one of the lists that could enter the 20 is named in the record before the build.
 3. The ten ranked companies with no last 10-Q in the SEC facts (CNM and the nine others) are named again.
+4. The build uses the pinned engine, so its base is the last fiscal year (`base_roll=0`; record A-047). The four-quarter base of the model on main
+   does not enter this test. Only a new version of the rule, registered and gated before the build, can change this (condition of Quality and Risk, 2026-12-22).

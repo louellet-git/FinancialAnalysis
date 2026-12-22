@@ -2087,6 +2087,24 @@ fn date_of(o: &Opts, key: &str) -> R<(String, i64)> {
     }
 }
 
+/// The base of the models in the header of the page (A-047): for one stock, its base at each date; for a list, the rule and the
+/// number of standard models that start from the four quarters at each date.
+fn base_line(d1: &str, i1: &[AutoInputs], d2: &str, i2: &[AutoInputs], rules: &Rules) -> String {
+    use super::auto_price::base_text;
+    if let ([a], [b]) = (i1, i2) {
+        return format!("Base of the model: {} at {d1}; {} at {d2}.", base_text(Some(a), rules), base_text(Some(b), rules));
+    }
+    if !rules.base_roll {
+        return "Base of the models: the last fiscal year (rule base_roll off).".into();
+    }
+    let count = |v: &[AutoInputs]| {
+        let standard: Vec<&AutoInputs> = v.iter().filter(|i| i.template == "standard").collect();
+        let rolled = standard.iter().filter(|i| base_text(Some(i), rules).starts_with("the four quarters")).count();
+        format!("{rolled} of {}", standard.len())
+    };
+    format!("Base of the models: the four quarters to the last 10-Q (rule base_roll on), else the last fiscal year. Standard companies with the four quarters: {} at {d1}, {} at {d2}.", count(i1), count(i2))
+}
+
 /// The stored premium series has the fiscal-year base (`auto_premium::series_rules`): no number combines two rule sets (A-046, A-047).
 fn one_base(rules: &Rules, history: bool) -> R<()> {
     if (rules.base_roll || rules.bank_model) && history {
@@ -2274,6 +2292,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         std::fs::write(path, text).map_err(|x| DcfError(format!("{path}: {x}")))?;
     }
     println!("ATTRIBUTION of the change of the price from {d1} to {d2}, {} tickers, no random part. {BANNER} A market-implied value is a measurement, not an input.", rows.len());
+    println!("  {}", base_line(&d1, &inputs1, &d2, &inputs2, &rules));
     println!("  {common_line}");
     if let Some(line) = &top_line {
         println!("  {line}");

@@ -1137,3 +1137,14 @@ fn a_premium_history_needs_the_base_of_the_series() {
     assert!(one_base(&on, true).unwrap_err().0.contains("base_roll=0"));
     assert!(one_base(&off, true).is_ok() && one_base(&on, false).is_ok());
 }
+
+/// The header names the base of the run (A-047, condition 3 of the gate).
+#[test]
+fn the_header_names_the_base() {
+    let one = |t: &str| vec![AutoInputs { ticker: "T".into(), template: t.into(), ..Default::default() }];
+    let off = Rules { base_roll: false, ..Rules::default() };
+    assert_eq!(base_line("D1", &one("standard"), "D2", &one("standard"), &off), "Base of the model: the last fiscal year (rule base_roll off) at D1; the last fiscal year (rule base_roll off) at D2.");
+    let two = [one("standard"), one("utility")].concat();
+    assert!(base_line("D1", &two, "D2", &two, &off).ends_with("the last fiscal year (rule base_roll off)."));
+    assert!(base_line("D1", &two, "D2", &two, &Rules::default()).ends_with("with the four quarters: 0 of 1 at D1, 0 of 1 at D2."));
+}

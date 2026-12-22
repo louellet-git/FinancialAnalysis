@@ -1,5 +1,5 @@
 # The entry of an idea (row A1). NO RUN IS PERMITTED before the two blind steps of [steps] are done and the power is 0.5 or more.
-# No code reads this file. Ticket PLANNING/board/T-20261222-insurer-hedged-entry.md. "FIXED" is a choice made before any run.
+# The command `fa trade insurer blind` reads [policy] of this file from HEAD for the two steps. Ticket PLANNING/board/T-20261222-insurer-hedged-entry.md. "FIXED" is a choice made before any run.
 
 id = "insurer-put-spread-hedged-v1"
 parent = "insurer-put-spread-hold-v1"
@@ -28,13 +28,16 @@ FIXED 2, width: 37 USD at a SPY price of 730.20 (5% of the price). One width onl
 not grow with its width. In the table of design 6.2 with the measured costs of 24.6 USD, they take 21% of the credit at 5 USD, 9% at
 15 USD and 5% at 37 USD. This width needs a change of the 5 USD limit of 6f, and a sleeve capital of at least 185,000 USD
 (50 x the width x 100), close to the whole design capital of 200,000 USD.
-FIXED 3, hedged result: the result of the spread less the sum over its days of (delta of the spread at the close of the day before) x (move
-of SPY on the day). The delta is from the model at the close, so it uses no later data. The hedge is a calculation that
+FIXED 3, hedged result: the result of the spread less the sum over its days of (delta of the spread at the close of the day before) x
+(return of SPY above cash on the day: the price move, plus the dividend yield of 1.04% a year, less the bill rate). The first text said
+"move of SPY". It was corrected on 2026-12-22 before any step: the benchmark is cash, and the price move alone would leave the bill rate less
+the dividends in the result. The delta is from the model at the close, so it uses no later data. The hedge is a calculation that
 compares the spread with the same risk in SPY. The policy does not trade it, so it has no cost in the tested result. For information, the
 run also prints the result with a cost of 0.01 USD for each share of SPY that the hedge would trade (an assumption).
 FIXED 4, sample: one new spread on the first permitted entry day of each week, up to five open at the same time. This is a sample to
 measure the premium. It is not the policy of a sleeve: 6f permits one open spread. The standard error is Newey-West on the weekly
-results with 5 lags, because the spreads overlap.
+results with 5 lags, because the spreads overlap. A week whose first permitted day fails the rule not to write (model credit below 3 x the
+model error) has no spread.
 FIXED 5, prices, costs, level: as in insurer-put-spread-v1 (choices 8 to 10).
 """
 
@@ -50,7 +53,15 @@ one = """
 The credit cut of the 37 USD width, from entry prices only: for the first permitted entry day of each week from 2024-02, the model credit
 less the credit from the closes of the two Alpaca bars (each with a volume of 10 or more). The strikes are the real ones: the long strike is the whole dollar
 nearest to the short strike less 5% of the price of the day. Output: the mean, the sd, n and the standard
-error (Newey-West, 5 lags). No result of a spread is calculated. A price measurement, not a trial.
+error (Newey-West, 5 lags). Each difference is scaled to a SPY price of 730.20. No result of
+a spread is calculated. A price measurement, not a trial.
+"""
+one_result = """
+2026-12-22, `fa trade insurer blind --cut`, code and file of commit 7d6255c1, the output as it is:
+step one: model credit less bar credit at entry, USD a spread at a SPY price of 730.20: n 81 of 147 weeks; mean 91.5; sd 50.9; standard error 6.88
+The credit cut is thus 91.5 USD a spread, about 17% of the model credit of 531 USD and two times the target. 66 of the 147 weeks have no
+pair of bars with a volume of 10 or more, so the cut comes from the days on which both legs traded. The closes of the two legs can have
+different times. With this error, the power is 0.5 or more only if the standard error of step two is at most 12.9 USD.
 """
 two = """
 The noise, blind: the program prints the standard error of the mean hedged result on the full history, and it does not print or log the
@@ -58,11 +69,42 @@ mean, the total, the sign, a t value or the line with the hedge cost. A test sho
 passes the gate of Quality and Risk before it runs. It runs once, and its output is committed as it is. This is a blind estimate of the
 noise and not a trial (Quality and Risk, 2026-12-22).
 """
+two_result = """
+2026-12-22, `fa trade insurer blind --noise --cut-se 6.88`, code and file of commit aeac90ae, one run, the output as it is:
+step two (blind): 1425 spreads in 1764 weeks; standard error 9.20 USD a spread
+standard error of the credit cut 6.88 USD; target 44.7 USD; 22 trials: power 0.80: the run may be asked for
+"""
 decision = """
 Then power = Phi(44.7 / sqrt(se_one^2 + se_two^2) - 3.05). At 0.5 or more, the value goes into this file, Quality and Risk accepts it, and
 the one run is done. Below 0.5, the row becomes `refused`, and no width, sample, hedge or target is changed to reach
 0.5. Then we say plainly: our data cannot show an edge of the size that matters. The insurer stays a test of the order pipe, and a size
 above one spread is a decision of the owner on evidence from outside (rule of the Head of Staff, 2026-12-22).
+"""
+
+[run]                           # fixed on 2026-12-22, before the run and with no result known
+command = "fa trade insurer blind --run"
+credit_cut_usd = 91.5           # step one
+credit_cut_se = 6.88
+verdict = """
+M = the mean hedged result after costs of the weekly sample (step two: 1425 spreads) less the credit cut of 91.5 USD.
+SE = sqrt(9.20^2 + 6.88^2) = 11.49 USD, calculated again by the run. PASS: M / SE is at least 3.05 (two-sided 5% / 22) and M is at least 44.7 USD.
+Each other result is a FAIL: the premium that pays for this book is not shown. After a FAIL the row in QUEUE.md becomes `verdict`, the
+insurer stays a test of the order pipe, and no width, sample, hedge, cut or period is changed to get a different answer.
+Power of the significance part 0.80; power of the whole rule at the target about 0.50, the lowest value that row A1 permits, so this run is in
+the WARNING band: at a true value of 44.7 USD, M is below 44.7 in half of the cases, and that condition binds (3.05 x 11.49 = 35.0).
+A PASS is a pass on model prices with a cut. It permits an entry for a forward record on broker quotes. It permits no size and no real money.
+"""
+information = """
+Printed beside the verdict, with no weight in it: the mean result before the hedge, the mean of the SPY share, the mean cost of a hedge at
+0.01 USD a share, M for the entries of 1993 to 2003, 2004 to 2014 and 2015 to 2026, and the count and the M of the spreads with an early exit
+(before the last trading day before the expiry).
+"""
+limits = """
+The cut comes from 81 weekly entries of 2024 to 2026 on which both legs traded; 66 weeks have no pair of bars, and the two closes can have
+different times. The cut is on the credit at entry only: the model price at the exit has no cut. Each spread closes at a model price: at the time
+exit it has one trading day left, so its price is near the payoff; at an early exit it has more. A constant skew can price the cost to close
+too low in a fall, and this helps a PASS. The premium before 2024 is a model
+premium with a constant skew.
 """
 
 [entry]
@@ -84,7 +126,31 @@ most 14.6 USD. With the first simulation the credit cut may have a standard erro
 small enough. So the power is not known before the two steps.
 For the widths 5 and 15 USD the same calculation gives 0.42 and 0.47 at best.
 """
-power_value = 0.35              # the low case, provisional: the two steps replace it
+power_value = 0.80              # the significance part; the whole rule at the target has about 0.50 (WARNING band, see [run]). From the two steps: 44.7 / sqrt(9.20^2 + 6.88^2) - 3.05. The simulated values before the steps: 0.35 to 0.89
 cost_usd = 60                   # three sessions, an estimate
 prior_real = 0.3
 value_if_real = 2800            # USD a year at the design capital, as in the parent. It needs the book of gate I5
+
+[policy]                        # as insurer-put-spread-v1, with no close_distance, a width of 5% of the price and 22 trials
+underlying = "SPY"
+start = "1993-01-29"
+end = "2026-11-18"
+bars_start = "2024-02-01"
+contracts = 1
+short_below = 0.03
+width_usd = 37.0                # at the model level; width_share decides
+width_share = 0.05
+target_days = 35
+extrinsic_floor = 0.10
+half_spread_usd = 0.055
+fee_usd = 0.65
+model_error_vol = 0.0235
+credit_error_multiple = 3.0
+model_level = 730.20
+min_bar_volume = 10.0
+design_capital_usd = 200000.0
+appetite = 0.10
+nw_lags = 5
+trials = 22
+measurement_only = false
+target_usd = 44.7

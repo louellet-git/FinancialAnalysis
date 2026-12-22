@@ -521,6 +521,7 @@ rust/target/release/fa trade backtest --bot s14b_spy_trend_calls -v
 rust/target/release/fa trade backtest --max-risk 250  # larger risk for each trade
 rust/target/release/fa trade paper                    # one paper-trade step for each bot
 rust/target/release/fa trade insurer --bars            # the option insurer: one SPY put credit spread at a time (6f), model prices and Alpaca bars; a measurement, no order (first `--fetch`)
+rust/target/release/fa trade insurer blind --cut       # step one of insurer-put-spread-hedged-v1: the error of the model credit at entry (first `--fetch`); `--noise --cut-se USD` is step two, one time only after its gate
 rust/target/release/fa algo replay --strategy demo --date 2026-11-18   # algo engine on stored bars; live: fa algo run --strategy demo (needs the Alpaca keys; own simulator, no order; a pipe test outside the trading sleeves; run one Alpaca command at a time). PowerShell, from the REPO folder: $env:APCA_API_KEY_ID="..."; $env:APCA_API_SECRET_KEY="..."; .\rust\target\release\fa.exe algo run --strategy demo; stop and flatten: New-Item "$PWD\data\processed\algo\STOP" (the run prints the full path of this file; remove it before the next run). A run or a replay writes under `data/processed/algo/` of the repo folder, which git ignores
 ```
 
