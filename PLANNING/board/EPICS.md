@@ -82,8 +82,8 @@ S&P 100, and each head runs its checks from the store with no network.
 | Story | Lead | Tickets, in order | Mark |
 |---|---|---|---|
 | E5.S1 The store has no known defect | technology | `T-20261121-data-audit` (done) → `T-20261121-revenue-old-tags` (on its branch), `T-20261121-share-count-scale-guard`, `T-20261121-missing-price-files`, `T-20261125-bwxt-lease-scale`, `T-20261119-filing-values-in-variables`, `T-20261130-dual-class-shares`, `T-20261130-fiscal-year-label-5253`, `T-20261121-rates-append-dup` (quant; fix on its branch) | now |
-| E5.S2 Each source is permitted | technology | `T-20261121-cboe-off` (done), `T-20261121-fred-local` → `T-20261121-economics-data` → `T-20261121-daily-history` (a decision of the person), `T-20261125-edinet-reader` | now |
-| E5.S3 Work with no network | technology | `T-20261121-cache-only-switch`, `T-20261120-store-arb-data-rest`, `T-20261120-sync-chains` | next |
+| E5.S2 Each source is permitted | technology | `T-20261121-cboe-off` (done), `T-20261121-fred-local` → `T-20261222-alpaca-own-key` (merlan1996), `T-20261121-economics-data`, `T-20261222-estimates-source`, `T-20261125-edinet-reader` (parked), `T-20261121-daily-history` (done) | now |
+| E5.S3 Work with no network | technology | `T-20261121-cache-only-switch`, `T-20261120-store-arb-data-rest` (done, not built), `T-20261120-sync-chains` (parked) | next |
 | E5.S4 Live view | technology | `T-20261119-live-data-stream` | next (last) |
 
 ## E6. Controls
@@ -128,7 +128,7 @@ and ranges, and it claims no direction before a test shows one.
 | Story | Lead | Tickets, in order | Mark |
 |---|---|---|---|
 | E7.S1 The design page: the list of questions and series, the variables of the economy (growth, inflation, policy rate, real yields, dollar, credit spread, energy), what "calibrated" means for each, and the test with its power, fixed before the build | economics; quality is the gate | `T-20261206-e7-design-page` (merlan1996) | now |
-| E7.S2 The series are in the store, from free official sources with their terms checked, and the store run keeps them up to date | technology | `T-20261123-commodity-series` → `T-20261214-e7-loaders` | now |
+| E7.S2 The series are in the store, from free official sources with their terms checked, and the store run keeps them up to date | technology | `T-20261123-commodity-series` (done) → `T-20261214-e7-loaders` → `T-20261222-e7-monthly-run` | now |
 | E7.S3 The state of the economy from the data, and what the market prices of the day imply (the curve, the inflation gap, the premium); one command, a page with sources | economics (proposal of the Head of Staff, 2026-12-22: `louellet-git` builds it, after the split is agreed with `merlan1996`) | no ticket yet | next: the two Heads of Economics agree the split first |
 | E7.S4 Commodity blocks, uranium and gold first: the supply and demand facts as data, the price range, the link to the funds and the miners | economics, fundamental | no ticket yet | next, after S3 |
 | E7.S5 The test: the ranges and the driver effects on years that the calibration did not use; then scenarios as inputs of the valuation engines and of the stress dates of the sleeves | quality is the gate; economics, quant | `T-20261214-e7-signals` | now (signal B first) |
