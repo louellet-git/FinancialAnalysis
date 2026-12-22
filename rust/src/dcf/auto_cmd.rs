@@ -79,6 +79,8 @@ fn auto_inner(repo: &Path, args: &[String]) -> R<u8> {
     let mut inputs = inputs_from_report(&registry, &report, &splits, &to);
     // a utility needs the class numbers of the utilities on the date (computed from the facts filed on or before it)
     super::auto_utility::attach_class(std::slice::from_mut(&mut inputs), &cache, as_of_day, None);
+    // a bank needs the set rules and the class numbers of the banks on the date
+    super::auto_bank::attach_bank(std::slice::from_mut(&mut inputs), &cache, as_of_day, None);
     let map_ms = t0.elapsed().as_secs_f64() * 1000.0;
     say(&format!("{ticker} automatic model - {BANNER}"));
     say(&format!("  company: {}; mapping status {}; template {}; {} fiscal years", if inputs.name.is_empty() { "(unknown)" } else { &inputs.name }, inputs.status, inputs.template, inputs.years.len()));
@@ -108,10 +110,10 @@ fn auto_inner(repo: &Path, args: &[String]) -> R<u8> {
         }
     };
     if model.utility.is_some() {
-        // the excess-return model of a utility: no model file, no path engine
+        // the excess-return model of a utility or a bank: no model file, no path engine
         let (sims, seed): (usize, u64) = (o.num("--sims", 10_000)?, o.num("--seed", 7)?);
         if o.get("--write").is_some() {
-            say("  --write: a utility has no model file (the excess-return model has no path model TOML)");
+            say(&format!("  --write: a {} has no model file (the excess-return model has no path model TOML)", model.summary.size));
         }
         say(&format!("  model time: mapping {:.0} ms", t0.elapsed().as_secs_f64() * 1000.0));
         super::auto_utility_cli::print_auto(&ticker, &model, market.price, sims, seed, json, o.flag("--explain"))?;

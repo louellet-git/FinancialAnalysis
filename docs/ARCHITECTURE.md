@@ -1061,6 +1061,15 @@ a value above any price in a search of the premium. The 34 utilities of the list
 the table `process_priors_2026-11-19.toml` are not changed. `fa dcf pit --template utility --cut YEAR` tests the bands of the ROE and
 of the growth of the common equity at T+1 to T+3 with the class numbers of the years up to the cut.
 
+## The bank value model (`auto_bank.rs`, `auto_bank_cli.rs`)
+
+Ticket `T-20261119-evaluator-bank`. Model document: `docs/models/bank-excess-return.md`. Records: A-045, A-046. It uses the same form
+and the same evaluator as the utility model: `auto_utility::build_excess` with an `ExcessSpec`, and `Excess` with the second shock `x`
+(other comprehensive income; `sigma_x` = 0 for a utility, so the utility values do not change). `attach_bank` (called by `map_inputs`
+and `fa dcf auto`) gives each input of the template `bank` either the data of a member of the set, from the facts filed on or before
+the date, or the reason why it is not in the set (`Refusal::BankSet`; its key is the key of the old template refusal). A value of a
+bank is in `AutoModel::utility` with `summary.size` = `bank`. `fa dcf pit --template bank` is the point-in-time test.
+
 ## Tests
 
 `cargo test --manifest-path rust/Cargo.toml --locked`: the tests of the `fa` crate (the command prints the counts; no document names them, so that each change does not edit the same line).

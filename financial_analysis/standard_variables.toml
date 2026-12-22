@@ -422,6 +422,23 @@ tags = [
 ]
 
 [[variable]]
+name = "comprehensive_income"
+statement = "income_statement"
+note = "Comprehensive income of the parent (net income plus other comprehensive income). The bank excess-return model reads it: other comprehensive income = comprehensive_income - net_income. Without the tag of the parent, the total less the net income of the noncontrolling interests."
+tags = [
+    "us-gaap/ComprehensiveIncomeNetOfTax",
+]
+formulas = ["comprehensive_income_incl_nci - net_income_noncontrolling?"]
+
+[[variable]]
+name = "comprehensive_income_incl_nci"
+statement = "income_statement"
+note = "Comprehensive income with the part of the noncontrolling interests. Only a term of the formula of comprehensive_income."
+tags = [
+    "us-gaap/ComprehensiveIncomeNetOfTaxIncludingPortionAttributableToNoncontrollingInterest",
+]
+
+[[variable]]
 name = "preferred_dividends"
 statement = "income_statement"
 memo = true
