@@ -334,11 +334,14 @@ struct Exit {
     stop: Option<&'static str>,
     kill: bool,
     state: BrokerState,
+    cash: Option<f64>,
+    stale_before: u32,
+    sent: Option<(i64, f64)>,
 }
 
 fn exit_at(date: &str, hm: &str, price: f64) -> Exit {
     let now = ny(date, hm);
-    Exit { now, cal: cal(), spy: Some(spy(price, now)), quotes: vec![q(SHORT, 2.00, 2.10, now), q(LONG, 1.00, 1.05, now)], stop: None, kill: false, state: BrokerState::Open(spread()) }
+    Exit { now, cal: cal(), spy: Some(spy(price, now)), quotes: vec![q(SHORT, 2.00, 2.10, now), q(LONG, 1.00, 1.05, now)], stop: None, kill: false, state: BrokerState::Open(spread()), cash: Some(50_000.0), stale_before: 0, sent: None }
 }
 
 fn calm() -> Exit {
@@ -350,7 +353,7 @@ impl Exit {
         self.with(&Rules::today())
     }
     fn with(&self, r: &Rules) -> ExitDecision {
-        decide_exit(r, &ExitInput { now: self.now, calendar: &self.cal, spy: self.spy.as_ref(), quotes: &self.quotes, loss_stop: self.stop, kill: self.kill, state: &self.state })
+        decide_exit(r, &ExitInput { now: self.now, calendar: &self.cal, spy: self.spy.as_ref(), quotes: &self.quotes, loss_stop: self.stop, kill: self.kill, state: &self.state, cash: self.cash, stale_before: self.stale_before, sent: self.sent })
     }
 }
 
@@ -370,13 +373,13 @@ fn the_time_close_and_the_deadline() {
     assert_eq!(at("2026-12-17", "11:59").reason, None);
     let d = at("2026-12-17", "12:00");
     assert_eq!((d.reason, d.order.clone()), (Some(ExitReason::Time), Some((spread(), 1.10))));
-    assert!(d.alerts.iter().any(|a| a.starts_with("ALERT")) && !d.cancel);
+    assert!(d.alerts.iter().any(|a| a.starts_with("ALERT")) && d.cancel.is_none());
     assert!(at("2026-12-17", "14:59").order.is_some());
     let mut late = exit_at("2026-12-17", "15:00", 500.0);
     let d = late.run();
-    assert!(d.order.is_none() && !d.cancel && d.alerts.iter().any(|a| a.contains("is past")), "{d:?}");
+    assert!(d.order.is_none() && d.cancel.is_none() && d.alerts.iter().any(|a| a.contains("is past")), "{d:?}");
     late.state = BrokerState::Working { opening: false, spread: Some(spread()) };
-    assert!(late.run().cancel, "the open closing order is cancelled");
+    assert!(late.run().cancel.is_some(), "the open closing order is cancelled");
     for (date, hm) in [("2026-12-17", "15:30"), ("2026-12-18", "10:00"), ("2026-12-21", "10:00")] {
         let d = at(date, hm);
         assert!(d.order.is_none() && d.alerts.iter().any(|a| a.contains("is past")), "{date} {hm}");
@@ -384,8 +387,8 @@ fn the_time_close_and_the_deadline() {
 }
 
 #[test]
-fn an_early_close_day_moves_the_start_and_the_deadline() {
-    // T is Friday 11-27 (close 13:00) for an expiry on Monday 11-30: start 09:00 (the window opens 09:35), deadline 12:00.
+fn an_early_close_day_keeps_the_start_and_moves_the_deadline() {
+    // T is Friday 11-27 (close 13:00) for an expiry on Monday 11-30: start 12:00, deadline 12:55.
     let s = PutSpread::from_symbols("SPY261130P00485000", "SPY261130P00480000").unwrap();
     let at = |date: &str, hm: &str| {
         let mut e = exit_at(date, hm, 500.0);
@@ -394,10 +397,9 @@ fn an_early_close_day_moves_the_start_and_the_deadline() {
         e.run()
     };
     assert_eq!(at("2026-11-25", "12:00").reason, None);
-    assert_eq!(at("2026-11-27", "08:59").reason, None);
-    assert!(at("2026-11-27", "09:00").reason == Some(ExitReason::Time) && at("2026-11-27", "09:00").order.is_none(), "before 09:35");
-    assert!(at("2026-11-27", "09:35").order.is_some() && at("2026-11-27", "11:59").order.is_some());
-    let d = at("2026-11-27", "12:00");
+    assert_eq!(at("2026-11-27", "11:59").reason, None);
+    assert!(at("2026-11-27", "12:00").order.is_some() && at("2026-11-27", "12:54").order.is_some());
+    let d = at("2026-11-27", "12:55");
     assert!(d.order.is_none() && d.alerts.iter().any(|a| a.contains("is past")), "{d:?}");
 }
 
@@ -431,19 +433,29 @@ fn distance_extrinsic_and_loss_stop() {
     e.quotes[0] = q(SHORT, 0.01, 0.03, e.now);
     assert_eq!(e.with(&off).reason, None);
 
-    // A stale or missing quote of the put or of SPY meets the trigger, also out of the money (the text of 6f).
+    // A stale or missing SPY price meets the trigger, in the second loop in a row.
     let mut e = calm();
-    e.quotes[0] = q(SHORT, 2.00, 2.10, e.now - 16);
-    let d = e.run();
-    assert_eq!((d.reason, d.order.is_none()), (Some(ExitReason::Extrinsic), true), "no natural price");
-    assert!(d.alerts.iter().any(|a| a.contains("no natural price")));
-    let mut e = calm();
-    e.spy = None;
-    let d = e.run();
-    assert_eq!((d.reason, d.order.is_some()), (Some(ExitReason::Extrinsic), true));
-    let mut e = calm();
-    e.spy = Some(spy(500.0, e.now - 16));
-    assert_eq!(e.run().reason, Some(ExitReason::Extrinsic));
+    for bad in [None, Some(spy(500.0, e.now - 16))] {
+        (e.spy, e.stale_before) = (bad, 0);
+        let d = e.run();
+        assert_eq!((d.reason, d.stale), (None, true));
+        e.stale_before = STALE_LOOPS - 1;
+        let d = e.run();
+        assert_eq!((d.reason, d.order.is_some(), d.stale), (Some(ExitReason::Extrinsic), true, true));
+    }
+    // A stale put quote: only while SPY is below the short strike.
+    let stale = |price: f64, before: u32| {
+        let mut e = exit_at("2026-11-16", "10:00", price);
+        e.quotes[0] = q(SHORT, 2.00, 2.10, e.now - 16);
+        e.stale_before = before;
+        e.with(&off)
+    };
+    assert_eq!((stale(485.0, 5).reason, stale(485.0, 5).stale), (None, false));
+    assert_eq!((stale(484.9, 0).reason, stale(484.9, 0).stale), (None, true));
+    let d = stale(484.9, 1);
+    assert_eq!((d.reason, d.order.is_none()), (Some(ExitReason::Extrinsic), true));
+    assert!(d.alerts.iter().any(|a| a.contains("no closing price")));
+    assert!(!calm().run().stale);
     // A stale long quote alone is no trigger.
     let mut e = calm();
     e.quotes.truncate(1);
@@ -491,26 +503,26 @@ fn the_closing_order_limit_window_kill_and_states() {
     let mut e = stop("10:00");
     e.kill = true;
     let d = e.run();
-    assert!(d.order.is_none() && !d.cancel && d.alerts.iter().any(|a| a.contains("kill")));
+    assert!(d.order.is_none() && d.cancel.is_none() && d.alerts.iter().any(|a| a.contains("kill")));
     e.state = BrokerState::Working { opening: false, spread: Some(spread()) };
-    assert!(e.run().cancel && e.run().order.is_none());
+    assert!(e.run().cancel.is_some() && e.run().order.is_none());
 
     let mut e = stop("10:00");
     e.state = BrokerState::Working { opening: false, spread: Some(spread()) };
     let d = e.run();
-    assert!(d.order.is_none() && !d.cancel, "one closing order only");
+    assert!(d.order.is_none() && d.cancel.is_none(), "one closing order only");
     e.state = BrokerState::Working { opening: true, spread: Some(spread()) };
-    assert!(e.run().cancel && e.run().order.is_none());
+    assert!(e.run().cancel.is_some() && e.run().order.is_none());
     e.state = BrokerState::Working { opening: true, spread: None };
-    assert!(e.run().cancel && e.run().order.is_none());
+    assert!(e.run().cancel.is_some() && e.run().order.is_none());
     e.stop = None;
-    assert!(!e.run().cancel);
+    assert!(e.run().cancel.is_none());
 
     for state in [BrokerState::OneLeg("x".into()), BrokerState::Foreign("x".into())] {
         let mut e = exit_at("2026-12-17", "12:00", 400.0);
         (e.state, e.stop) = (state, Some("loss"));
         let d = e.run();
-        assert!(d.order.is_none() && d.cancel && d.alerts[0].contains("STOP"), "{d:?}");
+        assert!(d.order.is_none() && d.cancel.is_some() && d.alerts[0].contains("STOP"), "{d:?}");
     }
 }
 
@@ -652,4 +664,58 @@ fn the_text_lines_show_the_feed_the_days_and_the_broker_quantity() {
     let r = Rules::today();
     assert_eq!(position_line(&r, &spread(), -1.0, 1.0, Some(0.95), now), format!("position: {SHORT} / {LONG}, quote feed indicative, 32 calendar days to the expiry 2026-12-18, credit 0.95 USD a share, largest loss 405.00 USD, broker quantity short -1, long 1"));
     assert!(position_line(&r, &spread(), -1.0, 0.0, None, now).contains("credit unknown, largest loss unknown, broker quantity short -1, long 0"));
+}
+
+#[test]
+fn the_cash_for_an_assignment_holds_each_day() {
+    let mut e = calm();
+    e.cash = Some(48_500.0); // 485 x 100
+    assert_eq!(e.run(), ExitDecision::default());
+    e.cash = Some(48_499.99);
+    let d = e.run();
+    assert_eq!((d.reason, d.order), (Some(ExitReason::Cash), Some((spread(), 1.10))));
+    assert!(d.alerts.iter().any(|a| a.contains("below the short strike x 100")));
+    // Not known: an ALERT and no close.
+    for c in [None, Some(f64::NAN)] {
+        e.cash = c;
+        let d = e.run();
+        assert!(d.reason.is_none() && d.alerts.iter().any(|a| a.contains("not known")), "{d:?}");
+    }
+}
+
+#[test]
+fn a_leg_with_no_bid_does_not_stop_the_close() {
+    let close = |short: ChainItem, long: Option<ChainItem>| {
+        let mut e = exit_at("2026-12-17", "12:00", 500.0);
+        e.quotes = std::iter::once(short).chain(long).collect();
+        e.run()
+    };
+    let now = ny("2026-12-17", "12:00");
+    let (short, long) = (q(SHORT, 0.04, 0.06, now), q(LONG, 0.01, 0.02, now));
+    let no_bid = |x: &ChainItem| ChainItem { bid: None, ..x.clone() };
+    assert_eq!(close(short.clone(), Some(long.clone())).order.unwrap().1, 0.05);
+    assert_eq!(close(short.clone(), Some(no_bid(&long))).order.unwrap().1, 0.06);
+    assert_eq!(close(no_bid(&short), Some(no_bid(&long))).order.unwrap().1, 0.06);
+    // The mark stays at the width. A stale or missing long quote, or a short put with no ask, gives no order.
+    assert_eq!(mark(&Rules::today(), now, &spread(), Some(&short), Some(&no_bid(&long))).source, MarkSource::Width);
+    let old = ChainItem { bid: None, ..q(LONG, 0.01, 0.02, now - 16) };
+    for d in [close(short.clone(), Some(old)), close(short.clone(), None), close(ChainItem { ask: None, ..short.clone() }, Some(long))] {
+        assert!(d.order.is_none() && d.alerts.iter().any(|a| a.contains("no closing price")), "{d:?}");
+    }
+}
+
+#[test]
+fn a_new_price_after_five_minutes() {
+    let mut e = calm();
+    e.stop = Some("loss");
+    e.state = BrokerState::Working { opening: false, spread: Some(spread()) };
+    let mut at = |age: i64, old: f64| {
+        e.sent = Some((e.now - age, old));
+        let d = e.run();
+        assert!(d.order.is_none(), "the new order goes in the next loop");
+        d.cancel
+    };
+    assert_eq!(at(299, 1.05), None);
+    assert_eq!(at(300, 1.05).as_deref(), Some("a new limit: 1.05 to 1.10"));
+    assert_eq!(at(900, 1.10), None, "the same price");
 }

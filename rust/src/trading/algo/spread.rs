@@ -3,7 +3,7 @@
 //! All functions are pure. This file sends no order and reads no data. The caller gives the time, the market calendar,
 //! the quotes and the broker state, and gets a plan, a list of refusals, or an order body.
 
-use super::option::{alert_line, check_entry_quote, check_exit_quote, close_deadline, cents_down, cents_up, is_option_of, last_weekday_before, parse_occ, MarketCalendar, MAX_DAYS, MAX_QUOTE_AGE_SECS, MIN_DAYS, MULTIPLIER, OPTION_FEED};
+use super::option::{alert_line, check_entry_quote, check_exit_quote, cents_down, cents_up, is_option_of, last_weekday_before, parse_occ, MarketCalendar, MAX_DAYS, MAX_QUOTE_AGE_SECS, MIN_DAYS, MULTIPLIER, OPTION_FEED};
 use super::Input;
 use crate::market::alpaca::{ny_day, ChainItem, ContractInfo};
 use crate::trading::calendar::{iso, parse_iso, weekday};
@@ -16,6 +16,12 @@ const OPEN_FROM_SECS: i64 = 9 * 3600 + 35 * 60;
 const ENTRY_BEFORE_CLOSE_SECS: i64 = 15 * 60;
 const CLOSE_BEFORE_CLOSE_SECS: i64 = 5 * 60;
 const NORMAL_CLOSE_SECS: i64 = 16 * 3600;
+/// 6f: a closing order that has not filled at this time (or 5 minutes before an early close) is cancelled.
+const DEADLINE_SECS: i64 = 15 * 3600;
+/// The loops in a row with a stale quote that meet the extrinsic trigger: one failed request does not close a spread (Quality and Risk, 2026-12-22).
+pub const STALE_LOOPS: u32 = 2;
+/// The closing order gets a new price at most every 5 minutes (as control 6e).
+pub const REPRICE_SECS: i64 = 5 * 60;
 
 /// The price of the entry limit. 6f permits each price from the natural price to the mid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -335,6 +341,13 @@ fn close_natural(now: i64, short: Option<&ChainItem>, long: Option<&ChainItem>) 
     Some(ask - bid).filter(|x| x.is_finite())
 }
 
+/// The limit of the closing order: the lower of the natural price and the width, in whole cents. A leg with a fresh quote and no bid has the
+/// bid 0: the long put is then worth nothing to us, and the short put needs only its ask. The mark does not use this rule.
+fn close_limit(now: i64, s: &PutSpread, short: Option<&ChainItem>, long: Option<&ChainItem>) -> Option<f64> {
+    let bid_or_zero = |q: Option<&ChainItem>| q.map(|q| ChainItem { bid: q.bid.or(Some(0.0)), ..q.clone() });
+    close_natural(now, bid_or_zero(short).as_ref(), bid_or_zero(long).as_ref()).map(|x| cents_down(x.min(s.width()))).filter(|x| *x > 0.0)
+}
+
 /// The mark of 6f for the stops of control 4.
 pub fn mark(rules: &Rules, now: i64, s: &PutSpread, short: Option<&ChainItem>, long: Option<&ChainItem>) -> Mark {
     match close_natural(now, short, long) {
@@ -348,6 +361,8 @@ pub enum ExitReason {
     Time,
     Distance,
     Extrinsic,
+    /// The cash of the account is below the short strike x 100.
+    Cash,
     /// A daily loss stop or a sleeve stop of control 4.
     LossStop,
 }
@@ -359,6 +374,12 @@ pub struct ExitInput<'a> {
     pub quotes: &'a [ChainItem],
     /// A daily loss stop or a sleeve stop only. Each other stop comes through `state`, and sends no order.
     pub loss_stop: Option<&'a str>,
+    /// The cash of the account (not the buying power).
+    pub cash: Option<f64>,
+    /// The loops in a row before this one with `ExitDecision::stale`.
+    pub stale_before: u32,
+    /// The time (Unix seconds) and the limit of the open closing order.
+    pub sent: Option<(i64, f64)>,
     pub kill: bool,
     pub state: &'a BrokerState,
 }
@@ -369,17 +390,17 @@ pub struct ExitDecision {
     pub reason: Option<ExitReason>,
     /// The one closing order to send: the legs and the limit debit.
     pub order: Option<(PutSpread, f64)>,
-    /// Cancel the open orders of the sleeve.
-    pub cancel: bool,
+    /// Cancel the open orders of the sleeve: the reason, for the journal.
+    pub cancel: Option<String>,
+    /// A quote that the extrinsic trigger needs is stale or missing. The caller counts these loops.
+    pub stale: bool,
     pub alerts: Vec<String>,
 }
 
-/// The exit decision of 6f. The tests run in this order: time, distance, extrinsic value, loss stop.
+/// The exit decision of 6f. The tests run in this order: time, distance, extrinsic value, cash, loss stop.
 ///
-/// The text of 6f for the extrinsic value: "the extrinsic value of the short put below 0.10 USD while it is in the money;
-/// (...) The extrinsic value is the put mid less (the strike less the SPY price). When a quote of the SPY price or of the
-/// put is stale or missing, this trigger counts as met." The last sentence has no condition: a stale quote meets the
-/// trigger also when the put is not in the money.
+/// The text of 6f for a stale quote (pull request 577): "A stale or missing SPY price meets this trigger. A stale or missing quote of the put
+/// meets it while a fresh SPY price is below the short strike." It counts only after `STALE_LOOPS` loops in a row.
 pub fn decide_exit(rules: &Rules, i: &ExitInput) -> ExitDecision {
     let mut out = ExitDecision::default();
     let (spread, working) = match i.state {
@@ -387,18 +408,20 @@ pub fn decide_exit(rules: &Rules, i: &ExitInput) -> ExitDecision {
         BrokerState::Open(s) => (Some(s), None),
         BrokerState::Working { opening, spread } => (spread.as_ref(), Some(*opening)),
         BrokerState::OneLeg(t) | BrokerState::Foreign(t) => {
-            out.cancel = true;
+            out.cancel = Some(t.clone());
             out.alerts.push(format!("ALERT: STOP, no order until a person has read the account: {t}"));
             return out;
         }
     };
     if i.kill {
-        out.cancel = working.is_some();
+        out.cancel = working.map(|_| "the kill file exists".into());
         out.alerts.push("ALERT: STOP, the kill file exists: no order, also no closing order".into());
     }
     let Some(s) = spread else {
         // An opening order with no fill: a stop cancels it.
-        out.cancel |= working.is_some() && i.loss_stop.is_some();
+        if let (Some(_), Some(t), None) = (working, i.loss_stop, &out.cancel) {
+            out.cancel = Some(format!("a stop of control 4: {t}"));
+        }
         return out;
     };
     let (today, tod) = ny_day(i.now);
@@ -411,24 +434,30 @@ pub fn decide_exit(rules: &Rules, i: &ExitInput) -> ExitDecision {
         Some(d) if covered => (d.date.clone(), d.close_secs),
         _ => (last_weekday_before(&s.expiry).unwrap_or_default(), NORMAL_CLOSE_SECS),
     };
-    // On an early close the start moves with the close. If not, the start (12:00) is the deadline and no order can go.
-    let start = rules.time_close_secs - (NORMAL_CLOSE_SECS - last.1);
-    let past = today > last.0 || (today == last.0 && tod >= close_deadline(last.1));
-    let time = !covered || today > last.0 || (today == last.0 && tod >= start);
+    let deadline = DEADLINE_SECS.min(last.1 - CLOSE_BEFORE_CLOSE_SECS);
+    let past = today > last.0 || (today == last.0 && tod >= deadline);
+    let time = !covered || today > last.0 || (today == last.0 && tod >= rules.time_close_secs);
 
     let price = spy_price(i.spy, i.now);
     let short = find_quote(i.quotes, &s.short_symbol);
     let long = find_quote(i.quotes, &s.long_symbol);
     let distance = price.zip(rules.close_distance).is_some_and(|(p, d)| distance_met(p, s.short_strike, d));
     let short_mid = check_exit_quote(short, i.now).ok().zip(short.and_then(|q| q.ask)).map(|(q, ask)| (q.bid + ask) / 2.0).filter(|m| m.is_finite());
-    let extrinsic = match price.zip(short_mid) {
-        None => true,
-        Some((p, m)) => p < s.short_strike && put_extrinsic(m, s.short_strike, p) < rules.extrinsic_floor,
-    };
-    out.reason = [(time, ExitReason::Time), (distance, ExitReason::Distance), (extrinsic, ExitReason::Extrinsic), (i.loss_stop.is_some(), ExitReason::LossStop)].into_iter().find(|(met, _)| *met).map(|(_, r)| r);
+    out.stale = price.is_none_or(|p| p < s.short_strike && short_mid.is_none());
+    let below_floor = price.zip(short_mid).is_some_and(|(p, m)| p < s.short_strike && put_extrinsic(m, s.short_strike, p) < rules.extrinsic_floor);
+    let extrinsic = below_floor || (out.stale && i.stale_before + 1 >= STALE_LOOPS);
+    let cash = i.cash.is_some_and(|c| c < s.short_strike * rules.usd());
+    if cash {
+        out.alerts.push("ALERT: the cash of the account is below the short strike x 100: the spread is closed and no new spread opens".into());
+    } else if i.cash.is_none_or(|c| !c.is_finite()) {
+        out.alerts.push("ALERT: the cash of the account is not known: the test for an assignment did not run".into());
+    }
+    out.reason = [(time, ExitReason::Time), (distance, ExitReason::Distance), (extrinsic, ExitReason::Extrinsic), (cash, ExitReason::Cash), (i.loss_stop.is_some(), ExitReason::LossStop)].into_iter().find(|(met, _)| *met).map(|(_, r)| r);
 
     if past {
-        out.cancel |= working.is_some();
+        if working.is_some() && out.cancel.is_none() {
+            out.cancel = Some("the time to close is past".into());
+        }
         out.alerts.push(format!("ALERT: the time to close {} / {} is past: no closing order; a person closes the spread", s.short_symbol, s.long_symbol));
         return out;
     }
@@ -436,24 +465,27 @@ pub fn decide_exit(rules: &Rules, i: &ExitInput) -> ExitDecision {
     if i.kill {
         return out;
     }
-    match working {
-        // The one closing order is at work: no second order.
-        Some(false) => return out,
-        Some(true) => {
-            out.cancel = true;
-            out.alerts.push(format!("the trigger {reason:?} is met while the opening order is open: cancel it first"));
-            return out;
-        }
-        None => {}
+    if working == Some(true) {
+        out.cancel = Some(format!("the trigger {reason:?} is met while the opening order is open"));
+        return out;
     }
     if !i.calendar.close_of(&today).is_some_and(|c| (OPEN_FROM_SECS..c - CLOSE_BEFORE_CLOSE_SECS).contains(&tod)) {
         out.alerts.push(format!("the trigger {reason:?} is met outside the window of a closing order"));
         return out;
     }
-    // At most the natural price, and never above the width.
-    match close_natural(i.now, short, long).map(|x| cents_down(x.min(s.width()))).filter(|x| *x > 0.0) {
+    let limit = close_limit(i.now, s, short, long);
+    if working.is_some() {
+        // One closing order at work. A new price: cancel it, and the next loop sends the new one.
+        if let (Some((at, old)), Some(new)) = (i.sent, limit) {
+            if i.now - at >= REPRICE_SECS && (new - old).abs() > 1e-9 {
+                out.cancel = Some(format!("a new limit: {old:.2} to {new:.2}"));
+            }
+        }
+        return out;
+    }
+    match limit {
         Some(limit) => out.order = Some((s.clone(), limit)),
-        None => out.alerts.push(format!("ALERT: the trigger {reason:?} is met and there is no natural price (a quote is missing, crossed or stale): no order")),
+        None => out.alerts.push(format!("ALERT: the trigger {reason:?} is met and there is no closing price (a quote is missing, crossed or stale): no order")),
     }
     out
 }

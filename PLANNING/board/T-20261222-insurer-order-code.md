@@ -34,3 +34,15 @@ sends no order and no command uses it. Questions to Quality and Risk before part
 4. The closing order is not repriced: 6f gives no rule, and one id for each day stops a second order.
 5. At a one-leg state or a kill the code cancels open orders and sends none. Does a cancel agree with "sends no order"?
 Part 2 must also take the positions and orders of other sleeves out before `classify`, because two sleeves of the paper account hold SPY and a SPY call.
+
+Answers of Quality and Risk, 2026-12-22, all in the code of part 1:
+1. Code to the text of 6f in pull request 577: a stale SPY price meets the trigger; a stale put quote meets it only while SPY is below the short strike. It counts after two loops in a row
+   (`STALE_LOOPS`). Measurement behind it: 24 reads from 15:28 to 15:36 New York, two legs at three expiries, the oldest quote 3.9 s, no missing bid. One quiet period only; not
+   measured at the open, in a fast market, or in the last days of an expiry.
+2. A missing bid of the long put counts as 0 in the closing limit. The mark stays at the width.
+3. On an early close the time close stays at 12:00.
+4. A new price of the closing order at most every 5 minutes.
+5. A cancel at a one-leg state or a kill is permitted. The journal shows its reason.
+Also from pull request 577: the cash test (short strike x 100) on each day while the spread is open. For part 2: the sleeve of its own in the envelope with 50 x width x 100, the account
+stop when the stock and the long put of an assignment are still held at 15:00 on the last trading day, and the option level of the account. The distance exit stays on in
+`Rules::today` until pull request 577 is on main.
