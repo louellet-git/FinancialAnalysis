@@ -49,7 +49,7 @@ ROE is below that of the last ROE and of the class median, at both cuts.
 
 Result, one run on 2026-12-22 (`analysis/priors/bank_value_model_result_2026-12-22.md`): **B3 FAIL** (0 of 12 cells pass) and **B4 FAIL**
 (the cut 2017 fails, the cut 2020 passes).
-- ROE: the band has about the correct width (78% to 85% inside), but it is too low: 1% to 2% of the real values are below P10 and 13% to 20% above P90.
+- ROE: the band is too low, and with that shift it is probably also too wide (78% to 85% inside): 1% to 2% of the real values are below P10 and 13% to 20% above P90.
 - `B*`: the band is too narrow (45% to 66% inside).
 - B4, mean error of the ROE in points: 3.42 against 3.37 for the last ROE (cut 2017); 4.07 against 4.20 (cut 2020).
 

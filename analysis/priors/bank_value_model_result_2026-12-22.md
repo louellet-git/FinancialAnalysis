@@ -39,8 +39,9 @@ Mean absolute error in points, mean of T+1 to T+3:
 | 2020 | 324 | 4.07 | 4.20 | 4.56 | PASS |
 
 ## What the result says
-1. **The ROE band has about the correct width, but it is too low.** The real ROE is below the model median in only 21% to 29% of the cases.
-   A correct model has 50%. A value from the model is thus probably too low for these banks. A second possible cause is the survivor bias of the class:
+1. **The ROE band is too low, and with that shift it is probably also too wide.** The real ROE is below the model median in only 21% to 29% of the cases.
+   A correct model has 50%. A band of the correct width with this shift would have about 71% inside (normal distribution, all cells
+   together). The run has 82%, so the band is probably too wide. A value from the model is thus probably too low for these banks. A second possible cause is the survivor bias of the class:
    the banks that failed are not in the test. The run does not separate the two causes.
 2. **The equity band is too narrow.** Both tails are too heavy, and the lower tail more. The model draws `x` with the same
    distribution each year, and it does not know that all banks lose together in one year. The rate rise of 2022 is a probable cause;
@@ -50,8 +51,13 @@ Mean absolute error in points, mean of T+1 to T+3:
 4. **One bank does not make the result.** Without FCNCA 2023 (information, no pass rule) no `B*` cell comes near 75%
    inside, and the share of the ROE below P10 stays at 0.9% to 1.9%.
 
+5. **The set uses data of today.** The SIC code and the class list are those of today, also at a past cut, as for the survivor bias of point 1.
+
 ## What we do
 - The model goes on main as a labelled screen, off by default (`--rules bank_model=1`). A failed model does not enter the list premium.
 - No number of version 1 changes after this run.
-- A version 2 needs a new design and new tests, because these company-years are now seen. Two points for it: the level of the long-run
+- Conditions of Quality and Risk (gate of 2026-12-22, PASS as a labelled screen, off by default): no page, list, premium or sleeve uses
+  `bank_model=1` until a version 2 passes its own tests at the gate.
+- A version 2 needs a new design, and new company-years or a new cut: the company-years of the cuts 2017 and 2020 are now seen, so a test on
+  them is not out of sample. It takes the comprehensive income of the noncontrolling interests from its own tag first. Two points for it: the level of the long-run
   ROE, and a shock of the equity that all banks have together. The head does not start it without a ticket.

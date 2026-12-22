@@ -6,7 +6,8 @@ Status: the model FAILED the tests B3 and B4 on 2026-12-22 (`analysis/priors/ban
 ## Choice
 `bank_model` off (`--rules bank_model=0`): no company of the template `bank` has a value. `--rules bank_model=1` gives the banks of the set a value, with the label
 of the failed tests. The head made this choice after the run. It is the stricter one: a model that failed does not enter the list
-premium or the price page of a different company. It changes no test and no number of the run.
+premium or the price page of a different company. Quality and Risk accepted it, with the condition that no page, list, premium or sleeve
+uses `bank_model=1` until a version 2 passes its own tests. It changes no test and no number of the run.
 
 A company is in the set when all three are true on the date of the model:
 - the template is `bank` (`mapcheck::checks::filer_template`);

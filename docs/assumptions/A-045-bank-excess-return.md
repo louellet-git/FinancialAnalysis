@@ -57,4 +57,4 @@ Not known as a sensitivity table. `fa dcf auto TICKER` prints the measures of B6
 The Head of Fundamental Research, 2026-12-22, after the read of Quality and Risk (design). The choices of the table: the same head, the same day, before the run.
 
 ## When to examine it again
-When a version 2 of the model has a design. The company-years of this run are then seen data, and a version 2 needs new tests.
+When a version 2 of the model has a design. The company-years of this run are seen data, so a version 2 needs new company-years or a new cut.
