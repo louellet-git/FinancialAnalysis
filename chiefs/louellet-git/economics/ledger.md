@@ -24,3 +24,4 @@
 | 20 | 2026-12-01 | Premium series on 82d749c: three container stops, resumable segments, 102 of 412 weeks; paused (harness limit); partial copy on branch econ/premium-series-partial (no PR) | 150,000 | paused, waits for the store Actions run |
 | 21 | 2026-12-09 | E7: X5 page already on main (merlan1996); Economics review of it and the offer for E7.S3 (ticket T-20261209-e7-design-review-economics) | 120,000 | review sent |
 | 22 | 2026-12-22 | E7 review, revision 2 after the hold: read R1, R2 and the range results of merlan1996; one point withdrawn, one settled, one moot; PR 529 brought up to date with main | 150,000 | at the gate of Quality and Risk |
+| 23 | 2026-12-22 | December premium points checked on the repaired store (same engine: +0.0, +0.0, +2.5 bp); late closes found (Nasdaq stop); A-047: label "old base" and the ticket of the new version of the series; E7.S6 started (3 general-purpose source searches) | 500,000 | label PR at the gate; S6 in work |
