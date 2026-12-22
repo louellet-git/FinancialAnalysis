@@ -2,7 +2,7 @@
 name: rates-credit-quant
 description: Use for curves (Treasury, GSW, forwards), stochastic short-rate models (`fa models`), bond research (`fa recon`, the fitted curve, rich and cheap), and the credit spread and cost of debt inputs of the DCF (`fa bonds`, `--rating`). Give it the ticket and the worktree path. Do not use it for option models (volatility-derivatives-quant) or new data sources (data-engineer).
 tools: Read, Grep, Glob, Edit, Write, Bash
-model: sonnet
+model: opus
 color: blue
 skills:
   - point-in-time-test

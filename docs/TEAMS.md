@@ -2,9 +2,11 @@
 
 The agents are files in `.claude/agents/<name>.md`. The shared procedures are skills in
 `.claude/skills/<name>/SKILL.md`. The skills `grill-me` and `grilling` are copies of third-party skills
-(`THIRD-PARTY.md`). Only a person starts `grill-me` (`/grill-me`). The agent files give the Sonnet model. For one run, the
-orchestrator can choose a different model that fits the job. This is a permission, not a
-duty (owner word, 2026-11-20). The standards are in
+(`THIRD-PARTY.md`). Only a person starts `grill-me` (`/grill-me`). Each agent file names a model by the
+role of the agent: `opus` for an agent that writes code, a model or an analysis or gives a verdict on
+substance, `sonnet` for an agent that applies a checklist or writes a record (owner word, 2026-12-22;
+`chiefs/ORIENTATION.md`, section 3). For one run, the orchestrator can choose a different model that fits the
+job. This is a permission, not a duty (owner word, 2026-11-20). The standards are in
 `docs/QUALITY-STANDARDS.md`; the rules of the repo are in `CLAUDE.md`.
 Status: new, 2026-11-20 (ticket `T-20261120-agent-teams`).
 

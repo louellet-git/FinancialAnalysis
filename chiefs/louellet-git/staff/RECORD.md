@@ -1435,3 +1435,40 @@ stock return of say S&P500 and the average day that people recieve their paychec
   (my decision); the entry form of row A1 is on main (pull request 560); the guard-walk fix part 1 is merged
   (pull request 561).
 - Lesson: two store faults were silent because the check compared a run with itself, not with the source.
+
+## 2026-12-22, 18:36 UTC: the model of the agents
+
+- His words (chat, 18:36 UTC): "I think we had a rule where implementers are all sonnet, tbh I think that's
+  dated. Please delegate as you feel suitable and let the heads know."
+- What the repo had: all 17 agent files with `model: sonnet`, and a permission to choose a different model for
+  one run (`chiefs/ORIENTATION.md` section 3, `docs/TEAMS.md`).
+- My decision: the model follows the role. 13 agents that write code, a model or an analysis, or give a verdict
+  on substance, get `opus`. 4 agents that apply a checklist or write a record stay on `sonnet`
+  (`document-reviewer`, `model-documenter`, `data-quality-analyst`, `market-historian`). For one run a head
+  can go down (a rote step, a small budget) or up to `fable` (order code, a model for a decision of a person).
+- Evidence and its limit: the faults of the last weeks were in order code and in data code (the false stops,
+  the order after a stop, two silent store faults). No measurement shows that a stronger model would have
+  prevented them. I compare the cost and the count of failed first reviews after two weekly resets.
+- The price table of our usage program (`rust/src/usage.rs`): the output price of Opus is 2 times Sonnet, of
+  Fable 4 times Sonnet.
+- The agent files are shared with the heads of merlan1996; the pull request shows them the change, and the
+  permission for one run lets them choose a smaller model.
+- Also today (no word of his): Quant closed four tickets of the SPY demo tasks on my decision (pull request
+  566; their lessons are in the order-code ticket of the insurer). E7 signal B failed all four tests at 18%
+  power and is removed (pull request 565). The scheduled macro run: the part with no key runs as code in the
+  store; the Alpaca part runs monthly in a session with the key until he places the key (my decision).
+  Pull request 562 (the safe start of a sleeve) has the PASS of Quality and waits for his merge.
+
+## 2026-12-22, 18:51 UTC: the insurer measurement, and my decisions (no word of his)
+
+- Quant, row I4 (pull request 566, Quality PASS, a measurement with no verdict, power 0.22): one SPY put credit
+  spread at a time under control 6f lost 8.4 USD a spread after costs (premium 124.8, claims 108.6, costs 24.6;
+  490 spreads, 1993 to 2026, model prices). Cash on the assignment amount earned 59,267 USD in the same months;
+  with the spreads the sum is 55,148 USD. The model overstates the credit by about 15 USD against real bars.
+- My reading: I named the insurer as the profit path with the best evidence (16:25 UTC). This first policy is
+  not income. The cause is visible: the design page gave +24 USD held to the expiry; the exits of 6f closed 51%
+  of the spreads and paid the costs a second time.
+- My decisions: S4 goes on as a test of the order pipe only; Quant writes one entry for the queue before any
+  run (held to the expiry, credit reduced by the model error, at most three widths named in advance, the two
+  seen runs counted as trials); Quality and Risk judges if the distance exit of 6f is necessary. No head
+  changes 6f.

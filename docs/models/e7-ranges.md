@@ -66,7 +66,9 @@ Other values fixed by the page and R1 (no record in this step): the windows (`CA
 - On the calibration months all four series cover a little less than the nominal value. Uranium is below its band
   (R2, section 2). This is a fact of the calibration and not a verdict.
 - The history is seen. The heads know the path of gold (page, Table 11).
-- Not in this step: the challenger, the driver test, signals A and B, the option range (`ranges.rs`, header).
+- Not in this step: the challenger, the driver test, signal A, the option range (`ranges.rs`, header).
+- Signal B is a different command (`fa macro signal-b`). Its registered test failed on GLD and URA on 2026-12-22 (low power,
+  `analysis/macro/2026-12-22-e7-signal-b-results.md`), so the engine gives no direction for them.
 - The tests are 25 on the page. One false result in 25 at 10% is not rare (page, Table 11).
 
 ## Code and command

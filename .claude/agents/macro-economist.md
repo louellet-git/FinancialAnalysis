@@ -2,7 +2,7 @@
 name: macro-economist
 description: Use for a brief on the current economic conditions and factors (growth, inflation, labor, the policy rate path, the yield curve, credit spreads, the business cycle) and for a macro question of a different head (for example the rate and spread context of a valuation, or the stress dates of a backtest). Give it the question, the date and the worktree path. Do not use it for curve or rate-model code (rates-credit-quant), for a company value (valuation-quant) or for a new data source (data-engineer).
 tools: Read, Grep, Glob, Edit, Write, Bash
-model: sonnet
+model: opus
 color: green
 skills:
   - investigation-report

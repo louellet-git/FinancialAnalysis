@@ -2,7 +2,7 @@
 id: T-20261222-sec-facts-freshness
 title: "The SEC facts of the store stopped: the sync compares a filing with the time stamp of the file"
 area: importer
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 head: technology

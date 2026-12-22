@@ -74,6 +74,7 @@ USAGE:
   fa macro fund-drivers [--cache DIR] [--out FILE]  frozen layer-3 study of URA and GLD against outside drivers (design 2026-11-25-fund-drivers)
   fa macro fund-drivers --rest [--cache DIR] [--wgc FILE] [--exclude-event D] [--out FILE]   the three tests of design 2026-11-30-fund-rest
   fa macro ranges [--cache DIR] [--calibration-only]   1-month ranges of gold, uranium, GLD, URA and their tests (design 2026-12-06-e7)
+  fa macro signal-b [--cache DIR]                  E7 signal B: long or flat on GLD and URA against buy and hold (registered test)
   fa recon bonds [--date D] [--out FILE]          bond values from our rates vs market prices (see: fa recon help)
   fa recon bills [--date D]                       tests of each cause of the bill difference of recon bonds
   fa recon rich-cheap [--date D] [--out FILE]     fitted NSS curve, difference of each security, rich and cheap candidates
@@ -93,6 +94,7 @@ USAGE:
   fa trade backtest [--bot ID]... [--max-risk N] [--out FILE] [-v]   backtest the option bots (fa trade backtest --help)
   fa trade paper [BOT]... [--no-refresh] [--no-live]   forward paper trading (needs --no-live: the live chain is refused) (fa trade paper --help)
   fa trade pricecheck --from D --to D [--fetch]   gap between the model price and the Alpaca historical bar close (fa trade pricecheck --help)
+  fa trade insurer [--bars]   backtest of one SPY put credit spread at a time, model and Alpaca bars (fa trade insurer --help)
   fa trade premium [--horizon N] [--lag N]   implied against realised variance of SPY (VIX 21 days, VIX1D 1 day)
   fa algo run|replay --strategy demo [--date D] [--poll-secs N] [--max-pos N] [--max-loss USD] ...   algo engine, own paper simulator, no order (fa algo --help)
   fa sync [TICKER...] [--tickers-file F] [--only A,B] [--skip A,B] [--force] [--dry-run] [--max-minutes N]
@@ -399,6 +401,10 @@ fn dispatch(fa: &Fa, args: &[String]) -> financial_analysis::Result<ExitCode> {
                 Ok(code) => Ok(ExitCode::from(code as u8)),
                 Err(e) => Ok(usage_error(&e)),
             },
+            Some("insurer") => match financial_analysis::trading::insurer::command(&fa.repo, &args[2..]) {
+                Ok(code) => Ok(ExitCode::from(code as u8)),
+                Err(e) => Ok(usage_error(&e)),
+            },
             Some("premium") => match financial_analysis::trading::premium::command(&fa.repo, &args[2..]) {
                 Ok(code) => Ok(ExitCode::from(code as u8)),
                 Err(e) => Ok(usage_error(&e)),
@@ -411,7 +417,7 @@ fn dispatch(fa: &Fa, args: &[String]) -> financial_analysis::Result<ExitCode> {
                 Ok(code) => Ok(ExitCode::from(code as u8)),
                 Err(e) => Ok(usage_error(&e)),
             },
-            _ => Ok(usage_error("trade needs a command: backtest, fetch, paper, premium or pricecheck")),
+            _ => Ok(usage_error("trade needs a command: backtest, fetch, insurer, paper, premium or pricecheck")),
         },
         Some("usage") => match financial_analysis::usage::command(&fa.repo, &args[1..]) {
             Ok(code) => Ok(ExitCode::from(code as u8)),
