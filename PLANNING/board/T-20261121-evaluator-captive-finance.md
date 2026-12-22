@@ -2,13 +2,13 @@
 id: T-20261121-evaluator-captive-finance
 title: Sum-of-parts value model for a company with a captive finance arm (industrial DCF plus a finance-arm equity value)
 area: engine
-status: backlog
+status: in-progress
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 0.009
 story: E3.S1
-branch:
+branch: claude/captive-finance-detect
 created: 2026-11-21
 acceptance: (1) `fa dcf auto` finds a company with a captive finance arm from SEC facts (segment or tag rules written before any run, with the list it finds), and the screen row says that the one-model DCF does not fit until (2) exists; (2) the value = an FCFF DCF of the industrial business (without the revenue, assets and debt of the finance arm) + an equity value of the finance arm with the excess-return model of `T-20261119-evaluator-bank`; (3) a model document, the assumption records, and a point-in-time backtest written before its run (the Backtest row of QUALITY-STANDARDS section 4); gate: model-validator + code-reviewer.
 ---
@@ -22,3 +22,7 @@ does not fit it.
 Order: after the bank evaluator (`T-20261119-evaluator-bank`), which gives the finance-arm part; the detection rule (1) can
 come first. Dependencies: the SEC segment facts of the finance arm (revenue, assets, debt) in the variable registry
 (`financial_analysis/standard_variables.toml`, Head of Technology).
+
+**2026-12-22 (Head of Fundamental Research).** Part (1), the detection rule and the label, starts now. Part (2) is blocked: the excess-return
+model of the banks failed its tests, and Quality and Risk does not permit its use (PR 605). Part (2) needs a different value of the
+finance arm, or a version 2 of the bank model that passes.

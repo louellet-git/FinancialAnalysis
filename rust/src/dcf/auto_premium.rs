@@ -74,14 +74,14 @@ fa dcf premium-series --tickers-file FILE --start D1 --end D2 --out FILE [OPTION
                   equity weight at s1 (A-039: equity not positive, no convergence); FLAG when the count is above 0 (rule G4
                   of the market gauge: such members count 0 at the solution)
   --table FILE    parameter table
-  --rules K=V,..  change a rule of the builder (the list: fa dcf auto --help). The default of this command is base_roll=0 (the
-                  base of the stored series, the last fiscal year), until a new version of the series
+  --rules K=V,..  change a rule of the builder (the list: fa dcf auto --help). The default of this command is base_roll=0
+                  and bank_model=0 (the stored series: the last fiscal year, no banks), until a new version of the series
   --jobs N        threads (default: all); the result does not depend on N";
 
-/// The rules of the stored series: the base is the last fiscal year (`base_roll=0`, record A-047) until the owner of the series makes a new
+/// The rules of the stored series: the base is the last fiscal year (`base_roll=0`, record A-047) and the banks have no value (`bank_model=0`, record A-046) until the owner of the series makes a new
 /// version, because one series must have one base. A `base_roll` in the text of the user wins.
 pub(super) fn series_rules(text: &str) -> String {
-    format!("base_roll=0,{text}")
+    format!("base_roll=0,bank_model=0,{text}")
 }
 
 /// The header of the CSV: a fixed contract with the programs that read the file.
