@@ -28,7 +28,11 @@ pub mod data;
 pub mod design;
 pub mod fund_drivers;
 pub mod fund_rest;
+pub mod h10;
+pub mod hqm_spread;
+pub mod option_bars;
 pub mod ranges;
+pub mod signal_b;
 pub mod extras;
 pub mod stats;
 pub mod view;
@@ -59,7 +63,13 @@ first fit on 104 kept weeks. One test: Clark-West (one-sided, Newey-West lag 8).
 Answer: yes, or no share shown. Rates are decimals in the series file; y and dzero10 are in percentage points.
 
 fa macro view --windows FILE [--cache DIR] [--out FILE]
-                      the economics view engine, layer A (SPF level); see fa macro view --help";
+                      the economics view engine, layer A (SPF level); see fa macro view --help
+
+The E7 readers (design 2026-12-06-e7; each has --help):
+fa macro ranges       the 1-month ranges of gold, uranium, GLD and URA
+fa macro hqm-spread   the monthly HQM 10Y less UST 10Y spread
+fa macro dollar       the H.10 broad dollar index, month-end (read at each run, no copy)
+fa macro option-bars  Alpaca option bars of GLD and URA at each month end (local session cache)";
 
 #[derive(Debug, Serialize)]
 pub struct Results {
@@ -338,11 +348,15 @@ fn command_inner(repo: &Path, args: &[String]) -> Result<i32, CmdError> {
         Some("view") => return view::command(repo, &args[1..]),
         Some("fund-drivers") => return fund_drivers::command(repo, &args[1..]),
         Some("ranges") => return ranges::command(repo, &args[1..]),
+        Some("hqm-spread") => return hqm_spread::command(repo, &args[1..]),
+        Some("dollar") => return h10::command(repo, &args[1..]),
+        Some("option-bars") => return option_bars::command(repo, &args[1..]),
+        Some("signal-b") => return signal_b::command(repo, &args[1..]),
         Some("-h" | "--help") | None => {
             println!("{USAGE}");
             return Ok(0);
         }
-        Some(o) => return Err(Usage(format!("unknown macro command '{o}' (premium-test, view, fund-drivers, ranges)"))),
+        Some(o) => return Err(Usage(format!("unknown macro command '{o}' (premium-test, view, fund-drivers, ranges, signal-b, hqm-spread, dollar, option-bars)"))),
     }
     let a = &args[1..];
     if a.iter().any(|x| x == "-h" || x == "--help") {

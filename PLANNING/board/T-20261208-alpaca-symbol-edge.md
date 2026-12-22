@@ -2,7 +2,8 @@
 id: T-20261208-alpaca-symbol-edge
 title: One store-to-Alpaca symbol mapping for every stock read
 area: trading
-status: backlog
+status: in-progress
+branch: claude/quant-targets-batch
 owner: louellet-git
 head: quant
 story: E4.S7

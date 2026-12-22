@@ -2,12 +2,12 @@
 id: T-20261119-evaluator-bank
 title: Build the value model for banks
 area: engine
-status: backlog
+status: in-progress
 owner: louellet-git
 head: fundamental
 order: 2
 story: E3.S1
-branch:
+branch: claude/fundamental-restart-1222
 created: 2026-11-19
 acceptance: `fa dcf auto` gives a value range for a company of the template `bank` from an excess-return model, and a point-in-time test on the banks in the panel reports the coverage of its bands.
 ---
@@ -75,3 +75,6 @@ above the median in 63% to 67%); the equity band needs the gap shock (71%, 71%, 
 
 **Open decisions for the owner:** terminal ROE (persistent or fade; JPM 222 or 153 per share), the cost of equity, common or
 tangible base, the cells of the first version, a fix of the detection for CNH and FAF.
+
+Start 2026-12-22 (this head): the design is `analysis/priors/bank_value_model_design_2026-12-22.md`; it replaces the open
+decisions above. The code starts after the read of Quality and Risk, on its own branch.

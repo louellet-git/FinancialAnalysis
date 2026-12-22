@@ -72,3 +72,7 @@ HQM files, and the cost of debt on HQM + a Damodaran notch step (records A-200 t
 CPIAUCNS (BLS), TB3MS and GS10 (Fed Board H.15) for `fa dcf market`; the NBER series (the users decide:
 the JST bill rate as a variant); then the removal of the FRED code and files. QA note: record the
 Last-Modified of each new HQM file at `hqm get`, and check the availability rule again after three months.
+
+2026-12-22 (Head of Technology): do these four first, because the state command of the macro model (E7.S3) needs them current and the daily
+store run does not update `macro/fred` (last store commit 2026-11-30): PAYEMS and CPIAUCNS (BLS), TB3MS (Federal Reserve Board), DFII10 (Treasury
+real par curve, which the daily run already gets). The first three end 2026-10 in the store, DFII10 ends 2026-11-19.

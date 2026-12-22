@@ -2,7 +2,7 @@
 id: T-20261121-rates-append-dup
 title: Stop the Treasury curve refresh from adding a date that the file has
 area: engine
-status: backlog
+status: in-progress
 owner: louellet-git
 requested_by: louellet-git
 head: quant

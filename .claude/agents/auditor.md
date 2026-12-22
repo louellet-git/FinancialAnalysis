@@ -2,7 +2,7 @@
 name: auditor
 description: Use for step 4 of the review of a valuation report, and for any document with numbers that a person uses (investigation, research note). It traces each claim to a source and calculates each number again. Start it in a fresh context after the skeptic and the document reviewer pass. Do not use it to judge model logic (model-validator) or writing (document-reviewer).
 tools: Read, Grep, Glob, Bash
-model: sonnet
+model: opus
 color: red
 skills:
   - number-audit

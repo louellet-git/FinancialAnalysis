@@ -102,7 +102,7 @@ bot are `trading/research/<name>.md`. Bars: D daily, H hourly, 5m 5-minute. Symb
 - Do not use a result for a trade without the gate of `docs/QUALITY-STANDARDS.md`.
 
 ## Model against the Alpaca bar close
-Command: `fa trade pricecheck --from 2024-02-05 --to 2026-11-27 [--underlying QQQ]` (the cache is `data/raw/alpaca_option_bars/`, local only; `--fetch` reads it).
+Command: `fa trade pricecheck --from 2024-02-05 --to 2026-11-27 [--underlying QQQ]` (the cache is `data/local/alpaca_option_bars/`, local only, not in the data store; `--fetch` reads it).
 The sample is 10 contracts a week (cells of call or put, K/S 0.85 to 1.05, 1 to 45 days, a seeded draw, with the two neighbour strikes as candidates), 146 weeks.
 The bar is a daily bar of the Alpaca option history of our plan. The feed is probably indicative, not OPRA, and the close is the last trade of the day, not a quote:
 the result is the gap between our model price (the model mid at the close of the day) and the Alpaca bar close, not the gap to the market. Filters, each with its count in the output: volume

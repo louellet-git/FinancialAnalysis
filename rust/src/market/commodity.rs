@@ -17,16 +17,18 @@ pub const USAGE: &str = "\
 fa commodity - monthly commodity prices (World Bank Commodity Price Data, the \"Pink Sheet\")
 
 USAGE:
-  fa commodity get gold|uranium [--cache DIR]     download CMO-Historical-Data-Monthly.xlsx into DIR/commodity/worldbank/
+  fa commodity get gold|oil|uranium [--cache DIR]  download CMO-Historical-Data-Monthly.xlsx into DIR/commodity/worldbank/
                                           CMO-Historical-Data-Monthly_<date>.xlsx (+ .meta.json). Each dated copy is kept.
-  fa commodity show gold|uranium [--from YYYY-MM] [--cache DIR] [--file F]
-                                          one row for each month: month, price in US dollars per troy ounce.
+  fa commodity show gold|oil|uranium [--from YYYY-MM] [--cache DIR] [--file F]
+                                          one row for each month: month, price (gold USD per troy ounce, oil USD per barrel).
                                           Default file: the newest copy of DIR/commodity/worldbank. Default --cache: data/raw.
 
 gold:    monthly average of daily spot rates (see the note that `show` prints: the source changed in June 2025).
+oil:     the column \"Crude oil, average\" (Brent, Dubai and WTI, equal weights), US dollars per barrel, monthly average.
+         `get oil` saves the same World Bank file as `get gold`.
 uranium: IMF Primary Commodity Prices, series G001.PURAN.USD.M, US dollars per pound, monthly average (NUEXCO spot).
          `show uranium` reads the IMF API at each run (ONE request), keeps no copy, prints USD/lb and adds a line to
-         DIR/commodity/imf/reads.log (date, bytes, SHA-256). `get uranium` makes no request.
+         DIR/commodity/imf/reads.log (date, bytes, SHA-256). It prints the read time and the SHA-256. `get uranium` makes no request.
          Source: International Monetary Fund, Primary Commodity Prices (attribution is required).
 Credit: World Bank Commodity Price Data (The Pink Sheet), CC BY 4.0.";
 
@@ -41,17 +43,26 @@ const SHEET: &str = "Monthly Prices";
 /// The first month of the spot average: before it the value is the London afternoon fixing average (a break of the series).
 pub const GOLD_BREAK_MONTH: &str = "2025-06";
 pub const GOLD_DEFINITION_START: &str = "Gold, spot average of daily rates, from June 2025; previously (UK), 99.5% fine, London afternoon fixing";
+/// The start of the Description line of the crude oil average column (read in the file of 2026-11-26; the file writes two spaces
+/// before "Intermediate", so the text stops before it).
+pub const OIL_DEFINITION_START: &str = "Crude oil, average spot price of Brent, Dubai and West Texas";
 
 /// A series of the file: the command name, the column title, the unit text, the start of its Description line.
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub struct Series {
     pub name: &'static str,
     pub column: &'static str,
     pub unit: &'static str,
     pub description: &'static str,
+    /// The unit of the printed column.
+    pub printed: &'static str,
 }
 
-pub const SERIES: [Series; 1] = [Series { name: "gold", column: "Gold", unit: "($/troy oz)", description: GOLD_DEFINITION_START }];
+/// Gold stays at place 0 (`fa macro ranges` and `fund-drivers` read `SERIES[0]`).
+pub const SERIES: [Series; 2] = [
+    Series { name: "gold", column: "Gold", unit: "($/troy oz)", description: GOLD_DEFINITION_START, printed: "USD/oz" },
+    Series { name: "oil", column: "Crude oil, average", unit: "($/bbl)", description: OIL_DEFINITION_START, printed: "USD/bbl" },
+];
 
 pub fn series_dir(cache: &Path) -> PathBuf {
     cache.join("commodity").join("worldbank")
@@ -180,29 +191,48 @@ pub fn read_series(xlsx: &[u8], s: &Series) -> Result<Parsed, String> {
     Ok(Parsed { months, updated, description: description_of(xlsx, &strings, s.description)?, missing })
 }
 
-/// The line of the Description sheet that starts with `start` (the sheet may be missing in a changed file: `None`).
+/// The line of the Description sheet that starts with `start`; else the first line with the same first words before the comma
+/// (a changed definition), so that `show` can warn. The sheet may be missing in a changed file: `None`.
 fn description_of(xlsx: &[u8], strings: &[String], start: &str) -> Result<Option<String>, String> {
     let Ok(path) = sheet_path(xlsx, "Description") else { return Ok(None) };
     let xml = String::from_utf8(zip_entry(xlsx, &path)?).map_err(|_| format!("{path} is not UTF-8"))?;
-    let head = start.split(',').next().unwrap_or(start);
+    let head = format!("{},", start.split(',').next().unwrap_or(start));
+    let mut other = None;
     for row in xml.split("<row ").skip(1) {
         for (_, k, v) in row_cells(row.split("</row>").next().unwrap_or("")) {
             if let Some(t) = text_of(strings, k, v) {
-                if t.starts_with(&format!("{head},")) {
+                if t.starts_with(start) {
                     return Ok(Some(t));
+                }
+                if other.is_none() && t.starts_with(&head) {
+                    other = Some(t);
                 }
             }
         }
     }
-    Ok(None)
+    Ok(other)
 }
 
 pub fn newest(dir: &Path) -> Option<PathBuf> {
     super::spf::newest(dir, &format!("{FILE_STEM}_"), ".xlsx")
 }
 
-pub fn format_rows(p: &Parsed, from: Option<&str>) -> String {
-    let mut s = format!("{:<8} {:>10}\n", "month", "USD/oz");
+/// The months between the first and the last month of a series ("YYYY-MM" keys) that have no value.
+pub fn missing_months(months: &BTreeMap<String, f64>) -> Vec<String> {
+    let index = |m: &str| Some(m.get(..4)?.parse::<i64>().ok()? * 12 + m.get(5..7)?.parse::<i64>().ok()? - 1);
+    let (Some(first), Some(last)) = (months.keys().next().and_then(|m| index(m)), months.keys().next_back().and_then(|m| index(m))) else { return Vec::new() };
+    (first..=last).map(|i| format!("{:04}-{:02}", i / 12, i % 12 + 1)).filter(|m| !months.contains_key(m)).collect()
+}
+
+/// "first A, last B, N months, K missing between them (list, the first 12)".
+pub fn span_line(months: &BTreeMap<String, f64>) -> String {
+    let gaps = missing_months(months);
+    let list = if gaps.is_empty() { String::new() } else { format!(" ({}{})", gaps.iter().take(12).cloned().collect::<Vec<_>>().join(" "), if gaps.len() > 12 { " ..." } else { "" }) };
+    format!("first {}, last {}, {} months, {} missing between them{list}", months.keys().next().map_or("-", String::as_str), months.keys().next_back().map_or("-", String::as_str), months.len(), gaps.len())
+}
+
+pub fn format_rows(p: &Parsed, unit: &str, from: Option<&str>) -> String {
+    let mut s = format!("{:<8} {:>10}\n", "month", unit);
     for (m, v) in p.months.iter().filter(|(m, _)| from.is_none_or(|f| m.as_str() >= f)) {
         s += &format!("{m:<8} {v:>10.2}\n");
     }
@@ -210,7 +240,7 @@ pub fn format_rows(p: &Parsed, from: Option<&str>) -> String {
 }
 
 fn find_series(name: Option<&str>) -> Result<&'static Series, String> {
-    let n = name.map(str::to_lowercase).ok_or("name a series: gold (see fa commodity --help)")?;
+    let n = name.map(str::to_lowercase).ok_or("name a series: gold or oil (see fa commodity --help)")?;
     SERIES.iter().find(|s| s.name == n).ok_or_else(|| format!("unknown series '{n}'; see fa commodity --help"))
 }
 
@@ -284,7 +314,8 @@ fn show(repo: &Path, args: &[String]) -> Result<i32, String> {
         None => eprintln!("fa: WARNING no Description line for {}: check the definition", series.column),
     }
     eprintln!("fa: credit: World Bank Commodity Price Data (The Pink Sheet), CC BY 4.0. Months are monthly averages of daily rates, nominal US dollars.");
-    print!("{}", format_rows(&parsed, from.as_deref()));
+    eprintln!("fa: {}: {}", series.name, span_line(&parsed.months));
+    print!("{}", format_rows(&parsed, series.printed, from.as_deref()));
     Ok(0)
 }
 
@@ -341,12 +372,13 @@ mod tests {
     /// column BR, the text "…" for no value. The months and the gold values are from the real file.
     /// `unit` and `description` are parameters so that a test can break the form.
     fn fixture(unit: &str, description: &str) -> Vec<u8> {
-        let strings = ["Updated on November 03, 2026", "Gold", unit, "…", "1960M01", "1960M02", "1979M12", "2025M05", "2025M06", "2026M10", "Silver", "($/troy oz)", description];
+        // The strings from 13 on are the crude oil average column (column B; unit, title and Description line as in the real file).
+        let strings = ["Updated on November 03, 2026", "Gold", unit, "…", "1960M01", "1960M02", "1979M12", "2025M05", "2025M06", "2026M10", "Silver", "($/troy oz)", description, "Crude oil, average", "($/bbl)", "Crude oil, Brent", "Crude oil, average spot price of Brent, Dubai and West Texas  Intermediate, equally weighed"];
         let sst: String = strings.iter().map(|s| format!("<si><t>{s}</t></si>")).collect();
         let sst = format!("<sst>{sst}</sst>");
         let s = |r: u32, c: &str, i: u32| format!("<c r=\"{c}{r}\" t=\"s\"><v>{i}</v></c>");
         let n = |r: u32, c: &str, v: &str| format!("<c r=\"{c}{r}\" s=\"83\"><v>{v}</v></c>");
-        let mut rows = vec![format!("<row r=\"4\">{}</row>", s(4, "A", 0)), format!("<row r=\"5\"><c r=\"A5\" s=\"2\"/>{}{}</row>", s(5, "BR", 1), s(5, "BT", 10)), format!("<row r=\"6\">{}{}</row>", s(6, "BR", 2), s(6, "BT", 11))];
+        let mut rows = vec![format!("<row r=\"4\">{}</row>", s(4, "A", 0)), format!("<row r=\"5\"><c r=\"A5\" s=\"2\"/>{}{}{}</row>", s(5, "B", 13), s(5, "BR", 1), s(5, "BT", 10)), format!("<row r=\"6\">{}{}{}</row>", s(6, "B", 14), s(6, "BR", 2), s(6, "BT", 11))];
         // (month string index, gold cell, silver cell)
         let data: [(u32, Option<&str>, &str); 6] = [(4, Some("35"), "0.9"), (5, None, "0.9"), (6, Some("455"), "20"), (7, Some("3309"), "32"), (8, Some("3353"), "33"), (9, Some("4105"), "50")];
         for (i, (m, g, sv)) in data.iter().enumerate() {
@@ -355,10 +387,12 @@ mod tests {
                 Some(v) => n(r, "BR", v),
                 None => s(r, "BR", 3),
             };
-            rows.push(format!("<row r=\"{r}\">{}{gold}{}</row>", s(r, "A", *m), n(r, "BT", sv)));
+            // Oil: made-up values; 2025M05 has "…" (a missing month inside the series).
+            let oil = if i == 3 { s(r, "B", 3) } else { n(r, "B", ["1.5", "1.6", "31.5", "", "68.5", "61.25"][i]) };
+            rows.push(format!("<row r=\"{r}\">{}{oil}{gold}{}</row>", s(r, "A", *m), n(r, "BT", sv)));
         }
         let prices = format!("<worksheet><sheetData>{}</sheetData></worksheet>", rows.join(""));
-        let desc = format!("<worksheet><sheetData><row r=\"2\">{}</row><row r=\"9\">{}</row></sheetData></worksheet>", s(2, "B", 10), s(9, "B", 12));
+        let desc = format!("<worksheet><sheetData><row r=\"2\">{}</row><row r=\"3\">{}</row><row r=\"4\">{}</row><row r=\"9\">{}</row></sheetData></worksheet>", s(2, "B", 10), s(3, "B", 15), s(4, "B", 16), s(9, "B", 12));
         let hidden = "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>3</v></c></row></sheetData></worksheet>".to_string();
         let wb = "<workbook><sheets><sheet name=\"Mismatch Details\" sheetId=\"22\" state=\"hidden\" r:id=\"rId1\"/><sheet name=\"Monthly Prices\" sheetId=\"24\" r:id=\"rId2\"/><sheet name=\"Description\" sheetId=\"29\" r:id=\"rId3\"/></sheets></workbook>".to_string();
         let rels = "<Relationships><Relationship Id=\"rId1\" Type=\"x\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"x\" Target=\"worksheets/sheet2.xml\"/><Relationship Id=\"rId3\" Type=\"x\" Target=\"worksheets/sheet3.xml\"/></Relationships>".to_string();
@@ -385,10 +419,30 @@ mod tests {
     #[test]
     fn rows_from_a_month() {
         let p = read_series(&fixture("($/troy oz)", DEF), &SERIES[0]).unwrap();
-        let all = format_rows(&p, None);
+        let all = format_rows(&p, "USD/oz", None);
         assert!(all.starts_with("month        USD/oz\n1960-01       35.00\n"));
-        let late = format_rows(&p, Some("2025-06"));
+        let late = format_rows(&p, "USD/oz", Some("2025-06"));
         assert_eq!(late, "month        USD/oz\n2025-06     3353.00\n2026-10     4105.00\n");
+    }
+
+    #[test]
+    fn crude_oil_column_is_in_dollars_a_barrel_and_a_missing_month_is_named() {
+        let p = read_series(&fixture("($/troy oz)", DEF), &SERIES[1]).unwrap();
+        // The unit row of the column is "($/bbl)"; the printed unit is USD a barrel.
+        assert_eq!((SERIES[1].name, SERIES[1].unit, SERIES[1].printed), ("oil", "($/bbl)", "USD/bbl"));
+        assert_eq!((p.months.len(), p.missing), (5, 1));
+        assert_eq!(p.months["2025-06"], 68.5);
+        assert_eq!(p.months["2026-10"], 61.25);
+        assert!(!p.months.contains_key("2025-05"));
+        // The description is the average line, not the Brent line that comes first and has the same first words.
+        assert!(p.description.as_deref().unwrap().starts_with(OIL_DEFINITION_START), "{:?}", p.description);
+        assert!(format_rows(&p, SERIES[1].printed, Some("2026-01")).starts_with("month       USD/bbl\n2026-10       61.25\n"));
+        let m: BTreeMap<String, f64> = [("2025-11", 1.0), ("2026-02", 2.0)].into_iter().map(|(m, v)| (m.to_string(), v)).collect();
+        assert_eq!(missing_months(&m), ["2025-12", "2026-01"]);
+        assert_eq!(span_line(&m), "first 2025-11, last 2026-02, 2 months, 2 missing between them (2025-12 2026-01)");
+        // A column with another unit (a tonne) is refused.
+        let t = Series { unit: "($/mt)", ..SERIES[1] };
+        assert!(read_series(&fixture("($/troy oz)", DEF), &t).unwrap_err().contains("form of the file changed"));
     }
 
     #[test]
@@ -399,7 +453,7 @@ mod tests {
 
     #[test]
     fn a_missing_column_is_an_error() {
-        let s = Series { name: "x", column: "Uranium", unit: "($/lb)", description: "Uranium," };
+        let s = Series { name: "x", column: "Uranium", unit: "($/lb)", description: "Uranium,", printed: "USD/lb" };
         assert!(read_series(&fixture("($/troy oz)", DEF), &s).unwrap_err().contains("no column Uranium"));
     }
 

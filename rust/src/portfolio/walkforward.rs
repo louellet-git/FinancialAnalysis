@@ -693,6 +693,9 @@ pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
         Some(f) => {
             let proof = harness::prove_committed(repo, &PathBuf::from(f))?;
             let h = Hypothesis::parse(&proof.text)?;
+            if let Some(note) = h.power_note() {
+                println!("{note}");
+            }
             let stem = Path::new(f).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
             if stem != h.id {
                 return Err(format!("the id '{}' of the hypothesis is not the file name '{stem}'", h.id));
