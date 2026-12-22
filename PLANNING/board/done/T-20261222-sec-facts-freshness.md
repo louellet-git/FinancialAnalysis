@@ -31,3 +31,7 @@ Open, only if a user needs it: read the numbers of such a 10-Q from the filing i
 Two small points of Quality and Risk, for later: (a) the status prints the count of companies that wait for more than 30 days (they
 probably never close, for example a 10-K/A with no data for the SEC facts); (b) a foreign filer (20-F, 40-F) gets no gap check. Do (b) only if
 a list that we use has such a company.
+
+Head of Fundamental Research, 2026-12-22: do not build a reader of the filing itself for the 43 companies now. Most are utilities (the
+model does not use the four quarters), REITs and banks (no model). CEG, ROST, CNM and WMB have a base that ends one quarter early, and the
+page prints its date. Look again if the SEC file stays without these reports for more than one quarter, or if the bank model passes its gate.
