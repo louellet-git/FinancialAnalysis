@@ -1,0 +1,78 @@
+# Design: start the automatic model from the last four quarters
+
+Head of Fundamental Research, 2026-12-22. Ticket `T-20261222-base-revenue-four-quarters`. Written before any code and any run.
+
+**What changes for a reader of a price page:** the value starts from what the company sold in the last four quarters, not in the last
+fiscal year. The change is largest for a company that grows or falls fast, and late in its fiscal year.
+
+## 1. The fault
+
+`fa dcf auto` takes revenue, margin and pay in shares from the last fiscal year. Year 1 of the forecast is the fiscal year after it. The
+balance sheet and the discount already use the last 10-Q (traps 194 and 261). So the model forecasts a year of which up to three
+quarters are already reported, and it does not read them. Example: NVDA on 2026-11-21 has a base of 215.9 billion USD; the last four
+quarters are 361.8 billion USD.
+
+## 2. The rule
+
+**Table 1: One change of the input data; the model code stays.**
+
+| Part | Rule |
+|---|---|
+| Rolled year | For fiscal year k and the last 10-Q of year k+1: `rolled(k) = fiscal year(k) + year to date(k+1) - year to date(k)`. It ends on the date of the 10-Q. Its filing date is that of the 10-Q |
+| History | Each year of the history is rolled in the same way, with the same quarter. So the years stay one year apart, no quarter counts two times, and the growth is a change over one full year |
+| Then | The builder gets the rolled years in place of the fiscal years. Growth, margin, base, discount and balance sheet follow from the same code. Year 1 is the year after the 10-Q |
+| Point in time | Only facts filed on or before the model date |
+| Necessary flows | Revenue, operating cash flow and capex: each needs both year-to-date values, with lengths that differ by 10 days or less |
+| Other flows | Purchases of businesses: no value in the 10-Q counts as 0 (as in the 10-K now). Pay in shares, interest, tax and the rest: with no value in the 10-Q, the share of revenue of the fiscal year stays, with a warning |
+| Change of scope | A 10-Q can give the old year to date again with a different scope (a sold business). When this value differs from the first filed value by more than 1% of it, the roll mixes two scopes |
+| Return to the fiscal year | The model uses the fiscal years, as now, and prints the reason, when: no 10-Q is later than the 10-K; a necessary flow is not complete; the scope changed; or the rolled history has fewer years than the model needs, or is more than 2 years shorter than the fiscal history |
+
+No number of this rule comes from a fit or from a price. The limits (10 days, 1%, 2 years) are fixed here. The growth and margin table of the
+panel stays: it is made from steps of one year, and the rolled years also have steps of one year.
+
+## 3. The tests, with the pass rules
+
+The data are not blind: this area read these companies before. There is one rule and one score run. No rule changes after a result.
+
+**Table 2: The tests.**
+
+| Test | Rule to pass |
+|---|---|
+| Q1 fixed answers | A company made by hand: rolled revenue, flows, dates and growth equal the hand values to 1e-9. One case for each reason of return to the fiscal year, and one for a quarter of 14 weeks |
+| Q2 no other change | Rule off: the output is byte-equal to the engine of `main` for the tickers of Table 3. Rule on, with a model date before the first 10-Q of the year: also byte-equal |
+| Q3 no look-ahead | A false fact filed after the model date changes nothing. The same fact filed on the date changes the value |
+| Q4 smaller error (the score) | Base dates: each first, second and third quarter from 2015; the model date is the filing date of the 10-Q; process table from data before 2015. Actual: revenue of the 4 quarters that end 1 year and 2 years after the base. New: the P50 of the rolled model. Old: the P50 of the fiscal-year model, read at the same end date between its two years (linear in the logarithm). Error: absolute value of ln(P50 / actual), the same company and date in both. **Pass: the mean of (new - old) is below 0 by 2 standard errors at 1 year, and not above 0 by 2 standard errors at 2 years.** Standard errors: groups by calendar year of the base |
+| Q5 free cash flow | The same dates. Error: absolute difference / base revenue of the rolled year. Pass: the mean of (new - old) is not above 0 by 2 standard errors at 1 year and at 2 years |
+| Q6 width of the bands | The share of the actuals inside P10 to P90, revenue and free cash flow, 1 to 3 years, on the rolled bases, against the fiscal-year bases of the same companies and years. Pass: no row is farther from 80% than the fiscal-year row by more than 2 points |
+
+If Q1, Q2 or Q3 fails, the code is wrong and is corrected. If Q4, Q5 or Q6 fails, the rule stays off by default, the result goes on record, and
+no price page changes. Q4 can pass almost by its form, because the new model reads later facts. So Q4 shows only that the
+roll is done correctly. It does not show an edge against the price.
+
+## 4. Before and after
+
+**Table 3: The set, fixed now. It is a report, not a test.**
+
+| Set | Output |
+|---|---|
+| IBM, NVDA, MSFT, AAPL, JNJ, WMT, MU, DUOL, T, CAT | Base revenue, growth of year 1, P10, P50 and P90, old and new, on one store date |
+| The S&P 500 list | The number of companies that roll and that do not, by reason; the change of the P50: median, 10th and 90th percentile; the companies that get or lose a value |
+
+A large change of a value is not a reason to change the rule.
+
+## 5. What else moves
+
+- **The implied premium of the list** (`fa dcf premium-series`, `attribute`, `price`) uses the same model. The new base changes its level.
+  The series of record keeps the old rule until the Head of Economics takes a new version. The before and after for one date goes to
+  them before the merge.
+- **Not changed:** the paper sleeve (its engine is pinned), the frozen forecasts of T1 (PR 252), the reviewed driver models, the
+  frozen reports, and the results of M2, V5 and M6.
+- **Records:** a new assumption record for the base (the rule and its three limits), the model document of the automatic model, trap 194.
+- **Code:** the year-to-date values come from the mapping program `rust/mapcheck` (no new variable); the roll is in `rust/src/dcf/`.
+
+## 6. Limits
+
+- The panel table comes from fiscal years. Q6 is the check that it fits the rolled years.
+- Today's list has survivors only. The two models of Q4 share this fault.
+- A company with strong seasons is safe, because each rolled year has four different quarters.
+- A year of 53 weeks stays in (trap 172).

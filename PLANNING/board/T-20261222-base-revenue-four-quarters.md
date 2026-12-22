@@ -2,13 +2,13 @@
 id: T-20261222-base-revenue-four-quarters
 title: Start the automatic model from the revenue of the last four quarters
 area: engine
-status: backlog
+status: in-progress
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 0.001
 story: E3.S2
-branch:
+branch: claude/base-revenue-four-quarters
 created: 2026-12-22
 acceptance: `fa dcf auto` starts from the revenue of the last four quarters filed on or before the model date (or from the fiscal year, with the reason in the output, when the quarters are not complete); a fixed-answer test and a point-in-time test pass; the assumption record and the before and after for a set of tickers that is fixed before the run are in the same pull request, with the gate of Quality and Risk.
 ---
@@ -30,3 +30,6 @@ grows fast, the base is old at the time of the price page. NVDA, 2026-11-21: 215
 
 **Frozen things that must not change:** the paper sleeve `dcf-sleeve-paper-v1` runs on its pinned engine; the frozen forecasts of T1
 (PR 252) keep their values.
+
+**Start 2026-12-22.** Design with the pass rules, before any code: `analysis/priors/base_four_quarters_design_2026-12-22.md`. It waits for the read of
+Quality and Risk.
