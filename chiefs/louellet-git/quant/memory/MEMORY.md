@@ -2,7 +2,7 @@
 What the next session of this head must know. Keep this file below 60 lines. Started 2026-11-20.
 Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: `PLANNING/board/EPICS.md` (E4.S7).
 
-## State on 2026-12-22 20:55 UTC
+## State on 2026-12-22 21:40 UTC
 - Owner words: "Full steam"; full session 09:30-16:00 NY; a firm with sleeves and a scorecard; an option insurer at
   200,000 USD design capital; Cboe: no value in a public file. 2026-12-22: "Yes hold removed, continue work"; "take
   ownership, and bring us towards our goal of a small profitable firm + addressing tickets logged by owners"; "We also
@@ -12,7 +12,7 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
   Staff switched off the firings of spy-a and spy-opt-b on 12-22: do not switch them on. No task of the old sleeves is
   renewed after 12-31. A new sleeve gets new firings from the repo texts.
 - Daily: a one-shot reminder at 16:22 NY runs `fa algo report --date <today>` (GET only), then the next reminder.
-  12-21: PASS, dcf-stocks 4.78% under its peak. A STOP NOT CHECKABLE day: no message, a row in the journal
+  12-22: PASS, dcf-stocks 4.78% under its peak. A STOP NOT CHECKABLE day: no message, a row in the journal
   `stop-not-checkable-journal.md` (branch claude/quant-snc-journal). A different BREACH: the exact line to Quality.
 
 ## Next (order of the Head of Staff, 2026-12-22)
@@ -20,9 +20,9 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
    After it: Quality clears the dates; tell the Head of Staff which programs read a store close as a current price (only
    the selection, `fa dcf sleeve`; the report and the paper runs read Alpaca).
 2. The insurer. I4 is done (PR 566): -8.4 USD a spread after costs in the model, so 6f is a pipe test, not income.
-   The test after the SPY share (`insurer-put-spread-hedged-v1`): credit cut 91.5 USD, power 0.80. The one run waits for
-   PR 584. Then S4 (`T-20261222-insurer-order-code`): part 1 is PR 585 (no order); part 2 is the wiring, after PR 562 and
-   the report form B3 of Technology. Then the weekly quote record (order of the Head of Staff).
+   The test after the SPY share (`insurer-put-spread-hedged-v1`): FAIL, -23.9 USD a spread against a target of 44.7. Do not
+   change the test for a different answer. S4 (`T-20261222-insurer-order-code`): part 1 is PR 585 (no order). Part 2 (the
+   wiring) and the quote record: Quant advises a stop of both; the Head of Staff decides.
 3. `T-20261214-e7-signals`: signal B failed all four tests (PR 565, merged). Signal A is "not decided"; only
    GLD with the GVZ file of the owner can change it (last day 2027-01-31). No Alpaca checks (Head of Staff).
 4. One order-code PR after 562: branch claude/quant-targets-batch (gross check, six targets-run tickets, firing texts with
