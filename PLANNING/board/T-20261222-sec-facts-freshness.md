@@ -19,3 +19,10 @@ Reported by the Head of Fundamental Research, 2026-12-22 (NVDA has no 10-Q of De
   1,249 companies were behind (81 of the S&P 500). The run still said "1003 current" and its check passed.
 - **Cause 2, at the SEC.** For some companies the SEC facts file does not contain filings that the SEC filing list has. MAA, read at
   the source on 2026-12-22: 10-Qs of 2026-07-30 and 2026-10-29 in the list, newest facts of 2026-04-30.
+
+**Data repaired** (store 385e6c48e): the facts of the 135 companies loaded again with 270 requests; 92 are complete, no file lost a fact.
+For these 43 the SEC facts file does not have the last 10-Q (2026-12-22):
+AEE AEP BXP C CEG CMS CNM CNP CUBE D DLR DTE DUK ES ESS ETR EVRG EXC FE FR FRT JBS KIM LAMR LNT MAA NEE OGE OMF PCG PEG
+PLD PPL REG ROST RYN SO SRE SWX TXNM VMRK VNO WMB
+
+Open, only if a user needs it: read the numbers of such a 10-Q from the filing itself.
