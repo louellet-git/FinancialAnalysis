@@ -10,7 +10,7 @@ order: 1
 story: E5.S1
 branch: claude/price-source-stop
 created: 2026-12-22
-acceptance: "Each sp500 ticker and SPY has the close of the last market day in the store; the new rows come from a source whose terms or an owner word permit the stored copy; the rows before 2026-12-16 are unchanged; a run that adds few rows is red and a person hears of it on the same day."
+acceptance: "Each sp500 ticker and SPY has the close of the last market day in the store; or a run-time read gives it to each program that needs it, from a source whose terms permit that use; the rows to 2026-12-16 are unchanged; a run that adds few rows is red and a person hears of it on the same day."
 ---
 Reported by the Head of Fundamental Research, 2026-12-22.
 
@@ -24,6 +24,12 @@ Reported by the Head of Fundamental Research, 2026-12-22.
 - **Source that fits: Alpaca consolidated bars** (`APCA_DATA_FEED=sip`, one day late at most). Compared with the store:
   equal closes since 2021-11-05 for A and BRK-B; largest difference 0.09% for IBM and 0.20% for SPY. Before 2021-11-04 the IBM
   closes differ by 3.3% (Nasdaq adjusts for the Kyndryl spin-off, Alpaca does not): add new rows only, do not replace a history.
-- **Blocked by an owner word.** The word of 2026-11-21 ("Shared store, I accept") covers the Alpaca option chains. Daily stock
-  bars in the shared store need their own word. Until then: a read into the local cache of a session is permitted.
+- **Terms, read at the source on 2026-12-22.** Terms and Conditions: "No part of the Service or Content may be copied, reproduced,
+  [...] transmitted or distributed in any way (including “mirroring”) to any other computer, server, web site or other medium for
+  publication or distribution or for any commercial enterprise, without Alpaca’s express prior written consent." Customer
+  agreement, section 30: "I agree not to reproduce, distribute, sell or commercially exploit the market data in any manner without
+  written consent from Alpaca." The second clause has no "for publication" limit. So a stored copy, and a second reader who does
+  not hold the account, have no clear permission. The saved option chains have the same question (owner word of 2026-11-21).
+- **Recommendation: no stored copy.** Each session reads the closes after 2026-12-16 from Alpaca at run time (503 tickers in a few
+  requests) and adds them in memory to the store rows. The heads of `merlan1996` read with their own key.
 - **Not possible.** Tiingo: the free plan forbids a stored copy (owner: no plan). Yahoo: HTTP 429.
