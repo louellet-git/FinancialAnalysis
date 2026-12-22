@@ -2,7 +2,8 @@
 id: T-20261119-evaluator-bank
 title: Build the value model for banks
 area: engine
-status: in-progress
+status: done
+merged: PR 605
 owner: louellet-git
 head: fundamental
 order: 2
