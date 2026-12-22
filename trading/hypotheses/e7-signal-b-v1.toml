@@ -1,0 +1,131 @@
+# Registered before the first run (see README.md in this folder). Do not change this file after its first run: a change
+# is a new id. Author: Quant Research, 2026-12-22, ticket T-20261214-e7-signals (signal B only). Command:
+# `fa macro signal-b` (not `fa portfolio backtest`). The command refuses to run when this file is not in HEAD.
+id = "e7-signal-b-v1"
+family = "e7-signal-b"
+date = "2026-12-22"
+hypothesis = """
+Signal B of the E7 design page (analysis/macro/2026-12-06-e7-macro-model-design.md, section 5) with record R1
+(2026-12-06-e7-r1.md; R1 wins where it changes the page). The values below are those of the page and of R1. This file
+changes none of them. Does a long-or-flat rule on GLD or on URA have a higher Sharpe ratio than buy and hold of the
+same fund, after costs?
+
+WHY AN EDGE CAN EXIST (a reading, not shown): supply of gold and uranium is slow and a shift of demand lasts, so the
+price can trend. WHO PAYS: the late trader who trades against the trend. BASE RATE: expect a fail.
+
+THE RULES (2 rules, no fitted parameter), decided at the month end t with data to that day, held in month t+1:
+  R1: long if the log return of the last 12 months is above 0 (close of month t above the close of month t-12).
+      Else flat.
+  R2: long if the month-end close of month t is above the mean of the last 10 month-end closes (months t-9 to t,
+      t included). Else flat.
+FUNDS: GLD and URA, each alone. No portfolio. Long or flat, no short, no leverage.
+
+PERIOD (branch 2 of R1, both funds): holding months 2017-12 to 2026-10 = 107 months (T = 8.9 years). The first signal
+is at the end of 2017-11. The first 12 months of closes give the first signal. The span is NOT BLIND: the heads know
+that gold rose. The test can only remove a rule.
+
+BENCHMARKS: buy and hold of the same fund (it decides). Flat, the 3-month bill (it is the bill line of the Sharpe
+ratio).
+
+COSTS (assumptions, not measured): one side, for each switch, on the traded value: 10 basis points GLD, 20 URA. The
+result is also given at double cost (20 and 40). The double cost is reported and does not decide.
+
+METRIC: the Sharpe ratio of the rule less the Sharpe ratio of buy and hold, after costs, annual, from monthly returns.
+THRESHOLD (both must hold): the difference is +0.20 or more, AND the one-sided p of a paired block bootstrap is below
+0.0125 (= 0.05 / 4 trials of signal B). Block 6 months, 10,000 draws, seed 20261206.
+
+POWER (page, Table 8; assumptions A-231 correlation 0.8 and A-232 S = 0.5): T = 8.9 years, SE of the difference
+0.225, implied threshold 0.50, true gain for 80% power 0.69, POWER 18% at a true Sharpe gain of 0.30. A fail does not
+show that no gain exists. The run prints the measured S and correlation on the calibration months (GLD to 2019-12,
+URA to 2020-12) for disclosure only.
+
+REPORTED, NO PASS RULE: maximum drawdown; share of months long; double cost; bootstrap SE and t; deflated Sharpe
+ratio of the rule; URA with distributions (choice 6).
+
+TRIALS: 25 tests on the page, 4 of them in signal B (2 rules x 2 funds). prior_variants = 2 (R1 and R2 are textbook
+rules that the heads chose with the path of gold known; no run was read).
+
+CHOICES MADE BEFORE THE RUN (the page does not fix them):
+  1. Data: store closes <cache>/<fund>/prices.json (split adjusted; both rules are ratios, so a split factor does not
+     change a signal) and <cache>/macro/fred/TB3MS.csv. The month-end close is the last close of the calendar month.
+     Closes after 2026-10 are not used. A month with no close stops the run.
+  2. Returns are simple monthly returns (month-end close to month-end close).
+  3. Sharpe ratio = mean of the monthly excess return over the bill / sample standard deviation (n - 1) of it x
+     sqrt(12). A series of equal values has a Sharpe ratio of 0. A flat month has an excess return of 0 less the cost.
+  4. Bill: holding month m earns TB3MS of month m-1 (the last value that is complete at the decision; the same one-month
+     lag as the page gives TB3MS as a driver) / 1200.
+  5. Costs: the cost is subtracted from the return of the holding month that starts with the switch. The rule and buy
+     and hold both start in cash, so each entry is a switch (buy and hold pays one). No exit cost at the end.
+  6. Dividends: the verdict uses price closes only, as the page and the ticket say ("month-end close"; "only the store
+     closes and TB3MS"). GLD pays none. URA pays distributions, so price closes understate buy and hold more than a rule
+     that is flat part of the time: this FAVOURS the rule. For URA the run also prints the result with the distributions
+     of <cache>/URA/distributions.json added to the month of the ex-date (signals from price closes, no change). This
+     does not change the verdict. If a URA rule passes on price closes and fails here, every text of the result must
+     say so.
+  7. Bootstrap: the month pairs (rule, buy and hold) are drawn together in circular blocks of 6 (last block cut to
+     107). Each draw gives a Sharpe difference d*. The null is a true difference of 0 or less: p = (1 + count of draws
+     with d* - d >= d) / (1 + 10,000), d = the observed difference (the form of record R2, choice C4). Generator
+     ratemodels::rng::Rng::for_path(20261206, 0). Bootstrap SE = standard deviation of d*. t = d / SE.
+  8. Deflated Sharpe ratio: of the monthly excess return of the rule, with 25 trials and the variance of the trial
+     Sharpe ratios = 1 / 107 (not measured). The page threshold decides, not this number.
+  9. Maximum drawdown: from the monthly returns after cost, the start value 1 included. No intra-month path.
+
+WHAT A PASS AND A FAIL LEAD TO. Quality and Risk permits this run with four conditions (ruling of 2026-12-22, given to
+Quant before the run; its text is in the ticket T-20261214-e7-signals). The design was frozen as record R1 (PR 534) before row A1, so the power rule of A1 (no run below
+0.5) does not apply to it. The [entry] table keeps the true power.
+  C1. Each verdict states "low power" with the values of page Table 8: power 42% GLD and 31% URA (branch 1) and 18%
+      (branch 2, the case of this run), at a true Sharpe gain of 0.30. The command prints this next to each verdict.
+  C2. A PASS is not evidence of an edge (at this power a pass overstates the gain). It only starts the forward paper
+      record that the page fixes. No sleeve, no capital and no order follow from it. A sleeve needs a new entry under row
+      A1 with a power of at least 0.5.
+  C3. If the forward record sends paper orders, it needs an admitted task under section 8 of
+      docs/QUALITY-STANDARDS.md (the Alpaca paper account of merlan1996, inside trading/algo/envelope.toml).
+  C4. The trials of R1 and R2 go into the total of trading/hypotheses/QUEUE.md (at the merge).
+The forward record, as the page and R1 fix it: from the first month end after the gate of Quality and Risk, one read at
+the end of month 24: the difference above 0 AND one-sided p below 0.10 (block 3, 10,000 draws, seed 20261206). No drift
+goes into the range (a drift needs a new design page). No live order. No claim before the read.
+A FAIL: the rule is removed for that fund. If both rules fail on a fund, signal B is removed for it, the engine claims no
+direction for it and its range stays centred on zero. No rule is added after a result is seen. A fail does not show that
+no gain exists (low power).
+"""
+strategy = "e7-signal-b"
+universe = "trading/hypotheses/data/e7_signal_b_universe.txt"
+# A lower bound for the forward (blind) window. The record starts at the first month end after the gate.
+oos_start = "2026-12-01"
+# R1 and R2 (page, section 6). No run was read.
+prior_variants = 2
+# The path of gold was known to the heads who chose the rules.
+oos_prior_exposure = true
+start = "2017-12-01"
+end = "2026-10-31"
+success = "For each rule and fund: Sharpe(rule) - Sharpe(buy and hold) >= 0.20 after costs AND one-sided paired block bootstrap p < 0.0125. Else the rule is removed for that fund."
+
+# The command holds these values in its code. A test compares the two.
+[params]
+block = 6
+draws = 10000
+seed = 20261206
+cost_bp_gld = 10
+cost_bp_ura = 20
+min_sharpe_diff = 0.20
+p_pass = 0.0125
+trials_page = 25
+
+# The entry of the idea queue (row A1, trading/hypotheses/README.md of PR 560). The page was frozen before the rule, so
+# the refusal below 0.5 does not apply (ruling of Quality and Risk, 2026-12-22; conditions C1 to C4 in the text above).
+# power_value is the true value of page Table 8 for branch 2. cost_usd is the page cap for all E7 verdicts (signals A
+# and B), so an upper bound for this test. value_if_real is in USD a year: the target Sharpe gain 0.20 x a fund volatility of 15% a year
+# (assumed, not measured) x a paper sleeve of 14,768 USD (15% of the account, 2026-12-16) = 443. Set by the Head of Quant
+# Research before the run. No design capital is recorded for this signal.
+[entry]
+edge_reason = "A reading, not shown: supply of gold and uranium is slow and a shift of demand lasts, so the price can trend."
+who_pays = "The late trader who trades against the trend."
+target_edge = "A Sharpe ratio at least 0.20 above buy and hold after costs, with one-sided p below 0.0125 (page, section 5). A rule that does not reach it is removed for that fund and gets no forward record."
+power = "Page Table 8 with S = 0.5 and correlation 0.8 (assumed, A-232 and A-231), at a true Sharpe gain of 0.30, level one-sided 0.0125, threshold max(0.20, 2.241 x SE), SE = 0.671 / sqrt(T). Both funds are branch 2 (R1): T = 8.9 years, SE 0.225, threshold 0.50, power 18% for GLD and for URA. The figures 42% (GLD) and 31% (URA) of the table are branch 1 (T = 21 and 15), which R1 did not select."
+power_value = 0.18
+cost_usd = 120
+# prior_real: a judgment, not a measurement. Low because the page says "expect failure", no direction result of the repo
+# passed, and the rules were chosen with the path of gold known.
+prior_real = 0.15
+value_if_real = 443
+
