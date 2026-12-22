@@ -13,7 +13,7 @@
 //! hypothesis: the harness takes the file with the strategy `value-rank` and an out-of-sample window from 2026-12-01, so it
 //! cannot run this rule, and the file is not changed.
 
-use super::cli::{day_of, load_inputs, opt, write_new, Inputs};
+use super::cli::{check_options, day_of, load_inputs, opt, refuse_existing, write_new, Inputs};
 use super::harness::{sha256_hex, UNIVERSE_LABEL};
 use super::panel::{PanelRow, Provenance, Want};
 use super::risk::{self, Risk};
@@ -21,6 +21,7 @@ use super::{rebalance_days, Config, Prices, Rebalance, Report, Strategy, View};
 use crate::dcf::sleeve::{self, Candidate, Selection, MAX_FLAGS, MAX_UNCHECKED, NAMES};
 use crate::market::prices::PricePoint;
 use crate::market::splits::Split;
+use crate::trading::algo::report_form::{self, finite, Code, Kind, Line, LinePrices, Prices as FormPrices, ReportForm, Verdict, VerdictResult};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
@@ -28,7 +29,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 /// The options of `--strategy dcf-sleeve`. Each takes one value.
-pub const OPTIONS: [&str; 14] = ["--strategy", "--cache", "--start", "--end", "--rebalance", "--panel", "--rule", "--checks-out", "--names-out", "--page", "--out", "--shuffle", "--placebo-seeds", "--factors"];
+pub const OPTIONS: [&str; 15] = ["--strategy", "--cache", "--start", "--end", "--rebalance", "--panel", "--rule", "--checks-out", "--names-out", "--page", "--out", "--shuffle", "--placebo-seeds", "--factors", "--report-out"];
 
 /// The default rule file, from the repository root.
 pub const RULE_FILE: &str = "trading/hypotheses/dcf-sleeve-paper-v1.toml";
@@ -47,6 +48,9 @@ fa portfolio backtest --strategy dcf-sleeve --panel FILE --start D [--end D] [OP
   --checks-out FILE  the log of the data check of each date as CSV (the columns of the log of the paper sleeve; not that file)
   --names-out FILE   the names held after each date as CSV: date, ticker, weight, rank, ratio
   --page FILE        write the page to a file as well as to the screen        --out FILE  the daily value: date, sleeve, benchmark, spy
+  --report-out FILE  write the report form of the run (schema 1, JSON; trading/runs/README.md): the lines sleeve, benchmark and SPY, the
+                     excess, the trades, the trials and the deflated Sharpe ratio of the page. The verdict is none: the report is not a
+                     test. A file that exists is not replaced. Not with --shuffle (a placebo is not a result).
   --shuffle SEED     the PLACEBO: the P50 / close of the eligible names is shuffled inside each date (seeded); the excess over the
                      benchmark must be near 0, else the harness has a drag
   --placebo-seeds N  with the rule run, also the placebo for the seeds 1 to N: the page gives the mean, the spread and the range of the
@@ -558,6 +562,50 @@ fn risk_lines(name: &str, k: &Risk, concentration: bool) -> String {
     t
 }
 
+/// The deflated Sharpe ratio of a series of daily values: the one of the page and of the report form.
+fn sleeve_dsr(nav: &[f64], trials: usize) -> Option<risk::Dsr> {
+    let rets: Vec<f64> = nav.windows(2).map(|w| w[1] / w[0] - 1.0).collect();
+    risk::dsr(&rets, trials, &[])
+}
+
+/// The report form of the run: a copy of the numbers of the page, on market prices. The Sharpe ratio of the sleeve is the
+/// one of the deflated Sharpe ratio line; the page has none for the benchmark and for SPY, so they are `null`. The verdict
+/// is none: the report describes the rule on years that were seen when the rule was chosen.
+pub fn report_form_of(s: &Report, b: &Report, trials: usize, code: Code, store_commit: Option<String>) -> ReportForm {
+    let day = mapcheck::dates::format;
+    let dsr = sleeve_dsr(&s.nav, trials);
+    let line = |name: &str, p: &super::Perf, sharpe: Option<f64>| Line { name: name.into(), prices: LinePrices::Market, total_pct: finite(100.0 * p.total), annual_pct: finite(100.0 * p.annual), max_dd_pct: finite(100.0 * p.max_drawdown), sharpe };
+    ReportForm {
+        schema: report_form::SCHEMA,
+        kind: Kind::StockRule,
+        strategy: s.strategy.clone(),
+        hypothesis: Some(sleeve::RULE_ID.to_string()),
+        prices: FormPrices::Market,
+        start: s.dates.first().map_or(String::new(), |d| day(*d)),
+        end: s.dates.last().map_or(String::new(), |d| day(*d)),
+        oos_start: None,
+        lines: vec![line(&s.strategy, &s.fund, dsr.as_ref().and_then(|d| finite(d.sharpe_annual))), line(&b.strategy, &b.fund, None), line("SPY", &s.bench_perf, None)],
+        excess_pct_yr: finite(100.0 * (s.fund.annual - b.fund.annual)),
+        trades: Some(s.trades.len() as u64),
+        trials: Some(trials as u64),
+        dsr: dsr.as_ref().and_then(|d| finite(d.prob)),
+        psr: None,
+        code,
+        store_commit,
+        verdict: Verdict { result: VerdictResult::NoVerdict, reason: "a report of the rule on years that were seen when the rule was chosen; not a test".into() },
+        insurance: None,
+        worst_month: None,
+        windows: Vec::new(),
+        price_gap: None,
+    }
+}
+
+/// Is this `fa portfolio` command one that `main` gives to [`run`] directly? `--report-out` of the sleeve report: the
+/// option list of `portfolio/cli.rs` does not have it, and that file is in the key of the score code, so it is not changed.
+pub fn takes_report_out(args: &[String]) -> bool {
+    args.first().is_some_and(|a| a == "backtest") && opt(args, "--strategy") == Some("dcf-sleeve") && args.iter().any(|a| a == "--report-out") && !args.iter().any(|a| a == "-h" || a == "--help")
+}
+
 /// The page of the report.
 pub fn render(p: &PageInput) -> String {
     let day = mapcheck::dates::format;
@@ -593,8 +641,7 @@ pub fn render(p: &PageInput) -> String {
         m.t
     );
     let _ = writeln!(t, "{}", drawdown_line(s.fund.max_drawdown, b.fund.max_drawdown));
-    let rets: Vec<f64> = s.nav.windows(2).map(|w| w[1] / w[0] - 1.0).collect();
-    if let Some(d) = risk::dsr(&rets, p.trials, &[]) {
+    if let Some(d) = sleeve_dsr(&s.nav, p.trials) {
         t.push_str(&risk::render_dsr(&d, &format!("at least {}: the {} prior variants of the rule file and the 30 billion cut chosen on these years; the signal, the universe and the count of 20 names were choices too, so the true count is higher", p.trials, p.trials - 1), true));
         let _ = writeln!(t, "  convention: with no other logged result, SR0 uses the variance of the estimate of this Sharpe ratio as the variance of the trials (risk.rs)");
     }
@@ -730,6 +777,16 @@ fn price_line(cache: &Path) -> String {
 
 /// `fa portfolio backtest --strategy dcf-sleeve`.
 pub fn run(repo: &Path, args: &[String]) -> Result<(), String> {
+    let report_out = args.iter().any(|a| a == "--report-out");
+    if report_out {
+        // The checks of `portfolio/cli.rs`, which this command line does not go through (`takes_report_out`).
+        check_options(args, &OPTIONS)?;
+        refuse_existing(args, &["--out", "--checks-out", "--names-out", "--page"])?;
+        if opt(args, "--shuffle").is_some() {
+            return Err("--report-out does not work with --shuffle: a placebo is not a result".into());
+        }
+        report_form::may_write(Path::new(opt(args, "--report-out").unwrap_or_default()))?;
+    }
     let mut i = 0;
     while i < args.len() {
         let a = args[i].as_str();
@@ -747,6 +804,8 @@ pub fn run(repo: &Path, args: &[String]) -> Result<(), String> {
     let panel_file = PathBuf::from(opt(args, "--panel").ok_or("--panel is needed (the report reads the model values of a panel; fa portfolio panel)")?);
     let start = day_of(args, "--start")?.ok_or("--start is needed")?;
     let cache: PathBuf = opt(args, "--cache").map(PathBuf::from).unwrap_or_else(|| repo.join("data").join("raw"));
+    // The state of the code and of the store before the run writes any file.
+    let provenance = report_out.then(|| (report_form::code_of_run(Some(repo)), report_form::store_commit_of(&cache)));
     let factors = match opt(args, "--factors") {
         Some(dir) => Some(super::french::load_factors(&PathBuf::from(dir))?),
         None => None,
@@ -854,6 +913,14 @@ pub fn run(repo: &Path, args: &[String]) -> Result<(), String> {
         }
     }
     print!("{page}");
+    if let (Some(path), Some((code, store_commit))) = (opt(args, "--report-out"), provenance) {
+        let form = report_form_of(&report, &bench, trials(&rule), code, store_commit);
+        form.write_new(Path::new(path))?;
+        eprintln!("report form: {path}");
+        for fault in form.check() {
+            eprintln!("report form fault: {fault}");
+        }
+    }
     Ok(())
 }
 
@@ -921,6 +988,83 @@ mod tests {
         assert!(t.contains("5 largest: C +6.00%, A +5.00%, B -6.00%"), "{t}");
         assert!(t.contains("5 smallest: B -6.00%, A +5.00%, C +6.00%"), "{t}");
         assert!(t.contains("2026 (the periods that start in 2026), by name from the largest: C +6.00%, B -6.00%; sum "), "{t}");
+    }
+
+    fn series(name: &str, nav: [f64; 5], spy: [f64; 5]) -> Report {
+        let dates: Vec<i64> = ["2020-01-02", "2020-01-03", "2020-01-06", "2020-01-07", "2021-01-02"].iter().map(|x| d(x)).collect();
+        Report {
+            strategy: name.into(),
+            fund: super::super::perf(&nav, &dates),
+            bench_perf: super::super::perf(&spy, &dates),
+            dates,
+            nav: nav.to_vec(),
+            bench: spy.to_vec(),
+            rebalances: 1,
+            turnover_total: 0.5,
+            cost_total: 0.0,
+            skipped: 0,
+            stale_sales: 0,
+            cash_days: 0,
+            scored: Vec::new(),
+            targets: Vec::new(),
+            trades: Vec::new(),
+            invested: nav.to_vec(),
+            holdings: Vec::new(),
+            signals: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_report_form_of_a_fixed_input_copies_the_numbers_of_the_page() {
+        let s = series("dcf-sleeve", [1.0, 1.1, 0.99, 1.1, 1.21], [1.0, 1.0, 1.0, 1.0, 1.05]);
+        let b = series("eligible-equal-weight", [1.0, 1.05, 1.0, 1.02, 1.1], [1.0, 1.0, 1.0, 1.0, 1.05]);
+        let code = Code { commit: Some("abc123".into()), dirty: false };
+        let f = report_form_of(&s, &b, 17, code, Some("def456".into()));
+        assert_eq!(f.check(), Vec::<String>::new());
+        assert_eq!((f.kind, f.prices, f.strategy.as_str(), f.hypothesis.as_deref()), (Kind::StockRule, FormPrices::Market, "dcf-sleeve", Some("dcf-sleeve-paper-v1")));
+        assert_eq!((f.start.as_str(), f.end.as_str(), f.oos_start.clone(), f.trades, f.trials), ("2020-01-02", "2021-01-02", None, Some(0), Some(17)));
+        assert_eq!(f.lines.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), ["dcf-sleeve", "eligible-equal-weight", "SPY"]);
+        let near = |a: Option<f64>, b: f64| assert!((a.unwrap() - b).abs() < 1e-9, "{a:?} {b}");
+        // 366 days: annual = nav ^ (365.25 / 366) - 1. The drawdown of the sleeve is 0.99 / 1.1 - 1 = -10%.
+        let annual = |end: f64| 100.0 * (end.powf(365.25 / 366.0) - 1.0);
+        for (i, (total, dd, end)) in [(21.0, -10.0, 1.21), (10.0, 100.0 * (1.0 / 1.05 - 1.0), 1.1), (5.0, 0.0, 1.05)].into_iter().enumerate() {
+            near(f.lines[i].total_pct, total);
+            near(f.lines[i].annual_pct, annual(end));
+            near(f.lines[i].max_dd_pct, dd);
+        }
+        near(f.excess_pct_yr, annual(1.21) - annual(1.1));
+        // The daily returns are +10%, -10%, +11.11%, +10%: mean 0.052777..., standard deviation (ddof 1) 0.101853...
+        let rets = [0.1, -0.1, 1.1 / 0.99 - 1.0, 0.1];
+        let mean = rets.iter().sum::<f64>() / 4.0;
+        let sd = (rets.iter().map(|x: &f64| (x - mean).powi(2)).sum::<f64>() / 3.0).sqrt();
+        near(f.lines[0].sharpe, mean / sd * 252f64.sqrt());
+        assert_eq!((f.lines[1].sharpe, f.lines[2].sharpe, f.psr, f.verdict.result), (None, None, None, VerdictResult::NoVerdict));
+        assert_eq!(f.dsr, Some(sleeve_dsr(&s.nav, 17).unwrap().prob));
+        // A series with no figure gives null, not NaN.
+        let none = report_form_of(&Report { fund: super::super::perf(&[], &[]), nav: Vec::new(), ..s.clone() }, &b, 17, f.code.clone(), None);
+        assert_eq!((none.lines[0].total_pct, none.lines[0].annual_pct, none.excess_pct_yr, none.dsr, none.lines[0].sharpe), (None, None, None, None, None));
+        assert!(!none.log_line().contains("NaN"));
+    }
+
+    #[test]
+    fn only_the_sleeve_backtest_with_report_out_goes_past_the_option_list_of_the_backtest() {
+        let a = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
+        assert!(takes_report_out(&a("backtest --strategy dcf-sleeve --report-out f.json")));
+        for no in ["backtest --strategy dcf-sleeve", "backtest --strategy value-rank --report-out f.json", "panel --strategy dcf-sleeve --report-out f.json", "backtest --strategy dcf-sleeve --report-out f.json --help", ""] {
+            assert!(!takes_report_out(&a(no)), "{no}");
+        }
+        // The checks of the option list run here too, before any file is read.
+        let repo = Path::new("no-such-repository");
+        for (args, word) in [
+            ("--strategy dcf-sleeve --report-out", "needs a value"),
+            ("--strategy dcf-sleeve --report-out f.json --bogus 1", "unknown option"),
+            ("--strategy dcf-sleeve --report-out f.json --shuffle 1", "placebo is not a result"),
+            ("--strategy dcf-sleeve --report-out f.json --page Cargo.toml", "the file exists"),
+            ("--strategy dcf-sleeve --report-out Cargo.toml", "the file exists"),
+        ] {
+            let e = run(repo, &a(args)).unwrap_err();
+            assert!(e.contains(word), "{args}: {e}");
+        }
     }
 
     #[test]
