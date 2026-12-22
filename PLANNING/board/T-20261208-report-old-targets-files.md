@@ -2,7 +2,7 @@
 id: T-20261208-report-old-targets-files
 title: The risk report shows only the targets files that the sleeve used
 area: trading
-status: backlog
+status: in-progress
 owner: louellet-git
 head: quant
 story: E4.S7
