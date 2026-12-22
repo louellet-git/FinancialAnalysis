@@ -335,6 +335,22 @@ fn a_file_of_a_different_command_gives_its_window_through_its_parents() {
 }
 
 #[test]
+fn a_wrong_spelling_is_an_error_and_a_new_strategy_name_does_not_stop_a_run() {
+    for (name, known) in [("value_rank", "value-rank"), ("Value-Rnk", "value-rank"), ("value-rank-week", "value-rank-weekly"), ("momentm", "momentum"), ("trade-walk-forward", "trade-walkforward")] {
+        assert_eq!(near_name(name), Some(known), "{name}");
+    }
+    for name in ["low-net-issues", "e7-signal-b", "insurer-put-spread", "dcf-sleeve", "momentum-low-vol", ""] {
+        assert_eq!(near_name(name), None, "{name}");
+    }
+    // an idea of today with a window in the days of the run: a run of another strategy works, and its own window still counts
+    let r = Repo::momentum("new-idea");
+    r.file("idea.toml", "id = \"idea\"\nstrategy = \"low-net-issues\"\noos_start = \"2009-01-01\"\n");
+    let e = r.run(&["--end", "2024-06-30"]).unwrap_err();
+    assert!(e.contains("--read-window win-a"), "{e}");
+    r.run(&["--end", "2022-06-30"]).unwrap();
+}
+
+#[test]
 fn each_committed_hypothesis_file_passes_the_guard() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let files = std::fs::read_dir(hypotheses_dir(&repo)).unwrap().filter(|e| e.as_ref().unwrap().path().extension().is_some_and(|x| x == "toml")).count();

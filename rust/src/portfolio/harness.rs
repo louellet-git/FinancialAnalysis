@@ -37,9 +37,8 @@ pub const BUILD_DIRTY: bool = match option_env!("FA_BUILD_DIRTY") {
 pub const WALKFORWARD: &str = "trade-walkforward";
 /// The strategies of the hypothesis files that this harness reads.
 const HARNESS_STRATEGIES: [&str; 4] = ["value-rank", "value-rank-weekly", "momentum", WALKFORWARD];
-/// The strategies of the hypothesis files that a different command reads (`fa macro signal-b`, `fa trade insurer`). Such a file has
-/// its own tables: the guard of the windows reads only the fields of its window. A strategy in neither list is refused by the guard.
-const OTHER_STRATEGIES: [&str; 2] = ["e7-signal-b", "insurer-put-spread"];
+/// The most letters that a wrong spelling of a harness strategy differs from it (`near_name`).
+const SPELLING_DISTANCE: usize = 2;
 
 /// A registered hypothesis (`trading/hypotheses/<id>.toml`).
 #[derive(Debug, Clone, Deserialize, PartialEq)]
@@ -807,6 +806,28 @@ impl WindowFields {
     }
 }
 
+/// The harness strategy that `name` is a wrong spelling of: the letters and digits (lower case) differ by at most
+/// `SPELLING_DISTANCE` edits.
+fn near_name(name: &str) -> Option<&'static str> {
+    let plain = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<Vec<char>>();
+    let a = plain(name);
+    HARNESS_STRATEGIES.into_iter().find(|known| {
+        let b = plain(known);
+        // the edit distance, one row at a time
+        let mut row: Vec<usize> = (0..=b.len()).collect();
+        for (i, x) in a.iter().enumerate() {
+            let mut corner = row[0];
+            row[0] = i + 1;
+            for (j, y) in b.iter().enumerate() {
+                let new = (corner + usize::from(x != y)).min(row[j] + 1).min(row[j + 1] + 1);
+                corner = row[j + 1];
+                row[j + 1] = new;
+            }
+        }
+        row[b.len()] <= SPELLING_DISTANCE
+    })
+}
+
 /// The window of one hypothesis file. A file of this harness gets the full checks of the harness (`resolve`).
 fn window_of(repo: &Path, file: &Path) -> Result<ExploreRead, String> {
     let (f, text) = WindowFields::read(file)?;
@@ -817,8 +838,10 @@ fn window_of(repo: &Path, file: &Path) -> Result<ExploreRead, String> {
         let r = resolve(repo, &Hypothesis::parse_lenient(&text)?)?;
         return Ok(ExploreRead { id: f.id, window_id: r.window_id, window_start: r.window_start, strategy: f.strategy, family: r.family });
     }
-    if !OTHER_STRATEGIES.contains(&f.strategy.as_str()) {
-        return Err(format!("unknown strategy '{}' (known: {}, {})", f.strategy, HARNESS_STRATEGIES.join(", "), OTHER_STRATEGIES.join(", ")));
+    // Another strategy: a different command reads the file (`fa macro signal-b`, `fa trade insurer`) or it is an idea with no
+    // code yet. It has its own tables, so only the fields of its window are read. A wrong spelling is not another strategy.
+    if let Some(known) = near_name(&f.strategy) {
+        return Err(format!("the strategy '{}' looks like a wrong spelling of '{known}'", f.strategy));
     }
     // the same chain of parents as `resolve`, read by the window fields only
     let (mut window_start, mut window_id, mut family, mut parent) = (f.day()?, f.id.clone(), f.family.clone(), f.parent.clone());
@@ -953,6 +976,10 @@ pub fn guard_windows(repo: &Path, scope: Scope, start: i64, last: LastDay, args:
     let mut mine = registered_windows(repo)?;
     if let Some(x) = named.iter().find(|x| !mine.iter().any(|w| w.id == **x)) {
         return Err(format!("{READ_WINDOW} {x}: no file in trading/hypotheses has this id"));
+    }
+    let others: Vec<String> = mine.iter().filter(|w| !HARNESS_STRATEGIES.contains(&w.strategy.as_str())).map(|w| format!("{} ({})", w.id, w.strategy)).collect();
+    if !others.is_empty() {
+        eprintln!("windows not checked by this command (another strategy): {}", others.join(", "));
     }
     mine.retain(|w| match scope {
         Scope::Strategy(s) => w.strategy == s,

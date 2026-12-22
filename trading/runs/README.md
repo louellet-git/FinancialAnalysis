@@ -66,8 +66,9 @@ The rule:
 - With no `--end`, the run ends on the day before the first window that the call does not name. The output says so in one
   line. If that day is before the start, the command refuses the run.
 - The command refuses each exploratory run while one hypothesis file cannot be read, parsed or resolved. It names the file.
-  A new strategy name in a hypothesis file must also go into `OTHER_STRATEGIES` or `HARNESS_STRATEGIES`
-  (`rust/src/portfolio/harness.rs`).
+  A strategy name that looks like a wrong spelling of a strategy of this command (at most 2 letters differ) is an error too.
+- A file with another strategy (a different command, or an idea with no code yet) does not stop a run. The command prints
+  its id in one line: its window is not checked.
 - A hypothesis run reads the window of its file. It does not take these options.
 
 A permitted read writes `trading/runs/<id>/window-read-<UTC time>.json`, one file for each window. The command writes it

@@ -40,3 +40,5 @@ registered window), `fa trade insurer` (runs only its committed file).
 The records: `rust/run_records.txt`, one row (sha256, path) for each json file of `trading/runs/`; the harness adds the row; `rust/tests/run_records.rs` fails when a record or a
 row is removed or changed. Not in the list: `blind_read_log.tsv` and `data_checks.csv` (they get a new row at each write, so a sha256 of the file cannot protect them).
 
+A hypothesis file with another strategy name does not stop a run; one line names it. (The first version refused each unknown name. On the same day a new idea file,
+`low-net-issues-french-v1`, would have stopped all backtests.) A name that differs by at most 2 letters from a strategy of the command is refused as a wrong spelling.
