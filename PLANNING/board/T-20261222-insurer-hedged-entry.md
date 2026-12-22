@@ -7,7 +7,7 @@ owner: louellet-git
 head: quant
 story: E4.S6
 order: 1
-branch: claude/quant-insurer-hedged-entry
+branch: claude/quant-insurer-blind-steps
 created: 2026-12-22
 requested_by: louellet-git
 acceptance: `trading/hypotheses/insurer-put-spread-hedged-v1.toml` is on main and Quality and Risk accepts it. A command gives step one (the error of the model credit of the 37 USD width, from entry prices only) and step two (the standard error of the mean hedged result, with no mean, total or sign in the output or in a log), each with a test. The two values give the power. At 0.5 or more: the one run and its page. Below 0.5: the row in `QUEUE.md` becomes `refused`.
