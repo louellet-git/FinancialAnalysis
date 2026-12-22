@@ -134,11 +134,34 @@ impl Scores {
     }
 }
 
+impl Origin {
+    /// Take the outcome of one label year out: the ROE of that year, and each cumulative growth that contains it.
+    pub(super) fn without(&mut self, year: i32) {
+        for h in 0..PIT_H {
+            let target = self.year + 1 + h as i32;
+            if target == year {
+                self.roe[h] = None;
+            }
+            if self.year < year && target >= year {
+                self.star[h] = None;
+                self.equity[h] = None;
+            }
+        }
+    }
+}
+
+/// The company-year of the information rows of B3 (Quality and Risk, 2026-12-22): FCNCA 2023, ROE +130%, probably the gain on a
+/// purchase below book value. The rows without it have no pass rule.
+pub const INFO_WITHOUT: (&str, i32) = ("FCNCA", 2023);
+
 /// The scores of one company at a cut. The model of each base year is made as `build_excess` makes it: the own numbers from
 /// the window up to the base year, the class numbers of the cut.
-pub fn company_scores(years: &[BankYear], class: &BankClass, cut: i32, paths: usize, seed: u64, rules: &Rules) -> Scores {
+pub fn company_scores(years: &[BankYear], class: &BankClass, cut: i32, paths: usize, seed: u64, rules: &Rules, without: Option<i32>) -> Scores {
     let mut s = Scores::default();
-    for o in origins(years, cut, rules) {
+    for mut o in origins(years, cut, rules) {
+        if let Some(y) = without {
+            o.without(y);
+        }
         let fit = own_fit_capped(&window(years, o.b), &class.base, Some(class.slope));
         // the cost of equity and the growth cap are not read: the paths of the ROE and of the book equity do not depend on them
         let ex = Excess { b0: o.b0, r0: o.r0, mu: fit.mu, phi: class.base.phi, sigma: class.base.sigma, sigma_x: class.sigma_x, payout: fit.payout, k: 0.08, g_cap: 0.03, years: rules.years.max(PIT_H) };
@@ -233,6 +256,11 @@ const POOLED: &str = "1 to 3";
 
 /// The tables of B3 and B4 for one set of scores. `judge`: print the pass rule (one cut); the pooled rows have none.
 fn tables(s: &mut String, scores: &Scores, judge: bool) {
+    b3_table(s, scores, judge);
+    b4_table(s, scores);
+}
+
+fn b3_table(s: &mut String, scores: &Scores, judge: bool) {
     let _ = writeln!(s, "\nB3 | quantity | T+h | tests | below P10 % | inside P10-P90 % | above P90 % | below P50 % | pass rule (inside 75-85, each tail 5-15)");
     for (q, name) in QUANTITIES.iter().enumerate() {
         let mut total = Cell::default();
@@ -250,6 +278,9 @@ fn tables(s: &mut String, scores: &Scores, judge: bool) {
             let _ = writeln!(s, "B3 | {name} | {h} | {} | {:.1} | {:.1} | {:.1} | {:.1} | {verdict}", c.n, p(c.below), p(c.inside), p(c.above), p(c.below_p50));
         }
     }
+}
+
+fn b4_table(s: &mut String, scores: &Scores) {
     let _ = writeln!(s, "\nB4 | mean absolute error of the ROE, points | T+h | company-years | {}", FORECASTS.join(" | "));
     for h in 0..PIT_H {
         let _ = writeln!(s, "B4 | | {} | {} | {} | {} | {}", h + 1, scores.n[h], pct(scores.mae(0, h)), pct(scores.mae(1, h)), pct(scores.mae(2, h)));
@@ -303,12 +334,18 @@ pub fn pit_report(cache: &Path, cuts: &[i32], paths: usize, seed: u64, rules: &R
         let _ = writeln!(s, "Class numbers at the cut: {}", class.base.text());
         let _ = writeln!(s, "  sigma_x {:.2}%; {}", class.sigma_x * 100.0, class.slope_text());
         let _ = writeln!(s, "  {}", class.x_text());
-        let results: Vec<Scores> = members.par_iter().map(|(_, y)| company_scores(y, &class, cut, paths, seed, rules)).collect();
-        let mut total = Scores::default();
-        results.iter().for_each(|r| total.add(r));
+        let score = |leave_out: bool| {
+            let results: Vec<Scores> = members.par_iter().map(|(t, y)| company_scores(y, &class, cut, paths, seed, rules, (leave_out && t == INFO_WITHOUT.0).then_some(INFO_WITHOUT.1))).collect();
+            let mut total = Scores::default();
+            results.iter().for_each(|r| total.add(r));
+            total
+        };
+        let total = score(false);
         tables(&mut s, &total, true);
         let _ = writeln!(s, "B3 at the cut {cut}: each horizon of (a) and (b) passes: {}", if total.b3() { "yes" } else { "NO" });
         b3.push(total.b3());
+        let _ = writeln!(s, "Information, no pass rule: B3 without {} {}", INFO_WITHOUT.0, INFO_WITHOUT.1);
+        b3_table(&mut s, &score(true), false);
         let _ = writeln!(s, "B4 at the cut {cut}: the median of the model has a lower error than each of the two simple rules (mean of T+1 to T+3): {}", if total.b4() { "yes" } else { "NO" });
         b4.push(total.b4());
         pooled.add(&total);

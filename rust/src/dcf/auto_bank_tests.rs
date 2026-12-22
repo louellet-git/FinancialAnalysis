@@ -286,7 +286,7 @@ fn b3_and_b4_on_a_steady_bank() {
     near(o[0].star[0].unwrap(), 0.06);
     near(o[0].star[2].unwrap(), 1.06f64.powi(3) - 1.0);
     near(o[0].equity[1].unwrap(), 1.06f64.powi(2) - 1.0);
-    let s = company_scores(&years, &class(0.0, 0.0), 2016, 10, 7, &rules);
+    let s = company_scores(&years, &class(0.0, 0.0), 2016, 10, 7, &rules, None);
     assert_eq!(s.n, [3, 3, 3]);
     for h in 0..3 {
         for f in 0..3 {
@@ -309,7 +309,7 @@ fn b4_the_errors_are_the_hand_calculation() {
     years[6].y.net_income_common = Some(0.16 * before);
     let mut c = class(0.0, 0.0);
     c.base.median_roe = 0.08;
-    let s = company_scores(&years, &c, 2016, 10, 7, &Rules::default());
+    let s = company_scores(&years, &c, 2016, 10, 7, &Rules::default(), None);
     assert_eq!(s.n, [1, 1, 1]);
     for (h, model) in [0.02, 0.0, 0.01].into_iter().enumerate() {
         near(s.mae(0, h), model);
@@ -325,7 +325,7 @@ fn b4_the_errors_are_the_hand_calculation() {
     // a year after the base year does not change the forecasts of the base year, and a base year reads no later year
     let mut poison = years.clone();
     poison[9].y.net_income_common = Some(0.39 * poison[8].y.equity_common.unwrap());
-    let p = company_scores(&poison, &c, 2016, 10, 7, &Rules::default());
+    let p = company_scores(&poison, &c, 2016, 10, 7, &Rules::default(), None);
     assert_eq!((p.abs[1][0], p.abs[1][1]), (s.abs[1][0], s.abs[1][1]));
 }
 
@@ -556,4 +556,16 @@ fn with_the_rule_off_a_member_of_the_set_has_no_model() {
     let get = |on: bool| build(&i, &super::auto::tests::table(), &[], &Market::default(), &Rules { bank_model: on, ..Rules::default() }, BuildOptions { valuation: true, ..BuildOptions::default() }).unwrap_err();
     assert_eq!(get(false), Refusal::Template("bank".into()));
     assert_eq!(get(true), Refusal::BankSet("a reason".into()));
+}
+
+/// The information rows leave out one outcome: the ROE of 2023, and each cumulative growth that contains 2023. Base year 2021.
+#[test]
+fn an_outcome_that_is_left_out_leaves_the_other_horizons() {
+    let y = |end: &str| BankYear { y: YearData { end: end.into(), filed: end.into(), net_income_common: Some(10.0), equity_common: Some(100.0), dividends: Some(4.0), ..Default::default() }, oci: Some(1.0), ..Default::default() };
+    let years: Vec<BankYear> = (2018..=2024).map(|n| y(&format!("{n}-12-31"))).collect();
+    let mut o = origins(&years, 2021, &Rules::default()).remove(0);
+    assert_eq!(o.year, 2021);
+    o.without(2023);
+    assert_eq!((o.roe[0].is_some(), o.roe[1], o.roe[2].is_some()), (true, None, true));
+    assert_eq!((o.star[0], o.star[1], o.star[2]), (Some(0.07), None, None));
 }

@@ -116,3 +116,6 @@ JPM and PNFP. Not seen: a score, a coverage or an error of B3 or B4.
 3. **The estimates use the limits of the study of the banks, -50% to +60%.** They keep HBAN 2009 (-45%, a real credit loss).
 4. **The banks do not enter the stored premium series** (`bank_model=0` in `fa dcf premium-series`) until its owner makes a new version.
 5. All other choices are in record A-045. They follow the utility model.
+6. **One information row** (asked by Quality and Risk before the run): B3 without the outcome FCNCA 2023. It has no pass rule.
+
+Quality and Risk accepted this amendment on 2026-12-22, before the run.
