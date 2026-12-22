@@ -23,3 +23,4 @@
 | 19 | 2026-11-30 | JST gate fixes (valuation-quant x2), xlsx `<t/>` fix (PR 376), R1 country lines (PR 379), inputs-only diagnosis (general-purpose), JST score page (PR 380, class Fail) | 600,000 | merged, QR PASS |
 | 20 | 2026-12-01 | Premium series on 82d749c: three container stops, resumable segments, 102 of 412 weeks; paused (harness limit); partial copy on branch econ/premium-series-partial (no PR) | 150,000 | paused, waits for the store Actions run |
 | 21 | 2026-12-09 | E7: X5 page already on main (merlan1996); Economics review of it and the offer for E7.S3 (ticket T-20261209-e7-design-review-economics) | 120,000 | review sent |
+| 22 | 2026-12-22 | E7 review, revision 2 after the hold: read R1, R2 and the range results of merlan1996; one point withdrawn, one settled, one moot; PR 529 brought up to date with main | 150,000 | at the gate of Quality and Risk |
