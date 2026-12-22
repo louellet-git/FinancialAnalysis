@@ -28,6 +28,7 @@ pub mod data;
 pub mod design;
 pub mod fund_drivers;
 pub mod fund_rest;
+pub mod ranges;
 pub mod extras;
 pub mod stats;
 pub mod view;
@@ -336,11 +337,12 @@ fn command_inner(repo: &Path, args: &[String]) -> Result<i32, CmdError> {
         Some("premium-test") => {}
         Some("view") => return view::command(repo, &args[1..]),
         Some("fund-drivers") => return fund_drivers::command(repo, &args[1..]),
+        Some("ranges") => return ranges::command(repo, &args[1..]),
         Some("-h" | "--help") | None => {
             println!("{USAGE}");
             return Ok(0);
         }
-        Some(o) => return Err(Usage(format!("unknown macro command '{o}' (premium-test, view, fund-drivers)"))),
+        Some(o) => return Err(Usage(format!("unknown macro command '{o}' (premium-test, view, fund-drivers, ranges)"))),
     }
     let a = &args[1..];
     if a.iter().any(|x| x == "-h" || x == "--help") {

@@ -1,5 +1,5 @@
 # Head of Staff file (louellet-git)
-Read this at each start and after each compaction. Below 60 lines. Last dream pass: 2026-11-25.
+Read this at each start and after each compaction. Below 60 lines. Last dream pass: 2026-12-22 (after a compaction; the hook text did not print: "hook not seen"; a new container, so the worktree and the `fa` program were made again).
 Part 1 is what the person and I agreed, no more and no less; the words are in `../RECORD.md`.
 
 ## 1. Agreements with the person
@@ -16,7 +16,7 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
 6. Look for scope creep and a lost goal. Do not only accept a result (his word 2026-11-30): say how to make it better.
 7. The board has epics, stories and tickets (`PLANNING/board/EPICS.md`). I keep it true.
 8. Heads report to me rarely: a done result (to me first), a decision of his, a conflict. No number goes to him before its validation verdict (my error 2026-12-01): say "run done, at validation".
-9. What goes to him: `owner-report-style.md` (11 points; read it before each review). Short, ASD-STE100.
+9. What goes to him: `owner-report-style.md` (12 points; a status has only the progress; read it before each review). Short, ASD-STE100.
 10. Monitoring by script, never a stop: `fa board check`, `fa usage record && fa usage show` (local only).
     The token calculator waits for data and for his yes. Automate (his word 2026-11-25): for each thing
     that I or a head do by hand more than one time, ask if a script or an agent file can do it.
@@ -34,26 +34,24 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
   head; `list_events` on my session (kinds `rate_limit_event`), the weekly limit; `list_sessions`, their asks.
 
 ## 3. The weekly token limit (all his projects share it; the Scan Support heads run too)
-- Week 2 (to 2026-12-02): FA cost 1,731 USD against about 850 (his 45%). The limit stopped the scheduled tasks
-  from 12-01 14:18 UTC and the heads by 23:30; the paper run lost 1.5 days. My share was 379 USD (22%), not 4%.
-- Cumulative cost at the reset of 2026-12-02 (USD at list, `get_session`): Technology 928, Fundamental 728,
-  Quality 588, Quant 443, Economics 356, Staff 487; total 3,530. Cost of this week = the new number less these.
-- Week 3: next reset 2026-12-09 16:00 UTC. His split: FA 45%, Scan Support 15%, ShredTree 30%. Guard (my decision
-  12-02): at 85% of the account the heads start no new run; the trading firings go on. 12-03: he gave me the budget ("take ownership"): 460 USD by 11:35 UTC (Tech 1074, Fund 811, Qual 664, Quant 477, Econ 361, Staff 603); M6 cap 250 for the three heads from then, then pause; all other new work waits for the reset.
-  My cost is my turns: one message from a head for one validated result; no wake of an idle head for a notice.
+- He gave me the budget (2026-12-03, "take ownership"): FA about 850 USD a week (his split: FA 45%, Scan Support 15%, ShredTree 30%). Guard: at 85% of the account the heads start no new run; the paper firings go on.
+- Week 2 (to 12-02): 1,731 USD; the limit stopped the firings for 1.5 days. Week 3 (to 12-09): 766 USD, no stop (Technology 225, Staff 202, Quality 130, Fundamental 108, Quant 92, Economics 9). My share was 26%; the target is 4%.
+- Cumulative cost read 2026-12-22 16:20 UTC (`get_session`, a lower bound): Technology 1,164, Fundamental 839, Quality 741, Quant 578, Economics 371, Staff 801; total 4,494. That is +198 USD in the 13 days after the read of 12-09 (Staff 112, Quant 43, Quality 23, Technology 11, Economics 6, Fundamental 3); no read at the reset of 12-16; the firings in new sessions are not in these numbers. Next reset 2026-12-23 16:00 UTC.
+- My cost is my turns: one message from a head for one validated result; no wake of an idle head for a notice; the record of a day in one pull request where possible.
+- The hold of 2026-12-09 ("hold off work after 15% used") is removed: his words 2026-12-22 16:21 UTC, "Yes hold removed, continue work." Work runs inside the budget of the first line. `get_session` costs are a lower bound after a worker restart.
 
-## 4. Open now (2026-11-30)
-- URA and GLD in five layers (his word 2026-11-25; "All three layers this week"). Layers 1 and 2: the data
-  and `fa fund attribution` are on main; the URA page is with him; the GLD page and layer 3 are with
-  Economics. My decisions of 2026-11-26: World Bank gold series yes; IMF uranium read at each run, no copy.
-- T1: the middle is good with 6 years of data; the cash flow low end fails. The miner model is on main.
-- Waits for him (12-02, acts that a session cannot do): tag of 515ad21, two Alpaca secrets in `fa-data`, a Google account for the paper host, his GitHub plan and minutes.
-  "Take ownership of these decisions" (12-02 21:14): target edge 2.0% by my rule (row M6; 4 cuts 2012-2015, 90% power validated). Stop rules and control 6e wait for his yes in the Quality session; the R floor is his. Row RF: the refactoring.
-- His priorities (2026-11-30): paper algo on live data, the full session by default (a cloud task, through the
-  gate), the DCF engine, the data warehouse (Technology plan first). `fa-data` is private (his act, 2026-11-30).
-- "Full steam" (his word 2026-11-30): no work waits for the reset or for my caution; the gates and the
-  refusals of the permission system stay. The account read 15% on 11-30. Reset task: 12-02 16:10 UTC.
-- Model test (his words 2026-11-30): all listed stocks with the failed ones, no survivor bias, more than 20
-  years, no purchase of data, low token cost. Rows M1 to M4. Two values (E3.S6): they give level, not selection.
-- The chain (his word 2026-11-30: no dates; when one deliverable is met, the next starts; think of the
-  whole): `EPICS.md`, last section. I keep it true after each result. Cboe: no store copy, no consent e-mail (his word).
+## 4. Open now (2026-12-22)
+- Work started again 12-22 (one note to each head). Quant: safe start of a sleeve, exposure check, firing texts with a test, rehearsal and replay, then I4. Technology: guard ticket, 37-file list, B3, data rows, stages 3 and 4 on the yes of Quality, the paper host without an account. Quality: gates, then the A1 form. Fundamental: next chain row, ideas for the queue. Economics: PR 529. Open with him: the six firings that can send no order (no yes yet).
+- The model: the blind test failed (row M6, 2026-12-03: rank correlation +0.053, power 85.5%, "an edge of 2.2% a year or more is unlikely"); V5 and M2 failed before. No claim that the model selects stocks; "No trades until T1 passes" stays. My reading (not a result): a small positive signal, too small for 20 names.
+- Paper: the stock sleeve is built (12-08; 19 names; 12-21: RISK PASS, 4.78% below its peak, report of Quant). 12-10: an order after a loss stop (a control failure); corrected 12-16 (PR 545: the stop holds across containers, a sleeve stop is not a BREACH). The stock sleeve needs one report a day until March (Quality). The share sleeve cannot buy (its exposure check counts the stocks); the option sleeve cannot open; both SPY order tasks end 2026-12-31 and I do not renew them. Six firings that can send no order wait for his yes to switch off. D4: day 15 of 20 on 12-21.
+- Standards PR 463 (his word 12-03: "If you think you should approve then you approve"): a paper sleeve stops at t <= -2 or control 4; control 6e paper stage starts when Quality writes the date of the first clean close-only run.
+- "It should be code" (12-03): the paper host (a free Google machine) is the next build of Technology; it waits for his Google account.
+- Waits for him: the Google account; the tag of 515ad21; two Alpaca secrets in `fa-data`; his GitHub plan and minutes; the EDINET key; the R floor of the insurer (at I5).
+- Epic E7, the macro model (12-05): the heads of merlan1996 build it (their word, 12-06; design page PR 512). Our Economics reviews their page; it writes no second page. Read `EPICS.md` on main before I give a row to a head (my error 12-09). Row A1, the idea queue: the entry form at Quality. The insurer backtest I4 at Quant after the sleeves are stable.
+- Refactoring (12-05: "run a refactoring"): stages 1, 2, 2b merged; the guard ticket and the 37-file list at Technology; stages 3 and 4 wait for condition 4 of the gate.
+- The compaction hook (12-05) is in the-heads and here; each head writes "hook seen" or not after its next compaction. Mine, 12-22: not seen (my session starts in `/home/user`, not in the repo; I did the steps by hand).
+- Models (his word 12-22: "convert all heads to fable 5.2"): the five heads run on Opus 5.5 (four were switched in the app; their configured model is Fable 5.2; Economics was made on Opus). No tool of mine changes the model of a running session: he switches each head in the app. A new session for a head loses its conversation: only on his word.
+- His own affairs (12-02, 12-05): answers in the chat only (item 12 of part 1).
+- Idea for the queue (his question 12-11 on paydays): the month turn on small companies, with a test fixed first; the S&P 500 fund shows no effect in 2016 to 2026.
+- Standing words: "Full steam" inside the budget; price X; no purchase of data; no dates, the chain (`EPICS.md`, last section; I keep it true); no Cboe consent e-mail.
+- Team (12-22): no change: the heads ran no team in the hold. The open change of 12-09 stays (the firing texts go into the repo with a test, Quant).

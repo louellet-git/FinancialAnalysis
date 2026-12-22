@@ -2,25 +2,25 @@
 What the next session of this head must know. Keep this file below 60 lines. Started 2026-11-20.
 Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: `PLANNING/board/EPICS.md` (E4.S7).
 
-## State on 2026-12-08 17:15 UTC
+## State on 2026-12-16 17:40 UTC
 - Owner words: "Full steam"; full session 09:30-16:00 NY; a firm with sleeves and a scorecard; an option insurer at
-  200,000 USD design capital; Cboe: no value in a public file.
-- Sleeves on the paper account, each in three firings a weekday (A 09:35-11:40, B 11:45-13:40, C 13:45-15:55 NY):
-  spy-a (1 SPY share, task paper-spy-step-a), spy-opt-b (one long SPY call, paper-spy-option-b, plus a close-only
-  firing 11:35-15:55), dcf-stocks (20 names, strategy targets, paper-dcf-stocks, cron 8-11 Dec). Each firing: fresh
-  container, clone, build, 9-minute chunks with --until. Read one: get_trigger -> last_run.session_id (cse_X =
-  session_X) -> list_events kinds ["result"].
-- 12-08: the FIRST FILLS of dcf-stocks: 8 of 8 (VIRT ADT JEF CPB PR MGM RYAN CAG); FNF, DVA refused (spread); no order
-  before 11:09 (the IEX quote of VIRT had ask 0). At 11:18 a BREACH "STOP NOT CHECKABLE" (BF-B, MOG-A in the benchmark
-  list: Alpaca HTTP 400 for the chunk) stopped every sleeve. Fix PR 520 (report of 12-08 then RISK PASS); waits for
-  Quality's gate. spy-a A: 7 fills, flat. PR 479 smoke: same-container part correct; new-container part open.
-- End reminder 12-11 16:15 NY disables the three dcf firings and gives Quality the filled share.
+  200,000 USD design capital; Cboe: no value in a public file. 2026-12-09: "hold off work after 15% used" (weekly
+  limit): only the work that the Head of Staff names, in the first part of a week.
+- Sleeves on the paper account: spy-a (firings A and B still on: the disable was refused; C off), spy-opt-b (A, B, C
+  and close-only on; holds no option), dcf-stocks (19 names held, firings off since 12-11; positions stay to the March
+  rebalance: `trading/runs/dcf-sleeve-paper-v1/RULE-OWNER-DECISIONS.md`). Read a firing: get_trigger ->
+  last_run.session_id (cse_X = session_X) -> list_events kinds ["result"].
+- Daily: a one-shot reminder at 16:22 NY runs `fa algo report --date <today>` (GET only); a BREACH line goes to
+  Quality the same day; then the next reminder. 12-15: dcf-stocks 7.09% under its peak (the 10% stop is at 17994.13).
+- Merged: PR 526 (the 5% check uses the close before the order day); PR 545 (item 2: stop markers `fa-stop-<scope>-<date>`
+  on the paper watchlists, STOP/BREACH split, `trading/algo/stops.toml`). Quality PASS and merge; CLEARED-2026-12-10
+  is on main (PR 546), so no start is refused. PR 530 (`fa algo gate`, draft) waits.
 
 ## Next
-- Merge PR 520 after the gate and green CI; read the next dcf firing (the order day goes on only if C starts).
-- T-20261207-firing-texts-in-repo (order 1) before any new firing; then T-20261208-targets-alert-at-day-end,
-  T-20261208-report-old-targets-files, T-20261205-targets-request-budget, and the other backlog tickets.
-- Then the two-leg put credit spread order (I3, 6f) and I4 (insurer backtest).
+- Item 2 is done (PR 545). Send each "ALERT STOP MARKER NOT WRITTEN" line to Quality on its day (16:22 check).
+- Smoke for Quality: send the first --send start line of spy-a or spy-opt-b after PR 545 (marker read, gate pass).
+- February: tell Quality if dcf-stocks is under its 10% stop; a March rebalance under a stop needs a code path first.
+- On hold: the gross check (item 1, after item 2), the bid mark for STOP NOT CHECKABLE, the FR conditions 2 and 3, PR 530 and the evening rehearsal, the replay fixtures, the firing texts ticket, I4.
 
 ## Rules learned (tested)
 - A dry run without --send does not run the --send checks (task arguments, keys). Test the exact firing command
@@ -44,10 +44,10 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
 - "whatever is repeatable ... is built into the correct engine" (2026-11-21).
 - "the agents should not be overly sophisticated just overall lean and of quality".
 
-## Team line (2026-12-08)
-Lesson: one store-form name (BF-B) in a batch of 100 makes the whole Alpaca request fail; the tests had no dash name.
-Change: a trap entry (docs/traps/2026-12-08-alpaca-symbol-dot-form.md) and a test with dash names (PR 520). No agent
-or skill change: the data-source-onboarding skill already points to the trap list.
+## Team line (2026-12-16)
+Lesson: a rebuild of a run's stop from the broker's minute bars did not give the run's stop (12-10: 10 USD off on a
+2% line), so a run-time stop must be a record of the run, not a later calculation. Change: no agent or skill change:
+the point-in-time-test skill covers rebuilds; the finding goes in the ticket and the PR text.
 
-Dream pass: 2026-12-08 17:15 UTC, after the compaction (the pass of 12-07 22:00 covered the work before it); hook not
+Dream pass: 2026-12-16 16:30 UTC, after the compaction (the work of 12-09 to 12-15 is in the State above); hook not
 seen. Next: before the next compaction.

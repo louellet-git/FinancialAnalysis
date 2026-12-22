@@ -332,6 +332,11 @@ pub fn read_remote_adjustments(git: GitRun) -> Result<Vec<paper::Adjustment>, St
     paper::parse_adjustments(&remote_file_text(git, paper::ADJUSTMENTS_FILE)?)
 }
 
+/// The stops of `trading/algo/stops.toml` on origin/main (the days before the markers). Not readable: an error (fail closed).
+pub fn read_remote_stops(git: GitRun) -> Result<Vec<paper::StopMark>, String> {
+    paper::parse_stops_file(&remote_file_text(git, paper::STOPS_FILE)?)
+}
+
 /// The daily closes of the data host (stock daily bars, raw, and option daily bars): the peak of the sleeve P&L is rebuilt from them at each start.
 pub fn daily_closes(keys: Keys) -> paper::DailyCloses {
     Box::new(move |symbols: &[String], from: &str, to: &str| {
@@ -432,6 +437,7 @@ fn report_data(repo: &Path, now: i64) -> Result<paper::ReportData, String> {
     };
     let mut data = paper::fetch_report_data(&mut get, now)?;
     data.adjustments = read_remote_adjustments(&mut git_runner(repo.to_path_buf(), 60))?;
+    data.stop_marks.extend(read_remote_stops(&mut git_runner(repo.to_path_buf(), 60))?);
     data.targets = remote_targets_all(&mut git_runner(repo.to_path_buf(), 60))?;
     data.benchmarks = remote_benchmarks(repo, &mut git_runner(repo.to_path_buf(), 60), &data.targets);
     // The prices (the data host, a read). Each chunk is read on its own; a failed read is kept in `price_errors`: a sleeve that holds a name with
@@ -584,6 +590,8 @@ fn report_command(repo: &Path, args: &[String]) -> Result<i32, String> {
     match result {
         Ok(r) => {
             r.lines.iter().for_each(|l| println!("{l}"));
+            // A sleeve STOP holds that sleeve only (its run refuses a start); it does not block the other sleeves.
+            r.stops.iter().for_each(|x| println!("STOP: {x} (only this sleeve stops)"));
             println!("{}", r.verdict());
             Ok(i32::from(!r.breaches.is_empty()))
         }
