@@ -23,3 +23,7 @@ Limits:
 
 *Effect:* COP (2017 to 2019) had P50 US$39,733 a share on 196 past dates, rank 1 by value over price on 165 of them. A rank by value puts such an error first,
 so look at the top names of each backtest by hand.
+
+*Fiscal-year label:* `Period::fy()` uses the newest 9 annual filings of the facts that it gets, so the label of one period can differ between a point-in-time copy and
+the copy of today. No code joins rows of two store copies by `fiscal_year`; a join across copies uses `period_end`. (Checked 2026-12-22: `fa backtest` and the
+report page use the label, each inside one store file.)

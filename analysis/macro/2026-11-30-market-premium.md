@@ -47,6 +47,8 @@ The months overlap: the sample (1893 to 2016) has only 12 separate 10-year perio
 ---
 Status: `fa dcf market` (Robert J. Shiller, U.S. stock market data, https://shillerdata.com/, file read 2026-11-21; CPI; data store) and the weekly S&P 500 run of record (`fa dcf premium-series`); the market's reasons from the sources named in the text.
 
+Note of 2026-12-22 (no number of this page changes): the weekly S&P 500 premium on this page is on the old base (the last fiscal year of each company). From 2026-12-22 our model commands start from the last four quarters (assumption record A-047), which gives a different level (for example 3.78% against 3.57% for the row of 2026-12-18). Do not compare a number of this page with a premium made after that date.
+
 <div style="page-break-before: always"></div>
 
 ## The bridge of 2026 and the limits

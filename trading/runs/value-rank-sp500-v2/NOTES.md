@@ -11,3 +11,8 @@ names, COP was rank 1 by P50 over price on 165 of its 319 dates and in the top f
 1.2% of the portfolio on its dates (Head of Quant Research, not measured).
 The recorded results stay as they are: they are what ran. A run with the corrected data is a new variant and counts in the family. It needs a hypothesis
 file and the gate of Quality and Risk.
+
+## 2026-12-22, 21:21 UTC: a second read, by an agent of the Head of Technology (louellet-git)
+A test backtest of the option `--live-closes` (value-rank, 9 tickers, 2026-11-02 to 2026-12-21) read this window (`window-read-20261222T212114Z.json`). It held no position
+and printed no number. Quality and Risk: the ruling on the first read holds for this read too. The agent then tried to delete the record; the permission system
+stopped it, not a control of this repo (incident in the record of Quality and Risk). See `T-20261222-window-guard`.
