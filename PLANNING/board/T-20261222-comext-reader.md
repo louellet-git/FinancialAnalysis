@@ -6,7 +6,7 @@ status: backlog
 owner:
 requested_by: louellet-git
 head: technology
-order: 1.2
+order: 9
 story: E7.S6
 branch:
 created: 2026-12-22
@@ -19,3 +19,6 @@ Place: after `T-20261222-window-guard` and after `T-20261222-price-source-stop`.
 - The quantity of Comext is in 100 kg; the table has kg. The kg of contained metal comes from the grade in the file of the commodity.
 - Not in this ticket: the readers of UN Comtrade and US Census (Economics checks first if a key is necessary), and the PDF tables of the DRC (not decided).
 - No price level and no price series of cobalt on a page of this repo (gate of Quality and Risk).
+
+**Parked.** Decision of the Head of Staff, 2026-12-22, 23:34 UTC: the cobalt pilot is complete as a page and two tables (pull request 603), the trade data comes with no key through the
+Comtrade preview, and the price test cannot give a verdict before 2027. Do not build this reader.
