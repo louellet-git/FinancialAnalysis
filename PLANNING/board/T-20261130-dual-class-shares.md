@@ -2,7 +2,7 @@
 id: T-20261130-dual-class-shares
 title: Share count of dual-class companies is 0 at a past date (CRWD, DDOG) in the implied path
 area: data
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 head: technology

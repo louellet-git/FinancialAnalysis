@@ -20,3 +20,6 @@ Limits:
   `shares_basic` for a period with no common-share tag.
 
 *Evidence:* the tests in `rust/mapcheck/src/scale.rs`; `mapcheck WAT --detail`, `mapcheck BWXT --detail`.
+
+*Effect:* COP (2017 to 2019) had P50 US$39,733 a share on 196 past dates, rank 1 by value over price on 165 of them. A rank by value puts such an error first,
+so look at the top names of each backtest by hand.

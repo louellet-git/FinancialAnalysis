@@ -2,7 +2,7 @@
 id: T-20261125-bwxt-lease-scale
 title: Find the cause of the BWXT mapping FAIL (operating lease liabilities 44.221B against total liabilities 3.038B)
 area: importer
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 head: technology
