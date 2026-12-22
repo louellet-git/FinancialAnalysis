@@ -3,6 +3,7 @@ id: T-20261208-report-old-targets-files
 title: The risk report shows only the targets files that the sleeve used
 area: trading
 status: in-progress
+branch: claude/quant-targets-batch
 owner: louellet-git
 head: quant
 story: E4.S7

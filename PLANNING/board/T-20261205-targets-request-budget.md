@@ -3,6 +3,7 @@ id: T-20261205-targets-request-budget
 title: The targets run of dcf-stocks reads the account cash inside the request budget, so a buy is not refused for "cash not known"
 area: trading
 status: in-progress
+branch: claude/quant-targets-batch
 owner: louellet-git
 head: quant
 story: E4.S5
