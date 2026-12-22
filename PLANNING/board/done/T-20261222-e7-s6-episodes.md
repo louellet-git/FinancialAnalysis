@@ -2,7 +2,7 @@
 id: T-20261222-e7-s6-episodes
 title: E7.S6 - the cobalt supply acts of 1992 to 2024 that enter the event test T1 by the amended rule (a search with no price)
 area: docs
-status: in-progress
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: economics
