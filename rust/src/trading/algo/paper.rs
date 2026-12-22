@@ -5533,11 +5533,17 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
     if !d.targets.is_empty() {
         let fills: Vec<scorecard::UnitFill> = d.orders.iter().filter(|o| o.filled_units > 0 && o.date.as_str() <= date && known_sleeve_of(&o.cid) == Some(SLEEVE_DCF)).map(|o| (o.date.clone(), o.symbol.clone(), o.side.sign() * o.filled_units, o.filled_avg)).collect();
         let share = e.sleeve.iter().find(|x| x.name == SLEEVE_DCF).map_or(0.0, |x| x.capital_share_pct);
-        let first = d.targets.iter().map(|(t, _)| t.as_str()).min().unwrap_or(date);
+        // A targets file that no run used (no order, and replaced before its order days ended) is shown once and is not a build.
+        let order_dates: Vec<String> = d.orders.iter().filter(|o| o.date.as_str() <= date && is_dcf_rule_id(&o.cid)).map(|o| o.date.clone()).collect();
+        let (used, unused) = super::targets::used_targets(&d.targets, &order_dates, date);
+        for (f, by) in &unused {
+            lines.push(format!("  dcf-stocks: the targets file of {f} was not used (no order of the rule; the file of {by} replaced it): it is not a build"));
+        }
+        let first = used.iter().map(|(t, _)| t.as_str()).min().unwrap_or(date);
         match d.history.iter().rfind(|(h, _)| h.as_str() <= first).map(|(_, x)| *x * share / 100.0) {
             Some(cap) => {
                 started += usize::from(!fills.is_empty());
-                lines.extend(scorecard::dcf_scorecard(cap, &fills, &d.targets, &d.benchmarks, &d.prices, date));
+                lines.extend(scorecard::dcf_scorecard(cap, &fills, &used, &d.benchmarks, &d.prices, date));
             }
             None => lines.push(format!("  scorecard {SLEEVE_DCF}: the account equity at the first build ({first}) is not in the broker history, so the start capital is not known (today's equity is never used)")),
         }
@@ -11249,6 +11255,39 @@ sleeve = "spy-a"
         d.history = vec![("2027-03-22".into(), 99_990.0)];
         d.orders = vec![on(1, 10, 100.0)];
         assert!(over(&d).iter().any(|b| b.contains("the sleeve capital 19998.00 USD")), "{:?}", over(&d));
+    }
+
+    #[test]
+    fn the_report_shows_a_targets_file_that_no_run_used_once_and_scores_the_used_file() {
+        // Invented: the file of 2027-03-19 (CCC) had no order and the file of 2027-03-22 (AAA) replaced it on its next market day.
+        let mut d = rep_data();
+        d.now_secs = ny_ms("2027-03-23", 16, 30) / 1000;
+        d.targets = vec![("2027-03-19".into(), vec!["CCC".into()]), ("2027-03-22".into(), vec!["AAA".into()])];
+        d.history = vec![("2027-03-19".into(), 100_000.0), ("2027-03-22".into(), 100_000.0)];
+        d.orders = vec![ReportOrder { cid: "fa-2027-03-22-dcf-stocks-targets-AAA-0001".into(), date: "2027-03-22".into(), ..rep_order(1, "AAA", Side::Buy, 1, 1, 100.0, 100.0, 0) }];
+        d.prices.spy_total = vec![("2027-03-19".into(), 700.0), ("2027-03-22".into(), 700.0), ("2027-03-23".into(), 700.0)];
+        let text = |d: &ReportData, date: &str| evaluate_report(d, date, &report_env(), None).lines.join("\n");
+        let l = text(&d, "2027-03-23");
+        assert!(l.contains("the targets file of 2027-03-19 was not used (no order of the rule; the file of 2027-03-22 replaced it)"), "{l}");
+        assert!(l.contains("dcf-stocks first build 2027-03-22, day 0 (2027-03-22): 0 name(s) not filled"), "{l}");
+        assert!(!l.contains("build 2027-03-19") && !l.contains("(CCC)") && !l.contains("rebalance 2027-03-22, day"), "{l}");
+        // With no newer file on or before the date, the file stays: its names are not filled.
+        let l = text(&d, "2027-03-19");
+        assert!(l.contains("first build 2027-03-19, day 0 (2027-03-19): 1 name(s) not filled (CCC)") && !l.contains("was not used"), "{l}");
+    }
+
+    #[test]
+    fn a_targets_file_with_an_order_of_its_own_or_replaced_after_its_order_days_is_used() {
+        use crate::trading::algo::targets::used_targets;
+        let f = |d: &str| (d.to_string(), vec!["AAA".to_string()]);
+        let files = [f("2027-03-22"), f("2027-05-20")];
+        // No order at all, but the next file is two months later: the build was missed, so it stays.
+        assert_eq!(used_targets(&files, &[], "2027-05-20").0.len(), 2);
+        // An order of the file before the newer file.
+        let near = [f("2027-03-22"), f("2027-03-24")];
+        assert_eq!(used_targets(&near, &["2027-03-23".into()], "2027-03-24").0.len(), 2);
+        // An order on the date of the newer file belongs to the newer file.
+        assert_eq!(used_targets(&near, &["2027-03-24".into()], "2027-03-24").1, vec![("2027-03-22".to_string(), "2027-03-24".to_string())]);
     }
 
     #[test]

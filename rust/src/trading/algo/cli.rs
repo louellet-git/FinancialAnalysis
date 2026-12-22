@@ -339,24 +339,62 @@ pub fn read_remote_stops(git: GitRun) -> Result<Vec<paper::StopMark>, String> {
 
 /// The daily closes of the data host (stock daily bars, raw, and option daily bars): the peak of the sleeve P&L is rebuilt from them at each start.
 pub fn daily_closes(keys: Keys) -> paper::DailyCloses {
-    Box::new(move |symbols: &[String], from: &str, to: &str| {
-        let client = Client::live(keys.clone());
-        let feed = feed_from_env();
-        let (opts, stocks): (Vec<String>, Vec<String>) = symbols.iter().cloned().partition(|s| super::option::parse_occ(s).is_some());
-        let mut out = vec![];
-        if !stocks.is_empty() {
-            let q = crate::market::alpaca::StockQuery { symbols: &stocks, timeframe: "1Day", start: from, to, today: to, adjustment: "raw", feed: &feed };
-            for (sym, bars) in client.stock_bars(&q).map_err(|e| format!("{e:?}"))? {
-                out.extend(bars.iter().map(|b| (sym.clone(), ny_day(b.utc).0, b.c)));
+    Box::new(move |symbols: &[String], from: &str, to: &str| read_daily_closes(&Client::live(keys.clone()), &feed_from_env(), symbols, from, to))
+}
+
+/// The daily closes of `symbols`: stocks are asked in the Alpaca form, and each close is kept under the name that was asked for. One refused symbol
+/// fails the whole read (the run needs each close of its ledger: fail closed).
+fn read_daily_closes(client: &Client, feed: &str, symbols: &[String], from: &str, to: &str) -> Result<Vec<(String, String, f64)>, String> {
+    let (opts, stocks): (Vec<String>, Vec<String>) = symbols.iter().cloned().partition(|s| super::option::parse_occ(s).is_some());
+    let mut out = vec![];
+    if !stocks.is_empty() {
+        let by_symbol = alpaca_symbols_of(&stocks);
+        let asked: Vec<String> = by_symbol.keys().cloned().collect();
+        let q = crate::market::alpaca::StockQuery { symbols: &asked, timeframe: "1Day", start: from, to, today: to, adjustment: "raw", feed };
+        push_closes(&mut out, &by_symbol, client.stock_bars(&q).map_err(|e| format!("{e:?}"))?);
+    }
+    if !opts.is_empty() {
+        for (sym, bars) in client.option_bars(&opts, from, to).map_err(|e| format!("{e:?}"))? {
+            out.extend(bars.iter().map(|b| (sym.clone(), ny_day(b.utc).0, b.c)));
+        }
+    }
+    Ok(out)
+}
+
+/// The bars of a reply (by Alpaca symbol) as closes under each name that the symbol stands for (BF-B of a list and BF.B of an order).
+fn push_closes(out: &mut Vec<(String, String, f64)>, by_symbol: &std::collections::BTreeMap<String, Vec<String>>, bars: std::collections::BTreeMap<String, Vec<crate::market::alpaca::Bar>>) {
+    for (sym, bars) in bars {
+        for name in by_symbol.get(&sym).map(|v| v.as_slice()).unwrap_or(std::slice::from_ref(&sym)) {
+            out.extend(bars.iter().map(|b| (name.clone(), ny_day(b.utc).0, b.c)));
+        }
+    }
+}
+
+/// The raw daily closes of the stock names of the report, in requests of 100 symbols. A request that gets HTTP 400 (a symbol that Alpaca refuses
+/// fails the whole request) is split in two and asked again, so that a refused symbol hides only its own close. `needed`: the names that the stop
+/// check needs (the names of the fills of the sleeve). A failed read of one of them, and each failure that is not a refused symbol, goes to
+/// `errors` (the stop is then not checkable where a close is missing). A refused symbol that no stop needs (a benchmark name) is returned apart.
+fn report_stock_closes(client: &Client, feed: &str, names: &[String], needed: &std::collections::BTreeSet<String>, start: &str, today: &str, errors: &mut Vec<String>) -> (Vec<(String, String, f64)>, Vec<String>) {
+    let by_symbol = alpaca_symbols_of(names);
+    let symbols: Vec<String> = by_symbol.keys().cloned().collect();
+    let (mut out, mut refused) = (vec![], vec![]);
+    let mut todo: Vec<&[String]> = symbols.chunks(100).rev().collect();
+    while let Some(chunk) = todo.pop() {
+        let q = crate::market::alpaca::StockQuery { symbols: chunk, timeframe: "1Day", start, to: today, today, adjustment: "raw", feed };
+        match client.stock_bars(&q) {
+            Ok(all) => push_closes(&mut out, &by_symbol, all),
+            Err(e) if e.to_string().starts_with("HTTP 400") && chunk.len() > 1 => {
+                let (a, b) = chunk.split_at(chunk.len() / 2);
+                todo.extend([b, a]);
+            }
+            Err(e) => {
+                let text = format!("the daily closes of {}..{}: {e:?}", chunk.first().map_or("", |x| x.as_str()), chunk.last().map_or("", |x| x.as_str()));
+                let unneeded = e.to_string().starts_with("HTTP 400") && chunk.iter().all(|s| by_symbol.get(s).is_some_and(|v| v.iter().all(|n| !needed.contains(n))));
+                if unneeded { &mut refused } else { &mut *errors }.push(text);
             }
         }
-        if !opts.is_empty() {
-            for (sym, bars) in client.option_bars(&opts, from, to).map_err(|e| format!("{e:?}"))? {
-                out.extend(bars.iter().map(|b| (sym.clone(), ny_day(b.utc).0, b.c)));
-            }
-        }
-        Ok(out)
-    })
+    }
+    (out, refused)
 }
 
 /// The kill file on main, read from origin (the checkout of a firing is fixed at its start, so a KILL committed later is not in it).
@@ -485,28 +523,15 @@ fn report_prices(repo: &Path, data: &paper::ReportData, now: i64) -> Result<(sup
             Err(e) => errors.push(format!("option bars: {e:?}")),
         }
     }
-    // S3: the raw daily closes of the stock names of dcf-stocks and of its benchmark lists (in chunks of 100 names).
+    // S3: the raw daily closes of the stock names of dcf-stocks and of its benchmark lists (in requests of 100 names).
     let mut names: Vec<String> = data.orders.iter().filter(|o| o.filled_units > 0 && paper::known_sleeve_of(&o.cid) == Some(paper::SLEEVE_DCF) && super::option::parse_occ(&o.symbol).is_none()).map(|o| o.symbol.clone()).collect();
+    let needed: std::collections::BTreeSet<String> = names.iter().cloned().collect();
     names.extend(data.benchmarks.iter().flat_map(|(_, n)| n.iter().cloned()));
     names.sort();
     names.dedup();
-    let mut stock_close = vec![];
-    let by_symbol = alpaca_symbols_of(&names);
-    let symbols: Vec<String> = by_symbol.keys().cloned().collect();
-    for chunk in symbols.chunks(100) {
-        let q = crate::market::alpaca::StockQuery { symbols: chunk, timeframe: "1Day", start: &start, to: &today, today: &today, adjustment: "raw", feed: &feed };
-        match client.stock_bars(&q) {
-            Ok(all) => {
-                for (sym, bars) in all {
-                    // The close is kept under each name that the symbol stands for (BF-B of a benchmark list and BF.B of an order).
-                    for name in by_symbol.get(&sym).map(|v| v.as_slice()).unwrap_or(std::slice::from_ref(&sym)) {
-                        stock_close.extend(bars.iter().map(|b| (name.clone(), ny_day(b.utc).0, b.c)));
-                    }
-                }
-            }
-            // One failed chunk does not empty the others.
-            Err(e) => errors.push(format!("the daily closes of {}..{}: {e:?}", chunk.first().map_or("", |x| x.as_str()), chunk.last().map_or("", |x| x.as_str()))),
-        }
+    let (stock_close, refused) = report_stock_closes(&client, &feed, &names, &needed, &start, &today, &mut errors);
+    for r in refused {
+        eprintln!("a benchmark name with no close (no stop needs it): {r}");
     }
     Ok((super::scorecard::Prices { spy_raw, spy_total, option_close, stock_close }, errors))
 }
@@ -517,7 +542,7 @@ fn report_prices(repo: &Path, data: &paper::ReportData, now: i64) -> Result<(sup
 fn alpaca_symbols_of(names: &[String]) -> std::collections::BTreeMap<String, Vec<String>> {
     let mut m: std::collections::BTreeMap<String, Vec<String>> = Default::default();
     for n in names {
-        m.entry(crate::market::splits::to_alpaca_symbol(n)).or_default().push(n.clone());
+        m.entry(crate::market::alpaca::api_symbol(n)).or_default().push(n.clone());
     }
     m
 }
@@ -692,16 +717,21 @@ fn check_assets(repo: &Path, names: &[String], capital: Option<f64>) -> Result<(
             last * paper::SLEEVE_DCF_SHARE_PCT / 100.0
         }
     };
-    let today = ny_day(now_utc()).0;
-    let start = crate::trading::calendar::parse_iso(&today).map(|d| crate::trading::calendar::iso(d - 10)).ok_or("bad date")?;
-    let feed = feed_from_env();
-    let q = crate::market::alpaca::StockQuery { symbols: names, timeframe: "1Day", start: &start, to: &today, today: &today, adjustment: "raw", feed: &feed };
-    let bars = Client::live(keys).stock_bars(&q).map_err(|e| format!("the daily closes: {e:?}"));
-    let mut facts = |n: &str| get(&format!("/v2/assets/{n}")).and_then(|v| super::targets::parse_asset(&v));
-    let mut close = |n: &str| bars.as_ref().map_err(|e| e.clone()).and_then(|b| b.get(n).and_then(|v| v.last()).map(|x| x.c).ok_or_else(|| format!("no daily close of {n}")));
-    let (bad, exclude) = super::targets::check_list(names, &mut facts, &mut close, sleeve);
+    let out = check_names(&mut get, &Client::live(keys), &feed_from_env(), &ny_day(now_utc()).0, names, sleeve)?;
     println!("asset check: sleeve {sleeve:.2} USD (5% = {:.2} USD), {} names", sleeve * 0.05, names.len());
-    Ok((bad, exclude))
+    Ok(out)
+}
+
+/// The reads of the asset check for `names` (store form): each asset and the last daily close, asked in the Alpaca form.
+fn check_names(get: &mut dyn FnMut(&str) -> Result<serde_json::Value, String>, client: &Client, feed: &str, today: &str, names: &[String], sleeve: f64) -> Result<(Vec<(String, String)>, String), String> {
+    use crate::market::alpaca::api_symbol;
+    let start = crate::trading::calendar::parse_iso(today).map(|d| crate::trading::calendar::iso(d - 10)).ok_or("bad date")?;
+    let asked: Vec<String> = alpaca_symbols_of(names).keys().cloned().collect();
+    let q = crate::market::alpaca::StockQuery { symbols: &asked, timeframe: "1Day", start: &start, to: today, today, adjustment: "raw", feed };
+    let bars = client.stock_bars(&q).map_err(|e| format!("the daily closes: {e:?}"));
+    let mut facts = |n: &str| get(&format!("/v2/assets/{}", api_symbol(n))).and_then(|v| super::targets::parse_asset(&v));
+    let mut close = |n: &str| bars.as_ref().map_err(|e| e.clone()).and_then(|b| b.get(&api_symbol(n)).and_then(|v| v.last()).map(|x| x.c).ok_or_else(|| format!("no daily close of {n}")));
+    Ok(super::targets::check_list(names, &mut facts, &mut close, sleeve))
 }
 
 /// The latest targets file on origin/main on or before `today`: `(date, text)`. `Ok(None)`: no file. Any git error stops (fail closed).
@@ -807,7 +837,7 @@ fn run_targets(repo: &Path, o: &Opts) -> Result<i32, String> {
     if let Some(why) = r.failed.clone() {
         r.stop(&why);
     }
-    r.finish();
+    r.finish(now_ms());
     Ok(0)
 }
 
@@ -852,7 +882,7 @@ fn close_dcf(repo: &Path, o: &CloseOpts, t: &paper::OrderTask, git: GitRun) -> R
         r.step(now_ms(), &mut |n: &str| feeds.entry(n.to_string()).or_insert_with(|| AlpacaQuotes::new(DataClient::new(Client::live(keys.clone())), n, &feed)).read());
         std::thread::sleep(std::time::Duration::from_millis(2_000));
     }
-    r.finish();
+    r.finish(now_ms());
     let left: Vec<String> = r.held.iter().filter(|(n, u)| **u > 0 && (o.all || o.symbol.as_deref() == Some(n.as_str()))).map(|(n, u)| format!("{n} {}", paper::fmt_units(*u))).collect();
     if left.is_empty() {
         println!("CLOSE FILLED: the sleeve dcf-stocks holds none of the names of this close");
@@ -1826,5 +1856,90 @@ mod tests {
         let e = plan_mode_with(&o, &dir, &env, "2026-12-01", || Ok(()), || Some(paper::PaperKeys::new("k-1234", "s-1234")), make(&count)).err().unwrap();
         assert!(e.contains("first_build_date is not set"), "{e}");
     }
-}
 
+    /// A data client whose requests are recorded; a request with `refused` in its symbols gets HTTP 400, the others one bar for each symbol asked.
+    fn bars_client(refused: &'static str) -> (Client, std::rc::Rc<std::cell::RefCell<Vec<Vec<String>>>>) {
+        let seen: std::rc::Rc<std::cell::RefCell<Vec<Vec<String>>>> = Default::default();
+        let s = seen.clone();
+        let client = Client::new(Keys { id: "ID".into(), secret: "SEC".into() }, Box::new(move |url| {
+            let list: Vec<String> = url.split("symbols=").nth(1).unwrap().split('&').next().unwrap().split(',').map(String::from).collect();
+            s.borrow_mut().push(list.clone());
+            // Alpaca refuses the dash form of a class share and an unknown symbol, for the whole request.
+            if list.iter().any(|x| x == refused || x.contains('-')) {
+                return Err(format!("HTTP 400 for {url}"));
+            }
+            let bars: serde_json::Map<String, serde_json::Value> = list.iter().map(|x| (x.clone(), serde_json::json!([{"t": "2027-03-22T04:00:00Z", "o": 1.0, "h": 1.0, "l": 1.0, "c": 7.5, "v": 1}]))).collect();
+            Ok(serde_json::json!({"bars": bars}).to_string().into_bytes())
+        }));
+        (client, seen)
+    }
+
+    fn strs(v: &[&str]) -> Vec<String> {
+        v.iter().map(|x| x.to_string()).collect()
+    }
+
+    #[test]
+    fn the_run_reads_the_daily_closes_of_a_class_share_in_the_dot_form_and_keeps_the_store_name() {
+        let (client, seen) = bars_client("NONE");
+        let got = read_daily_closes(&client, "iex", &strs(&["BF-B"]), "2027-03-19", "2027-03-22").unwrap();
+        assert_eq!(*seen.borrow(), vec![strs(&["BF.B"])]);
+        assert_eq!(got, vec![("BF-B".to_string(), "2027-03-22".to_string(), 7.5)]);
+        // The run needs each close of its ledger: one refused symbol fails its read.
+        let (client, _) = bars_client("GONE");
+        assert!(read_daily_closes(&client, "iex", &strs(&["AAA", "GONE"]), "2027-03-19", "2027-03-22").unwrap_err().contains("HTTP 400"));
+    }
+
+    #[test]
+    fn the_asset_check_reads_a_class_share_in_the_dot_form() {
+        let (client, seen) = bars_client("NONE");
+        let mut paths = vec![];
+        let mut get = |p: &str| {
+            paths.push(p.to_string());
+            Ok(serde_json::json!({"tradable": true, "fractionable": false}))
+        };
+        // One share at 7.50 is above 5% of a sleeve of 100 USD: the close was found under the store name.
+        let (bad, exclude) = check_names(&mut get, &client, "iex", "2027-03-22", &strs(&["BF-B"]), 100.0).unwrap();
+        assert_eq!(paths, ["/v2/assets/BF.B"]);
+        assert_eq!(*seen.borrow(), vec![strs(&["BF.B"])]);
+        assert_eq!(exclude, "BF-B");
+        assert!(bad[0].1.contains("7.50 USD"), "{bad:?}");
+    }
+
+    #[test]
+    fn the_quote_of_a_class_share_is_asked_and_read_in_the_dot_form() {
+        use crate::trading::algo::source::QuoteFeed;
+        let seen: std::rc::Rc<std::cell::RefCell<Vec<String>>> = Default::default();
+        let s = seen.clone();
+        let client = Client::new(Keys { id: "ID".into(), secret: "SEC".into() }, Box::new(move |url| {
+            s.borrow_mut().push(url.to_string());
+            Ok(br#"{"quotes":{"BF.B":{"t":"2027-03-22T14:00:00Z","bp":99.0,"ap":99.1}}}"#.to_vec())
+        }));
+        let q = AlpacaQuotes::new(DataClient::new(client), "BF-B", "iex").read().unwrap();
+        assert_eq!((q.1, q.2), (99.0, 99.1));
+        assert!(seen.borrow()[0].contains("symbols=BF.B&"), "{:?}", seen.borrow());
+    }
+
+    #[test]
+    fn a_refused_symbol_hides_only_its_own_close_and_a_benchmark_name_does_not_make_a_stop_uncheckable() {
+        let names = strs(&["ADT", "BF-B", "CAG", "GONE", "MGM"]);
+        let needed: std::collections::BTreeSet<String> = strs(&["ADT", "CAG", "MGM"]).into_iter().collect();
+        let (client, _) = bars_client("GONE");
+        let mut errors = vec![];
+        let (closes, refused) = report_stock_closes(&client, "iex", &names, &needed, "2027-03-19", "2027-03-22", &mut errors);
+        let mut got: Vec<&str> = closes.iter().map(|x| x.0.as_str()).collect();
+        got.sort();
+        assert_eq!(got, ["ADT", "BF-B", "CAG", "MGM"]);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert!(refused.len() == 1 && refused[0].contains("GONE..GONE"), "{refused:?}");
+        // A refused name that the stop needs is a failed read.
+        let (client, _) = bars_client("CAG");
+        let (closes, refused) = report_stock_closes(&client, "iex", &names, &needed, "2027-03-19", "2027-03-22", &mut errors);
+        assert_eq!(closes.len(), 4);
+        assert!(refused.is_empty() && errors.len() == 1 && errors[0].contains("CAG..CAG"), "{errors:?}");
+        // Another error is not split, and is a failed read.
+        let client = Client::new(Keys { id: "ID".into(), secret: "SEC".into() }, Box::new(|_| Err("HTTP 500 for x".into())));
+        let mut errors = vec![];
+        let (closes, _) = report_stock_closes(&client, "iex", &names, &needed, "2027-03-19", "2027-03-22", &mut errors);
+        assert!(closes.is_empty() && errors.len() == 1 && client.requests() == 1, "{errors:?}");
+    }
+}

@@ -247,6 +247,24 @@ pub fn order_day(date: &str, today: &str) -> Option<i32> {
     (0..=EXTRA_ORDER_DAYS).find(|k| session_offset(d, *k, true) == t)
 }
 
+/// The targets files up to `upto` as the report shows them: `(the files that count, (date, replaced by) of the files not used)`. A file is not
+/// used when no order of the rule belongs to it (`order_dates`; an order belongs to the newest file on or before its date) AND a newer file is on or
+/// before its last order day. A file with no order and no such newer file stays: its names count as not filled.
+#[allow(clippy::type_complexity)]
+pub fn used_targets(files: &[(String, Vec<String>)], order_dates: &[String], upto: &str) -> (Vec<(String, Vec<String>)>, Vec<(String, String)>) {
+    let known: Vec<&(String, Vec<String>)> = files.iter().filter(|f| f.0.as_str() <= upto).collect();
+    let (mut used, mut unused) = (vec![], vec![]);
+    for f in &known {
+        let newer = known.iter().map(|n| n.0.as_str()).filter(|n| *n > f.0.as_str()).min();
+        let ordered = order_dates.iter().any(|d| order_day(&f.0, d).is_some() && newer.is_none_or(|n| d.as_str() < n));
+        match newer.filter(|n| !ordered && order_day(&f.0, n).is_some()) {
+            Some(n) => unused.push((f.0.clone(), n.to_string())),
+            None => used.push((*f).clone()),
+        }
+    }
+    (used, unused)
+}
+
 /// 6 g: the cap of an order day for `open_names` names whose target is not the held position.
 pub fn order_day_cap(open_names: usize) -> usize {
     (CAP_PER_NAME * open_names + CAP_EXTRA).min(CAP_MAX)

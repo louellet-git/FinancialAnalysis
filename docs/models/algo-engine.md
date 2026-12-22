@@ -282,6 +282,9 @@ result is not evidence for a live result.
 - The order task `paper-dcf-stocks` (strategy `targets`) is in `trading/algo/order-tasks.toml` since phase 3 (with the sleeve-history
   scorecard, the condition of Quality and Risk); `SLEEVE_OWN_VALUE_STOPS` is true and `admit` admits it. `--send` of it is refused while
   `first_build_date` is not set (a person sets it).
+- Alpaca symbols: each stock read (the quote, the asset, the daily closes) sends the Alpaca form (`BF.B`) of a store name (`BF-B`) through one
+  function, `market::alpaca::api_symbol`, and keeps the answer under the store name. The order request still sends the name of the targets
+  file (open point).
 - The quantity unit of the ledger (S3 phase 2): 1/10,000 of a share (`UNITS_PER_SHARE`, an integer; no float in the ledger). `parse_units`
   reads the broker's quantity texts exactly; more than 4 decimals are accepted only when the extra digits are zeros, else the read fails
   closed. The ledger (`LedgerOrder::filled_units`), the positions (`AcctPos::units`), the reconcile, the events, the adjustments and the
@@ -293,10 +296,14 @@ result is not evidence for a live result.
   the earlier order days of the file (the journals of those days and the broker history), an open order of the sleeve refuses the start,
   and `GET /v2/assets/{symbol}` for each name (counted; not readable: whole shares). The latest valid targets file comes from origin/main
   (`remote_targets`). Each loop: the kill files, the account stop every 30 s, the open orders (a cancel after 30 s counts as an order), one
-  quote read in turn; then on an order day only, inside the cap (the order and its possible cancel), at most one new order: the plan of
+  quote read in turn (the quote reads leave 2 requests of the minute budget free: the account first, then the quotes; an order action waits
+  while the budget has less than it needs, and this is not a refusal); then on an order day only, inside the cap (the order and its possible cancel), at most one new order: the plan of
   phase 1 (sells first, one order a name a day, a held name not in the file sold in full), sized at the ask; a sell at least the bid
   (`cents_up`), a buy at most the ask (`cents_down`); a fractional quantity for a fractionable name, else whole shares. The quote checks:
-  at most 10 s old, not crossed, a spread at most 1% of the mid (else the name is not traded that day). A buy: at most 5% of the sleeve
+  at most 10 s old, not crossed, a spread at most 1% of the mid (else the name is not traded that day). A name whose last quote read gave no
+  fresh two-sided quote is left out of the plan until a good read; the other names go on, also the buys after such a sell. The first order of
+  a run on the order day waits until each name was asked for once, not until each name has a quote. For the cap, a held name with no quote is
+  sized at its last fill or position price, and a name of the file that is not held and has no price is off its target. A buy: at most 5% of the sleeve
   capital, inside the sleeve's own cash (the marks: the last quote mid, else the last fill price) and the cash of the account. A fractional
   reject of the broker (an HTTP 4xx whose reason names a fraction or the order type; any other reject is a plain refusal) is a refusal of
   that order (`targets_reject`, with the rule); the whole-share order of that name follows AT ONCE, in the same firing, and the run sends
@@ -319,7 +326,8 @@ result is not evidence for a live result.
   fractional TRIM sends the whole shares of the sell quantity only. A buy of the sleeve uses its own cash: capital plus the cash flows of
   its fills (not the marked positions). Each broker call of the run journals its intent and its answer or error (`targets_call`, control
   7). An asset flag that cannot be read gives whole shares; when that gives 0 shares, an ALERT line. A held name with no close, or a
-  failed price read in the report (each chunk of prices is read alone), makes the sleeve stop "STOP NOT CHECKABLE", and the
+  failed price read in the report (each chunk of prices is read alone; a chunk with HTTP 400 is split and asked again, so a refused symbol
+  hides only its own close; a refused name that no fill of the sleeve has, a benchmark name, is a note and not a failed read), makes the sleeve stop "STOP NOT CHECKABLE", and the
   next start is refused (since 2026-12-22 only the start of that sleeve, and the last-close rule A-119 comes first). The targets file starts with `# source_commit = b6109ad44a13b1830e88ce14ac1d17a25451db93` (`TARGETS_SOURCE_COMMIT`;
   `fa algo targets` writes it; another commit is refused), and a `#` line after the CSV header is refused. The steps of a person's close
   count in the cap; the `-closecap-` exception is ONE closing order and its cancel. A close part that does not close after a send, a
@@ -330,8 +338,9 @@ result is not evidence for a live result.
     today included (`stop_checkable_on`).
   - The cap of a person's close is max(the order-day cap, 10), with the one `-closecap-` order (and its cancel) on top.
   - A target name with NO order of the rule on the order day (no fresh quote, a refusal, the cap, a missed firing) is never retried on the extra
-    days (6 g: the extra days take only the remaining quantity of the orders of the order day; no new sizing). At the end of the order day and
-    of each extra day, each such name that is not at its target (in the plan at the last mark; a name with no mark too) gets an ALERT. The
+    days (6 g: the extra days take only the remaining quantity of the orders of the order day; no new sizing). On the order day, only a run that
+    ends at or after the last time of an order (15:55, or 5 minutes before an early close), or with a stop or a kill, writes the ALERT; on an extra
+    day each run writes it at its end. Then each such name that is not at its target (in the plan at the last mark; a name with no mark too) gets an ALERT. The
     scorecard counts a target name that is not held as not bought, so "build incomplete" counts it.
   - A fill with no fill price and no mark is never priced at 0: the position follows the broker, the run stops (fail closed) and an ALERT says so.
   - The scaled excess row uses the cash share at the previous close (the share that earned the return of the day).
@@ -376,6 +385,9 @@ result is not evidence for a live result.
   sleeve's eligible count only on a date with no exclusion. Checked (`parse_benchmark`): the date of the targets, no duplicate, each name in
   the universe, at most 1,000 names, each target name in it. `fa algo targets --benchmark-from FILE --written-by LOGIN --out FILE` makes it.
   The targets come only from the engine of commit b6109ad (main refuses the v1 rule file since PR 402).
+- The report does not count a targets file that no run used (`targets::used_targets`): a file with no order of the rule, for which a newer file
+  came on or before its last order day. The report shows it once as "not used". The first build is the first file that counts. A file with no
+  order and no such newer file stays, with its names not filled.
 - The scorecard of dcf-stocks (`scorecard::dcf_scorecard`): for each rebalance, its order day and the next 3 market days with the names not
   filled and the cash share after each day. The first build is reported and NOT scored: the forward test and the benchmark start at the close
   of the day the build is complete (each target name held), or anyway after the 3 extra market days, with the line "build incomplete: N
