@@ -1,5 +1,6 @@
 //! The command `fa trade backtest`.
 
+use super::algo::report_form::{self, finite, Code, Kind, Line, LinePrices, Prices, ReportForm, Verdict, VerdictResult};
 use super::bots;
 use super::calendar::{iso, parse_iso};
 use super::grids;
@@ -20,7 +21,7 @@ USAGE:
   fa trade backtest [--bot ID]... [--max-risk DOLLARS] [--risk FRACTION] [--equity DOLLARS]
                     [--commission DOLLARS] [--start D] [--end D] [--is-fraction F | --oos-from D]
                     [--spread-mult X] [--skew-mult X] [--atm-mult X] [--mid-fill] [--trials N] [--sr-var V]
-                    [--include-templates] [--out FILE] [--trades-dir DIR] [-v]
+                    [--include-templates] [--out FILE] [--trades-dir DIR] [--report-out FILE] [-v]
   fa trade backtest --bot ID --cut-scan [--step DAYS] [--span DAYS]
   fa trade backtest --bot ID --price-grid
 
@@ -45,6 +46,9 @@ USAGE:
   --out FILE        write the leaderboard as a CSV file (only if all bots run)
   --trades-dir DIR  write the trades and the equity curve of each bot as CSV files
   -v                print the last trades of each bot
+  --report-out FILE write the report form of the run (schema 1, JSON; trading/runs/README.md). It needs one --bot; not
+                    for --cut-scan and --price-grid. A file that exists is not replaced. The verdict is none and the
+                    hypothesis is null: a run makes neither. With --trials N the form holds the deflated Sharpe ratio.
   --cut-scan        one bot: the OOS Sharpe and the t of the trade P&L at each cut (the in-sample fraction
                     moves the cut by --step days, up to --span days each way; defaults 7 and 42). Prints the
                     first bar date of the data and the default cut. Only this table is printed.
@@ -75,6 +79,7 @@ struct Args {
     include_templates: bool,
     out: Option<PathBuf>,
     trades_dir: Option<PathBuf>,
+    report_out: Option<PathBuf>,
     verbose: bool,
     cut_scan: bool,
     price_grid: bool,
@@ -108,6 +113,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--end" => a.end = Some(it.next().ok_or("--end needs a date")?.clone()),
             "--out" => a.out = Some(PathBuf::from(it.next().ok_or("--out needs a file")?)),
             "--trades-dir" => a.trades_dir = Some(PathBuf::from(it.next().ok_or("--trades-dir needs a directory")?)),
+            "--report-out" => a.report_out = Some(PathBuf::from(it.next().ok_or("--report-out needs a file")?)),
             "--cut-scan" => a.cut_scan = true,
             "--price-grid" => a.price_grid = true,
             "--step" => a.step = Some(num(arg, it.next())?),
@@ -144,14 +150,44 @@ pub const RUN_LOG: &str = "data/processed/trade_backtest_runs.jsonl";
 /// on 2024 to 2026 bar closes and prices every older trade.
 pub const PRICE_LABEL: &str = "model prices; ATM scale fitted on 2024-2026 bar closes, extrapolated before 2024";
 
+/// The report form of one bot: a copy of the numbers of the run. The prices of an option backtest are model prices; the
+/// run makes no verdict and has no hypothesis. `bars`: the points of the equity curve (below 2 the run has no figure).
+/// `trials` and `dsr` are the ones of `--trials` (the deflated Sharpe ratio of the out-of-sample days).
+fn bot_form(s: &Summary, bars: usize, trials: Option<usize>, dsr: Option<f64>, code: Code, store_commit: Option<String>) -> ReportForm {
+    let num = |x: f64| finite(x).filter(|_| bars >= 2);
+    ReportForm {
+        schema: report_form::SCHEMA,
+        kind: Kind::OptionBot,
+        strategy: s.strategy.to_string(),
+        hypothesis: None,
+        prices: Prices::Model,
+        start: s.start.clone(),
+        end: s.end.clone(),
+        oos_start: Some(s.oos_start.clone()).filter(|d| !d.is_empty()),
+        lines: vec![Line { name: s.strategy.to_string(), prices: LinePrices::Model, total_pct: num(s.all.return_pct), annual_pct: num(s.all.cagr_pct), max_dd_pct: num(s.all.max_dd_pct), sharpe: num(s.all.sharpe) }],
+        excess_pct_yr: None,
+        trades: Some(s.all.trades as u64),
+        trials: trials.map(|n| n as u64),
+        dsr: dsr.and_then(finite),
+        psr: None,
+        code,
+        store_commit,
+        verdict: Verdict { result: VerdictResult::NoVerdict, reason: "the run makes no verdict; the option prices are model prices".into() },
+        insurance: None,
+        worst_month: None,
+        windows: Vec::new(),
+        price_gap: None,
+    }
+}
+
 /// Run the command on the cache of the repository. Returns the exit code. Each run is appended to `RUN_LOG`.
 pub fn backtest(repo: &Path, args: &[String]) -> Result<i32, String> {
-    run_logged(&Store::from_env(repo), args, Some(&repo.join(RUN_LOG)))
+    run_logged(&Store::from_env(repo), args, Some(&repo.join(RUN_LOG)), Some(repo))
 }
 
 /// Run the command on a data cache, with no run log (the tests). Returns the exit code.
 pub fn run_command(store: &Store, args: &[String]) -> Result<i32, String> {
-    run_logged(store, args, None)
+    run_logged(store, args, None, None)
 }
 
 /// The text of one configuration of one bot. Two runs with the same text are the same variant. The time and the
@@ -199,13 +235,40 @@ fn log_run(path: &Path, kind: &str, keys: &[String], args: &[String]) -> Result<
     Ok((keys.len(), new, old.len() + new))
 }
 
-/// Run the command on a data cache; with a log path, append the run to the variant log. Returns the exit code.
-pub fn run_logged(store: &Store, args: &[String], log: Option<&Path>) -> Result<i32, String> {
+/// The arguments for the run log: without `--report-out FILE`, so the log line is the same with and without the form.
+fn log_line_args(args: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        if a == "--report-out" {
+            it.next();
+        } else {
+            out.push(a.clone());
+        }
+    }
+    out
+}
+
+/// Run the command on a data cache; with a log path, append the run to the variant log. `repo` gives the state of the
+/// code for `--report-out` (without it the form says dirty). Returns the exit code.
+pub fn run_logged(store: &Store, args: &[String], log: Option<&Path>, repo: Option<&Path>) -> Result<i32, String> {
     if args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{USAGE}");
         return Ok(0);
     }
     let a = parse_args(args)?;
+    if let Some(path) = &a.report_out {
+        if a.bots.len() != 1 || a.cut_scan || a.price_grid {
+            return Err("--report-out needs exactly one --bot, and it does not work with --cut-scan and --price-grid".into());
+        }
+        report_form::may_write(path)?;
+    }
+    // The state of the code and of the store before the run writes any file.
+    let provenance = a.report_out.as_ref().map(|_| {
+        let dir = store.dir();
+        let parent = dir.parent().filter(|_| dir.file_name().is_some_and(|n| n == "trading"));
+        (report_form::code_of_run(repo), report_form::store_commit_of(dir).or_else(|| parent.and_then(report_form::store_commit_of)))
+    });
     if let Some(f) = a.is_fraction {
         if !(f > 0.0 && f < 1.0) {
             return Err(format!("--is-fraction must be above 0 and below 1 (got {f}): it needs bars on both sides of the cut"));
@@ -306,6 +369,7 @@ pub fn run_logged(store: &Store, args: &[String], log: Option<&Path>) -> Result<
         _ => String::new(),
     };
     let mut rows: Vec<Summary> = Vec::new();
+    let mut form: Option<ReportForm> = None;
     let mut failed = 0;
     for (n, out) in names.iter().zip(outcomes) {
         match out {
@@ -325,8 +389,9 @@ pub fn run_logged(store: &Store, args: &[String], log: Option<&Path>) -> Result<
                 if a.verbose {
                     print_trades(&d.result);
                 }
-                if let Some(nt) = a.trials {
-                    print_robust(&d.result, split, nt, a.sr_var);
+                let dsr = a.trials.and_then(|nt| print_robust(&d.result, split, nt, a.sr_var));
+                if let Some((code, store_commit)) = &provenance {
+                    form = Some(bot_form(&d.summary, d.result.equity.len(), a.trials, dsr, code.clone(), store_commit.clone()));
                 }
                 println!();
                 rows.push(d.summary);
@@ -344,8 +409,15 @@ pub fn run_logged(store: &Store, args: &[String], log: Option<&Path>) -> Result<
     }
     if let Some(path) = log {
         let keys: Vec<String> = names.iter().map(|n| variant_key(n, &a, &risk)).collect();
-        let (nv, new, total) = log_run(path, "backtest", &keys, args)?;
+        let (nv, new, total) = log_run(path, "backtest", &keys, &log_line_args(args))?;
         println!("variant log: {nv} bot variants in this run ({new} new); {total} distinct variants in {} (every distinct bot and setting that was run counts: the out-of-sample columns are not a clean test, A-147)", path.display());
+    }
+    if let (Some(path), Some(form)) = (&a.report_out, &form) {
+        form.write_new(path)?;
+        println!("report form: {}", path.display());
+        for fault in form.check() {
+            eprintln!("report form fault: {fault}");
+        }
     }
     println!("total time {:.1}s", t_all.elapsed().as_secs_f64());
     Ok(if failed > 0 { 1 } else { 0 })
@@ -389,8 +461,9 @@ fn grids_command(
     Ok(0)
 }
 
-/// Out-of-sample t of the mean trade P&L (dollars, and as a share of the max loss) and the deflated Sharpe ratio.
-fn print_robust(r: &BacktestResult, split: Split, n_trials: usize, sr_var: Option<f64>) {
+/// Out-of-sample t of the mean trade P&L (dollars, and as a share of the max loss) and the deflated Sharpe ratio. Returns
+/// the deflated Sharpe ratio (`None`: too few days).
+fn print_robust(r: &BacktestResult, split: Split, n_trials: usize, sr_var: Option<f64>) -> Option<f64> {
     let n = r.equity.len();
     let cut = if n == 0 { 0 } else { r.date[split.index(r)] as i64 * 1440 + r.minute[split.index(r)] as i64 };
     let oos: Vec<&super::engine::Trade> = r.trades.iter().filter(|t| t.entry_time.key() >= cut).collect();
@@ -400,7 +473,7 @@ fn print_robust(r: &BacktestResult, split: Split, n_trials: usize, sr_var: Optio
     let rets = super::metrics::daily_returns(r, split, true);
     if rets.len() < 3 {
         println!("  ROBUST: too few days");
-        return;
+        return None;
     }
     let sr = stats::mean(&rets) / stats::std(&rets, 1);
     let (sk, ku) = stats::skew_kurt(&rets);
@@ -410,6 +483,7 @@ fn print_robust(r: &BacktestResult, split: Split, n_trials: usize, sr_var: Optio
         "  ROBUST (OOS, model prices): trades {}  mean P&L ${:.2}  t(P&L) {:.2}  t(P&L/maxloss) {:.2}  daily SR (gross) {:.4} (annual {:.2})  days {}  skew {:.1} kurt {:.1}  trials {}  SR0 {:.4}  DSR {:.3}  | all-trades t(P&L) {:.2} (n {})",
         pnl.len(), if pnl.is_empty() { 0.0 } else { stats::mean(&pnl) }, stats::t_mean(&pnl), stats::t_mean(&rel), sr, sr * 252f64.sqrt(), rets.len(), sk, ku, n_trials, sr0, p, stats::t_mean(&all_pnl), all_pnl.len()
     );
+    Some(p)
 }
 
 fn print_trades(r: &BacktestResult) {
@@ -561,6 +635,50 @@ pub(crate) mod tests {
         assert!((s.all.win_rate_pct - 41.666_666_666_666_67).abs() < 1e-9);
         assert!((s.all.profit_factor - 0.779_171_201_409_361_4).abs() < 1e-9);
         assert!((s.all.cagr_pct + 7.270_732_882_975_772).abs() < 1e-7);
+
+        // The report form copies these numbers (and adds none).
+        let code = Code { commit: Some("abc123".into()), dirty: false };
+        let form = bot_form(&s, r.equity.len(), None, None, code.clone(), None);
+        assert_eq!(form.check(), Vec::<String>::new());
+        assert_eq!((form.kind, form.prices, form.strategy.as_str(), form.trades, form.trials, form.dsr), (Kind::OptionBot, Prices::Model, "baseline_weekly_call_spread", Some(24), None, None));
+        assert_eq!((form.start.as_str(), form.end.as_str(), form.oos_start.clone()), ("2024-03-11", s.end.as_str(), Some(s.oos_start.clone())));
+        assert_eq!(form.lines.len(), 1);
+        let l = &form.lines[0];
+        assert!((l.total_pct.unwrap() + 4.187_841_347_112_952).abs() < 1e-9);
+        assert!((l.total_pct.unwrap() - 100.0 * (1_916.243_173_057_741 / 2000.0 - 1.0)).abs() < 1e-9, "the final equity");
+        assert!((l.annual_pct.unwrap() + 7.270_732_882_975_772).abs() < 1e-7);
+        assert!((l.max_dd_pct.unwrap() + 12.855_748_111_756_126).abs() < 1e-9);
+        assert!((l.sharpe.unwrap() + 2.100_576_067_998_389).abs() < 1e-9);
+        assert_eq!((form.hypothesis.as_deref(), form.excess_pct_yr, form.verdict.result), (None, None, VerdictResult::NoVerdict));
+        // A run with fewer than 2 bars has no figure: null, not 0.
+        let empty = bot_form(&s, 1, None, None, code, None);
+        assert_eq!((empty.lines[0].total_pct, empty.lines[0].sharpe), (None, None));
+
+        // `--report-out`: the file of the command holds the same lines; a second run does not replace it.
+        let file = dir.join("form.json");
+        let form_args: Vec<String> = ["--bot", "baseline_weekly_call_spread", "--include-templates", "--trials", "22", "--report-out", file.to_str().unwrap()].iter().map(|s| s.to_string()).collect();
+        let (log_a, log_b) = (dir.join("log-a.jsonl"), dir.join("log-b.jsonl"));
+        assert_eq!(run_logged(&store, &form_args, Some(&log_a), None).unwrap(), 0);
+        let written = ReportForm::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(written.lines, form.lines);
+        assert_eq!((written.trades, written.trials), (Some(24), Some(22)));
+        assert!(written.dsr.is_some_and(|p| (0.0..=1.0).contains(&p)));
+        assert!(written.code.dirty, "with no repository the state of the code is not known");
+        assert!(run_logged(&store, &form_args, Some(&log_a), None).unwrap_err().contains("exists"));
+        // The variant log is the same with and without the form (the time of the line apart).
+        assert_eq!(run_logged(&store, &log_line_args(&form_args), Some(&log_b), None).unwrap(), 0);
+        let strip = |p: &std::path::Path| {
+            let mut v: serde_json::Value = serde_json::from_str(std::fs::read_to_string(p).unwrap().trim()).unwrap();
+            v.as_object_mut().unwrap().retain(|k, _| k != "utc" && k != "unix");
+            v.to_string()
+        };
+        assert_eq!(strip(&log_a), strip(&log_b));
+        assert!(!strip(&log_a).contains("report-out"));
+        // One bot only, and not with a grid.
+        for bad in [&["--report-out", "x.json"][..], &["--bot", "s05_ic_0dte", "--bot", "s08_trend_regime", "--report-out", "x.json"], &["--bot", "s05_ic_0dte", "--cut-scan", "--report-out", "x.json"]] {
+            let args: Vec<String> = bad.iter().map(|s| s.to_string()).collect();
+            assert!(run_command(&store, &args).unwrap_err().contains("exactly one --bot"), "{bad:?}");
+        }
 
         // The command: one bot, trade files, and the printed leaderboard path.
         let out = dir.join("out");
