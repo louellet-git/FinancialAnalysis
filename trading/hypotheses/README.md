@@ -35,7 +35,7 @@ Each idea enters the queue with an entry before any run on its data. The entry i
 file (the form below) and one row in `QUEUE.md`. Write it before you look at the result of the idea on our data. A number
 that you found with a run on the test data is not an entry value.
 
-The entry has four parts:
+The entry has six parts:
 
 1. **The reason for the edge, and who pays.** Why can the edge exist (a risk premium, a constraint of other traders, a
    behavior, a structure of the market), and which trader loses the money that we get. If no trader pays, write that the
@@ -54,7 +54,7 @@ The entry has four parts:
    result against the benchmark of the entry, with its period, its fee and its source. If you find none, write "none
    found" and the places where you looked.
 6. **The evidence class.** One of: (a) an own test with a power of 0.5 or more on the years after the publication of the
-   idea; (b) the live record of a fund or an index; (c) published evidence only. A paper sleeve from class (c) is a test of
+   idea, or, for an idea with no publication, on data that nobody looked at before the entry; (b) the live record of a fund or an index; (c) published evidence only. A paper sleeve from class (c) is a test of
    the order pipe, and no page calls its result an edge.
 
 Parts 5 and 6 were added on 2026-12-22 (decision of the Head of Staff; reason: `trading/research/2026-12-22-queue-candidates.md`).
