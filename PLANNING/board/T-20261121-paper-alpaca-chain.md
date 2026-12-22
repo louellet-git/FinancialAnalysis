@@ -2,12 +2,12 @@
 id: T-20261121-paper-alpaca-chain
 title: An Alpaca chain for the paper trader (in place of the Cboe chain)
 area: trading
-status: backlog
+status: in-progress
 owner: louellet-git
 head: quant
 story: E4.S5
 order: 3.4
-branch:
+branch: claude/quant-paper-alpaca-chain
 created: 2026-11-21
 requested_by: louellet-git
 acceptance: `fa trade paper` reads the live chain (bid, ask, implied volatility, delta) from the Alpaca indicative feed through `options_cli::snapshot_alpaca`, with no Cboe request; a fixture test of the adapter; the signal line says "indicative"; `docs/models/paper-trader.md` and record A-149 are current.

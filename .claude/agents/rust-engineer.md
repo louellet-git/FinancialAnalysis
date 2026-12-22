@@ -2,7 +2,7 @@
 name: rust-engineer
 description: Use for core Rust code that is not a data source or a model: the CLI, speed, parallel code, error handling, and the Windows and Linux build. Give it the ticket and the worktree path. Do not use it for model logic (valuation-quant and the other quants) or data sources (data-engineer).
 tools: Read, Grep, Glob, Edit, Write, Bash
-model: sonnet
+model: opus
 color: green
 skills:
   - release-checks

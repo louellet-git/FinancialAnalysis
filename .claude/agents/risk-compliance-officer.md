@@ -2,7 +2,7 @@
 name: risk-compliance-officer
 description: Use for model risk (overfitting, fitting to the price, survivorship, look-ahead), the rule "paper orders only, under the controls of section 8", the terms of use and client identity of data sources, secrets and privacy, the conflict-of-interest disclosure (a valuation of Anthropic, ticker ANT), and public-repo hygiene. Use it on request: a new outside source with terms of use, a change in the use of keys, a valuation with a conflict of interest, a first public release. Do not use it for code bugs (code-reviewer) or numbers (auditor).
 tools: Read, Grep, Glob, Bash
-model: sonnet
+model: opus
 color: orange
 skills:
   - secrets-and-privacy
