@@ -1323,3 +1323,18 @@ stock return of say S&P500 and the average day that people recieve their paychec
 - I changed no scheduled task. The firings in new sessions have no model of their own; he asked for the heads.
 - The goals that I gave him are the open rows of the chain (`PLANNING/board/EPICS.md`, last section).
 - After my compaction of today: the hook text did not print ("hook not seen"); I did the steps by hand.
+
+## 2026-12-22, 16:21 UTC: the hold is removed
+
+- His words (chat, 16:21 UTC): "Yes hold removed, continue work."
+- My reading: this answers the question "Do you lift the hold for the heads?". It ends his rule of 2026-12-09
+  ("Lets hold off work after 15% used"). It does not answer my second question (the six scheduled tasks that can
+  send no order); that question stays open and I switch nothing off.
+- What I did in the same turn: one note to each of the five heads with his words and an order of work.
+  Quant: the safe start of a sleeve (the last-close rule; "STOP NOT CHECKABLE" holds that sleeve only), the
+  exposure check, the firing texts in the repo with a test, the rehearsal and the replay test, then row I4.
+  Technology: the score-walk guard ticket and the 37-file list, then B3 and its open data rows, stages 3 and 4
+  of the refactoring on the yes of Quality, and for the paper host only what needs no account and no cost.
+  Quality: the gates, then the entry form of row A1. Fundamental: its next chain row and ideas for the queue.
+  Economics: pull request 529 through its gate.
+- The board check after my compaction: 7 faults, 4 corrected (pull request 551); 3 are tickets of Quant.
