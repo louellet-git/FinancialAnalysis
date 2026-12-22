@@ -528,8 +528,8 @@ The code is in `rust/src/trading/`. It has 22 bots. Each bot has a research note
 Data sources (free, no key, no login). `fa trade fetch` gets the bars from the Yahoo
 chart endpoint. It waits 2 seconds between two requests. If Yahoo answers HTTP 429, the
 command waits, tries one more time, and then stops; the cache files stay as they are.
-`fa trade paper` prices with the model (`--no-live`; add `--no-refresh` to read only the cached bars, with no Yahoo download). It refuses a live option chain: the Cboe
-page prohibits automatic downloads, and the Alpaca chain has no adapter yet (T-20261121-cboe-off). Yahoo is not a source of option chains: it refuses a program that has no browser
+`fa trade paper` prices the new signals on the option chain of the Alpaca `indicative` feed (modified quotes; needs the two Alpaca keys; GET requests only).
+`--no-live` prices with the model (add `--no-refresh` to make no request at all). Yahoo is not a source of option chains: it refuses a program that has no browser
 identity (HTTP 429 at the crumb request).
 
 Limits that you must know before you trade:
@@ -541,7 +541,7 @@ Limits that you must know before you trade:
   exposure with a trend filter) and `s05_ic_0dte` (3 years of data; a small number of
   trades give most of the profit). Most other bots are negative results.
 - Paper-test a bot against live quotes before you use real money (board ticket
-  `options-paper-test`). The bots assume an expiry on each trading day. The live chain has
+  `options-paper-test`). The bots assume an expiry on each trading day. The option chain has
   daily expiries for the next two weeks only, then Fridays. A signal with an expiry that
   the chain does not list is priced with the model, and the report says so.
 

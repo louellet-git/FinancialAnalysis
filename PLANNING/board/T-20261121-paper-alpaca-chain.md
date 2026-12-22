@@ -18,3 +18,8 @@ paper` now runs with `--no-live` (model prices) only. This ticket gives it a liv
 Needed by: the live signal line of `fa trade paper` (the account always uses the model fill: A-149). No strategy
 has passed its gates (alpha-1 stopped at gate 1), so this waits after E4.S1 and the register. Use the same request
 budget as `fa algo` and the capture (one budget for the Alpaca data host).
+
+Facts of the work (2026-12-22):
+- The adapter uses `options_cli::fetch_alpaca`, not `snapshot_alpaca`: no file is written.
+- The snapshot file has no delta and no quote time. The adapter takes them from the reply items.
+- The paper bots use SPY and QQQ only. An index chain is refused.
