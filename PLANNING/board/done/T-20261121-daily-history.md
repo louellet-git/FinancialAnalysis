@@ -2,7 +2,7 @@
 id: T-20261121-daily-history
 title: Decide on a stored daily history of estimates and the SPX chain
 area: data
-status: backlog
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: technology
@@ -21,3 +21,8 @@ storage was not found. Alpaca and OPRA: a non-professional may not give the data
 the clause on storage was not found. Cboe and Yahoo do not permit a stored copy without consent.
 Thus a daily history is a risk that only the owner can accept. Ask the owner after the store is
 private, with the terms table.
+
+**Closed.** Decision of the Head of Staff, 2026-12-22 (owner tickets of the Head of Technology).
+- Part (b), the SPX chain: the daily option save does it (`tools/option-save.sh` in the store). The owner has an open question about the saved chains.
+- Part (a), the estimates: **the hole stays.** Nasdaq refuses our client since 2026-12-17 and no permitted source is known, so there is no new
+  estimate and no daily history. The search for a free source is `T-20261222-estimates-source`.

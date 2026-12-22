@@ -36,3 +36,6 @@ worst day and 5 days, CVaR 95/99, stress windows, turnover, capital need), the d
 poison compare of the signals, and the first line "today's members (survivorship), price returns (no dividends)". Open:
 the dividends (a source and the private store) and part 3 (a source for point-in-time members); the ticket stays in the
 backlog for them.
+
+**Parked.** Decision of the Head of Staff, 2026-12-22 (owner tickets of the Head of Technology): no free source with open terms gives the dividends, or the members and prices of the companies that left the
+index. Each backtest report names this limit. The owner word "no survivor bias" stays the goal of row M1 of `EPICS.md`.
