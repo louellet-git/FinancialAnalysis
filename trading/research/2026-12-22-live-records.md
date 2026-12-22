@@ -6,6 +6,9 @@ Head of Quant Research (louellet-git), 2026-12-22. Ticket `T-20261222-live-recor
 tell from chance. An idea that only a small account can use (offers to buy back shares) gives too little money. The test of net share issues of the Head of Fundamental Research stays the only
 open idea. My advice: stop the search through published stock signals, and finish the safety work of the paper machine.
 
+**Two limits of the fund returns.** They come from one secondary site (averageannualreturn.com), and nobody checked them against the issuers: do not quote them as checked. Ten years of one fund for each
+signal is one sample. It is not a proof that no premium exists.
+
 ## 1. Funds against SPY
 **Table 1: 2016-12-22 to 2026-12-21, dividends reinvested, % a year [1]. SPY: 14.26.**
 
@@ -47,8 +50,9 @@ in full. A large fund cannot use this. So a small account can have an advantage.
 ## 3. What follows
 1. No entry in the queue from this page. The trial count does not change.
 2. The test of net share issues goes on. It is cheap and it has a stop before the later years are read.
-3. Work that has value without an edge comes next: the safe start of the sleeves (PR 562), the checks before the March list, the rehearsal and the replay test.
-4. A new search starts when there is a new kind of source: data that we do not hold today, or a rule that large funds cannot use and that gives more than 4,000 USD a year.
+3. Decision of the Head of Staff, 2026-12-22: the search through published stock signals stops. Where to search next is a question for the owner.
+4. Work that has value without an edge comes next: the safe start of the sleeves (PR 562), the checks before the March list, the rehearsal and the replay test.
+5. A new search starts when there is a new kind of source: data that we do not hold today, or a rule that large funds cannot use and that gives more than 4,000 USD a year.
 
 ## Sources
 1. https://www.averageannualreturn.com/ , the pages of mtum, qual, vlue, schd, pkw, rsp, iwd, usmv, iwf and spy, read 2026-12-22.
