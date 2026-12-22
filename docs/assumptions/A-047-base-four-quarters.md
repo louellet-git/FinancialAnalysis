@@ -3,9 +3,7 @@
 Updated: 2026-12-22. Status: open. The rule is off by default until the score is read.
 
 ## Choice
-Default now: `base_roll` off (`--rules base_roll=0`). The limits: 10 days, 1.0% of the revenue, 2 years.
-
-With the rule on:
+`base_roll` on (`--rules base_roll=1`). The limits: 10 days, 1.0% of the revenue, 2 years.
 The model starts from the four quarters that end at the last 10-Q, not from the last fiscal year. Each year of the history ends at the same
 quarter: `rolled(k) = fiscal year(k) + year to date(k+1) - year to date(k)`. Three limits:
 | Limit | Value | When the limit is broken |

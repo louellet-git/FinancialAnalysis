@@ -88,7 +88,8 @@ pub struct Rules {
     pub band_q: bool,
     /// Smallest number of fiscal years in the chain (three: two growth values).
     pub min_years: usize,
-    /// Start from the four quarters that end at the last 10-Q (`auto_roll.rs`, record A-047), not from the last fiscal year.
+    /// Start from the four quarters that end at the last 10-Q (`auto_roll.rs`), not from the last fiscal year.
+    /// Default on (A-047, 2026-12-22); off: `--rules base_roll=0`.
     pub base_roll: bool,
     pub roll_limits: super::auto_roll::RollLimits,
     /// The growth history keeps a jump that has no cash for businesses behind it (organic: NVDA 2024); a jump with
@@ -234,7 +235,7 @@ impl Default for Rules {
             level_kappa: -1.0,
             band_q: true,
             min_years: 3,
-            base_roll: false,
+            base_roll: true,
             roll_limits: super::auto_roll::RollLimits::default(),
             history_organic: true,
             margin_pool_se: 0.08,
@@ -1338,6 +1339,7 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
         Some(Ok(v)) => v,
         _ => &inputs.years,
     };
+    let base_kind = if matches!(rolled, Some(Ok(_))) { "four quarters to" } else { "fiscal year" };
     if let Some(Err(why)) = rolled.as_ref().filter(|r| !matches!(r, Err(super::auto_roll::NoRoll::NoLater10Q))) {
         warnings.push(format!("the base is the last fiscal year, not the last four quarters: {}", why.text()));
     }
@@ -1655,7 +1657,7 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
         row(
             "timing of the discount",
             format!("year 1 ends {:.2} years after the model date; {:.0}% of year 1 is after the balance sheet", stub, share * 100.0),
-            &format!("model date {}, base {} {}, balance sheet {}", market.as_of, if matches!(rolled, Some(Ok(_))) { "four quarters to" } else { "fiscal year" }, last.end, balance.end),
+            &format!("model date {}, base {} {}, balance sheet {}", market.as_of, base_kind, last.end, balance.end),
             "the discount starts on the model date; the part of year 1 before the balance sheet date is in the cash and the debt of the bridge, so it is left out of the flows",
         );
     }
@@ -1708,8 +1710,10 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
         tw,
         "notes = {}",
         q(&format!(
-            "Automatic model of {ticker} ({}). A screen, not a reviewed valuation. Made from the standard variables, the parameter table {DEFAULT_TABLE} and the yield curve; no hand input. Base: fiscal year {}.",
-            inputs.name, last.end
+            "Automatic model of {ticker} ({}). A screen, not a reviewed valuation. Made from the standard variables, the parameter table {DEFAULT_TABLE} and the yield curve; no hand input. Base: {} {}.",
+            inputs.name,
+            base_kind,
+            last.end
         ))
     );
     let _ = writeln!(tw, "net_debt = {}", f(net_debt));
