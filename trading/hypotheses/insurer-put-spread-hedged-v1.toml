@@ -56,6 +56,13 @@ nearest to the short strike less 5% of the price of the day. Output: the mean, t
 error (Newey-West, 5 lags). Each difference is scaled to a SPY price of 730.20. No result of
 a spread is calculated. A price measurement, not a trial.
 """
+one_result = """
+2026-12-22, `fa trade insurer blind --cut`, code and file of commit 7d6255c1, the output as it is:
+step one: model credit less bar credit at entry, USD a spread at a SPY price of 730.20: n 81 of 147 weeks; mean 91.5; sd 50.9; standard error 6.88
+The credit cut is thus 91.5 USD a spread, about 17% of the model credit of 531 USD and two times the target. 66 of the 147 weeks have no
+pair of bars with a volume of 10 or more, so the cut comes from the days on which both legs traded. The closes of the two legs can have
+different times. With this error, the power is 0.5 or more only if the standard error of step two is at most 12.9 USD.
+"""
 two = """
 The noise, blind: the program prints the standard error of the mean hedged result on the full history, and it does not print or log the
 mean, the total, the sign, a t value or the line with the hedge cost. A test shows that the output and the log have no such number. The code
