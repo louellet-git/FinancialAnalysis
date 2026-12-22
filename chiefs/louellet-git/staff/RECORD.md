@@ -1639,3 +1639,12 @@ stock return of say S&P500 and the average day that people recieve their paychec
   cobalt page.
 - For him: the two free registrations (UN Comtrade, US Census) are row F1 of `owner-actions.md`, only if the
   access with no key is too small. No price level of cobalt goes on a public page (LME material).
+
+## 2026-12-22, 22:26 UTC: no registration is necessary for the supply map now
+
+- Economics (its check at the source, 22:26 UTC): UN Comtrade answers with no key (the public preview address,
+  one period for each call), and that is enough for the cobalt codes. The US Census API refuses a call with no
+  key, but the US monthly rows are in Comtrade (to 2026-06). My memory was correct for Comtrade and wrong for
+  the US Census.
+- Row F1 is removed from `owner-actions.md`. It comes back only if the access with no key becomes too small.
+- The ticket of the cobalt page is in progress (`T-20261222-e7-s6-cobalt-map`).
