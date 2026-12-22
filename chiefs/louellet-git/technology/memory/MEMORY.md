@@ -1,15 +1,17 @@
 # Dashboard: technology (louellet-git)
 For the next session of this head: how the environment and the sources behave, and what the person
 decided. Keep this file below 60 lines. Started 2026-11-20.
-Dream pass: 2026-12-05 22:40 UTC (before a compaction). Hook: hook not seen (compaction of 2026-12-05).
-Team line (2026-12-05): lesson: QA found a gap in the import walk of my own guard test (re-exports, bare
-child paths): a guard needs a test of its own walker; change: `point-in-time-test` skill, Pre-register 3.
+Dream pass: 2026-12-09 19:15 UTC (before a compaction). Hook: hook not seen (compaction of 2026-12-09).
+Team line (2026-12-09): lesson: I sent the HoS a reach count from a simulation (63, real 62) and a gain with no base
+(the HoS read 4, real 12); change: tested rule below (a number of record comes from the real tree, with its base).
 
-## Order now (Head of Staff, 2026-12-05; the board and `EPICS.md` have the state)
-1. Protected: the store runs, the daily option save (trigger D4, to "20 of 20"), the paper firings Mon-Wed.
-2. Refactoring stops this week (HoS, 2026-12-06). After the reset: the paper host (when the owner has the Google account),
-   then `T-20261206-score-walk-cfg-test` (code on its branch, 9cc6f13), then stage 3. Stages 3 and 4 wait for condition 4.
-3. Not now: `rust/src/trading/algo`, side clean-up. Reset of the budget: 2026-12-09 16:00 UTC.
+## Order now (Head of Staff, 2026-12-22; hold of 12-09 removed, owner 16:21 UTC; reset 2026-12-23 16:00 UTC)
+1. Protected: the store runs, the daily option save (trigger D4, to "20 of 20"; 15 of 20 on 12-21).
+2. `T-20261206-score-walk-cfg-test` (part 1 the walk fix, part 2 the 37 files), each with the QA gate.
+3. My rows of the chain in `EPICS.md` that are not blocked: B3 (one report form and run log; Quant I4 needs it),
+   then D3, D5, D6, M1, M3; say what blocks a row that I skip.
+4. RF stages 3 and 4: ask QA if gate condition 4 is met; start only on its yes. Paper host: no account, no cost.
+One message to the HoS for each result that passed its gate; none for a notice.
 Done: M6 (v6 blind read, PR 444, TOTAL FAIL); RF stage 1 (PR 488, 8 of 131 key changes avoided); RF stage 2
 (PRs 490-492; 4 findings in T-20261206-helper-rule-differences) and 2b (PR 493: walk 128 -> 62 files, 13 of 131 avoided).
 Open: the store run check "more than 1% of the SEC companies old" failed on 12-03 (after the reset);
@@ -48,3 +50,5 @@ a weekly-mode run before each rebalance build (FR asked; to the board after the 
 - Push to the store in parts below 40 MB compressed or 70 MB of text. Windows check: `cargo check --target
   x86_64-pc-windows-gnu`.
 - GitHub: `gh api` REST only; GraphQL and `gh pr` fail.
+- A number for the HoS or a PR comes from the real tree, not a simulation, and names its base ("12 more than the list of
+  PR 493"). Perl `s|..|..|` with `\|` in the pattern makes an alternation: use `#` or a script with `\Q..\E`. No `/usr/bin/time`.
