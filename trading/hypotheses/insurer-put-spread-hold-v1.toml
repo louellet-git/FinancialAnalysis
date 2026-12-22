@@ -17,7 +17,7 @@ oos_prior_exposure = true
 prior_variants = 21
 
 hypothesis = """
-One SPY put credit spread at a time, held to the expiry with no early exit, earns more after costs than the cost of its capital and of
+One SPY put credit spread at a time, with no distance exit (held to the last trading day before the expiry), earns more after costs than the cost of its capital and of
 the work. The result is the excess over the interest on the cash.
 """
 
@@ -28,26 +28,33 @@ is permitted.
 """
 
 choices = """
-FIXED 1, policy: SPY, short strike at the whole dollar at or below 97% of the price, expiry nearest to 35 days, one open spread, entry
-days and costs as in insurer-put-spread-v1. No distance exit, no extrinsic exit and no time exit: the spread settles at its payoff.
+FIXED 1, policy: control 6f after its change (verdict of Quality and Risk, 2026-12-22). SPY, short strike at the whole dollar at or below
+97% of the price, expiry nearest to 35 days, one open spread, entry days and costs as in insurer-put-spread-v1. The distance exit is gone.
+The time exit (12:00 on the last trading day before the expiry) and the extrinsic exit stay as in 6f, because SPY options settle in
+shares: a spread that ends with only the short put in the money is an assignment of 100 shares. The daily loss stop and the sleeve stop
+of control 4 act at a sleeve capital of 50 x L (L = the largest loss of one spread, with the model credit): about 19,800 USD for the
+5 USD width, 58,800 USD for 15 USD and 156,000 USD for 37 USD. The last one is close to the whole design capital of 200,000 USD.
 FIXED 2, widths: 5, 15 and 37 USD at a SPY price of 730.20 (0.7%, 2% and 5% of the price, the widths of the design page). No other width.
-Control 6f permits 5 USD at most, and it orders the exits. A paper order of this policy needs a change of 6f by Quality and Risk.
+Control 6f permits 5 USD at most. A paper order with 15 or 37 USD needs a second change of 6f by Quality and Risk.
 FIXED 3, credit cut: the model credit of each width is reduced by the mean gap at entry between the model credit and the Alpaca bars from
 2024-02. For 5 USD the gap is measured: 15.0 USD a spread (36 spreads, standard error 4.9). For 15 and 37 USD it is not measured. It is
-measured first, from prices at entry only, with no result of a spread. If the gap is negative, the cut is 0.
+measured first, from prices at entry only, with no result of a spread. The method is the one of insurer-put-spread-v1: the bars of both legs
+on the entry day, each with a volume of 10 or more, the model credit less the bar credit, the mean over the entries. The result does not
+change a width or the target. This is a price measurement and not a trial (Quality and Risk, 2026-12-22). If the gap is negative, the
+cut is 0.
 FIXED 4, benchmark: cash. Each result also shows the interest on the assignment cash (short strike x 100) of the same months.
 """
 
 limits = """
 The sd comes from the loss table of the design page (two loss sizes: the full width, and a uniform part), not from a run. It leaves out
 the change of the credit over time. The history has about 350 spreads that do not overlap. More open spreads on SPY do not add
-independent observations: they lose together. Early exercise and an assignment are not in the model, and with no early exit they matter more.
+independent observations: they lose together. Early exercise and an assignment are not in the model, and with no distance exit they matter more.
 """
 
 [entry]
 edge_reason = """
-The variance risk premium and the skew: put buyers pay more than the mean loss that they insure. With no early exit, the policy does not
-pay the bid and ask spread a second time, and it does not close a spread that would end with no loss.
+The variance risk premium and the skew: put buyers pay more than the mean loss that they insure. With no distance
+exit, the policy does not close a spread that would end with no loss. It still pays the bid and ask spread a second time at the time exit.
 """
 who_pays = """
 Holders of the index who buy cover against a fall. The edge, if there is one, is a risk premium: we are paid to take the loss of a fast
@@ -65,10 +72,11 @@ power = """
 Test of a mean. n = 350. sd of one spread: 180, 466 and 976 USD for 5, 15 and 37 USD (from the design page 6.2: loss in 16.6% of the
 cases, full loss in 13.7%, 9.5% and 4.0%). Power = Phi(d x sqrt(n) / sd - z).
 One test (z = 1.96): 0.08, 0.09 and 0.14. With 24 trials (z = 3.08): 0.01 for each width.
+The sd and n are for a hold to the expiry. The exits that stay act on few spreads, so these powers are an upper bound.
 n for a power of 0.8, one test: 8,801, 6,823 and 3,731 spreads, or 843, 654 and 358 years of one spread at a time (10.4 a year).
 Smallest d with a power of 0.5, one test: 18.8, 48.8 and 102 USD a spread.
 The sd of 103 USD and the n of 490 of insurer-put-spread-v1 are for the policy with the exits of 6f. The exits cut the large losses and
-open more spreads, so these two numbers do not hold for a policy with no early exit.
+open more spreads, so these two numbers do not hold for a policy with no distance exit.
 Sensitivity, not chosen: a required return of 5% of the design capital a year (10,000 USD) gives a power of 0.51, 0.62 and 0.86 for one
 test, and 0.14, 0.21 and 0.49 with 24 trials.
 """
@@ -83,7 +91,7 @@ No forward paper record can decide the edge: it needs 358 years or more at one s
 """
 price = """
 A forward paper record can decide the price part: does the broker pay the credit of the model less the cut? The sd of the gap at entry is
-29.4 USD (5 USD width). A mean gap of 15 USD needs 30 spreads for a power of 0.8. With one open spread held for 35 days, that is about
+29.4 USD (5 USD width). A mean gap of 15 USD needs 30 spreads for a power of 0.8. With one open spread for about 35 days, that is about
 2.9 years. With one quote record a week and no order, it is about 7 months. This answers the credit only, not the claims.
 """
 better_test = """
