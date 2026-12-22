@@ -212,7 +212,7 @@ fn the_model_of_a_bank_takes_the_smaller_weight() {
 #[test]
 fn a_company_outside_the_set_has_no_value_and_a_reason() {
     let years = steady_years();
-    let rules = Rules::default();
+    let rules = Rules { bank_model: true, ..Rules::default() };
     let mut out = inputs_of(&years, Some(class(0.3, 0.02)));
     out.bank = Some(Box::new(Err("SIC 6211: a broker".into())));
     let mkt = market("2022-06-30", Some(20.0));
@@ -556,6 +556,8 @@ fn with_the_rule_off_a_member_of_the_set_has_no_model() {
     let get = |on: bool| build(&i, &super::auto::tests::table(), &[], &Market::default(), &Rules { bank_model: on, ..Rules::default() }, BuildOptions { valuation: true, ..BuildOptions::default() }).unwrap_err();
     assert_eq!(get(false), Refusal::Template("bank".into()));
     assert_eq!(get(true), Refusal::BankSet("a reason".into()));
+    assert!(!Rules::default().bank_model, "the model failed B3 and B4: a person must ask for it");
+    assert!(get(false).to_string().contains("--rules bank_model=1"));
 }
 
 /// The information rows leave out one outcome: the ROE of 2023, and each cumulative growth that contains 2023. Base year 2021.

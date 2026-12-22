@@ -1,7 +1,7 @@
 # A-045: The value of a deposit or custody bank is an excess return on common equity
 
 Updated: 2026-12-22. Commit: the pull request of `T-20261119-evaluator-bank`.
-Status: the design was read by Quality and Risk on 2026-12-22. The point-in-time tests B3 and B4 are not run.
+Status: the model FAILED the point-in-time tests B3 and B4 on 2026-12-22 (`analysis/priors/bank_value_model_result_2026-12-22.md`). It is off by default (A-046).
 
 ## Choice
 The model of `docs/models/bank-excess-return.md` (10 explicit years). Values of the rules:
@@ -57,4 +57,4 @@ Not known as a sensitivity table. `fa dcf auto TICKER` prints the measures of B6
 The Head of Fundamental Research, 2026-12-22, after the read of Quality and Risk (design). The choices of the table: the same head, the same day, before the run.
 
 ## When to examine it again
-After the result of B3 and B4.
+When a version 2 of the model has a design. The company-years of this run are then seen data, and a version 2 needs new tests.

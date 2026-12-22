@@ -78,3 +78,7 @@ tangible base, the cells of the first version, a fix of the detection for CNH an
 
 Start 2026-12-22 (this head): the design is `analysis/priors/bank_value_model_design_2026-12-22.md`; it replaces the open
 decisions above. The code starts after the read of Quality and Risk, on its own branch.
+
+Result 2026-12-22: the code is ready and the two point-in-time tests ran one time: B3 FAIL, B4 FAIL
+(`analysis/priors/bank_value_model_result_2026-12-22.md`). The model is a labelled screen, off by default. Next: the gate of Quality and
+Risk, then the pull request.

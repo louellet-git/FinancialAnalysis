@@ -27,8 +27,8 @@ pub const NII_ASSETS_MAX: f64 = 0.05;
 /// A ROE outside these limits is not used in an estimate (the limits of the study of 2026-11-20). The real values of the
 /// point-in-time test have no limits (`BankRow::roe_real`).
 pub const BANK_ROE_LIMITS: (f64, f64) = (-0.50, 0.60);
-/// The label of the output while the tests B3 and B4 are not run.
-pub const BANNER_BANK: &str = "B3 and B4 (the point-in-time tests) not run: a screen, not for a decision. The price is for comparison only.";
+/// The label of the output: the result of the one run of 2026-12-22 (`analysis/priors/bank_value_model_result_2026-12-22.md`).
+pub const BANNER_BANK: &str = "B3 and B4 FAILED: the ranges of the ROE and of the equity are not validated, and the median ROE is not better than the last ROE; a screen, not for a decision. The price is for comparison only.";
 
 // ---------------------------------------------------------------------------------------------
 // One fiscal year and one company

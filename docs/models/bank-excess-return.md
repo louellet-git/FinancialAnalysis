@@ -4,7 +4,7 @@ Updated: 2026-12-22. Commit: the pull request of `T-20261119-evaluator-bank`.
 
 ## Purpose
 It values a deposit or custody bank from its common equity and the return on it above the cost of equity. The free-cash-flow model
-gives a bank no value, because debt is the raw material of a bank. A screen, not for a decision: the point-in-time tests are not run.
+gives a bank no value, because debt is the raw material of a bank. **It FAILED its point-in-time tests: a screen, not for a decision. It is off by default (`--rules bank_model=1`).**
 
 ## Inputs
 | Input | Source (variable, file or command) | Note |
@@ -30,7 +30,7 @@ The price of the stock is never an input. All facts are cut at the date of the m
 6. No value when `k - g` is below 1 point. The value at the means has `e` = `x` = 0.
 
 ## Outputs
-`fa dcf auto TICKER`: the value at the means and its parts, P10, P50, P90 (ROE and `x` shocks), value over book, terminal share,
+`fa dcf auto TICKER --rules bank_model=1`: the value at the means and its parts, P10, P50, P90 (ROE and `x` shocks), value over book, terminal share,
 the value at `k` - 1 and `k` + 1 point, the value with a full fade, the class mean of `x`. `fa dcf screen` and `fa dcf implied` take
 a bank as they take a utility. `fa dcf pit --template bank`: the tables of B3 and B4.
 
@@ -47,9 +47,11 @@ company-years, each tail 5% to 15%, for the ROE and for `B*(T+h) / B(T)`. `B*` i
 comprehensive income less dividends to common and buybacks; share issues are not in it. B4: the mean absolute error of the median
 ROE is below that of the last ROE and of the class median, at both cuts.
 
-Result of B3: not run. Result of B4: not run.
-
-If B3 or B4 fails, the model stays a labelled screen. If both pass, Quality and Risk decides the label.
+Result, one run on 2026-12-22 (`analysis/priors/bank_value_model_result_2026-12-22.md`): **B3 FAIL** (0 of 12 cells pass) and **B4 FAIL**
+(the cut 2017 fails, the cut 2020 passes).
+- ROE: the band has about the correct width (78% to 85% inside), but it is too low: 1% to 2% of the real values are below P10 and 13% to 20% above P90.
+- `B*`: the band is too narrow (45% to 66% inside).
+- B4, mean error of the ROE in points: 3.42 against 3.37 for the last ROE (cut 2017); 4.07 against 4.20 (cut 2020).
 
 ## Limits
 - The class is the names of today (survivor bias), and the SIC code is the code of today.
@@ -59,8 +61,8 @@ If B3 or B4 fails, the model stays a labelled screen. If both pass, Quality and 
 - The mean of `x` is set to 0 (A-045).
 - A base year of the test needs the 3 later fiscal years in sequence.
 - `fa dcf auto --as-of` chooses the bank model from the template of the latest facts; the data of the model are cut at the date.
-- The banks now enter the list premium of `fa dcf implied` and `fa dcf price`. They do not enter `fa dcf returns`, the paper sleeve
-  (`standard` only) or `fa dcf pit` of the standard template.
+- The banks enter the list premium of `fa dcf implied` and `fa dcf price` only with `--rules bank_model=1`. They never enter
+  `fa dcf returns`, the paper sleeve (`standard` only) or `fa dcf pit` of the standard template.
 
 ## Code and command
 | What | Path or command |
@@ -70,7 +72,7 @@ If B3 or B4 fails, the model stays a labelled screen. If both pass, Quality and 
 | Set, class numbers | `rust/src/dcf/auto_bank.rs` |
 | Point-in-time test | `rust/src/dcf/auto_bank_cli.rs` |
 | Variable | `financial_analysis/standard_variables.toml` (`comprehensive_income`) |
-| Command | `fa dcf auto TICKER`, `fa dcf screen`, `fa dcf pit --template bank [--cut YEAR] [--counts-only]` |
+| Command | `fa dcf auto TICKER --rules bank_model=1`, `fa dcf screen --rules bank_model=1`, `fa dcf pit --template bank [--cut YEAR] [--counts-only]` |
 | Tests | `excess_return.rs` (B1), `auto_bank_tests.rs` (B2 to B5) |
 
 ## Review status

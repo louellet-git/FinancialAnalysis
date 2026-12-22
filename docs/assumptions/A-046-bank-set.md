@@ -1,11 +1,12 @@
 # A-046: The set of the bank model
 
 Updated: 2026-12-22. Commit: the pull request of `T-20261119-evaluator-bank`.
-Status: open. The design was read by Quality and Risk on 2026-12-22; the tests B3 and B4 are not run.
+Status: the model FAILED the tests B3 and B4 on 2026-12-22 (`analysis/priors/bank_value_model_result_2026-12-22.md`). It is off by default.
 
 ## Choice
-`bank_model` on (`--rules bank_model=1`): the banks of the set have a value. The stored premium series (`fa dcf premium-series`) has
-`bank_model=0` as its default, so its list does not change until a new version of the series.
+`bank_model` off (`--rules bank_model=0`): no company of the template `bank` has a value. `--rules bank_model=1` gives the banks of the set a value, with the label
+of the failed tests. The head made this choice after the run. It is the stricter one: a model that failed does not enter the list
+premium or the price page of a different company. It changes no test and no number of the run.
 
 A company is in the set when all three are true on the date of the model:
 - the template is `bank` (`mapcheck::checks::filer_template`);
@@ -34,7 +35,7 @@ the price.
 
 ## Effect on the result
 Store `/home/user/fa-data`, date 2026-12-22: 38 companies of the two lists, the 35 deposit banks and 3 custody banks of the study
-(test `b2_the_set_of_the_store`). `fa dcf pit --template bank --counts-only`: 35 members at the cut 2017 (BNY has the template
+(test `b2_the_set_of_the_store`). With `bank_model=1` the S&P 500 list on 2026-12-15 has 434 names with a value and a price, not 418. `fa dcf pit --template bank --counts-only`: 35 members at the cut 2017 (BNY has the template
 `standard` on its last year up to 2017; PNFP and CBC have no year up to the cut) and 36 at the cut 2020.
 
 ## Who decided and when

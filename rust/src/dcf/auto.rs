@@ -110,7 +110,7 @@ pub struct Rules {
     /// The equity weight is the fixed point of the model's own equity value at the means: w = E(w) / (E(w) + debt), cut
     /// to 0.2 to 1.0; a model equity at or below 0 gives 0.2. Default on (A-039); off: the close x the shares (`--rules ew_fixed_point=0`).
     pub ew_fixed_point: bool,
-    /// Value the banks of the set (`auto_bank.rs`, record A-046). Off: each company of the template `bank` has no model.
+    /// Value the banks of the set (`auto_bank.rs`, record A-046). Default off: the model failed its tests B3 and B4 (2026-12-22). Off: each company of the template `bank` has no model.
     pub bank_model: bool,
     /// The mean terminal growth is the 10-year zero yield (the long-run growth of the implied ERP of Damodaran).
     pub terminal_rf: bool,
@@ -245,7 +245,7 @@ impl Default for Rules {
             equity_weight_one: false,
             ew_value: None,
             ew_fixed_point: true,
-            bank_model: true,
+            bank_model: false,
             terminal_rf: false,
             long_cap: None,
             long_run: Some(LONG_RUN_GROWTH),
@@ -915,6 +915,7 @@ impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Refusal::NoData(m) => write!(f, "no data: {m}"),
+            Refusal::Template(t) if t == "bank" => write!(f, "no model for this template (bank): a free-cash-flow DCF is the wrong tool for it. The bank model failed its tests and is off; `--rules bank_model=1` gives its value for a deposit or custody bank (a screen, not for a decision)"),
             Refusal::Template(t) => write!(f, "no model for this template ({t}): a free-cash-flow DCF is the wrong tool for it"),
             Refusal::Fail(m) => write!(f, "the mapping status is FAIL: {m}"),
             Refusal::Missing(v) => write!(f, "necessary variable with no value: {}", v.join(", ")),
