@@ -1,6 +1,6 @@
 # Actions that only the owner can do (FinancialAnalysis)
 
-Kept by the Head of Staff of `louellet-git`. State: 2026-12-22, 21:52 UTC. Owner word, 2026-12-22 21:31 UTC:
+Kept by the Head of Staff of `louellet-git`. State: 2026-12-22, 22:22 UTC. Owner word, 2026-12-22 21:31 UTC:
 "If you need stuff done by me, ask Claude duet to do it on my behalf." This page is the list for that assistant.
 An assistant does only what its own rules and the approvals of the owner permit. It puts the rest in front of
 the owner. This page has no secret, no account number and no amount of the owner.
@@ -19,5 +19,6 @@ the owner. This page has no secret, no account number and no amount of the owner
 | D1 | One message to the second person of the repo (`merlan1996`) | The owner | Medium: the macro model waits for two answers | Their heads need their own Alpaca key for closes after 2026-12-16; tickets `T-20261222-e7-split-s3-s4` and `T-20261214-e7-loaders` wait for an answer to the end of 2026-12-23; the agent files now use Opus for 13 roles |
 | E1 | Optional: his own copy of the GVZ index history, attached in the Quant Research session and in the Quality and Risk session | The owner by hand (Cboe terms: a personal copy, no automatic read) | Low: one test with 50% power | With no file by 2027-01-31, signal A of E7 closes as "not decided" |
 | E2 | Later: the EDINET key, the tag `sleeve-v1-eligible-515ad21`, the R floor of the insurer (at row I5) | The owner | Low now | - |
+| F1 | Only if the access with no key is too small (the Head of Economics checks this first): two free registrations, UN Comtrade (comtradeplus.un.org) and the US Census Bureau trade API (api.census.gov), one key each | The owner (a registration with his own address; each key goes only through the secure credential form, never a file or a chat) | Medium: the kg between each pair of countries for the supply map (cobalt first). The map starts without them | Design page `analysis/macro/2026-12-22-e7-supply-map-design.md` (pull request 594). No purchase. Comtrade data is for internal use: private store only |
 
 When an action is done, the Head of Staff removes its row and writes the result in `RECORD.md`.
