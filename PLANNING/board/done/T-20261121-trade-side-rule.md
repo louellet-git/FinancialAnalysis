@@ -2,7 +2,8 @@
 id: T-20261121-trade-side-rule
 title: A dated, reviewed rule for the side of a fundamental trade recommendation
 area: engine
-status: backlog
+status: done
+merged: PR 555 (replaced by a named result)
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
@@ -16,3 +17,8 @@ Condition of the gate of the NVDA trade recommendation (Head of Quality and Risk
 caa0082). The rule in `analysis/NVDA/TRADE-RECOMMENDATION.md` was written after the price was known and has no
 test power. The backtest of the DCF engine (`T-20261121-dcf-engine-backtest`) is the evidence for a band: a band
 that the backtest selects is measured on years after its cut, not on the years that choose it.
+
+**Closed 2026-12-22: replaced by V5.** Decided by the Head of Staff on 2026-12-22 (owner word of the same day on owner tickets).
+- V5 (PR 388, `analysis/priors/trade_walkforward_2026-12-01.md`) tested a grid of 144 trade rules: total FAIL. No rule of
+  the grid has the evidence for a side or a band.
+- Not done from the acceptance: no band, tie rule or named ranges are on record. A new rule starts in the idea queue (row A1).

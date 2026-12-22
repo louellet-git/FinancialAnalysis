@@ -2,12 +2,11 @@
 id: T-20261121-arb-invariants
 title: A register of no-arbitrage relations and an automatic daily check of all of them
 area: engine
-status: in-progress
+status: backlog
 owner: louellet-git
 head: quant
 story: E4.S2
 order: 0.9
-branch: claude/quant-invariants
 created: 2026-11-21
 requested_by: louellet-git
 acceptance: (1) A research note on how quant firms keep and monitor no-arbitrage relations, with sources. (2) A register (one file for each relation: statement, formula, data, tolerance at bid and ask, source, check command, status). (3) One command runs every relation on the newest stored data, writes one dated report, and marks each break; it runs each market day without a person. Each step is small and shows value before the next.
@@ -52,3 +51,5 @@ The breaks on indicative quotes are measurements, not trades (`docs/models/optio
 Steps 1 and 2 and step 3 part 1 (`fa arb run` on one stored snapshot) pass the gate (PASS-WITH-NOTES, 5196d9c).
 Next: the continuous capture (after PR 131), break persistence (`for`), then the planned relations one at a time.
 Note of Quality and Risk: a runner keeps the cache path (`compare_vx` takes a history closure).
+
+2026-12-22: PR 183 (steps 1 to 3, part 1) merged on 2026-11-21. Its branch is deleted. The steps after part 1 are in the backlog.

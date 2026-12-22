@@ -1338,3 +1338,74 @@ stock return of say S&P500 and the average day that people recieve their paychec
   Quality: the gates, then the entry form of row A1. Fundamental: its next chain row and ideas for the queue.
   Economics: pull request 529 through its gate.
 - The board check after my compaction: 7 faults, 4 corrected (pull request 551); 3 are tickets of Quant.
+
+## 2026-12-22, 16:25 UTC: ownership, the goal of a small profitable firm, the owner tickets
+
+- His words (chat, 16:25 UTC): "Please take ownership, and bring us towards our goal of a small profitable firm +
+  addressing tickets logged by owners (me)"
+- My reading: the open question on the six scheduled tasks is mine to decide; the order of work serves profit
+  first; the tickets that he asked for get an end.
+- My decisions, same turn:
+  1. I switched off six firings that could send no order (option firings A, B, C and close-only of
+     paper-spy-option-b; firings A and B of paper-spy-step-a). Before that I read the broker: 19 stock positions,
+     no SPY share, no option, no open order.
+  2. The profit path with the best evidence is the option insurer (the variance margin of row X3). Order: B3
+     (Technology), I4 and S4 (Quant), with the safe start of a sleeve before any new start. The idea queue (A1)
+     is the second path. The stock sleeve goes on as a forward test.
+  3. The board has 49 open tickets with `requested_by: louellet-git` (Quant 20, Technology 19, Fundamental 9,
+     Staff 1). Each head closes them in batches by value for the path. A ticket with no value now comes to me
+     with a reason; I decide the closure and tell him. No ticket closes with no record.
+- Not changed: paper account only; "No trades until T1 passes"; no purchase; the Google account is his.
+
+## 2026-12-22, 16:28 UTC: my decisions on the 9 owner tickets of Fundamental Research (no word of his)
+
+- Under his word of 16:25 UTC ("Please take ownership ..."). Fundamental Research sent a proposal for each ticket.
+- Close, replaced by a named result: `T-20261121-blind-projection-test` (the tests of 2026-11-21 and row M6; row
+  T1 stays), `T-20261130-two-values-test` (the two values give almost the same order of the stocks; the record
+  says exactly what was measured), `T-20261121-trade-side-rule` (V5: no rule passed).
+- Close, no value now: `T-20261121-weekly-trade-proposals` (opens again with a rule that passed a fixed test and
+  his end of "No trades until T1 passes"), `T-20261121-premium-company-part` (part 3 not done, part 4 not run).
+- Close with what is not built in the record: `T-20261121-dcf-engine-integration`.
+- Close with one new ticket: `T-20261121-dcf-engine-from-tickers`. The new ticket: the base revenue of the
+  automatic model comes from the last four quarters (a fast grower is wrong at its base today).
+- Stay open: `T-20261121-rates-balance-sheet` (I did not accept "no value": a measurement that is not reviewed
+  shows a material effect for 29 of 86 companies), `T-20261121-evaluator-captive-finance` (needs the bank model).
+- Idea queue: the month turn on small companies is refused at entry (power 27% to 32% at an edge of 2% a year:
+  a fail would say nothing). The candidate of Fundamental Research, low net share issues, goes to the entry form.
+
+## 2026-12-22, 16:29 UTC: the macro model
+
+- His words (chat, 16:29 UTC): "We also need our macro model up and running too"
+- What I read on main: the heads of merlan1996 froze the design (record R1) and built the range engine
+  (`fa macro ranges`; run of record 2026-12-14: URA is calibrated; gold, uranium and GLD are not). Open: the
+  readers (our Technology), the two signals (our Quant), the state of the economy (S3) and the commodity blocks
+  (S4), which have no ticket. The range engine does not answer his first questions (why a price moves).
+- My reading of "up and running": one command gives the state of the economy, the drivers with their measured
+  effect and the range for the named series, and a scheduled run with no agent keeps it current.
+- What I did: the readers run beside B3 (Technology); signal B starts beside the insurer work (Quant); our
+  Economics agrees the split of S3 and S4 with the Head of Economics of merlan1996 before a build (my proposal:
+  ours builds S3); the epics page has the state of today and row X5 is done.
+- Open with him: signal A on GLD needs his own copy of the GVZ index history (Cboe terms: a personal copy, a
+  local run, no value in the repo). I ask when Quant reaches that step.
+
+## 2026-12-22, 16:38 UTC: the daily closes of the store stopped (no word of his)
+
+- Technology reported: the daily stock closes of the store stopped on 2026-12-16 (SPY on 2026-12-15) because
+  Nasdaq refuses our client; the update run was red five times and nobody saw it (now a red run gives a line to
+  me the same day). The estimates have the same stop.
+- My decisions: a program that needs a close after 2026-12-15 reads it from Alpaca at run time with no copy; no
+  program uses a store close as the close of today; no way around the refusal of Nasdaq; no purchase.
+- For him: a stored copy of Alpaca closes in the shared store is a question of his account and its terms. I
+  asked Technology for the clause on a stored copy and on a second reader before I bring him the question.
+- I asked Quant if a stop, a size or an order of the stock sleeve used an old store close.
+
+## 2026-12-22, 16:40 UTC: the Alpaca terms and the store (no word of his)
+
+- Technology read two documents of Alpaca. Terms and Conditions: content is for personal and noncommercial use
+  and is not copied or distributed to another computer or medium "for publication or distribution" with no
+  written consent. Customer agreement, section 30: "I agree not to reproduce, distribute, sell or commercially
+  exploit the market data in any manner without written consent from Alpaca."
+- My decision: no stored copy of Alpaca closes, as a rule. A program reads the closes after the last store date
+  at run time. The heads of merlan1996 read with their own key. I bring him no question on the closes.
+- For him: the daily option quotes are saved in the shared store under his word of 2026-11-21 ("Shared store, I
+  accept"). Section 30 is a new fact for that word. Until he decides, his acceptance stands and the save goes on.
