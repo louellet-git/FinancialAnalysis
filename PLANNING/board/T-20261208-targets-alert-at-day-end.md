@@ -2,7 +2,7 @@
 id: T-20261208-targets-alert-at-day-end
 title: The ALERT "no order of the rule on the order day" shows only when the order day is over
 area: trading
-status: backlog
+status: in-progress
 owner: louellet-git
 head: quant
 story: E4.S7
