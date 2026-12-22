@@ -22,3 +22,15 @@ Row S4 of `docs/models/option-insurer-design.md`, section 9. Needs: the gate of 
 2026-12-22, order of the Head of Staff, after the code of S4: one quote record a week with no order, for about 30 weeks. It answers if the broker pays
 the model credit less the cut. It goes into the one scheduled run of Technology that has the key. It stores our own numbers only (the model value and the
 difference), no Alpaca value. Give it its own ticket when the code of S4 is on main.
+
+2026-12-22: `Client::contracts_of_type(..., call: bool)` is on main (PR 576). `call = false` gives the puts.
+
+2026-12-22, part 1: `rust/src/trading/algo/spread.rs` has the decision logic of 6f (contract choice, entry, exit, mark, broker state, order body and its check). It
+sends no order and no command uses it. Questions to Quality and Risk before part 2 (the wiring):
+1. Extrinsic trigger: 6f says that a stale or missing quote counts as met, with no in-the-money condition. The code does that. So one quote older than 15 s closes a
+   spread that is far out of the money. The backtest uses the condition. How old are the quotes of the indicative feed? Measure it before a `--send`.
+2. A long put with no bid gives no natural price, so no closing order goes and a person gets an ALERT. This is probable for a spread with almost no value at the time close.
+3. An early close: 12:00 is then the deadline too. The code moves the time close to 09:00 (orders from 09:35).
+4. The closing order is not repriced: 6f gives no rule, and one id for each day stops a second order.
+5. At a one-leg state or a kill the code cancels open orders and sends none. Does a cancel agree with "sends no order"?
+Part 2 must also take the positions and orders of other sleeves out before `classify`, because two sleeves of the paper account hold SPY and a SPY call.

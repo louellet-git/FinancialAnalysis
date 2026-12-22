@@ -38,6 +38,7 @@ USAGE:
   fa trade insurer [--data DIR]                  (a) model prices over the full SPY history
   fa trade insurer --bars [--cache DIR]          (a), (b) Alpaca historical bars from 2024-02, (c) the gap
   fa trade insurer --plan [--cache DIR]          the count of symbols and requests of --fetch (no request)
+  fa trade insurer blind --help                 the two blind steps of insurer-put-spread-hedged-v1
   fa trade insurer --fetch [--cache DIR]         read the option bars of --plan into the local cache (Alpaca keys)
 
   --data DIR    the daily files SPY_1d.csv, _VIX_1d.csv, _IRX_1d.csv (default: $TRADING_DATA_DIR, else data/raw/trading)
@@ -58,8 +59,13 @@ pub struct Policy {
     pub contracts: u32,
     pub short_below: f64,
     pub width_usd: f64,
+    /// The width as a share of the price, in place of `width_usd`: the long strike is the whole dollar nearest to it.
+    #[serde(default)]
+    pub width_share: Option<f64>,
     pub target_days: i32,
-    pub close_distance: f64,
+    /// `None`: no distance exit.
+    #[serde(default)]
+    pub close_distance: Option<f64>,
     pub extrinsic_floor: f64,
     pub half_spread_usd: f64,
     pub fee_usd: f64,
@@ -73,6 +79,9 @@ pub struct Policy {
     pub trials: usize,
     /// The registered choice for a power below 0.5: the run prints no verdict.
     pub measurement_only: bool,
+    /// The target edge in USD a spread (the power of `insurer_blind`).
+    #[serde(default)]
+    pub target_usd: Option<f64>,
 }
 
 impl Policy {
@@ -258,7 +267,8 @@ pub fn short_strike_for(spot: f64, short_below: f64) -> f64 {
 /// The strikes of the policy at a price: the whole dollar at or below (1 - short_below) x price, and the width below.
 pub fn spread_for(p: &Policy, today: Date, spot: f64) -> Spread {
     let short = short_strike_for(spot, p.short_below);
-    Spread { expiry: expiry_for(today, p.target_days), short, long: short - p.width_usd }
+    let long = p.width_share.map_or(short - p.width_usd, |w| (short - w * spot).round());
+    Spread { expiry: expiry_for(today, p.target_days), short, long }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -285,7 +295,7 @@ pub fn put_extrinsic(mid: f64, short: f64, spot: f64) -> f64 {
 
 /// The exit triggers of 6f at one close. `short_price` is the price of the short put, `None` when there is none.
 pub fn exit_trigger(p: &Policy, today: Date, spot: f64, s: &Spread, short_price: Option<f64>) -> Option<Exit> {
-    if distance_met(spot, s.short, p.close_distance) {
+    if p.close_distance.is_some_and(|c| distance_met(spot, s.short, c)) {
         return Some(Exit::Distance);
     }
     // 6f: a missing quote counts as a met trigger, when the put is in the money.
@@ -933,12 +943,10 @@ pub fn bar_requests(p: &Policy, days: &[MarketDay]) -> Vec<(Vec<String>, Date, D
     out
 }
 
-fn bar_file(cache: &Path) -> PathBuf {
-    cache.join("insurer_SPY_bars.csv")
-}
+const BAR_FILE: &str = "insurer_SPY_bars.csv";
 
 fn load_bars(p: &Policy, cache: &Path) -> Result<BarPrices, String> {
-    let file = bar_file(cache);
+    let file = cache.join(BAR_FILE);
     let rows = read_bars(&file);
     if rows.is_empty() {
         return Err(format!("{}: no bars (run `fa trade insurer --fetch` first)", file.display()));
@@ -947,23 +955,35 @@ fn load_bars(p: &Policy, cache: &Path) -> Result<BarPrices, String> {
 }
 
 fn fetch(repo: &Path, p: &Policy, days: &[MarketDay], cache: &Path) -> Result<String, String> {
+    fetch_bars(repo, "fa trade insurer --fetch", bar_requests(p, days), cache, BAR_FILE, None)
+}
+
+/// Read the daily bars of the requests into `file` of the cache. `only`: keep the bars of these (symbol, day) pairs.
+pub fn fetch_bars(repo: &Path, name: &str, requests: Vec<(Vec<String>, Date, Date)>, cache: &Path, file: &str, only: Option<&[(String, Date)]>) -> Result<String, String> {
     guard_not_store(cache)?;
-    crate::cache_only::refuse_fetch("fa trade insurer --fetch")?;
+    crate::cache_only::refuse_fetch(name)?;
     let id = read_key(repo, "APCA_API_KEY_ID").ok_or("no APCA_API_KEY_ID: --fetch needs the Alpaca key")?;
+    let only: Option<BTreeSet<(String, String)>> = only.map(|v| v.iter().map(|(s, d)| (s.clone(), iso(*d))).collect());
     let secret = read_key(repo, "APCA_API_SECRET_KEY").unwrap_or_else(|| "set-by-proxy".into());
     let client = Client::live(Keys { id, secret });
-    let done_file = cache.join("insurer_SPY_requests.csv");
+    let done_file = cache.join(file.replace("bars.csv", "requests.csv"));
     let done: BTreeSet<String> = std::fs::read_to_string(&done_file).unwrap_or_default().lines().map(String::from).collect();
     let mut rows = 0;
-    for (symbols, from, to) in bar_requests(p, days) {
+    for (symbols, from, to) in requests {
         let key = format!("{},{},{},{}", iso(from), iso(to), symbols.len(), symbols.join(" "));
         if done.contains(&key) {
             continue;
         }
         let bars = client.option_bars(&symbols, &iso(from), &iso(to)).map_err(|e| e.to_string())?;
-        let lines: Vec<String> = bars.iter().flat_map(|(s, v)| v.iter().map(move |b| format!("{s},{},{},{}", crate::market::alpaca::ny_day(b.utc).0, b.c, b.v))).collect();
+        let mut lines = Vec::new();
+        for (s, b) in bars.iter().flat_map(|(s, v)| v.iter().map(move |b| (s, b))) {
+            let date = crate::market::alpaca::ny_day(b.utc).0;
+            if only.as_ref().is_none_or(|o| o.contains(&(s.clone(), date.clone()))) {
+                lines.push(format!("{s},{date},{},{}", b.c, b.v));
+            }
+        }
         rows += lines.len();
-        append(&bar_file(cache), "symbol,date,close,volume", &lines)?;
+        append(&cache.join(file), "symbol,date,close,volume", &lines)?;
         append(&done_file, "from,to,count,symbols", &[key])?;
     }
     Ok(format!("fa: insurer fetch: {} requests, {rows} bar rows; cache {}", client.requests(), cache.display()))
@@ -995,9 +1015,12 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
 }
 
 pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
-    if args.iter().any(|a| a == "-h" || a == "--help") {
+    if args.first().is_none_or(|a| a != "blind") && args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{USAGE}");
         return Ok(0);
+    }
+    if args.first().is_some_and(|a| a == "blind") {
+        return super::insurer_blind::command(repo, &args[1..]);
     }
     let a = parse_args(args)?;
     let file = repo.join(HYPOTHESIS);
