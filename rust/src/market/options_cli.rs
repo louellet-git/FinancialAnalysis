@@ -211,6 +211,8 @@ pub struct Fetched {
     pub requests: usize,
     /// A text for the line to a person (index: the number of volatilities from parity).
     pub extra: String,
+    /// The reply items: the quote time and the delta of each contract, which the snapshot file does not hold.
+    pub items: Vec<alpaca::ChainItem>,
 }
 
 /// Get the live Alpaca chain. `stamp` is the time (`YYYY-MM-DDTHH:MMZ`) that goes into the snapshot. No file is written here.
@@ -251,7 +253,7 @@ pub fn fetch_alpaca(repo: &Path, ticker: &str, today: &str, roots: Option<Vec<St
         ));
         extra = format!(", implied volatility for {} quotes from put-call parity", fill.filled);
     }
-    Ok(Fetched { snap, requests: client.requests(), extra })
+    Ok(Fetched { snap, requests: client.requests(), extra, items })
 }
 
 /// `snapshot_alpaca` with the roots (default: the roots of the underlying, see `option_history::roots_of`) and a flat rate.

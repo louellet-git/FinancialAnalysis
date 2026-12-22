@@ -989,8 +989,8 @@ Commands:
 | Module | Function |
 |---|---|
 | `fetch.rs` | The bars of SPY, QQQ, ^VIX, ^VXN, ^VIX1D (1d, 1h, 5m) and ^IRX (1d) from the Yahoo chart endpoint. It merges each reply into the CSV file of the cache (see below). It reuses the HTTP client and the reply reader of `rust/src/futures/` (`futures::download`, `yahoo::parse_raw`). |
-| `chain.rs` | The live option chain of one underlying: the container type and the option name parser. No client: `Chains::get` refuses (T-20261121-cboe-off). |
-| `paper.rs` | The paper trader. It refreshes the data, runs each bot again with entries blocked before the paper start, and prices the new signals on the live chain. State: `data/processed/trading/paper/<bot>.json`. |
+| `chain.rs` | The option chain of one underlying: the container type, the adapter from the Alpaca snapshot (`market::options_cli::fetch_alpaca`, `indicative` feed), one request set for each symbol of a run, and the option name parser. No index chain. |
+| `paper.rs` | The paper trader. It refreshes the data, runs each bot again with entries blocked before the paper start, and prices the new signals on the indicative chain. State: `data/processed/trading/paper/<bot>.json`. |
 | `data.rs` | Reads the CSV files one time. Aligns the bars of all symbols, the vol indexes (VIX, VXN, VIX1D) and the rate on one bar index. A timestamp is an integer. |
 | `calendar.rs` | Dates, business days, and the New York time offset with the daylight saving rules (checked against every date of the cache, from 1960). |
 | `pricing.rs` | The model pricer: Black-Scholes, skew, spread and the variance clock. `erf` comes from the `libm` crate. |

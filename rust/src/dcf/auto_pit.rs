@@ -884,10 +884,10 @@ pub fn parse_rules(text: &str) -> R<Rules> {
     for part in text.split(',').filter(|p| !p.is_empty()) {
         let (k, v) = part.split_once('=').ok_or_else(|| DcfError(format!("--rules: expected K=V, got '{part}'")))?;
         // `off` is 0, only for `long_run` (0 or less is off) and for the flags (0 or 1 rules); any other key is an error
-        const OFF_KEYS: [&str; 20] = [
+        const OFF_KEYS: [&str; 21] = [
             "long_run", "history_organic", "fade_to_cap", "equity_weight_one", "terminal_rf", "margin_last", "sbc_cost", "bridge_lti", "bridge_leases",
             "no_interest_income", "shares_latest", "stub", "mid_year", "acq_charge", "acq_w", "acq_fade", "acq_second", "acq_keep",
-            "acq_persist", "acq_cv",
+            "acq_persist", "acq_cv", "base_roll",
         ];
         let x: f64 = if v == "off" {
             if !OFF_KEYS.contains(&k) {
@@ -898,6 +898,10 @@ pub fn parse_rules(text: &str) -> R<Rules> {
             v.parse().map_err(|_| DcfError(format!("--rules: bad number '{v}'")))?
         };
         match k {
+            "base_roll" => r.base_roll = x != 0.0,
+            "roll_days" => r.roll_limits.days = x as i64,
+            "roll_scope" => r.roll_limits.scope = x,
+            "roll_shorter" => r.roll_limits.shorter = x.max(0.0) as usize,
             "history_organic" => r.history_organic = x != 0.0,
             "margin_pool_se" => r.margin_pool_se = x,
             "fade_to_cap" => r.fade_to_cap = x != 0.0,

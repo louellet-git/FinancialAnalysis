@@ -125,14 +125,33 @@ pub struct PageMeta {
     pub weight_fixed_point: bool,
     /// The curve: its source (GSW, or the par fit), its date and the 10-year zero yield.
     pub curve: String,
+    /// The date of the curve, when it is later than the close of the page.
+    pub curve_after_close: Option<String>,
     pub fiscal_end: String,
     pub filed: String,
     pub balance: String,
+    /// The base of the model of the stock (`Rules::base_roll`); the premium of the page has the same rule.
+    pub base: String,
     pub engine: String,
     pub store: String,
     /// The close of the page is the newest row of the price file of the stock, and that row is older than the day of the run:
     /// the page says why it is not on a newer close.
     pub newest_close_old: bool,
+}
+
+/// The base of the model in words, with the state of the rule. Only the standard model rolls (a utility has its own evaluator).
+fn base_text(inp: Option<&AutoInputs>, rules: &Rules) -> String {
+    let fiscal = |why: String| format!("the last fiscal year ({why})");
+    if !rules.base_roll {
+        return fiscal("rule base_roll off".into());
+    }
+    let Some(i) = inp.filter(|i| i.template == "standard") else {
+        return fiscal("rule base_roll on; it applies to the standard model only".into());
+    };
+    match super::auto_roll::roll(&i.years, &i.ytd, rules.min_years, &rules.roll_limits, &super::auto::chain_len) {
+        Ok(y) => format!("the four quarters to {} (rule base_roll on)", y.last().map_or("", |y| &y.end)),
+        Err(why) => fiscal(format!("rule base_roll on; {}", why.text())),
+    }
 }
 
 /// The close label without the repeat: "close of D (last on or before D)" becomes "close of D".
@@ -203,8 +222,12 @@ pub fn page_text(v: &TwoValues, m: &PageMeta) -> String {
     s.push_str(&format!("# Price Check: {t}\n\n"));
     let close = close_label(&m.close);
     s.push_str(&format!("*Our internal value and the mark-to-market value of {t} against its {close}, from the newest filing, rate and price.*\n\n"));
+    let short = close.split(" (last on").next().unwrap_or(&close);
     if m.newest_close_old {
-        s.push_str(&format!("The page is on the {close}: the price file of the store has no newer row (the price source had no newer row when the store was last updated).\n\n"));
+        s.push_str(&format!("The page is on the {short}, the last close in the data store.\n\n"));
+    }
+    if let Some(d) = &m.curve_after_close {
+        s.push_str(&format!("The yield curve is of {d}, later than the {short}: the values and the price have different dates.\n\n"));
     }
     s.push_str(&format!(
         "You asked for the price of {t}. The engine made one model from the newest data and gave its value two times: at our own equity risk premium, and at the premium at which the median {} stock (without {t}) is worth its price.\n\n",
@@ -244,8 +267,8 @@ pub fn page_text(v: &TwoValues, m: &PageMeta) -> String {
     }
     s.push_str(&format!("**Limits.** The P10 to P90 is the range of the paths of the engine, not a value. {} The mark-to-market value is a measurement: its premium comes from the prices of the list, and it never becomes an input of our value. This is the automatic model of the engine, not a reviewed valuation, and not a trade view.\n\n", if m.weight_fixed_point { "The weight of the equity in the cost of capital comes from the model's own equity value (A-039), so the close of the stock does not enter the two values." } else { "The close of the stock enters both values through the weight of the equity in the cost of capital." }));
     s.push_str(&format!(
-        "Status: facts of the fiscal year to {} (filed {}), balance sheet {}; curve {}; engine {}, data store {}; no review of the model validator or the auditor.\n",
-        m.fiscal_end, m.filed, m.balance, m.curve, m.engine, m.store
+        "Status: facts of the fiscal year to {} (filed {}), balance sheet {}; base: {}; curve {}; engine {}, data store {}; no review of the model validator or the auditor.\n",
+        m.fiscal_end, m.filed, m.balance, m.base, m.curve, m.engine, m.store
     ));
     s
 }
@@ -325,9 +348,11 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         list: if o.get("--tickers-file").is_none() { "S&P 500".into() } else { format!("list ({list_file})") },
         weight_fixed_point: rules.ew_fixed_point,
         curve: format!("{} {} (10-year zero {:.2}%)", source.name(), curve.date, curve.zero10 * 100.0),
+        curve_after_close: None,
         fiscal_end: last.map_or("-".into(), |y| y.end.clone()),
         filed: last.map_or("-".into(), |y| y.filed.clone()),
         balance: inp.and_then(|i| i.balance.as_ref()).map_or("-".into(), |b| format!("{} ({})", b.end, b.form)),
+        base: base_text(inp, &rules),
         engine: git_short(repo),
         store: git_short(&cache),
         newest_close_old: false,
@@ -335,7 +360,8 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     // the close of the page is the newest row of the price file, and that row is older than the day of the run
     let close_day = meta.close.strip_prefix("close of ").and_then(|x| x.get(..10)).map(str::to_string);
     let last_row = std::fs::read_to_string(cache.join(&ticker).join("prices.meta.json")).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).and_then(|j| j["last_date"].as_str().map(str::to_string));
-    let meta = PageMeta { newest_close_old: close_day.is_some() && close_day == last_row && close_day.as_deref() < Some(crate::market::today_iso().as_str()), ..meta };
+    let curve_after_close = close_day.as_deref().is_some_and(|c| c < curve.date.as_str()).then(|| curve.date.clone());
+    let meta = PageMeta { curve_after_close, newest_close_old: close_day.is_some() && close_day == last_row && close_day.as_deref() < Some(crate::market::today_iso().as_str()), ..meta };
     let text = page_text(&v, &meta);
     print!("{text}");
     if let Some(path) = o.get("--out") {

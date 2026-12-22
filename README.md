@@ -154,6 +154,10 @@ fa estimates get IBM MSFT [--tickers-file F] [--endpoints forecast,surprise,targ
 fa commodity get gold [--cache DIR]   # World Bank Pink Sheet monthly file into data/raw/commodity/worldbank (2 requests; CC BY 4.0; network)
 fa commodity show uranium [--from YYYY-MM]   # IMF PCPS uranium, USD per pound, read at each run from api.imf.org (1 request, no copy kept; log line in data/raw/commodity/imf/reads.log; network)
 fa commodity show gold [--from YYYY-MM]   # monthly gold price, USD per troy ounce, 1960 to the last month of the file (cache only)
+fa commodity show oil [--from YYYY-MM]    # monthly crude oil average, USD per barrel, from the same World Bank file (cache only)
+fa macro hqm-spread [--from YYYY-MM]      # monthly HQM 10Y less UST 10Y, from 1990-01 (downloads a missing Treasury year file)
+fa macro dollar [--from YYYY-MM]          # H.10 broad dollar index at each month end (Federal Reserve Board; 1 request, no copy; network)
+APCA_API_SECRET_KEY=... fa macro option-bars GLD URA   # Alpaca option bars at each month end from 2024-02 into data/raw (local only; network)
 fa estimates show IBM [--price P]                 # consensus by period, revisions, forward P/E, target against the last close, next report date
 fa earnings calendar [IBM...] [--tickers-file F] [--from D] [--days 60]   # Nasdaq earnings calendar scan, next report date of each ticker (network)
 fa earnings dates IBM JNJ [--tolerance 1]         # past report dates against the SEC 8-K list (mapcheck fetch --submissions TICKER)
@@ -507,15 +511,16 @@ cargo build --release --manifest-path rust/Cargo.toml # one time
 rust/target/release/fa trade fetch                    # download the bars (Yahoo) into data/raw/trading/
 rust/target/release/fa prices intraday SPY --interval 5m --from 2020-01-01   # 5-minute bars since a date (Alpaca, free key)
 rust/target/release/fa options history SPY --from 2024-03-01 --to 2024-03-29 # option surface of past dates from daily closes (Alpaca)
-rust/target/release/fa options check IBM --date 2026-11-19 [--rate R] [--time HHMM] [--min-size USD] [--iv-mark POINTS] [--compare D2] [--otm | --all-strikes]      # no-arbitrage checks of a stored chain at executable prices (bid and ask); upper parity bound only; without --rate the Treasury curve can be downloaded (one file), give --rate R for no network
+rust/target/release/fa options check SPX --date 2026-11-20 [--rate R] [--time HHMM] [--min-size USD] [--iv-mark POINTS] [--compare D2] [--otm | --all-strikes]      # no-arbitrage checks of a stored chain at executable prices (bid and ask); upper parity bound only; without --rate the Treasury curve can be downloaded (one file), give --rate R for no network
 rust/target/release/fa arb run --symbol SPX --date 2026-11-20 --rate 0.04 [--time HHMM] [--out PATH]      # the register checks (arbitrage/register/) on one stored snapshot: one table (id, class, status, tested, pass, break, not tested, dropped legs) and a JSON file; cache only, never downloads; exit 0 with breaks
 rust/target/release/fa options snapshot SPY --source alpaca                  # option chain of today (Alpaca, free key); SPX and VIX too (both roots; level and volatility from put-call parity)
 rust/target/release/fa options archive [SPX SPY VIX] [--keep-days N] [--min-share X] [--force]    # copy the live Alpaca chains with the time (fa options snapshot --source alpaca skips when a live Alpaca file of today exists unless --refresh; file <date>T<hhmm>.json and a gzip copy), refuse a half chain (below 80% of the last Alpaca file; --force or --min-share X to take a real shrink), and fetch the Cboe VX settlement file; readers take --date D (last file of the date) and --time HHMM
-rust/target/release/fa vol fit heston --symbol IBM --date 2026-11-19  # fit Heston (or bates) to a stored snapshot with bid and ask; error by expiry in vol points
+rust/target/release/fa vol fit heston --symbol SPX --date 2026-11-20  # fit Heston (or bates) to a stored snapshot with bid and ask; error by expiry in vol points
 rust/target/release/fa trade backtest                 # all bots, leaderboard (Rust, 1 second)
 rust/target/release/fa trade backtest --bot s14b_spy_trend_calls -v
 rust/target/release/fa trade backtest --max-risk 250  # larger risk for each trade
 rust/target/release/fa trade paper                    # one paper-trade step for each bot
+rust/target/release/fa trade insurer --bars            # the option insurer: one SPY put credit spread at a time (6f), model prices and Alpaca bars; a measurement, no order (first `--fetch`)
 rust/target/release/fa algo replay --strategy demo --date 2026-11-18   # algo engine on stored bars; live: fa algo run --strategy demo (needs the Alpaca keys; own simulator, no order; a pipe test outside the trading sleeves; run one Alpaca command at a time). PowerShell, from the REPO folder: $env:APCA_API_KEY_ID="..."; $env:APCA_API_SECRET_KEY="..."; .\rust\target\release\fa.exe algo run --strategy demo; stop and flatten: New-Item "$PWD\data\processed\algo\STOP" (the run prints the full path of this file; remove it before the next run). A run or a replay writes under `data/processed/algo/` of the repo folder, which git ignores
 ```
 
@@ -529,8 +534,8 @@ The code is in `rust/src/trading/`. It has 22 bots. Each bot has a research note
 Data sources (free, no key, no login). `fa trade fetch` gets the bars from the Yahoo
 chart endpoint. It waits 2 seconds between two requests. If Yahoo answers HTTP 429, the
 command waits, tries one more time, and then stops; the cache files stay as they are.
-`fa trade paper` prices with the model (`--no-live`; add `--no-refresh` to read only the cached bars, with no Yahoo download). It refuses a live option chain: the Cboe
-page prohibits automatic downloads, and the Alpaca chain has no adapter yet (T-20261121-cboe-off). Yahoo is not a source of option chains: it refuses a program that has no browser
+`fa trade paper` prices the new signals on the option chain of the Alpaca `indicative` feed (modified quotes; needs the two Alpaca keys; GET requests only).
+`--no-live` prices with the model (add `--no-refresh` to make no request at all). Yahoo is not a source of option chains: it refuses a program that has no browser
 identity (HTTP 429 at the crumb request).
 
 Limits that you must know before you trade:
@@ -542,7 +547,7 @@ Limits that you must know before you trade:
   exposure with a trend filter) and `s05_ic_0dte` (3 years of data; a small number of
   trades give most of the profit). Most other bots are negative results.
 - Paper-test a bot against live quotes before you use real money (board ticket
-  `options-paper-test`). The bots assume an expiry on each trading day. The live chain has
+  `options-paper-test`). The bots assume an expiry on each trading day. The option chain has
   daily expiries for the next two weeks only, then Fridays. A signal with an expiry that
   the chain does not list is priced with the model, and the report says so.
 

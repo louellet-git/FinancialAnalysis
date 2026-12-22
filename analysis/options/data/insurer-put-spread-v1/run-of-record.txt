@@ -1,0 +1,113 @@
+Output of the one registered run, 2026-12-22: fa trade insurer --bars (cache only). Two parts are left out of this public copy: the tables of the bar
+part and the column "worst spread" (a number of one spread).
+
+hypothesis trading/hypotheses/insurer-put-spread-v1.toml (commit 7f77f22c6db823f41abaff9b3feb0ceded0033d2, 2026-12-22T17:27:25+00:00, sha256 9577cb14cf6f9a24bd0a97803eeb08dab34ecf6157946b72495904ad97280450)
+code commit 2c3382008a339f633eab6051b3be348821f06181; data store commit ca85264931b7841035226b3864834c621084d5da
+days with an earlier volatility index close: 0; no crash row for 1987 (before the SPY data)
+MEASUREMENT, NO VERDICT on the edge: registered power 0.22 (row A1 asks 0.5 for a verdict). The power of each part:
+Test of a mean, two-sided 5%. n = 350 spreads that do not overlap (design 6.1, the whole history 1993 to 2026; the
+rule not to write lowers it, to about 290). sd = 190 USD (two-point estimate from design 6.2 for this strike and width:
+loss in 16.6%, win 101 USD, loss 405 USD; the 6f exits are not in it). d = 12 USD. power = Phi(d x sqrt(n) / sd - 1.96)
+= 0.22 (0.19 with n = 290; 0.41 if sd were 130). n for 0.8: about 1,970 spreads. Smallest d with power 0.5 at n = 350:
+20 USD. The bar part from 2024-02 has n = 30 at most: power 0.05.
+
+=== [model; measurement, no verdict on the edge] 1993-01-29 to 2026-11-18, one SPY put credit spread, 1 contract, USD after costs ===
+[model; measurement, no verdict on the edge] spreads closed 490 (open at the end 1); premium 61132, claims 53197, expenses 12054, net -4119; marked result -4142
+[model; measurement, no verdict on the edge] loss ratio 87.0%, expense ratio 19.7%, combined ratio 106.7%
+[model; measurement, no verdict on the edge] month mean -10.18 over 407 months, Newey-West t -1.76; deflated Sharpe probability 0.000; largest drawdown 5054; worst month 2000-01 -442
+[model; measurement, no verdict on the edge] exits: {Time: 238, Distance: 252}
+[model; measurement, no verdict on the edge] permitted entry days with no entry: {"credit below the multiple of the model error": 190}; days with no price of a leg: 0
+
+price label | year | closed | premium | claims | expenses | net | marked | benchmark: cash | SPY, same cash (not a test)
+model; measurement, no verdict on the edge | 1993 | 10 | 851 | 569 | 246 | 36 | 36 | 1952 | 5115
+model; measurement, no verdict on the edge | 1994 | 14 | 1257 | 1113 | 344 | -200 | -200 | 2988 | -449
+model; measurement, no verdict on the edge | 1995 | 9 | 687 | 180 | 221 | 286 | 288 | 3871 | 22227
+model; measurement, no verdict on the edge | 1996 | 13 | 1242 | 1142 | 320 | -220 | -201 | 3568 | 14320
+model; measurement, no verdict on the edge | 1997 | 13 | 1635 | 1125 | 320 | 190 | 189 | 3575 | 21541
+model; measurement, no verdict on the edge | 1998 | 16 | 2284 | 1893 | 394 | -3 | 18 | 3374 | 19442
+model; measurement, no verdict on the edge | 1999 | 14 | 1912 | 1484 | 344 | 83 | 135 | 3277 | 14276
+model; measurement, no verdict on the edge | 2000 | 21 | 2768 | 3254 | 517 | -1002 | -1029 | 4095 | -5242
+model; measurement, no verdict on the edge | 2001 | 19 | 2790 | 3082 | 467 | -759 | -735 | 2426 | -7312
+model; measurement, no verdict on the edge | 2002 | 27 | 4083 | 4526 | 664 | -1107 | -1214 | 1129 | -15128
+model; measurement, no verdict on the edge | 2003 | 14 | 1976 | 1464 | 344 | 168 | 161 | 708 | 18139
+model; measurement, no verdict on the edge | 2004 | 13 | 1366 | 1082 | 320 | -36 | 35 | 962 | 7037
+model; measurement, no verdict on the edge | 2005 | 12 | 987 | 524 | 295 | 168 | 119 | 2207 | 3213
+model; measurement, no verdict on the edge | 2006 | 7 | 613 | 237 | 172 | 204 | 230 | 3325 | 10210
+model; measurement, no verdict on the edge | 2007 | 13 | 1425 | 1247 | 320 | -142 | -142 | 3088 | 3886
+model; measurement, no verdict on the edge | 2008 | 24 | 3768 | 4238 | 590 | -1060 | -1044 | 958 | -27405
+model; measurement, no verdict on the edge | 2009 | 17 | 2940 | 2617 | 418 | -95 | -136 | 96 | 18194
+model; measurement, no verdict on the edge | 2010 | 17 | 2437 | 2172 | 418 | -153 | -167 | 89 | 10431
+model; measurement, no verdict on the edge | 2011 | 17 | 2523 | 1957 | 418 | 148 | 160 | 31 | 2469
+model; measurement, no verdict on the edge | 2012 | 14 | 1659 | 1516 | 344 | -202 | -202 | 55 | 10265
+model; measurement, no verdict on the edge | 2013 | 11 | 1103 | 557 | 271 | 275 | 326 | 34 | 19589
+model; measurement, no verdict on the edge | 2014 | 14 | 1428 | 1262 | 344 | -179 | -143 | 16 | 8761
+model; measurement, no verdict on the edge | 2015 | 13 | 1478 | 1015 | 320 | 142 | 82 | 29 | 1016
+model; measurement, no verdict on the edge | 2016 | 14 | 1559 | 1274 | 344 | -59 | -157 | 211 | 7865
+model; measurement, no verdict on the edge | 2017 | 7 | 591 | 5 | 172 | 413 | 485 | 645 | 13444
+model; measurement, no verdict on the edge | 2018 | 16 | 1900 | 2236 | 394 | -730 | -703 | 1363 | -2868
+model; measurement, no verdict on the edge | 2019 | 11 | 1168 | 887 | 271 | 11 | -7 | 1447 | 19213
+model; measurement, no verdict on the edge | 2020 | 16 | 2469 | 2013 | 394 | 62 | 123 | 247 | 15364
+model; measurement, no verdict on the edge | 2021 | 12 | 1537 | 647 | 295 | 596 | 648 | 25 | 18293
+model; measurement, no verdict on the edge | 2022 | 20 | 3061 | 3463 | 492 | -894 | -1001 | 1383 | -12531
+model; measurement, no verdict on the edge | 2023 | 13 | 1369 | 989 | 320 | 60 | 91 | 3552 | 16742
+model; measurement, no verdict on the edge | 2024 | 13 | 1225 | 947 | 320 | -42 | -64 | 3539 | 16140
+model; measurement, no verdict on the edge | 2025 | 12 | 1438 | 771 | 295 | 371 | 298 | 2870 | 12775
+model; measurement, no verdict on the edge | 2026 | 14 | 1603 | 1707 | 344 | -448 | -422 | 2321 | 6114
+
+price label | crash window | start | end | spreads | marked | total % | worst drawdown % | exits
+model; measurement, no verdict on the edge | 1997-10 | 1997-10-07 | 1997-11-25 | 2 | 173 | 0.24 | 0.09 | {Time: 2}
+model; measurement, no verdict on the edge | 1998-LTCM | 1998-07-17 | 1998-09-30 | 6 | -262 | -0.37 | 0.61 | {Time: 2, Distance: 4}
+model; measurement, no verdict on the edge | 2000-2002 | 2000-03-24 | 2002-11-07 | 59 | -2498 | -3.53 | 4.00 | {Time: 15, Distance: 44}
+model; measurement, no verdict on the edge | 2007-2009 | 2007-10-09 | 2009-04-07 | 35 | -1451 | -2.05 | 2.36 | {Time: 8, Distance: 27}
+model; measurement, no verdict on the edge | 2010-05-flash | 2010-04-23 | 2010-08-03 | 5 | -194 | -0.27 | 0.55 | {Time: 1, Distance: 4}
+model; measurement, no verdict on the edge | 2011-08 | 2011-04-29 | 2011-11-01 | 9 | -11 | -0.02 | 0.41 | {Time: 4, Distance: 5}
+model; measurement, no verdict on the edge | 2015-08 | 2015-05-21 | 2015-09-24 | 5 | -151 | -0.21 | 0.50 | {Time: 2, Distance: 3}
+model; measurement, no verdict on the edge | 2018-02 | 2018-01-26 | 2018-03-12 | 3 | -244 | -0.35 | 0.56 | {Time: 1, Distance: 2}
+model; measurement, no verdict on the edge | 2018-Q4 | 2018-09-20 | 2019-01-25 | 7 | -343 | -0.48 | 0.75 | {Time: 2, Distance: 5}
+model; measurement, no verdict on the edge | 2020-03 | 2020-02-19 | 2020-04-22 | 6 | -495 | -0.70 | 1.00 | {Time: 1, Distance: 5}
+model; measurement, no verdict on the edge | 2022 | 2022-01-03 | 2022-11-10 | 19 | -932 | -1.32 | 1.56 | {Time: 4, Distance: 15}
+model; measurement, no verdict on the edge | 2025-04 | 2025-02-19 | 2025-05-08 | 4 | -164 | -0.23 | 0.53 | {Time: 1, Distance: 3}
+model; measurement, no verdict on the edge | 2026-11 | 2026-10-06 | 2026-12-22 | 3 | -288 | -0.41 | 0.47 | {Time: 1, Distance: 2}
+
+[model; measurement, no verdict on the edge] section 9: design capital 200000; largest SL 442; lowest E 195465; lowest R 444.0; largest capital in use (assignment cash) 70800
+[model; measurement, no verdict on the edge] liquidity test failed on 0 days; SL above A x E on 0 days
+[model; measurement, no verdict on the edge] reserves: mean unearned premium 57.3, mean claim reserve 14.5, largest reserved liability 233
+[model; measurement, no verdict on the edge] full losses 0; line-stop events (2 in 60 days, not applied) 0
+[model; measurement, no verdict on the edge] net per year -122 USD = -0.06% of the design capital, -0.17% of the largest assignment cash
+
+[model, low side of the error band; measurement, no verdict on the edge] spreads 456; total -7368 USD; month mean -18.10, t -3.09
+
+=== [Alpaca historical bars]: the tables of this part stay in the local run (ruling of Quality and Risk, 2026-12-22); the summary of the gap is below ===
+
+=== [model, real strikes, the bar period; measurement, no verdict on the edge] 2024-02-01 to 2026-11-18, one SPY put credit spread, 1 contract, USD after costs ===
+[model, real strikes, the bar period; measurement, no verdict on the edge] spreads closed 37 (open at the end 1); premium 4048, claims 3268, expenses 910, net -130; marked result -153
+[model, real strikes, the bar period; measurement, no verdict on the edge] loss ratio 80.7%, expense ratio 22.5%, combined ratio 103.2%
+[model, real strikes, the bar period; measurement, no verdict on the edge] month mean -4.51 over 34 months, Newey-West t -0.30; deflated Sharpe probability 0.013; largest drawdown 577; worst month 2026-03 -350
+[model, real strikes, the bar period; measurement, no verdict on the edge] exits: {Time: 21, Distance: 16}
+[model, real strikes, the bar period; measurement, no verdict on the edge] permitted entry days with no entry: {"credit below the multiple of the model error": 5}; days with no price of a leg: 0
+
+price label | year | closed | premium | claims | expenses | net | marked | benchmark: cash | SPY, same cash (not a test)
+model, real strikes, the bar period; measurement, no verdict on the edge | 2024 | 11 | 1049 | 824 | 271 | -46 | -21 | 2384 | 9893
+model, real strikes, the bar period; measurement, no verdict on the edge | 2025 | 12 | 1408 | 750 | 295 | 362 | 288 | 2424 | 9906
+model, real strikes, the bar period; measurement, no verdict on the edge | 2026 | 14 | 1591 | 1693 | 344 | -447 | -420 | 2315 | 5330
+
+price label | crash window | start | end | spreads | marked | total % | worst drawdown % | exits
+model, real strikes, the bar period; measurement, no verdict on the edge | 2025-04 | 2025-02-19 | 2025-05-08 | 4 | -157 | -0.26 | 0.62 | {Time: 1, Distance: 3}
+model, real strikes, the bar period; measurement, no verdict on the edge | 2026-11 | 2026-10-06 | 2026-12-22 | 3 | -289 | -0.38 | 0.44 | {Time: 1, Distance: 2}
+
+[model, real strikes, the bar period; measurement, no verdict on the edge] section 9: design capital 200000; largest SL 443; lowest E 199757; lowest R 452.1; largest capital in use (assignment cash) 74300
+[model, real strikes, the bar period; measurement, no verdict on the edge] liquidity test failed on 0 days; SL above A x E on 0 days
+[model, real strikes, the bar period; measurement, no verdict on the edge] reserves: mean unearned premium 52.3, mean claim reserve 16.2, largest reserved liability 219
+[model, real strikes, the bar period; measurement, no verdict on the edge] full losses 0; line-stop events (2 in 60 days, not applied) 0
+[model, real strikes, the bar period; measurement, no verdict on the edge] net per year -54 USD = -0.03% of the design capital, -0.07% of the largest assignment cash
+
+=== gap; measurement, no verdict on the edge: [model] less [Alpaca historical bars], the same contracts and dates ===
+label | quantity | n | median | mean | mean abs | sd | p5 | p95
+gap; measurement, no verdict on the edge | spread (short less long), USD per share | 487 | 0.120 | 0.140 | 0.186 | 0.238 | -0.107 | 0.467
+gap; measurement, no verdict on the edge | short put, USD per share | 487 | 0.375 | 0.501 | 0.526 | 0.549 | -0.065 | 1.401
+gap; measurement, no verdict on the edge | long put, USD per share | 487 | 0.256 | 0.362 | 0.402 | 0.487 | -0.131 | 1.124
+gap; measurement, no verdict on the edge | short put, vol points | 487 | 1.175 | 1.233 | 1.329 | 1.116 | -0.262 | 3.281
+gap; measurement, no verdict on the edge | long put, vol points | 487 | 0.920 | 1.010 | 1.183 | 1.153 | -0.466 | 3.172
+gap; measurement, no verdict on the edge | credit at entry, USD per spread | 36 | 21.595 | 15.047 | 27.254 | 29.409 | -35.245 | 45.579
+dropped from the gap: {"close below 0.10 USD": 52, "no bar of a leg": 14, "volume below the minimum": 73}
+gap; measurement, no verdict on the edge: the same spreads and dates: net [model] -483 USD; net [Alpaca historical bars] -298 USD

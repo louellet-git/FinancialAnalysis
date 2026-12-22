@@ -7,7 +7,7 @@
 //! it can be old. So the result is "the gap between our model price and the Alpaca bar close". It is not the gap
 //! to the market. No past bid and ask exist.
 //!
-//! The bars are read at run time into a local cache (`<repo>/data/raw/alpaca_option_bars/`, git ignores
+//! The bars are read at run time into a local cache (`<repo>/data/local/alpaca_option_bars/`, git ignores
 //! `data/`). Nothing of them goes into git, the store, or a test (tests use invented values). A day with no bar is
 //! a day with no trade: it is NOT priced and it is NOT a fill (a missing day is not a model price).
 //!
@@ -21,6 +21,7 @@ use super::data::{load_market, Interval, MarketData, Store};
 use super::pricing::{bs_price, dividend_yield, set_atm_mult, set_price_knobs, year_fraction, SyntheticPricer, VolSnapshot, CLOSE_MINUTE};
 use crate::market::alpaca::{Bar, Client, Keys};
 use crate::market::keys::read_key;
+use crate::market::members_cli::{guard_not_store, local_dir};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -33,7 +34,7 @@ USAGE:
   fa trade pricecheck --fetch --from D --to D [--cache DIR] [--per-week N] [--seed N]
 
   --from, --to      first and last day, YYYY-MM-DD (the Alpaca option history starts in February 2024)
-  --cache DIR       the local cache (default: data/raw/alpaca_option_bars in the repository)
+  --cache DIR       the local cache (default: data/local/alpaca_option_bars in the repository; not in the clone of the data store)
   --fetch           read the Alpaca bars into the cache (the keys APCA_API_KEY_ID and APCA_API_SECRET_KEY; the secret
                     can be set by a proxy). Without --fetch the command reads the cache only and makes no request.
   --per-week N      cells of the sample for each week (default 10)
@@ -163,7 +164,7 @@ fn read_sample(path: &Path) -> Vec<Sampled> {
         .collect()
 }
 
-fn read_bars(path: &Path) -> Vec<BarRow> {
+pub(crate) fn read_bars(path: &Path) -> Vec<BarRow> {
     let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
     let mut seen = BTreeSet::new();
     text.lines()
@@ -176,7 +177,7 @@ fn read_bars(path: &Path) -> Vec<BarRow> {
         .collect()
 }
 
-fn append(path: &Path, header: &str, lines: &[String]) -> Result<(), String> {
+pub(crate) fn append(path: &Path, header: &str, lines: &[String]) -> Result<(), String> {
     use std::io::Write;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -267,6 +268,7 @@ fn spot_on(md: &MarketData, date: Date) -> Option<f64> {
 }
 
 fn fetch(repo: &Path, store: &Store, o: &Options, cache: &Path) -> Result<(), String> {
+    guard_not_store(cache)?;
     let Some(id) = read_key(repo, "APCA_API_KEY_ID") else { return Err("no APCA_API_KEY_ID: --fetch needs the Alpaca key".into()) };
     // The secret key can be set by a proxy that adds it to the request: a placeholder keeps the header.
     let secret = read_key(repo, "APCA_API_SECRET_KEY").unwrap_or_else(|| "set-by-proxy".into());
@@ -620,6 +622,11 @@ fn write_notrade(cache: &Path, u: &str, sample: &[Sampled], bars: &[BarRow]) -> 
     std::fs::write(cache.join(format!("{u}_notrade.csv")), text).map_err(|e| e.to_string())
 }
 
+/// The folder of the option bars. The default is outside `data/raw`, which can be the clone of the data store: a bar never goes there.
+pub fn bar_cache(repo: &Path, given: Option<&Path>) -> PathBuf {
+    given.map_or_else(|| local_dir(repo).join("alpaca_option_bars"), Path::to_path_buf)
+}
+
 /// `fa trade pricecheck`.
 pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
     if args.iter().any(|a| a == "-h" || a == "--help") {
@@ -627,7 +634,7 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
         return Ok(0);
     }
     let o = parse_args(args)?;
-    let cache = o.cache.clone().unwrap_or_else(|| repo.join("data/raw/alpaca_option_bars"));
+    let cache = bar_cache(repo, o.cache.as_deref());
     let store = Store::from_env(repo);
     if o.fetch {
         fetch(repo, &store, &o, &cache)?;
@@ -641,6 +648,21 @@ mod tests {
 
     fn opts() -> Options {
         parse_args(&["--from".into(), "2024-03-01".into(), "--to".into(), "2024-03-29".into()]).unwrap()
+    }
+
+    #[test]
+    fn a_bar_never_goes_into_the_store_clone() {
+        let repo = std::env::temp_dir().join(format!("fa-bar-cache-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&repo);
+        assert_eq!(bar_cache(&repo, None), repo.join("data/local/alpaca_option_bars"));
+        assert_eq!(bar_cache(&repo, Some(Path::new("/x"))), Path::new("/x"));
+        // The store clone at data/raw: the fetch stops before it reads a key or sends a request.
+        let clone = repo.join("data/raw");
+        std::fs::create_dir_all(clone.join(".git")).unwrap();
+        std::fs::write(clone.join(".git/config"), "[remote \"origin\"]\n\turl = https://github.com/louellet-git/fa-data\n").unwrap();
+        let e = fetch(&repo, &Store::new(clone.clone()), &opts(), &clone.join("alpaca_option_bars")).unwrap_err();
+        assert!(e.contains("fa-data") && e.contains("data/local"), "{e}");
+        let _ = std::fs::remove_dir_all(&repo);
     }
 
     // Invented values only: no real bar is in a test.

@@ -41,6 +41,8 @@ fa dcf auto TICKER [OPTIONS]
   --table FILE    parameter table (default analysis/priors/process_priors_2026-11-19.toml)
   --as-of DATE    date of the model and of the yield curve (default today)
   --rules K=V,..  change a rule of the builder (a flag is 0 or 1):
+                  base: base_roll (default 1: the four quarters to the last 10-Q; 0: the last fiscal year), roll_days, roll_scope,
+                  roll_shorter (the limits of the roll, A-047)
                   growth and fade: history_organic, own_sigma_nu, level_kappa, fade_to_cap, long_cap (the level of the
                   fade; else L), long_run (default 0.040: one number L for the fade level and the mean terminal
                   growth, the lower of the 10-year zero yield and this number, the growth of the economy of the FOMC
