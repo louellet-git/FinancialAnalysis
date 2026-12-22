@@ -50,6 +50,14 @@ The entry has four parts:
    power = Φ(d·√n / sd − 1.96). The `n` for a power of 0.8 is 7.84·sd²/d². If the observations overlap or depend on
    each other, use the count of independent ones.
 4. **The cost.** The cost of the test in USD (sessions and data), and the time to a verdict.
+5. **The live record.** Before the entry, look for a live fund or index that follows the rule or a near rule. Write its
+   result against the benchmark of the entry, with its period, its fee and its source. If you find none, write "none
+   found" and the places where you looked.
+6. **The evidence class.** One of: (a) an own test with a power of 0.5 or more on the years after the publication of the
+   idea; (b) the live record of a fund or an index; (c) published evidence only. A paper sleeve from class (c) is a test of
+   the order pipe, and no page calls its result an edge.
+
+Parts 5 and 6 were added on 2026-12-22 (decision of the Head of Staff; reason: `trading/research/2026-12-22-queue-candidates.md`).
 
 Power rules:
 - A hypothesis run with no power line is refused (the harness reads `entry.power` and `entry.power_value`). Only the five files
@@ -60,6 +68,8 @@ Power rules:
 - Power below 0.5: the run is refused. A result of such a test cannot support a decision: a miss says nothing, and a hit
   overstates the edge. Get more data, or choose a larger target with a reason from the decision rule.
 - Power from 0.5 to 0.8: the run is permitted. The verdict says "low power" and gives the value.
+- For a published idea, the power of 0.5 or more must hold on the years after the publication. A test on the years before
+  the publication is a replication: the entry and the verdict call it that, and it does not give class (a).
 
 The queue order is the expected value for each unit of cost:
 `prior_real × value_if_real × power_value / cost_usd`. `prior_real` is your probability that the edge is real before the
@@ -104,7 +114,13 @@ power_value = 0.81             # 0 to 1; below 0.5 the run is refused
 cost_usd = 40                  # the cost of the test
 prior_real = 0.3               # 0 to 1, before the test
 value_if_real = 4000           # USD a year at the design capital
+live_record = "text: the fund or index, its result against the benchmark, its period and source; or none found and where"
+evidence_class = "a"           # a, b or c (part 6)
 ```
+
+The harness and `fa trade insurer` do not read `live_record` and `evidence_class` yet, and they refuse an unknown field
+of `[entry]`. Until they read them, a file that one of these commands checks writes the two parts in its `choices` text;
+a file that no command checks puts them in `[entry]`.
 
 The run uses the strategy, the params and the universe of the file. A value on the command line that differs from
 the file is an error. `--start` and `--end` stay on the command line unless the file has them.
