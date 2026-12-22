@@ -51,3 +51,11 @@ Affected: each signal after 2026-12-15 and the targets file of March; the price 
 
 Parts: (1) the rule, the clauses, the trap and the source table: this branch, documents only. (2) The code of the run-time read
 and point 6: a next pull request, with the key change.
+
+## The weekly market premium (Head of Economics, 2026-12-22)
+- The stored point `series/premium/079b22470980/2026-12-18` has the anchor 2026-12-15: it is a value of 12-15. Do not use it as a point of
+  12-18. A folder is written one time and not changed, so the rerun gets a new engine folder.
+- From 2026-12-25 the weekly run writes no row: it refuses an anchor older than 7 days (`ANCHOR_MAX_AGE`, `auto_premium.rs`).
+- The run-time read must also serve this run. The update machine has no Alpaca key, and `values.csv` has a column of closes. So the
+  rerun runs where the key is, and it must not write that column to the store (the premium and the values are our results).
+- The SEC repair (store 385e6c48e) does not change the points of 12-04 and 12-11 (Head of Economics, same engine commit).

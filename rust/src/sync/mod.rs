@@ -289,6 +289,10 @@ pub fn render_status(plan: &Plan, cfg: &SyncConfig, ctx: &Ctx, env: &EnvInfo) ->
         let oldest = plan.oldest.iter().find(|(s, _)| s == set).map_or(String::new(), |(_, d)| format!("; oldest record {d}"));
         out += &format!("  {:<10} {:>5} current, {:>5} old, {:>5} no data   (max age {}{oldest})\n", set.name(), c.current, c.old, c.missing, unit_text(*set, cfg.age_of(*set)));
     }
+    if !plan.waiting.is_empty() {
+        let names: Vec<String> = plan.waiting.iter().map(|(t, d)| format!("{t} {d}")).collect();
+        out += &format!("  sec: {} of the current ones have a 10-K or 10-Q that the SEC company facts do not have: {}\n", names.len(), names.join(", "));
+    }
     for (set, why) in &plan.skipped {
         out += &format!("  {:<10} skipped: {why}\n", set.name());
     }

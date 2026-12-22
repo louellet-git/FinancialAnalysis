@@ -19,9 +19,9 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
 1. `T-20261222-sleeve-start-safe` (A-119): PR 562, PASS of Quality. The merge waits for the owner's word: do not merge it.
    After it: Quality clears the dates; tell the Head of Staff which programs read a store close as a current price (only
    the selection, `fa dcf sleeve`; the report and the paper runs read Alpaca).
-2. The insurer. I4 is done: PR 566, at the gate. -8.4 USD a spread after costs (490 spreads, model; a measurement, no
+2. The insurer. I4 is done (PR 566, merged). -8.4 USD a spread after costs (490 spreads, model; a measurement, no
    verdict): 6f is a pipe test, not income. The next entry uses sd 103, n 490, at least 21 earlier trials, power >= 0.5.
-   Then S4: `T-20261222-insurer-order-code`. B3 is in build at Technology. `T-20261121-paper-alpaca-chain` is on this path.
+   Move the bar cache to `data/local` before the next `--fetch`. Then S4: `T-20261222-insurer-order-code`. B3 is in build at Technology. `T-20261121-paper-alpaca-chain` is in work.
 3. `T-20261214-e7-signals`: signal B failed all four tests (PR 565, merged). Signal A waits for the loaders and GVZ.
 4. One order-code PR after 562: branch claude/quant-targets-batch (gross check, six targets-run tickets, firing texts with
    a test, rates fix, Quality's NITs and its condition on a buy ahead of an unsold name). Before the March targets file:
