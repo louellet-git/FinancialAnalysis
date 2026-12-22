@@ -43,7 +43,8 @@ pub const SYMBOLS: [&str; 1] = ["SPY"];
 /// The capital of every percent limit is the SLEEVE capital: the capital share of the sleeve (`SLEEVE_STOCK_SHARE_PCT`, `SLEEVE_OPTION_SHARE_PCT`)
 /// times the equity of the paper account, read before the run (decision of Quality and Risk, 2026-11-30, gate G3 of step B).
 pub struct Limits {
-    /// Gross exposure at most this percent of the sleeve capital (no leverage).
+    /// Gross exposure at most this percent (no leverage): the sleeve's own positions plus the order against the sleeve capital, and the positions
+    /// of the whole account plus the order against the account equity.
     pub gross_pct: f64,
     /// One position at entry, percent of the capital.
     pub position_entry_pct: f64,
@@ -220,7 +221,11 @@ pub struct OrderReq {
 pub struct Facts {
     pub capital: Option<f64>,
     pub cash: Option<f64>,
+    /// The market value of the sleeve's OWN positions (its ledger at the broker's values, `sleeve_gross`). `None`: not known.
     pub gross: Option<f64>,
+    /// The market value of all the positions of the account, and the equity of the account (the account limit).
+    pub account_gross: Option<f64>,
+    pub account_equity: Option<f64>,
     pub position_qty: Option<i64>,
     pub open_buy_qty: i64,
     pub open_sell_qty: i64,
@@ -321,6 +326,13 @@ pub fn check_order(req: &OrderReq, f: &Facts, strict: bool) -> (Vec<String>, Vec
                     over("one issuer", after_value, LIMITS.issuer_pct, &mut no);
                     if !need("the gross exposure", f.gross.is_none(), &mut no) && f.gross.unwrap_or(0.0) + value > cap * LIMITS.gross_pct / 100.0 {
                         no.push(format!("gross exposure {:.2} USD plus {value:.2} USD is over {}% of the capital", f.gross.unwrap_or(0.0), LIMITS.gross_pct));
+                    }
+                }
+                // The account limit: the positions of the whole account plus the order, against the account equity.
+                if !need("the gross exposure of the account", f.account_gross.is_none(), &mut no) && !need("the account equity", f.account_equity.is_none(), &mut no) {
+                    let (all, equity) = (f.account_gross.unwrap_or(0.0), f.account_equity.unwrap_or(0.0));
+                    if all + value > equity * LIMITS.gross_pct / 100.0 {
+                        no.push(format!("account gross exposure {all:.2} USD plus {value:.2} USD is over {}% of the account equity {equity:.2} USD", LIMITS.gross_pct));
                     }
                 }
                 if !need("the 20-day dollar volume", f.adv.is_none(), &mut no) {
@@ -448,6 +460,28 @@ pub fn parse_positions(v: &Value, symbol: &str) -> Result<(i64, f64), String> {
     }
     Ok((qty, gross))
 }
+
+/// The gross exposure of ONE sleeve: `own` is its ledger, `(symbol, units)`, and each position counts at its share of the broker's market value
+/// (of an option, the value has the 100 shares already). An error (fail closed) when the broker holds less of a symbol than the ledger, or the
+/// ledger is short.
+pub fn sleeve_gross(v: &Value, own: &[(String, i64)]) -> Result<f64, String> {
+    let list = v.as_array().ok_or("the positions reply is not a list")?;
+    let mut gross = 0.0;
+    for (sym, units) in own.iter().filter(|(_, u)| *u != 0) {
+        let p = list.iter().find(|p| p["symbol"].as_str() == Some(sym.as_str())).ok_or_else(|| format!("the account has no position in {sym}, which the ledger of the sleeve holds"))?;
+        let total = units_of(&p["qty"]).map_err(|e| format!("the position of {sym}: {e}"))?;
+        if *units < 0 || total < *units {
+            return Err(format!("{sym}: the ledger of the sleeve holds {} and the account {}", fmt_units(*units), fmt_units(total)));
+        }
+        let mv = num(&p["market_value"]).ok_or("a position has no readable market value")?;
+        gross += mv.abs() * *units as f64 / total as f64;
+    }
+    Ok(gross)
+}
+
+/// `(quantity of the symbol or of the held contract, gross exposure of the account, the number of option positions in step B, the sleeve's own
+/// gross exposure)`.
+type PositionsRead = (i64, f64, Option<usize>, Result<f64, String>);
 
 /// The average entry price of the symbol from `GET /v2/positions`.
 fn avg_entry(v: &Value, symbol: &str) -> Option<f64> {
@@ -876,7 +910,12 @@ pub fn check_position_is_ours(held: i64, ours_net: i64, symbol: &str) -> Result<
 #[derive(Debug, Clone)]
 pub struct BrokerState {
     pub held: HeldPosition,
+    /// The market value of all the positions of the account.
     pub gross: f64,
+    /// The market value of this sleeve's own positions (its whole ledger, `sleeve_gross`).
+    pub own_gross: f64,
+    /// This sleeve's ledger outside the symbol of the run (for an option run: outside the options of the underlying), `(symbol, units)`.
+    pub own_rest: Vec<(String, i64)>,
     /// Our orders of the New York day.
     pub today: Vec<DayOrder>,
     /// Our orders of all days (read only when a position is held: it must be ours).
@@ -1405,6 +1444,9 @@ pub fn read_sleeve_state(get: &mut dyn FnMut(&str) -> Result<Value, String>, sle
     let (tag, mult) = if option_run { (option_tag(underlying), option::MULTIPLIER) } else { (underlying.to_string(), 1) };
     let ok = |s: &str| if option_run { option::is_option_of(s, underlying) } else { s == underlying };
     // This sleeve's position: by the symbol (step A), or by the option symbol (step B: at most one).
+    let own_rest: Vec<(String, i64)> = led.iter().filter(|(sym, _)| !ok(sym)).filter_map(|(sym, m)| m.get(sleeve).filter(|q| **q != 0).map(|q| (sym.clone(), *q))).collect();
+    let own_all: Vec<(String, i64)> = led.iter().filter_map(|(sym, m)| m.get(sleeve).map(|q| (sym.clone(), *q))).collect();
+    let own_gross = sleeve_gross(&pos_reply, &own_all).map_err(|e| format!("the gross exposure of sleeve {sleeve}: {e}"))?;
     // This run trades whole shares (or contracts): its own entries are converted from units; a fraction is an error (fail closed).
     let mine: Vec<(String, i64)> = led.iter().filter(|(sym, _)| ok(sym)).filter_map(|(sym, m)| m.get(sleeve).filter(|q| **q != 0).map(|q| whole_shares(*q, &format!("the ledger of sleeve {sleeve} in {sym}")).map(|w| (sym.clone(), w)))).collect::<Result<_, _>>()?;
     if mine.len() > 1 {
@@ -1469,7 +1511,7 @@ pub fn read_sleeve_state(get: &mut dyn FnMut(&str) -> Result<Value, String>, sle
     let underlying_held = if option_run { whole_shares(led.get(underlying).and_then(|m| m.get(sleeve)).copied().unwrap_or(0), &format!("the ledger of sleeve {sleeve} in {underlying}"))? } else { 0 };
     let underlying_value = underlying_held as f64 * acct_pos.iter().find(|p| p.symbol == underlying).and_then(|p| p.current_price.or(p.last_day_price).or(p.avg_entry)).unwrap_or(0.0);
     let positions = if option_run && qty != 0 { vec![OptPos { symbol: held_symbol.clone(), qty, avg_entry: held.avg_entry, last_day_price: held.last_day_price }] } else { vec![] };
-    Ok((BrokerState { held, gross, today, ours_net_all: Some(ours_net), all_ids, history_peak: history, history_points, open_orders, foreign_open, own_cash_all, mark_price, steps, other_today_qty }, OptExtra { positions, notices, notice_list, underlying_held, underlying_value }))
+    Ok((BrokerState { held, gross, own_gross, own_rest, today, ours_net_all: Some(ours_net), all_ids, history_peak: history, history_points, open_orders, foreign_open, own_cash_all, mark_price, steps, other_today_qty }, OptExtra { positions, notices, notice_list, underlying_held, underlying_value }))
 }
 
 /// The start state of the stock sleeve spy-a (step A).
@@ -1752,6 +1794,8 @@ pub struct PaperHook {
     started: bool,
     failed: Option<String>,
     broker_pos: i64,
+    /// This sleeve's ledger at the start outside `broker_pos` (`BrokerState::own_rest`). `None`: the ledger is not read.
+    own_rest: Option<Vec<(String, i64)>>,
     cash_flow: f64,
     last_mid: f64,
     day_loss_limit: f64,
@@ -1965,6 +2009,7 @@ impl PaperHook {
             started: false,
             failed: None,
             broker_pos: 0,
+            own_rest: None,
             cash_flow: prior_cash_flow,
             last_mid: 0.0,
             day_loss_limit: f64::INFINITY,
@@ -2458,7 +2503,8 @@ impl PaperHook {
         self.sleeve_pnl_peak = pnl_peak;
         // The shares of an exercise that the option sleeve holds are kept at their mark of the start (the run trades the call only).
         self.sleeve_pnl_offset = cash_all - broker_cf - carried_adjust + extra.as_ref().map_or(0.0, |e| e.underlying_value);
-        self.facts = Facts { capital: Some(capital), cash: Some(acct.cash), gross: Some(st.gross), position_qty: Some(qty), adv, ..Facts::default() };
+        self.own_rest = Some(st.own_rest.clone());
+        self.facts = Facts { capital: Some(capital), cash: Some(acct.cash), gross: Some(st.own_gross), account_gross: Some(st.gross), account_equity: Some(acct.equity), position_qty: Some(qty), adv, ..Facts::default() };
         self.day_loss_limit = numbers.day_limit;
         for n in &notes {
             self.log_soft(json!({"kind": "paper_note", "note": n}));
@@ -2523,18 +2569,31 @@ impl PaperHook {
         Ok(sleeve_pnl_path(steps, &closes, &days, today))
     }
 
-    /// `(quantity of the symbol or of the held contract, gross exposure, the number of option positions in step B)`.
-    fn read_positions(&mut self) -> Result<(i64, f64, Option<usize>), String> {
+    /// The sleeve's own gross exposure now, from a positions reply: its ledger of the start, and the position of the run (`broker_pos`).
+    fn own_gross(&self, v: &Value) -> Result<f64, String> {
+        let mut own = self.own_rest.clone().ok_or("the ledger of the sleeve is not known")?;
+        if self.broker_pos != 0 {
+            let symbol = match self.opt.as_ref().filter(|_| self.is_option()) {
+                Some(o) => o.contract.as_ref().map(|c| c.0.clone()).ok_or("the held contract is not known")?,
+                None => self.symbol.clone(),
+            };
+            own.push((symbol, self.broker_pos * UNITS_PER_SHARE));
+        }
+        sleeve_gross(v, &own)
+    }
+
+    /// One read of the positions for the checks of an order.
+    fn read_positions(&mut self) -> Result<PositionsRead, String> {
         let v = self.call(Method::Get, "/v2/positions", None)?;
         if self.is_option() {
             let (_, gross) = parse_positions(&v, "")?;
             let opts = parse_option_positions(&v)?;
             let want = self.opt.as_ref().and_then(|o| o.contract.as_ref()).map(|c| c.0.clone()).unwrap_or_default();
             let qty = opts.iter().filter(|p| p.symbol == want).map(|p| p.qty).sum();
-            return Ok((qty, gross, Some(opts.len())));
+            return Ok((qty, gross, Some(opts.len()), self.own_gross(&v)));
         }
         let (q, g) = parse_positions(&v, &self.symbol)?;
-        Ok((q, g, None))
+        Ok((q, g, None, self.own_gross(&v)))
     }
 
     /// Fresh account facts for one order. A failed read leaves the fact `None`, so the order is refused.
@@ -2542,6 +2601,8 @@ impl PaperHook {
         self.facts.capital = None;
         self.facts.cash = None;
         self.facts.gross = None;
+        self.facts.account_gross = None;
+        self.facts.account_equity = None;
         self.facts.position_qty = None;
         self.facts.option_positions = None;
         self.facts.sleeve_cash = None;
@@ -2551,6 +2612,7 @@ impl PaperHook {
         if let Ok(a) = self.call(Method::Get, "/v2/account", None).and_then(|v| parse_paper_account(&v)) {
             self.facts.capital = Some(self.sleeve_capital(a.equity));
             self.facts.cash = Some(a.cash);
+            self.facts.account_equity = Some(a.equity);
             self.facts.sleeve_cash = a.last_equity.and_then(|l| self.sleeve_own_cash(l));
             if self.close.is_none() {
                 self.account_stop_check(&a);
@@ -2558,8 +2620,12 @@ impl PaperHook {
         }
         // The position of the checks is this sleeve's own (its ledger: the start position and the fills of this run), never the broker total: a sell
         // of this sleeve never sells another sleeve's shares (long only by sleeve). The broker total must hold it; else the position is not known.
-        if let Ok((total, g, _)) = self.read_positions() {
-            self.facts.gross = Some(g);
+        if let Ok((total, all, _, own_gross)) = self.read_positions() {
+            self.facts.account_gross = Some(all);
+            match own_gross {
+                Ok(g) => self.facts.gross = Some(g),
+                Err(e) => self.log_soft(json!({"kind": "paper_note", "note": format!("the gross exposure of the sleeve is not known, so a buy is refused: {e}")})),
+            }
             let own = self.broker_pos;
             if total >= own {
                 self.facts.position_qty = Some(own);
@@ -6065,11 +6131,13 @@ mod tests {
         status_all: Option<u16>,
         /// The `lastday_price` of the held SPY position (the close of the day before).
         lastday: String,
+        /// The market value of one held SPY share.
+        value_per_share: f64,
         markers: super::marker_mock::Markers,
     }
 
     fn world() -> Rc<RefCell<World>> {
-        Rc::new(RefCell::new(World { pos: 0, cash: 100_000.0, equity: 100_000.0, status: "ACTIVE", orders: vec![], fill: true, fill_on_get: false, post_override: None, get_override: None, fail_all: false, clock_open: true, on_post: vec![], calendar_close: Some("16:00".into()), fill_on_cancel: false, last_equity: None, status_all: None, history: (200, json!({"timestamp": [1, 2, 3, 4], "equity": [99_000.0, 100_000.0, null, 100_000.0], "timeframe": "1D"}).to_string()), all_override: None, lastday: "699.00".into(), markers: Default::default() }))
+        Rc::new(RefCell::new(World { pos: 0, cash: 100_000.0, equity: 100_000.0, status: "ACTIVE", orders: vec![], fill: true, fill_on_get: false, post_override: None, get_override: None, fail_all: false, clock_open: true, on_post: vec![], calendar_close: Some("16:00".into()), fill_on_cancel: false, last_equity: None, status_all: None, history: (200, json!({"timestamp": [1, 2, 3, 4], "equity": [99_000.0, 100_000.0, null, 100_000.0], "timeframe": "1D"}).to_string()), all_override: None, lastday: "699.00".into(), value_per_share: 700.0, markers: Default::default() }))
     }
 
     struct Mock {
@@ -6103,7 +6171,7 @@ mod tests {
                 (Method::Get, "/v2/clock") => ok(json!({"is_open": w.clock_open, "next_open": "2026-09-22T09:30:00-04:00"}).to_string()),
                 (Method::Get, "/v2/account") => ok(json!({"status": w.status, "trading_blocked": false, "account_blocked": false, "currency": "USD", "equity": w.equity.to_string(), "cash": w.cash.to_string(), "last_equity": w.last_equity.unwrap_or(w.equity).to_string(), "account_number": ACCOUNT_NUMBER}).to_string()),
                 (Method::Get, "/v2/positions") => {
-                    let list = if w.pos == 0 { vec![] } else { vec![json!({"symbol": "SPY", "qty": w.pos.to_string(), "market_value": (w.pos as f64 * 700.0).to_string(), "avg_entry_price": "700.00", "lastday_price": w.lastday, "account_number": ACCOUNT_NUMBER})] };
+                    let list = if w.pos == 0 { vec![] } else { vec![json!({"symbol": "SPY", "qty": w.pos.to_string(), "market_value": (w.pos as f64 * w.value_per_share).to_string(), "avg_entry_price": "700.00", "lastday_price": w.lastday, "account_number": ACCOUNT_NUMBER})] };
                     ok(Value::Array(list).to_string())
                 }
                 (Method::Get, p) if p.starts_with("/v2/account/portfolio/history") => Ok(Reply { status: w.history.0, body: w.history.1.clone() }),
@@ -6430,7 +6498,7 @@ mod tests {
     // ---- control 3: limits
 
     fn good_facts() -> Facts {
-        Facts { capital: Some(100_000.0), cash: Some(100_000.0), sleeve_cash: Some(100_000.0), gross: Some(0.0), position_qty: Some(0), adv: Some(1e9), budget_left: 50, ..Facts::default() }
+        Facts { capital: Some(100_000.0), cash: Some(100_000.0), sleeve_cash: Some(100_000.0), gross: Some(0.0), account_gross: Some(0.0), account_equity: Some(1e6), position_qty: Some(0), adv: Some(1e9), budget_left: 50, ..Facts::default() }
     }
     fn buy1(px: f64) -> OrderReq {
         OrderReq { instrument: Instrument::Stock, symbol: "SPY".into(), side: Side::Buy, qty: 1, limit: px }
@@ -7974,7 +8042,7 @@ sleeve = "spy-a"
 
     #[test]
     fn control_6_a_one_long_call_only_one_position_no_put_no_short_no_second_contract() {
-        let f = Facts { capital: Some(100_000.0), cash: Some(100_000.0), sleeve_cash: Some(100_000.0), gross: Some(0.0), position_qty: Some(0), adv: Some(1e9), budget_left: 50, option_positions: Some(0), ..Facts::default() };
+        let f = Facts { capital: Some(100_000.0), cash: Some(100_000.0), sleeve_cash: Some(100_000.0), gross: Some(0.0), account_gross: Some(0.0), account_equity: Some(1e6), position_qty: Some(0), adv: Some(1e9), budget_left: 50, option_positions: Some(0), ..Facts::default() };
         let buy = |sym: &str, q: i64| OrderReq { instrument: Instrument::Option, symbol: sym.into(), side: Side::Buy, qty: q, limit: 10.0 };
         assert!(check_order(&buy(OSYM, 1), &f, true).0.is_empty());
         for (sym, word) in [("SPY261012P00700000", "not a call"), ("SPXW261012C07000000", "not a call"), ("QQQ261012C00500000", "not a call"), ("SPY", "not a call"), ("SPY1261012C00700000", "not a call")] {
@@ -8010,7 +8078,7 @@ sleeve = "spy-a"
 
     #[test]
     fn control_6_b_the_max_loss_is_the_debit_times_100_and_must_be_inside_the_cap_and_the_cash() {
-        let f = Facts { capital: Some(100_000.0), cash: Some(100_000.0), sleeve_cash: Some(100_000.0), gross: Some(0.0), position_qty: Some(0), adv: Some(1e9), budget_left: 50, option_positions: Some(0), ..Facts::default() };
+        let f = Facts { capital: Some(100_000.0), cash: Some(100_000.0), sleeve_cash: Some(100_000.0), gross: Some(0.0), account_gross: Some(0.0), account_equity: Some(1e6), position_qty: Some(0), adv: Some(1e9), budget_left: 50, option_positions: Some(0), ..Facts::default() };
         let buy = |limit: f64| OrderReq { instrument: Instrument::Option, symbol: OSYM.into(), side: Side::Buy, qty: 1, limit };
         // 5% of 100,000 is 5,000 USD: a debit of 50.00 is 5,000 (allowed), 50.01 is over.
         assert!(check_order(&buy(50.0), &f, true).0.is_empty());
@@ -10695,6 +10763,101 @@ sleeve = "spy-a"
     }
 
     #[test]
+    fn the_gross_of_a_sleeve_is_its_own_positions_so_the_numbers_of_2026_12_16_pass() {
+        // 2026-12-16: dcf-stocks holds 17,467.50 USD (here 25 SPY at 698.70), the capital of spy-a is 14,768 USD (15% of 98,453.34), a buy of 689.56.
+        let w = world();
+        sleeve_order(&w, "fa-2026-09-18-dcf-stocks-demo-SPY-0001", "buy", "filled");
+        w.borrow_mut().orders[0].qty = 25;
+        {
+            let mut x = w.borrow_mut();
+            x.pos = 25;
+            x.value_per_share = 698.70;
+            x.equity = 98_453.34;
+        }
+        let mut r = rig_on("own-gross-1216", &w, Some("spy-a"));
+        started(&mut r).unwrap();
+        assert_eq!(r.h.facts.gross, Some(0.0), "spy-a holds nothing");
+        decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
+        let p = posts(&r);
+        assert_eq!(p.len(), 1, "{}", r.buf.text());
+        assert_eq!((r.h.facts.account_gross, r.h.facts.gross), (Some(17_467.50), Some(0.0)));
+        let buy = OrderReq { instrument: Instrument::Stock, symbol: "SPY".into(), side: Side::Buy, qty: 1, limit: 689.56 };
+        let f = Facts { capital: Some(14_768.0), gross: Some(0.0), account_gross: Some(17_467.50), account_equity: Some(98_453.34), ..good_facts() };
+        assert_eq!(check_order(&buy, &f, true).0, Vec::<String>::new());
+        // The sleeve limit is exact: its own 14,078.44 plus 689.56 is 14,768.00.
+        assert!(check_order(&buy, &Facts { gross: Some(14_078.44), ..f.clone() }, true).0.is_empty());
+        let no = check_order(&buy, &Facts { gross: Some(14_078.45), ..f.clone() }, true).0;
+        assert_eq!(no, vec!["gross exposure 14078.45 USD plus 689.56 USD is over 100% of the capital".to_string()]);
+        // The account limit is exact too: 97,763.78 plus 689.56 is the equity.
+        assert!(check_order(&buy, &Facts { account_gross: Some(97_763.78), ..f.clone() }, true).0.is_empty());
+        let no = check_order(&buy, &Facts { account_gross: Some(97_763.79), ..f.clone() }, true).0;
+        assert_eq!(no, vec!["account gross exposure 97763.79 USD plus 689.56 USD is over 100% of the account equity 98453.34 USD".to_string()]);
+        for (unknown, word) in [(Facts { gross: None, ..f.clone() }, "the gross exposure is not known"), (Facts { account_gross: None, ..f.clone() }, "the gross exposure of the account is not known"), (Facts { account_equity: None, ..f.clone() }, "the account equity is not known")] {
+            assert!(check_order(&buy, &unknown, true).0.iter().any(|m| m.contains(word)), "{word}");
+        }
+        // The option order counts 100 times: 18,960 plus 10.40 x 100 is 20,000.
+        let call = OrderReq { instrument: Instrument::Option, symbol: OSYM.into(), side: Side::Buy, qty: 1, limit: 10.4 };
+        let f = Facts { capital: Some(20_800.0), gross: Some(19_760.0), option_positions: Some(0), ..good_facts() };
+        assert!(check_order(&call, &f, true).0.is_empty());
+        assert!(check_order(&call, &Facts { gross: Some(19_761.0), ..f }, true).0.iter().any(|m| m.starts_with("gross exposure 19761.00 USD plus 1040.00")));
+    }
+
+    #[test]
+    fn the_account_gross_limit_still_refuses_a_buy_of_a_sleeve_that_holds_nothing() {
+        // dcf-stocks holds 141 SPY at 700 = 98,700 USD of an account of 99,000 USD: 98,700 + 700.10 is over the account equity.
+        let w = world();
+        sleeve_order(&w, "fa-2026-09-18-dcf-stocks-demo-SPY-0001", "buy", "filled");
+        w.borrow_mut().orders[0].qty = 141;
+        w.borrow_mut().pos = 141;
+        w.borrow_mut().equity = 99_000.0;
+        let mut r = rig_on("account-gross", &w, Some("spy-a"));
+        started(&mut r).unwrap();
+        decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
+        assert!(posts(&r).is_empty());
+        assert!(r.buf.text().contains("account gross exposure 98700.00 USD plus"), "{}", r.buf.text());
+    }
+
+    #[test]
+    fn a_sleeve_counts_its_share_of_a_position_and_an_unknown_ledger_refuses() {
+        let v = json!([{"symbol": "SPY", "qty": "4", "market_value": "2800"}, {"symbol": "AAA", "qty": "10.5", "market_value": "1050"}, {"symbol": OSYM, "qty": "1", "market_value": "1040"}]);
+        let u = UNITS_PER_SHARE;
+        // 1 of 4 SPY (700) and the call (its broker value has the 100 shares); AAA is of another sleeve.
+        assert_eq!(sleeve_gross(&v, &[("SPY".into(), u), (OSYM.into(), u)]).unwrap(), 1_740.0);
+        assert_eq!(sleeve_gross(&v, &[]).unwrap(), 0.0);
+        assert!(sleeve_gross(&v, &[("SPY".into(), 5 * u)]).unwrap_err().contains("holds 5"));
+        assert!(sleeve_gross(&v, &[("BBB".into(), u)]).unwrap_err().contains("no position in BBB"));
+        assert!(sleeve_gross(&v, &[("SPY".into(), -u)]).is_err());
+        // A hook that has not read the ledger does not know the number.
+        let mut r = rig_on("own-unknown", &world(), Some("spy-a"));
+        assert!(r.h.own_gross(&v).unwrap_err().contains("not known"));
+        started(&mut r).unwrap();
+        assert_eq!(r.h.own_gross(&v).unwrap(), 0.0);
+    }
+
+    #[test]
+    fn the_shares_in_the_option_sleeve_ledger_count_in_its_gross_and_a_ledger_that_the_broker_does_not_hold_refuses() {
+        // spy-opt-b exercised a call on 09-02 (older than the notice window): it holds 100 SPY, 70,000 USD, against a capital of 50,000 USD.
+        let w = oworld();
+        {
+            let mut x = w.borrow_mut();
+            x.orders.push(OOrd { id: "ord-1".into(), cid: "fa-2026-09-01-spy-opt-b-demo-SPYOPT-0001".into(), symbol: OSYM.into(), side: "buy".into(), qty: 1, limit: "1.00".into(), status: "filled".into(), avg: None });
+            x.notices.push(json!({"activity_type": "OPEXC", "date": "2026-09-02", "symbol": OSYM, "qty": "-1"}));
+            x.extra_positions.push(("SPY".into(), 100));
+        }
+        let (mut r, s) = orig_with("own-shares", base_contracts(), vec![quote(OSYM, Some(10.0), Some(10.4), 2)], w.clone(), true);
+        s.unwrap();
+        assert_eq!(r.h.facts.gross, Some(70_000.0));
+        decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
+        assert!(oposts(&r).is_empty());
+        assert!(refusal_text(&r).contains("gross exposure 70000.00 USD plus 1040.00"), "{}", refusal_text(&r));
+        // The broker now holds less than the ledger: the number is not known, so the buy is refused.
+        w.borrow_mut().extra_positions[0].1 = 50;
+        decide(&mut r.h, 1, Side::Buy, 1, &spy(T0 + 1_000));
+        assert!(oposts(&r).is_empty());
+        assert!(refusal_text(&r).contains("cannot check: the gross exposure is not known"), "{}", refusal_text(&r));
+    }
+
+    #[test]
     fn spy_a_and_spy_opt_b_buy_at_the_same_time_against_the_cash_and_the_gross_of_one_account() {
         // One account, the two sleeves that run. Invented values: cash 1,500 USD; A buys 1 SPY at 700.10, then B's call costs 10.40 x 100 = 1,040.
         let make_a = |name: &str, w: &Rc<RefCell<OWorld>>| {
@@ -10714,7 +10877,8 @@ sleeve = "spy-a"
         decide(&mut b.h, 0, Side::Buy, 1, &spy(T0 + 500));
         assert!(oposts(&b).is_empty(), "B sees the cash after A's buy");
         assert!(refusal_text(&b).contains("no margin"), "{}", refusal_text(&b));
-        assert!(b.h.facts.gross.is_some_and(|g| g >= 700.0), "B's gross holds A's share: {:?}", b.h.facts.gross);
+        assert!(b.h.facts.account_gross.is_some_and(|g| g >= 700.0), "the account gross holds A's share: {:?}", b.h.facts.account_gross);
+        assert_eq!(b.h.facts.gross, Some(0.0), "B's own gross does not");
         // With enough cash both buy, and each sleeve's ledger holds its own; a new start of each reconciles.
         let w = oworld();
         w.borrow_mut().cash = 5_000.0;
