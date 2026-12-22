@@ -6,12 +6,12 @@ session started before PR 485). Team line (2026-12-05): lesson: a universe rule 
 text and a seen check before the code (the title test missed 5 titles); change: `point-in-time-test` skill, Build 7.
 
 ## Goal now and subsequent steps (`RECORD.md` has the words; the board and `EPICS.md` have the state)
-1. M2 v6 (design `analysis/priors/walk_forward_design_v6_2026-12-02.md`): amendment 7 is the LAST universe change.
-   Rule 1 adopted (89/100); counts 878/1038/957/946; n = 790 x 4 (PR 472, main e9e467e, design blob 40a5800).
-   Next (Technology): persistence match at 790, N run, K-panel (QR G-B), G-C code freeze on the latest blob, then ONE
-   logged blind read. The validated read goes to the Head of Staff FIRST. A fail is stated at s90 (grid rule).
-2. Cost cap (HoS 12-03): 250 USD for Technology, this head and Quality before the validated read; above it, a pause
-   to 2026-12-09. No new study or variant. Next message to the HoS: the validated read or a real blocker only.
+1. Three tests of the stock model FAILED (M2, V5, M6). M6 = the blind read of design v6, 2026-12-03 (V1 rank correlation
+   +0.053, t 2.075 against 4.871): `analysis/priors/v6_blind_read_2026-12-03.md`. No run on its blind cuts again.
+   The gap is a new hypothesis that can pass a fixed test (HoS 2026-12-22, after the owner removed the hold).
+2. Now, in this order: the bank model (design `analysis/priors/bank_value_model_design_2026-12-22.md`, then the code after the
+   read of Quality); one or two entries for the idea queue (row A1; Quality writes the form first; one is the month
+   turn on small companies, an owner question of 2026-12-11); the IBM price page on the newest close.
 3. Sleeve v1 live: first build 2026-12-08 (PR 517; data cut 12-04, same 20 names as my rebuilds), 19 of 20 bought.
    The tag of 515ad21 waits for the owner. The store step after 12-09 goes to Technology and Quant.
 4. T1 fails; the frozen forecasts (PR 252) are scored about 2027-04. No weekly trade until T1 passes (Luc).
@@ -20,13 +20,12 @@ text and a seen check before the code (the title test missed 5 titles); change: 
 ## Decisions of this head (records in `docs/assumptions/`; no reason uses the price)
 - L = min(10-year zero yield, 4.0%), NOMINAL (A-001). Acquisition charge = w x expected spend (A-002).
 - The value at the means is deterministic and is NOT the expected value (the mean is higher).
-- M2 listing rule: the latest of 8-A12B / 25 / 25-NSE / 15-12B by f; no form or a delisting form: the 10-K at f
-  needs a 001- file number. Scope sentence of the HoS is fixed in the design; quote it, do not rewrite it.
 - Sleeve v1 (2026-12-11): the first build of 19 of 20 (DVA had no order on 12-08) is accepted; the forward test starts.
   No DVA purchase before March; the cause is in the run record; the scorecard uses the same cash; reports say "build incomplete".
   All rule-owner decisions: `trading/runs/dcf-sleeve-paper-v1/RULE-OWNER-DECISIONS.md` (12-15: positions stay after a stop).
 
 ## Lessons (tested)
+- Read `git log` and the chain on main before you write a state: the pass of 12-05 listed M6 as the next step, two days after its read.
 - Write the exact rule text (whole words, the first security word decides) before the code; then a seen check.
 - Check a number of another head against the rule text (n from 1,282 was wrong; the base is the new smallest count).
 - A missing-data rule can select by fate (delisted companies lose their filing lists): print the share, list the gaps.

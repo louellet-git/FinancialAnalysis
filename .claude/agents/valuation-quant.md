@@ -2,7 +2,7 @@
 name: valuation-quant
 description: Use to change or extend the valuation engines in `rust/src/dcf/` (classic, driver and path engines, the automatic model, the calibration from the panel, evaluators for other company classes). Give it the ticket and the worktree path. Do not use it for the model and report of one ticker (equity-analyst) or review (model-validator).
 tools: Read, Grep, Glob, Edit, Write, Bash
-model: sonnet
+model: opus
 color: blue
 skills:
   - point-in-time-test

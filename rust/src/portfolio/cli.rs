@@ -371,6 +371,9 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
             let file = PathBuf::from(f);
             let proof = harness::prove_committed(repo, &file)?;
             let h = Hypothesis::parse(&proof.text)?;
+            if let Some(note) = h.power_note() {
+                println!("{note}");
+            }
             let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
             if stem != h.id {
                 return Err(format!("the id '{}' of the hypothesis is not the file name '{stem}'", h.id));

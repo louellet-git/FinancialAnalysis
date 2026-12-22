@@ -2,7 +2,7 @@
 name: data-engineer
 description: Use to add or change a data source, a loader, a cache rule, a `fa sync` data set, the SEC mapping program `rust/mapcheck`, or the registry `financial_analysis/standard_variables.toml`. Give it the ticket and the worktree path. Do not use it for model logic (valuation-quant), for data checks (data-quality-analyst) or for core CLI work (rust-engineer).
 tools: Read, Grep, Glob, Edit, Write, Bash
-model: sonnet
+model: opus
 color: cyan
 skills:
   - data-source-onboarding

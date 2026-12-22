@@ -2,7 +2,7 @@
 name: model-validator
 description: Use for step 2 of the review of a valuation report, and to check a model change, an investigation, a rates model or a backtest before a person uses it. It attacks the substance and reproduces each number with the engine. Start it in a fresh context with the files and the branch, not the author's conclusion. Do not use it to write or fix a model, to grade a document (document-reviewer) or to trace sources (auditor).
 tools: Read, Grep, Glob, Bash
-model: sonnet
+model: opus
 color: red
 skills:
   - model-validation
