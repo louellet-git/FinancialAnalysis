@@ -24,19 +24,26 @@ revenue of that year is then multiplied by (fiscal-year revenue in use) / (fisca
 ## Alternatives considered
 | Alternative | Why not chosen |
 |---|---|
-| The last fiscal year (the default now) | The model forecasts quarters that are already reported (trap 194) |
+| The last fiscal year (the default before 2026-12-22; `--rules base_roll=0`) | The model forecasts quarters that are already reported (trap 194) |
 | Stop the history at a year with two scopes | It removes the companies that restated: 618 bases roll in place of 808 (47 companies) |
-| The old forecast, with its level moved to the last four quarters | It is the third arm of the score (Q4b) |
+| The old forecast, with its level moved to the last four quarters | It is the third arm of the score (Q4b). The roll has a smaller error at 1 year and at 2 years, by 0.005 |
 
 ## Why this choice
 The balance sheet and the discount already use the date of the last 10-Q. The three limits are a judgment. They were fixed before the data
 (`analysis/priors/base_four_quarters_design_2026-12-22.md`), and no fit and no price set them.
 
 ## Effect on the result
-Not known. The score and the before and after come from one run each (design, Tables 2 and 3).
+Source: `analysis/priors/base_four_quarters_result_2026-12-22.md`.
+- Revenue error at 1 year: 0.144 against 0.186 (27,020 bases). Free cash flow: not worse (a weak pass; a few companies set the mean).
+- S&P 500 list, 2026-12-15: 330 companies roll. Median change of the P50: 0.0%; P10 -19.7%, P90 +42.4%. MRNA loses its value; CEG, HOOD
+  and OKTA get one.
+- List premium of 2026-12-15 (`fa dcf implied`): 3.47% -> 3.65%.
+- Not changed: `fa dcf pit`, `fa dcf returns`, `fa dcf walkforward` and the strategy `value-rank` (their inputs have fiscal years only), `fa dcf premium-series`
+  (default `base_roll=0`), the utility model.
 
 ## Who decided and when
-Open. The Head of Staff put the ticket first on 2026-12-22. Quality and Risk read the design on the same day.
+The Head of Fundamental Research, 2026-12-22, by the pass rules that the design fixed before the run. The Head of Staff put the ticket first.
+Quality and Risk read the design before the code, and the gate of the change is in its pull request.
 
 ## When to examine it again
-After the score.
+When the process table is estimated again, or when the mapping gets the quarters from the filings.
