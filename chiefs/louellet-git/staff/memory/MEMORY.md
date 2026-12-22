@@ -1,5 +1,5 @@
 # Head of Staff file (louellet-git)
-Read this at each start and after each compaction. Below 60 lines. Last dream pass: 2026-12-09 (before a compaction; context 538,000 of 784,000).
+Read this at each start and after each compaction. Below 60 lines. Last dream pass: 2026-12-22 (after a compaction; the hook text did not print: "hook not seen"; a new container, so the worktree and the `fa` program were made again).
 Part 1 is what the person and I agreed, no more and no less; the words are in `../RECORD.md`.
 
 ## 1. Agreements with the person
@@ -36,20 +36,21 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
 ## 3. The weekly token limit (all his projects share it; the Scan Support heads run too)
 - He gave me the budget (2026-12-03, "take ownership"): FA about 850 USD a week (his split: FA 45%, Scan Support 15%, ShredTree 30%). Guard: at 85% of the account the heads start no new run; the paper firings go on.
 - Week 2 (to 12-02): 1,731 USD; the limit stopped the firings for 1.5 days. Week 3 (to 12-09): 766 USD, no stop (Technology 225, Staff 202, Quality 130, Fundamental 108, Quant 92, Economics 9). My share was 26%; the target is 4%.
-- Cumulative cost read 2026-12-09 19:07 UTC, 3 hours after the reset (`get_session`): Technology 1,153, Fundamental 836, Quality 718, Quant 535, Economics 365, Staff 689; total 4,296. Week 4 = the new number less these. Next reset 2026-12-16 16:00 UTC.
+- Cumulative cost read 2026-12-22 16:20 UTC (`get_session`, a lower bound): Technology 1,164, Fundamental 839, Quality 741, Quant 578, Economics 371, Staff 801; total 4,494. That is +198 USD in the 13 days after the read of 12-09 (Staff 112, Quant 43, Quality 23, Technology 11, Economics 6, Fundamental 3); no read at the reset of 12-16; the firings in new sessions are not in these numbers. Next reset 2026-12-23 16:00 UTC.
 - My cost is my turns: one message from a head for one validated result; no wake of an idle head for a notice; the record of a day in one pull request where possible.
 - His rule 2026-12-09: "hold off work after 15% used". My reading: each week; only the smallest safety work at the start of a week. Open with him: if the scheduled runs go on after 15%, and the percent of his usage page (I cannot read it). `get_session` costs are a lower bound after a worker restart.
 
-## 4. Open now (2026-12-09)
+## 4. Open now (2026-12-22)
 - The model: the blind test failed (row M6, 2026-12-03: rank correlation +0.053, power 85.5%, "an edge of 2.2% a year or more is unlikely"); V5 and M2 failed before. No claim that the model selects stocks; "No trades until T1 passes" stays. My reading (not a result): a small positive signal, too small for 20 names.
-- Paper: the stock sleeve is built (12-08; 19 names; -7% on 12-15 with the market at -5%). 12-10: an order after a loss stop (a control failure, the stop was lost in a new container); corrected 12-16 (PR 545: the stop holds across containers, a sleeve stop is not a BREACH). The stock sleeve needs one report a day until March (Quality); its runs B and C are off. The share sleeve cannot buy (its exposure check counts the stocks). Three runs that only cost tokens wait for his yes to switch off. On hold: the exposure fix, the last-close rule at the start, the evening rehearsal, the replay test, the firing texts in the repo.
+- Paper: the stock sleeve is built (12-08; 19 names; 12-21: RISK PASS, 4.78% below its peak, report of Quant). 12-10: an order after a loss stop (a control failure); corrected 12-16 (PR 545: the stop holds across containers, a sleeve stop is not a BREACH). The stock sleeve needs one report a day until March (Quality). The share sleeve cannot buy (its exposure check counts the stocks); the option sleeve cannot open; both SPY order tasks end 2026-12-31 and I do not renew them. Six firings that can send no order wait for his yes to switch off. D4: day 15 of 20 on 12-21. On hold: the exposure fix, the last-close rule at the start, the evening rehearsal, the replay test, the firing texts in the repo.
 - Standards PR 463 (his word 12-03: "If you think you should approve then you approve"): a paper sleeve stops at t <= -2 or control 4; control 6e paper stage starts when Quality writes the date of the first clean close-only run.
 - "It should be code" (12-03): the paper host (a free Google machine) is the next build of Technology; it waits for his Google account.
 - Waits for him: the Google account; the tag of 515ad21; two Alpaca secrets in `fa-data`; his GitHub plan and minutes; the EDINET key; the R floor of the insurer (at I5).
 - Epic E7, the macro model (12-05): the heads of merlan1996 build it (their word, 12-06; design page PR 512). Our Economics reviews their page; it writes no second page. Read `EPICS.md` on main before I give a row to a head (my error 12-09). Row A1, the idea queue: the entry form at Quality. The insurer backtest I4 at Quant after the sleeves are stable.
 - Refactoring (12-05: "run a refactoring"): stages 1, 2, 2b merged; the guard ticket and the 37-file list at Technology; stages 3 and 4 wait for condition 4 of the gate.
-- The compaction hook (12-05) is in the-heads and here; each head writes "hook seen" or not after its next compaction.
+- The compaction hook (12-05) is in the-heads and here; each head writes "hook seen" or not after its next compaction. Mine, 12-22: not seen (my session starts in `/home/user`, not in the repo; I did the steps by hand).
+- Models (his word 12-22: "convert all heads to fable 5.2"): the five heads run on Opus 5.5 (four were switched in the app; their configured model is Fable 5.2; Economics was made on Opus). No tool of mine changes the model of a running session: he switches each head in the app. A new session for a head loses its conversation: only on his word.
 - His own affairs (12-02, 12-05): answers in the chat only (item 12 of part 1).
 - Idea for the queue (his question 12-11 on paydays): the month turn on small companies, with a test fixed first; the S&P 500 fund shows no effect in 2016 to 2026.
 - Standing words: "Full steam" inside the budget; price X; no purchase of data; no dates, the chain (`EPICS.md`, last section; I keep it true); no Cboe consent e-mail.
-- Team (12-09): lesson: a firing text is a start script with no test, and three starts slipped; change asked: the texts go into the repo with a test (Quant). No change to an agent file: I have no team of my own.
+- Team (12-22): no change: the heads ran no team in the hold. The open change of 12-09 stays (the firing texts go into the repo with a test, Quant).
