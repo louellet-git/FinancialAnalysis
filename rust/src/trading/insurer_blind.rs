@@ -8,7 +8,7 @@
 //! The hedged result of a spread is its result after costs, less the sum over its days of (delta of the seller at the close before) x
 //! (return of SPY above cash on the day: price move + dividend yield - bill rate). The code sends no order.
 
-use super::calendar::{iso, parse_iso, weekday, Date};
+use super::calendar::{iso, parse_iso, session_offset, weekday, Date};
 use super::data::Store;
 use super::insurer::{entry_day_permitted, exit_trigger, fetch_bars, load_days, model_credit_error, model_legs, spread_for, BarPrices, LegPrices, MarketDay, Policy, Spread};
 use super::pricecheck::{bar_cache, occ_symbol, read_bars};
@@ -56,6 +56,8 @@ struct Outcome {
     hedge: f64,
     /// The shares of SPY that the hedge would trade, with the first and the last order.
     shares: f64,
+    /// Closed before the last trading day before the expiry.
+    early: bool,
 }
 
 impl Outcome {
@@ -87,10 +89,11 @@ fn outcome(p: &Policy, days: &[MarketDay], i: usize) -> Option<Outcome> {
         held = delta;
         let settled = day.date >= s.expiry;
         let legs = model_legs(day, s1, &s, 0.0);
-        if settled || exit_trigger(p, day.date, s1, &s, Some(legs.short)).is_some() {
+        let exit = exit_trigger(p, day.date, s1, &s, Some(legs.short));
+        if settled || exit.is_some() {
             let claim = if settled { s.payoff(s1) } else { legs.value(s.width()) };
             let costs = half2 * 100.0 + fees + if settled { 0.0 } else { half2 * 100.0 } + fees;
-            return Some(Outcome { net: (credit - claim) * 100.0 - costs, hedge, shares: shares + held.abs() });
+            return Some(Outcome { net: (credit - claim) * 100.0 - costs, hedge, shares: shares + held.abs(), early: !settled && day.date < session_offset(s.expiry, -1, false) });
         }
     }
     None
@@ -193,7 +196,17 @@ fn render_run(p: &Policy, days: &[MarketDay], rule: &RunRule, target: f64) -> St
         let (m, n) = mean(sample.iter().filter(|x| (from..=to).contains(&year(x.0))).filter_map(|x| x.1).map(|o| o.hedged() - rule.credit_cut_usd));
         out += &format!("information: M of the entries of {from} to {to}: {m:.1} ({n} spreads)\n");
     }
+    let (m, n) = mean(all().filter(|o| o.early).map(|o| o.hedged() - rule.credit_cut_usd));
+    out += &format!("information: spreads with an early exit: {n}{}\n", if n > 0 { format!("; their M: {m:.1}") } else { String::new() });
     out
+}
+
+/// The one run needs committed code: the header line then names the code that made the result.
+fn refuse_dirty(dirty: bool) -> Result<(), String> {
+    if dirty {
+        return Err("the code has changes that are not committed: the registered run is refused".into());
+    }
+    Ok(())
 }
 
 /// Step one: the model credit less the bar credit at each weekly entry, in USD a spread at the level of the policy.
@@ -311,6 +324,7 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
     if a.run {
         // Row A1: no run below a power of 0.5.
         super::insurer::check_entry(&proof.text, false)?;
+        refuse_dirty(dirty)?;
         let v: toml::Value = toml::from_str(&proof.text).map_err(|e| format!("hypothesis file: {e}"))?;
         let rule: RunRule = v.get("run").cloned().ok_or("hypothesis file: no [run] table")?.try_into().map_err(|e| format!("hypothesis file, [run]: {e}"))?;
         print!("{}", render_run(&p, &days, &rule, target));

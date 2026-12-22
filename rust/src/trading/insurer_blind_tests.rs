@@ -163,6 +163,27 @@ fn the_verdict_needs_the_level_and_the_target() {
 }
 
 #[test]
+fn an_early_exit_is_before_the_last_trading_day() {
+    let p = policy();
+    // Flat: the time exit. A fall of 25% on the fifth day: the short put is deep in the money with no extrinsic value.
+    let flat = path(40, 0.0, 0.03);
+    assert!(!outcome(&p, &flat, 0).unwrap().early);
+    let fall: Vec<MarketDay> = flat.iter().enumerate().map(|(i, d)| if i < 5 { *d } else { MarketDay { spot: d.spot * 0.75, ..*d } }).collect();
+    assert!(outcome(&p, &fall, 0).unwrap().early);
+    let v: toml::Value = toml::from_str(TEXT).unwrap();
+    let rule: RunRule = v["run"].clone().try_into().unwrap();
+    let m = outcome(&p, &fall, 0).unwrap().hedged() - 91.5;
+    // Only the first spread of this path exits early: the later ones start after the fall.
+    assert!(render_run(&p, &fall, &rule, 44.7).contains(&format!("early exit: 1; their M: {m:.1}")), "{}", render_run(&p, &fall, &rule, 44.7));
+    assert!(render_run(&p, &flat, &rule, 44.7).contains("early exit: 0\n"));
+}
+
+#[test]
+fn the_run_refuses_code_that_is_not_committed() {
+    assert!(refuse_dirty(true).unwrap_err().contains("not committed") && refuse_dirty(false).is_ok());
+}
+
+#[test]
 fn the_run_shows_its_parts() {
     let p = policy();
     let v: toml::Value = toml::from_str(TEXT).unwrap();
@@ -175,6 +196,8 @@ fn the_run_shows_its_parts() {
     assert!(text.contains(&format!("M = {:.1} after the credit cut of 91.5", m(&|o| o.net - o.hedge) - 91.5)), "{text}");
     assert!(text.contains(&format!("before the cut {:.1}; share of SPY above cash {:.1}; cost of the hedge at 0.01 USD a share {:.1}", m(&|o| o.net), m(&|o| o.hedge), m(&|o| o.shares) * 0.01)), "{text}");
     assert!(text.contains(&format!("2015 to 2026: {:.1} ({} spreads)", m(&|o| o.net - o.hedge) - 91.5, o.len())), "{text}");
+    let early: Vec<&Outcome> = o.iter().filter(|o| o.early).collect();
+    assert!(text.contains(&format!("spreads with an early exit: {}", early.len())), "{text}");
     // A hedge trades its first delta, each change, and the last delta.
     let s = spread_for(&p, days[0].date, p.model_level);
     let k = p.model_level / days[0].spot;
