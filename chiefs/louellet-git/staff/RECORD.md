@@ -1555,3 +1555,15 @@ stock return of say S&P500 and the average day that people recieve their paychec
   fails when a row of a read log is removed or changed; the rule in the agent files that a record of a read or
   of an error is never removed. Quality and Risk decides what the reads mean for the forward record.
 - The fact to keep: the permission system stopped the deletion, not a control of ours.
+
+## 2026-12-22, 21:31 UTC: an assistant acts for him
+
+- His words (chat, 21:31 UTC): "If you need stuff done by me, ask Claude duet to do it on my behalf."
+- What I found: no session with "duet" in its title among the 40 newest sessions, and no file with that name.
+  One session fits the role (his coordinator session); my message to it was not delivered: "that session has
+  ended". I sent nothing else.
+- What I did: the list of the actions that only he can do is now one page,
+  `chiefs/louellet-git/staff/owner-actions.md`, which any assistant of his can read. I asked him how I reach
+  the assistant.
+- Limit that I keep: an assistant that merges for him acts on his word to it, not on mine. I do not merge
+  pull requests 562 and 577 and I ask no head to do it.
