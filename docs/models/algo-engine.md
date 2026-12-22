@@ -105,6 +105,11 @@ The file `order-tasks.toml` is read from the working tree, so a session can edit
 
 The sleeve peak comes from the history of the last month (daily points) and is checked at each start, not inside a chunk.
 
+The firing texts. The folder `trading/algo/firings/` has one text for each firing of a task that still runs. The prompt of a firing is an exact copy of its file.
+The test `firing_tests.rs` passes the command of each file through the parse, the session check, the task check and the admission on a
+fixed day. A dry run with `--order-task` runs the same task check and admission as `--send`, before any key is read. It does not run the
+check of the session. The test does not see the schedule.
+
 The log (control 7 for now). With `--order-task` each journal line (the order intent, the broker reply, the status, the simulator decision and fill, the stop) is also
 printed to stdout with the prefix `JOURNAL `, with no key and no account number. The transcript of the firing is the log; the broker keeps each order and
 fill by client id. A dry run with `--order-task` also reads the state at the broker with GET only (a transport that refuses any other method) and prints a
