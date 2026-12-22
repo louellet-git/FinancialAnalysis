@@ -1612,3 +1612,15 @@ stock return of say S&P500 and the average day that people recieve their paychec
 - My reading for the goal of a profitable firm: one rule on one market is too noisy for our free data to show
   an edge of 2% a year. The next search is for ideas with many small independent positions.
 - The rows S4, I5 and S5 of the chain are "stopped" (pull request 590 is merged).
+
+## 2026-12-22, 22:19 UTC: the search through published stock signals stops (my decision; no word of his)
+
+- Quant (pull requests 598 and 599): ten years to 2026-12-21, one fund for each known signal, against SPY
+  (14.26% a year): momentum +0.49 points, not different from chance; quality, value, dividends, buybacks, equal
+  weight and low volatility are 0.6 to 3.9 points a year behind (returns from one secondary site). An edge of
+  2% a year needs 110 or more names on 18 years of data for an even chance to see it.
+- My decision: the search of Quant through published stock signals stops. The net share issues test of
+  Fundamental Research goes on. Quant goes to the replay test, the rehearsal and the March steps.
+- For him: where to search next is a question of the goal of the firm. I put three routes to him: breadth
+  (many small positions) or a niche where we hold facts that others do not; an edge accepted on outside
+  evidence; income from the tools. No head work waits for his answer.
