@@ -90,7 +90,7 @@ pub const GOLD_CHECK: Case = Case { name: "gold (check: to 2025-05)", kind: Kind
 // Month helpers
 // ----------------------------------------------------------------------------------------------
 
-fn month_index(m: &str) -> Result<i64, String> {
+pub(super) fn month_index(m: &str) -> Result<i64, String> {
     let (y, mo) = m.split_once('-').ok_or_else(|| format!("bad month '{m}'"))?;
     match (y.parse::<i64>(), mo.parse::<i64>()) {
         (Ok(y), Ok(mo)) if (1..=12).contains(&mo) && y.len_ok() => Ok(y * 12 + mo - 1),
@@ -436,7 +436,7 @@ fn gold_months(cache: &Path) -> Result<(PathBuf, std::collections::BTreeMap<Stri
     Ok((p, commodity::read_series(&b, &commodity::SERIES[0])?.months))
 }
 
-fn fund_closes(cache: &Path, t: &str) -> Result<Vec<(String, f64)>, String> {
+pub(super) fn fund_closes(cache: &Path, t: &str) -> Result<Vec<(String, f64)>, String> {
     let rows = price_cache::history(cache, t).ok_or_else(|| format!("{t}: no price file in the cache"))?;
     Ok(rows.into_iter().map(|r| (r.date, r.close)).collect())
 }

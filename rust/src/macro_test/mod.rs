@@ -32,6 +32,7 @@ pub mod h10;
 pub mod hqm_spread;
 pub mod option_bars;
 pub mod ranges;
+pub mod signal_b;
 pub mod extras;
 pub mod stats;
 pub mod view;
@@ -350,11 +351,12 @@ fn command_inner(repo: &Path, args: &[String]) -> Result<i32, CmdError> {
         Some("hqm-spread") => return hqm_spread::command(repo, &args[1..]),
         Some("dollar") => return h10::command(repo, &args[1..]),
         Some("option-bars") => return option_bars::command(repo, &args[1..]),
+        Some("signal-b") => return signal_b::command(repo, &args[1..]),
         Some("-h" | "--help") | None => {
             println!("{USAGE}");
             return Ok(0);
         }
-        Some(o) => return Err(Usage(format!("unknown macro command '{o}' (premium-test, view, fund-drivers, ranges, hqm-spread, dollar, option-bars)"))),
+        Some(o) => return Err(Usage(format!("unknown macro command '{o}' (premium-test, view, fund-drivers, ranges, signal-b, hqm-spread, dollar, option-bars)"))),
     }
     let a = &args[1..];
     if a.iter().any(|x| x == "-h" || x == "--help") {

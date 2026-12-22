@@ -77,6 +77,7 @@ USAGE:
   fa macro hqm-spread [--cache DIR] [--from YYYY-MM]    monthly HQM 10Y less UST 10Y spread (percentage points)
   fa macro dollar [--from YYYY-MM]                      H.10 broad dollar index at each month end (Federal Reserve Board; no copy)
   fa macro option-bars [GLD URA] [--from YYYY-MM] [--to YYYY-MM] [--cache DIR]  Alpaca option bars at each month end (session cache)
+  fa macro signal-b [--cache DIR]                  E7 signal B: long or flat on GLD and URA against buy and hold (registered test)
   fa recon bonds [--date D] [--out FILE]          bond values from our rates vs market prices (see: fa recon help)
   fa recon bills [--date D]                       tests of each cause of the bill difference of recon bonds
   fa recon rich-cheap [--date D] [--out FILE]     fitted NSS curve, difference of each security, rich and cheap candidates
