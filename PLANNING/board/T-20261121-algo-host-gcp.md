@@ -51,3 +51,6 @@ Update 2026-12-22 (Head of Technology): the owner said "It should be code" (2026
 guide become one script, `trading/host/setup.sh`, with a test, `trading/host/test.sh`, that runs it in this container
 against an empty folder (no account, no cost). The guide keeps the steps that only a person can do: the machine, the
 keys, the journal repo, the bill.
+Result 2026-12-22: the script and its test exist (10 checks pass with the store build `bin/fa-linux-x86_64`, in a container
+with Ubuntu glibc 2.39), and guide sections 2 to 5 use the script. Not tested: a real machine with systemd running (the
+user, the time zone, the timer start). Open: the Google account (owner), the journal push, the cost after day 1.
