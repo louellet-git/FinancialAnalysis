@@ -25,6 +25,9 @@ pub mod option;
 pub mod paper;
 pub mod scorecard;
 pub mod source;
+pub mod spread;
+#[cfg(test)]
+mod spread_tests;
 pub mod targets;
 pub mod targets_run;
 

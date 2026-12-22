@@ -250,9 +250,14 @@ pub fn entry_day_permitted(d: Date) -> bool {
     is_session(d) && weekday(d) != 4 && !is_holiday(next)
 }
 
+/// The short strike of the policy: the whole dollar at or below (1 - short_below) x price.
+pub fn short_strike_for(spot: f64, short_below: f64) -> f64 {
+    (spot * (1.0 - short_below) + 1e-9).floor()
+}
+
 /// The strikes of the policy at a price: the whole dollar at or below (1 - short_below) x price, and the width below.
 pub fn spread_for(p: &Policy, today: Date, spot: f64) -> Spread {
-    let short = (spot * (1.0 - p.short_below) + 1e-9).floor();
+    let short = short_strike_for(spot, p.short_below);
     Spread { expiry: expiry_for(today, p.target_days), short, long: short - p.width_usd }
 }
 
@@ -268,13 +273,23 @@ pub enum Exit {
     Expiry,
 }
 
+/// 6f: SPY at or below the short strike plus the distance (a share of the SPY price).
+pub fn distance_met(spot: f64, short: f64, distance: f64) -> bool {
+    spot <= short + distance * spot
+}
+
+/// 6f: the extrinsic value of a short put: its mid less (the strike less the SPY price).
+pub fn put_extrinsic(mid: f64, short: f64, spot: f64) -> f64 {
+    mid - (short - spot)
+}
+
 /// The exit triggers of 6f at one close. `short_price` is the price of the short put, `None` when there is none.
 pub fn exit_trigger(p: &Policy, today: Date, spot: f64, s: &Spread, short_price: Option<f64>) -> Option<Exit> {
-    if spot <= s.short + p.close_distance * spot {
+    if distance_met(spot, s.short, p.close_distance) {
         return Some(Exit::Distance);
     }
     // 6f: a missing quote counts as a met trigger, when the put is in the money.
-    if spot < s.short && short_price.is_none_or(|m| m - (s.short - spot) < p.extrinsic_floor) {
+    if spot < s.short && short_price.is_none_or(|m| put_extrinsic(m, s.short, spot) < p.extrinsic_floor) {
         return Some(Exit::Extrinsic);
     }
     (today >= session_offset(s.expiry, -1, false)).then_some(Exit::Time)
