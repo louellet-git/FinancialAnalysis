@@ -2,7 +2,7 @@
 What the next session of this head must know. Keep this file below 60 lines. Started 2026-11-20.
 Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: `PLANNING/board/EPICS.md` (E4.S7).
 
-## State on 2026-12-22 18:35 UTC
+## State on 2026-12-22 20:55 UTC
 - Owner words: "Full steam"; full session 09:30-16:00 NY; a firm with sleeves and a scorecard; an option insurer at
   200,000 USD design capital; Cboe: no value in a public file. 2026-12-22: "Yes hold removed, continue work"; "take
   ownership, and bring us towards our goal of a small profitable firm + addressing tickets logged by owners"; "We also
@@ -19,13 +19,15 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
 1. `T-20261222-sleeve-start-safe` (A-119): PR 562, PASS of Quality. The merge waits for the owner's word: do not merge it.
    After it: Quality clears the dates; tell the Head of Staff which programs read a store close as a current price (only
    the selection, `fa dcf sleeve`; the report and the paper runs read Alpaca).
-2. The insurer. I4 is done (PR 566, merged). -8.4 USD a spread after costs (490 spreads, model; a measurement, no
-   verdict): 6f is a pipe test, not income. The next entry uses sd 103, n 490, at least 21 earlier trials, power >= 0.5.
-   Move the bar cache to `data/local` before the next `--fetch`. Then S4: `T-20261222-insurer-order-code`. B3 is in build at Technology. `T-20261121-paper-alpaca-chain` is in work.
-3. `T-20261214-e7-signals`: signal B failed all four tests (PR 565, merged). Signal A waits for the loaders and GVZ.
+2. The insurer. I4 is done (PR 566): -8.4 USD a spread after costs in the model, so 6f is a pipe test, not income.
+   The test after the SPY share (`insurer-put-spread-hedged-v1`): credit cut 91.5 USD, power 0.80. The one run waits for
+   PR 584. Then S4 (`T-20261222-insurer-order-code`): part 1 is PR 585 (no order); part 2 is the wiring, after PR 562 and
+   the report form B3 of Technology. Then the weekly quote record (order of the Head of Staff).
+3. `T-20261214-e7-signals`: signal B failed all four tests (PR 565, merged). Signal A is "not decided"; only
+   GLD with the GVZ file of the owner can change it (last day 2027-01-31). No Alpaca checks (Head of Staff).
 4. One order-code PR after 562: branch claude/quant-targets-batch (gross check, six targets-run tickets, firing texts with
    a test, rates fix, Quality's NITs and its condition on a buy ahead of an unsold name). Before the March targets file:
-   `T-20261222-class-share-order`. Then the evening rehearsal (PR 530, draft) and the replay test.
+   the steps in `T-20261222-march-targets-build`. Then the evening rehearsal (PR 530, draft) and the replay test.
 5. The owner tickets of E4.S5 and E4.S7 in batches: one PR for a group of related faults, each with its test. A ticket
    with no value now: its id and one line of reason to the Head of Staff, who decides.
 - February: tell Quality if dcf-stocks is under its 10% stop; a March rebalance under a stop needs a code path first.
@@ -48,11 +50,10 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
 ## Standing words of the person
 - "You don't need me to tell you to continue unless I tell you to stop": report, then take the next ticket.
 - "Before asking me anything, please look into it": research first; a question carries a recommendation.
-- "for quant work, we're going to require as continuous as possible" (2026-11-21).
 - "whatever is repeatable ... is built into the correct engine" (2026-11-21).
 
 ## Team line (2026-12-22)
-Lesson: the registered run of the insurer used sd 190 and n 350; the run gave 103 and 490, so its power was higher than
-the entry says. Change: estimate sd and n of a new entry from a part of the history that the test does not use.
+Lesson: the model credit of a wide spread was 91.5 USD (17%) above the traded prices, two times the target. A model price
+needs its error measured before a test uses it. Change: a new entry names the price error in its power line.
 
-Dream pass: 2026-12-22 18:35 UTC, after the compaction; hook not seen. Next: before the next compaction.
+Dream pass: 2026-12-22 20:55 UTC, after the second compaction; hook not seen. Next: before the next compaction.
