@@ -32,3 +32,10 @@ The three conditions for a verdict of T1 (all three, else the verdict stays "not
 
 Limits that stay: no cobalt price level and no price series on a public page; CTCPM numbers as sums or cited
 numbers only; Comtrade rows in the private store only; no purchase of data.
+
+Notes of Quality and Risk at the gate of the entry list (2026-12-22):
+- Nobody waits for T1. With one clean episode now, a verdict needs two more new acts; that can take years. All
+  episodes before 2026 are seen, for the author and for the reviewer, so the history is a description only.
+- Keep the stop of 2026-11 clean: no agent and no page reads the cobalt price after 2026-11-23 before the
+  window closes in March 2027 and the test code is on main through the gate.
+- The 6 open candidates need no work: they are seen in any case.
