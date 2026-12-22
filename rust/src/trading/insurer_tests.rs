@@ -252,8 +252,13 @@ fn the_report_sums_years_windows_and_capital() {
     assert_eq!((r.liquidity_failed_days, r.appetite_failed_days), (0, 0));
     // Cash benchmark: 67900 x 4% x 1/365, then the strike of 684 (663) x 4% x 1/365.
     close(r.years[0].cash_interest, (67_900.0 + 66_300.0) * 0.04 / 365.0, 1e-9);
-    let text = render(&r);
-    assert!(text.lines().filter(|l| !l.is_empty() && !l.starts_with("price label")).all(|l| l.contains(MODEL_LABEL)), "{text}");
+    let text = render(&r, true);
+    // Each line with a number says the price source and that the run gives no verdict.
+    let label = format!("{MODEL_LABEL}; {MEASUREMENT}");
+    assert!(text.lines().filter(|l| !l.is_empty() && !l.starts_with("price label")).all(|l| l.contains(&label)), "{text}");
+    assert!(!render(&r, false).contains(MEASUREMENT));
+    let gap = render_gap(&Gap::default(), true);
+    assert!(gap.lines().filter(|l| !l.is_empty() && !l.starts_with("label") && !l.starts_with("dropped")).all(|l| l.contains(MEASUREMENT)), "{gap}");
 }
 
 #[test]

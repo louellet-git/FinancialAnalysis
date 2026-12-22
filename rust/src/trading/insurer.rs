@@ -699,9 +699,16 @@ pub fn verdict(p: &Policy, model_mean: f64, model_t: f64, low_band_total: f64) -
     (pass, checks.iter().map(|(k, ok, text)| format!("{k} {}: {text}", if *ok { "holds" } else { "fails" })).collect())
 }
 
-pub fn render(r: &InsurerReport) -> String {
+/// The words next to each number of a run with a power below 0.5 (condition of Quality and Risk, 2026-12-22).
+pub const MEASUREMENT: &str = "measurement, no verdict on the edge";
+
+fn labelled(label: &str, measurement_only: bool) -> String {
+    if measurement_only { format!("{label}; {MEASUREMENT}") } else { label.to_string() }
+}
+
+pub fn render(r: &InsurerReport, measurement_only: bool) -> String {
     let mut s = String::new();
-    let l = r.price_label;
+    let l = labelled(r.price_label, measurement_only);
     let t = &r.total;
     let ratio = |a: f64| if t.premium != 0.0 { 100.0 * a / t.premium } else { f64::NAN };
     let _ = writeln!(s, "\n=== [{l}] {} to {}, one SPY put credit spread, 1 contract, USD after costs ===", r.from, r.to);
@@ -826,8 +833,8 @@ pub fn gap(p: &Policy, run: &Run, days: &[MarketDay], bars: &BarPrices) -> Gap {
     g
 }
 
-pub fn render_gap(g: &Gap) -> String {
-    let mut s = format!("\n=== gap: [{MODEL_LABEL}] less [{BAR_LABEL}], the same contracts and dates ===\nquantity | n | median | mean | mean abs | sd | p5 | p95\n");
+pub fn render_gap(g: &Gap, measurement_only: bool) -> String {
+    let mut s = format!("\n=== {}: [{MODEL_LABEL}] less [{BAR_LABEL}], the same contracts and dates ===\nlabel | quantity | n | median | mean | mean abs | sd | p5 | p95\n", labelled("gap", measurement_only));
     for (name, v) in [
         ("spread (short less long), USD per share", &g.spread_usd),
         ("short put, USD per share", &g.short_usd),
@@ -836,10 +843,10 @@ pub fn render_gap(g: &Gap) -> String {
         ("long put, vol points", &g.long_vol_points),
         ("credit at entry, USD per spread", &g.credit_usd),
     ] {
-        let _ = writeln!(s, "{name} | {} | {:.3} | {:.3} | {:.3} | {:.3} | {:.3} | {:.3}", v.n, v.median, v.mean, v.abs_mean, v.sd, v.p5, v.p95);
+        let _ = writeln!(s, "{} | {name} | {} | {:.3} | {:.3} | {:.3} | {:.3} | {:.3} | {:.3}", labelled("gap", measurement_only), v.n, v.median, v.mean, v.abs_mean, v.sd, v.p5, v.p95);
     }
     let _ = writeln!(s, "dropped from the gap: {:?}", g.dropped);
-    let _ = writeln!(s, "the same spreads and dates: net [{MODEL_LABEL}] {:.0} USD; net [{BAR_LABEL}] {:.0} USD", g.same_trades_model_net, g.same_trades_bar_net);
+    let _ = writeln!(s, "{}: the same spreads and dates: net [{MODEL_LABEL}] {:.0} USD; net [{BAR_LABEL}] {:.0} USD", labelled("gap", measurement_only), g.same_trades_model_net, g.same_trades_bar_net);
     s
 }
 
@@ -1012,17 +1019,17 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
     println!("code commit {}{}; data store commit {}", commit.unwrap_or_default(), if dirty { " (with changes that are not committed)" } else { "" }, store_commit.unwrap_or_else(|| "not known".into()));
     println!("days with an earlier volatility index close: {stale}; no crash row for 1987 (before the SPY data)");
     if p.measurement_only {
-        println!("MEASUREMENT, NO VERDICT on the edge: registered power {:.2} (row A1 asks {POWER_MIN} for a verdict)", entry.power_value);
+        println!("MEASUREMENT, NO VERDICT on the edge: registered power {:.2} (row A1 asks {POWER_MIN} for a verdict). The power of each part:\n{}", entry.power_value, entry.power.trim());
     } else if entry.power_value < POWER_OK {
         println!("WARNING: low power {:.2} (below {POWER_OK}): the verdict must say \"low power\"", entry.power_value);
     }
 
     let model = ModelPrices { shift: 0.0 };
     let full = summarize(&p, &simulate(&p, &days, &model, Some(p.model_level)), &days, &crashes, MODEL_LABEL);
-    print!("{}", render(&full));
+    print!("{}", render(&full, p.measurement_only));
     let low = simulate(&p, &days, &ModelPrices { shift: -p.model_error_vol }, Some(p.model_level));
     let low = summarize(&p, &low, &days, &crashes, "model, low side of the error band");
-    println!("\n[{}] spreads {}; total {:.0} USD; month mean {:.2}, t {:.2}", low.price_label, low.total.spreads, low.marked_total, low.month_mean, low.month_t);
+    println!("\n[{}] spreads {}; total {:.0} USD; month mean {:.2}, t {:.2}", labelled(low.price_label, p.measurement_only), low.total.spreads, low.marked_total, low.month_mean, low.month_t);
     if !p.measurement_only {
         let (pass, lines) = verdict(&p, full.month_mean, full.month_t, low.marked_total);
         println!("\n=== verdict of the registered rule (model prices) ===");
@@ -1038,10 +1045,10 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
     let mut bar = summarize(&p, &bar_run, &recent, &crashes, BAR_LABEL);
     let g = gap(&p, &bar_run, &recent, &bars);
     bar.model_gap = Some(g.spread_usd.clone());
-    print!("{}", render(&bar));
+    print!("{}", render(&bar, p.measurement_only));
     // The model over the same period at real strikes (its entry days can differ: a day with no bar is no entry).
-    print!("{}", render(&summarize(&p, &simulate(&p, &recent, &model, None), &recent, &crashes, "model, real strikes, the bar period")));
-    print!("{}", render_gap(&g));
+    print!("{}", render(&summarize(&p, &simulate(&p, &recent, &model, None), &recent, &crashes, "model, real strikes, the bar period"), p.measurement_only));
+    print!("{}", render_gap(&g, p.measurement_only));
     Ok(0)
 }
 

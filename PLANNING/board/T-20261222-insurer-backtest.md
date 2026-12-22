@@ -15,3 +15,9 @@ acceptance: A hypothesis file in trading/hypotheses/ is committed before the fir
 Chain row I4 (order of the Head of Staff, 2026-12-22). Inputs: `docs/models/option-insurer-design.md` (row I1), `docs/QUALITY-STANDARDS.md` sections
 8 (6f) and 9, `analysis/macro/calendar/catastrophes.csv` (row X1), `analysis/macro/2026-11-30-variance-margin.md` (row X3). Row B3 (the one report
 form, `T-20261222-one-report-form`) is in build at Technology: the engine and the hypothesis file do not wait for it.
+
+2026-12-22, ruling of Quality and Risk, before the first run: the run is permitted under row A1 with `measurement_only = true`. Conditions: (a) "measurement,
+no verdict on the edge" next to each number, and the power (0.22 full history, 0.05 bar part) in the header; (b) one registered run, no parameter changes
+after a result, a second variant is a new trial; (c) no result sends 6f to paper as a source of income and no result changes the size of 6f; (d) the run
+goes into the total of `trading/hypotheses/QUEUE.md`. Benchmark: cash is permitted for this measurement, with SPY total return on the same lines. Public
+page: aggregates of model USD amounts only; no row of one spread, no option bar and no bar price of a spread in the repo.
