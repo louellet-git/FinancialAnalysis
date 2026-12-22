@@ -1,17 +1,17 @@
 # Dashboard: technology (louellet-git)
 For the next session of this head: how the environment and the sources behave, and what the person
 decided. Keep this file below 60 lines. Started 2026-11-20.
-Dream pass: 2026-12-09 19:15 UTC (before a compaction). Hook: hook not seen (compaction of 2026-12-09).
+Dream pass: 2026-12-09 19:15 UTC (before a compaction). Hook: hook not seen (compactions of 2026-12-09 and 2026-12-22).
 Team line (2026-12-09): lesson: I sent the HoS a reach count from a simulation (63, real 62) and a gain with no base
 (the HoS read 4, real 12); change: tested rule below (a number of record comes from the real tree, with its base).
 
-## Order now (Head of Staff, 2026-12-22; hold of 12-09 removed, owner 16:21 UTC; reset 2026-12-23 16:00 UTC)
-1. Protected: the store runs, the daily option save (trigger D4, to "20 of 20"; 15 of 20 on 12-21).
-2. `T-20261206-score-walk-cfg-test` (part 1 the walk fix, part 2 the 37 files), each with the QA gate.
-3. My rows of the chain in `EPICS.md` that are not blocked: B3 (one report form and run log; Quant I4 needs it),
-   then D3, D5, D6, M1, M3; say what blocks a row that I skip.
-4. RF stages 3 and 4: ask QA if gate condition 4 is met; start only on its yes. Paper host: no account, no cost.
-One message to the HoS for each result that passed its gate; none for a notice.
+## Order now (Head of Staff, 2026-12-22, 21:30 and 22:22 UTC; owner 16:21 UTC: work goes on)
+1. `T-20261222-window-guard` with the append-only records. Until it is on main: no backtest of a stock strategy, by anyone.
+2. `T-20261222-price-source-stop` (branch claude/live-closes, with part 2 of the score-key list): full suites, PR, QA gate, then the weekly premium run where the key is.
+3. `T-20261222-comext-reader` (E7.S6). Then `T-20261222-session-cost`, the owner tickets (fred-local, missing-price-files, filing-values 2 and 3, m3-pre2009, gone-return-hole),
+   the 15 split rows, the estimates source, D3, D5, D6, M1, M3, RF stages 3 and 4.
+4. Protected: the store runs, the daily option save (16 of 20 on 12-22). `T-20261222-e7-monthly-run` waits for merlan1996.
+Done 2026-12-22: PRs 571, 575, 576, 583 (B3 part 1), 587 (scale errors).
 Done: M6 (v6 blind read, PR 444, TOTAL FAIL); RF stage 1 (PR 488, 8 of 131 key changes avoided); RF stage 2
 (PRs 490-492; 4 findings in T-20261206-helper-rule-differences) and 2b (PR 493: walk 128 -> 62 files, 13 of 131 avoided).
 Open: the store run check "more than 1% of the SEC companies old" failed on 12-03 (after the reset);
@@ -19,7 +19,7 @@ a weekly-mode run before each rebalance build (FR asked; to the board after the 
 
 ## Standing words of the person (record: RECORD.md)
 - Merge my branches after a QA pass and a green check, no new question. Take the next ticket with no wait.
-- A done message to the Head of Staff for each result; no status report. Questions for Luc go to the Head
+- Questions for Luc go to the Head
   of Staff (one yes/no with research first); a permission refusal is mine to filter; urgent only direct.
 - Lean: "not obsessive and tight fisted"; "Let's not get overly complicated".
 - The model of an agent follows its role (owner word 2026-12-22, PR 569): use the model of the agent file; write a different model in the ledger row. Heads orchestrate and delegate; parallel work when the files do not overlap.

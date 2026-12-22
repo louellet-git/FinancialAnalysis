@@ -24,3 +24,4 @@
 | 21 | 2026-12-22 | Three candidates for the queue, the insurer closed (PR 585, no merge) | three web agents 303,254; own tokens not measured | the Head of Staff chooses |
 | 22 | 2026-12-22 | The page on breadth (what 2% a year needs), the live record of the buyback fund for the entry of Fundamental Research | two web agents 40,901; own tokens not measured | the idea search with Fundamental Research |
 | 23 | 2026-12-22 | The live record of nine funds against SPY, the idea of the offers to buy back shares (not worth an entry) | two web agents 79,164; own tokens not measured | the Head of Staff: stop the search, or not |
+| 24 | 2026-12-22 | `fa algo gate` with the record of the verdicts, the class-share refusal (branch claude/quant-targets-batch); the two limits in the research pages | no agent; own tokens not measured | the PR after PR 562 |

@@ -2,7 +2,8 @@
 id: T-20261222-live-records
 title: The live record of the well-known stock signals, and one idea that only a small account can use
 area: trading
-status: review
+status: done
+merged: PR 599
 owner: louellet-git
 head: quant
 story: E4.S7
