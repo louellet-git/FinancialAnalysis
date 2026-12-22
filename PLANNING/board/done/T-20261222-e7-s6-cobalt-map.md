@@ -2,7 +2,7 @@
 id: T-20261222-e7-s6-cobalt-map
 title: E7.S6, the cobalt map for the owner - the tables `sites` and `events`, and the kg by operator and by destination out of the DRC, with no reader
 area: docs
-status: in-progress
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: economics

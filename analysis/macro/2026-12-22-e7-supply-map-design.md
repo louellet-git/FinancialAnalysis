@@ -64,13 +64,13 @@ The same design can serve uranium and gold (story E7.S4 of the heads of `merlan1
 
 ## 4. The events that we have now (the start of the list)
 
-Each row was read on 2026-12-22. The list is not complete before 2025.
+Each row was read on 2026-12-22. The list is not complete before 2025. The list with each act read at its source is on the page `2026-12-22-cobalt-supply-map.md` (Table 7) and in `data/e7-cobalt-map-2026-12-22/events.csv`; that list is correct where the two differ.
 
 | Date | Event | Source |
 |---|---|---|
 | 2025-02-22 | The DRC suspends cobalt exports for four months | CTCPM yearly report 2025; CMOC annual report 2025 (it gives 21 February) |
 | 2025-06-21 | The suspension is extended by three months | CMOC annual report 2025 |
-| 2025-09-21 | Quotas from 16 October: 18,125 t for the rest of 2025, and up to 96,600 t a year for 2026 and 2027 | USGS Mineral Commodity Summaries 2026 (checked); the regulator's own text: not read |
+| 2025-09-20 (in effect 2025-09-21; corrected) | Quotas from 16 October: 18,125 t for the rest of 2025, and up to 96,600 t a year for 2026 and 2027 | USGS Mineral Commodity Summaries 2026 (checked); the regulator's own text: not read |
 | 2025-10-16 | The ban ends. Exports of 2025: 44,333 t of contained cobalt | CTCPM yearly report 2025 |
 | 2026-03 and 2026-06 | Rules on the use and the loss of quotas that were not shipped | Reuters by Kitco: secondary |
 | 2026, January to September | Exports: 61,440.86 t of contained cobalt (checked) | CTCPM report of the third quarter, Table 7 |
