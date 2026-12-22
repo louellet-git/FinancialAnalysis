@@ -26,5 +26,8 @@ Row B3 of `EPICS.md`. Quant's row I4 (the backtest of the option insurer) and ro
 1. A report form that is refused stops only a run that can open a position. `fa algo close` and a `--close-only` run do not read the form.
 2. A task of the sleeve `dcf-stocks` runs the strategy `targets`; its form must have the strategy `dcf-sleeve` (the name of the backtest).
 
-Limit: the check does not prove that an engine wrote the form. The commands write the verdict `none`, so a person or a reviewed
+3. (Quality and Risk, gate of pull request 583) Only a form on `origin/main` counts, and the checkout must have the same text. So a form goes
+   through a pull request before it admits a task.
+
+Limit: a form on main went through a pull request; the check still cannot prove that a command wrote it. The commands write the verdict `none`, so a person or a reviewed
 change must write `pass` and the hypothesis. No task names a report today, so nothing changes for the three paper tasks.

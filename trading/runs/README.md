@@ -86,7 +86,8 @@ The two commands write the verdict `none`, because a run makes no verdict. The f
 A task of `trading/algo/order-tasks.toml` can name a form: `report = "PATH"`. The path starts at the repository root. Then
 the task is admitted only if all of these are true:
 
-1. The file is in the repository (no absolute path, no `..`, no link that leads out) and it parses.
+1. The file is in the repository (no absolute path, no `..`, no link that leads out), it is on `origin/main`, the checkout has the same
+   text, and it parses.
 2. The check of the form finds no fault.
 3. `strategy` is equal to the strategy of the task. A task of the sleeve `dcf-stocks` runs the strategy `targets`; its report must
    have the strategy `dcf-sleeve`.
@@ -96,5 +97,5 @@ the task is admitted only if all of these are true:
 
 This check runs at `fa algo admit`, at each `--send` start, and at each dry run with `--order-task`. It does not run for `fa algo close`
 and for a `--close-only` run: a bad report must never stop a close.
-A task with no `report` does not change. The check does not prove that an engine made the file. Examine a form before you
-commit it.
+A task with no `report` does not change. A form on main went through a pull request. The check still cannot prove that a
+command wrote it, so examine a form in the review.

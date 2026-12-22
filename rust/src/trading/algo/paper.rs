@@ -4871,11 +4871,14 @@ pub fn report_strategy(t: &OrderTask) -> &str {
     }
 }
 
+/// The text of a file on origin/main, by its path from the repository root (`cli::remote_file_text`). Any error refuses (fail closed).
+pub type MainText<'a> = &'a mut dyn FnMut(&str) -> Result<String, String>;
+
 /// The report form of a task (`report = "..."`). Each error refuses the task: the path is not inside the repository (an
-/// absolute path, `..`, or a link that leads out), the file is missing or does not parse, `check()` finds a fault, the
-/// strategy is not the one of the task, the code was dirty, there is no hypothesis, or the verdict is not `pass`.
-/// `Ok` gives the form that was read.
-pub fn check_task_report(repo: &Path, t: &OrderTask, rel: &str, read: &dyn Fn(&Path) -> Result<String, String>) -> Result<ReportForm, String> {
+/// absolute path, `..`, or a link that leads out), the file is missing, it is not on origin/main or is different from the
+/// one there (only a reviewed form counts), it does not parse, `check()` finds a fault, the strategy is not the one of the
+/// task, the code was dirty, there is no hypothesis, or the verdict is not `pass`. `Ok` gives the form of origin/main.
+pub fn check_task_report(repo: &Path, t: &OrderTask, rel: &str, read: &dyn Fn(&Path) -> Result<String, String>, main: MainText) -> Result<ReportForm, String> {
     use std::path::Component;
     let path = Path::new(rel);
     if rel.trim().is_empty() || !path.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir)) {
@@ -4889,7 +4892,13 @@ pub fn check_task_report(repo: &Path, t: &OrderTask, rel: &str, read: &dyn Fn(&P
     if !full.is_file() {
         return Err("it is not a file".into());
     }
-    let form = ReportForm::parse(&read(&full)?)?;
+    // Git needs the path with '/' and with no './'.
+    let git_path: Vec<String> = path.components().filter(|c| matches!(c, Component::Normal(_))).map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+    let reviewed = main(&git_path.join("/"))?.replace("\r\n", "\n");
+    if read(&full)?.replace("\r\n", "\n") != reviewed {
+        return Err("the file of this checkout is different from the one on origin/main".into());
+    }
+    let form = ReportForm::parse(&reviewed)?;
     let mut no = form.check();
     if form.strategy != report_strategy(t) {
         no.push(format!("the report is of the strategy '{}', the task needs a report of '{}'", form.strategy, report_strategy(t)));
@@ -4924,21 +4933,22 @@ pub fn admit_send(repo: &Path, task_name: Option<&str>, today: &str, read: &dyn 
     Ok(())
 }
 
-/// `admit_send`, and the report form of the task when it names one: the check of each run that can open a position.
-pub fn admit_open(repo: &Path, task_name: Option<&str>, today: &str, read: &dyn Fn(&Path) -> Result<String, String>) -> Result<(), String> {
+/// `admit_send`, and the report form of the task when it names one: the check of each run that can open a position. `main` is
+/// called only for a task that names a form.
+pub fn admit_open(repo: &Path, task_name: Option<&str>, today: &str, read: &dyn Fn(&Path) -> Result<String, String>, main: MainText) -> Result<(), String> {
     admit_send(repo, task_name, today, read)?;
     let Some(name) = task_name else { return Ok(()) };
     let tasks = parse_order_tasks(&read(&repo.join(ORDER_TASKS_FILE))?)?;
     let t = tasks.iter().find(|t| t.name == name).ok_or_else(|| format!("--order-task {name}: no such task in {ORDER_TASKS_FILE}"))?;
     if let Some(rel) = &t.report {
-        check_task_report(repo, t, rel, read).map_err(|e| format!("task {} is NOT admitted: report {rel}: {e}", t.name))?;
+        check_task_report(repo, t, rel, read, main).map_err(|e| format!("task {0} is NOT admitted: report {rel}: {e}. A held position is not managed by this task: use fa algo close --order-task {0}", t.name))?;
     }
     Ok(())
 }
 
 /// `fa algo admit <file>`: one line for each task of the file, and one `report:` line for a task that names a report form.
 /// `Ok(true)` when all are admitted.
-pub fn admit_report(repo: &Path, env_text: &str, tasks_text: &str, today: &str) -> Result<(Vec<String>, bool), String> {
+pub fn admit_report(repo: &Path, env_text: &str, tasks_text: &str, today: &str, main: MainText) -> Result<(Vec<String>, bool), String> {
     let env = parse_envelope(env_text)?;
     check_envelope_constants(&env)?;
     let tasks = parse_order_tasks(tasks_text)?;
@@ -4946,7 +4956,7 @@ pub fn admit_report(repo: &Path, env_text: &str, tasks_text: &str, today: &str) 
     let mut all = true;
     let read = |p: &Path| std::fs::read_to_string(p).map_err(|e| format!("the file is not readable: {e}"));
     for t in &tasks {
-        let report = t.report.as_deref().map(|rel| (rel, check_task_report(repo, t, rel, &read)));
+        let report = t.report.as_deref().map(|rel| (rel, check_task_report(repo, t, rel, &read, &mut *main)));
         match admit(t, &env, today) {
             Ok(()) if matches!(report, Some((_, Err(_)))) => {
                 all = false;
@@ -8349,7 +8359,7 @@ sleeve = "spy-a"
         // The same through the start check and the report of `fa algo admit`.
         let read = |p: &Path| std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(p.strip_prefix("/x").unwrap())).map_err(|e| e.to_string());
         admit_send(Path::new("/x"), Some("paper-spy-option-b"), "2026-11-30", &read).unwrap();
-        let (lines, all) = admit_report(Path::new("."), &envelope_text(), &tasks_text(), "2026-11-30").unwrap();
+        let (lines, all) = admit_report(Path::new("."), &envelope_text(), &tasks_text(), "2026-11-30", &mut |f| panic!("no task names a report: {f}")).unwrap();
         assert!(all && lines.len() == 4 && lines[3].contains("paper-dcf-stocks") && lines[3].ends_with("admitted"), "{lines:?}");
     }
 
@@ -9147,7 +9157,7 @@ sleeve = "spy-a"
             assert!(e.contains("unknown field"), "{from}: {e}");
         }
         // The same through the report of `fa algo admit`.
-        assert!(admit_report(Path::new("."), &env, &with_qty, "2026-11-30").is_err());
+        assert!(admit_report(Path::new("."), &env, &with_qty, "2026-11-30", &mut |f| panic!("no task names a report: {f}")).is_err());
     }
 
     #[test]
@@ -9159,7 +9169,7 @@ sleeve = "spy-a"
         assert!(admit(&OrderTask { owner_word: "2026-11-30".into(), ..base.clone() }, &env, "2026-11-30").is_ok(), "the day of the word is fine");
         let e = admit(&OrderTask { strategy: "momentum".into(), ..base.clone() }, &env, "2026-11-30").unwrap_err();
         assert!(e.contains("strategy 'momentum' is not a strategy of the code"), "{e}");
-        let (lines, all) = admit_report(Path::new("."), &envelope_text(), "", "2026-11-30").unwrap();
+        let (lines, all) = admit_report(Path::new("."), &envelope_text(), "", "2026-11-30", &mut |f| panic!("no task names a report: {f}")).unwrap();
         assert!(!all && lines.iter().any(|l| l.contains("the file has no task")), "{lines:?}");
     }
 
@@ -11589,7 +11599,11 @@ mod report_admission_tests {
             std::fs::write(self.root.join(ORDER_TASKS_FILE), Self::tasks_text(report)).unwrap();
         }
         fn admit(&self) -> Result<(), String> {
-            admit_open(&self.root, Some("t"), TODAY, &|p| std::fs::read_to_string(p).map_err(|e| e.to_string()))
+            admit_open(&self.root, Some("t"), TODAY, &|p| std::fs::read_to_string(p).map_err(|e| e.to_string()), &mut self.main())
+        }
+        /// origin/main holds the same files as the checkout (a test of a difference gives its own text).
+        fn main(&self) -> impl FnMut(&str) -> Result<String, String> + '_ {
+            |f| std::fs::read_to_string(self.root.join(f)).map_err(|e| e.to_string())
         }
         /// The refusal of a run that can open and of `fa algo admit` for the same reason. The close commands are not refused.
         fn refused(&self, word: &str) {
@@ -11597,7 +11611,7 @@ mod report_admission_tests {
             let e = self.admit().unwrap_err();
             assert!(e.starts_with("task t is NOT admitted: report ") && e.contains(word), "{word}: {e}");
             let tasks = std::fs::read_to_string(self.root.join(ORDER_TASKS_FILE)).unwrap();
-            let (lines, all) = admit_report(&self.root, include_str!("../../../../trading/algo/envelope.toml"), &tasks, TODAY).unwrap();
+            let (lines, all) = admit_report(&self.root, include_str!("../../../../trading/algo/envelope.toml"), &tasks, TODAY, &mut self.main()).unwrap();
             assert!(!all, "{lines:?}");
             assert_eq!(lines[1], "task t is NOT admitted: its report is refused");
             let report: Vec<&String> = lines.iter().filter(|l| l.starts_with("report: ")).collect();
@@ -11621,7 +11635,7 @@ mod report_admission_tests {
     fn a_task_with_a_good_report_is_admitted() {
         let r = Repo::new("good");
         assert_eq!(r.admit(), Ok(()));
-        let (lines, all) = admit_report(&r.root, include_str!("../../../../trading/algo/envelope.toml"), &Repo::tasks_text(Some("reports/r.json")), TODAY).unwrap();
+        let (lines, all) = admit_report(&r.root, include_str!("../../../../trading/algo/envelope.toml"), &Repo::tasks_text(Some("reports/r.json")), TODAY, &mut r.main()).unwrap();
         assert!(all);
         assert_eq!(lines[1..], ["task t (stock, SPY alpaca-paper): admitted".to_string(), "report: reports/r.json (task t): ok, strategy demo, hypothesis h-1, verdict pass (fixed test input)".to_string()]);
     }
@@ -11632,7 +11646,7 @@ mod report_admission_tests {
         r.task(None);
         std::fs::remove_dir_all(r.root.join("reports")).unwrap();
         assert_eq!(r.admit(), Ok(()));
-        let (lines, all) = admit_report(&r.root, include_str!("../../../../trading/algo/envelope.toml"), &Repo::tasks_text(None), TODAY).unwrap();
+        let (lines, all) = admit_report(&r.root, include_str!("../../../../trading/algo/envelope.toml"), &Repo::tasks_text(None), TODAY, &mut |f| panic!("the task names no report: {f}")).unwrap();
         assert!(all);
         assert_eq!(lines[1..], ["task t (stock, SPY alpaca-paper): admitted".to_string()]);
     }
@@ -11640,7 +11654,7 @@ mod report_admission_tests {
     #[test]
     fn a_good_report_does_not_admit_a_task_that_the_envelope_refuses() {
         let r = Repo::new("envelope");
-        let e = admit_open(&r.root, Some("t"), "2027-02-01", &|p| std::fs::read_to_string(p).map_err(|e| e.to_string())).unwrap_err();
+        let e = admit_open(&r.root, Some("t"), "2027-02-01", &|p| std::fs::read_to_string(p).map_err(|e| e.to_string()), &mut |f| panic!("the envelope refuses first: {f}")).unwrap_err();
         assert!(e.contains("is in the past") && !e.contains("report"), "{e}");
     }
 
@@ -11683,10 +11697,38 @@ mod report_admission_tests {
         std::os::unix::fs::symlink(&r.base, r.root.join("up")).unwrap();
         r.task(Some("up/out.json"));
         r.refused("a link leads outside the repository");
-        // A link that stays inside is a file of the repository.
+        // A link that stays inside passes the path check (on a real main, git gives the text of the link, so the form is then refused).
         std::os::unix::fs::symlink(r.root.join("reports/r.json"), r.root.join("reports/inside.json")).unwrap();
         r.task(Some("reports/inside.json"));
         assert_eq!(r.admit(), Ok(()));
+    }
+
+    #[test]
+    fn only_the_form_of_main_counts() {
+        let r = Repo::new("main");
+        let read = |p: &Path| std::fs::read_to_string(p).map_err(|e| e.to_string());
+        let good = sample().to_json().unwrap();
+        let run = |main: Result<String, String>, rel: &str| {
+            r.task(Some(rel));
+            let mut asked = Vec::new();
+            let got = admit_open(&r.root, Some("t"), TODAY, &read, &mut |f| {
+                asked.push(f.to_string());
+                main.clone()
+            });
+            assert_eq!(asked, ["reports/r.json"], "the path from the root of the repository, one time");
+            got
+        };
+        // Not on main (an untracked form with the verdict pass), or main is not readable.
+        let e = run(Err("reports/r.json is not on origin/main (fail closed)".into()), "reports/r.json").unwrap_err();
+        assert!(e.contains("not on origin/main") && e.contains("use fa algo close --order-task t"), "{e}");
+        // Another text on main: refused, also when both forms are good.
+        let mut other = sample();
+        other.trades = Some(25);
+        assert!(run(Ok(other.to_json().unwrap()), "reports/r.json").unwrap_err().contains("different from the one on origin/main"));
+        // The same text: admitted; the line ends of a Windows checkout and a './' do not matter.
+        assert_eq!(run(Ok(good.clone()), "./reports/r.json"), Ok(()));
+        std::fs::write(r.root.join("reports/r.json"), good.replace('\n', "\r\n")).unwrap();
+        assert_eq!(run(Ok(good), "reports/r.json"), Ok(()));
     }
 
     #[test]
@@ -11714,12 +11756,12 @@ mod report_admission_tests {
         assert_eq!(report_strategy(&t), "dcf-sleeve");
         let r = Repo::new("sleeve");
         let read = |p: &Path| std::fs::read_to_string(p).map_err(|e| e.to_string());
-        assert!(check_task_report(&r.root, &t, "reports/r.json", &read).unwrap_err().contains("needs a report of 'dcf-sleeve'"));
+        assert!(check_task_report(&r.root, &t, "reports/r.json", &read, &mut r.main()).unwrap_err().contains("needs a report of 'dcf-sleeve'"));
         let mut f = sample();
         f.strategy = "dcf-sleeve".into();
         f.lines.iter_mut().filter(|l| l.name == "demo").for_each(|l| l.name = "dcf-sleeve".into());
         r.form(&f);
-        assert!(check_task_report(&r.root, &t, "reports/r.json", &read).is_ok());
+        assert!(check_task_report(&r.root, &t, "reports/r.json", &read, &mut r.main()).is_ok());
     }
 
     #[test]
