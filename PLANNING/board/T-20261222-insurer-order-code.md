@@ -22,3 +22,5 @@ Row S4 of `docs/models/option-insurer-design.md`, section 9. Needs: the gate of 
 2026-12-22, order of the Head of Staff, after the code of S4: one quote record a week with no order, for about 30 weeks. It answers if the broker pays
 the model credit less the cut. It goes into the one scheduled run of Technology that has the key. It stores our own numbers only (the model value and the
 difference), no Alpaca value. Give it its own ticket when the code of S4 is on main.
+
+2026-12-22: `Client::contracts_of_type(..., call: bool)` is on main (PR 576). `call = false` gives the puts.
