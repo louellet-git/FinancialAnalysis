@@ -5721,6 +5721,73 @@ pub fn breach_gate(d: &ReportData, e: &Envelope, sleeve: &str, dates: &[String],
     Ok(())
 }
 
+/// One date of `fa algo gate`: what a start sees for it. `verdict` is `PASS`, `BREACH` or `NOT CHECKABLE <sleeves>`; `why` is the text of the breach
+/// or of the stop; `cleared` says that the CLEARED file of the date is on main.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GateDay {
+    pub date: String,
+    pub verdict: String,
+    pub why: String,
+    pub cleared: bool,
+}
+
+impl GateDay {
+    /// The date stops a start (of all sleeves, or of the sleeves of the verdict).
+    pub fn blocks(&self) -> bool {
+        self.verdict != "PASS" && !self.cleared
+    }
+}
+
+/// The verdict of each date that a start looks at (`scan_dates`), with the same report and the same CLEARED files as `breach_gate`. The gate stops at
+/// the first bad date; this list shows them all.
+pub fn gate_days(d: &ReportData, e: &Envelope, exists: &mut dyn FnMut(&str) -> Result<bool, String>) -> Result<Vec<GateDay>, String> {
+    let mut out = vec![];
+    for date in scan_dates(d) {
+        let r = evaluate_report(d, &date, e, None);
+        let (verdict, why) = if !r.breaches.is_empty() {
+            ("BREACH".to_string(), r.breaches.join("; "))
+        } else if !r.not_checkable.is_empty() {
+            (format!("NOT CHECKABLE {}", r.not_checkable.join(" ")), r.stops.iter().filter(|x| x.contains("NOT CHECKABLE")).cloned().collect::<Vec<_>>().join("; "))
+        } else {
+            ("PASS".to_string(), String::new())
+        };
+        let cleared = verdict != "PASS" && exists(&format!("trading/algo/CLEARED-{date}"))?;
+        out.push(GateDay { date, verdict, why, cleared });
+    }
+    Ok(out)
+}
+
+/// The record of the known correct verdicts (`date,verdict`): our own words only, no broker value.
+pub const GATE_RECORD_FILE: &str = "trading/algo/gate-record.csv";
+pub const GATE_RECORD_HEADER: &str = "date,verdict";
+
+/// The replay test: each date of the record against the verdict of today's code. One line for each difference; a date after the last date of the record
+/// is new, not a difference. A record that cannot be read as such is an error.
+pub fn gate_differences(days: &[GateDay], record: &str) -> Result<Vec<String>, String> {
+    let mut rows = record.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'));
+    if rows.next() != Some(GATE_RECORD_HEADER) {
+        return Err(format!("{GATE_RECORD_FILE}: the header is not '{GATE_RECORD_HEADER}'"));
+    }
+    let mut known = std::collections::BTreeMap::<&str, &str>::new();
+    for l in rows {
+        let (date, v) = l.split_once(',').filter(|(d, _)| crate::trading::calendar::parse_iso(d).is_some()).ok_or_else(|| format!("{GATE_RECORD_FILE}: the row '{l}' is not '{GATE_RECORD_HEADER}'"))?;
+        if known.insert(date, v).is_some() {
+            return Err(format!("{GATE_RECORD_FILE}: {date} is in the file twice"));
+        }
+    }
+    let last = *known.keys().last().ok_or_else(|| format!("{GATE_RECORD_FILE}: no row"))?;
+    let mut out = vec![];
+    for (date, want) in &known {
+        match days.iter().find(|x| x.date == *date) {
+            None => out.push(format!("{date}: the record says {want}, the gate does not look at this date")),
+            Some(x) if x.verdict != *want => out.push(format!("{date}: the record says {want}, the gate says {}", x.verdict)),
+            Some(_) => {}
+        }
+    }
+    out.extend(days.iter().filter(|x| x.date.as_str() < last && !known.contains_key(x.date.as_str())).map(|x| format!("{}: the gate says {}, the record has no row", x.date, x.verdict)));
+    Ok(out)
+}
+
 // ---------------------------------------------------------------- the stop record of a day (control 4, item 2)
 
 /// The name of a stop marker starts with this. A marker is a watchlist of the paper account with no symbol (`POST /v2/watchlists`, not an order):
@@ -8638,6 +8705,37 @@ sleeve = "spy-a"
         d.notices = vec!["2026-09-21".into()];
         let v = evaluate_report(&d, "2026-09-21", &e, None).verdict();
         assert!(v.contains("not limit") && v.contains("exercise or assignment") && v.lines().count() == 1, "{v}");
+    }
+
+    #[test]
+    fn the_gate_list_shows_each_date_and_the_record_finds_a_changed_verdict() {
+        let e = report_env();
+        // 09-18 has the first order; a notice on 09-21 is a breach.
+        let mut d = rep_data();
+        d.orders.push(ReportOrder { date: "2026-09-18".into(), cid: "fa-2026-09-18-demo-SPY-0001".into(), ..rep_order(1, "SPY", Side::Buy, 1, 0, 0.0, 700.0, 100) });
+        d.history.push(("2026-09-18".into(), 1_000_000.0));
+        let clean = gate_days(&d, &e, &mut |f| panic!("asked for {f}")).unwrap();
+        assert_eq!(clean.iter().map(|x| (x.date.as_str(), x.verdict.as_str())).collect::<Vec<_>>(), [("2026-09-18", "PASS"), ("2026-09-19", "PASS"), ("2026-09-20", "PASS"), ("2026-09-21", "PASS")]);
+        d.notices = vec!["2026-09-21".into()];
+        let days = gate_days(&d, &e, &mut |_| Ok(false)).unwrap();
+        assert!(days[3].blocks() && days[3].verdict == "BREACH" && days[3].why.contains("exercise or assignment") && !days[0].blocks(), "{days:?}");
+        // The list and the gate of a start agree, with the CLEARED file and without it.
+        for cleared in [false, true] {
+            let days = gate_days(&d, &e, &mut |_| Ok(cleared)).unwrap();
+            let gate = breach_gate(&d, &e, "spy-a", &scan_dates(&d), &mut |_| Ok(cleared));
+            assert_eq!(days.iter().any(GateDay::blocks), gate.is_err(), "cleared {cleared}");
+        }
+        assert!(gate_days(&d, &e, &mut |_| Err("git timed out".into())).is_err(), "fail closed");
+        // The record: equal, a changed verdict, a missing row, a date that the gate does not look at, and a new date after the last row.
+        let rec = |rows: &str| format!("# our own words\n{GATE_RECORD_HEADER}\n{rows}");
+        assert!(gate_differences(&days, &rec("2026-09-18,PASS\n2026-09-19,PASS\n2026-09-20,PASS\n2026-09-21,BREACH\n")).unwrap().is_empty());
+        assert!(gate_differences(&days, &rec("2026-09-18,PASS\n")).unwrap().is_empty(), "a later date is new");
+        let diff = gate_differences(&days, &rec("2026-09-17,PASS\n2026-09-18,PASS\n2026-09-20,PASS\n2026-09-21,PASS\n")).unwrap();
+        assert_eq!(diff.len(), 3, "{diff:?}");
+        assert!(diff[0].starts_with("2026-09-17") && diff[1] == "2026-09-21: the record says PASS, the gate says BREACH" && diff[2].starts_with("2026-09-19"), "{diff:?}");
+        for bad in ["", "date\n", "date,verdict\n", "date,verdict\nx,PASS\n", "date,verdict\n2026-09-18,PASS\n2026-09-18,PASS\n"] {
+            assert!(gate_differences(&days, bad).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

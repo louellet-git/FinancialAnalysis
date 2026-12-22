@@ -23,9 +23,10 @@ const USAGE: &str = "usage:
   fa algo admit <order-tasks.toml>
   fa algo report --date YYYY-MM-DD
   fa algo close --order-task NAME [--send [--after-kill]]
+  fa algo gate
   fa algo targets --from-sleeve-csv FILE --written-by LOGIN --out FILE [--check-assets [--sleeve-capital USD]] [--excluded T1,T2 [--excluded-by LOGIN] [--excluded-on DATE]]
   fa algo replay --strategy demo --date YYYY-MM-DD [--symbol SPY] [--max-pos N] [--max-loss USD] [--spread-share X] [--latency-ms N] [--fee F] [--until HH:MM]
-The simulator fills in memory. Without --broker the command sends no order. With --broker alpaca-paper it also makes LIMIT orders for the Alpaca PAPER account: 1 share (long only, day orders, the default --instrument stock), or with --instrument option 1 long SPY call to open (expiry nearest to 21 days inside 7 to 45 and not after the end of the task, strike nearest the money whose debit x 100 is at most 5% of the sleeve capital and which passes the quote tests, limit at the ask; the sell rule closes it with a limit at the bid; option prices are from the Alpaca indicative feed). `fa algo admit FILE` checks each task of FILE against trading/algo/envelope.toml (exit 0 all admitted, 1 any refused). `fa algo report --date D` reads the broker (GET only) and prints the risk report of that New York date; its last line is RISK PASS or RISK BREACH: <reasons>. A breach does not age: a breach of any date since the first order blocks each --send start until the file trading/algo/CLEARED-<date> of that date is on origin/main. At each --send start, and at each dry run with --order-task, the envelope is checked against the code (and the task against the envelope) before any key is read (the paper host, fixed in the code). With a paper broker a run does not start when the warm-up of the demo window cannot be read. Without --send that is a dry run: it prints and journals the order that it would send and makes no order request. --send needs ALPACA_PAPER_KEY_ID and ALPACA_PAPER_SECRET_KEY (only these). Run --send on the laptop or the order host: it needs the order host file outside the repo ($HOME/.config/fa/order-host, on Windows %APPDATA%\\fa\\order-host) whose first line is the host name of this machine; the refusal prints the one command that makes it. In a Claude Code or cloud session (a variable CLAUDECODE or CCR_*) --send is refused unless the command has --order-task NAME, the task is in trading/algo/order-tasks.toml, today is not after its end date, and --strategy, --symbol, --broker, --poll-secs and --until (at most its latest_until) are the approved ones. With --order-task each journal line is also printed to stdout with the prefix 'JOURNAL ', and a dry run reads the state at the broker with GET requests only. A file trading/algo/KILL in the repo folder (FA_REPO) stops every run at its start and at its next loop. At each start a --send run reads the state at the broker (the positions, our orders of today and their fills, the 1-month equity history) and a position that is not the net fill of our own orders refuses the start. Without the paper keys the start gate uses the New York hours rule (no request to the trading host; holidays are not known). A dry run reads the paper keys only for the clock call, when they are set; it never sends them anywhere else and never makes an order request. Each run first reads the Alpaca market clock and ends at once when the market is closed. Trading window (docs/QUALITY-STANDARDS.md section 8): by default the full session. No order before 09:35 New York, no order that opens or adds to a position from 15:45, nothing from 15:55; on an early-close day the last two times move with the close (15 and 5 minutes before it, from GET /v2/calendar, which each --send run reads at its start: it does not start without it). A task may have flat_at_close = true: the program then sells our position between 15:45 and 15:55 (limit at the bid). A task without latest_until gets 15:55; an earlier latest_until needs a window_reason. `fa algo close --order-task NAME --send` is a close by a person, by hand (never from a scheduled firing; --send never in a Claude Code or cloud session, and it needs the order host file): one SELL of the position of the sleeve of the task in its ledger (the stock: at most the sleeve's own shares; the option: a sell to close of the held call, or the shares that an exercise left in its ledger), never a buy, with a limit of at least the bid of a fresh quote that is not crossed, a day order with the client id fa-<date>-<sleeve>-close-<tag>-NNNN. It has the checks of a run (admission and the envelope before any key, the reconcile at the start, the journal of the sleeve) and may run after a sleeve stop, an account stop or an expiry, exercise or assignment notice; after a kill file only with --after-kill (the journal records it). It counts in the cap of the day; at the cap one closing order may still go (fa-<date>-<sleeve>-closecap-...; the report shows it as a note), a second one is refused. It waits for the fill (the order is cancelled after 30 s) and prints CLOSE FILLED, CLOSE NOT FILLED or CLOSE REFUSED: <reason>. Without --send it is a dry run (GET only) that prints what it would send. A manual close outside the program needs a row in trading/algo/adjustments.toml (read from origin/main; only Quality and Risk merges it). `fa algo run --strategy demo --symbol SPY --broker alpaca-paper --instrument option --send --order-task NAME --close-only` (with the poll and --until of the task) is the close-only firing of the option sleeve: it has every check of a --send run (kill files, admission, the envelope, the sleeve lock, the reconcile, the journal) except the breach start gate (it only lowers the risk; the result of the gate is printed), and it never sends an order that opens or adds (the code refuses it). It reads the sleeve: no call held prints 'close-only: the sleeve spy-opt-b holds no option' and exits 0; a call held and its close window of 6 e not open (it opens at 14:30, or 30 minutes before the deadline of an early close, of the trading day before the last trading day before the expiry) prints one line and exits 0; else it runs the gated program close of 6 e (one working day order, repriced every 5 minutes at most) until the call is closed or --until, and prints CLOSE FILLED, CLOSE NOT FILLED or CLOSE REFUSED: <reason> (exit 0 only for a fill). It sends no close while an order of the sleeve is open at the broker, and the first close of a day has the client id fa-<date>-<sleeve>-demo-<tag>-0000 in both the main loop and this run, so the broker refuses a second one.
+The simulator fills in memory. Without --broker the command sends no order. With --broker alpaca-paper it also makes LIMIT orders for the Alpaca PAPER account: 1 share (long only, day orders, the default --instrument stock), or with --instrument option 1 long SPY call to open (expiry nearest to 21 days inside 7 to 45 and not after the end of the task, strike nearest the money whose debit x 100 is at most 5% of the sleeve capital and which passes the quote tests, limit at the ask; the sell rule closes it with a limit at the bid; option prices are from the Alpaca indicative feed). `fa algo admit FILE` checks each task of FILE against trading/algo/envelope.toml (exit 0 all admitted, 1 any refused). `fa algo report --date D` reads the broker (GET only) and prints the risk report of that New York date; its last line is RISK PASS or RISK BREACH: <reasons>. `fa algo gate` (GET only, no order) prints what a start sees for each date since the first order, and compares it with trading/algo/gate-record.csv; its last line is GATE PASS (exit 0) or GATE BREACH: <reasons> (exit 1); run it before a change of the order code merges and on the evening before a start. A breach does not age: a breach of any date since the first order blocks each --send start until the file trading/algo/CLEARED-<date> of that date is on origin/main. At each --send start, and at each dry run with --order-task, the envelope is checked against the code (and the task against the envelope) before any key is read (the paper host, fixed in the code). With a paper broker a run does not start when the warm-up of the demo window cannot be read. Without --send that is a dry run: it prints and journals the order that it would send and makes no order request. --send needs ALPACA_PAPER_KEY_ID and ALPACA_PAPER_SECRET_KEY (only these). Run --send on the laptop or the order host: it needs the order host file outside the repo ($HOME/.config/fa/order-host, on Windows %APPDATA%\\fa\\order-host) whose first line is the host name of this machine; the refusal prints the one command that makes it. In a Claude Code or cloud session (a variable CLAUDECODE or CCR_*) --send is refused unless the command has --order-task NAME, the task is in trading/algo/order-tasks.toml, today is not after its end date, and --strategy, --symbol, --broker, --poll-secs and --until (at most its latest_until) are the approved ones. With --order-task each journal line is also printed to stdout with the prefix 'JOURNAL ', and a dry run reads the state at the broker with GET requests only. A file trading/algo/KILL in the repo folder (FA_REPO) stops every run at its start and at its next loop. At each start a --send run reads the state at the broker (the positions, our orders of today and their fills, the 1-month equity history) and a position that is not the net fill of our own orders refuses the start. Without the paper keys the start gate uses the New York hours rule (no request to the trading host; holidays are not known). A dry run reads the paper keys only for the clock call, when they are set; it never sends them anywhere else and never makes an order request. Each run first reads the Alpaca market clock and ends at once when the market is closed. Trading window (docs/QUALITY-STANDARDS.md section 8): by default the full session. No order before 09:35 New York, no order that opens or adds to a position from 15:45, nothing from 15:55; on an early-close day the last two times move with the close (15 and 5 minutes before it, from GET /v2/calendar, which each --send run reads at its start: it does not start without it). A task may have flat_at_close = true: the program then sells our position between 15:45 and 15:55 (limit at the bid). A task without latest_until gets 15:55; an earlier latest_until needs a window_reason. `fa algo close --order-task NAME --send` is a close by a person, by hand (never from a scheduled firing; --send never in a Claude Code or cloud session, and it needs the order host file): one SELL of the position of the sleeve of the task in its ledger (the stock: at most the sleeve's own shares; the option: a sell to close of the held call, or the shares that an exercise left in its ledger), never a buy, with a limit of at least the bid of a fresh quote that is not crossed, a day order with the client id fa-<date>-<sleeve>-close-<tag>-NNNN. It has the checks of a run (admission and the envelope before any key, the reconcile at the start, the journal of the sleeve) and may run after a sleeve stop, an account stop or an expiry, exercise or assignment notice; after a kill file only with --after-kill (the journal records it). It counts in the cap of the day; at the cap one closing order may still go (fa-<date>-<sleeve>-closecap-...; the report shows it as a note), a second one is refused. It waits for the fill (the order is cancelled after 30 s) and prints CLOSE FILLED, CLOSE NOT FILLED or CLOSE REFUSED: <reason>. Without --send it is a dry run (GET only) that prints what it would send. A manual close outside the program needs a row in trading/algo/adjustments.toml (read from origin/main; only Quality and Risk merges it). `fa algo run --strategy demo --symbol SPY --broker alpaca-paper --instrument option --send --order-task NAME --close-only` (with the poll and --until of the task) is the close-only firing of the option sleeve: it has every check of a --send run (kill files, admission, the envelope, the sleeve lock, the reconcile, the journal) except the breach start gate (it only lowers the risk; the result of the gate is printed), and it never sends an order that opens or adds (the code refuses it). It reads the sleeve: no call held prints 'close-only: the sleeve spy-opt-b holds no option' and exits 0; a call held and its close window of 6 e not open (it opens at 14:30, or 30 minutes before the deadline of an early close, of the trading day before the last trading day before the expiry) prints one line and exits 0; else it runs the gated program close of 6 e (one working day order, repriced every 5 minutes at most) until the call is closed or --until, and prints CLOSE FILLED, CLOSE NOT FILLED or CLOSE REFUSED: <reason> (exit 0 only for a fill). It sends no close while an order of the sleeve is open at the broker, and the first close of a day has the client id fa-<date>-<sleeve>-demo-<tag>-0000 in both the main loop and this run, so the broker refuses a second one.
 Stop a run: create the file data/processed/algo/STOP
 (in the repo folder; the run prints the full path). The loss stop is approximate: it checks each input, and the position closes at the next price.
 The rate guard: each sleeve's process makes at most 60 requests a minute (trading/algo/envelope.toml, caps.max_requests_per_minute_per_sleeve); the Trading API allows 200 a minute for the account (docs/DATA-SOURCES.md), so the 3 known sleeves can run at the same time (3 x 60 = 180). An HTTP 429 (too many requests) is an API error: 3 in a row end the run.
@@ -213,13 +214,14 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
         Some("replay") => replay(repo, &args[1..]),
         Some("admit") => admit_command(repo, &args[1..]),
         Some("report") => report_command(repo, &args[1..]),
+        Some("gate") => gate_command(repo, &args[1..]),
         Some("close") => close_command(repo, &args[1..]),
         Some("targets") => targets_command(repo, &args[1..]),
         Some("--help") | Some("-h") | Some("help") => {
             println!("{USAGE}");
             Ok(0)
         }
-        _ => Err(format!("algo needs a command: run, replay, admit, report or close\n{USAGE}")),
+        _ => Err(format!("algo needs a command: run, replay, admit, report, gate or close\n{USAGE}")),
     }
 }
 
@@ -560,6 +562,32 @@ fn breach_start_gate(repo: &Path, sleeve: &str, now: i64) -> Result<(), String> 
     let data = report_data(repo, now).map_err(|e| format!("the breach check could not read the broker: {e}; no run starts (fail closed)"))?;
     let mut git = git_runner(repo.to_path_buf(), 60);
     paper::breach_gate(&data, &env, sleeve, &paper::scan_dates(&data), &mut |file| remote_file_exists(&mut git, file))
+}
+
+/// `fa algo gate`: the start gate alone, for every date and every sleeve (GET only; no order, no order host), and the replay test against
+/// `trading/algo/gate-record.csv`. Exit 0: GATE PASS; 1: a date blocks a start, a verdict is not the recorded one, or a read failed; 64: usage.
+fn gate_command(repo: &Path, args: &[String]) -> Result<i32, String> {
+    if !args.is_empty() {
+        eprintln!("usage: fa algo gate");
+        return Ok(64);
+    }
+    let run = || -> Result<Vec<String>, String> {
+        let env = read_envelope(repo)?;
+        let path = repo.join(paper::GATE_RECORD_FILE);
+        let record = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let data = report_data(repo, now_utc()).map_err(|e| format!("could not read the broker: {e}"))?;
+        let mut git = git_runner(repo.to_path_buf(), 60);
+        let days = paper::gate_days(&data, &env, &mut |file| remote_file_exists(&mut git, file))?;
+        for x in &days {
+            println!("{} {}{}{}", x.date, x.verdict, if x.cleared { " (cleared)" } else { "" }, if x.why.is_empty() { String::new() } else { format!(": {}", x.why) });
+        }
+        let mut bad: Vec<String> = days.iter().filter(|x| x.blocks()).map(|x| format!("{} {} blocks a start", x.date, x.verdict)).collect();
+        bad.extend(paper::gate_differences(&days, &record)?);
+        Ok(bad)
+    };
+    let bad = run().unwrap_or_else(|e| vec![format!("the gate could not be read ({e}): fail closed")]);
+    println!("{}", if bad.is_empty() { "GATE PASS".to_string() } else { format!("GATE BREACH: {}", bad.join("; ")) });
+    Ok(i32::from(!bad.is_empty()))
 }
 
 /// `fa algo admit FILE`: exit 0 all admitted, 1 any refused, 64 usage.
@@ -1645,6 +1673,8 @@ mod tests {
         assert_eq!(admit_command(&dir, &[]).unwrap(), 64);
         assert_eq!(admit_command(&dir, &["a".to_string(), "b".to_string()]).unwrap(), 64);
         assert_eq!(report_command(&dir, &[]).unwrap(), 64);
+        assert_eq!(gate_command(&dir, &["x".to_string()]).unwrap(), 64);
+        assert_eq!(gate_command(&dir, &[]).unwrap(), 1, "no envelope: fail closed");
         assert_eq!(report_command(&dir, &["--date".to_string(), "bad".to_string()]).unwrap(), 64);
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -1890,19 +1920,19 @@ mod tests {
     }
 
     #[test]
-    fn the_asset_check_reads_a_class_share_in_the_dot_form() {
+    fn the_asset_check_refuses_a_class_share_and_one_dash_name_does_not_fail_the_read_of_the_others() {
         let (client, seen) = bars_client("NONE");
         let mut paths = vec![];
         let mut get = |p: &str| {
             paths.push(p.to_string());
             Ok(serde_json::json!({"tradable": true, "fractionable": false}))
         };
-        // One share at 7.50 is above 5% of a sleeve of 100 USD: the close was found under the store name.
-        let (bad, exclude) = check_names(&mut get, &client, "iex", "2027-03-22", &strs(&["BF-B"]), 100.0).unwrap();
-        assert_eq!(paths, ["/v2/assets/BF.B"]);
-        assert_eq!(*seen.borrow(), vec![strs(&["BF.B"])]);
+        // The batch read asks the dot form, so BF-B does not fail the close of AAA. BF-B goes to the exclude list as a class share.
+        let (bad, exclude) = check_names(&mut get, &client, "iex", "2027-03-22", &strs(&["AAA", "BF-B"]), 100_000.0).unwrap();
+        assert_eq!(paths, ["/v2/assets/AAA"]);
+        assert_eq!(*seen.borrow(), vec![strs(&["AAA", "BF.B"])]);
         assert_eq!(exclude, "BF-B");
-        assert!(bad[0].1.contains("7.50 USD"), "{bad:?}");
+        assert!(bad[0].1.contains("class share"), "{bad:?}");
     }
 
     #[test]

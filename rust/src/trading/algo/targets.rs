@@ -73,7 +73,7 @@ pub fn parse_universe(text: &str) -> HashSet<String> {
 }
 
 /// The reason text of an exclusion when the list is made (6 g; no number in it).
-pub const EXCLUDED_REASON: &str = "envelope: one share above 5% of the sleeve, not fractionable";
+pub const EXCLUDED_REASON: &str = "envelope: the asset check refused the name (not tradable, a class share, or not fractionable with one share above 5% of the sleeve)";
 
 /// The exclusion block of a targets file (the committed record of the `--exclude` list of a rebalance): header lines before the CSV header,
 /// `# excluded_names = AAA,BBB`, `# excluded_by = <login>`, `# excluded_on = YYYY-MM-DD`, `# excluded_reason = <EXCLUDED_REASON>`.
@@ -166,6 +166,9 @@ pub fn parse_targets(text: &str, date: &str, universe: &HashSet<String>, first_b
         let ticker = f[1].to_string();
         if !universe.contains(&ticker) {
             return bad(format!("{ticker} is not in {UNIVERSE_FILE}"));
+        }
+        if let Some(why) = class_share_reason(&ticker) {
+            return bad(why);
         }
         if out.iter().any(|t| t.ticker == ticker) {
             return bad(format!("{ticker} is in the file twice"));
@@ -409,11 +412,22 @@ pub fn untradable_reason(facts: AssetFacts, price: f64, sleeve_value: f64) -> Op
     None
 }
 
+/// The reason why a class share cannot be in a targets file, or `None`. The store writes `BF-B`, Alpaca writes `BF.B`: the order, the reply, the
+/// position and the ledger of the run use one name with no map between the two forms. A refusal here costs one name of the list (it goes to the
+/// `--exclude` list); an order with the wrong form fails on the order day, or its position is not found.
+pub fn class_share_reason(name: &str) -> Option<String> {
+    name.contains(['-', '.']).then(|| format!("{name} is a class share: the run has no map between the store name and the Alpaca name"))
+}
+
 /// `fa algo targets --check-assets`: the names of the list that cannot be traded, each with its reason, and the `--exclude` list for a rerun of
 /// `fa dcf sleeve`. A name whose facts or close cannot be read is in the list too (fail closed).
 pub fn check_list(names: &[String], facts: &mut dyn FnMut(&str) -> Result<AssetFacts, String>, close: &mut dyn FnMut(&str) -> Result<f64, String>, sleeve_value: f64) -> (Vec<(String, String)>, String) {
     let mut out = vec![];
     for n in names {
+        if let Some(why) = class_share_reason(n) {
+            out.push((n.clone(), why));
+            continue;
+        }
         let r = facts(n).and_then(|f| close(n).map(|c| (f, c)));
         match r {
             Ok((f, c)) => {
@@ -636,13 +650,13 @@ mod tests {
         let csv = format!("{}\n2027-03-22,AAA,1,120.5000,100.0000,1.205000,2000000000,0.0500\n", crate::dcf::sleeve::CSV_HEADER);
         let x = Exclusion { names: vec!["CCC".into()], by: "louellet-git".into(), on: "2027-03-22".into() };
         let out = from_sleeve_csv(&csv, "louellet-git", Some(&x)).unwrap();
-        assert!(out.starts_with("# source_commit = b6109ad44a13b1830e88ce14ac1d17a25451db93\n# excluded_names = CCC\n# excluded_by = louellet-git\n# excluded_on = 2027-03-22\n# excluded_reason = envelope: one share above 5% of the sleeve, not fractionable\n"), "{out}");
+        assert!(out.starts_with("# source_commit = b6109ad44a13b1830e88ce14ac1d17a25451db93\n# excluded_names = CCC\n# excluded_by = louellet-git\n# excluded_on = 2027-03-22\n# excluded_reason = envelope: the asset check refused the name (not tradable, a class share, or not fractionable with one share above 5% of the sleeve)\n"), "{out}");
         assert!(!out.contains("120.5"), "no price");
         assert_eq!(parse_exclusion(&out, &uni()).unwrap(), Some(x));
         assert_eq!(parse_targets(&out, "2027-03-22", &uni(), None).unwrap().len(), 1);
         // Each field is checked when present.
         for (from, to, want) in [
-            ("excluded_reason = envelope: one share above 5% of the sleeve, not fractionable", "excluded_reason = one share is 1,500 USD", "excluded_reason"),
+            ("excluded_reason = envelope: the asset check refused the name (not tradable, a class share, or not fractionable with one share above 5% of the sleeve)", "excluded_reason = one share is 1,500 USD", "excluded_reason"),
             ("excluded_by = louellet-git", "excluded_by = not a login", "not a GitHub login"),
             ("excluded_on = 2027-03-22", "excluded_on = soon", "not a date"),
             ("excluded_names = CCC", "excluded_names = ZZZ", "not in"),
@@ -741,6 +755,13 @@ mod tests {
         let (bad, exclude) = check_list(&names, &mut facts, &mut close, 20_000.0);
         assert_eq!(exclude, "AAA,BBB,DDD");
         assert!(bad[0].1.contains("not fractionable") && bad[1].1.contains("not tradable") && bad[2].1.contains("fail closed"), "{bad:?}");
+        // A class share is in the list with no read of the broker, and a targets file that holds one is refused.
+        let (bad, exclude) = check_list(&["BF-B".to_string()], &mut |_| panic!("no read"), &mut |_| panic!("no read"), 20_000.0);
+        assert!(exclude == "BF-B" && bad[0].1.contains("class share"), "{bad:?}");
+        let file = |n: &str| format!("# source_commit = {TARGETS_SOURCE_COMMIT}\n{TARGETS_HEADER}\n2027-03-22,{n},1,0.05,louellet-git\n");
+        let u: HashSet<String> = ["BF-B", "AAA"].iter().map(|s| s.to_string()).collect();
+        assert!(parse_targets(&file("BF-B"), "2027-03-22", &u, None).unwrap_err().contains("class share"));
+        assert_eq!(parse_targets(&file("AAA"), "2027-03-22", &u, None).unwrap().len(), 1);
         assert!(parse_asset(&serde_json::json!({"tradable": true, "fractionable": false})).is_ok());
         assert!(parse_asset(&serde_json::json!({"tradable": true})).is_err());
     }
