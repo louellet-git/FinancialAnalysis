@@ -72,7 +72,7 @@ them for 14 years or more (CBC has 2 years and PNFP has 3).
 | B1 Fixed answers | Shocks off: a hand calculation within 1e-9. `r = k` gives `V = B(0)`. With fixed shocks `e` and `x` for 10 years and `mu = k`, `V` equals the present value of the dividends and of `B(10)` within 1e-9 |
 | B2 Set | The three rules give the 35 deposit banks and the 3 custody banks, and no other ticker of the two lists |
 | B3 Point in time | `fa dcf pit --template bank`, cut 2017 and cut 2020, T+1 to T+3: inside P10 to P90 in 75% to 85% of the company-years, each tail 5% to 15%, for (a) the ROE and (b) the equity of the model, `B*(T+h) / B(T)` |
-| B4 Use | At the same cuts, the mean absolute error of the median ROE at T+1 to T+3 is below that of two simple rules: the last ROE, and the class median |
+| B4 Use | At the same cuts, the mean absolute error of the median ROE at T+1 to T+3 is below that of two simple rules: the last ROE, and the class median. It must be below each rule at BOTH cuts, not only on the pooled mean; the output gives the mean of each cut and each horizon |
 | B5 No price | Three times the closes of a bank give the same value |
 | B6 Report (no pass rule, no tuning) | `V / B(0)`, the terminal share, the value at `k` - 1 and `k` + 1 point, and the value with a full fade (the ROE goes to `k` in a straight line over 10 years, `TV` = 0) |
 
@@ -97,4 +97,9 @@ only as a labelled screen (not for a decision), as the utility model did. If B3 
 - Where: a class-neutral evaluator from `auto_utility.rs`, not a copy of it. The utility values must not change (parity: the same
   output of `fa dcf utility` for each ticker before and after, on the same store).
 
-Status: written 2026-12-22 on main 65c13ed, store 0b56999. Waits for the read of Quality and Risk.
+Status: written 2026-12-22 on main 65c13ed, store 0b56999. Quality and Risk read it on 2026-12-22 (20add46): the design
+may go to code. Its two additions are here: B4 must pass at both cuts, and the rule below.
+
+**The mean of x.** The model sets the mean of the other comprehensive income x to 0. That is an assumption (pension, currency and hedge
+items need not return to 0), and record A-045 says so. The code prints the class mean of x before the cut, with a t value on the year
+means. If the t value is more than 2 from 0, the results page says so. The rule does not change after the run.
