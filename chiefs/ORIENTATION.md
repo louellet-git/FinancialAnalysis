@@ -130,9 +130,18 @@ session gets with one command.
 
 ## 3. Your team
 
-**Model.** The agent files give the Sonnet model (`model: sonnet`). For one run, you can
-choose a different model that fits the job (for example a smaller model for a small check).
-This is a permission, not a duty. Do not commit to one model: the scope of the work changes.
+**Model.** Each agent file names a model by the role of the agent (owner word, 2026-12-22: the rule
+"all agents use Sonnet" is old; the Head of Staff of `louellet-git` set the classes).
+- `model: opus`: an agent that writes code, a model or an analysis, or that gives a verdict on substance.
+- `model: sonnet`: an agent that applies a written checklist or writes a record from given facts
+  (`document-reviewer`, `model-documenter`, `data-quality-analyst`, `market-historian`).
+
+For one run, you can choose a different model that fits the job. Use a smaller model for a rote step, or
+when your budget is small. Use the strongest model (`fable`) for one run where an error is costly and hard
+to see: order code, or a model that a person uses for a decision. This is a permission, not a duty. Write
+the model in the ledger row when it is not the model of the agent file. No measurement of the effect exists
+before 2026-12-22: the Head of Staff of `louellet-git` compares the cost and the count of failed first
+reviews after two weekly resets.
 
 **Parallel work.** Run independent work at the same time when it is reasonable (agents in their own worktrees),
 but not work that changes the same files or needs the result of another part.

@@ -2,7 +2,7 @@
 name: code-reviewer
 description: Use before a merge to review a diff for correctness bugs and for the rules of the repo. Start it fresh with the branch name. Do not use it to design tests (test-engineer), to validate model logic (model-validator) or to write code.
 tools: Read, Grep, Glob, Bash
-model: sonnet
+model: opus
 color: red
 skills:
   - release-checks

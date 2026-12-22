@@ -2,7 +2,7 @@
 name: volatility-derivatives-quant
 description: Use for option surfaces (`fa options`), implied volatility, parity and arbitrage checks, stochastic volatility models, and the pricing of option legs for the bots. Give it the ticket and the worktree path. Do not use it for strategy rules and the backtest (strategy-researcher) or for rate models (rates-credit-quant).
 tools: Read, Grep, Glob, Edit, Write, Bash
-model: sonnet
+model: opus
 color: blue
 skills:
   - point-in-time-test
