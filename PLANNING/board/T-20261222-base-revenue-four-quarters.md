@@ -33,3 +33,7 @@ grows fast, the base is old at the time of the price page. NVDA, 2026-11-21: 215
 
 **Start 2026-12-22.** Design with the pass rules, before any code: `analysis/priors/base_four_quarters_design_2026-12-22.md`. It waits for the read of
 Quality and Risk.
+
+**Also in this change (`fa dcf price`, found 2026-12-22):** the page says "the price source had no newer row when the store was last updated". The
+engine cannot know this: on 2026-12-22 the store had old closes because the update did not get them. The new text states only the fact: the
+date of the last close in the store. When the curve date is later than the close, the page says so.
