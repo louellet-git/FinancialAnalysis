@@ -275,6 +275,33 @@ fn finish(registry: &Registry, tag_values: Vec<Option<f64>>, tag_sources: Vec<Op
     }
 }
 
+/// A variable whose fact was removed for a scale error: its source says why. A formula from other lines (current +
+/// non-current) stays. Net income / EPS gives no share count in place of a removed one (also not for the diluted count
+/// when the basic count was removed).
+fn explain_removed(registry: &Registry, removed: &[bool], notes: &[Vec<String>], values: &mut [Option<f64>], sources: &mut [Option<String>]) {
+    let basic = registry.try_var("shares_basic").filter(|&i| removed[i]);
+    if let (Some(basic), Some(diluted)) = (basic, registry.try_var("shares_diluted")) {
+        if sources[diluted].as_deref().is_some_and(|s| s.starts_with("= net income /")) {
+            values[diluted] = None;
+            sources[diluted] = Some(format!("= no value ({})", notes[basic].join("; ")));
+        }
+    }
+    for (i, _) in removed.iter().enumerate().filter(|(_, r)| **r) {
+        if sources[i].as_deref().is_some_and(|s| s.starts_with("= net income /")) {
+            values[i] = None;
+        }
+        let why = notes[i].join("; ");
+        match &mut sources[i] {
+            Some(s) if values[i].is_some() => {
+                if !s.contains(crate::scale::NOTE) {
+                    s.push_str(&format!(" ({why})"));
+                }
+            }
+            _ => sources[i] = Some(format!("= no value ({why})")),
+        }
+    }
+}
+
 /// `40-F` or `20-F` if the latest annual filing of the anchor facts with this period end is a foreign form (an amendment
 /// counts as its form); `None` for a 10-K (also when a 10-K/A is the latest).
 fn foreign_form(registry: &Registry, facts: &CompanyFacts, end: &str) -> Option<String> {
@@ -396,8 +423,14 @@ pub fn resolve_period_with(registry: &Registry, facts: &CompanyFacts, end: &str,
         v.tags.iter().any(|t| !facts.entries(t, &v.unit).is_empty())
     });
     let assets = first_value("total_assets").filter(|a| *a > 0.0);
+    // Scale errors of the filer (scale.rs): a flagged fact is corrected or removed before the selection.
+    let guard = facts.scale.get_or_init(|| crate::scale::guard(registry, facts));
+    let mut scale_notes: Vec<Vec<String>> = vec![Vec::new(); n];
+    // A removed fact and no other: no formula from net income / EPS and no 10-K value in its place.
+    let mut removed = vec![false; n];
     for (i, variable) in registry.variables.iter().enumerate() {
         for tag in &variable.tags {
+            let flags: Vec<&crate::scale::Flag> = guard.flags_of(&tag.full, end, forms).collect();
             if variable.unclassified_only.contains(&tag.full) {
                 if classified {
                     continue;
@@ -410,9 +443,20 @@ pub fn resolve_period_with(registry: &Registry, facts: &CompanyFacts, end: &str,
                     continue;
                 }
             }
-            let Some(sel) = select(facts.entries(tag, &variable.unit), end, forms, variable.period) else {
+            // A year-to-date difference is not a value in place of a removed quarter.
+            let selected = select(guard.entries(facts, tag, &variable.unit), end, forms, variable.period)
+                .filter(|sel| sel.note.is_empty() || flags.iter().all(|f| f.used.is_some()));
+            for flag in &flags {
+                let text = flag.text();
+                if !scale_notes[i].contains(&text) {
+                    scale_notes[i].push(text);
+                }
+                removed[i] |= flag.used.is_none();
+            }
+            let Some(sel) = selected else {
                 continue;
             };
+            removed[i] = false;
             values[i] = Some(if variable.sign_flip {
                 -sel.value.abs()
             } else if variable.negate {
@@ -427,6 +471,9 @@ pub fn resolve_period_with(registry: &Registry, facts: &CompanyFacts, end: &str,
             accn_of[i] = sel.accn;
             tag_of[i] = Some(tag);
             break;
+        }
+        if let (Some(source), false) = (&mut sources[i], scale_notes[i].is_empty()) {
+            source.push_str(&format!(" ({})", scale_notes[i].join("; ")));
         }
     }
 
@@ -488,7 +535,8 @@ pub fn resolve_period_with(registry: &Registry, facts: &CompanyFacts, end: &str,
     let mut tag_values = tag_values;
     let mut tag_sources = tag_sources;
     current_debt_inside_short_line(registry, facts, end, &mut tag_values, &mut tag_sources);
-    let (values, sources) = finish(registry, tag_values.clone(), tag_sources.clone(), mixed_vintage);
+    let (mut values, mut sources) = finish(registry, tag_values.clone(), tag_sources.clone(), mixed_vintage);
+    explain_removed(registry, &removed, &scale_notes, &mut values, &mut sources);
 
     // The revenue fact (most companies have it as contract revenue).
     let revenue_filed = ["revenue", "revenue_from_contracts", "revenue_total_pre2018"].iter().find_map(|name| registry.try_var(name).and_then(|i| filed_dates[i].clone()));
@@ -522,7 +570,7 @@ pub fn resolve_period_with(registry: &Registry, facts: &CompanyFacts, end: &str,
             let (mut values, mut sources, mut changed) = (tag_values, tag_sources, false);
             for name in FILLED {
                 let Some(i) = registry.try_var(name) else { continue };
-                if period.values[i].is_none() {
+                if period.values[i].is_none() && !removed[i] {
                     if let Some(Filled::Value(value, source)) = fill(end, name, FillMode::Gap) {
                         values[i] = Some(value);
                         sources[i] = Some(source);
@@ -533,6 +581,7 @@ pub fn resolve_period_with(registry: &Registry, facts: &CompanyFacts, end: &str,
             if changed {
                 // The formulas run again: a filled value is a term of other variables.
                 (period.values, period.sources) = finish(registry, values, sources, mixed_vintage);
+                explain_removed(registry, &removed, &scale_notes, &mut period.values, &mut period.sources);
             }
         }
     }

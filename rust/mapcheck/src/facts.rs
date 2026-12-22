@@ -96,6 +96,9 @@ pub struct CompanyFacts {
     pub entity_name: Option<String>,
     #[serde(default)]
     pub facts: HashMap<String, HashMap<String, Concept>>,
+    /// The verdicts on scale errors (scale.rs), made at the first use. Do not change `facts` after that.
+    #[serde(skip)]
+    pub scale: std::sync::OnceLock<crate::scale::Guard>,
 }
 
 impl CompanyFacts {
@@ -259,7 +262,7 @@ impl CompanyFacts {
                 (ns.clone(), m)
             })
             .collect();
-        CompanyFacts { cik: self.cik.clone(), entity_name: self.entity_name.clone(), facts }
+        CompanyFacts { cik: self.cik.clone(), entity_name: self.entity_name.clone(), facts, scale: Default::default() }
     }
 }
 
@@ -418,7 +421,7 @@ pub mod testing {
         }
         let mut all = HashMap::new();
         all.insert("us-gaap".to_string(), gaap);
-        CompanyFacts { cik: serde_json::Value::Null, entity_name: Some("ACME".into()), facts: all }
+        CompanyFacts { cik: serde_json::Value::Null, entity_name: Some("ACME".into()), facts: all, scale: Default::default() }
     }
 }
 
