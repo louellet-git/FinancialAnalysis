@@ -213,6 +213,12 @@ fn usage_error(msg: &str) -> ExitCode {
     ExitCode::from(64)
 }
 
+/// The end of a command arm: the exit code that the command gives, or its usage error (exit 64). A new command is one line in
+/// `dispatch`: `Some("name") => done(module::command(&fa.repo, &args[1..])),`.
+fn done(result: Result<i32, String>) -> financial_analysis::Result<ExitCode> {
+    Ok(result.map_or_else(|e| usage_error(&e), |code| ExitCode::from(code as u8)))
+}
+
 fn rates(fa: &Fa, rest: &[String]) -> financial_analysis::Result<ExitCode> {
     let (args, sub) = with_default_sub(rest);
     let date = flag(&args, "--date");
@@ -360,54 +366,18 @@ fn dispatch(fa: &Fa, args: &[String]) -> financial_analysis::Result<ExitCode> {
         Some("portfolio") => Ok(ExitCode::from(financial_analysis::portfolio::cli::run(&fa.repo, &args[1..]))),
         Some("backtest") => Ok(ExitCode::from(financial_analysis::dcf::cli::backtest(&fa.repo, &args[1..]))),
         Some("dcf") => Ok(ExitCode::from(financial_analysis::dcf::cli::run(&fa.repo, &args[1..]))),
-        Some("arb") => match financial_analysis::market::arb_run::run(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("options") => match financial_analysis::market::options_cli::run(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("prices") => match financial_analysis::market::price_cli::run(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("commodity") => match financial_analysis::market::commodity::run(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("spf") => match financial_analysis::market::spf::run(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("splits") => match financial_analysis::market::splits_cli::run(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("members") => match financial_analysis::market::members_cli::run(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("universe") => match financial_analysis::market::universe_cli::run(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("fund") => match financial_analysis::market::fund_holdings::run(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("estimates") => match financial_analysis::market::estimates_cli::run_estimates(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("earnings") => match financial_analysis::market::estimates_cli::run_earnings(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("vol") => match financial_analysis::volmodels::cli::run(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
+        Some("arb") => done(financial_analysis::market::arb_run::run(&fa.repo, &args[1..])),
+        Some("options") => done(financial_analysis::market::options_cli::run(&fa.repo, &args[1..])),
+        Some("prices") => done(financial_analysis::market::price_cli::run(&fa.repo, &args[1..])),
+        Some("commodity") => done(financial_analysis::market::commodity::run(&fa.repo, &args[1..])),
+        Some("spf") => done(financial_analysis::market::spf::run(&fa.repo, &args[1..])),
+        Some("splits") => done(financial_analysis::market::splits_cli::run(&fa.repo, &args[1..])),
+        Some("members") => done(financial_analysis::market::members_cli::run(&fa.repo, &args[1..])),
+        Some("universe") => done(financial_analysis::market::universe_cli::run(&fa.repo, &args[1..])),
+        Some("fund") => done(financial_analysis::market::fund_holdings::run(&fa.repo, &args[1..])),
+        Some("estimates") => done(financial_analysis::market::estimates_cli::run_estimates(&fa.repo, &args[1..])),
+        Some("earnings") => done(financial_analysis::market::estimates_cli::run_earnings(&fa.repo, &args[1..])),
+        Some("vol") => done(financial_analysis::volmodels::cli::run(&fa.repo, &args[1..])),
         Some("selftest") => match args.get(1).map(String::as_str) {
             Some("golden") => Ok(ExitCode::from(financial_analysis::selftest::command(&fa.repo, &args[2..]))),
             _ => Ok(usage_error("selftest needs a command: golden")),
@@ -422,60 +392,21 @@ fn dispatch(fa: &Fa, args: &[String]) -> financial_analysis::Result<ExitCode> {
         },
         Some("verdict") => verdict_cmd(fa, &args[1..]),
         Some("trade") => match args.get(1).map(String::as_str) {
-            Some("backtest") => match financial_analysis::trading::cli::backtest(&fa.repo, &args[2..]) {
-                Ok(code) => Ok(ExitCode::from(code as u8)),
-                Err(e) => Ok(usage_error(&e)),
-            },
-            Some("fetch") => match financial_analysis::trading::fetch::command(financial_analysis::trading::data::Store::from_env(&fa.repo).dir(), &args[2..]) {
-                Ok(code) => Ok(ExitCode::from(code as u8)),
-                Err(e) => Ok(usage_error(&e)),
-            },
-            Some("insurer") => match financial_analysis::trading::insurer::command(&fa.repo, &args[2..]) {
-                Ok(code) => Ok(ExitCode::from(code as u8)),
-                Err(e) => Ok(usage_error(&e)),
-            },
-            Some("premium") => match financial_analysis::trading::premium::command(&fa.repo, &args[2..]) {
-                Ok(code) => Ok(ExitCode::from(code as u8)),
-                Err(e) => Ok(usage_error(&e)),
-            },
-            Some("pricecheck") => match financial_analysis::trading::pricecheck::command(&fa.repo, &args[2..]) {
-                Ok(code) => Ok(ExitCode::from(code as u8)),
-                Err(e) => Ok(usage_error(&e)),
-            },
-            Some("paper") => match financial_analysis::trading::paper::command(&fa.repo, &args[2..]) {
-                Ok(code) => Ok(ExitCode::from(code as u8)),
-                Err(e) => Ok(usage_error(&e)),
-            },
+            Some("backtest") => done(financial_analysis::trading::cli::backtest(&fa.repo, &args[2..])),
+            Some("fetch") => done(financial_analysis::trading::fetch::command(financial_analysis::trading::data::Store::from_env(&fa.repo).dir(), &args[2..])),
+            Some("insurer") => done(financial_analysis::trading::insurer::command(&fa.repo, &args[2..])),
+            Some("premium") => done(financial_analysis::trading::premium::command(&fa.repo, &args[2..])),
+            Some("pricecheck") => done(financial_analysis::trading::pricecheck::command(&fa.repo, &args[2..])),
+            Some("paper") => done(financial_analysis::trading::paper::command(&fa.repo, &args[2..])),
             _ => Ok(usage_error("trade needs a command: backtest, fetch, insurer, paper, premium or pricecheck")),
         },
-        Some("usage") => match financial_analysis::usage::command(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("board") => match financial_analysis::board_check::command(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("algo") => match financial_analysis::trading::algo::cli::command(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("sync") => match financial_analysis::sync::command(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("import") => match financial_analysis::company::import_command(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("analyze") => match financial_analysis::analyze::command(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("report") => match financial_analysis::report::command(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
+        Some("usage") => done(financial_analysis::usage::command(&fa.repo, &args[1..])),
+        Some("board") => done(financial_analysis::board_check::command(&fa.repo, &args[1..])),
+        Some("algo") => done(financial_analysis::trading::algo::cli::command(&fa.repo, &args[1..])),
+        Some("sync") => done(financial_analysis::sync::command(&fa.repo, &args[1..])),
+        Some("import") => done(financial_analysis::company::import_command(&fa.repo, &args[1..])),
+        Some("analyze") => done(financial_analysis::analyze::command(&fa.repo, &args[1..])),
+        Some("report") => done(financial_analysis::report::command(&fa.repo, &args[1..])),
         Some("serve") => {
             if args[1..].iter().any(|a| a == "-h" || a == "--help") {
                 println!("{}", serve::USAGE);
