@@ -11,13 +11,10 @@
 //! record A-203), so a month that has ended and is not published at D is not used. Treasury and GSW rows are selected
 //! by their date; a later revision of a past row is not visible.
 //!
-//! Premium: the row of the newest Friday on or before D that has a `premium.csv` in an engine folder. Each engine folder
-//! of that Friday is one run, with its start time in `meta.json` (`started`). The run is the latest one that started on
-//! or before the Friday plus 7 days (the weekly run comes on the Saturday after the Friday), or on or before D when D is
-//! later than that. If no run started by then, it is the earliest run (a series that was computed later in one batch). A
-//! run with no readable start time is used only if no run of the Friday has one: then the lowest engine id is taken.
-//! Folders of later Fridays are not read. So the output of D is fixed from the Friday plus 7 days: a later rerun does
-//! not change it.
+//! Premium: each engine folder of a Friday is one run, with its start time in `meta.json` (`started`). A run is used at D
+//! only if its Friday and its start day are on or before D; of those, the newest Friday and then the latest start time
+//! (equal times: the lowest engine id). The output of a date uses only runs that existed on that date, so a later rerun or
+//! a later batch does not change it, and a past date before the first stored run has no premium row.
 
 use super::CmdError;
 use crate::rates::{parse_treasury_csv, Live, Rates};
@@ -35,8 +32,6 @@ pub const MAX_AGE_GSW: i64 = 14;
 pub const MAX_AGE_HQM: i64 = 75;
 /// The age of the premium row is counted from its anchor date.
 pub const MAX_AGE_PREMIUM: i64 = 14;
-/// A premium run that started at most this number of days after its Friday is a run of the time of that Friday.
-pub const RUN_WINDOW_DAYS: i64 = 7;
 
 pub fn usage() -> String {
     format!(
@@ -47,9 +42,9 @@ pub fn usage() -> String {
   Default --cache: <repo>/data/raw. A value that does not exist is an empty field.
   Rows are selected by their data date. A GSW row of a past date can be in the file before the Board published it at that
   time, and a later revision of a past row is not visible.
-  Premium: the newest Friday on or before the date; of the runs of that Friday, the latest that started on or before the
-  Friday plus {RUN_WINDOW_DAYS} days (or the date, if it is later), else the earliest. A later rerun does not change the output of a past
-  date. A run with no start time is used only if no run has one (lowest engine id).
+  Premium: only runs that started on or before the date (and have a Friday on or before it) are used: the newest Friday,
+  then the latest start time (equal times: the lowest engine id). A later rerun or a later batch does not change the output
+  of a date, and a past date before the first stored run has no premium row.
   Maximum age of an input at the date (days): Treasury nominal {MAX_AGE_TREASURY}, Treasury real {MAX_AGE_TREASURY}, GSW {MAX_AGE_GSW},
   HQM {MAX_AGE_HQM} (from the month end), premium {MAX_AGE_PREMIUM} (from the anchor date).
   A late or absent input, or a measure with no value, is a data error (exit code 65) that names it. --allow-late prints
@@ -287,41 +282,26 @@ struct Premium {
     /// The base of the fundamentals of the run, from the command line of `meta.json`.
     base: &'static str,
     /// The start day of the run, from `meta.json`.
-    started: Option<i64>,
+    started: i64,
 }
 
 /// One engine folder of one Friday.
 struct Run {
+    friday: i64,
     engine: String,
     file: PathBuf,
     /// The start day and the start text of `meta.json`.
-    started: Option<(i64, String)>,
+    started: (i64, String),
     command: Option<String>,
 }
 
-fn read_run(engine: String, folder: &Path) -> Run {
-    let meta = std::fs::read_to_string(folder.join("meta.json")).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok());
-    let text = |key: &str| meta.as_ref().and_then(|v| v.get(key)).and_then(|s| s.as_str()).map(String::from);
-    let started = text("started").and_then(|s| s.get(..10).and_then(dates::parse).map(|d| (d, s.clone())));
-    Run { engine, file: folder.join("premium.csv"), started, command: text("command") }
-}
-
-/// The run of one Friday for the date `day` (the rule of the module text). Equal start times: the lowest engine id.
-fn choose_run(mut runs: Vec<Run>, limit: i64) -> Option<Run> {
-    runs.sort_by(|a, b| a.engine.cmp(&b.engine));
-    let start = |i: &usize| runs[*i].started.as_ref().map(|s| s.1.as_str());
-    let dated: Vec<usize> = (0..runs.len()).filter(|i| runs[*i].started.is_some()).collect();
-    let in_window = |i: &usize| runs[*i].started.as_ref().is_some_and(|s| s.0 <= limit);
-    // `min_by_key` and the reversed `max_by_key` keep the first, thus the lowest engine id, of equal start times.
-    let chosen = dated
-        .iter()
-        .copied()
-        .filter(in_window)
-        .rev()
-        .max_by_key(start)
-        .or_else(|| dated.iter().copied().min_by_key(start))
-        .unwrap_or(0);
-    (chosen < runs.len()).then(|| runs.swap_remove(chosen))
+/// `None` when the run has no readable start day: such a run is not shown to exist on any date.
+fn read_run(friday: i64, engine: String, folder: &Path) -> Option<Run> {
+    let meta: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(folder.join("meta.json")).ok()?).ok()?;
+    let text = |key: &str| meta.get(key).and_then(|s| s.as_str()).map(String::from);
+    let start = text("started")?;
+    let started = (start.get(..10).and_then(dates::parse)?, start);
+    Some(Run { friday, engine, file: folder.join("premium.csv"), started, command: text("command") })
 }
 
 fn entries(dir: &Path) -> Vec<(String, PathBuf)> {
@@ -329,25 +309,20 @@ fn entries(dir: &Path) -> Vec<(String, PathBuf)> {
     read.flatten().map(|e| (e.file_name().to_string_lossy().into_owned(), e.path())).collect()
 }
 
-/// The row of the newest Friday on or before `day`; see the module text for the choice of the run.
+/// The row of the run that the date `day` uses (the rule of the module text), `None` when no run is usable.
 fn newest_premium(cache: &Path, day: i64) -> Result<Option<Premium>, String> {
-    let mut friday = None;
-    let mut runs: Vec<Run> = Vec::new();
+    let mut usable: Vec<Run> = Vec::new();
     for (engine, dir) in entries(&cache.join("series").join("premium")) {
         for (name, folder) in entries(&dir) {
-            let Some(f) = dates::parse(&name).filter(|f| *f <= day) else { continue };
-            if !folder.join("premium.csv").is_file() || friday.is_some_and(|best| f < best) {
-                continue;
+            let Some(friday) = dates::parse(&name).filter(|f| *f <= day) else { continue };
+            if folder.join("premium.csv").is_file() {
+                usable.extend(read_run(friday, engine.clone(), &folder).filter(|r| r.started.0 <= day));
             }
-            if friday != Some(f) {
-                runs.clear();
-                friday = Some(f);
-            }
-            runs.push(read_run(engine.clone(), &folder));
         }
     }
-    let (Some(friday), Some(run)) = (friday, friday.and_then(|f| choose_run(runs, day.max(f + RUN_WINDOW_DAYS)))) else { return Ok(None) };
-    let Run { engine, file, started, command } = run;
+    // The engine ids are compared the other way round, so that of equal start times the lowest id is the maximum.
+    let best = usable.into_iter().max_by(|a, b| (a.friday, &a.started.1, &b.engine).cmp(&(b.friday, &b.started.1, &a.engine)));
+    let Some(Run { friday, engine, file, started, command }) = best else { return Ok(None) };
     let fail = |w: String| format!("{}: {w}", file.display());
     let text = std::fs::read_to_string(&file).map_err(|e| fail(e.to_string()))?;
     let mut lines = text.lines();
@@ -358,24 +333,26 @@ fn newest_premium(cache: &Path, day: i64) -> Result<Option<Premium>, String> {
     let cells: Vec<&str> = lines.map(|l| l.split(',').collect::<Vec<_>>()).find(|c| c.get(f) == Some(&want.as_str())).ok_or_else(|| fail(format!("no row of {want}")))?;
     let cell = |i: usize| cells.get(i).filter(|v| !v.is_empty()).map(|v| v.to_string());
     let anchor = cell(a).and_then(|t| dates::parse(&t)).filter(|d| *d <= day).ok_or_else(|| fail("the anchor date is absent or after the date".into()))?;
-    Ok(Some(Premium { engine, anchor, s1: cell(s), n_value: cell(n), base: base_label(command.as_deref()), started: started.map(|s| s.0) }))
+    Ok(Some(Premium { engine, anchor, s1: cell(s), n_value: cell(n), base: base_label(command.as_deref()), started: started.0 }))
 }
 
-fn premium_rows(cache: &Path, day: i64, out: &mut State) -> Result<(), String> {
+/// Gives `false` when no run is usable: one text in `late` then names the cause of the three empty rows.
+fn premium_rows(cache: &Path, day: i64, out: &mut State) -> Result<bool, String> {
     let p = newest_premium(cache, day)?;
-    check_age(&mut out.late, "market premium", day, p.as_ref().map(|p| p.anchor).ok_or_else(|| "no premium.csv in series/premium".to_string()), MAX_AGE_PREMIUM);
+    match &p {
+        Some(p) => check_age(&mut out.late, "market premium", day, Ok(p.anchor), MAX_AGE_PREMIUM),
+        None => out.late.push(format!("series market premium: no run that started on or before {}", dates::format(day))),
+    }
+    let found = p.is_some();
     let anchor = p.as_ref().map(|p| p.anchor);
     let source = match &p {
-        Some(p) => {
-            let started = p.started.map_or_else(|| "run start not recorded".to_string(), |d| format!("run started {}", dates::format(d)));
-            format!("fa dcf premium-series engine {} - {} - {started}", p.engine, p.base)
-        }
+        Some(p) => format!("fa dcf premium-series engine {} - {} - run started {}", p.engine, p.base, dates::format(p.started)),
         None => "fa dcf premium-series".to_string(),
     };
     out.rows.push(row("market_premium_s1", "decimal per year", p.as_ref().and_then(|p| p.s1.clone()), anchor, source.clone()));
     out.rows.push(row("market_premium_n_value", "names", p.as_ref().and_then(|p| p.n_value.clone()), anchor, source.clone()));
     out.rows.push(row("market_premium_engine", "engine id", p.map(|p| p.engine), anchor, source));
-    Ok(())
+    Ok(found)
 }
 
 /// The measures of the date. `hqm` is `load_hqm(cache)`.
@@ -385,8 +362,8 @@ pub fn state(cache: &Path, day: i64, hqm: HqmMonths) -> Result<State, String> {
     treasury_rows(cache, day, &mut out)?;
     forward_rows(cache, day, &mut out)?;
     hqm_row(cache, day, hqm, &mut out)?;
-    premium_rows(cache, day, &mut out)?;
-    for r in out.rows.iter().filter(|r| r.value.is_none()) {
+    let has_run = premium_rows(cache, day, &mut out)?;
+    for r in out.rows.iter().filter(|r| r.value.is_none() && (has_run || !r.measure.starts_with("market_premium_"))) {
         out.late.push(format!("measure {}: no value at {}", r.measure, dates::format(r.data_date.unwrap_or(day))));
     }
     Ok(out)
@@ -459,6 +436,8 @@ mod tests {
 
     /// The date of the tests. The HQM fixture file has months to 2026-03, so it holds months after this date.
     const D: &str = "2026-02-20";
+    /// The Friday before D. Its run started on the Saturday after it, so it exists at D; the run of D itself does not.
+    const F: &str = "2026-02-13";
 
     fn weekdays(from: &str, to: &str) -> Vec<i64> {
         (day(from)..=day(to)).filter(|d| !matches!((d + 4).rem_euclid(7), 0 | 6)).collect()
@@ -525,7 +504,7 @@ mod tests {
         }
     }
 
-    /// The last date of each input: nominal, real, GSW, premium (Friday and anchor).
+    /// The last date of each input: nominal, real, GSW, premium (Friday and anchor; the run starts the day after).
     fn cache(name: &str, nominal: &str, real: &str, gsw: &str, friday: &str) -> Cache {
         let c = std::env::temp_dir().join(format!("fa-state-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&c);
@@ -535,7 +514,8 @@ mod tests {
             }
         }
         write(c.join("rates/gsw_feds200628.csv"), &gsw_text(gsw));
-        premium(&c, "engine-a", friday, friday, "0.035437504474721215", "2026-02-21T00:00:00Z");
+        let started = format!("{}T02:00:00Z", dates::format(day(friday) + 1));
+        premium(&c, "engine-a", friday, friday, "0.035437504474721215", &started);
         let xls = crate::hqm::dir(&c).join("hqm_24_28.xls");
         std::fs::create_dir_all(xls.parent().unwrap()).unwrap();
         std::fs::copy(format!("{}/tests/fixtures/rates/hqm_spot_small.xls", env!("CARGO_MANIFEST_DIR")), xls).unwrap();
@@ -543,7 +523,7 @@ mod tests {
     }
 
     fn full(name: &str) -> Cache {
-        cache(name, D, D, D, D)
+        cache(name, D, D, D, F)
     }
 
     fn out(c: &Cache) -> String {
@@ -572,11 +552,16 @@ mod tests {
         let gsw = c.0.join("rates/gsw_feds200628.csv");
         let t = std::fs::read_to_string(&gsw).unwrap();
         write(gsw, &(t + &gsw_row(day("2026-02-23"), "77.0")));
-        premium(&c.0, "engine-a", "2026-02-27", "2026-02-27", "9.9", "2026-02-28T00:00:00Z");
-        premium(&c.0, "engine-z", "2026-02-27", "2026-02-27", "8.8", "2026-03-01T00:00:00Z");
+        // Newer Friday folders, the run of D itself included (it starts the day after D).
+        premium(&c.0, "engine-a", D, D, "9.9", "2026-02-21T02:00:00Z");
+        premium(&c.0, "engine-z", "2026-02-27", "2026-02-27", "8.8", "2026-02-28T02:00:00Z");
         assert_eq!(out(&c), before);
-        // A rerun of the Friday of D that started after the Friday plus 7 days (28 February is the Friday plus 8).
-        premium(&c.0, "engine-z", D, D, "7.7", "2026-02-28T00:00:00Z");
+        // A rerun of the Friday that D uses, started after D.
+        premium(&c.0, "engine-z", F, F, "7.7", "2026-02-21T00:00:00Z");
+        assert_eq!(out(&c), before);
+        // A batch run that started long after D.
+        premium(&c.0, "engine-0", F, F, "6.6", "2026-06-01T00:00:00Z");
+        premium(&c.0, "engine-0", D, D, "5.5", "2026-06-01T00:00:00Z");
         assert_eq!(out(&c), before);
 
         // HQM: absurd months after D (poison), and no month after D (truncation).
@@ -603,9 +588,9 @@ mod tests {
         let ok = cache("age-ok", "2026-02-13", "2026-02-13", "2026-02-06", "2026-02-06");
         assert!(state(&ok.0, day(D), load_hqm(&ok.0).unwrap()).unwrap().late.is_empty());
         for (series, n, r, g, f) in [
-            ("UST nominal par yields", "2026-02-12", D, D, D),
-            ("UST real par yields", D, "2026-02-12", D, D),
-            ("GSW forward rates", D, D, "2026-02-05", D),
+            ("UST nominal par yields", "2026-02-12", D, D, F),
+            ("UST real par yields", D, "2026-02-12", D, F),
+            ("GSW forward rates", D, D, "2026-02-05", F),
             ("market premium", D, D, D, "2026-02-05"),
         ] {
             let c = cache(&format!("late-{}", series.replace(' ', "-")), n, r, g, f);
@@ -632,6 +617,13 @@ mod tests {
         }
         let e = run(&gone.0, day(D), load_hqm(&gone.0).unwrap(), false).unwrap_err();
         assert!(e.contains("series UST nominal par yields: no value") && e.contains("cache-only"), "{e}");
+        // No run that existed on the date: one text for the premium, none for its three measures.
+        let none = state(&c.0, day(F), load_hqm(&c.0).unwrap()).unwrap();
+        let premium_late: Vec<&String> = none.late.iter().filter(|l| l.contains("premium")).collect();
+        assert_eq!(premium_late, [&format!("series market premium: no run that started on or before {F}")]);
+        for measure in ["market_premium_s1", "market_premium_n_value", "market_premium_engine"] {
+            assert_eq!(value(&none, measure).value, None);
+        }
         // The command gives a data error (exit code 65 in main).
         let args: Vec<String> = ["--date", "2026-03-20", "--cache", c.0.to_str().unwrap()].iter().map(|s| s.to_string()).collect();
         assert!(matches!(command(Path::new("/"), &args), Err(CmdError::Data(m)) if m.contains("series market premium")));
@@ -675,7 +667,7 @@ mod tests {
         assert_eq!(value(&s, "market_premium_s1").value.as_deref(), Some("0.035437504474721215"));
         assert_eq!(value(&s, "market_premium_n_value").value.as_deref(), Some("418"));
         assert_eq!(value(&s, "market_premium_engine").value.as_deref(), Some("engine-a"));
-        assert!(value(&s, "market_premium_s1").source.ends_with(" - run started 2026-02-21"));
+        assert!(value(&s, "market_premium_s1").source.ends_with(" - run started 2026-02-14"));
         // The literals, by hand from the fixture. D is day 20504 and 20504 mod 7 is 1, so the yields of D in percent are
         // 3M 4.31, 2Y 3.91, 5Y 4.01, 10Y 4.42, real 5Y 1.51, real 10Y 1.92; the GSW row is 4.0 + 1/10.
         // HQM: January 2026 is 5.00 in the fixture file. The 22 weekdays of January 2026 are 5 with remainder 0, 5 with 1,
@@ -693,8 +685,8 @@ mod tests {
         ] {
             assert_eq!(value(&s, measure).value.as_deref(), Some(want), "{measure}");
         }
-        // Two runs of the same Friday in the window: the run that started last.
-        premium(&c.0, "engine-0", D, D, "0.01", "2026-02-22T00:00:00Z");
+        // Two runs of the same Friday that exist at D: the run that started last.
+        premium(&c.0, "engine-0", F, F, "0.01", "2026-02-15T00:00:00Z");
         let s = state(&c.0, day(D), Ok(months)).unwrap();
         assert_eq!(value(&s, "market_premium_engine").value.as_deref(), Some("engine-0"));
     }
@@ -737,15 +729,15 @@ mod tests {
         let line = text.lines().nth(1).unwrap();
         assert!(line.starts_with("02/20/2026,") && line.ends_with(",4.91"), "{line}");
         write(path, &text.replacen(line, line.trim_end_matches("4.91"), 1));
-        premium(&c.0, "engine-a", D, D, "", "2026-02-21T00:00:00Z");
+        premium(&c.0, "engine-a", F, F, "", "2026-02-14T02:00:00Z");
         let gsw = c.0.join("rates/gsw_feds200628.csv");
         let t = std::fs::read_to_string(&gsw).unwrap();
         let last = t.lines().last().unwrap().to_string();
         let na = format!("{},NA", last.rsplit_once(',').unwrap().0);
         write(gsw, &t.replace(&last, &na));
         let e = run(&c.0, day(D), load_hqm(&c.0).unwrap(), false).unwrap_err();
-        for measure in ["ust_30y", "forward_1y_in_9y", "market_premium_s1"] {
-            assert!(e.contains(&format!("measure {measure}: no value at {D}")), "{measure}: {e}");
+        for (measure, data_date) in [("ust_30y", D), ("forward_1y_in_9y", D), ("market_premium_s1", F)] {
+            assert!(e.contains(&format!("measure {measure}: no value at {data_date}")), "{measure}: {e}");
         }
         let (text, late) = run(&c.0, day(D), load_hqm(&c.0).unwrap(), true).unwrap();
         assert_eq!(late.len(), 3, "{late:?}");
@@ -754,37 +746,42 @@ mod tests {
         assert!(matches!(command(Path::new("/"), &args), Err(CmdError::Data(m)) if m.contains("measure ust_30y")));
     }
 
-    /// The run of a Friday for a date (the store has this case on 2026-12-04, with the same three start days).
+    /// The run that a date uses (the store has the case of 2026-12-04, with the same three start days).
     #[test]
-    fn the_run_of_a_friday_does_not_depend_on_later_reruns() {
+    fn a_date_uses_only_the_runs_that_existed_on_it() {
         let c = full("runs");
+        premium(&c.0, "engine-w", "2026-11-27", "2026-11-27", "0.04", "2026-11-28T02:00:00Z");
         let friday = "2026-12-04";
         premium(&c.0, "engine-f", friday, friday, "0.01", "2026-12-05T06:20:44Z");
         premium(&c.0, "engine-b", friday, friday, "0.02", "2026-12-12T14:29:28Z");
         premium(&c.0, "engine-0", friday, friday, "0.03", "2026-12-19T02:38:47Z");
-        let engine = |on: &str| value(&state(&c.0, day(on), load_hqm(&c.0).unwrap()).unwrap(), "market_premium_engine").value.clone().unwrap();
-        // The Friday plus 7 is 11 December: only the run of 5 December, for each date of that week.
-        assert_eq!(engine("2026-12-04"), "engine-f");
-        // 8 and 10 December are before the Friday plus 7: the run of 12 December does not exist for them.
+        let row = |on: &str| value(&state(&c.0, day(on), load_hqm(&c.0).unwrap()).unwrap(), "market_premium_engine").clone();
+        let engine = |on: &str| row(on).value.unwrap();
+        // No run of 4 December exists on that day: the run of the Friday before.
+        assert_eq!(engine("2026-12-04"), "engine-w");
+        assert_eq!(engine("2026-12-05"), "engine-f");
         assert_eq!(engine("2026-12-08"), "engine-f");
-        assert_eq!(engine("2026-12-10"), "engine-f");
-        // A newer Friday: its run, also when it started long after (one batch).
-        premium(&c.0, "engine-9", "2026-12-11", "2026-12-11", "0.04", "2027-03-01T00:00:00Z");
-        assert_eq!(engine("2026-12-11"), "engine-9");
-        assert_eq!(engine("2026-12-08"), "engine-f");
-        assert_eq!(engine("2026-12-10"), "engine-f");
-        // No run in the window: the earliest one.
-        premium(&c.0, "engine-8", "2026-12-11", "2026-12-11", "0.05", "2027-04-01T00:00:00Z");
-        assert_eq!(engine("2026-12-11"), "engine-9");
-        // A run with no start time is used only if no run has one.
-        let dir = |e: &str| c.0.join("series/premium").join(e).join("2026-12-11");
-        std::fs::remove_file(dir("engine-8").join("meta.json")).unwrap();
-        assert_eq!(engine("2026-12-11"), "engine-9");
-        write(dir("engine-9").join("meta.json"), "not JSON");
-        let s = state(&c.0, day("2026-12-11"), load_hqm(&c.0).unwrap()).unwrap();
-        let r = value(&s, "market_premium_engine");
-        assert_eq!(r.value.as_deref(), Some("engine-8"));
-        assert_eq!(r.source, "fa dcf premium-series engine engine-8 - base not recorded - run start not recorded");
+        assert_eq!(engine("2026-12-12"), "engine-b");
+        assert_eq!(engine("2026-12-19"), "engine-0");
+        // A run with no meta.json, or with one that does not parse, is never used.
+        let dir = |e: &str, f: &str| c.0.join("series/premium").join(e).join(f);
+        for (e, f) in [("engine-1", friday), ("engine-2", "2026-12-11")] {
+            premium(&c.0, e, f, f, "0.05", "2026-12-12T00:00:00Z");
+            std::fs::remove_file(dir(e, f).join("meta.json")).unwrap();
+        }
+        write(dir("engine-2", "2026-12-11").join("meta.json"), "not JSON");
+        assert_eq!(engine("2026-12-19"), "engine-0");
+        // A later batch of a newer Friday counts from its own start day only.
+        premium(&c.0, "engine-9", "2026-12-11", "2026-12-11", "0.06", "2027-03-01T00:00:00Z");
+        assert_eq!(engine("2026-12-19"), "engine-0");
+        assert_eq!(engine("2027-03-01"), "engine-9");
+        // Equal start times: the lowest engine id.
+        premium(&c.0, "engine-3", "2026-12-11", "2026-12-11", "0.07", "2027-03-01T00:00:00Z");
+        assert_eq!(engine("2027-03-01"), "engine-3");
+        // Before the first stored run there is no premium row, and the late text names the premium.
+        assert_eq!(row(F).value, None);
+        let e = run(&c.0, day(F), load_hqm(&c.0).unwrap(), false).unwrap_err();
+        assert!(e.contains(&format!("series market premium: no run that started on or before {F}")), "{e}");
     }
 
     /// `--out` makes the folder and leaves no temporary file.
@@ -817,12 +814,12 @@ mod tests {
         let source = |c: &Cache| value(&state(&c.0, day(D), load_hqm(&c.0).unwrap()).unwrap(), "market_premium_s1").source.clone();
         // The fixture run record has no command text.
         assert!(source(&c).contains(BASE_UNKNOWN), "{}", source(&c));
-        let meta = c.0.join("series/premium/engine-a").join(D).join("meta.json");
-        write(meta.clone(), "{\"started\":\"2026-02-21T00:00:00Z\",\"command\":\"fa dcf premium-series --start 2026-02-20 --end 2026-02-20 --out premium.csv\"}");
+        let meta = c.0.join("series/premium/engine-a").join(F).join("meta.json");
+        write(meta.clone(), "{\"started\":\"2026-02-14T00:00:00Z\",\"command\":\"fa dcf premium-series --start 2026-02-13 --end 2026-02-13 --out premium.csv\"}");
         assert!(source(&c).contains(BASE_OLD));
-        write(meta.clone(), "{\"started\":\"2026-02-21T00:00:00Z\",\"command\":\"fa dcf premium-series --rules base_roll=1 --bridge --out premium.csv\"}");
+        write(meta.clone(), "{\"started\":\"2026-02-14T00:00:00Z\",\"command\":\"fa dcf premium-series --rules base_roll=1 --bridge --out premium.csv\"}");
         assert!(source(&c).contains(BASE_NEW), "{}", source(&c));
         std::fs::remove_file(meta).unwrap();
-        assert!(source(&c).ends_with("base not recorded - run start not recorded"), "{}", source(&c));
+        assert_eq!(source(&c), "fa dcf premium-series");
     }
 }

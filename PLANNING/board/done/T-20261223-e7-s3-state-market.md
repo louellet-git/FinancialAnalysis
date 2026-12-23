@@ -66,3 +66,11 @@ Entry form (row A1): not a hypothesis run. This is a measurement for a date; no 
   series of state files must not join them as one series (rule G2); each row names its engine.
 - In the same pull request, two follow-ups of the gate of pull request 629: `fa rates nyfed --from` writes its source note before the
   data file; one line in the inventory of the FRED files.
+
+**After the gate of Quality and Risk (2026-12-23, one change, taken).** The rule of the premium run is now stricter and replaces the two
+rules above: a run is usable at the date D only if its Friday is on or before D and its start day (`started` of `meta.json`) is on or
+before D. Of the usable runs: the newest Friday, then the latest start, then the lowest engine id. No window after D and no "earliest
+run". A batch that is computed later gives no row for a date before its run. With no usable run, the three premium rows are empty and the
+message names the premium (exit code 65 without `--allow-late`). Real runs on the store: 2026-12-04 has no usable run (the first stored
+run started 2026-12-05); 2026-12-05 and 2026-12-08 give the run of Friday 12-04 that started 12-05; 2026-12-22 gives the run of Friday
+12-18 that started 12-19. Mutant of the agent: with runs after D usable again, three tests fail.
