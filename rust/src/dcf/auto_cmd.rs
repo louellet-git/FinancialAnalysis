@@ -81,6 +81,10 @@ fn auto_inner(repo: &Path, args: &[String]) -> R<u8> {
     super::auto_utility::attach_class(std::slice::from_mut(&mut inputs), &cache, as_of_day, None);
     // a bank needs the set rules and the class numbers of the banks on the date
     super::auto_bank::attach_bank(std::slice::from_mut(&mut inputs), &cache, as_of_day, None);
+    // an insurer needs the same, only with `insurer_model` on
+    if rules.insurer_model {
+        super::auto_insurer::attach_insurer(std::slice::from_mut(&mut inputs), &cache, as_of_day, None);
+    }
     let map_ms = t0.elapsed().as_secs_f64() * 1000.0;
     say(&format!("{ticker} automatic model - {BANNER}"));
     say(&format!("  company: {}; mapping status {}; template {}; {} fiscal years", if inputs.name.is_empty() { "(unknown)" } else { &inputs.name }, inputs.status, inputs.template, inputs.years.len()));

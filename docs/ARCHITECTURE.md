@@ -1070,6 +1070,14 @@ and `fa dcf auto`) gives each input of the template `bank` either the data of a 
 the date, or the reason why it is not in the set (`Refusal::BankSet`; its key is the key of the old template refusal). A value of a
 bank is in `AutoModel::utility` with `summary.size` = `bank`. `fa dcf pit --template bank` is the point-in-time test.
 
+## The insurer value model (`auto_insurer.rs`, `auto_insurer_cli.rs`)
+
+Ticket `T-20261119-evaluator-insurer`. Model document: `docs/models/insurer-value.md`. Records: A-049, A-050. It uses the same form
+and the same evaluator: `Excess` with `payout_yield` (the payout is a yield on the equity; the shocks are pairs of a pool) and
+`auto_utility::build_excess`. With `insurer_model=1` only, `attach_insurer` gives each input of the template `insurer` the data of a
+member of the set or the reason why it is not in it. `fa dcf pit --template insurer` has separate steps: `--counts-only`,
+`--simulate` and `--score --simulation FILE`.
+
 ## Tests
 
 `cargo test --manifest-path rust/Cargo.toml --locked`: the tests of the `fa` crate (the command prints the counts; no document names them, so that each change does not edit the same line).

@@ -1051,6 +1051,15 @@ tags = [
 ]
 
 [[variable]]
+name = "accumulated_oci"
+statement = "balance_sheet"
+memo = true
+note = "Accumulated other comprehensive income, net of tax, of the parent: the total only, not a part. It is inside equity. The insurer excess-return model reads it (template insurer)."
+tags = [
+    "us-gaap/AccumulatedOtherComprehensiveIncomeLossNetOfTax",
+]
+
+[[variable]]
 name = "total_equity_incl_nci"
 statement = "balance_sheet"
 tags = [
@@ -1525,7 +1534,7 @@ total = "total_liabilities"
 
 [[excluded]]
 pattern = '^ComprehensiveIncome|^OtherComprehensiveIncome|^AccumulatedOtherComprehensiveIncome'
-reason = "other comprehensive income is not a DCF input"
+reason = "a part of other comprehensive income is not a DCF input; the variables are the totals (comprehensive_income, accumulated_oci)"
 
 [[excluded]]
 pattern = '^IncomeTaxReconciliation|^UnrecognizedTaxBenefits|^DeferredTaxAssets|^DeferredTaxLiabilities|^DeferredIncomeTaxLiabilities$|^(Current|Deferred)(Federal|Foreign|StateAndLocal)?(Income)?TaxExpenseBenefit$|^IncomeTaxPaid|^EffectiveIncomeTaxRate|^DeferredFederal|^CurrentFederal|^CurrentForeign|^DeferredForeign'
