@@ -16,7 +16,7 @@ Support ticket for steps 1 to 6 of `analysis/priors/volatility_study_2026-11-20.
 ## Why the copy is needed (the cost of not doing it)
 
 - Alpaca gives the history of CLOSES only: there is no page for past bid and ask (`docs/DATA-SOURCES.md`). A day that nobody copied has no bid and no ask for ever.
-- The study measured what closes cost: on the two active days 24% to 46% of the wide-strike monotony and butterfly tests fail beyond one tick (live: 0.02% and 4.7%), 25% to 34% of the calendar tests fail (live: 0%), the parity forward is wrong by 20 to 130 points, the history gives a VIX that is 1.3 to 14 points too low, and the ATM skew has an error of 0.05 to 0.10 in its exponent (study A.3, A.4, A.5).
+- The study measured what closes cost: the history of closes fails many more arbitrage tests than the live chain, its parity forward is wrong, the VIX from it is too low, and its ATM skew exponent has a large error (study A.3, A.4, A.5). (Numbers removed 2026-12-23.)
 - The steps of the sequence that need many days of bid and ask are the stability of the parameters over the days and the test "fit day D, price day D + 1" (the validation of tickets 1 to 6). With closes they are not valid. Without the copy these tests can be done only on the days when a person runs the live command by hand.
 - The history of closes (since February 2024) does not need a copy. It is the wrong data for these tests, not a missing data set.
 

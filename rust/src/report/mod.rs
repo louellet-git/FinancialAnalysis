@@ -24,6 +24,7 @@ use crate::dcf::driver::DriverDcfResult;
 use crate::dcf::model::ModelSpec;
 use crate::dcf::scenarios::{capital_structure_for, latest_annual, scenarios_for, CapitalStructure, Scenario};
 use crate::dcf::stats::{percentile, sorted_copy};
+use crate::market::earnings_dates;
 use crate::market::options::{compute_chain_metrics, list_snapshots, load_snapshot, ChainMetrics, ExpiryMetrics, OptionChainSnapshot};
 use crate::market::prices::{self, PricePoint};
 use figs::*;
@@ -55,16 +56,19 @@ pub const SECTION_TITLES: [&str; 6] = [
 ];
 
 pub const USAGE: &str = "\
-fa report TICKER [--price P] [--out FILE]
+fa report TICKER [--price P] [--out FILE] [--live-closes]
 
 Write the single-page company report as an HTML file (default: data/processed/<TICKER>_dcf.html).
 Sections: price and valuation, fundamentals, aggregate DCF scenarios, driver-based model, backtest, options market.
 The program reads data/processed/<TICKER>.json (run `fa import TICKER` first), the cache files under
 data/raw/<TICKER>/ (prices, option chain, earnings dates) and analysis/<TICKER>/driver_model.toml.
 
-  --price P   the share price of the report (without it: the last close of the price history; the program
-              asks the Yahoo chart endpoint when there is no cache file)
+  --price P   the share price of the report (without it: the last close of the price file
+              data/raw/<TICKER>/prices.json; `fa prices get` makes the file, this command asks no price source)
   --out FILE  the output file
+  --live-closes  add the closes after the last store row from Alpaca (feed sip), in memory only; keys APCA_API_KEY_ID
+              and APCA_API_SECRET_KEY. The page then has Alpaca closes: keep it local (not in the data cache or a git
+              work tree; do not send it)
 
 The charts are drawn with the plotly.js library (version 4.1.1), which the page loads from
 https://cdn.plot.ly: the page needs the network when you open it.";
@@ -187,21 +191,21 @@ fn header_html(company: &Company, cap: &CapitalStructure, scenarios: &[Scenario]
 // Price and valuation
 // ---------------------------------------------------------------------------
 
-fn price_section(doc: &mut Doc, ticker: &str, prices: Option<&[PricePoint]>, scenarios: &[Scenario], stats: &Stats) -> String {
+fn price_section(doc: &mut Doc, ticker: &str, prices: Option<&[PricePoint]>, scenarios: &[Scenario], stats: &Stats) -> Result<String, String> {
     let points = prices.filter(|p| !p.is_empty());
     let Some(points) = points else {
-        return section(
+        return Ok(section(
             SECTION_TITLES[0],
             &card(
                 "Price history",
                 "Daily closes",
                 &note(&format!(
-                    "Price history not available \u{2014} no cached prices under data/raw/{}/prices.json and Yahoo was not reachable.",
+                    "Price history not available \u{2014} no cached prices under data/raw/{}/prices.json.",
                     ticker.to_uppercase()
                 )),
                 true,
             ),
-        );
+        ));
     };
     let weekly_note = if points.len() > WEEKLY_LIMIT { " (weekly resolution before the trailing year to keep the file light)" } else { "" };
     let mut cards = card(
@@ -211,16 +215,16 @@ fn price_section(doc: &mut Doc, ticker: &str, prices: Option<&[PricePoint]>, sce
             points[0].date,
             points[points.len() - 1].date
         ),
-        &doc.fig(price_history_figure(points)),
+        &doc.fig(price_history_figure(points)?),
         true,
     );
     cards += &card(
         "Price vs valuation",
         "Closes with each scenario's P50 per-share value and the base P10\u{2013}P90 band \u{2014} defaults to the trailing 6 months, range buttons 1M\u{2013}2Y",
-        &doc.fig(valuation_zoom_figure(points, scenarios, stats)),
+        &doc.fig(valuation_zoom_figure(points, scenarios, stats)?),
         true,
     );
-    section(SECTION_TITLES[0], &cards)
+    Ok(section(SECTION_TITLES[0], &cards))
 }
 
 // ---------------------------------------------------------------------------
@@ -679,19 +683,6 @@ fn backtest_section(doc: &mut Doc, company: &Company) -> String {
 // Options market
 // ---------------------------------------------------------------------------
 
-/// The next earnings date on or after `after`, from the cache file `yf_earnings.json` (a list of records with a `date`).
-fn next_earnings_date(cache: &Path, ticker: &str, after: &str) -> Option<String> {
-    let path = cache.join(ticker.to_uppercase()).join("yf_earnings.json");
-    let text = std::fs::read_to_string(path).ok()?;
-    let raw = crate::market::parse_lenient(&text).ok()?;
-    raw.as_array()?
-        .iter()
-        .filter_map(|r| r.get("date").and_then(|d| d.as_str()))
-        .filter(|d| crate::curve::parse_iso(d).is_some() && *d >= after)
-        .min()
-        .map(str::to_string)
-}
-
 fn options_chips(metrics: &ChainMetrics) -> String {
     let total_vol: i64 = metrics.expiries.iter().map(|e| e.call_volume + e.put_volume).sum();
     let total_oi: i64 = metrics.expiries.iter().map(|e| e.call_open_interest + e.put_open_interest).sum();
@@ -776,7 +767,10 @@ fn options_section(doc: &mut Doc, cache: &Path, ticker: &str, price: Option<f64>
         return none(format!("Snapshot {}", snapshot.snapshot_date), "The snapshot contains no quotes \u{2014} no listed options found.".to_string());
     }
     let metrics = compute_chain_metrics(&snapshot);
-    let next_earnings = next_earnings_date(cache, &ticker, &snapshot.snapshot_date);
+    // The announced date of the cache, else the calculated date (its words say so).
+    let next = earnings_dates::resolve_next(cache, &ticker, &snapshot.snapshot_date);
+    let calculated = next.as_ref().filter(|n| n.source.starts_with("estimate")).map(|n| earnings_dates::calculated_note(&n.date, &snapshot.snapshot_date));
+    let next_earnings = next.map(|n| n.date);
     let spot = snapshot.spot_price.or(price);
     let mut cards = format!("<div class=\"wide-chips\">{}</div>", options_chips(&metrics));
     let mut chart = |doc: &mut Doc, title: &str, sub: &str, f: Option<Fig>, missing: &str| {
@@ -790,7 +784,7 @@ fn options_section(doc: &mut Doc, cache: &Path, ticker: &str, price: Option<f64>
         doc,
         "ATM implied-volatility term structure",
         "Average of ATM call/put IV per expiry \u{2014} the near-dated bump is the earnings premium",
-        iv_term_figure(&metrics, next_earnings.as_deref()),
+        iv_term_figure(&metrics, next_earnings.as_deref(), calculated.is_some()),
         "ATM IV unavailable \u{2014} no expiry has a solvable ATM implied vol.",
     );
     chart(
@@ -822,6 +816,9 @@ fn options_section(doc: &mut Doc, cache: &Path, ticker: &str, price: Option<f64>
     if let Some(ne) = &next_earnings {
         target = expiries.iter().find(|e| **e >= ne.as_str()).copied();
         target_note = format!("first expiry after earnings on {ne}");
+        if let Some(words) = &calculated {
+            target_note = format!("{target_note}: {words}");
+        }
     }
     let target = match target {
         Some(t) => t,
@@ -848,9 +845,12 @@ fn footer_html(company: &Company, base_year: i32, base: &Scenario, cache: &Path,
     let ticker = company.ticker.to_uppercase();
     let n_annual = company.periods.iter().filter(|p| ANNUAL_FORMS.contains(&p.form.as_str())).count();
     let prices_src = if prices::cache_path(cache, &ticker).is_file() {
-        format!("cached data/raw/{ticker}/prices.json")
+        match live_date(cache, &ticker) {
+            Some(d) => format!("cached {}, then {} to {d}", crate::market::price_cache::file_text(cache, &ticker), crate::market::live_closes::SOURCE_SHORT),
+            None => format!("cached {}", crate::market::price_cache::file_text(cache, &ticker)),
+        }
     } else {
-        "Yahoo at run time".to_string()
+        "none (no price file in the cache)".to_string()
     };
     let snaps = list_snapshots(cache, &ticker);
     let options_src = match snaps.last() {
@@ -893,7 +893,7 @@ pub fn build(company: &Company, inputs: &Inputs) -> Result<Built, String> {
     }
     let mut doc = Doc::default();
     let header = header_html(company, &cap, &scenarios, &stats, inputs.price, inputs.price_note, inputs.as_of);
-    let sections = price_section(&mut doc, &company.ticker, inputs.prices, &scenarios, &stats)
+    let sections = price_section(&mut doc, &company.ticker, inputs.prices, &scenarios, &stats)?
         + &fundamentals_section(&mut doc, company)
         + &aggregate_section(&mut doc, company, &runs, &cap, inputs.price, base_year)?
         + &driver_section(&mut doc, inputs.repo, &company.ticker, stat(&stats, "base").copied(), inputs.price, base_year)
@@ -934,30 +934,25 @@ impl Built {
 // Command
 // ---------------------------------------------------------------------------
 
+/// The newest date of the rows of the run-time read (`--live-closes`) of a ticker, if the run has them.
+fn live_date(cache: &Path, ticker: &str) -> Option<String> {
+    prices::live(&prices::cache_path(cache, ticker))?.rows.iter().map(|r| r.date.clone()).max()
+}
+
 /// The report file of a ticker. `price` is the market price (`None`: the last close of the price history).
-/// `fetch` gives the bytes of a web address (the Yahoo chart endpoint when no price cache exists).
-pub fn make_report(
-    repo: &Path,
-    ticker: &str,
-    price: Option<f64>,
-    as_of: &str,
-    fetch: &dyn Fn(&str) -> Result<Vec<u8>, String>,
-) -> Result<Built, String> {
+/// No request: the price history is the price file of the cache.
+pub fn make_report(repo: &Path, ticker: &str, price: Option<f64>, as_of: &str) -> Result<Built, String> {
     let ticker = ticker.to_uppercase();
     let company = Company::load(&repo.join("data").join("processed"), &ticker).map_err(|e| e.0)?;
     let cache = cache_dir(repo);
-    let (history, source) = match prices::load_prices(&cache, &ticker, false, fetch) {
-        Ok((p, s)) => (Some(p), Some(s)),
-        Err(_) => (None, None),
-    };
-    let history = history.filter(|p| !p.is_empty());
+    let history = prices::load_prices(&cache, &ticker).ok().filter(|p| !p.is_empty());
     let (price, note) = match price {
         Some(p) => (Some(p), format!("price ${} (--price override)", fixed_c(p, 2))),
         None => match history.as_deref().and_then(prices::last_close) {
             Some(p) => {
-                let from = match source {
-                    Some(prices::Source::Cache) => format!("data/raw/{ticker}/prices.json"),
-                    _ => "Yahoo chart".to_string(),
+                let from = match live_date(&cache, &ticker) {
+                    Some(d) => format!("close of {d}, {}", crate::market::live_closes::SOURCE_SHORT),
+                    None => crate::market::price_cache::file_text(&cache, &ticker),
                 };
                 (Some(p), format!("last close ${} ({from})", fixed_c(p, 2)))
             }
@@ -973,6 +968,7 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
         println!("{USAGE}");
         return Ok(0);
     }
+    let (args, live_on) = crate::market::live_closes::take_flag(args);
     let (mut ticker, mut price, mut out) = (None, None, None);
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -989,7 +985,12 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
     }
     let ticker = ticker.ok_or("report needs a ticker")?;
     let out = out.unwrap_or_else(|| repo.join("data").join("processed").join(format!("{ticker}_dcf.html")));
-    let built = match make_report(repo, &ticker, price, &crate::market::today_iso(), &crate::market::download) {
+    if live_on {
+        let cache = cache_dir(repo);
+        crate::market::live_closes::refuse_tracked_output(&cache, &[&out.to_string_lossy()])?;
+        print!("{}", crate::market::live_closes::read(repo, &cache, std::slice::from_ref(&ticker))?.text());
+    }
+    let built = match make_report(repo, &ticker, price, &crate::market::today_iso()) {
         Ok(b) => b,
         Err(e) => {
             println!("Cannot visualize {ticker}: {e}");

@@ -6,7 +6,7 @@ status: backlog
 owner: louellet-git
 head: quant
 story: E4.S3
-order: 4
+order: 91
 branch: 
 created: 2026-11-20
 acceptance: `fa vol fit sabr --symbol SPX` gives the alpha, rho and nu of each expiry of the live chain with the error in vol points, and `fa vol localvol` reprices the quoted options with a PDE to within 0.1 vol point.
@@ -27,7 +27,7 @@ Heston makes the smile of all expiries from five numbers, and it fails on the te
 fit is exact enough and takes microseconds. The owner learns how the three parameters move the smile, and what the price of the freedom is (no dynamics between expiries). Local volatility is the opposite: it
 reproduces the whole surface exactly by construction, but the dynamics are wrong (the future smile flattens: the skew moves the wrong way against the spot). The owner learns the difference between
 "fits today's prices" and "has the right dynamics", which motivates the stochastic volatility models of the next steps. The interpolation of the surface without arbitrage (SVI, or the finite-difference
-method of Andreasen and Huge) is the practical part: the live chain has 4.7% butterfly noise beyond the spread (study, A.3), so the raw surface cannot be inverted.
+method of Andreasen and Huge) is the practical part: the live chain has butterfly noise beyond the spread (study, A.3), so the raw surface cannot be inverted.
 
 ## Method
 
@@ -62,3 +62,5 @@ and no arbitrage test on closes of different times.
 `fa vol fit sabr --symbol SPX [--beta 1]`, `fa vol surface --symbol SPX --method svi|ah`, `fa vol localvol --symbol SPX`, `fa vol reprice --method pde|mc`.
 
 Needed by (2026-11-21): the SVI part gives an arbitrage-free surface from the real chain for the price of the bot legs (`T-20261121-quant-doc-findings` B1, B2) and the butterfly relation of the register. The local volatility and PDE parts: no check or strategy needs them now.
+
+**Parked, 2026-12-23** (Head of Staff): no strategy, check or decision uses the result. It starts on the word of the owner.

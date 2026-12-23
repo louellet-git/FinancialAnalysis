@@ -1,6 +1,6 @@
 # A-154: model price stress values of the backtest
 
-Updated: 2026-11-21. Commit: not yet made.
+Updated: 2026-12-23. Commit: 867d30c3 (checked).
 
 ## Choice
 Runs of s05_ic_0dte with a worse or a better model price: spread multiplier 2, skew multiplier 1.5 and 0.5,
@@ -11,9 +11,9 @@ set once by `set_price_knobs`.
 ## Where used
 | Model | File | Parameter name |
 |---|---|---|
-| Variance premium test | `rust/src/trading/pricing.rs` | `set_price_knobs`, `SPREAD_MULT`, `SKEW_MULT`, `MID_FILL` |
-| Variance premium test | `rust/src/trading/cli.rs` | `--spread-mult`, `--skew-mult`, `--mid-fill` |
-| Variance premium test | `rust/src/trading/grids.rs` | `KNOB_SET` (the five rows of `--price-grid`; the knobs reset after each run) |
+| Option bot backtest | `rust/src/trading/pricing.rs` | `set_price_knobs`, `SPREAD_MULT`, `SKEW_MULT`, `MID_FILL` |
+| Option bot backtest | `rust/src/trading/cli.rs` | `--spread-mult`, `--skew-mult`, `--mid-fill` |
+| Option bot backtest | `rust/src/trading/grids.rs` | `KNOB_SET` (the five rows of `--price-grid`; the knobs reset after each run) |
 
 ## Alternatives considered
 | Alternative | Why not chosen |
@@ -27,6 +27,8 @@ The ticket text names "spread x2, skew +-50%" and a fill at the bid or ask
 mid fill was added as a better reference. The sizes are a choice of the ticket, with no study.
 
 ## Effect on the result
+The numbers that follow are of 2026-11-21, before the price changes of 2026-11-30 (A-140, A-146, A-159).
+A run of today gives other numbers: use the command.
 Spread x2: the OOS mean trade P&L falls from $19.42 to $4.91 and t(P&L) from 1.35 to 0.52. Skew x1.5 and
 x0.5 change t(P&L) to 1.30 and 1.18 (`trading/research/alpha-1-stage1.md`, stage 1b). Command:
 `fa trade backtest --bot s05_ic_0dte --spread-mult 2 --trials 20`, or all five rows (the footer says: a sensitivity, not a choice; N stays 20, a lower bound) with the change against the baseline and

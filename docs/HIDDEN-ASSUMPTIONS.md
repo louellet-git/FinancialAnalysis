@@ -158,10 +158,14 @@ The printed lines show what the value contains. (Update 2026-11-21: the capex li
 from the calculation tree: a standard variable of the line decides, and words decide only for a
 line with no standard variable; the AMD discontinued capex and the MA software line are correct.
 MCD "other productive assets" is a purchase of restaurant businesses: it is out, by its label.
-Depreciation and debt lines still use words. Open: a company tag with an unusual name and no
+Open: a company tag with an unusual name and no
 standard variable is missed; one line of VSAT and URI holds PP&E and intangibles; DE and CNH
 lease lines are out until the owner decides; the oldest year of a 10-K is a change of definition,
 because the older years use the company facts. See `rust/mapcheck/README.md`, "Capex lines of the 10-K".)
+(Update 2026-12-23: the depreciation and debt lines also come from the calculation tree. `da_total` takes the filing value for
+the annual periods of the latest 10-K. `total_debt` keeps the company-facts value: the debt lines are a check for a person
+only, because the rule was not correct often enough. A line with no standard variable is still classified by words. Known
+errors: `rust/mapcheck/README.md`, "Depreciation lines of the 10-K" and "Debt lines of the 10-K".)
 
 **44. A share count can have no scale.** McDonald's tags 716.4 for 716.4 million shares.
 The importer and the Rust mapper correct a factor of 1,000 or 1,000,000 when net income
@@ -485,7 +489,7 @@ equal. The value of 2026-09-18 (7657.35) is the final settlement of the expiring
 it is not a multiple of the 0.25 tick. `ZQ=F` on 2026-11-19 was the January 2027 contract,
 not the front month. Do not join old and new values of a `=F` series without a test. For a
 curve, use explicit contract symbols (`fa futures curve`).
-*Evidence:* `rust/src/futures/yahoo.rs`; `fa futures history ES` and `fa futures history ESZ26`.
+*Evidence:* `rust/src/futures/yahoo.rs`; `fa futures history ES` and `fa futures history ESZ26` (deleted 2026-12-23 with the Yahoo code; this entry stays as the record).
 
 **71. A Yahoo daily bar is a close that Yahoo gives. It is not a confirmed settlement.** The
 date of a bar is the CME trade date. The time stamp is midnight New York, or 09:30 on a
@@ -496,7 +500,7 @@ value. Prices come as 32-bit floats (95.7025 comes as 95.70249938964844); the pr
 keeps the shortest text of the same 32-bit float. The volume of the newest daily bar was
 a copy of the day before for ES, ZN and ZQ on 2026-11-18. The program cannot compare the
 close with the exchange settlement, because no exchange file is available (trap 76).
-*Evidence:* `rust/src/futures/yahoo.rs` (`parse_chart`, tests).
+*Evidence:* `rust/src/futures/yahoo.rs` (`parse_chart`, tests) (deleted 2026-12-23 with the Yahoo code; this entry stays as the record).
 
 **72. Yahoo has almost no daily history for SOFR futures, and none for an expired contract.**
 For `SR3Z26`, 1646 of 1720 daily rows have no close; the last close before the running
@@ -505,7 +509,7 @@ SR1. `fa futures curve SR3` without `--date` uses the last trades; with `--date`
 on purpose. `ESU26` (expired 2026-09-18) gives HTTP 404, so the curve of a past date has
 only the contracts that still trade. A quote with no daily bar in the 7 days before the date
 gives no daily value and a note.
-*Evidence:* `rust/src/futures/yahoo.rs` (`series`, `MAX_STALE_DAYS`); `fa futures quote SR3Z26`.
+*Evidence:* `rust/src/futures/yahoo.rs` (`series`, `MAX_STALE_DAYS`); `fa futures quote SR3Z26` (deleted 2026-12-23 with the Yahoo code; this entry stays as the record).
 
 **73. The Cboe settlement file has no date inside, and it can show the wrong day.** For a
 date that is not past, Cboe gives the file of the last trade date (`dt=2026-11-20` gave
@@ -549,6 +553,7 @@ two checks are: the VIX settlement file against the Cboe history files, and the 
 of the 30-day fed funds contract of the current month against the average EFFR of the
 month (tolerance 5 bp). The second check can fail when the FOMC changes the target range
 inside the month. A pass of a check does not prove a price of another contract.
+Since 2026-12-23 only the VIX check runs: the price of the second check came from Yahoo, and the CME contracts have no price source.
 *Evidence:* `rust/src/futures/check.rs`; `fa futures check`.
 
 **77. The contract facts are typed from the exchange specifications.** The tick, the contract
@@ -1000,7 +1005,7 @@ cloud container, about half of the requests of `fa trade fetch` got HTTP 429 (20
 with 2 seconds between two requests. The program waits 30 seconds and asks one more time. If
 the answer is 429 again, it stops, and the cache files stay as they are. Run the command again
 later. It does not use a browser identity and it does not go around the limit.
-*Evidence:* `rust/src/trading/fetch.rs` (`refresh`, `BACKOFF_SECONDS`).
+*Evidence:* `rust/src/trading/fetch.rs` (`refresh`, `BACKOFF_SECONDS`) (deleted 2026-12-23 with the Yahoo code; this entry stays as the record).
 
 **91. Yahoo corrects the volume of recent bars, and the cache of an old run can have wrong
 volume.** The Python cache of 2026-11-18 had a volume of 59,627,886 for the hourly SPY bar of
@@ -1023,8 +1028,8 @@ trader said "live chain" in that case. The adjusted options (root `B1SPY`) are n
 **93. Yahoo gives no option chain to the honest client.** The option endpoint needs a cookie and
 a crumb. The crumb request answered HTTP 429 to the program with its plain User-Agent
 (2026-11-19). The program does not imitate a browser. Thus the chain of Cboe could not be
-compared with a chain of Yahoo. The comparison that was possible: the underlying price (Cboe
-737.92 and Yahoo `fulldayPrice` 737.919 for SPY before the open) and the last close (both 730.2).
+compared with a chain of Yahoo. The comparison that was possible: the underlying price
+of SPY before the open and the last close: both were the same at Cboe and Yahoo (values removed 2026-12-23).
 *Evidence:* `curl` of `fc.yahoo.com` and `v1/test/getcrumb` with the User-Agent of `fa`.
 
 **94. The cache has no bar that has not ended.** The earlier Python download wrote the partial bar
@@ -1034,21 +1039,21 @@ the hour or of the 5 minutes, but not after 16:00; a daily bar after 16:00). A
 paper step during the session sees the bars that have ended. The live price row of Yahoo (a row
 with seconds, for example 09:35:26) is not a bar and the program drops it. On an early-close day
 Yahoo adds a row at 13:00 with no volume; the program drops it with `meta.tradingPeriods`.
-*Evidence:* `rust/src/trading/fetch.rs` (`rows_from_chart`).
+*Evidence:* `rust/src/trading/fetch.rs` (`rows_from_chart`) (deleted 2026-12-23 with the Yahoo code; this entry stays as the record).
 
 ## Report, market data and company data in Rust (added 2026-11-19, branch `claude/report-rust`)
 
 **140. Prices are adjusted for splits and dividends.** The Python code used `yfinance` with
 `auto_adjust=True`: open, high and low are multiplied by `adjclose / close`, and the close is the adjusted
-close. The Rust code does the same with the `adjclose` array of the Yahoo chart reply (`includeAdjustedClose=true`).
+close. The Rust code did the same with the `adjclose` array of the Yahoo chart reply until 2026-12-23; the stored files have these values.
 Thus an old close in `data/raw/<T>/prices.json` is not the price of that day. Each new dividend changes
 all older rows, and a cache file that is old has rows that differ from a new download. The last row is the
 live row of the running session, as in the Python code. A row with no open, high, low or close is dropped
 (the Python code wrote `NaN`, which is not JSON); a row with all prices and the volume empty or zero is dropped.
 The date of a row is the New York date (`America/New_York` is the time zone of all U.S. stocks; for another
 zone the program uses the offset of `meta.gmtoffset`).
-*Evidence:* `rust/src/market/prices.rs`; the fixture `rust/tests/fixtures/market/yahoo_prices.json` is made with the
-functions of yfinance (`parse_quotes`, `fix_Yahoo_returning_live_separate`, `auto_adjust`).
+*Evidence:* the rows of `rust/tests/fixtures/market/yahoo_prices.json`, made with the functions of yfinance
+(`parse_quotes`, `fix_Yahoo_returning_live_separate`, `auto_adjust`).
 
 **141. Yahoo answers HTTP 429 to the prices request from the container.** Tested 2026-11-19: two requests,
 some minutes apart, both HTTP 429. The program does not get around this and does not imitate a browser. It
@@ -1056,7 +1061,7 @@ says "Yahoo answered HTTP 429 (too many requests)". A cache file stays as it is:
 answer of 429, the old file is used and the message says so. With no cache file, the prices are empty and
 the other sheets are still written. The price loader was tested with a fixture reply and with the cache of the
 Python code, not with a live reply.
-*Evidence:* `rust/src/market/prices.rs` (`load_prices`), test `a_cache_file_is_used_and_a_refresh_that_fails_keeps_it`.
+*Evidence:* `rust/src/market/prices.rs` before 2026-12-23. Since then this command asks no price source; the entry is the record.
 
 **142. The forward consensus and the earnings dates have no source in Rust.** `estimates.py` and
 `load_earnings_surprises` used `yfinance`. Its endpoints need a cookie and a crumb, and Yahoo refuses them for a
@@ -1128,8 +1133,8 @@ errors for IBM, JNJ and KO.
 
 **149. Without `--price` the report uses the last close of the price history.** The Python script asked
 `yfinance` for the live price. The Rust report reads `data/raw/<TICKER>/prices.json` (the cache file of
-`fa analyze`), and asks the Yahoo chart endpoint only when there is no cache file (HTTP 429 is common: #141). An
-old cache file gives an old price. The header says where the price comes from (`last close $X (data/raw/<T>/prices.json)`).
+`fa prices get`), and asks no price source when there is no cache file (since 2026-12-23). An
+old cache file gives an old price. The header says where the price comes from (`last close $X (data/raw/<T>/prices.json, source S)`).
 For a decision, give the price: `fa report IBM --price 228.53`.
 *Evidence:* `rust/src/report/mod.rs` (`make_report`); the test `without_a_price_the_report_uses_the_last_close_and_says_so`.
 
@@ -1223,6 +1228,8 @@ is weakly known. The 1-year zero yield is a proxy of the short rate.
 terminal cost of capital minus 2% (T-DCF-2). The output shows how often each cap binds. After the
 horizon the growth falls from the last yearly value to the terminal growth in one step. The
 terminal value uses the cost of capital of the end of the horizon on each path.
+Cap (1) only lowers the terminal growth. In the IBM automatic model (data of 2026-11-20) it cuts 57.5% of the paths; without it
+the P50 is $175.54 and not $131.11 (record A-057).
 *Evidence:* `paths.rs` (`eval`), `paths_tests.rs` (`terminal_growth_caps_are_counted`).
 
 **162. Option B (sales-to-capital) has four simplifications.** The reinvestment is
@@ -1463,7 +1470,7 @@ have a regression beta and an equity weight.) Beta and the equity weight need pr
 beta 1.0 and an equity weight of 1.0 (the cost of equity for the cash flow of the whole company): for a company with much debt the value is too low. The output has a warning. The regression
 beta uses 5 years of weekly returns of the stock (adjusted close) against SPY (the close of the trading cache) and the weight 2/3 (the rest is 1.0). The standard error of such a beta is about 0.1.
 
-**197. Only the template `standard` has a model.** A bank, an insurer, a REIT, a fund, a foreign filer, a company with no revenue and a new registrant get the text "no model for this template". A free-cash-flow DCF is the wrong
+**197. Only the template `standard` has a model.** (In the live commands, a lender of this template has no value too: rule `lender_refusal`, A-055.) A bank, an insurer, a REIT, a fund, a foreign filer, a company with no revenue and a new registrant get the text "no model for this template". A free-cash-flow DCF is the wrong
 tool for them. The next step is a model for each template (excess return for a bank, FFO for a REIT). A mapping status of FAIL, or a necessary variable with no value
 (operating cash flow, capex, cash, diluted shares), also gives no value. The status WARN runs and prints the warnings that touch a model input.
 
@@ -1514,7 +1521,7 @@ empty reply from `stocks`. `SPY` works with Nasdaq, so the market index for the 
 one time, then stopped the source for the run and kept the cache, as the rules say. The old URL `range=max&interval=1d` gave
 164 rows for MSFT in one test (a coarse interval). The program now sends `period1=0&period2=<end>&interval=1d`. This change was not
 verified against the real site, because Yahoo did not answer.
-*Evidence:* `Yahoo::url`, `prices::url`.
+*Evidence:* `Yahoo::url`, `prices::url` (deleted 2026-12-23 with the Yahoo code; this entry stays as the record).
 
 **206. The Tiingo loader was written without a key (it ran on 2026-11-20, see #284).** It follows `tiingo.com/documentation/end-of-day` (read on 2026-11-19): the endpoint
 `https://api.tiingo.com/tiingo/daily/<ticker>/prices?startDate=...&endDate=...`, the fields `date, close, high, low, open, volume, adjClose,
@@ -1659,7 +1666,7 @@ paper account (a key of a live account is refused there; since 2026-11-30 the ho
 
 **232. The free Alpaca plan gives the IEX exchange only.** The daily close of a stock is the last IEX trade, not the consolidated close, so it can differ from the official close by some cents. The volume
 is the IEX volume (a small part of the market volume). A minute or 5-minute bar exists only if a trade happened on IEX in that interval. For the volume of the whole market, the SIP feed needs a paid plan.
-The documentation names two history depths: "Since 2016" (docs) and "7+ years" (pricing page). The program asks from 2016-01-01. MEASURED 2026-11-20: the free plan gives the daily history from 2020-07-27 only (1,589 rows), and the intraday history from about the same date (a week of 2016: 0 bars; a week of August 2020: 390 bars). The close is the IEX close: MSFT on 2026-11-18 is 508.505 at Alpaca and 508.29 at Nasdaq (the official close). For this reason Alpaca is the last source of the daily prices (#284). The paper account can call the data API (confirmed); a funded account
+The documentation names two history depths: "Since 2016" (docs) and "7+ years" (pricing page). The program asks from 2016-01-01. MEASURED 2026-11-20: the free plan gives the daily history from 2020-07-27 only (1,589 rows), and the intraday history from about the same date (a week of 2016: 0 bars; a week of August 2020: 390 bars). The close is the IEX close and not the official close (checked for MSFT on 2026-11-18: a small difference). For this reason Alpaca is the last source of the daily prices (#284). The paper account can call the data API (confirmed); a funded account
 is not named as a condition (not stated either way).
 *Evidence:* `https://docs.alpaca.markets/docs/about-market-data-api`, `https://alpaca.markets/data`.
 
@@ -1762,7 +1769,7 @@ trusts the return value would write "updated" for an old file. The runner checks
 fails and a second download that works in the same item can still look like a good item.
 *Evidence:* `rust/src/sync/runner.rs` (`refreshed`, `job_futures`); `rust/src/hostnet.rs` (`HostStat::errors`).
 
-**252. One queue for each host group, not for each address.** `api.nasdaq.com` is `nasdaq`; `query1` and `query2` of Yahoo are `yahoo`; the SEC has three names. The groups are in `hostnet::GROUPS`. A new site that is not in the
+**252. One queue for each host group, not for each address.** `api.nasdaq.com` is `nasdaq`; `data.alpaca.markets` is `alpaca`; the SEC has three names. The groups are in `hostnet::GROUPS`. A new site that is not in the
 table is its own group by host name. Two names of one real host in two groups would break the pause rule. The SEC client of `mapcheck` has its own pause (0.15 s) and is one thread; the sync adds a gap between two SEC items.
 *Evidence:* `rust/src/hostnet.rs` (`GROUPS`, `group_of`), `rust/src/sync/exec.rs` (`job_gap`).
 
@@ -1797,9 +1804,8 @@ always. A missing cache gives no warning (the command says that itself). The war
 **280. An index has no price and no implied volatility at Alpaca.** The chain of SPX or VIX has bid, ask and last trade, but no implied volatility, and no level of the index. The program takes the forward of each
 expiry from put-call parity of the mids (`forward_from_parity_blind`: the strike where call and put have the same price is near the forward; the median of three strikes gives the forward) and sets the implied volatility with
 Black-76 (right for European options). The level of the snapshot is the forward of the nearest expiry (1 to 10 days), so it is about 0.05% above the index and not the index. The VIX options are on the VIX future of their
-expiry: the "level" of a VIX snapshot is a future (12.95 on 2024-06-07 for an expiry 5 days away; the index was 12.22). The bid and ask of the indicative feed are modified quotes and wide for deep in-the-money options
-(SPX 400 call: bid 6,669, ask 6,788, last 6,948); the volatility is set for out-of-the-money and near-the-money quotes only. Check 2024-06-07: SPX at-the-money volatility 10.0 to 10.4% (expiries 2024-06-24 to 06-28), SPY 10.7 to 11.4%,
-VIX index 12.22 (a 30-day measure of the whole smile, so it is higher than the at-the-money value). The history of an index uses the SPY close times 10 as a level to pick the strike range: it is 0.1% to 0.3% from the index
+expiry: the "level" of a VIX snapshot is a future and not the index. The bid and ask of the indicative feed are modified quotes and wide for deep in-the-money options; the volatility is set for out-of-the-money and near-the-money quotes only. Check 2024-06-07: the SPX and SPY
+at-the-money volatilities agree, and the VIX index is higher (a 30-day measure of the whole smile). The history of an index uses the SPY close times 10 as a level to pick the strike range: it is 0.1% to 0.3% from the index
 and the ratio changes with the dividends of SPY. The VIX level of the history is the Cboe file (`fa sync --only vix` first). A missing level is an error text. NDX and RUT have no proxy in the code (`--level SYMBOL:RATIO`; not tested).
 Each series (one root and one expiry) has its own forward. On a third Friday, SPX (AM settlement) and SPXW (PM settlement) of the same date are two series (corrected 2026-11-20; before, the second root replaced the first in the parity pairs). The time to expiry is in whole days for the two roots: the 6.5 hours between the two settlements are not in the model. When two series at the same distance have a forward, the level comes from the first root in alphabetical order (SPX). With no spot, the `in_the_money` flag of each quote uses that one level, so an SPXW quote within about 10 points of the money can have the flag of the SPX level; the volatility does not use the flag.
 *Evidence:* `option_history.rs` (`fill_from_mids`, `day_snapshot`, `level_for`, tests), `option_iv.rs` (`forward_from_parity_blind`).
@@ -1990,6 +1996,27 @@ Number these in the next free numbers when the branch merges (the last number on
 **297. In 4 of 6 10-K filings of 2004 and 2008 the statements are in EX-13**, not in the main document, and one filing holds the same label in several tables (parent only, guarantors, segments). A table parser must pick the consolidated statement. *Evidence:* `mapcheck pre2009 probe`; the sample document, part 3.
 
 **298. The filing list of a big filer is long.** JPMorgan has 26,603 recent filings and 72 older pages (73 requests); a normal company needs 1 to 5. Use the quarterly index for a full run. *Evidence:* `requests.log` of the sample run.
+
+## Outside owners (added 2026-12-23)
+
+**299. The value of `fa dcf auto` contains the part of the outside owners.** Some listed companies own only a part of their operating company (RYAN, VIRT, KNTK, VNOM) or of large subsidiaries (DVA). The model values the whole company and divides by the listed
+shares, so the value for each share is too high. In the S&P 500 list, 22 names have an outside part of 10% or more of the profit. The memo line "noncontrolling_interest" gives only the book value and is too small. The correction by the past part of the profit failed its test (record A-053), so the fault stays. The programs give a warning from a part of 10%. *Evidence:* `T-20261223-outside-owners`, `fa dcf auto RYAN --explain`.
+
+## Calculated earnings dates (added 2026-12-23)
+
+**300. The calculated next earnings date takes a second 8-K item 2.02 as a report, and it can jump one quarter.** `estimate_next` adds 364 days
+to each past report date and takes the first one that is not before today. It does not clean the list. (a) A company that files a second 8-K
+with item 2.02 early in the quarter (ABBV, TSLA, FANG and others) gets a date about 4 weeks too early. (b) A company that reports later than
+a year before + 364 days gets the date of the next quarter when the old date has passed. (c) A change of the fiscal year moves the real date by
+weeks (FDX, FERG in 2026). Measured on reports from 2024: the real date is more than 3 days earlier than the calculated date for 5% to 8%.
+The output says "calculated, not announced" and gives a 90% range; the range is from the events before 2024.
+New rules for (a) and (b) failed their test on 2026-12-23 (more early reports at 60, 30 and 14 days), so the behaviour stays. `fa report` shows the same calculated date.
+*Evidence:* `docs/research/earnings-date-error-2026-12-23.md`; `fa earnings date-error`; test `three_methods_at_one_day`.
+
+**301. The 8-K list of the earnings dates holds only the recent part of the SEC filing list.** `mapcheck::sec::earnings_filings` reads
+`filings.recent`. In the store of 2026-12-23 the lists of BAC, BLK, C, GS, JPM, MS and WFC start in 2026 (a big filer has a very long list, see #298). A new registrant number starts a new
+list (XOM, 2 dates). Then the calculated date can be missing, and no test on the past is possible for the company.
+*Evidence:* `rust/mapcheck/src/sec.rs` (`earnings_filings`); `docs/research/earnings-date-error-2026-12-23.md`, "Limits".
 
 ## Could not verify
 

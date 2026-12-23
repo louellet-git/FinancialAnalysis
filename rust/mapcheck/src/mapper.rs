@@ -275,6 +275,16 @@ fn finish(registry: &Registry, tag_values: Vec<Option<f64>>, tag_sources: Vec<Op
     }
 }
 
+/// Add each note to the source of its variable (a variable with no source has no value: no note). A source that
+/// already is from the filing (the gap fill) gets no note that the filing is not used.
+fn add_notes(notes: &[(usize, String)], sources: &mut [Option<String>]) {
+    for (i, note) in notes {
+        if let Some(source) = sources[*i].as_mut().filter(|s| !crate::supplement::from_filing(s)) {
+            source.push_str(&format!(" ({note})"));
+        }
+    }
+}
+
 /// A variable whose fact was removed for a scale error: its source says why. A formula from other lines (current +
 /// non-current) stays. Net income / EPS gives no share count in place of a removed one (also not for the diluted count
 /// when the basic count was removed).
@@ -481,37 +491,26 @@ pub fn resolve_period_with(registry: &Registry, facts: &CompanyFacts, end: &str,
         }
     }
 
+    // A value and a book value of one scope (`[[pair]]`): the first pair with both in one filing, else the value alone.
+    for pair in &registry.pairs {
+        let of = |tag: &crate::registry::Tag| guard.entries(facts, tag, "USD");
+        let value_of = |tag: &crate::registry::Tag| select(of(tag), end, forms, Period::Instant);
+        let both = pair.tags.iter().find_map(|(value, book)| {
+            let v = value_of(value)?;
+            let own: Vec<_> = of(book).iter().filter(|e| e.accn.as_deref().unwrap_or_default() == v.accn && e.filed.as_deref().unwrap_or_default() == v.filed).cloned().collect();
+            let b = select(&own, end, forms, Period::Instant)?;
+            Some(((pair.value, value, v), Some((pair.book, book, b))))
+        });
+        let alone = || pair.tags.iter().find_map(|(value, _)| Some(((pair.value, value, value_of(value)?), None)));
+        let Some((first, second)) = both.or_else(alone) else { continue };
+        for (i, tag, sel) in std::iter::once(first).chain(second) {
+            values[i] = Some(sel.value);
+            sources[i] = Some(tag.full.clone());
+            filed_dates[i] = Some(sel.filed).filter(|f| !f.is_empty());
+        }
+    }
+
     let (mut tag_values, mut tag_sources) = (values, sources);
-    // The company-facts value stays in its own variable when the 10-K lines replace it.
-    for (i, variable) in registry.variables.iter().enumerate() {
-        if let Some(target) = variable.companyfacts_of.as_deref().and_then(|name| registry.try_var(name)) {
-            tag_values[i] = tag_values[target];
-            tag_sources[i] = tag_sources[target].clone();
-        }
-    }
-    // Capex lines of the 10-K for each fiscal year that the 10-K holds: they replace the
-    // company-facts value (calculation tree rule). An earlier year keeps the company facts.
-    if let (Forms::Annual, Some(fill)) = (forms, fill) {
-        for name in FROM_LINES {
-            let Some(i) = registry.try_var(name) else { continue };
-            match fill(end, name, FillMode::Lines) {
-                Some(Filled::Value(value, source)) => {
-                    tag_values[i] = Some(value);
-                    tag_sources[i] = Some(source);
-                }
-                Some(Filled::Absent(source)) => {
-                    tag_values[i] = None;
-                    tag_sources[i] = Some(source);
-                }
-                Some(Filled::Keep(note)) => {
-                    if let Some(source) = tag_sources[i].as_mut() {
-                        source.push_str(&format!(" ({note})"));
-                    }
-                }
-                None => {}
-            }
-        }
-    }
     // Revenue and cost of revenue of one period from two filings, where the filing of the one has a
     // different value for the other (a restatement): two bases.
     let mixed_vintage = {
@@ -536,15 +535,46 @@ pub fn resolve_period_with(registry: &Registry, facts: &CompanyFacts, end: &str,
             _ => false,
         }
     };
-    let mut tag_values = tag_values;
-    let mut tag_sources = tag_sources;
     current_debt_inside_short_line(registry, facts, end, &mut tag_values, &mut tag_sources);
+    // The company-facts value stays in its own variable when the 10-K lines replace it. A value
+    // from a formula (da_total) is a company-facts value too: the formulas run first.
+    let (base_values, base_sources) = finish(registry, tag_values.clone(), tag_sources.clone(), mixed_vintage);
+    for (i, variable) in registry.variables.iter().enumerate() {
+        if let Some(target) = variable.companyfacts_of.as_deref().and_then(|name| registry.try_var(name)) {
+            tag_values[i] = base_values[target];
+            tag_sources[i] = base_sources[target].clone();
+        }
+    }
+    // Why the lines of the 10-K are not used for a variable. A formula value has its source after
+    // the formulas run, thus the notes are added at the end.
+    let mut kept: Vec<(usize, String)> = Vec::new();
+    // Lines of the 10-K for each fiscal year that the 10-K holds: they replace the company-facts
+    // value (calculation tree rules). A year that the 10-K does not have keeps the company facts.
+    if let (Forms::Annual, Some(fill)) = (forms, fill) {
+        for name in FROM_LINES {
+            let Some(i) = registry.try_var(name) else { continue };
+            match fill(end, name, FillMode::Lines) {
+                Some(Filled::Value(value, source)) => {
+                    tag_values[i] = Some(value);
+                    tag_sources[i] = Some(source);
+                }
+                Some(Filled::Absent(source)) => {
+                    tag_values[i] = None;
+                    tag_sources[i] = Some(source);
+                }
+                Some(Filled::Keep(note)) => kept.push((i, note)),
+                None => {}
+            }
+        }
+    }
     let (mut values, mut sources) = finish(registry, tag_values.clone(), tag_sources.clone(), mixed_vintage);
     explain_removed(registry, &removed, &scale_notes, &mut values, &mut sources);
+    add_notes(&kept, &mut sources);
 
     // The revenue fact (most companies have it as contract revenue).
     let revenue_filed = ["revenue", "revenue_from_contracts", "revenue_total_pre2018"].iter().find_map(|name| registry.try_var(name).and_then(|i| filed_dates[i].clone()));
-    let filed = revenue_filed.or_else(|| filed_dates.iter().flatten().max().cloned());
+    let dated = registry.variables.iter().zip(&filed_dates).filter(|(v, _)| !v.no_period_date);
+    let filed = revenue_filed.or_else(|| dated.filter_map(|(_, d)| d.as_ref()).max().cloned());
 
     let mut raw_extras = BTreeMap::new();
     // (not for a year-to-date period: no reader uses them there)
@@ -587,6 +617,7 @@ pub fn resolve_period_with(registry: &Registry, facts: &CompanyFacts, end: &str,
                 // The formulas run again: a filled value is a term of other variables.
                 (period.values, period.sources) = finish(registry, values, sources, mixed_vintage);
                 explain_removed(registry, &removed, &scale_notes, &mut period.values, &mut period.sources);
+                add_notes(&kept, &mut period.sources);
             }
         }
     }
@@ -770,6 +801,21 @@ mod tests {
         let (r, p) = resolve(vec![("Revenues", flow(100.0)), ("CostOfRevenue", flow(60.0)), ("GrossProfit", flow(41.0))]);
         assert_eq!(p.get(&r, "gross_profit"), Some(41.0));
         assert_eq!(p.source(&r, "gross_profit"), "us-gaap/GrossProfit");
+    }
+
+    #[test]
+    fn a_pair_gives_the_fair_value_and_the_book_value_of_one_scope() {
+        let pair = |tags: Vec<(&'static str, Vec<crate::facts::Fact>)>| {
+            let mut all = vec![("Revenues", flow(100.0))];
+            all.extend(tags);
+            let (r, p) = resolve(all);
+            (p.get(&r, "debt_fair_value"), p.get(&r, "debt_fair_value_book"))
+        };
+        // the first pair with both values wins
+        assert_eq!(pair(vec![("DebtInstrumentFairValue", balance(95.0)), ("DebtInstrumentCarryingAmount", balance(101.0)), ("LongTermDebtFairValue", balance(90.0)), ("LongTermDebt", balance(100.0))]), (Some(90.0), Some(100.0)));
+        assert_eq!(pair(vec![("LongTermDebtFairValue", balance(90.0)), ("DebtInstrumentFairValue", balance(95.0)), ("DebtInstrumentCarryingAmount", balance(101.0))]), (Some(95.0), Some(101.0)));
+        // a mixed pair: the fair value alone
+        assert_eq!(pair(vec![("LongTermDebtFairValue", balance(90.0)), ("LongTermDebtNoncurrent", balance(100.0))]), (Some(90.0), None));
     }
 
     #[test]
@@ -1262,6 +1308,21 @@ mod tests {
     }
 
     #[test]
+    fn a_value_from_the_filing_has_no_note_that_the_filing_is_not_used() {
+        let registry = Registry::embedded().unwrap();
+        let facts = company(vec![("Revenues", flow(1000.0)), ("PaymentsToDevelopSoftware", flow(30.0))]);
+        let zero = "= 0 (filing a: the investing activities have no capital expenditure line)";
+        // The lines give no capex, and the gap fill takes a value from the same 10-K.
+        let fill = |_: &str, name: &str, mode: FillMode| match (mode, name) {
+            (FillMode::Lines, "capex") => Some(Filled::Keep("10-K a not used: no capex line".to_string())),
+            (FillMode::Gap, "capex") => Some(Filled::Value(0.0, zero.to_string())),
+            _ => None,
+        };
+        let p = resolve_period_with(&registry, &facts, FY.1, Forms::Annual, Some(&fill));
+        assert_eq!(p.source(&registry, "capex"), zero);
+    }
+
+    #[test]
     fn filing_lines_replace_capex_for_the_fiscal_years_of_the_filing_only() {
         let registry = Registry::embedded().unwrap();
         let facts = company(vec![("Revenues", flow(1000.0)), ("PaymentsToAcquirePropertyPlantAndEquipment", flow(50.0)), ("PaymentsToDevelopSoftware", flow(5.0))]);
@@ -1521,5 +1582,22 @@ mod tests {
         // one year before, the nine months of 2024 have their first value
         let old = on("2024-10-25");
         assert_eq!(old[0].as_ref().unwrap().data.get(&registry, "revenue"), Some(110.0));
+    }
+
+    #[test]
+    fn filing_lines_replace_depreciation_and_keep_the_formula_value_of_the_company_facts() {
+        let registry = Registry::embedded().unwrap();
+        let facts = company(vec![("Depreciation", flow(7.0)), ("AmortizationOfIntangibleAssets", flow(3.0))]);
+        let fill = |_: &str, name: &str, mode: FillMode| match (mode, name) {
+            (FillMode::Lines, "da_total") => Some(Filled::Value(12.0, "10-K lines a: x".to_string())),
+            _ => None,
+        };
+        let p = resolve_period_with(&registry, &facts, FY.1, Forms::Annual, Some(&fill));
+        assert_eq!((p.get(&registry, "da_total"), p.get(&registry, "da_total_companyfacts")), (Some(12.0), Some(10.0)));
+        // No lines that can be used: the value stays, and its source says why.
+        let keep = |_: &str, name: &str, mode: FillMode| (mode == FillMode::Lines && name == "da_total").then(|| Filled::Keep("10-K a not used: no line".to_string()));
+        let q = resolve_period_with(&registry, &facts, FY.1, Forms::Annual, Some(&keep));
+        assert_eq!(q.get(&registry, "da_total"), Some(10.0));
+        assert!(q.source(&registry, "da_total").ends_with("(10-K a not used: no line)"), "{}", q.source(&registry, "da_total"));
     }
 }

@@ -11,6 +11,7 @@ pub enum DataSet {
     Earnings,
     Options,
     Rates,
+    Macro,
     Gsw,
     Fred,
     Futures,
@@ -19,7 +20,7 @@ pub enum DataSet {
 }
 
 /// All data sets, in the order of a run (the SEC data sets first: the other data sets of the SEC host come after them).
-pub const ALL: [DataSet; 13] = [
+pub const ALL: [DataSet; 14] = [
     DataSet::Sec,
     DataSet::Filings,
     DataSet::Prices,
@@ -28,6 +29,7 @@ pub const ALL: [DataSet; 13] = [
     DataSet::Earnings,
     DataSet::Options,
     DataSet::Rates,
+    DataSet::Macro,
     DataSet::Gsw,
     DataSet::Fred,
     DataSet::Futures,
@@ -66,6 +68,7 @@ impl DataSet {
             DataSet::Earnings => "earnings",
             DataSet::Options => "options",
             DataSet::Rates => "rates",
+            DataSet::Macro => "macro",
             DataSet::Gsw => "gsw",
             DataSet::Fred => "fred",
             DataSet::Futures => "futures",
@@ -82,7 +85,7 @@ impl DataSet {
         match self {
             DataSet::Sec | DataSet::Filings | DataSet::Prices | DataSet::Estimates | DataSet::Earnings => Scope::Tickers,
             DataSet::Intraday | DataSet::Options => Scope::Symbols,
-            DataSet::Rates | DataSet::Gsw | DataSet::Fred | DataSet::Futures | DataSet::Vix | DataSet::Bonds => Scope::Fixed,
+            DataSet::Rates | DataSet::Macro | DataSet::Gsw | DataSet::Fred | DataSet::Futures | DataSet::Vix | DataSet::Bonds => Scope::Fixed,
         }
     }
 
@@ -106,15 +109,16 @@ impl DataSet {
     pub fn hosts(self) -> &'static [&'static str] {
         match self {
             DataSet::Sec | DataSet::Filings => &["sec"],
-            DataSet::Prices => &["tiingo", "yahoo", "nasdaq", "alpaca"],
-            DataSet::Intraday => &["alpaca", "yahoo"],
+            DataSet::Prices => &["tiingo", "nasdaq", "alpaca"],
+            DataSet::Intraday => &["alpaca"],
             DataSet::Estimates => &["nasdaq"],
             DataSet::Earnings => &["nasdaq", "sec"],
             DataSet::Options => &["alpaca"],
             DataSet::Rates => &["treasury", "bls"],
+            DataSet::Macro => &["federalreserve"],
             DataSet::Gsw => &["federalreserve"],
             DataSet::Fred => &["fred"],
-            DataSet::Futures => &["cboe", "atlantafed", "cftc", "yahoo"],
+            DataSet::Futures => &["cboe", "atlantafed", "cftc"],
             DataSet::Vix => &["cboe"],
             DataSet::Bonds => &["treasurydirect"],
         }
@@ -137,14 +141,13 @@ pub struct HostSpec {
 }
 
 /// The hosts of `fa sync` with the pauses of the existing clients. The SEC allows 10 requests each second; the existing
-/// client waits 0.15 seconds. `futures::DELAY_SECONDS` is 0.5 (Cboe, CFTC, Atlanta Fed, Yahoo for futures); the market
-/// module uses 2 seconds for Nasdaq, Yahoo, and Tiingo; Alpaca 0.4; FedInvest 1.
-pub const HOSTS: [HostSpec; 15] = [
+/// client waits 0.15 seconds. `futures::DELAY_SECONDS` is 0.5 (Cboe, CFTC, Atlanta Fed); the market
+/// module uses 2 seconds for Nasdaq and Tiingo; Alpaca 0.4; FedInvest 1.
+pub const HOSTS: [HostSpec; 14] = [
     HostSpec { name: "sec", pause: 0.15, request_time: 0.4 },
     HostSpec { name: "nasdaq", pause: 2.0, request_time: 0.6 },
     HostSpec { name: "alpaca", pause: 0.4, request_time: 0.5 },
     HostSpec { name: "tiingo", pause: 2.0, request_time: 0.5 },
-    HostSpec { name: "yahoo", pause: 2.0, request_time: 0.6 },
     HostSpec { name: "cboe", pause: 2.0, request_time: 0.8 },
     HostSpec { name: "treasury", pause: 2.0, request_time: 1.0 },
     HostSpec { name: "nyfed", pause: 2.0, request_time: 0.6 },

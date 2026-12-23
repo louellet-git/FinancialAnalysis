@@ -17,6 +17,7 @@ pub mod exec;
 pub mod fresh;
 pub mod interrupt;
 pub mod ledger;
+pub mod official;
 pub mod plan;
 pub mod runner;
 
@@ -57,15 +58,17 @@ USAGE:
 DATA SETS (name: what; maximum age; hosts):
   sec        company facts of the SEC; looks at the SEC filing list once each market day; 1 day; sec
   filings    the files of the latest 10-K (named tickers, and tickers that have them); with sec; sec
-  prices     daily prices; 1 day; tiingo (with a key), yahoo, nasdaq, alpaca (with keys, last)
-  intraday   5-minute bars of SPY, QQQ and --intraday-symbols; 1 day; alpaca (with keys), yahoo
+  prices     daily prices; 1 day; tiingo (with a key), nasdaq, alpaca (with keys, last)
+  intraday   5-minute bars of SPY, QQQ and --intraday-symbols; 1 day; alpaca (with keys)
   estimates  consensus, price targets, surprises; 7 days; nasdaq
   earnings   calendar scan and past report dates; 1 day; nasdaq, sec
   options    option chain of today for the option symbols; 1 day; alpaca (needs keys; no Cboe)
   rates      Treasury curves, CPI; 1 day; treasury, bls
+  macro      TB3MS, GS10 (H.15 of the Federal Reserve Board) into macro/official; a month is asked from day 1 of
+             the next month and is late after day 8; federalreserve
   gsw        Federal Reserve curve; 1 day; federalreserve
   fred       the FRED series of the bond functions; 1 day; fred
-  futures    VIX futures, CFTC positions, policy path, Yahoo futures; 1 day; cboe, cftc, atlantafed, yahoo
+  futures    VIX futures, CFTC positions, policy path; 1 day; cboe, cftc, atlantafed
   vix        Cboe VIX history file; 1 day; cboe
   bonds      FedInvest prices of the last market day (--bond-days N: the last N days); 1 day; treasurydirect
   A maximum age of 1 day counts market days: a weekend or a market holiday does not make the data old. The ages are in

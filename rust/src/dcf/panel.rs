@@ -20,7 +20,7 @@
 //! 5. Two jumps in sequence that undo each other (the revenue is back within 20% of the level before) are
 //!    marked `glitch`: a wrong or recast value of one year is the likely cause.
 
-use super::backtest::add_days;
+use mapcheck::dates::add_days;
 use mapcheck::checks::filer_template;
 use mapcheck::facts::{period_ends, CompanyFacts, Forms};
 use mapcheck::mapper::{resolve_period_with, PeriodData};
@@ -122,7 +122,7 @@ impl PanelRow {
 pub struct CompanyPanel {
     pub ticker: String,
     pub name: String,
-    /// `standard`, `bank`, `insurer`, `reit` or `fund` (`mapcheck::checks::filer_template` of the latest year).
+    /// `standard`, `bank`, `insurer`, `reit`, `fund` or `utility` (`mapcheck::checks::filer_template` of the latest year).
     pub template: String,
     pub rows: Vec<PanelRow>,
 }
@@ -140,6 +140,8 @@ pub struct RuleCounts {
     pub duplicate_years: usize,
     /// Rule 2.
     pub no_revenue: usize,
+    /// Rows left out because the period end is not a date: they have no fiscal year label.
+    pub bad_end_date: usize,
     pub rows_out: usize,
     /// Rule 3: pairs of rows in the panel, and the gaps.
     pub pairs: usize,
@@ -164,6 +166,7 @@ impl RuleCounts {
         self.years_in += o.years_in;
         self.duplicate_years += o.duplicate_years;
         self.no_revenue += o.no_revenue;
+        self.bad_end_date += o.bad_end_date;
         self.rows_out += o.rows_out;
         self.pairs += o.pairs;
         self.gap_missing_year += o.gap_missing_year;
@@ -182,8 +185,9 @@ fn day_gap(from: &str, to: &str) -> Option<i64> {
     Some(b - a)
 }
 
-fn year_of(date: &str) -> i32 {
-    date.get(..4).and_then(|y| y.parse().ok()).unwrap_or(0)
+/// The label of a fiscal year: the calendar year of its middle. `None`: the end is not a date (no guess).
+pub(super) fn label_year(end: &str) -> Option<i32> {
+    add_days(end, -182)?.get(..4)?.parse().ok()
 }
 
 /// The rules 1 to 4 for the fiscal years of one company (in any sequence).
@@ -210,9 +214,13 @@ pub fn clean_series(mut raws: Vec<RawYear>, counts: &mut RuleCounts) -> Vec<Pane
             counts.no_revenue += 1;
             continue;
         };
+        let Some(year) = label_year(&r.end) else {
+            counts.bad_end_date += 1;
+            continue;
+        };
         let capex = r.capex.map(f64::abs);
         rows.push(PanelRow {
-            year: year_of(&add_days(&r.end, -182)),
+            year,
             end: r.end,
             revenue,
             operating_income: r.operating_income,
@@ -442,6 +450,16 @@ mod tests {
 
     fn raw(end: &str, filed: &str, revenue: f64) -> RawYear {
         RawYear { end: end.into(), filed: filed.into(), revenue: Some(revenue), ..Default::default() }
+    }
+
+    #[test]
+    fn a_row_whose_end_is_not_a_date_is_left_out_and_counted() {
+        let mut c = RuleCounts::default();
+        let rows = clean_series(vec![raw("2021-12-31", "2022-02-01", 100.0), raw("2022-13-31", "2023-02-01", 110.0)], &mut c);
+        assert_eq!((rows.len(), c.bad_end_date, c.rows_out), (1, 1, 1));
+        assert_eq!(label_year("2022-12-31"), Some(2022));
+        assert_eq!(label_year("2021-03-31"), Some(2020));
+        assert_eq!((label_year("2022-13-31"), label_year("2022"), label_year("")), (None, None, None));
     }
 
     #[test]

@@ -123,7 +123,7 @@ pub fn year_test(rows: &[(i32, &str, f64)], min_companies: usize) -> Option<Year
 
 /// The label of a fiscal year, as in the panel: the calendar year of its middle.
 fn fiscal_label(end: &str) -> Option<i32> {
-    super::backtest::add_days(end, -182).get(..4)?.parse().ok()
+    super::panel::label_year(end)
 }
 
 fn day(x: &str) -> Option<i64> {

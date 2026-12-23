@@ -23,9 +23,10 @@ type R<T> = Result<T, DcfError>;
 /// The cuts of the design (B3 and B4).
 pub const CUTS: [i32; 2] = [2017, 2020];
 
-/// The label year of a fiscal year end (the calendar year of the middle of the year).
-fn label(end: &str) -> i32 {
-    super::backtest::add_days(end, -182).get(..4).and_then(|x| x.parse().ok()).unwrap_or(0)
+/// Is the label year of a fiscal year end (the calendar year of the middle of the year) up to `cut`? An end that is not a
+/// date: no.
+fn up_to(end: &str, cut: i32) -> bool {
+    super::panel::label_year(end).is_some_and(|l| l <= cut)
 }
 
 /// One base year of one company with the real values of the next years.
@@ -164,7 +165,7 @@ pub fn company_scores(years: &[BankYear], class: &BankClass, cut: i32, paths: us
         }
         let fit = own_fit_capped(&window(years, o.b), &class.base, Some(class.slope));
         // the cost of equity and the growth cap are not read: the paths of the ROE and of the book equity do not depend on them
-        let ex = Excess { b0: o.b0, r0: o.r0, mu: fit.mu, phi: class.base.phi, sigma: class.base.sigma, sigma_x: class.sigma_x, payout: fit.payout, k: 0.08, g_cap: 0.03, years: rules.years.max(PIT_H) };
+        let ex = Excess { b0: o.b0, r0: o.r0, mu: fit.mu, phi: class.base.phi, sigma: class.base.sigma, sigma_x: class.sigma_x, payout: fit.payout, payout_yield: None, k: 0.08, g_cap: 0.03, years: rules.years.max(PIT_H) };
         let sim = ex.shocked_paths(paths, seed);
         let band = |f: &dyn Fn(&RoeEquity) -> f64| {
             let v = sorted_copy(&sim.iter().map(f).collect::<Vec<_>>());
@@ -220,7 +221,7 @@ type CutSet = (Vec<(String, Vec<BankYear>)>, Vec<(String, String)>);
 fn members_at(loaded: &[Loaded], cut: i32) -> CutSet {
     let (mut members, mut out) = (Vec::new(), Vec::new());
     for (ticker, sic, years) in loaded {
-        let Some((template, last)) = years.iter().rfind(|(_, y)| label(&y.y.end) <= cut) else {
+        let Some((template, last)) = years.iter().rfind(|(_, y)| up_to(&y.y.end, cut)) else {
             out.push((ticker.clone(), format!("no fiscal year up to {cut}")));
             continue;
         };
@@ -238,7 +239,7 @@ fn outside(members: &[(String, Vec<BankYear>)], cut: i32, limits: (f64, f64)) ->
     for (_, years) in members {
         for w in years.windows(2) {
             let sequence = gap_days(&w[0].y.end, &w[1].y.end).is_some_and(|g| (350..=380).contains(&g));
-            if let (true, Some(n), Some(b)) = (sequence && label(&w[1].y.end) <= cut, w[1].y.net_income_common, w[0].y.equity_common.filter(|b| *b > 0.0)) {
+            if let (true, Some(n), Some(b)) = (sequence && up_to(&w[1].y.end, cut), w[1].y.net_income_common, w[0].y.equity_common.filter(|b| *b > 0.0)) {
                 all += 1;
                 out += usize::from(n / b <= limits.0 || n / b >= limits.1);
             }

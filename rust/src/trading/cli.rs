@@ -57,7 +57,7 @@ USAGE:
                     that gives t = 2. The price options above are ignored for the grid. Only this table is printed.
 
 The data are the CSV files in $TRADING_DATA_DIR, else in data/raw/trading/ of the repository.
-`fa trade fetch` downloads them. All option prices are model prices.";
+They are stored files (no download since 2026-12-23). All option prices are model prices.";
 
 #[derive(Debug, Default)]
 struct Args {

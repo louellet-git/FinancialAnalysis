@@ -128,6 +128,7 @@ pub fn keys_of(set: DataSet, ctx: &Ctx, cfg: &SyncConfig, tickers: &[String], in
         }
         DataSet::Options => option_symbols.to_vec(),
         DataSet::Rates => vec!["treasury".into(), "bls".into(), "hqm".into()],
+        DataSet::Macro => vec!["h15".into()],
         DataSet::Gsw => vec!["gsw".into()],
         DataSet::Fred => crate::bonds::cached_series_ids(),
         DataSet::Futures => futures_keys(),
@@ -145,15 +146,12 @@ pub fn keys_of(set: DataSet, ctx: &Ctx, cfg: &SyncConfig, tickers: &[String], in
     }
 }
 
-/// The items of the futures data set: the VIX futures curve, the policy path, and the CFTC positions and the Yahoo
-/// series of each root.
+/// The items of the futures data set: the VIX futures curve, the policy path, and the CFTC positions of each root.
+/// The Yahoo series of each root are not here since 2026-12-23: the stored files stay, and no program asks for new ones.
 pub fn futures_keys() -> Vec<String> {
     let mut out = vec!["vx".to_string(), "policy-path".to_string()];
     for r in crate::futures::facts::ROOTS.iter() {
         out.push(format!("cftc:{}", r.root));
-    }
-    for r in crate::futures::facts::ROOTS.iter().filter(|r| !r.yahoo_suffix.is_empty()) {
-        out.push(format!("yahoo:{}", r.root));
     }
     out
 }
@@ -204,6 +202,8 @@ fn cache_date(set: DataSet, ctx: &Ctx, key: &str) -> Option<String> {
             "hqm" => file_date(&crate::hqm::dir(c).join("meta.json")),
             _ => file_date(&c.join("rates").join("bls_cpi.json")),
         },
+        // Its age is the release rule of the series (`state_of`), not a date of a file.
+        DataSet::Macro => None,
         DataSet::Gsw => file_date(&crate::forwards::cache_path(&ctx.repo)),
         DataSet::Fred => file_date(&crate::bonds::cached_series_path(c, key)),
         DataSet::Futures => {
@@ -222,8 +222,6 @@ fn cache_date(set: DataSet, ctx: &Ctx, key: &str) -> Option<String> {
             } else if let Some(root) = key.strip_prefix("cftc:") {
                 let code = crate::futures::facts::root(root)?.cftc_code;
                 file_date(&dir.join(format!("cftc_{code}_{}.json", FUTURES_CFTC_WEEKS)))
-            } else if let Some(root) = key.strip_prefix("yahoo:") {
-                file_date(&dir.join(format!("yahoo_{root}_F.json")))
             } else {
                 None
             }
@@ -279,6 +277,9 @@ pub fn facts_gap(cache: &Path, ticker: &str) -> Option<String> {
 
 /// The state of one item of a data set.
 pub fn state_of(ctx: &Ctx, ledger: &Ledger, cfg: &SyncConfig, set: DataSet, key: &str) -> State {
+    if set == DataSet::Macro {
+        return super::official::state(&ctx.cache, ctx.today);
+    }
     let date = newest(cache_date(set, ctx, key), ledger.get(set.name(), key));
     match set {
         DataSet::Bonds => match date {

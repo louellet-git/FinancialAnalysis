@@ -61,3 +61,73 @@ src/trading/data.rs
 src/trading/fetch.rs
 src/trading/pricing.rs
 src/trading/stats.rs
+# Guard walk part 2 (T-20261206-score-walk-cfg-test, with the key change of T-20261222-price-source-stop): the files that the walk
+# does not reach, measured on 2026-12-22 (the walk reaches 66 files). One line for each file, no folder, so a new file is in the key.
+# Proof for each line: no `use` path of the score reaches it (the test); in a walk of the full text only test modules reach a file
+# of this list or of the lines above; no file of the list has an impl for a type of another file or an exported macro; a reached file
+# includes no file of the list. Kept in the key on purpose: src/lib.rs (the walk does not read it, and reached files use its types).
+# Since this change the walk also reaches the run-time read (market/live_closes.rs, alpaca.rs, price_source.rs, fmp.rs, keys.rs);
+# `intraday_rows` went from alpaca.rs to market/intraday.rs (a pure move), so trading/{chain,data,fetch,pricing,stats}.rs stay out.
+src/dcf/analysis.rs
+src/dcf/assumptions.rs
+src/dcf/auto_attribute.rs
+src/dcf/auto_baserate.rs
+src/dcf/auto_cmd.rs
+src/dcf/auto_premium.rs
+src/dcf/auto_price.rs
+src/dcf/auto_reality.rs
+src/dcf/cli.rs
+src/dcf/market.rs
+src/dcf/market_jst.rs
+src/dcf/market_jst_score.rs
+src/dcf/market_score.rs
+src/dcf/miner.rs
+src/dcf/paths_cli.rs
+src/dcf/scenarios.rs
+src/dcf/sleeve.rs
+src/dcf/verdict.rs
+src/dcf/wf_seen_blind_golden.txt
+src/futures/cftc.rs
+src/futures/check.rs
+src/futures/cli.rs
+src/futures/mpt.rs
+src/market/arb_run.rs
+src/market/commodity.rs
+src/market/consensus.rs
+src/market/earnings_dates.rs
+src/market/estimates_cache.rs
+src/market/estimates_cli.rs
+src/market/fund_attribution.rs
+src/market/fund_distributions.rs
+src/market/fund_gold.rs
+src/market/fund_holdings.rs
+src/market/fund_ticker_map.csv
+src/market/imf_pcps.rs
+src/market/intraday.rs
+src/market/members_cli.rs
+src/market/members_coverage.rs
+src/market/nasdaq_est.rs
+src/market/option_arb.rs
+src/market/option_history.rs
+src/market/option_iv.rs
+src/market/options.rs
+src/market/options_archive.rs
+src/market/options_cli.rs
+src/market/price_cache.rs
+src/market/price_check.rs
+src/market/price_cli.rs
+src/market/spf.rs
+src/market/splits_cli.rs
+src/market/splits_corrections.csv
+src/market/splits_rules.rs
+src/ratemodels/calib.rs
+src/ratemodels/cli.rs
+src/ratemodels/data.rs
+src/ratemodels/rolling.rs
+src/ratemodels/sim.rs
+src/trading/insurer.rs
+src/viewer.html
+# New commands of the Head of Fundamental Research that the score does not read.
+src/dcf/fund_value.rs
+src/dcf/outside_check.rs
+src/dcf/debt_check.rs

@@ -1,6 +1,6 @@
 # A-110: Mean-reversion t threshold 2.86
 
-Updated: 2026-11-21. Commit: not yet made.
+Updated: 2026-12-23. Commit: 867d30c3 (checked).
 
 ## Choice
 A calibration reports mean reversion as "significant" if the t-statistic is 2.86 or more.
@@ -10,7 +10,7 @@ Dickey-Fuller critical value (constant, no trend). The normal value 1.96 is not 
 ## Where used
 | Model | File | Parameter name |
 |---|---|---|
-| Calibration (`docs/models/treasury-fit-rich-cheap.md`) | `rust/src/ratemodels/calib.rs` | `MR_T_THRESHOLD` |
+| Calibration (`docs/models/short-rate-models.md`) | `rust/src/ratemodels/calib.rs` | `MR_T_THRESHOLD` |
 
 ## Alternatives considered
 | Alternative | Why not chosen |

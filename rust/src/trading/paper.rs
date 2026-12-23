@@ -1,7 +1,7 @@
 //! Forward paper trading: `fa trade paper`. It never sends an order to a broker.
 //!
 //! Each bot has a paper account that starts on its first step (the start date is saved). On each
-//! step the program refreshes the data (the cache merges, so the intraday history keeps growing),
+//! step the program reads the stored bars (no download since 2026-12-23, see `fetch`),
 //! runs the bot again from a warm-up window with entries blocked before the paper start, and
 //! shows:
 //!
@@ -19,7 +19,6 @@ use super::calendar::{civil_from_days, days_from_civil, iso, ny_offset, offset_t
 use super::chain::{Chain, Chains};
 use super::data::{load_market, Interval, MarketData, Store};
 use super::engine::{run_from, BacktestResult, RiskConfig, Time};
-use super::fetch;
 use super::pricing::{Quote, SyntheticPricer, VolSnapshot};
 use super::strategy::Strategy;
 use super::structures::MULTIPLIER;
@@ -31,20 +30,19 @@ pub const USAGE: &str = "\
 fa trade paper - forward paper trading of the option bots (no orders to a broker, ever)
 
 USAGE:
-  fa trade paper [BOT]... [--start D] [--no-refresh] [--no-live] [--equity N] [--max-risk N] [--risk F]
+  fa trade paper [BOT]... [--start D] [--no-live] [--equity N] [--max-risk N] [--risk F]
 
   BOT           the bots to step (default: all bots)
   --start D     paper start date for a bot with no saved state (default: today, New York)
-  --no-refresh  use the cached data only (no download of bars)
-  --no-live     price the signals with the model and read no option chain;
-                with --no-refresh too, no request is made at all
+  --no-refresh  no effect: no step downloads bars (the stored bars are used)
+  --no-live     price the signals with the model and read no option chain (then no request is made)
   --equity N    the starting equity (default 2000)
   --max-risk N  the maximum loss of one trade is N dollars; it replaces --risk
   --risk F      the maximum loss of one trade as a fraction of equity (default 0.03)
 
 Run it on a schedule during the market hours (every 5 minutes for the 5-minute bots, every hour for
 the hourly bots, after the close for the daily bots). The state of each bot is in
-data/processed/trading/paper/<bot>.json. Bars: Yahoo chart endpoint (`fa trade fetch`). Option
+data/processed/trading/paper/<bot>.json. Bars: the stored files only (`fa trade fetch` is stopped). Option
 chain: the Alpaca 'indicative' feed (needs APCA_API_KEY_ID and APCA_API_SECRET_KEY; GET requests only).
 Its bid and ask are modified quotes, not the market. Do not run `fa algo` or the capture at the same time:
 the request limit is for one process. Without a chain, the signal gets the model price and says so.";
@@ -79,7 +77,6 @@ impl Now {
 struct Args {
     bots: Vec<String>,
     start: Option<String>,
-    no_refresh: bool,
     no_live: bool,
     equity: Option<f64>,
     max_risk: Option<f64>,
@@ -96,7 +93,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--start" => a.start = Some(it.next().ok_or("--start needs a date")?.clone()),
-            "--no-refresh" => a.no_refresh = true,
+            "--no-refresh" => {} // accepted for old command lines: no step downloads bars
             "--no-live" => a.no_live = true,
             "--equity" => a.equity = Some(num(arg, it.next())?),
             "--max-risk" => a.max_risk = Some(num(arg, it.next())?),
@@ -137,19 +134,11 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
     let data_dir = Store::from_env(repo).dir().to_path_buf();
     let dir = state_dir(repo);
     let mut chains = Chains::live(repo);
-    let mut refreshed: HashSet<(String, &'static str)> = HashSet::new();
+    eprintln!("fa: no new bars (`fa trade fetch` is stopped): each step uses the stored bars");
     let mut rc = 0;
     for name in names {
         let result = (|| -> Result<Report, String> {
             let mut bot = bots::make(name).ok_or("unknown bot")?;
-            if !a.no_refresh {
-                let todo: Vec<_> = fetch::files_needed(bot.symbols(), bot.interval()).into_iter().filter(|(s, iv)| refreshed.insert((s.clone(), iv.label()))).collect();
-                for o in fetch::refresh(&data_dir, &todo) {
-                    if let Err(e) = o.result {
-                        eprintln!("fa: refresh of {} {} failed ({e}); using the cache", o.symbol, o.interval.label());
-                    }
-                }
-            }
             let store = Store::new(data_dir.clone());
             step(bot.as_mut(), &store, &dir, &risk, start, if a.no_live { None } else { Some(&mut chains) }, Now::system())
         })();

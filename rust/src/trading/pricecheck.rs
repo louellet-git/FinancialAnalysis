@@ -18,6 +18,7 @@
 
 use super::calendar::{civil_from_days, days_from_civil, is_session, iso, next_listed_expiry, parse_iso, session_count, weekday, Date};
 use super::data::{load_market, Interval, MarketData, Store};
+use crate::dcf::stats::median;
 use super::pricing::{bs_price, dividend_yield, set_atm_mult, set_price_knobs, year_fraction, SyntheticPricer, VolSnapshot, CLOSE_MINUTE};
 use crate::market::alpaca::{Bar, Client, Keys};
 use crate::market::keys::read_key;
@@ -45,7 +46,7 @@ USAGE:
 
 The bars are daily bars of the Alpaca option data of our plan (the feed is probably indicative, not OPRA). The close
 is the last trade of the day, not a quote. The result is the gap between our model price and the Alpaca bar
-close, not the gap to the market. The bot data are the files of `fa trade fetch`.";
+close, not the gap to the market. The bot data are the stored bar files.";
 
 /// Moneyness K/S edges and calendar-day edges of the sample and of the report rows.
 const MONEY_BANDS: [(f64, f64); 4] = [(0.85, 0.90), (0.90, 0.95), (0.95, 1.00), (1.00, 1.05)];
@@ -427,20 +428,6 @@ fn sd(v: &[f64]) -> f64 {
     (v.iter().map(|x| (x - m) * (x - m)).sum::<f64>() / (v.len() - 1) as f64).sqrt()
 }
 
-fn median(v: &[f64]) -> f64 {
-    if v.is_empty() {
-        return 0.0;
-    }
-    let mut s = v.to_vec();
-    s.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    let n = s.len();
-    if n % 2 == 1 {
-        s[n / 2]
-    } else {
-        0.5 * (s[n / 2 - 1] + s[n / 2])
-    }
-}
-
 /// The gap is model minus bar. Percent is of the bar close.
 pub fn row_stats(pairs: &[&Pair]) -> RowStats {
     let pct: Vec<f64> = pairs.iter().map(|p| 100.0 * (p.model - p.bar) / p.bar).collect();
@@ -450,7 +437,7 @@ pub fn row_stats(pairs: &[&Pair]) -> RowStats {
     RowStats {
         n: pairs.len(),
         pct_mean: mean(&pct),
-        pct_median: median(&pct),
+        pct_median: median(&pct).unwrap_or(0.0),
         pct_sd: sd(&pct),
         usd_mean: mean(&usd),
         usd_abs_mean: mean(&usd.iter().map(|x| x.abs()).collect::<Vec<_>>()),
@@ -595,7 +582,7 @@ fn report(o: &Options, store: &Store, cache: &Path) -> Result<i32, String> {
         "no-trade days: {w} contracts of the sample have a bar in their window ({} contracts have none: no trade or no listing); sessions in those windows {sessions}, with a bar {bar_days}; no-trade days per contract: min {} median {} max {} (per-contract counts: `{}`)",
         wo,
         counts.iter().min().copied().unwrap_or(0),
-        median(&counts.iter().map(|&x| x as f64).collect::<Vec<_>>()),
+        median(&counts.iter().map(|&x| x as f64).collect::<Vec<_>>()).unwrap_or(0.0),
         counts.iter().max().copied().unwrap_or(0),
         cache.join(format!("{u}_notrade.csv")).display()
     );

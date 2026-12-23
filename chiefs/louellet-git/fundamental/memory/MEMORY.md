@@ -53,7 +53,7 @@ text and a seen check before the code (the title test missed 5 titles); change: 
   is good enough to run. No status reports. A permission refusal goes to Technology.
 - After each compaction: dashboard, dream pass if missed, team line, board (`chiefs/ORIENTATION.md` 8.7).
 - Merge: `gh api -X PUT repos/<o>/<r>/pulls/N/merge -f merge_method=merge -f sha=<full sha>`; no gh pr, no GraphQL.
-- `rust/` or `analysis/` changes start a check run; `docs/`, `chiefs/`, `PLANNING/` do not.
+- `rust/` or `analysis/` changes start a check run; `docs/`, `chiefs/`, `PLANNING/`, `trading/` do not. Order: corrections, Quality reads the difference, read the check result in a SEPARATE step, merge. No price or return of one name from Alpaca on a page (2026-12-23).
 - Tokens: `get_session` `usage.cost_usd` (829.62 USD at 2026-12-05 21:40 UTC).
 
 ## Pages

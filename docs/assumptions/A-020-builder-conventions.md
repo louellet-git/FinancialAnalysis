@@ -27,7 +27,7 @@ a person did not study. The value is read from `rust/src/dcf/auto.rs` (`Rules::d
 | Model | File | Parameter name |
 |---|---|---|
 | Automatic path model | `rust/src/dcf/auto.rs` | the names above |
-| Driver engine guard | `rust/src/dcf/driver.rs` | `TG_WACC_GAP` = 2% (terminal growth below the cost of capital by 2%) |
+| Driver engine guard | `rust/src/dcf/driver.rs` | `TG_WACC_GAP` = 2% (terminal growth below the cost of capital by 2%; record A-057) |
 
 ## Alternatives considered
 Each row has a `--rules` key. The study `analysis/priors/dcf_investigation_2026-11-20.md` (section 2) tested
