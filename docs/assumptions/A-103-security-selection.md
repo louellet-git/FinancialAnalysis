@@ -1,6 +1,6 @@
 # A-103: Which securities enter the curve fit
 
-Updated: 2026-11-21. Commit: not yet made.
+Updated: 2026-12-23. Commit: 867d30c3 (checked).
 
 ## Choice
 In the fit: notes and bonds (`MARKET BASED NOTE`, `MARKET BASED BOND`) with a coupon above 0,
@@ -15,7 +15,8 @@ securities, securities with no yield solution. The panel of `fa recon history` u
 | Treasury fit (`docs/models/treasury-fit-rich-cheap.md`) | `rust/src/fit.rs` (`select`) | `min_years` (0.25) |
 | Rich and cheap | `rust/src/richcheap.rs` | `select(settle, quotes, 0.25)` |
 | History panel | `rust/src/history.rs` | `r.years >= 0.5` |
-| Bond listing | `rust/src/recon.rs` | under 7 days skipped |
+| Bond listing, rich and cheap | `rust/src/recon.rs`, `richcheap.rs` | under 7 days to maturity skipped |
+| Bills and notes under 0.25 year | `rust/src/richcheap.rs` (`analyse`) | priced on the curve, not in the fit |
 
 ## Alternatives considered
 | Alternative | Why not chosen |
@@ -28,9 +29,9 @@ Convention for a coupon curve: the curve is for notes and bonds (`fit.rs` ).
 The minimum life of 3 months and 6 months is an author choice, no study.
 
 ## Effect on the result
-Bills of 6 months and more price 4 to 12 bp rich against the note curve, so the exclusion
-changes any curve that has bills in it (`rates_recon_step2_2026-11-20.md`, sections 3.2 and 4;
-3 dates, 1 to 6 bills: hypothesis, not proved). No other sensitivity is known.
+Over the 58 stored days, the date means of the bill residual are negative on each date: 6 to 11 months
+-12.3 to -6.6 bp, 11 months and more -15.0 to -1.6 bp (`fa recon rich-cheap --dates D1,D2,...
+--bills-by-bucket`). So the exclusion changes any curve that has bills in it. The cause is not tested.
 
 ## Who decided and when
 Not known. Ticket `T-20261120-arb-2-rates-recon` (2026-11-20).

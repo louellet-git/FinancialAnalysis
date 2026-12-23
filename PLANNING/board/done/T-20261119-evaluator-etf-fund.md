@@ -2,7 +2,8 @@
 id: T-20261119-evaluator-etf-fund
 title: Build the value model for ETFs and funds
 area: engine
-status: review
+status: done
+merged: PR 659
 owner: louellet-git
 head: fundamental
 order: 6

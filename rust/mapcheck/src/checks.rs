@@ -61,6 +61,9 @@ pub const INSURER_POLICY_SHARE: f64 = 0.30; // policyholder liabilities / total 
 pub const REIT_PROPERTY_SHARE: f64 = 0.30; // investment property / total assets
 pub const LENDER_LOANS_SHARE: f64 = 0.50; // loans and finance receivables / total assets (no current-assets total)
 pub const DEPOSIT_TAKER_LOANS_SHARE: f64 = 0.40; // loans / total assets, with an interest expense on deposits
+/// The two limits of the lender rule (`is_lender`; record `docs/assumptions/A-055-lender-rule.md`).
+pub const LENDER_CLAIMS_SHARE: f64 = 0.25; // loans, securities and servicing rights / total assets
+pub const LENDER_INTEREST_SHARE: f64 = 0.15; // interest expense / revenue
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
@@ -120,6 +123,8 @@ pub struct PeriodChecks {
 ///   balance sheet has no current-assets total;
 /// - reit: investment property is 30% or more of total assets;
 /// - utility (added 2026-11-30): `is_regulated_utility`. The last test: a bank, an insurer, a fund or a reit stays that.
+///
+/// The lender rule (`is_lender`) is not a template: only the live automatic model reads it (A-055).
 ///
 /// Added 2026-11-20 (ticket `T-20261120-dcf-investigation`; banks and REITs that passed as standard):
 /// - bank: the deposits can also be `DepositsDomestic` or the interest-bearing plus the non-interest-bearing
@@ -184,6 +189,37 @@ pub fn filer_template(registry: &Registry, p: &PeriodData) -> &'static str {
         return "utility";
     }
     "standard"
+}
+
+/// The claims of a lender: in each group, only the largest tag counts, so that one item does not count two times.
+const LENDER_CLAIMS_TAGS: [&[&str]; 3] = [
+    // loans
+    &["NotesReceivableNet", "FinancingReceivableExcludingAccruedInterestAfterAllowanceForCreditLoss", "LoansAndLeasesReceivableNetReportedAmount", "LoansReceivableNet", "MortgageLoansOnRealEstate", "MortgageLoansOnRealEstateCommercialAndConsumerNet"],
+    // debt securities and mortgage securities
+    &["TradingSecuritiesDebt", "DebtSecurities", "DebtSecuritiesTradingAndAvailableForSale", "FinancialInstrumentsOwnedMortgagesMortgageBackedAndAssetBackedSecuritiesAtFairValue", "AvailableForSaleSecuritiesDebtSecurities", "MortgageBackedSecuritiesAvailableForSaleFairValueDisclosure", "DebtSecuritiesAvailableForSaleExcludingAccruedInterest"],
+    // servicing rights
+    &["ServicingAsset", "ServicingAssetAtFairValueAmount", "ServicingAssetAtAmortizedValue"],
+];
+
+/// The lender rule (ticket `T-20261223-mortgage-reit-class`, design `analysis/priors/lender_refusal_design_2026-12-23.md`): a
+/// company whose assets are claims that earn interest and whose raw material is debt. It does not change the template: the live
+/// inputs of the automatic model carry it as a flag (`AutoInputs::lender`, record A-055). All of these, for one fiscal year:
+/// - no current-assets total;
+/// - claims (`LENDER_CLAIMS_TAGS`) are `LENDER_CLAIMS_SHARE` or more of total assets;
+/// - the interest expense (else the interest paid) is `LENDER_INTEREST_SHARE` or more of revenue. A year with no revenue above 0
+///   passes with an interest expense above 0.
+pub fn is_lender(registry: &Registry, p: &PeriodData) -> bool {
+    if p.get(registry, "total_current_assets").is_some() {
+        return false;
+    }
+    let Some(assets) = p.get(registry, "total_assets").filter(|a| *a > 0.0) else { return false };
+    let claims: f64 = LENDER_CLAIMS_TAGS.iter().map(|group| group.iter().filter_map(|t| p.raw_extras.get(&format!("us-gaap/{t}"))).fold(0.0, |m: f64, v| m.max(*v))).sum();
+    let Some(interest) = p.get(registry, "interest_expense").or_else(|| p.get(registry, "interest_paid")).filter(|x| *x > 0.0) else { return false };
+    let interest_is_large = match p.get(registry, "revenue").filter(|r| *r > 0.0) {
+        Some(revenue) => interest / revenue >= LENDER_INTEREST_SHARE,
+        None => true,
+    };
+    claims / assets >= LENDER_CLAIMS_SHARE && interest_is_large
 }
 
 /// The tags of a rate base and of utility costs (a tag name that starts with one of these names).
@@ -914,6 +950,50 @@ mod tests {
         assert!(warnings.contains(&"filled_from_filing".to_string()), "{warnings:?}");
         assert!(warnings.contains(&"formula_not_used".to_string()), "{warnings:?}");
         assert!(!codes(&check_period(&registry, &p), Severity::Fail).contains(&"exceeds_total".to_string()));
+    }
+
+    /// Total assets 1500 and revenue 1000 (`good`), no current-assets total unless a case adds it.
+    #[test]
+    fn a_lender_has_claims_that_earn_interest_and_a_large_interest_cost() {
+        let registry = Registry::embedded().unwrap();
+        // (the template of the year, the lender rule)
+        let of = |extra: Vec<(&'static str, Vec<crate::facts::Fact>)>| {
+            let mut concepts: Vec<_> = with(vec![]).into_iter().filter(|(n, _)| !["AssetsCurrent", "InterestExpense", "InterestPaidNet"].contains(n)).collect();
+            concepts.retain(|(n, _)| !extra.iter().any(|(m, _)| m == n));
+            concepts.extend(extra);
+            let p = resolve_period(&registry, &with_shares(company(concepts)), END, Forms::Annual);
+            (filer_template(&registry, &p), is_lender(&registry, &p))
+        };
+        let loans = |v: f64| ("MortgageLoansOnRealEstate", balance(v));
+        let interest = |v: f64| ("InterestExpense", flow(v));
+        let lender = |extra| of(extra).1;
+        // loans alone (a mortgage REIT with loans), and securities with servicing rights (one with servicing)
+        assert!(lender(vec![loans(500.0), interest(640.0)]));
+        assert!(lender(vec![("AvailableForSaleSecuritiesDebtSecurities", balance(180.0)), ("ServicingAssetAtFairValueAmount", balance(290.0)), interest(380.0)]));
+        // the template does not change: the other models and the point-in-time paths read it
+        assert_eq!(of(vec![loans(500.0), interest(640.0)]), ("standard", true));
+        // exactly 25% and exactly 15%; one step below each limit
+        assert!(lender(vec![loans(375.0), interest(150.0)]));
+        assert!(!lender(vec![loans(374.0), interest(150.0)]));
+        assert!(!lender(vec![loans(375.0), interest(149.0)]));
+        // interest paid stands in for the interest expense
+        assert!(lender(vec![loans(375.0), ("InterestPaidNet", flow(150.0))]));
+        // two tags of one group are one item: 20% and 20% is not 40%
+        assert!(!lender(vec![loans(300.0), ("NotesReceivableNet", balance(300.0)), interest(640.0)]));
+        // a maker with loans to its customers and a small interest cost (no current-assets total)
+        assert!(!lender(vec![loans(600.0), interest(60.0)]));
+        // a captive finance arm with a classified balance sheet, and a normal company with a large debt
+        assert!(!lender(vec![loans(600.0), interest(640.0), ("AssetsCurrent", balance(900.0))]));
+        assert!(!lender(vec![interest(640.0)]));
+        // an equity REIT with loans stays a reit (the order in the model: `build` asks the template first)
+        assert_eq!(of(vec![("RealEstateInvestmentPropertyNet", balance(900.0)), loans(400.0), interest(200.0)]).0, "reit");
+        // no revenue total (a filer with securities only): passes with an interest cost, fails without one, and fails
+        // without the claims
+        let securities = |v: f64| ("TradingSecuritiesDebt", balance(v));
+        assert!(lender(vec![("Revenues", vec![]), securities(1400.0), interest(10.0)]));
+        assert!(!lender(vec![("Revenues", vec![]), securities(1400.0)]));
+        assert!(!lender(vec![("Revenues", vec![]), securities(1400.0), interest(0.0)]));
+        assert!(!lender(vec![("Revenues", vec![]), securities(300.0), interest(10.0)]));
     }
 
     #[test]
