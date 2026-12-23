@@ -1,49 +1,40 @@
 # Model: option bot backtest and the model price of the option legs
 
-Updated: 2026-11-30. Commit: not yet made.
+Updated: 2026-12-23. Commit: 867d30c3.
 
 ## Purpose
 WARNING: every option price in this backtest is a model price (Black-Scholes-Merton on a volatility index times a fitted scale, with an
 invented skew and spread). No real option quote is used. `fa trade pricecheck` measures the gap between the model price and the Alpaca historical bar close (see "Model against the Alpaca bar close"). A result is a test of a rule on a model, not a
-record of fills. The repo sends no order to a broker.
+record of fills. The backtest sends no order.
+The option bots are not a profit path, and no new bot test is planned (`PLANNING/board/done/T-20261121-quant-engine-integration.md`).
 
 `fa trade backtest` runs rule-based bots (SPY and QQQ option structures) on cached bars. Each bot is one
-isolated paper account. The command gives one leaderboard row for each bot. It is for research, to find
-a rule that deserves a forward test (`docs/models/paper-trader.md`).
+isolated paper account. The command gives one leaderboard row for each bot. It is for research.
 
 ## Inputs
 | Input | Source | Note |
 |---|---|---|
-| Bars (5-minute, hourly, daily) of SPY and QQQ | data cache, `Store` in `rust/src/trading/data.rs` | stored Yahoo bars (made by `fa trade fetch` before 2026-12-23; frozen) |
+| Bars (5-minute, hourly, daily) of SPY and QQQ | data cache, `Store` in `rust/src/trading/data.rs` | stored Yahoo bars. `fa trade fetch` makes no request now. `fa prices intraday` can add Alpaca IEX 5-minute bars |
 | 30-day volatility | `^VIX` (SPY), `^VXN` (QQQ), `data.rs` | In percent in the file, divided by 100 |
 | 1-day volatility | `^VIX1D`; for QQQ scaled by VXN/VIX (`data.rs`) | No value: the 30-day value is used |
 | Short rate | `^IRX`, close of the day before (`data.rs`) | No file: 0.04 (`DEFAULT_RATE`) |
 | Dividend yield | constants: SPY 1.04%, QQQ 0.47% (`dividend_yield`, A-159) | Trailing 12 months at 2026-11-18, used for all years |
-| Account rules | `RiskConfig::default()` (`engine.rs`) and the command options | See the table of records |
 
 ## Method (short)
-1. The price of a leg is Black-Scholes-Merton with a continuous dividend yield (`pricing.rs`, European, settled at intrinsic value at expiry).
-2. The ATM volatility is the 1-day value at one session or less and the 30-day value at 30 sessions or
-   more, times the scale of the symbol (SPY 0.95, QQQ 1.03). In between it is linear in time (`pricing.rs`).
-3. The skew multiplies the ATM volatility by a quadratic in the standard log-moneyness (`pricing.rs`).
-4. Time to expiry is a variance clock, not calendar time (`pricing.rs`). One close-to-close day is 1/252 year. A session is an NYSE session (holidays are skipped, `calendar.rs`), and an expiry is a listed expiry (Friday only before 2018, Monday, Wednesday, Friday from 2018, each session from 2022-11-14; A-146).
-5. Half-spread is 0.5% of mid, at least $0.01 and at most $0.05 for each leg (`pricing.rs`).
-   An entry pays the ask on long legs and receives the bid on short legs. An exit does the opposite.
-6. For each bar (`engine.rs`): fill the entries that the bot queued on the last bar, at this bar open.
-   Then mark the positions at the close and test the exits. Then settle the positions that expire today at
-   intrinsic value. Then call the bot. The bot sees data up to the bar close only.
-7. The engine sizes each entry from the maximum loss of the structure and the account rules
-   (`engine.rs`). The structure has defined risk only (`structures.rs`).
-8. Exits (`strategy.rs:ExitRules`) use the liquidation value on the bar close. No exit fills inside a bar.
-9. `summarize` (`metrics.rs`) cuts the bars in time: the first 70% are in-sample, the rest are
-   out-of-sample (or from a date: `--oos-from`). Sharpe is the mean of the daily equity returns minus the daily risk-free rate (rate/252), over their standard deviation, times the square root of 252; the output also prints the gross Sharpe.
+1. A leg price is Black-Scholes-Merton with a dividend yield (`pricing.rs`, European, intrinsic value at expiry).
+2. The ATM volatility goes from the 1-day value (one session or less) to the 30-day value (30 sessions or more),
+   linear in time, times the scale of the symbol (A-140). Missing values: A-254. A skew multiplies it (A-141).
+3. Time to expiry is a variance clock on NYSE sessions, and an expiry is a listed expiry (A-146).
+4. Half-spread and fills: A-142.
+5. For each bar (`engine.rs`): fill the queued entries at the bar open, mark and test the exits at the close,
+   settle the positions that expire today, then call the bot. The bot sees data up to the bar close only.
+6. The engine sizes each entry from the maximum loss and the account rules (A-148). Defined risk only (`structures.rs`).
+7. `summarize` (`metrics.rs`) cuts the bars in time and gives the statistics (A-147).
 
 ## Outputs
-A table with, for each bot: return, maximum drawdown, Sharpe (net of the risk-free rate), trades, win rate, profit factor, for all bars
-and for the out-of-sample part, and the count of rejected entries and of blocked exits.
-`--out FILE` writes a CSV file. `--trades-dir DIR` writes the trades and the equity curve of each bot. Each run appends a line to `data/processed/trade_backtest_runs.jsonl` and prints how many distinct variants (bot and setting) that file holds.
-The notes of each bot and the table of 2026-10-11 are in `trading/research/` (not a source of the numbers:
-run the command again).
+For each bot: return, maximum drawdown, Sharpe (net of the risk-free rate), trades, win rate, profit factor, for all bars
+and out-of-sample; rejected entries and blocked exits. `--out FILE` writes a CSV file, `--trades-dir DIR` the trades and
+equity curves. Each run appends a line to `data/processed/trade_backtest_runs.jsonl` and prints the variant count.
 
 ## Assumptions
 | Record | Name | Value | One line |
@@ -53,14 +44,18 @@ run the command again).
 | A-142 | Spread and fill rule | clip(0.5% mid, 0.01, 0.05) | Cross the half-spread, entry and exit |
 | A-143 | Commission | $0.65 for each contract, each side | Expiry has no exit fee |
 | A-144 | Risk-free rate | `^IRX` of the day before; 0.04 | Only for discounting |
-| A-145 | Dividend yield (old) | 0 | Replaced by A-159 on 2026-11-30 |
-| A-159 | Dividend yield | SPY 0.0104, QQQ 0.0047 | Constants for all years |
 | A-146 | Variance clock and calendar | overnight 0.25, U profile, NYSE holidays 2005 to 2026, listed expiries | Dates of the listed expiries are approximate |
 | A-147 | In-sample split | 0.7 of the bars, or `--oos-from` | One split in time, not a rolling test |
 | A-148 | Account rules | $2,000, 3%, 3 positions, 12%, 6%, 20 units, PDT | Default account of the owner |
+| A-153 | Deflated Sharpe inputs | `--trials`, `--sr-var` (V = 1/T) | The DSR is an upper bound |
+| A-154 | Price stress runs | spread x2, skew x1.5 and x0.5, mid fill | `--price-grid` |
+| A-159 | Dividend yield | SPY 0.0104, QQQ 0.0047 | Constants for all years. It replaces A-145 (yield 0) |
+| A-253 | Rule parameters of the bots | `const` lines in `bots/` | Chosen on the same data; large effect |
+| A-254 | Data rules | 12-bar fill, backward fill, `--end` | `--end` keeps one day too much |
+| A-255 | Sample of the price check | 10 a week, seed 7, filters | The fit of A-140 depends on it |
 
 ## The bots
-A bot is a `Strategy` (`strategy.rs`). The registry is `rust/src/trading/bots/mod.rs`. The notes of each
+The rule constants of each bot: A-253. A bot is a `Strategy` (`strategy.rs`). The registry is `rust/src/trading/bots/mod.rs`. The notes of each
 bot are `trading/research/<name>.md`. Bars: D daily, H hourly, 5m 5-minute. Symbol: SPY if not stated.
 
 | Bot | Bars | Rule (one line) |
@@ -92,33 +87,28 @@ bot are `trading/research/<name>.md`. Bars: D daily, H hourly, 5m 5-minute. Symb
 ## Limits
 - All prices are model prices. A real chain has other volatility, other skew and wider spreads.
   `trading/research/s11_vrp_condor.md` and `s05_ic_0dte.md` say where the bias is in favor of the bot.
-- No early assignment (the SPY and QQQ options are American; the model is European), a constant dividend yield for all years, no early closes. The equity curve marks open positions at mid (`engine.rs`). Exits fill at bid and ask.
-- The ATM scale is a fit on 2024 to 2026 and the backtest goes back to 2005: for the earlier years it is an extrapolation.
-- Exits fill at a bar close only. A stop inside a bar is not seen. Strike grid: $1.
-- The split is by bar count, or by a date with `--oos-from`. The authors of the bots saw all bars; several notes say that they tried
-  more variants than planned. The command logs each run and prints the variant count (`data/processed/trade_backtest_runs.jsonl`, a local file; the count only grows when a new setting is run, and it does not hold the runs that were made before 2026-11-30).
-  The out-of-sample columns are not a clean test. The forward test is `fa trade paper`.
-- A bot result with few trades (the leaderboard of 2026-10-11 has bots with 17 or fewer) is noise.
+- No early assignment (American options, European model), no early closes. Exits fill at a bar close only, at bid and ask.
+  The equity curve marks open positions at mid. Strike grid: $1.
+- The ATM scale is a fit on 2024 to 2026. For the years from 2005 it is an extrapolation.
+- The authors of the bots saw all bars and several tried more variants than planned. The out-of-sample columns are not a
+  clean test. The run log is a local file and does not hold the runs before 2026-11-30.
+- The bots s11 and s14 use a commission of 0.65 in their own code: `--commission` does not change their pre-filter.
+- A result with few trades is noise. `LEADERBOARD.md` (2026-10-11) is older than the price changes: run the command again.
 - Do not use a result for a trade without the gate of `docs/QUALITY-STANDARDS.md`.
 
 ## Model against the Alpaca bar close
-Command: `fa trade pricecheck --from 2024-02-05 --to 2026-11-27 [--underlying QQQ]` (the cache is `data/local/alpaca_option_bars/`, local only, not in the data store; `--fetch` reads it).
-The sample is 10 contracts a week (cells of call or put, K/S 0.85 to 1.05, 1 to 45 days, a seeded draw, with the two neighbour strikes as candidates), 146 weeks.
-The bar is a daily bar of the Alpaca option history of our plan. The feed is probably indicative, not OPRA, and the close is the last trade of the day, not a quote:
-the result is the gap between our model price (the model mid at the close of the day) and the Alpaca bar close, not the gap to the market. Filters, each with its count in the output: volume
-below 10 contracts, close below $0.10, close below intrinsic value minus $0.05 (a stale trade), a day outside 1 to 45 days or K/S 0.85 to 1.05, no model input. A day with no bar is a day with no
-trade: it is not priced and no backtest fills on it. The output lists the no-trade days of the contracts (sessions in the window minus days with a bar; the per-contract counts are in the local cache).
-Result of 2026-11-30, SPY, 3,889 compared bars, and QQQ, 4,236 bars (the model of this document). The numbers of the gap are removed (2026-12-23, Alpaca data).
-The mean gap in vol points is small against the scatter of the single bars. The percent gap is large for cheap out-of-the-money calls. The model is too low for the
-deep out-of-the-money puts and too high for the out-of-the-money calls. The stress months (Aug 2024, Apr 2025) show a larger gap. Few closes fall inside the model bid and ask.
-Limits: the SPY and QQQ options are American, the model is European (a deep in-the-money put has an early-exercise value that the model does not have); the sample is 2024 to 2026; the bars are one trade per day.
+Command: `fa trade pricecheck --from 2024-02-05 --to 2026-11-27 [--underlying QQQ]`. It needs a local cache
+(`data/local/alpaca_option_bars/`, not in the data store; `--fetch` reads it from Alpaca). Sample and filters: A-255.
+The close is the last trade of the day, not a quote, so the result is the gap to the bar close, not to the market.
+The run of 2026-11-30 compared 3,889 SPY bars and 4,236 QQQ bars. The model is too low for deep out-of-the-money
+puts and too high for out-of-the-money calls. The gap is larger in the stress months (Aug 2024, Apr 2025).
 
 ## Code and command
 | What | Path or command |
 |---|---|
-| Code | `rust/src/trading/` : `engine.rs`, `pricing.rs`, `pricecheck.rs`, `structures.rs`, `strategy.rs`, `metrics.rs`, `stats.rs`, `data.rs`, `calendar.rs`, `cli.rs`, `bots/` |
+| Code | `rust/src/trading/` : `engine.rs`, `pricing.rs`, `pricecheck.rs`, `grids.rs`, `structures.rs`, `strategy.rs`, `metrics.rs`, `stats.rs`, `data.rs`, `calendar.rs`, `cli.rs`, `bots/` |
 | Parameter file | None. The values are constants in the code |
-| Command | `fa trade backtest [--bot ID] [--max-risk N] [--risk F] [--equity N] [--commission N] [--start D] [--end D] [--is-fraction F \| --oos-from D] [--atm-mult X]`; `fa trade pricecheck --from D --to D [--cache DIR] [--fetch]` |
+| Command | `fa trade backtest [--bot ID] [--max-risk N] [--risk F] [--equity N] [--commission N] [--start D] [--end D] [--is-fraction F \| --oos-from D] [--atm-mult X] [--spread-mult X] [--skew-mult X] [--mid-fill] [--trials N] [--cut-scan \| --price-grid]`; `fa trade pricecheck --from D --to D [--cache DIR] [--fetch]` |
 | Tests | `cargo test --manifest-path rust/Cargo.toml --locked` |
 | Research notes | `trading/research/LEADERBOARD.md` and one note for each bot |
 
