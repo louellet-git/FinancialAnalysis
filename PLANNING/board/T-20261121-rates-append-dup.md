@@ -8,7 +8,7 @@ requested_by: louellet-git
 head: quant
 story: E5.S1
 order: 1.0
-branch: claude/quant-rates-dup
+branch: claude/quant-recon-rows
 created: 2026-11-21
 acceptance: A refresh of `rates/treasury_nominal_<year>.csv` replaces or skips a date that the file already has, a test with a file that already has the last date proves it, and `fa rates` gives the same output as before.
 ---
