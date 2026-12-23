@@ -16,8 +16,8 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
   `stop-not-checkable-journal.md` (branch claude/quant-snc-journal). A different BREACH: the exact line to Quality.
 
 ## Next (orders of the Head of Staff, 2026-12-22 and 12-23)
-0. `T-20261223-base-sleeve`: the design passed (PR 614). The command is PR 621 (at the gate). No run before the owner gives L
-   (the largest fall); L goes in `trading/sleeves/base-sleeve.toml` with the owner's words. Then a second calculation with different code.
+0. `T-20261223-base-sleeve`: the design passed (PR 614). The command is on main (PR 621). No run before the owner gives L
+   (the largest fall); L goes in `trading/sleeves/base-sleeve.toml`; only Quality merges that file, and only from a message that the owner typed. Then a second calculation with different code.
 1. Order code, one PR after the other: (a) PR 562 (A-119, PASS of Quality) waits for the owner's word: do not merge it. After it,
    Quality clears the dates, and I tell the Head of Staff which programs read a store close as a current price (only `fa dcf sleeve`).
    (b) branch claude/quant-targets-batch; (c) claude/quant-orders-journal-403; (d) claude/quant-paper-split (paper.rs is a folder

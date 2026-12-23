@@ -299,6 +299,7 @@ decimals (0.0507 is 5.07%). Each value has the date of its observation. The cach
 fa rates                                  # snapshot: curves, SOFR, EFFR, FOMC range, inflation
 fa rates yield --tenor 10Y --date 2026-07-16
 fa rates inflation
+fa rates nyfed --from 2025-01-01 --out data/raw/rates/nyfed_effr_sofr.csv   # EFFR and SOFR history in one file
 fa rates check                            # cross-check against FRED (exit 1 on a mismatch)
 ```
 
@@ -523,6 +524,7 @@ rust/target/release/fa vol fit heston --symbol SPX --date 2026-11-20  # fit Hest
 rust/target/release/fa trade backtest                 # all bots, leaderboard (Rust, 1 second)
 rust/target/release/fa trade backtest --bot s14b_spy_trend_calls -v
 rust/target/release/fa trade backtest --max-risk 250  # larger risk for each trade
+rust/target/release/fa trade base-sleeve --cache data/raw   # base sleeve table; L comes from the committed file trading/sleeves/base-sleeve.toml (docs/models/base-sleeve.md)
 rust/target/release/fa trade paper                    # one paper-trade step for each bot
 rust/target/release/fa trade insurer --bars            # the option insurer: one SPY put credit spread at a time (6f), model prices and Alpaca bars; a measurement, no order (first `--fetch`)
 rust/target/release/fa trade insurer blind --cut       # step one of insurer-put-spread-hedged-v1: the error of the model credit at entry (first `--fetch`); `--noise --cut-se USD` is step two, one time only after its gate
