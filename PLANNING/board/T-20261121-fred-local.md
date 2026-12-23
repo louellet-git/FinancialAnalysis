@@ -2,13 +2,13 @@
 id: T-20261121-fred-local
 title: Replace the FRED files with their original public sources
 area: data
-status: backlog
+status: in-progress
 owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 1
 story: E5.S2
-branch: none
+branch: econ/fred-original-sources
 created: 2026-11-21
 acceptance: Each series of `macro/fred` and `bonds/fred_*` has an original source with its terms, or a recorded decision to drop it; a series from a public-domain source equals the FRED values on the overlap; the readers use the new files; then the store has no FRED file.
 ---
@@ -76,3 +76,9 @@ Last-Modified of each new HQM file at `hqm get`, and check the availability rule
 2026-12-22 (Head of Technology): do these four first, because the state command of the macro model (E7.S3) needs them current and the daily
 store run does not update `macro/fred` (last store commit 2026-11-30): PAYEMS and CPIAUCNS (BLS), TB3MS (Federal Reserve Board), DFII10 (Treasury
 real par curve, which the daily run already gets). The first three end 2026-10 in the store, DFII10 ends 2026-11-19.
+
+2026-12-23 (Head of Economics of louellet-git, by order of the Head of Staff of 00:42 UTC: Economics takes this ticket for this push; the
+code reviewer of Technology is the non-author review and Quality and Risk is the gate). Step 4 in work on branch
+`econ/fred-original-sources`: readers from the original publisher for PAYEMS, UNRATE and CPIAUCNS (BLS) and for TB3MS and GS10 (Federal
+Reserve Board, H.15), with the terms row of each source first and an equality test against the FRED file on the overlap. Economics has read
+access to the store only: the store write and its workflow stay with the Head of Technology.
