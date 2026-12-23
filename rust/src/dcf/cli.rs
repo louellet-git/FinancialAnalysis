@@ -23,6 +23,7 @@ USAGE:
   fa dcf calibrate [--cache DIR] [--out FILE]   AR(1) parameters of growth and margins from the company cache (fa dcf calibrate --help)
   fa dcf auto TICKER [OPTIONS]               automatic path model of a ticker from the cache (a screen, not a reviewed valuation); fa dcf auto --help
   fa dcf screen [--tickers-file FILE | TICKER ...] [OPTIONS]   one row for each ticker, parallel; fa dcf screen --help
+  fa dcf fund TICKER [--as-of D]                 look-through value of an ETF from its N-PORT holdings (a screen); fa dcf fund --help
   fa dcf implied [--tickers-file FILE | TICKER ...] [OPTIONS]  what the price implies (cost of capital, growth, margin) and group medians, no random part; fa dcf implied --help
   fa dcf price TICKER [--price-date D] [--out FILE]   the internal value and the mark-to-market value of one stock, and the one page; fa dcf price --help
   fa dcf miner --plan FILE --as-of D [--cache DIR]   a miner from its mine plan: blocks, price paths, the uranium price that the close needs (docs/models/miner-value.md)
@@ -646,6 +647,7 @@ pub fn run(repo: &Path, args: &[String]) -> u8 {
         Some("calibrate") => super::calib_report::command(repo, &args[1..]).map(|_| ()),
         Some("auto") => return super::auto_cmd::auto(repo, &args[1..]),
         Some("screen") => return super::auto_cli::screen(repo, &args[1..]),
+        Some("fund") => return super::fund_value::run(repo, &args[1..]),
         Some("implied") => return super::auto_implied::command(repo, &args[1..]),
         Some("price") => return super::auto_price::command(repo, &args[1..]),
         Some("miner") => return super::miner::command(repo, &args[1..]),

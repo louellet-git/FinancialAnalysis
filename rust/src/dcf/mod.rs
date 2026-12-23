@@ -40,6 +40,7 @@ pub mod float_level_rank;
 pub mod float_persist;
 pub mod float_proxy;
 pub mod float_proxy_check;
+pub mod fund_value;
 pub mod market;
 pub mod market_jst;
 pub mod market_jst_score;

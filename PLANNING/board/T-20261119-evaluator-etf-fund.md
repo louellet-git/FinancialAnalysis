@@ -2,7 +2,7 @@
 id: T-20261119-evaluator-etf-fund
 title: Build the value model for ETFs and funds
 area: engine
-status: in-progress
+status: review
 owner: louellet-git
 head: fundamental
 order: 6
@@ -44,3 +44,11 @@ removing limitations."). What this ticket now waits for:
    holdings that are not SEC filers (Kazatomprom, the Sprott trust) have no model.
 3. The prices of the holdings (UUUU, SMR, DNN and OKLO have no price file in store a798b9b).
 The command must print the covered share next to the value, and a value with a low covered share is not a fund value.
+
+**Result (2026-12-23, branch `claude/f-fund-lookthrough-1223`).** `fa dcf fund TICKER [--as-of D]` is built (model document
+`docs/models/fund-lookthrough.md`, record A-054, result `analysis/priors/fund_lookthrough_result_2026-12-23.md`). IVV (SPY
+files no report that the SEC fund ticker file finds), as of 2026-12-23: covered share 85.8%, value / net asset value 0.651;
+the covered part alone 0.594 against 0.5904 for the sum of the S&P 500 models of `fa dcf screen` (the same model value for
+each holding; the weights differ). URA: not a fund value (covered 6.5% on 2026-12-01, 0.0% on 2026-12-23).
+The premium to the net asset value needs `--nav` and `--nav-date`: N-PORT has no share count. Not built: the value of a fund
+of loans or private assets from its net asset value and discount history (the command refuses it). Not reviewed.
