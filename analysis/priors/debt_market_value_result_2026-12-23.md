@@ -3,7 +3,7 @@
 2026-12-23, Head of Fundamental Research. Ticket `T-20261121-rates-balance-sheet`. Design and readings: `debt_market_value_design_2026-12-23.md` (commit 68217faf, before the run). Store 385e6c48e.
 
 **Result.** The model can move the fair value that a company reports with the yield curve (D2, D3 and D4 pass). It cannot make a fair value for a company that reports none (D1 fails, so D1 stays out).
-So the change applies only to a company with a reported fair value and a maturity ladder: at most 84 of the 503 companies of the list today. The others keep the book value.
+So the change applies only to a company with a reported fair value, a book value of the same scope and a maturity ladder: 39 of the 503 companies of the list today (84 without the scope rule; count on the last 10-K with a year end from 2025-09-30). The others keep the book value.
 
 | Test | Rows (companies) | Error of the estimate | Error of the simple rule | Pass rule | Result |
 |---|---|---|---|---|---|
@@ -15,19 +15,71 @@ So the change applies only to a company with a reported fair value and a maturit
 The error is the mean absolute difference of the ratio "fair value / book value", so 0.038 is 3.8% of the debt.
 
 ## How strong is the pass of D2?
-- **It is moderate.** The rows of one year move together, so the evidence is 16 years and not 1,073 rows. The mean gain of the years has a t value of 1.85.
+- **It is moderate.** The rows of one year move together, so the evidence is the 14 years with 50 rows or more, and not 1,073 rows. The mean gain of these years has a t value of 1.96 (1.85 with the two small years 2011 and 2026). The design has no rule for t.
 - **2022 gives much of the gain.** In 2022 the curve moved much and the "no change" rule had an error of 0.168; the estimate had 0.040. Without 2022 the error is 0.0379 against 0.0461 (18% lower, which is below the pass rule of 20%).
   This is the use that we want: the correction is for a year in which the curve moves.
+- 11 of the 14 years show a gain, so the pass does not rest on 2022 only. But the 20% margin does.
 - The list is of today's names (survivor bias).
 
 ## Why D1 fails
 The error depends on the coupon, that is, interest expense / book debt. For a coupon below 3% the estimate is 0.117 too low; above 6% it is 0.141 too high. The probable cause is that this number is not the coupon of the bonds:
 it has interest on other items, floating debt and swaps in it. In D2 the same fault is in the two dates and goes out in the difference. This cause is not tested.
 
+## The tables that the design asks for
+Error by year (mean absolute error of the ratio):
+
+| Year | D1 rows | D1 estimate | D1 book | D2 rows | D2 estimate | D2 no change | D2 book |
+|---|---|---|---|---|---|---|---|
+| 2010 | 32 | 0.0945 | 0.1 | - | - | - | - |
+| 2011 | 80 | 0.1031 | 0.1052 | 30 | 0.0741 | 0.0561 | 0.119 |
+| 2012 | 82 | 0.0889 | 0.1122 | 65 | 0.0379 | 0.0431 | 0.11 |
+| 2013 | 77 | 0.0759 | 0.0604 | 71 | 0.0412 | 0.0596 | 0.0628 |
+| 2014 | 80 | 0.0796 | 0.0829 | 70 | 0.0380 | 0.0341 | 0.0761 |
+| 2015 | 82 | 0.0811 | 0.0547 | 73 | 0.0438 | 0.0468 | 0.0548 |
+| 2016 | 84 | 0.0754 | 0.0658 | 74 | 0.0357 | 0.0383 | 0.0613 |
+| 2017 | 80 | 0.0934 | 0.0638 | 72 | 0.0240 | 0.0293 | 0.0634 |
+| 2018 | 77 | 0.0734 | 0.0307 | 73 | 0.0359 | 0.0559 | 0.0303 |
+| 2019 | 75 | 0.0755 | 0.0837 | 70 | 0.0374 | 0.0696 | 0.0809 |
+| 2020 | 84 | 0.0791 | 0.1303 | 71 | 0.0433 | 0.0596 | 0.1239 |
+| 2021 | 77 | 0.0909 | 0.0975 | 82 | 0.0389 | 0.0514 | 0.099 |
+| 2022 | 82 | 0.0743 | 0.1019 | 73 | 0.0397 | 0.1676 | 0.1037 |
+| 2023 | 78 | 0.0680 | 0.0797 | 77 | 0.0396 | 0.041 | 0.0803 |
+| 2024 | 79 | 0.0849 | 0.0805 | 76 | 0.0353 | 0.0311 | 0.0812 |
+| 2025 | 83 | 0.0873 | 0.0585 | 79 | 0.0264 | 0.0342 | 0.0574 |
+| 2026 | 19 | 0.1350 | 0.0828 | 17 | 0.0457 | 0.058 | 0.0895 |
+
+Error of D1 by the coupon (interest / mean book debt):
+
+| Coupon | Rows | Estimate | Book value | Mean error of the estimate |
+|---|---|---|---|---|
+| below 3% | 213 | 0.133 | 0.086 | -0.117 |
+| 3% to 4.5% | 518 | 0.067 | 0.077 | -0.045 |
+| 4.5% to 6% | 383 | 0.056 | 0.080 | +0.014 |
+| 6% to 20% | 137 | 0.145 | 0.094 | +0.141 |
+
+## The scope of the two tags (added after the early read of Quality and Risk)
+The design selects the tag of the fair value and the tag of the book value separately. A mixed pair can compare the total debt with the noncurrent debt. D2 does not see this fault, because it is in both years.
+
+| D2 on | Rows (companies) | Estimate | No change | Gain | Mean error |
+|---|---|---|---|---|---|
+| Pairs of the same scope | 545 (87) | 0.0385 | 0.0553 | 30.4% | -0.002 |
+| Mixed pairs | 528 (92) | 0.0376 | 0.0534 | 29.5% | -0.001 |
+| Same scope, without 2022 | 506 (87) | 0.0385 | 0.0474 | 18.7% | -0.001 |
+
+The level shows the fault. Against the same-scope pairs of the same year, the ratio with the book tag `LongTermDebtNoncurrent` is 0.04 to 0.05 higher, and with `LongTermDebtAndCapitalLeaseObligations` 0.07 higher.
+**New rule, stricter than the design:** F counts only for these pairs: `LongTermDebtFairValue` with `LongTermDebt`; `DebtInstrumentFairValue` with `DebtInstrumentCarryingAmount`;
+`DebtLongtermAndShorttermCombinedAmountFairValue` with `DebtLongtermAndShorttermCombinedAmount`. Each other pair gives R = 1.
+Also in this group the better years are 10 of 14 (years with 30 rows or more).
+
 ## Rows that are out
 149 of 1,885 fiscal years have a ratio outside 0.6 to 1.4. Of the 216 companies with a ratio inside, 67 have no row in D2 (no year before, no ladder or no interest).
 
 ## What goes into the model
-R = F + M(d) - M(e) for a company with F and M; else R = 1. Two points that the design did not say, decided before a value was calculated:
+R = F + M(d) - M(e) for a company with F and M; else R = 1. Two points that the design did not say. This head decided them after the test and before a value was calculated (a statement only: the commit does not prove it). Both make the change smaller, and neither can change D1 or D2:
 1. A company with a fair value but no ladder (27 companies today) keeps the book value, because no test covers it.
 2. The correction in dollars is (R - 1) x the book value of the debt in F, and that book value is not more than the total debt of the model. So short-term debt and leases stay at book value.
+
+## The run
+- One run of the test, 2026-12-23, after the commit 68217faf. Before it, one run gave the counts only. After it, two more runs gave the split without 2022, the counts of today and the split by scope.
+- Program: a one-time script outside the repo (SHA-256 44cb8c0b22fa1b10e7e19e2e4501f77c2335e4cf965a39b07f38bf4837c8cbb2). The command `fa dcf debt-check` of this branch makes the numbers again in Rust.
+- Data: store 385e6c48e; list `rust/mapcheck/universe/sp500.txt`; curve `rates/gsw_feds200628.csv`.
