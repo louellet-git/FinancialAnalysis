@@ -2,7 +2,7 @@
 id: T-20261223-yahoo-stop
 title: "No program sends a request to Yahoo"
 area: importer
-status: review
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: technology
@@ -10,6 +10,7 @@ order: 0.1
 story: E5.S2
 branch: claude/yahoo-stop
 created: 2026-12-23
+merged: pull request 634
 acceptance: "The lowest request function refuses each Yahoo address (test); `fa sync`, `fa prices` and `fa trade fetch` do not ask Yahoo; the daily update of the store asks for no price; the stored files do not change."
 ---
 Ruling of Quality and Risk, 2026-12-23 (its RECORD.md, 9192a8db), and order of the Head of Staff, 01:07 UTC.

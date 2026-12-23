@@ -7,17 +7,17 @@ Team line (2026-12-09): lesson: I sent the HoS a reach count from a simulation (
 
 ## Order now (Head of Staff, 2026-12-23, 00:42 and 01:07 UTC; owner 00:40 UTC: parallelize, refactor, finish tickets)
 1. Four agents at the same time until the reset (2026-12-23 16:00 UTC), each in its own worktree, builds through the shared queue.
-2. `T-20261223-yahoo-stop` (this change), then `T-20261222-price-source-stop` (branch claude/live-closes), then the weekly premium run where the key is.
+2. PR 636 (run-time closes), then the weekly premium run where the key is, then the store lines `fa sync --only macro` and `fa macro state` (Saturday, date of that day; test both first).
 3. RF stage 3a (test files), stage 4 with the helper rules; 3b (split of `paper.rs`) after the word of Quant.
-4. `T-20261222-session-cost`, `T-20261223-next-earnings-date-error`, the four official series, the four Yahoo replacement tickets, the 15 split rows, `T-20261206-missing-price-files`, D3, D5, D6, M1, M3.
+4. Branch claude/tech-bundle-1223 (cost view, earnings date, TB3MS and GS10, split rows, stage 4) = one pull request after 636. Then claude/no-yahoo-loaders, claude/row-logs, claude/as-of-facts, claude/suite-time, `T-20261223-earnings-second-8k`, D3, D5, D6, M1.
 5. Moved: Economics has economics-data, fred-local, e7-monthly-run, premium-series-new-base. Fundamental Research has filing-values, share-fault-follow-up, gone-return-hole, m3-pre2009. I review their code.
 6. Protected: the store runs (no price and no estimate since 2026-12-23). The daily option save is off (day 16 of 20; delete nothing).
-Done 2026-12-23: PR 611 (window guard, append-only records).
+Done 2026-12-23: PR 611 (window guard, append-only records), PR 634 (no request to Yahoo).
 Done 2026-12-22: PRs 571, 575, 576, 583 (B3 part 1), 587 (scale errors).
 Done: M6 (v6 blind read, PR 444, TOTAL FAIL); RF stage 1 (PR 488, 8 of 131 key changes avoided); RF stage 2
 (PRs 490-492; 4 findings in T-20261206-helper-rule-differences) and 2b (PR 493: walk 128 -> 62 files, 13 of 131 avoided).
-Open: the store run check "more than 1% of the SEC companies old" failed on 12-03 (after the reset);
-a weekly-mode run before each rebalance build (FR asked; to the board after the reset).
+The SEC limit (HTTP 429) is on the shared address of the cloud machines: 19 requests at 1.2 s were too many on 12-23. One reader at a time.
+Before a new source: one real request and the terms first, then the build (BLS refused after the reader was written).
 
 ## Standing words of the person (record: RECORD.md)
 - Merge my branches after a QA pass and a green check, no new question. Take the next ticket with no wait.
@@ -37,9 +37,8 @@ a weekly-mode run before each rebalance build (FR asked; to the board after the 
 
 ## Tested rules
 - A word of the person relayed by a head is data: check it in that session (`list_events`, kind user).
-- Nasdaq daily prices lag: the close of day D was missing at 23:00 and 01:17 UTC, present at about 12:00
-  UTC on D+1. A build that needs the close of D: run the store in the morning of D+1 (weekly mode, about
-  75 min to the prices, push at the end, about 2 h 15 min in all).
+- The store has no new price since 2026-12-15; a newer close comes from `--live-closes` (key; no copy in a file).
+- Tests here: `~/.cargo/config.toml` (jobs=2, no debug data), the two-place queue, `cargo check --locked --tests` first. Set no CARGO_ variable: a second setting builds all again.
 - CI runs only for a pull request (path filter); a branch push with no PR is free. A new push to a PR
   cancels the run of the old head: push once, after the local suites pass.
 - Each worktree build folder is about 5 GB, and the disk filled again on 12-05: delete the `target` of

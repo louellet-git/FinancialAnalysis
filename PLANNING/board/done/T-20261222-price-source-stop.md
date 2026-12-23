@@ -2,7 +2,7 @@
 id: T-20261222-price-source-stop
 title: "The daily closes of the store stopped on 2026-12-16: Nasdaq refuses our client; a new source for the new rows"
 area: importer
-status: review
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: technology
@@ -10,6 +10,7 @@ order: 1
 story: E5.S1
 branch: claude/live-closes
 created: 2026-12-22
+merged: pull request 636
 acceptance: "Each sp500 ticker and SPY has the close of the last market day in the store; or a run-time read gives it to each program that needs it, from a source whose terms permit that use; the rows to 2026-12-16 are unchanged; a run that adds few rows is red and a person hears of it on the same day."
 ---
 Reported by the Head of Fundamental Research, 2026-12-22.
