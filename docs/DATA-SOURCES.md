@@ -304,6 +304,9 @@ Not read: a separate agreement for market data (IEX quotes) beyond these terms; 
     - *Result.* A second person reads the store, and the NYSE text has no exception for a derived value. So no value that comes from the run-time closes
       goes into the store. A program calculates it at run time only. The one point `series/premium/d704b4994a13/2026-12-18` was written before
       this reading. The documents do not say if a historical daily bar is "such data"; we take the strict reading.
+    - *The rule now* (`chiefs/louellet-git/quality/RECORD.md`, "Ruling: values derived from Alpaca market data", 2026-12-23): class P (a price, or a number that
+      gives one again) is never on a page or in the store; class A (totals of our own account and strategies) is permitted on a page; class M (a market
+      statistic from Alpaca prices) is not on a page and not in the store until the owner answers on the use.
   - *The run-time read (`--live-closes`, `rust/src/market/live_closes.rs`).* `fa verdict`, `fa report`, `fa dcf implied`,
     `fa dcf premium-series`, `fa portfolio panel` and `fa portfolio backtest` have it; it is off by default. One batch read on the
     data host (`GET /v2/stocks/bars`, feed `sip`, `adjustment=split`, from 10 days before the last store row to the day before
