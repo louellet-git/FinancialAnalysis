@@ -654,7 +654,7 @@ pub fn screen_rows(inputs: &[AutoInputs], cache: &Path, as_of: &str, prices: &Ha
 
 /// `screen_rows` with a price date (`market_at`): `Some(D)` takes the last close on or before `D` for a ticker that
 /// `prices` does not have; `None`: the last close of the cache.
-fn screen_rows_at(inputs: &[AutoInputs], cache: &Path, as_of: &str, prices: &HashMap<String, f64>, price_on: Option<&str>, cfg: &ScreenConfig, jobs: Option<usize>) -> R<(Vec<ScreenRow>, ScreenTiming)> {
+pub(super) fn screen_rows_at(inputs: &[AutoInputs], cache: &Path, as_of: &str, prices: &HashMap<String, f64>, price_on: Option<&str>, cfg: &ScreenConfig, jobs: Option<usize>) -> R<(Vec<ScreenRow>, ScreenTiming)> {
     let (curve, index) = curve_and_index(cache, as_of);
     let market_of = |t: &str| -> Market {
         let price = prices.get(t).copied();

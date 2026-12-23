@@ -10,7 +10,7 @@
 //! rules of the text, and prints one block that a record can quote.
 
 use super::auto::{ExplainRow, Rules};
-use super::auto_cli::{load_table, map_inputs, read_prices, screen_rows, ScreenConfig, ScreenRow};
+use super::auto_cli::{load_table, map_inputs, map_inputs_pit, read_prices, screen_rows_at, ScreenConfig, ScreenRow};
 use super::auto_pit::{ticker_half, coverage, median_error, parse_rules, pit_observations, pit_setup, PitObs, Series, HORIZON};
 use super::stats::median;
 use super::DcfError;
@@ -394,10 +394,15 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     let alt = parse_rules(effect)?;
     let (table, fade) = load_table(&table_file)?;
 
-    let (inputs, _) = map_inputs(&cache, &tickers, as_of_day, jobs)?;
+    // with --as-of, the facts and the price close are those of the date (as for `fa dcf screen`)
+    let past = value_of(args, "--as-of");
+    let (inputs, _) = match past {
+        Some(d) => map_inputs_pit(&cache, &tickers, d, as_of_day, jobs)?,
+        None => map_inputs(&cache, &tickers, as_of_day, jobs)?,
+    };
     let run = |rules: &Rules| -> R<Vec<ScreenRow>> {
         let cfg = ScreenConfig { table: &table, fade: &fade, rules: rules.clone(), sims, seed, implied_rate: false };
-        Ok(screen_rows(&inputs, &cache, &as_of, &prices, &cfg, jobs)?.0)
+        Ok(screen_rows_at(&inputs, &cache, &as_of, &prices, past, &cfg, jobs)?.0)
     };
     let rows0 = run(&base)?;
     let rows1 = run(&alt)?;

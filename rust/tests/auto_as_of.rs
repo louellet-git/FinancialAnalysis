@@ -96,6 +96,17 @@ fn a_past_as_of_reads_no_later_filing_and_no_later_close() {
     assert!(a.contains("4 fiscal years") && a.contains("WHAT THE PRICE $20.00 IMPLIES"), "{a}");
     assert_eq!(err.lines().filter(|l| l.contains("Not cut")).count(), 1, "{err}");
 
+    // `assumptions --effect`: the same rows as on the truncated cache (the command line names the cache, so it is left out)
+    let effect = |c: &Path| {
+        let list = c.join("list.txt");
+        std::fs::write(&list, "LIVE\n").unwrap();
+        let (out, _) = fa(&["dcf", "assumptions", "--effect", "long_run=off", "--tickers-file", list.to_str().unwrap(), "--cache", c.to_str().unwrap(), "--as-of", AS_OF, "--sims", "200", "--paths", "200"]);
+        out.replace(c.to_str().unwrap(), "CACHE")
+    };
+    let text = effect(&full);
+    assert!(text.contains(AS_OF) && text.contains("LIVE"), "{text}");
+    assert_eq!(text, effect(&cut));
+
     // without `--as-of` nothing is cut and no line is printed
     let (today, err) = screen(&full, None);
     assert_eq!(today[12], "999.00", "{today:?}");

@@ -29,4 +29,5 @@ Old numbers in documents that a new run changes (for the Head of Fundamental Res
 | `analysis/priors/base_four_quarters_result_2026-12-22.md`, line 47 (MU, 10-Q filed 12-18) | P50 228 | 118 |
 | `done/T-20261130-dual-class-shares.md`, lines 14 and 27 | CRWD has a value | refused |
 
-Open, the same fault: `fa dcf utility --as-of` and `fa dcf assumptions --effect --as-of`. Not checked: older store commits.
+The same fault was in `fa dcf utility --as-of` and `fa dcf assumptions --effect --as-of`: corrected with the same functions (2026-12-23). An effect block of a record
+that was made with a past `--as-of` can change when it is made again. Not checked: older store commits.

@@ -6,7 +6,7 @@ for a past date can use a later 10-Q, 10-K or restatement (look-ahead). Since 20
 `T-20261222-auto-as-of-facts`) the two commands cut the facts by filing date and take the close on or before D. Some
 inputs stay as they are today: the parameter table, the default rules (equity risk premium, long-run growth), the split
 table, the SIC codes, the ticker list and the member lists of the utility and bank classes. `fa dcf utility --as-of`
-and the screen part of `fa dcf assumptions --effect --as-of` still read the facts of all filings.
+and the screen part of `fa dcf assumptions --effect --as-of` have the same cut since 2026-12-23.
 
 *What to do:* Do not read a value of `--as-of D` as the value that a person could calculate on D: the parameter table
 and the rules use later data. A record that was made with `screen --as-of` at a past date, on a store with later
