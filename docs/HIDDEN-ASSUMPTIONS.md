@@ -1994,7 +1994,7 @@ Number these in the next free numbers when the branch merges (the last number on
 ## Outside owners (added 2026-12-23)
 
 **299. The value of `fa dcf auto` contains the part of the outside owners.** Some listed companies own only a part of their operating company (RYAN, VIRT, KNTK, VNOM) or of large subsidiaries (DVA). The model values the whole company and divides by the listed
-shares, so the value for each share is too high. In the S&P 500 list, 22 names have an outside part of 10% or more of the profit. The memo line "noncontrolling_interest" gives only the book value and is too small. *Evidence:* `T-20261223-outside-owners`, `fa dcf auto RYAN --explain`.
+shares, so the value for each share is too high. In the S&P 500 list, 22 names have an outside part of 10% or more of the profit. The memo line "noncontrolling_interest" gives only the book value and is too small. The correction by the past part of the profit failed its test (record A-053), so the fault stays. The programs give a warning from a part of 10%. *Evidence:* `T-20261223-outside-owners`, `fa dcf auto RYAN --explain`.
 
 ## Could not verify
 
