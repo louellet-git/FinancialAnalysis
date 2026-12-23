@@ -178,3 +178,8 @@ standard error of 1.6 points). The head saw this number before the change of poi
    the table for the page, with its method.
 6. **The simulation reads later values into memory** to decide if an outcome exists. It prints none, and a test shows that its numbers do not move when all
    later values change size.
+
+**The widening (point 2 of section 11), how the program does it.** A limit moves out to the central 90% range of the simulation, not past the cap, and it never gets
+narrower than the design limit. This was in the code before the first simulation number. The words "the limits become the central 90% range" could also make a limit narrower,
+but the rule is "the limits can get wider one time". The result of the simulation of record: 43.1% at the design limits, 65.2% at the widened limits
+(39.0% if the common part is 2 times the estimate). P1 and P2 keep the design limits; P3 and P4 get wider.

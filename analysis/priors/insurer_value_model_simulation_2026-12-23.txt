@@ -1,0 +1,48 @@
+INSURER MODEL: SIMULATION OF THE STRENGTH OF THE TEST (design section 11). NO SCORE: no value of a test year is used.
+RECORD command: fa dcf pit --template insurer --simulate --cache /home/user/fa-data
+RECORD store commit: 385e6c48ea6bf8d02b82fc83a07c3a863a831261
+RECORD seed: 7
+RECORD simulations: 1000; paths of the band: 200000
+RECORD code commit: 399a2213 (the program was built before the commit from the same files)
+RECORD SHA-256 of the program: f5e1412e953d08c293d300cd3231de111518de6d6078bc45d232748c01bb23c2
+RECORD runs of the simulation on the store: 4 started, 3 complete. This is the last one. The 2 complete runs before it used the cuts from 2014 (50.9%) and are not used
+RECORD candidates (lists of today, SIC code of today, a tag of the template): 85
+
+SET AT EACH CUT (cut: members, base years): 2016: 43, 39; 2017: 43, 39; 2018: 44, 39; 2019: 46, 42; 2020: 47, 42; 2021: 50, 44; 2022: 53, 45; 2023: 55, 47; 2024: 59, 52
+
+COMPANY-YEARS OF THE PASS CELLS (cell: total; by cut)
+COUNT P1 (ROE at T+1): 388 company-years of 53 companies; 2016: 39, 2017: 39, 2018: 39, 2019: 42, 2020: 42, 2021: 44, 2022: 45, 2023: 46, 2024: 52
+COUNT P2 (B*(T+h)/B(T) at T+1): 388 company-years of 53 companies; 2016: 39, 2017: 39, 2018: 39, 2019: 42, 2020: 42, 2021: 44, 2022: 45, 2023: 46, 2024: 52
+COUNT P3 (ROE at T+3): 289 company-years of 45 companies; 2016: 39, 2017: 39, 2018: 39, 2019: 42, 2020: 42, 2021: 43, 2022: 45
+COUNT P4 (B*(T+h)/B(T) at T+3): 288 company-years of 44 companies; 2016: 39, 2017: 39, 2018: 39, 2019: 42, 2020: 42, 2021: 43, 2022: 44
+
+BASE YEARS WITH NO OUTCOME, by reason (share of the base years of the cuts of the horizon)
+  T+1: 1 of 389 (0.3%); a later year has no equity or AOCI: 1 (0.3%)
+  T+3: 2 of 290 (0.7%); a later year has no equity or AOCI: 2 (0.7%)
+
+MEMBERS AT CUT 2024 (59): ACGL AFL AIG AIZ ALL CB CINF EG GL HIG L MET PFG PGR PRU TRV WRB MKL RGA CRBG EQH RNR AFG CNA UNM FNF ORI VOYA PRI KNSL JXN THG AXS LNC RLI ACT SIGI ESNT MTG WTM CNO RDN PLMR HG AGO LMND SPNT GNW FG NMIH SKWD BHF HCI HMN KMPR SAFT UVE UFCS BOW
+
+CLASS NUMBERS AT THE FIRST CUT (facts filed on or before 2017-06-30): 40 companies, 264 ROE values; mean ROE 8.76% (median 10.34%); payout yield median 5.79%, P10 0.22%, P90 13.75%; phi 0.294, sigma 8.28 points, tau 8.41 points; 220 pairs (e, u) in the pool
+COMMON PART: correlation inside a year of the standardized ROE residuals = 0.1157 (220 residuals, years {2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016}; one-way random effects, cut to 0 to 0.5)
+
+CENTRAL 90% RANGE OF THE CORRECT MODEL, percent (cell: inside | below P10 | above P90 | below P50)
+  P1: 76.5 to 84.3 | 6.2 to 14.7 | 5.9 to 14.4 | 41.8 to 58.8
+  P2: 76.3 to 83.8 | 6.4 to 13.9 | 6.4 to 13.9 | 42.8 to 57.5
+  P3: 74.4 to 85.1 | 4.8 to 16.3 | 4.5 to 17.0 | 37.0 to 63.0
+  P4: 73.6 to 86.1 | 4.2 to 17.4 | 3.8 to 17.7 | 36.5 to 63.5
+
+CHANCE TO PASS THE FOUR COVERAGE CELLS TOGETHER, percent of 1000 simulations
+  model | design limits | fixed limits | fixed limits, rho 0.0578 (0.5x) | fixed limits, rho 0.2314 (2x, not above 0.5)
+  correct model | 43.1 | 65.2 | 78.1 | 39.0
+  band 1.5 times too wide | 0.0 | 0.0 | 0.0 | 0.3
+  band 1.5 times too narrow | 0.0 | 0.0 | 0.0 | 0.0
+  median 0.3 sd too high | 0.0 | 0.0 | 0.0 | 0.1
+  median 0.3 sd too low | 0.0 | 0.0 | 0.0 | 0.0
+
+THE LIMITS: widened one time (a correct model passes fewer than 50% at the design limits)
+LIMIT P1 inside 75.00 85.00 below 5.00 15.00 above 5.00 15.00 below50 40.00 60.00
+LIMIT P2 inside 75.00 85.00 below 5.00 15.00 above 5.00 15.00 below50 40.00 60.00
+LIMIT P3 inside 74.39 85.13 below 4.84 16.29 above 4.49 16.98 below50 37.02 62.98
+LIMIT P4 inside 73.61 86.12 below 4.16 17.37 above 3.81 17.73 below50 36.45 63.55
+WEAK EVIDENCE in each case: P1 and P2 have one common draw for each year; P3 and P4 use windows of 3 years that overlap (about 3 independent periods); the lists hold the names of today.
+DECIDES yes (yes: a correct model passes 50% or more and each wrong model 20% or less at the fixed limits; no: the model is a labelled screen with any score)
