@@ -2,7 +2,7 @@
 id: T-20261223-brief-alpaca-hold
 title: Macro brief of 2026-12-23 - take the premium point of 12-18 off the page (it derives from Alpaca closes; hold of the Head of Staff until the ruling of Quality and Risk)
 area: docs
-status: in-progress
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: economics
