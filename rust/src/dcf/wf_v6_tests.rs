@@ -259,13 +259,15 @@ fn condition_counts() -> &'static ([usize; 4], usize) {
     static COUNTS: std::sync::OnceLock<([usize; 4], usize)> = std::sync::OnceLock::new();
     COUNTS.get_or_init(|| {
         let seeds: Vec<u64> = CONDITION_8_BASES.iter().flat_map(|b| (0..1000u64).map(move |s| b + s)).collect();
-        let counts = seeds
-            .par_iter()
-            .map(|seed| {
-                let e = eval_v1(&synth_hpoints(6, 90, *seed, 0.0), Bound::High, &cut_list(6), 200);
-                [e.stats[1].above(), e.stats[2].above(), e.stats[0].above(), e.v1_pass()].map(usize::from)
-            })
-            .reduce(|| [0; 4], |a, b| [a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3]]);
+        let counts = wf::tests::in_own_pool(|| {
+            seeds
+                .par_iter()
+                .map(|seed| {
+                    let e = eval_v1(&synth_hpoints(6, 90, *seed, 0.0), Bound::High, &cut_list(6), 200);
+                    [e.stats[1].above(), e.stats[2].above(), e.stats[0].above(), e.v1_pass()].map(usize::from)
+                })
+                .reduce(|| [0; 4], |a, b| [a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3]])
+        });
         (counts, seeds.len())
     })
 }

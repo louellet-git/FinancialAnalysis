@@ -201,15 +201,23 @@ fn a_planted_positive_score_passes_v1() {
     assert_eq!((e.cut_rows.len(), e.pers_rows.len()), (100, 100));
 }
 
+/// Runs a long simulation in its own thread pool. In the shared pool it holds each thread until it ends, so the parallel part of a
+/// short test waits for minutes.
+pub(crate) fn in_own_pool<T: Send>(f: impl FnOnce() -> T + Send) -> T {
+    rayon::ThreadPoolBuilder::new().build().expect("a thread pool").install(f)
+}
+
 #[test]
 fn a_random_score_passes_v1_in_a_few_percent_of_200_seeds() {
-    let passes: usize = (0..200u64)
-        .into_par_iter()
-        .filter(|seed| {
-            let pts = synth_pts(6, 60, 1000 + seed, 0.0);
-            evaluate(&pts, &cut_list(6), 300).v1_pass()
-        })
-        .count();
+    let passes: usize = in_own_pool(|| {
+        (0..200u64)
+            .into_par_iter()
+            .filter(|seed| {
+                let pts = synth_pts(6, 60, 1000 + seed, 0.0);
+                evaluate(&pts, &cut_list(6), 300).v1_pass()
+            })
+            .count()
+    });
     let share = passes as f64 / 200.0;
     // Condition 8, amended by the gate 2026-12-01: 1% to 9% (the gate first asked for 2% to 9%). The four conditions of V1 together, with the larger of two critical values, are conservative: over 1,000
     // fixture seeds the rate is 1.9% (19 of 1,000), so 200 seeds can land at 1.5%. The test asks for 1% to 9%: a rate near 0 would mean
@@ -405,13 +413,15 @@ fn a_point_without_a_3_year_return_never_gives_its_score_to_a_point_with_one() {
 fn single_condition_counts() -> &'static [usize; 3] {
     static COUNTS: std::sync::OnceLock<[usize; 3]> = std::sync::OnceLock::new();
     COUNTS.get_or_init(|| {
-        (0..1000u64)
-            .into_par_iter()
-            .map(|seed| {
-                let e = evaluate(&synth_pts(6, 60, 5000 + seed, 0.0), &cut_list(6), 200);
-                [e.stats[1].above(), e.stats[2].above(), e.stats[0].above()].map(usize::from)
-            })
-            .reduce(|| [0; 3], |a, b| [a[0] + b[0], a[1] + b[1], a[2] + b[2]])
+        in_own_pool(|| {
+            (0..1000u64)
+                .into_par_iter()
+                .map(|seed| {
+                    let e = evaluate(&synth_pts(6, 60, 5000 + seed, 0.0), &cut_list(6), 200);
+                    [e.stats[1].above(), e.stats[2].above(), e.stats[0].above()].map(usize::from)
+                })
+                .reduce(|| [0; 3], |a, b| [a[0] + b[0], a[1] + b[1], a[2] + b[2]])
+        })
     })
 }
 

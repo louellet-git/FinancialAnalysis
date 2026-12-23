@@ -2,7 +2,7 @@
 id: T-20261223-suite-time
 title: "The full test suite takes half of its processor time or less, with the same protection"
 area: importer
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 head: technology
@@ -36,3 +36,14 @@ Each head runs the suite for each branch, Quality runs it again, and GitHub runs
 2. Make the calculation shared or smaller. Keep the claim and the tolerance. For a statistical claim, write in one line why the smaller sample still tests it.
 3. Only for simulations of the closed version 6 study: `#[ignore]` with the reason and the command, if step 2 is not sufficient. Quality and Risk decides on each one.
 4. Do not change the CI workflow. Say in the pull request what a change of `[profile.test] debug` gives, measured (this container uses `debug = 0`).
+
+## Result, 2026-12-23
+Whole `fa` library test program, before and after on the same machine (load 6 to 10): processor time 1,421 s to 736 s (-48%), sum of the test times
+4,223 s to 2,111 s (-50%), wall time 1,059 s to 531 s. The totals move much with the load of the machine.
+
+- The rank function sorts integers, and a list that was ranked two times is ranked one time. The placebo and the shuffle use positions and not hash maps.
+  Placebo, rank and shuffle results (1.4 MB) are byte-equal before and after, and so is a small `walkforward-power` page.
+- The long simulations run in their own thread pool. In the shared pool, short tests waited for minutes: most of the "190 s" of the table above was waiting.
+- Two tests share one matching; the thread test uses 12 tickers and not 24 (3 for each thread, with each case).
+- No test is ignored, no tolerance is wider, and the list of names is equal. 13 planted faults were all found.
+- Not done: `#[ignore]` for the four `condition_8` tests (closed version 6 study, about 400 s of processor time). Not measured: `[profile.test] debug`.

@@ -22,8 +22,8 @@ use super::auto_pit::{base_years, coverage, company_observations, PitObs, PitPar
 use super::calib_report::fade_cells;
 use super::calibrate::{estimate_table, FadeCell, FadeFile, ProcessTable, TableMeta};
 use super::panel::{bucket, company_panel, CompanyPanel, RuleCounts};
-use super::auto_returns::{beta_reset, beta_warning, close_on_or_after, days_of, model_dist, spearman, ModelDist, RetParams, MIN_YEAR_OBS};
-use super::wf_stats::{newey_west, percentile_of, shuffle_in_groups, two_way_slope, z_ranks, Clustered, Nw, Slope};
+use super::auto_returns::{beta_reset, beta_warning, close_on_or_after, correlation_of_ranks, days_of, model_dist, ranks, spearman, ModelDist, RetParams, MIN_YEAR_OBS};
+use super::wf_stats::{newey_west, percentile_of, shuffle_in_groups, two_way_slope, z_of_ranks, z_ranks, Clustered, Nw, Slope};
 use super::DcfError;
 use crate::portfolio::strategies::{ratios, template_of_facts, years_of_facts, Ratios};
 use mapcheck::facts::CompanyFacts;
@@ -662,23 +662,28 @@ pub struct V1 {
     pub cluster: Option<Slope>,
 }
 
-/// The two-way cluster slope of the z-ranks of the cut vectors: the mean of the rank correlations weighted by the points.
-fn cluster_slope(cvs: &[CutVec]) -> Option<Slope> {
-    let mut obs = Vec::new();
+/// The rank correlation of each cut (cut, points, rho) and the two-way cluster slope of the z-ranks of the cut vectors (the mean of
+/// the rank correlations weighted by the points). Each list is ranked once for the two.
+fn cut_correlations(cvs: &[CutVec]) -> (Vec<(i32, usize, f64)>, Option<Slope>) {
+    let (mut per_cut, mut obs) = (Vec::new(), Vec::new());
     for v in cvs {
-        let (x, y) = (z_ranks(&v.sig), z_ranks(&v.ret));
+        let (sig, ret) = (ranks(&v.sig), ranks(&v.ret));
+        if let Some(r) = correlation_of_ranks(&sig, &ret) {
+            per_cut.push((v.cut, v.sig.len(), r));
+        }
+        let (x, y) = (z_of_ranks(&sig), z_of_ranks(&ret));
         for i in 0..x.len() {
             obs.push(Clustered { x: x[i], y: y[i], year: v.cut as usize, company: v.company[i] });
         }
     }
-    two_way_slope(&obs)
+    (per_cut, two_way_slope(&obs))
 }
 
 pub fn v1(cvs: &[CutVec], horizon: usize) -> V1 {
-    let per_cut: Vec<(i32, usize, f64)> = cvs.iter().filter_map(|v| Some((v.cut, v.sig.len(), rho(v)?))).collect();
+    let (per_cut, cluster) = cut_correlations(cvs);
     let rhos: Vec<f64> = per_cut.iter().map(|x| x.2).collect();
     let mean = if rhos.is_empty() { f64::NAN } else { rhos.iter().sum::<f64>() / rhos.len() as f64 };
-    V1 { per_cut, mean, nw: newey_west(&rhos, nw_lags(horizon)), cluster: cluster_slope(cvs) }
+    V1 { per_cut, mean, nw: newey_west(&rhos, nw_lags(horizon)), cluster }
 }
 
 /// The plain t of the mean over `x` (sample standard deviation, n - 1).
@@ -739,17 +744,20 @@ pub fn shuffled_points(pts: &[Pt], cuts: &[i32], seed: u64, in_sample: &dyn Fn(&
 /// the sample of the statistic under test (`in_sample`) take part: a company outside the sample, or whose partner is outside it,
 /// drops out of that cut.
 pub fn persistent_points(pts: &[Pt], cuts: &[i32], seed: u64, in_sample: &dyn Fn(&Pt) -> bool) -> Vec<Pt> {
-    let ids: Vec<usize> = pts.iter().map(|p| p.company).collect::<BTreeSet<_>>().into_iter().collect();
+    let mut ids: Vec<usize> = pts.iter().map(|p| p.company).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    // `place` of a company is its position in `ids`; the company at the place `k` has the partner at the place `partner[k]`
+    let place = |company: usize| ids.binary_search(&company).ok();
     let order = shuffle_in_groups(&ids.iter().map(|i| *i as f64).collect::<Vec<_>>(), &vec![0; ids.len()], PERSISTENT_SEED + seed);
-    let partner: HashMap<usize, usize> = ids.iter().zip(&order).map(|(c, q)| (*c, *q as usize)).collect();
-    let score: HashMap<(i32, usize), f64> = pts.iter().filter(|p| in_sample(p)).map(|p| ((p.cut, p.company), p.ratio)).collect();
-    pts.iter()
-        .filter(|p| cuts.contains(&p.cut) && in_sample(p))
-        .filter_map(|p| {
-            let r = *score.get(&(p.cut, *partner.get(&p.company)?))?;
-            Some(Pt { ratio: r, ..p.clone() })
-        })
-        .collect()
+    let partner: Vec<Option<usize>> = order.iter().map(|q| place(*q as usize)).collect();
+    // the points of the sample with the positions of their cut and company; the score of each position (the last point wins)
+    let sample: Vec<(usize, usize, &Pt)> = pts.iter().filter(|p| in_sample(p)).filter_map(|p| Some((cuts.iter().position(|c| *c == p.cut)?, place(p.company)?, p))).collect();
+    let mut score: Vec<Option<f64>> = vec![None; cuts.len() * ids.len()];
+    for (cut, k, p) in &sample {
+        score[cut * ids.len() + k] = Some(p.ratio);
+    }
+    sample.iter().filter_map(|(cut, k, p)| Some(Pt { ratio: score[cut * ids.len() + partner[*k]?]?, ..(*p).clone() })).collect()
 }
 
 /// The rival signals of part V3 (name, picker).
@@ -774,6 +782,8 @@ pub fn placebo_rows(pts: &[Pt], cuts: &[i32], runs: usize, persistent: bool) -> 
 /// The placebo rows for the seeds `first_seed` to `first_seed + runs - 1` (`placebo_rows` is the case `first_seed` = 1). A second caller
 /// that pools runs over several sets of points uses distinct seed ranges, so that no two runs share a permutation or a swap coin.
 pub fn placebo_rows_from(pts: &[Pt], cuts: &[i32], first_seed: u64, runs: usize, persistent: bool) -> Vec<PlaceboRow> {
+    // the two samples are often the same points: then one placement serves both
+    let one_sample = pts.iter().all(|p| p.r3.is_some() == p.r1.is_some());
     (first_seed..first_seed + runs as u64)
         .into_par_iter()
         .map(|seed| {
@@ -782,18 +792,19 @@ pub fn placebo_rows_from(pts: &[Pt], cuts: &[i32], first_seed: u64, runs: usize,
             let r1s: &dyn Fn(&Pt) -> bool = &|p: &Pt| p.r1.is_some();
             let place = |f: &dyn Fn(&Pt) -> bool| if persistent { persistent_points(pts, cuts, seed, f) } else { shuffled_points(pts, cuts, seed, f) };
             let sp3 = place(r3s);
-            let sp1 = place(r1s);
+            let sp1 = (!one_sample).then(|| place(r1s));
             let cvs = cut_vecs(&sp3, cuts, &|p| Some(p.ratio), &|p| p.r3);
-            let r: Vec<f64> = cvs.iter().filter_map(rho).collect();
+            let (per_cut, cluster) = cut_correlations(&cvs);
+            let r: Vec<f64> = per_cut.iter().map(|x| x.2).collect();
             let mean = r.iter().sum::<f64>() / r.len().max(1) as f64;
-            let two = v2(&sp1, cuts, 1);
+            let two = v2(sp1.as_deref().unwrap_or(&sp3), cuts, 1);
             let rv = rivals();
             let mut v3r = [(f64::NAN, None); 3];
             for (k, (name, f)) in rv.iter().enumerate() {
                 let x = v3_with(pts, cuts, name, f, 3, Some(&|p: &Pt| swap_coin(seed, k, p, persistent)));
                 v3r[k] = (x.mean_diff, x.nw.map(|n| n.t));
             }
-            PlaceboRow { seed, mean, nw3: newey_west(&r, 3).map(|n| n.t), nw0: newey_west(&r, 0).map(|n| n.t), plain: plain_t(&r), cluster: cluster_slope(&cvs).map(|c| c.t), v2_share: two.share_positive, v2_mean: two.mean_excess, v2_t: two.nw.map(|n| n.t), v3: v3r }
+            PlaceboRow { seed, mean, nw3: newey_west(&r, 3).map(|n| n.t), nw0: newey_west(&r, 0).map(|n| n.t), plain: plain_t(&r), cluster: cluster.map(|c| c.t), v2_share: two.share_positive, v2_mean: two.mean_excess, v2_t: two.nw.map(|n| n.t), v3: v3r }
         })
         .collect()
 }
@@ -997,7 +1008,8 @@ pub fn v3_with(pts: &[Pt], cuts: &[i32], rival: &'static str, pick: &dyn Fn(&Pt)
         let sw: Vec<bool> = set.iter().map(|x| swap.is_some_and(|f| f(x.0))).collect();
         let score: Vec<f64> = set.iter().zip(&sw).map(|(x, s)| if *s { x.1 } else { x.0.ratio }).collect();
         let other: Vec<f64> = set.iter().zip(&sw).map(|(x, s)| if *s { x.0.ratio } else { x.1 }).collect();
-        let (Some(a), Some(b)) = (spearman(&score, &r), spearman(&other, &r)) else { continue };
+        let ret_ranks = ranks(&r);
+        let (Some(a), Some(b)) = (correlation_of_ranks(&ranks(&score), &ret_ranks), correlation_of_ranks(&ranks(&other), &ret_ranks)) else { continue };
         per_cut.push((*cut, set.len(), a, b, a - b));
     }
     let d: Vec<f64> = per_cut.iter().map(|x| x.4).collect();
@@ -1613,4 +1625,4 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
 
 #[cfg(test)]
 #[path = "walkforward_tests.rs"]
-mod tests;
+pub(crate) mod tests;

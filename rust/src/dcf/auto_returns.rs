@@ -245,20 +245,31 @@ pub fn company_returns_in(ticker: &str, years: &[YearData], prices: &[(String, f
     out
 }
 
-/// Ranks from 1 (ties get the mean rank).
+/// Ranks from 1 (ties get the mean rank). The order of the values is the order of `f64::total_cmp`.
 pub fn ranks(x: &[f64]) -> Vec<f64> {
-    let mut idx: Vec<usize> = (0..x.len()).collect();
-    idx.sort_by(|a, b| x[*a].total_cmp(&x[*b]));
+    // One integer for each value: its place in the total order above its position. The sort then compares integers only (most of
+    // the time of a placebo run is this sort), and equal values stay in the order of their positions.
+    let mut idx: Vec<u128> = x
+        .iter()
+        .enumerate()
+        .map(|(i, v)| {
+            let b = v.to_bits();
+            let key = if b >> 63 == 1 { !b } else { b | (1 << 63) };
+            (u128::from(key) << 64) | i as u128
+        })
+        .collect();
+    idx.sort_unstable();
+    let at = |k: usize| idx[k] as u64 as usize;
     let mut r = vec![0.0; x.len()];
     let mut i = 0;
     while i < idx.len() {
         let mut j = i;
-        while j + 1 < idx.len() && x[idx[j + 1]] == x[idx[i]] {
+        while j + 1 < idx.len() && x[at(j + 1)] == x[at(i)] {
             j += 1;
         }
         let rank = (i + j) as f64 / 2.0 + 1.0;
         for k in i..=j {
-            r[idx[k]] = rank;
+            r[at(k)] = rank;
         }
         i = j + 1;
     }
@@ -267,13 +278,17 @@ pub fn ranks(x: &[f64]) -> Vec<f64> {
 
 /// The Spearman rank correlation (`None` for fewer than 5 pairs).
 pub fn spearman(a: &[f64], b: &[f64]) -> Option<f64> {
-    if a.len() != b.len() || a.len() < 5 {
+    correlation_of_ranks(&ranks(a), &ranks(b))
+}
+
+/// The second half of `spearman`, for a caller that uses one ranking more than once: `ra` and `rb` come from `ranks`.
+pub(super) fn correlation_of_ranks(ra: &[f64], rb: &[f64]) -> Option<f64> {
+    if ra.len() != rb.len() || ra.len() < 5 {
         return None;
     }
-    let (ra, rb) = (ranks(a), ranks(b));
-    let n = a.len() as f64;
+    let n = ra.len() as f64;
     let (ma, mb) = (ra.iter().sum::<f64>() / n, rb.iter().sum::<f64>() / n);
-    let cov: f64 = ra.iter().zip(&rb).map(|(x, y)| (x - ma) * (y - mb)).sum();
+    let cov: f64 = ra.iter().zip(rb).map(|(x, y)| (x - ma) * (y - mb)).sum();
     let va: f64 = ra.iter().map(|x| (x - ma).powi(2)).sum();
     let vb: f64 = rb.iter().map(|y| (y - mb).powi(2)).sum();
     (va > 0.0 && vb > 0.0).then(|| cov / (va * vb).sqrt())

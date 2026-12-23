@@ -298,7 +298,8 @@ fn the_premium_of_the_list_gives_a_median_of_one() {
 
 #[test]
 fn one_thread_and_four_threads_give_the_same_rows_and_two_runs_give_the_same_bytes() {
-    let inp = synthetic(24);
+    // 12 tickers are 3 for each of the 4 threads, and they hold each case: a bank, a missing capex and a ticker with no price
+    let inp = synthetic(12);
     let market_of = |t: &str| -> Market {
         let k: f64 = t[1..].parse().unwrap();
         Market { price: if k % 3.0 == 0.0 { None } else { Some(5.0 + 2.0 * k) }, price_source: "test".into(), ..market() }
