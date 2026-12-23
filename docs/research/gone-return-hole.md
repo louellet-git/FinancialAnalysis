@@ -164,3 +164,102 @@ registration give no price at all.
 12. Filing lists with older pages (the "short" rows, 214 of the 1,440 draws) are left out. If large long-lived filers leave
     less often, the shares are too high; the direction was not measured.
 13. The exit classes use the window of the last 10-K plus 3 years. An item 2.01 or 1.03 later than that is not counted.
+
+## 2026-12-23: the count on all filers, cut years 2009 to 2013, and the takeover count
+
+No price was read. No return was calculated. This section replaces the shares above for the cut years 2009 to 2013.
+
+**Sources.** The filing lists of `_cik/` in the store. The SEC `full-index` files 2009 to 2026 (all filers). 556 filing lists
+for filers with no list in the store. About 640 SEC requests. Script: one-time, not in the repo.
+
+**Rule.** The population, `t`, the window and "left" are those of "Method" above. Older list pages are read, so no row is "short".
+Reason, after the filing date of the last 10-K, first match: 8-K item 2.01 (in 1,096 days); DEFM14A, DEFM14C or SC 14D9 (in
+1,096 days); 8-K item 1.03 (in 1,096 days); Form 25 or 25-NSE; Form 15; form REVOKED; none.
+
+**Counted and estimated.** Filers with a list in the store are counted (6,344 of 9,032 in 2009; 7,185 of 7,455 in 2013). The
+rest (6,283 company-years) is estimated from 632 of them: the sample rows of this page (no list in the store) and 100 more a
+year (Python `random.Random(20261223)`). The store lists are mostly of companies that lived to file XBRL facts,
+so almost all early exits are in the estimated part (all of the 1-year exits of 2009). Intervals are 95%: Wilson for counts, bootstrap (200 draws) for shares. The same
+company is in several years, so the pooled intervals are too narrow. "Listed" is the listed sign of Table 2.
+
+### Table 5: company-years with no float at the end of the window
+
+| Cut year | Float at t (est.) | 1 year: count | share | 3 years: count | share |
+|---|---|---|---|---|---|
+| 2009 | 8,020 | 812 (629 to 1,021) | 10.1% (7.9 to 12.0) | 2,233 (2,017 to 2,433) | 27.8% (25.8 to 29.8) |
+| 2010 | 7,681 | 809 (664 to 964) | 10.5% (8.6 to 12.2) | 1,972 (1,822 to 2,127) | 25.7% (24.1 to 27.1) |
+| 2011 | 7,326 | 687 (656 to 747) | 9.4% (8.9 to 10.0) | 1,785 (1,746 to 1,851) | 24.4% (23.9 to 25.1) |
+| 2012 | 7,100 | 657 (642 to 683) | 9.3% (9.0 to 9.5) | 1,851 (1,828 to 1,882) | 26.1% (25.7 to 26.4) |
+| 2013 | 6,840 | 640 (629 to 659) | 9.4% (9.2 to 9.6) | 1,813 (1,796 to 1,835) | 26.5% (26.2 to 26.8) |
+| All | 36,967 | 3,605 (3,369 to 3,875) | 9.8% (9.1 to 10.5) | 9,654 (9,387 to 9,918) | 26.1% (25.5 to 26.7) |
+| All, listed | 23,886 | 1,415 (1,273 to 1,625) | 5.9% (5.3 to 6.7) | 4,092 (3,911 to 4,329) | 17.1% (16.5 to 17.8) |
+
+The shares of Table 2 were too high. It left out the "short" rows. The 155 such rows of 2009 to 2016 all have a later float.
+
+### Table 6: by exit reason, cut years 2009 to 2013 together (estimate; share of the company-years that left)
+
+| Reason | 1 year, all | 3 years, all | 3 years, listed |
+|---|---|---|---|
+| Bought: 8-K 2.01 | 1,044 (922 to 1,239), 29% | 3,128 (2,967 to 3,349), 32% | 2,344 (2,217 to 2,539), 57% |
+| Bought: deal document, no 2.01 | 198 (157 to 325), 5% | 517 (460 to 659), 5% | 376 (328 to 509), 9% |
+| Failed: 8-K 1.03 | 142 (106 to 262), 4% | 347 (305 to 475), 4% | 193 (169 to 306), 5% |
+| Delisted: Form 25 only | 190 (153 to 310), 5% | 519 (464 to 659), 5% | 519 (464 to 659), 13% |
+| Deregistered: Form 15 only | 1,059 (931 to 1,259), 29% | 2,762 (2,584 to 2,999), 29% | 406 (361 to 539), 10% |
+| REVOKED by the SEC | 644 (551 to 814), 18% | 1,740 (1,606 to 1,945), 18% | 111 (91 to 213), 3% |
+| None found | 328 (256 to 483), 9% | 640 (563 to 800), 7% | 142 (124 to 247), 3% |
+
+A Form 25 puts a company in the listed group, so the "Delisted" row is the same in both 3-year columns.
+
+### What a filing gives
+
+**The planned reading is not done.** The SEC answered HTTP 429 one time in the list requests. The `fa universe` client waited
+300 s, tried again and finished. No more requests went to the SEC after that run, so no filing was read on 2026-12-23. The
+seeded sample of 60 filings is in `gone-return-hole_filing_sample.csv` (seed 20261223), not read. Thus there is no new fact on
+price, cash or shares, or reading by a program. Table 4 (18 filings, not at random) is still the only evidence.
+
+The lists show this (counted filers only, no filing read): 1,561 of 1,911 listed "8-K 2.01" company-years (82%) have a
+DEFM14A, DEFM14C, SC 14D9 or SC TO-T from 365 days before the last 10-K to the 8-K. A form in a list does not show that a
+price is in it. For 8-K 1.03, a filing exists by the definition of the class; Table 4 found no price for each share in 6 of 6.
+
+### Table 7: takeovers by year of exit, 2010 to 2026 (counts, no estimate)
+
+Rule: one for each company. Take the last DEFM14A, DEFM14C or SC 14D9 (no amendments). Take the first Form 25 or 25-NSE at
+0 to 400 days after it. The year of exit is the year of that Form 25. Float: `dei:EntityPublicFloat`, the latest float date
+filed before the first deal document of the 400 days up to the last one, and at most 1,096 days before it.
+
+"All filers" uses the index files. The other columns use the store lists. "Year of document" is the store count with the year
+of the last deal document.
+
+| Year | All filers | Store lists | under $100M | $100M to 500M | $0.5B to 2B | over $2B | no float | Year of document |
+|---|---|---|---|---|---|---|---|---|
+| 2010 | 198 | 14 | 0 | 0 | 0 | 1 | 13 | 20 |
+| 2011 | 191 | 47 | 0 | 2 | 14 | 17 | 14 | 56 |
+| 2012 | 170 | 132 | 34 | 41 | 24 | 21 | 12 | 139 |
+| 2013 | 186 | 178 | 49 | 64 | 40 | 22 | 3 | 184 |
+| 2014 | 165 | 161 | 43 | 54 | 34 | 25 | 5 | 173 |
+| 2015 | 203 | 197 | 45 | 51 | 44 | 55 | 2 | 202 |
+| 2016 | 225 | 210 | 38 | 57 | 59 | 53 | 3 | 202 |
+| 2017 | 230 | 219 | 44 | 73 | 51 | 49 | 2 | 204 |
+| 2018 | 207 | 184 | 43 | 43 | 48 | 49 | 1 | 199 |
+| 2019 | 200 | 170 | 33 | 35 | 49 | 50 | 3 | 158 |
+| 2020 | 166 | 108 | 16 | 31 | 27 | 31 | 3 | 107 |
+| 2021 | 256 | 151 | 29 | 47 | 38 | 33 | 4 | 156 |
+| 2022 | 236 | 131 | 20 | 43 | 33 | 35 | 0 | 114 |
+| 2023 | 222 | 98 | 21 | 25 | 25 | 25 | 2 | 98 |
+| 2024 | 201 | 76 | 14 | 22 | 22 | 18 | 0 | 89 |
+| 2025 | 217 | 100 | 25 | 21 | 28 | 26 | 0 | 103 |
+| 2026 | 218 | 111 | 17 | 30 | 35 | 29 | 0 | 81 |
+
+**The count of the Head of Fundamental Research** (2016 to 2026) is "Year of document", not the year of exit. It agrees in 9 of
+11 years. It has 1 less in 2018 and in 2019. The two companies have a lag of 400 days (CIK 1547638) and 399 days (CIK 1447599).
+The cause of its exclusion is not known. 2026 is not a full year.
+
+**What the store lists cannot see.**
+- Companies with a first 10-K after 2016: in "All filers" they are 17 in 2018, 51 in 2020, 92 in 2021, 118 in 2024 and 96 in 2026.
+  From 2023 they are 44% to 59% of the takeovers. Their float is not in the store.
+- Early exits: 179 in 2010 and 140 in 2011 are companies with a 10-K by 2016 and no list in the store.
+- Failed offers: the rule removes them. Deal documents with no Form 25 in 400 days are 26 to 69 companies a year of document.
+  This number mixes failed offers, buyers that vote on a merger, open deals and other cases. The lists cannot separate them.
+
+The rule is an approximation. A buyer that files a DEFM14A and later removes a note with a Form 25 counts as bought. In the
+store lists, 2,138 of 2,287 rows (93%) also have an 8-K item 2.01 or 5.01 within 60 days of the Form 25.
