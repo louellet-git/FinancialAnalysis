@@ -1,6 +1,9 @@
 # A-130: scope of the futures check (monthly VX, one date, one ZQ contract)
 
-Updated: 2026-11-21. Commit: not yet made.
+Updated: 2026-12-23. Commit: not yet made.
+
+**Change of 2026-12-23.** The ZQ contract is no longer in the scope: its price came from Yahoo, and no program asks
+Yahoo (`docs/DATA-SOURCES.md`). Only the VX check runs. The ZQ lines below are the record of the earlier scope.
 
 ## Choice
 - Dates: `--date D`, else the last 5 weekdays before today (`run`). Holidays are not removed.

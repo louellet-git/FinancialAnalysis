@@ -373,7 +373,7 @@ mod tests {
 
     #[test]
     fn holidays_match_the_spy_bar_dates() {
-        // Needs the cache of `fa trade fetch`; skipped without it. SPY trades on every session, so on 2005-2026
+        // Needs the stored bar files; skipped without them. SPY trades on every session, so on 2005-2026
         // a day with an SPY bar is a session and a weekday with no bar is a holiday.
         let dir = std::env::var_os("TRADING_DATA_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data/raw/trading"));
         let Ok(text) = std::fs::read_to_string(dir.join("SPY_1d.csv")) else {

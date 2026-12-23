@@ -190,7 +190,7 @@ passes: `analysis/ANT/COMMANDS.md`, `analysis/JNJ/COMMANDS.md`; for IBM:
 Remote data has a disk cache in `data/raw/TICKER/`. Option chains are saved as dated
 snapshots, because the source gives only current data. A run on the same day reads the
 disk; `fa analyze --refresh` gets new data. Prices come from the cached price file
-(`fa prices get`). No program asks Yahoo since 2026-12-23 (its terms; `docs/DATA-SOURCES.md`). The forward consensus (EPS, price targets, ratings), the surprises and the earnings dates come from the Nasdaq site API (no key): `fa estimates get` and `fa earnings calendar` write the cache, `fa analyze` reads it (see `docs/HIDDEN-ASSUMPTIONS.md`, #215 to #229). Revenue estimates need `FMP_API_KEY`.
+(`fa prices get`); `fa analyze` and `fa report` ask no price source. No program asks Yahoo since 2026-12-23 (its terms; `docs/DATA-SOURCES.md`). The forward consensus (EPS, price targets, ratings), the surprises and the earnings dates come from the Nasdaq site API (no key): `fa estimates get` and `fa earnings calendar` write the cache, `fa analyze` reads it (see `docs/HIDDEN-ASSUMPTIONS.md`, #215 to #229). Revenue estimates need `FMP_API_KEY`.
 
 ### Closes after the store (`--live-closes`)
 
@@ -392,13 +392,12 @@ cargo run --bin fa -- forwards --date 2026-11-13   # GSW zero-coupon yields and 
 cargo run --bin fa -- forwards check               # GSW against Treasury par yields, exit 1 on mismatch
 cargo run --bin fa -- forwards check --stats --from-store   # GSW minus Treasury par by tenor, stored files only
 cargo run --bin fa -- futures roots                 # contract facts of each root
-cargo run --bin fa -- futures quote ESZ26            # CME contracts: stored files only (no source since 2026-12-23); VXZ26 uses Cboe
-cargo run --bin fa -- futures history ZQX26 --start 2026-11-01   # daily values of one contract
-cargo run --bin fa -- futures curve SR3              # all listed contracts; implied rate = 100 - price
+cargo run --bin fa -- futures quote VXZ26            # VX contracts only (Cboe); CME and CBOT roots have no source since 2026-12-23
+cargo run --bin fa -- futures history VXZ26 --start 2026-11-01   # daily settlement of one VX contract
 cargo run --bin fa -- futures curve VX --date 2026-11-17         # Cboe settlement of one date
 cargo run --bin fa -- futures positions ES --weeks 4 # CFTC Commitments of Traders (Rust only)
 cargo run --bin fa -- futures policy-path            # Atlanta Fed policy-rate path from SOFR options
-cargo run --bin fa -- futures check                  # two cross-checks, exit 1 on mismatch
+cargo run --bin fa -- futures check                  # cross-check of the two Cboe VX files, exit 1 on mismatch
 cargo run --release --bin fa -- models calibrate --model cir --method ml --start 2000-01-01 --freq weekly   # fit one model to GSW 1Y zero yield
 cargo run --release --bin fa -- models rolling --model vasicek --method ml --window 5y --step 3m --out roll.csv  # parameters in windows
 cargo run --release --bin fa -- models frequencies --model vasicek --method ml   # daily, weekly, monthly
@@ -563,11 +562,10 @@ options (`--no-refresh`, `--no-live`, `--start D`, `--max-risk N`).
 The code is in `rust/src/trading/`. It has 22 bots. Each bot has a research note in
 `trading/research/`. The results are in `trading/research/LEADERBOARD.md`.
 
-Data sources (free, no key, no login). The bars came from the Yahoo
-chart endpoint until 2026-12-23. Its terms forbid automated access, so `fa trade fetch` now stops with a
-message; the stored files stay as they are.
+Data sources. The stored bars came from the Yahoo chart endpoint until 2026-12-23. Its terms forbid
+automated access, so `fa trade fetch` stops with a message; the stored files stay as they are.
 `fa trade paper` prices the new signals on the option chain of the Alpaca `indicative` feed (modified quotes; needs the two Alpaca keys; GET requests only).
-`--no-live` prices with the model (add `--no-refresh` to make no request at all). Yahoo is not a source of option chains: it refuses a program that has no browser
+`--no-live` prices with the model and makes no request. Yahoo is not a source of option chains: it refuses a program that has no browser
 identity (HTTP 429 at the crumb request).
 
 Limits that you must know before you trade:

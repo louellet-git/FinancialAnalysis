@@ -7,7 +7,7 @@ the code disagree, the code governs.
 ## Data flow
 
 ```
-SEC EDGAR (companyfacts JSON API)      Yahoo chart     Alpaca options          FMP (key)
+SEC EDGAR (companyfacts JSON API)      price file      Alpaca options          FMP (key)
         |                                  |                  |                   |
    rust/mapcheck (Rust: fetch, map,   rust/src/market/   rust/src/market/    rust/src/market/
    check, store file; import.rs)      prices.rs          options.rs          fmp.rs, consensus.rs
@@ -343,7 +343,6 @@ one shared client and 0.5 s between two requests. The User-Agent text is
 |---|---|
 | `mod.rs` | Output types, the cache (`load`), and the commands `quote`, `history`, `curve` |
 | `facts.rs` | Table of contract facts for each root; reads symbols (`ES`, `ESZ26`) |
-| `yahoo.rs` | Reader of the stored Yahoo files (no request since 2026-12-23): CME and CBOT contracts (ES, NQ, ZT, ZF, ZN, TN, ZB, UB, SR3, SR1, ZQ) |
 | `cboe.rs` | Cboe VIX futures: settlement file of a date and history file of a contract |
 | `cftc.rs` | CFTC Commitments of Traders, Traders in Financial Futures |
 | `mpt.rs` | Atlanta Fed Market Probability Tracker; a small zip and xlsx reader |
@@ -355,11 +354,11 @@ one shared client and 0.5 s between two requests. The User-Agent text is
    `implied_rate = (100 - price) / 100`.
 2. The cache is `data/raw/futures/`. A new file goes to the cache only after it parses. A
    file that holds the day that the caller needs is used at any age; other files are fresh
-   for 1 hour (Yahoo), 6 hours (Cboe, NY Fed) or 12 hours (CFTC, Atlanta Fed). If a
+   for 6 hours (Cboe) or 12 hours (CFTC, Atlanta Fed). If a
    download fails and an old file parses, the program uses the old file and prints a warning.
 3. Source choice for each kind of data: VIX futures from Cboe (settlement price, a file of
-   the exchange); CME and CBOT futures only from the stored Yahoo files (no source since
-   2026-12-23); positions from the CFTC; the policy path from the Atlanta Fed. The CME website
+   the exchange); CME and CBOT futures prices have no source since 2026-12-23
+   (`quote`, `history` and `curve` stop for these roots); positions from the CFTC; the policy path from the Atlanta Fed. The CME website
    is not used: it refuses automated access (hidden assumption 76).
 4. Know the limits before you use a value: hidden assumptions 70 to 78.
 
@@ -719,7 +718,7 @@ These parts are Rust code only. The Python files `scripts/analyze.py`, `scripts/
 |---|---|
 | `company.rs` | Typed company: periods with one value for each registry variable, the source texts and the unmapped tags. `Company::from_store` reads the content of the store file in memory, `Company::load` reads the file. Free cash flow and its margin. `series` gives the values of one metric, oldest first (a variable, `free_cash_flow` or `fcf_margin`). |
 | `market/mod.rs` | Rounding as Python `round(x, 6)`, JSON with `NaN` (written by Python), key order of a JSON object, the HTTP client with 2 seconds between requests. |
-| `market/prices.rs` | The older loader of the stored prices (a Yahoo request is refused since 2026-12-23); cache `data/raw/<T>/prices.json`; HTTP 429 keeps the cache. `fa analyze` and `fa report` use it. New code uses the price layer below. |
+| `market/prices.rs` | The reader of the price file `data/raw/<T>/prices.json`; no request. `fa analyze` and `fa report` use it and name the source of the file. |
 | `market/options.rs` | The snapshot files `data/raw/<T>/options/<date>[T<hhmm>].json` (old Cboe files, Alpaca files); `compute_chain_metrics`. |
 | `market/fmp.rs` | FMP estimates and surprises (the source of revenue estimates); key from `FMP_API_KEY`; caches `estimates.json`, `surprises.json`. |
 | `market/consensus.rs` | The consensus snapshot files (Nasdaq source: see the section on estimates below) and `yf_earnings.json` of the Python code (read only). |
@@ -736,7 +735,7 @@ more than one source, keeps it in the cache, and each command that needs a price
 
 | Module (`rust/src/market/`) | Function |
 |---|---|
-| `price_source.rs` | The trait `PriceSource` (`name`, `adjusts_dividends`, `fetch(ticker, from, to)`), the row type `Row` (open, high, low, close, volume, and where the source has them: adjusted close, dividend, split) and three sources: Tiingo (key in `TIINGO_API_KEY` or `.env`, in the header `Authorization: Token`), the Yahoo chart endpoint, the Nasdaq site API. Each parser is a function of the reply bytes. `sources()` gives the order: Tiingo (with a key), Yahoo, Nasdaq. |
+| `price_source.rs` | The trait `PriceSource` (`name`, `adjusts_dividends`, `fetch(ticker, from, to)`), the row type `Row` (open, high, low, close, volume, and where the source has them: adjusted close, dividend, split) and the sources: Tiingo (key in `TIINGO_API_KEY` or `.env`, in the header `Authorization: Token`), the Nasdaq site API, Alpaca (`alpaca.rs`). Each parser is a function of the reply bytes. `sources()` gives the order: Tiingo (with a key), Nasdaq, Alpaca (with keys). Yahoo is not a source since 2026-12-23. |
 | `price_cache.rs` | `data/raw/<T>/prices.json` (the form that the older readers use) and `prices.meta.json` (source, adjusted, updated, first and last date, rows). `update_ticker` (incremental update, overlap check, full history again, no mixing of two sources, HTTP 429 rule). `last_close(cache, ticker)` and `history(cache, ticker)` for other modules. |
 | `price_check.rs` | The cross-check of two sources on the common dates, and the check of the adjusted series against the dividend and split events of one source. |
 | `price_cli.rs` | `fa prices get`, `show`, `last`, `check`; `cached_price` (the price of a command that has no `--price`). |
@@ -988,9 +987,9 @@ Commands:
 
 | Module | Function |
 |---|---|
-| `fetch.rs` | The bars of SPY, QQQ, ^VIX, ^VXN, ^VIX1D (1d, 1h, 5m) and ^IRX (1d); no request since 2026-12-23. It merged each reply into the CSV file of the cache (see below). It reuses the HTTP client and the reply reader of `rust/src/futures/` (`futures::download`, `yahoo::parse_raw`). |
+| `fetch.rs` | The format of the CSV cache files and the merge of new rows (see below). The message of `fa trade fetch`. The Alpaca intraday bars use it. |
 | `chain.rs` | The option chain of one underlying: the container type, the adapter from the Alpaca snapshot (`market::options_cli::fetch_alpaca`, `indicative` feed), one request set for each symbol of a run, and the option name parser. No index chain. |
-| `paper.rs` | The paper trader. It refreshes the data, runs each bot again with entries blocked before the paper start, and prices the new signals on the indicative chain. State: `data/processed/trading/paper/<bot>.json`. |
+| `paper.rs` | The paper trader. It reads the stored bars, runs each bot again with entries blocked before the paper start, and prices the new signals on the indicative chain. State: `data/processed/trading/paper/<bot>.json`. |
 | `data.rs` | Reads the CSV files one time. Aligns the bars of all symbols, the vol indexes (VIX, VXN, VIX1D) and the rate on one bar index. A timestamp is an integer. |
 | `calendar.rs` | Dates, business days, and the New York time offset with the daylight saving rules (checked against every date of the cache, from 1960). |
 | `pricing.rs` | The model pricer: Black-Scholes, skew, spread and the variance clock. `erf` comes from the `libm` crate. |
@@ -1005,10 +1004,8 @@ The cache is `$TRADING_DATA_DIR`, else `data/raw/trading/` (not in git). One fil
 symbol and interval, for example `SPY_1h.csv` and `_VIX_1d.csv` (`^` is `_`). Each row has the
 New York time with its offset (`2026-11-18 15:30:00-05:00`; a daily bar is at 00:00), and open,
 high, low, close and volume. The merge rule: a fresh row replaces the cached row with the same
-time, and the file never loses a row. Yahoo gives 730 days of hourly bars and 60 days of
-5-minute bars, so the cache keeps history that the source has dropped. A bar that has not
-ended is not written. A row with seconds is the live price row of Yahoo, not a bar, and the
-program drops it.
+time, and the file never loses a row. The stored bars of the option bots came from Yahoo and
+are frozen since 2026-12-23.
 
 All backtest option prices are model prices. No free source of historical option quotes
 exists. A live chain exists for the present only, thus only the paper trader uses it.

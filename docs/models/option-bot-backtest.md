@@ -14,7 +14,7 @@ a rule that deserves a forward test (`docs/models/paper-trader.md`).
 ## Inputs
 | Input | Source | Note |
 |---|---|---|
-| Bars (5-minute, hourly, daily) of SPY and QQQ | data cache, `Store` in `rust/src/trading/data.rs` | Yahoo bars from `fa trade fetch` |
+| Bars (5-minute, hourly, daily) of SPY and QQQ | data cache, `Store` in `rust/src/trading/data.rs` | stored Yahoo bars (made by `fa trade fetch` before 2026-12-23; frozen) |
 | 30-day volatility | `^VIX` (SPY), `^VXN` (QQQ), `data.rs` | In percent in the file, divided by 100 |
 | 1-day volatility | `^VIX1D`; for QQQ scaled by VXN/VIX (`data.rs`) | No value: the 30-day value is used |
 | Short rate | `^IRX`, close of the day before (`data.rs`) | No file: 0.04 (`DEFAULT_RATE`) |

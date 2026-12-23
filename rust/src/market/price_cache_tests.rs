@@ -212,6 +212,18 @@ fn legacy_cache_without_record_is_yahoo_and_a_record_that_disagrees_is_ignored()
 }
 
 #[test]
+fn the_file_text_names_the_source_of_the_record() {
+    let d = dir("text");
+    std::fs::create_dir_all(d.join("T")).unwrap();
+    let rows: Vec<PricePoint> = series(3).iter().map(|r| to_point(r, true)).collect();
+    std::fs::write(prices_path(&d, "T"), serde_json::to_string(&rows).unwrap()).unwrap();
+    assert_eq!(file_text(&d, "t"), "data/raw/T/prices.json", "no record, no source");
+    std::fs::write(meta_path(&d, "T"), serde_json::to_string(&meta_for(&rows, "yahoo", ADJUSTED_ALL, "2024-01-03")).unwrap()).unwrap();
+    assert_eq!(file_text(&d, "T"), "data/raw/T/prices.json, source yahoo");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
 fn conversion_and_age() {
     let mut r = row("2024-01-02", 100.0);
     r.adj_close = Some(90.0);

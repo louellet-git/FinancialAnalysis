@@ -45,7 +45,7 @@ USAGE:
 
 The bars are daily bars of the Alpaca option data of our plan (the feed is probably indicative, not OPRA). The close
 is the last trade of the day, not a quote. The result is the gap between our model price and the Alpaca bar
-close, not the gap to the market. The bot data are the files of `fa trade fetch`.";
+close, not the gap to the market. The bot data are the stored bar files.";
 
 /// Moneyness K/S edges and calendar-day edges of the sample and of the report rows.
 const MONEY_BANDS: [(f64, f64); 4] = [(0.85, 0.90), (0.90, 0.95), (0.95, 1.00), (1.00, 1.05)];

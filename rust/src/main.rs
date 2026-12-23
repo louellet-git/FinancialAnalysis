@@ -31,9 +31,9 @@ USAGE:
   fa forwards check [--days N]                    GSW par yields against Treasury (exit 1 on mismatch)
   fa forwards check --stats --from-store [--from D] [--to D]   GSW minus Treasury par by tenor, stored files only
   fa futures roots                                contract facts of each root
-  fa futures quote SYMBOL [--date D]              last daily value; SYMBOL is a root (ES) or a contract (ESZ26)
-  fa futures history SYMBOL --start D [--end D]   daily values of a contract or of the Yahoo series of a root
-  fa futures curve ROOT [--date D]                all listed contracts of one root; rate futures give the implied rate
+  fa futures quote SYMBOL [--date D]              last daily value of a VX contract (other roots: stopped)
+  fa futures history SYMBOL --start D [--end D]   daily values of a VX contract (other roots: stopped)
+  fa futures curve ROOT [--date D]                all VX contracts of one date (other roots: stopped)
   fa futures positions ROOT [--weeks N]           CFTC Commitments of Traders (financial futures)
   fa futures policy-path [--date D]               policy-rate path from SOFR options (Atlanta Fed)
   fa futures check [--date D]                     cross-checks of two sources (exit 1 on mismatch)
@@ -98,7 +98,7 @@ USAGE:
                                                   the trade simulator: each rule of a grid on the panel, entry at the next open, target, stop, time (fa portfolio --help)
   fa portfolio walkforward --trades F --out F [--placebo-trades F] [--hypothesis F] [--cache DIR]
                                                   the walk-forward choice of the rule and the page P1 to P5 of the trade-level backtest (fa portfolio --help)
-  fa trade fetch [--symbol S]... [--interval I]...  download the bars of the option bots (Yahoo) into the CSV cache
+  fa trade fetch                                  stopped: the option bots read the stored bars
   fa trade backtest [--bot ID]... [--max-risk N] [--out FILE] [-v]   backtest the option bots (fa trade backtest --help)
   fa trade paper [BOT]... [--no-refresh] [--no-live]   forward paper trading (signals on the Alpaca indicative chain) (fa trade paper --help)
   fa trade pricecheck --from D --to D [--fetch]   gap between the model price and the Alpaca historical bar close (fa trade pricecheck --help)
@@ -460,10 +460,7 @@ fn dispatch(fa: &Fa, args: &[String]) -> financial_analysis::Result<ExitCode> {
                 Ok(code) => Ok(ExitCode::from(code as u8)),
                 Err(e) => Ok(usage_error(&e)),
             },
-            Some("fetch") => match financial_analysis::trading::fetch::command(financial_analysis::trading::data::Store::from_env(&fa.repo).dir(), &args[2..]) {
-                Ok(code) => Ok(ExitCode::from(code as u8)),
-                Err(e) => Ok(usage_error(&e)),
-            },
+            Some("fetch") => Ok(ExitCode::from(financial_analysis::trading::fetch::command(&args[2..]) as u8)),
             Some("insurer") => match financial_analysis::trading::insurer::command(&fa.repo, &args[2..]) {
                 Ok(code) => Ok(ExitCode::from(code as u8)),
                 Err(e) => Ok(usage_error(&e)),

@@ -12,7 +12,7 @@ The command uses index levels and real SPY prices. It uses no option price and s
 ## Inputs
 | Input | Source | Note |
 |---|---|---|
-| SPY daily close and open | `SPY_1d.csv` in the trading cache (`Store`, `rust/src/trading/data.rs`) | Yahoo bars from `fa trade fetch` |
+| SPY daily close and open | `SPY_1d.csv` in the trading cache (`Store`, `rust/src/trading/data.rs`) | stored Yahoo bars (made by `fa trade fetch` before 2026-12-23; frozen) |
 | VIX daily close | `_VIX_1d.csv` | Index points. The command uses the days common to SPY and VIX |
 | VIX1D daily open | `_VIX1D_1d.csv` | Yahoo series, from 2023-04. The open print may be stale (note) |
 | Stress windows | `--stress-file PATH`, default `analysis/macro/stress-windows.csv` (rule: `analysis/macro/2026-11-21-stress-windows.md`) | Read by `parse_windows` (also used by `fa portfolio calibrate`). No copy in code |
