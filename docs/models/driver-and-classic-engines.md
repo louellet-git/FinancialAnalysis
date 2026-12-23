@@ -1,6 +1,6 @@
 # Model: driver engine and classic engine (reviewed IBM model, scenarios, verdict)
 
-Updated: 2026-11-21. Commit: 90ed737 (base).
+Updated: 2026-12-23. Commit: 01fea7cb (base).
 
 Backtest: `fa backtest TICKER` (point-in-time vintages of the revenue and free cash flow projections). None applies to the value of one reviewed model, because one ticker gives no sample; the four-step review applies. The classic IBM version 3 is frozen.
 
@@ -48,6 +48,9 @@ The choices of the IBM driver model are the closed decisions of the IBM reviews,
 | A-025 | Beta | 2/3 raw + 1/3 (auto); 0.85 fixed (IBM) | IBM 0.85: DRIVER-REVIEW, row `beta` |
 | A-026 | SBC is a cost | on | IBM review F5 |
 | A-011 | Cost of debt spread | 1.50% (auto); -0.10% (IBM) | IBM: fair value of the debt ladder |
+| A-057 | Limits of the terminal growth | cost of capital less 2% (driver) | T-DCF-2 (IBM review) |
+| A-058 | Sampling rules | 10,000 paths, seed 7, cut after correlation | Classic without `--seed`: the clock |
+| A-062 | Classic engine history rules and guards | 5-year margin, 4 positive years, three cuts | The derived margin does not apply IBM F1 and F5 |
 
 ## Limits
 - P10 and P90 are too narrow (`HIDDEN-ASSUMPTIONS.md` #12, ticket T-DCF-1): read the P50. The chance is too sure.
