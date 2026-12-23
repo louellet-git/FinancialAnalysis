@@ -41,3 +41,8 @@ In the S&P 500 list, 20 of 503 names (4%) have an outside part of 15% or more by
 1. The head of the model (Fundamental Research) decides the treatment: value x (1 - outside part), or the share count of all owners, with a record and the effect on the panel.
 2. No new version of the sleeve before that decision.
 3. The sleeve v1 goes on as registered, on paper only.
+
+## Addition, 2026-12-23: one year is not a safe base
+Fundamental Research (the head of the model) agrees with the fault: ticket `T-20261223-outside-owners`. Its count uses sums of up to five years, and it is the better one: RYAN 60%, KNTK 53%, VIRT 46%,
+VNOM 45%, DVA 26%, PR 26%, FNF 3%, MGM -12%. So MGM is not a clear case (60% in 2025 only), and PR is one. CF is not in that count (19% in 2025).
+Seven of the 20 names of 2026-12-08 have a value that is too high by this fault. Thus the forward record of v1 is not evidence for or against a corrected model.
