@@ -67,7 +67,6 @@ DATA SETS (name: what; maximum age; hosts):
   macro      TB3MS, GS10 (H.15 of the Federal Reserve Board) into macro/official; a month is asked from day 1 of
              the next month and is late after day 8; federalreserve
   gsw        Federal Reserve curve; 1 day; federalreserve
-  fred       the FRED series of the bond functions; 1 day; fred
   futures    VIX futures, CFTC positions, policy path; 1 day; cboe, cftc, atlantafed
   vix        Cboe VIX history file; 1 day; cboe
   bonds      FedInvest prices of the last market day (--bond-days N: the last N days); 1 day; treasurydirect
@@ -272,14 +271,13 @@ impl EnvInfo {
     pub fn describe(&self) -> String {
         let yn = |b: bool| if b { "set" } else { "not set" };
         format!(
-            "SEC contact: {}; keys: tiingo {}, alpaca {}, fred {}, fmp {}\n",
+            "SEC contact: {}; keys: tiingo {}, alpaca {}, fmp {}\n",
             match &self.sec_contact {
                 Ok(source) => source.clone(),
                 Err(_) => "none".to_string(),
             },
             yn(self.keys.tiingo),
             yn(self.keys.alpaca),
-            yn(self.keys.fred),
             yn(self.keys.fmp)
         )
     }

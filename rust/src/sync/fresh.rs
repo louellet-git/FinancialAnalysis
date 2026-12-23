@@ -130,7 +130,6 @@ pub fn keys_of(set: DataSet, ctx: &Ctx, cfg: &SyncConfig, tickers: &[String], in
         DataSet::Rates => vec!["treasury".into(), "bls".into(), "hqm".into()],
         DataSet::Macro => vec!["h15".into()],
         DataSet::Gsw => vec!["gsw".into()],
-        DataSet::Fred => crate::bonds::cached_series_ids(),
         DataSet::Futures => futures_keys(),
         DataSet::Vix => vec!["history".into()],
         DataSet::Bonds => {
@@ -205,7 +204,6 @@ fn cache_date(set: DataSet, ctx: &Ctx, key: &str) -> Option<String> {
         // Its age is the release rule of the series (`state_of`), not a date of a file.
         DataSet::Macro => None,
         DataSet::Gsw => file_date(&crate::forwards::cache_path(&ctx.repo)),
-        DataSet::Fred => file_date(&crate::bonds::cached_series_path(c, key)),
         DataSet::Futures => {
             let dir = c.join("futures");
             if key == "vx" {

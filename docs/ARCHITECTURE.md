@@ -924,7 +924,7 @@ The table of the data sets, with their names, maximum ages and hosts, is in `doc
 
 | Module | Function |
 |---|---|
-| `sync/dataset.rs` | The 14 data sets (`sec`, `filings`, `prices`, `intraday`, `estimates`, `earnings`, `options`, `rates`, `macro`, `gsw`, `fred`, `futures`, `vix`, `bonds`), their maximum ages (one table), hosts and the request pauses of the hosts (`HOSTS`). |
+| `sync/dataset.rs` | The 13 data sets (`sec`, `filings`, `prices`, `intraday`, `estimates`, `earnings`, `options`, `rates`, `macro`, `gsw`, `futures`, `vix`, `bonds`), their maximum ages (one table), hosts and the request pauses of the hosts (`HOSTS`). |
 | `sync/config.rs` | The optional file `sync.toml`: ages, the default list of tickers, the option symbols, the intraday symbols. A wrong key is an error. |
 | `sync/calendar.rs` | Market days: weekends and the holidays of the New York Stock Exchange. A maximum age of 1 day counts market days. |
 | `sync/ledger.rs` | `data/raw/_sync/checked.json`: the date of the last good check of each item (for an item that has no record in its own cache). Not data; it can be deleted. |
