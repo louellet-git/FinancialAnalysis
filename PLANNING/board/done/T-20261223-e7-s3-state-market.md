@@ -2,7 +2,7 @@
 id: T-20261223-e7-s3-state-market
 title: E7.S3, part A - `fa macro state`, what the market prices of a date imply (curve, forwards, real yields, inflation gap, credit spread level, market premium), with the date and the source of each value
 area: cli
-status: in-progress
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: economics
@@ -38,3 +38,16 @@ values, so one place must compute them, or an equality test must join the two. T
 4. The output has a fixed header, and a value that does not exist is empty, never 0.
 
 Entry form (row A1): not a hypothesis run. This is a measurement for a date; no test of an edge, no trial count.
+
+**Result, 2026-12-23.** `fa macro state --date D [--cache DIR] [--out FILE] [--allow-late]` is in `rust/src/macro_test/state.rs`.
+- Real run for 2026-12-22 on the store (commit 2b3d5f1b2): 18 rows, exit code 0, the store not changed. For 2027-01-05 the exit code is 65
+  and the message names the five late series.
+- Maximum ages (days): Treasury nominal 7, Treasury real 7, GSW 14 (the Board file comes into the store one time a week and lags some
+  days), HQM 75 from the month end, premium 14 from the anchor date.
+- Tests: the four of this ticket and one for the base label. Mutants run by the head: a premium folder after the date is read (test 1
+  fails); no age check (test 2 fails). The build agent ran six more mutants before its last change of the reader.
+- Changes from the ticket text: the forward rates are the three one-year forwards that the Board file gives (in 1, 4 and 9 years); no
+  nominal 5-years-in-5-years rate exists in the code, so it has no row. When two engine folders have the same Friday, the folder whose run
+  started last is taken (the rule of the ticket, "the newest Friday overall", was not point in time). An HQM month is used from its
+  publication day (record A-203). The base label of the premium comes from the command line of the run record (`meta.json`).
+- Limit: point in time means selection by the data date. The store holds the version of today of each file.
