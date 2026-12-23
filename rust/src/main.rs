@@ -310,6 +310,13 @@ fn forwards_cmd(fa: &Fa, rest: &[String]) -> ExitCode {
     })
 }
 
+/// Rule R3: one line for each ticker with a hand model and no reviewed bridge. These commands give a value.
+fn warn_bridge(repo: &std::path::Path, args: &[String]) {
+    for t in args.iter().take_while(|a| !a.starts_with('-')) {
+        financial_analysis::dcf::bridge::warn(repo, t);
+    }
+}
+
 /// `fa verdict TICKER --price P ...`
 fn verdict_cmd(fa: &Fa, rest: &[String]) -> financial_analysis::Result<ExitCode> {
     let flag = |name: &str| flag(rest, name);
@@ -367,6 +374,7 @@ fn verdict_cmd(fa: &Fa, rest: &[String]) -> financial_analysis::Result<ExitCode>
         rating: flag("--rating"),
     };
     print_json(&fa.verdict(ticker, price, &opts)?);
+    financial_analysis::dcf::bridge::warn(&fa.repo, ticker);
     Ok(ExitCode::SUCCESS)
 }
 
@@ -436,8 +444,16 @@ fn dispatch(fa: &Fa, args: &[String]) -> financial_analysis::Result<ExitCode> {
         Some("algo") => done(financial_analysis::trading::algo::cli::command(&fa.repo, &args[1..])),
         Some("sync") => done(financial_analysis::sync::command(&fa.repo, &args[1..])),
         Some("import") => done(financial_analysis::company::import_command(&fa.repo, &args[1..])),
-        Some("analyze") => done(financial_analysis::analyze::command(&fa.repo, &args[1..])),
-        Some("report") => done(financial_analysis::report::command(&fa.repo, &args[1..])),
+        Some("analyze") => {
+            let code = done(financial_analysis::analyze::command(&fa.repo, &args[1..]));
+            warn_bridge(&fa.repo, &args[1..]);
+            code
+        }
+        Some("report") => {
+            let code = done(financial_analysis::report::command(&fa.repo, &args[1..]));
+            warn_bridge(&fa.repo, &args[1..]);
+            code
+        }
         Some("serve") => {
             if args[1..].iter().any(|a| a == "-h" || a == "--help") {
                 println!("{}", serve::USAGE);

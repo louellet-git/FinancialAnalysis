@@ -15,6 +15,7 @@ pub mod auto_baserate;
 pub mod auto_cli;
 pub mod auto_cmd;
 pub mod blind;
+pub mod bridge;
 pub mod auto_implied;
 pub mod auto_price;
 pub mod auto_bank;
@@ -81,6 +82,8 @@ mod auto_bank_tests;
 mod auto_insurer_tests;
 #[cfg(test)]
 mod auto_reit_tests;
+#[cfg(test)]
+mod bridge_tests;
 #[cfg(test)]
 mod paths_tests;
 #[cfg(test)]

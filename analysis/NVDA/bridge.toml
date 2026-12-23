@@ -1,0 +1,59 @@
+# Net-debt bridge of NVDA, line by line. Read by `fa dcf bridge` (rust/src/dcf/bridge.rs, rule R3).
+# DRAFT model. No review examined this bridge. The amounts (dollars) are those of
+# analysis/NVDA/research-ledger.md, section B, and of driver_model_paths.toml, comments.
+# The balance sheet is in the 8-K press release of 2026-11-17 (EX-99.1), unaudited. The 10-Q was not filed.
+
+balance_date = "2026-10-25"
+net_debt = -98124000000.0
+review = "not reviewed"
+
+[[lines]]
+name = "Long-term debt (no short-term debt)"
+amount = 32371000000.0
+sign = "+"
+source = "8-K press release of 2026-11-17, balance sheet (research-ledger.md L2f, L10); page not in the repo documents"
+reason = "Interest expense is not in the cash flow, so the debt is subtracted one time (rule F1)."
+
+[[lines]]
+name = "Cash and cash equivalents"
+amount = 29089000000.0
+sign = "-"
+source = "8-K press release of 2026-11-17, balance sheet (research-ledger.md L2f, L10a); page not in the repo documents"
+reason = "Interest income is not in the margin (rule F15)."
+
+[[lines]]
+name = "Marketable debt securities"
+amount = 24423000000.0
+sign = "-"
+source = "8-K press release of 2026-11-17, balance sheet (research-ledger.md L2f, L10b); page not in the repo documents"
+reason = "Cash-like. Their interest is not in the margin (rule F15)."
+
+[[lines]]
+name = "Marketable equity securities, at full fair value"
+amount = 44219000000.0
+sign = "-"
+source = "8-K press release of 2026-11-17, balance sheet (research-ledger.md L2f, L11); page not in the repo documents"
+reason = "Decision of the Head of Fundamental Research. Their gains are not in the margin (rule F15)."
+
+[[lines]]
+name = "Non-marketable securities: 0.5 x the carrying value of 65,528 million"
+amount = 32764000000.0
+sign = "-"
+source = "8-K press release of 2026-11-17, balance sheet (research-ledger.md L2f, L11a); page not in the repo documents"
+reason = "Decision of the Head of Fundamental Research: r = 0.5. The future purchases are charged at (1 - r)."
+
+[[left_out]]
+name = "Guarantees (maximum exposure 108.5 billion on 2026-07-26)"
+reason = "Open: the tag gives a maximum, not an expected loss (research-ledger.md L12)."
+
+[[left_out]]
+name = "Operating lease liabilities (5.494 billion on 2026-07-26)"
+reason = "The lease cost is in the operating income (research-ledger.md L13)."
+
+[[left_out]]
+name = "Purchase obligations"
+reason = "Payments for product that the company will sell: the cost is in the margin (research-ledger.md L14)."
+
+[[left_out]]
+name = "Convertible debt and accrued purchase consideration"
+reason = "Open: they wait for the 10-Q (research-ledger.md L2i; REPORT-DRAFT.md W13)."

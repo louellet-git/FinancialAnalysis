@@ -1,0 +1,13 @@
+# Net-debt bridge of DUOL. Read by `fa dcf bridge` (rust/src/dcf/bridge.rs, rule R3).
+# DUOL has no driver model. Its net debt is in CAPITAL_OVERRIDES (rust/src/dcf/scenarios.rs): "Debt-free; net cash $1.1746B".
+# The repo does not give the lines of that number, thus DUOL fails. docs/HIDDEN-ASSUMPTIONS.md #25 says that the cash
+# side holds held-to-maturity securities and long-term investments, with no amounts.
+
+net_debt = -1174600000.0
+review = "not reviewed"
+missing = [
+    "the amount of cash and cash equivalents",
+    "the amount of held-to-maturity securities",
+    "the amount of long-term investments",
+    "the date of the balance sheet and the filing of each amount",
+]

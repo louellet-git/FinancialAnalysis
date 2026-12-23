@@ -55,6 +55,7 @@ The choices of the IBM driver model are the closed decisions of the IBM reviews,
 - `scenarios.rs` has IBM version 3. Version 4 exists only in `fa dcf drivers IBM`.
 - A first pass (JNJ, ANT, DUOL presets) did not pass the four review steps. Do not use it alone for a trade.
 - The classic engine takes the shares of a curated file: no split factor (A-017).
+- A value for a decision needs a reviewed net-debt bridge (rule R3, `fa dcf bridge`).
 - Published reports in `analysis/IBM/report/` are frozen.
 
 ## Code and command

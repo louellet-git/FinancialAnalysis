@@ -38,3 +38,19 @@ say that a person or a review examined the lines between the debt and the equity
    the tickers that are not reviewed, so a new ticker with no file makes the suite fail.
 7. **What the author must not do.** No new number for a bridge. The lines come from the documents of the ticker. If the documents do not give the lines, the file says so and the
    ticker fails. The state `reviewed` is only for a bridge with a review record of today: IBM (F15). Not JNJ, ANT, NVDA or DUOL.
+
+## Differences from the design
+
+1. **Tickers of the warning.** Only a ticker with a hand model gets the line. A ticker with no hand model (for example MSFT) is out of the scope.
+2. **Place of the warning.** The line goes to stderr, after the output. Thus `--json` output does not change. A command that
+   stops with an error prints no warning.
+3. **Ticker only.** The check does not see `--net-debt`, `--model FILE` or other options of a run.
+4. **More commands.** `fa report` and `fa analyze` give values too, so they print the line also. Their files and the pages of the local server do not have it.
+5. **Fields of the file.** The file has a list `missing` for items that the repo does not give. An entry is a FAIL. A file
+   with no `balance_date` is also a FAIL.
+6. **`CAPITAL_OVERRIDES`.** `scenarios.rs` now holds the overrides in one table, so that the check can list them. The
+   numbers do not change.
+7. **IBM sources.** The repo documents do not give the page of the 10-K for any line. Each line says this. The XBRL amounts
+   come from `analysis/IBM/report/SOURCE-AUDIT.md`, row 25. The date 2025-12-31 comes from rows 24 and 25 (fiscal year 2025).
+8. **JNJ date.** The documents give no single date of a balance sheet. The field holds a text that says which filings the lines use.
+9. **Age.** The check does not examine how old a bridge is. The bridge of IBM is from the balance sheet of 2025-12-31, as its model.

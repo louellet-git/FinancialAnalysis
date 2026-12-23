@@ -126,6 +126,7 @@ fa dcf drivers IBM --set beta=1.0 [--shift-bounds] --flat sbc_ratio=0.0254 --ram
 fa dcf classic JNJ [--sims 10000] [--years 10] [--growth 0.15] [--wacc 0.10] [--terminal-growth 0.03] [--seed 7] [--data-dir D]
 fa dcf classic IBM --margin-mean 0.145 --margin-std 0.02 --net-debt 54e9 --shares 948675228   # classic engine, value per share
 fa dcf scenarios IBM [--data-dir D] [--json]      # bear, base, bull; value per share after net debt
+fa dcf bridge [TICKER ...]                        # net-debt bridge of analysis/TICKER/bridge.toml (rule R3); no ticker: each hand model; exit 3 on a FAIL; no network
 fa dcf models                                     # tickers that have a driver model file
 fa backtest IBM [--horizon 3] [--simulations 10000] [--seed 7] [--data-dir D]   # vintage backtest, no network
 fa dcf calibrate [--cache DIR] [--out FILE] [--no-bands]   # AR(1) parameters of growth and margins from the company cache, band coverage, no network

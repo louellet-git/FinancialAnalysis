@@ -1,0 +1,40 @@
+# Net-debt bridge of JNJ, line by line. Read by `fa dcf bridge` (rust/src/dcf/bridge.rs, rule R3).
+# First pass. No review examined this bridge. The amounts (dollars) are those of
+# analysis/JNJ/FIRST-PASS.md and of the comments at the top of driver_model.toml.
+# The documents do not give one balance sheet date: the lines come from the Q2-2026 10-Q, except where the line says a different document.
+
+balance_date = "Q2-2026 10-Q, with the pension of the FY2025 10-K and the Q3-2026 talc charge"
+net_debt = 41050000000.0
+review = "not reviewed"
+
+[[lines]]
+name = "Debt: short-term borrowings 11.69 and long-term debt 37.34 billion"
+amount = 49040000000.0
+sign = "+"
+source = "driver_model.toml, comments (Q2-2026 10-Q); page not in the repo documents"
+reason = "A stock, on the F15 convention of IBM (driver_model.toml, comments)."
+
+[[lines]]
+name = "Pension and OPEB liability 6.96 billion, after 21% tax, liability only"
+amount = 5500000000.0
+sign = "+"
+source = "driver_model.toml, comments (FY2025 10-K); page not in the repo documents"
+reason = "A stock, on the F15 convention of IBM (driver_model.toml, comments)."
+
+[[lines]]
+name = "Talc reserves about 9.2 billion before tax, after 21% tax"
+amount = 7270000000.0
+sign = "+"
+source = "driver_model.toml, comments (about 3.7 billion of the Q2-2026 10-Q and 5.52 billion of the Q3-2026 litigation special item); page not in the repo documents"
+reason = "A claim on the equity (FIRST-PASS.md). Open: it is not known whether past talc payments are in the historical cash flow (FIRST-PASS.md, F15)."
+
+[[lines]]
+name = "Cash and marketable securities: 20.42 and 0.34 billion"
+amount = 20760000000.0
+sign = "-"
+source = "driver_model.toml, comments (Q2-2026 10-Q); page not in the repo documents"
+reason = "A stock, on the F15 convention of IBM (driver_model.toml, comments)."
+
+[[left_out]]
+name = "Operating leases (1.4 billion)"
+reason = "Their flows are already in the margin (driver_model.toml, comments)."

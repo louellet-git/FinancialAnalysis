@@ -1,0 +1,37 @@
+# Net-debt bridge of IBM, line by line. Read by `fa dcf bridge` (rust/src/dcf/bridge.rs, rule R3).
+# This is the reviewed version 3 bridge: analysis/IBM/README.md, "Net-debt bridge", and REVIEW.md F15.
+# The amounts are those of that table (dollars). No model reads this file, and no number of a model changes.
+
+balance_date = "2025-12-31"   # analysis/IBM/report/SOURCE-AUDIT.md, rows 24 and 25 (FY2025)
+net_debt = 54000000000.0
+review = "reviewed"
+review_record = "analysis/IBM/REVIEW.md"
+
+[[lines]]
+name = "Total debt, with the current part and finance leases"
+amount = 61300000000.0
+sign = "+"
+source = "REVIEW.md F15; README.md bridge table (8-K / 10-K); FY2025 10-K, section and page not in the repo documents; report/SOURCE-AUDIT.md row 25 (XBRL 61,259 million)"
+reason = "A stock. The free cash flow is before interest expense (REVIEW.md F1), so the debt is counted one time."
+
+[[lines]]
+name = "Pension and postretirement liability, after 21% tax"
+amount = 7100000000.0
+sign = "+"
+source = "REVIEW.md F15; README.md bridge table ($9.0B liability x 0.79); FY2025 10-K retirement-benefits note, page not in the repo documents; report/SOURCE-AUDIT.md row 25 (XBRL 9,020 million)"
+reason = "A stock. Liability only: the surplus asset of the overfunded US qualified plan is not counted."
+
+[[lines]]
+name = "Cash and equivalents, and marketable securities"
+amount = 14400000000.0
+sign = "-"
+source = "REVIEW.md F15; README.md bridge table; FY2025 10-K, section and page not in the repo documents; report/SOURCE-AUDIT.md row 25 (XBRL 13,587 + 830 million)"
+reason = "A stock. Its interest income is removed from the margin (net-interest FCFF)."
+
+[[left_out]]
+name = "Operating leases"
+reason = "The full rent is already in the operating cash flow (REVIEW.md F15)."
+
+[[left_out]]
+name = "Financing receivables"
+reason = "The income of the captive stays in the flows. A credit for the stock too counts it two times (REVIEW.md F15)."
