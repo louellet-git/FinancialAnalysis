@@ -1,6 +1,7 @@
 # The base sleeve: the market, with one risk control rule (design)
 
-Head of Quant Research (louellet-git), 2026-12-23. Ticket `T-20261223-base-sleeve`. Order of the Head of Staff on the route of the firm. Gate: Quality and Risk. No strategy was run for this page.
+Head of Quant Research (louellet-git), 2026-12-23. Ticket `T-20261223-base-sleeve`. Order of the Head of Staff on the route of the firm. Gate of Quality and Risk: PASS with conditions A to D,
+2026-12-23 (PR 614); the conditions are in sections 1, 4, 5 and 6. No strategy was run for this page.
 
 **Answer first.** Hold SPY at a fixed share of the sleeve, and hold the rest in cash or Treasury bills. The fixed share is the risk control. Do not use a rule that follows volatility: in the live
 record of such an index, a fixed mix with the same risk had the same return and needs no model. This sleeve has no edge and claims none. It gives the market return for the risk that the owner accepts.
@@ -11,10 +12,12 @@ record of such an index, a fixed mix with the same risk had the same return and 
 | Item | Definition |
 |---|---|
 | Holding | The share w in SPY, 1 - w in cash (paper) or a Treasury bill fund (real money) |
-| Choice of w | The largest of 100%, 90%, ... 40% whose largest fall in the registered window (section 4) is not larger than L |
+| Choice of w | The largest of 100%, 90%, ... 40% whose largest fall is not larger than L on both series of section 4: the month ends from 1963 and the daily closes from 1993 |
 | Trade | On the first trading day of a month: if the share of SPY is more than 5 points away from w, trade back to w. If not, no order |
 | In a fall | No sale. The rule buys when the share is too low |
 | Change of w | Only with a new L from the owner, not after a fall or a rise |
+
+**Frozen (condition A):** the band (5 points), the day (first trading day of a month), the cost (0.10%) and the list of w (40% to 100% by 10). A change after the table is seen makes the run a trial, and a trial needs an entry.
 
 **Size of the numbers.** The price of SPY fell 56% from 2007-10 to 2009-03, and had a new high in 2013-03. A share of 60% had a fall of about one third. So L = 30% to 35% points to a share of about 60%. The
 run gives the exact table.
@@ -51,21 +54,29 @@ even chance. So row A1 refuses a test, and the simple rule stays.
 | Edge and who pays | No edge. The holder of stocks gets a premium for the risk of a fall |
 | Evidence class | (b), a live record, for the choice between the two rules |
 | Power | Not applicable: the run is a measurement and it has no test, so no trial is added |
-| Data | French monthly market and bill returns, 1963-07 to 2026-09 (store) [2]. A stress line from 1926 to 1962 with the Shiller file: monthly means, so it shows falls that are too small |
+| Data | French monthly market and bill returns, 1963-07 to 2026-09 (store) [2]. Daily closes of SPY from 1993 (store) [5], because month ends hide a part of a fall (condition B). They have no dividends, so this fall is a little too large; this is on the safe side. A stress line from 1926 to 1962 with the Shiller file: monthly means, so it shows falls that are too small |
 | Output | For each w from 40% to 100%: return, volatility, largest fall, months below the peak, worst 12 months, number of trades. Cost 0.10% of each trade |
 | Choice after the run | None. L is written before the run, and w follows from the table |
 | Cost | About 15 USD of tokens, one small Rust command |
 
-The past gives no upper limit. In the window the largest fall can be smaller than the next one: the stress line shows this.
+**The stress line does not choose w (condition C).** The page of results prints its fall for the chosen w next to L, with this sentence: the past gives no upper limit. The owner sees it when L is confirmed.
+
+**What a pass is (condition D).** The sleeve claims no edge, so a pass is a pass of the implementation:
+1. L is in a committed file with the word of the owner, before the run.
+2. After each monthly check of the paper sleeve, the share of SPY is within 5 points of w.
+3. The yearly return of the paper sleeve is within 0.5 points of the mix of SPY and cash for the same days, after the fee and the cost.
+4. The largest fall stays below L. A fall to L is not a fail of the idea. It is a breach that stops the sleeve (section 6).
 
 ## 5. Cost of the sleeve
-- Fee a year: SPY 0.0945%, VOO and IVV 0.03%, SPYM 0.02% [4]. For 200,000 USD the difference between SPY and VOO is about 130 USD a year. Paper uses SPY, because our programs and the benchmark use it. Real
-  money should use a fund with the low fee.
+- Fee a year: SPY 0.0945%, VOO and IVV 0.03%, SPYM 0.02% [4]. For 200,000 USD the difference between SPY and VOO is about 130 USD a year. Paper uses SPY, because our programs and the benchmark use it. The fee is
+  information only: no program sends a live order, and that needs a new owner approval.
 - Trades: a few each year. Work: one check each month.
 
-## 6. Two controls that do not fit (for Quality and Risk)
+## 6. Two controls (the decision of Quality and Risk)
 1. **The sleeve stop (control 4: a fall of 10% from the peak).** At w = 60%, SPY gave a fall of this size 7 times since 1993; at 80%, 8 times. The stop blocks new orders, so the sleeve cannot buy near a low
-   point, which is the opposite of the rule. Proposal: for this sleeve only, the stop is at L, and at 10% there is a message and no stop.
+   point, which is the opposite of the rule. Accepted in principle for this sleeve only: (a) only for a fixed mix of SPY and
+   cash in the envelope, with no option, no short and no leverage; (b) at 10% there is an ALERT, and the monthly trade goes on; (c) at a fall of L, on daily marks, the sleeve sends no new order and writes an ALERT,
+   and only the owner starts it again. Quality and Risk writes this into section 8 after L is set. Until then control 4 does not change.
 2. **The daily stop (2% of the sleeve).** At w = 60% it comes on about 2 days a year; at 80%, 5 to 6. The rule trades on 12 days a year at most, so a stop for one day does no harm. No change.
 
 The cap of 5% of the sleeve for each order and 10 orders a day means that the first build at 60% needs 12 orders, on two days. No change.
