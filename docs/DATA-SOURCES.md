@@ -286,6 +286,8 @@ Not read: a separate agreement for market data (IEX quotes) beyond these terms; 
     prior written consent."
   - *Customer agreement*, section 30 (files.alpaca.markets, AcctAppMarginAndCustAgmt.pdf): "I agree not to reproduce, distribute, sell or
     commercially exploit the market data in any manner without written consent from Alpaca."
+  - *A cache in one session is permitted (Quality and Risk, 2026-12-22).* Only the sessions of the key holder read it, and it is
+    never pushed.
   - *Old symbols (Fundamental Research, 2026-12-23):* the free feed `sip` gives daily and monthly bars from 2016-01 also for symbols that left the exchange
     (196 of 200 random inactive symbols; read at run time, no copy). A symbol can belong to a new company later: join on the CIK and the exit date.
     *Open:* no clause was found or read for a study that reads many of them; the rule above applies (own aggregates only).
