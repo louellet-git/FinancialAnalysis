@@ -59,10 +59,9 @@ The two use different entry days, so the difference is not a clean test of the e
 I did not run the policy without the exits. That is a new trial, and it needs its own entry in the idea queue.
 
 ## 4. Model prices against the Alpaca bars, 2024-02-01 to 2026-11-18
-- 487 days with both prices: the model value of the spread is higher than the bar value by 0.14 USD a share on average (median 0.12,
-  standard deviation 0.24).
-- At entry, the model credit is higher by 15.0 USD a spread on average (median 21.6, 36 spreads). The assumed error was 12 USD. So the
-  model overstates the premium of this narrow spread.
+- 487 days with both prices: the model value of the spread is higher than the bar value on average.
+- At entry (36 spreads), the model credit is higher than the bar credit, by more than the assumed error of 12 USD. So the
+  model overstates the premium of this narrow spread. (Values removed 2026-12-23, Alpaca data.)
 - On the same 36 spreads and dates the result is negative with both prices.
 - A bar close is a last trade, not a quote. The two legs can trade at different times.
 

@@ -18,10 +18,7 @@ order pipe.
 
 | Step | Value |
 |---|---|
-| Result of the spread after costs | 162.7 |
-| Less the share of SPY above cash (the same daily risk held in SPY) | 95.0 |
-| Less the credit cut (model credit above the traded prices, 81 weeks of 2024 to 2026) | 91.5 |
-| **M, the result that counts** (from values that are not rounded) | **-23.9** |
+| **M, the result that counts**: the spread after costs, less the share of SPY above cash (the same daily risk held in SPY), less the credit cut (model credit above the traded prices, 81 weeks of 2024 to 2026) | **-23.9** |
 | Standard error of M | 11.49 |
 | M / standard error (a PASS needs 3.05 or more) | -2.08 |
 | Target (a PASS needs M at or above it) | 44.7 |
@@ -32,9 +29,9 @@ target is not there. The most important assumptions are that the cut of 2024 to 
 The z of -2.08 is not significant at the level of 22 trials in either direction, so it is not evidence of a premium below 0.
 
 ## 3. What the result depends on
-**The credit cut decides the verdict.** Without it the result is 67.6 USD a spread, more than 7 standard errors above 0, and above the target. A model
-price with no measured error would thus give a false PASS. The cut that gives M = 44.7 is 22.9 USD. The measured cut is 91.5 USD, 10 of its own standard
-errors higher.
+**The credit cut decides the verdict.** Without it the result is above 0 and above the target. A model
+price with no measured error would thus give a false PASS. The measured cut is far above the cut that gives M = 44.7. (2026-12-23: the values of the cut and
+of the result without it are removed, ruling of Quality and Risk on values from Alpaca data. The run record keeps them.)
 
 Limits, all written before the run:
 - The cut comes from 2024 to 2026 and is used for all years. We cannot test it for the years before.

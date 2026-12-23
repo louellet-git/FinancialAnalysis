@@ -18,3 +18,5 @@ Order of the Head of Staff, 2026-12-23. Page: `trading/research/2026-12-23-base-
 the run, a second calculation with different code checks the table.
 
 2026-12-23: PR 621 is on main (PASS of Quality and Risk). Order of the next steps: the owner types L; a pull request with the file of L, which Quality and Risk merges; the run; the second calculation.
+
+2026-12-23, Quality and Risk, condition D: the page gives only "within 0.5 points: yes or no", with the French daily series as the index. The return of the sleeve with its fixed share stays out of the repo, because it gives the return of SPY again (a price from Alpaca data).
