@@ -32,6 +32,7 @@
    "costs_and_expenses_total": null,
    "currency": "USD",
    "da_total": 1378000000.0,
+   "da_total_companyfacts": 1378000000.0,
    "debt_current": 14022000000.0,
    "deferred_income_tax": null,
    "deferred_revenue_current": 15164000000.0,
@@ -164,6 +165,7 @@
     "cogs_total": "us-gaap/CostOfRevenue",
     "contract_assets_current": "us-gaap/ContractWithCustomerAssetNetCurrent",
     "da_total": "= depreciation + opex_amortization",
+    "da_total_companyfacts": "= depreciation + opex_amortization",
     "debt_current": "= short_term_borrowings + long_term_debt_current",
     "deferred_revenue_current": "us-gaap/DeferredRevenueCurrent",
     "deferred_revenue_noncurrent": "us-gaap/DeferredRevenueNoncurrent",
@@ -234,6 +236,7 @@
     "total_current_assets": "us-gaap/AssetsCurrent",
     "total_current_liabilities": "us-gaap/LiabilitiesCurrent",
     "total_debt": "= debt_current + long_term_debt",
+    "total_debt_companyfacts": "= debt_current + long_term_debt",
     "total_equity_incl_nci": "us-gaap/StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
     "total_liabilities": "us-gaap/Liabilities",
     "total_liabilities_and_equity": "us-gaap/LiabilitiesAndStockholdersEquity"
@@ -245,6 +248,7 @@
    "total_current_assets": 31192000000.0,
    "total_current_liabilities": 36485000000.0,
    "total_debt": 70826000000.0,
+   "total_debt_companyfacts": 70826000000.0,
    "total_equity_incl_nci": 36206000000.0,
    "total_liabilities": 118805000000.0,
    "total_liabilities_and_equity": 155011000000.0
@@ -279,6 +283,7 @@
    "costs_and_expenses_total": null,
    "currency": "USD",
    "da_total": 5021000000.0,
+   "da_total_companyfacts": 5021000000.0,
    "debt_current": 6424000000.0,
    "deferred_income_tax": -957000000.0,
    "deferred_revenue_current": 16101000000.0,
@@ -414,6 +419,7 @@
     "cogs_total": "us-gaap/CostOfRevenue",
     "contract_assets_current": "us-gaap/ContractWithCustomerAssetNetCurrent",
     "da_total": "= depreciation + opex_amortization",
+    "da_total_companyfacts": "= depreciation + opex_amortization",
     "debt_current": "= short_term_borrowings + long_term_debt_current (same value, counted one time: short_term_borrowings = long_term_debt_current)",
     "deferred_income_tax": "us-gaap/DeferredIncomeTaxExpenseBenefit",
     "deferred_revenue_current": "us-gaap/DeferredRevenueCurrent",
@@ -496,6 +502,7 @@
     "total_current_assets": "us-gaap/AssetsCurrent",
     "total_current_liabilities": "us-gaap/LiabilitiesCurrent",
     "total_debt": "= debt_current + long_term_debt",
+    "total_debt_companyfacts": "= debt_current + long_term_debt",
     "total_equity_incl_nci": "us-gaap/StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
     "total_liabilities": "us-gaap/Liabilities",
     "total_liabilities_and_equity": "us-gaap/LiabilitiesAndStockholdersEquity"
@@ -507,6 +514,7 @@
    "total_current_assets": 36944000000.0,
    "total_current_liabilities": 38658000000.0,
    "total_debt": 61260000000.0,
+   "total_debt_companyfacts": 61260000000.0,
    "total_equity_incl_nci": 32740000000.0,
    "total_liabilities": 119139000000.0,
    "total_liabilities_and_equity": 151880000000.0

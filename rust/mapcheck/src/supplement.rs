@@ -4,11 +4,14 @@
 //! that gives its capex only for each segment, or with its own tag, has no capex in the
 //! company facts. The 10-K has the value. This module gets it.
 //!
-//! The scope is small on purpose. Only the variables in `FILLED` can get a value, and
+//! The gap fill is small on purpose. Only the variables in `FILLED` can get a value, and
 //! only when a critical input of the fiscal year has no value (`TRIGGERS`). Each value
 //! has a source text that starts with "filing", and the checks give a warning for it.
+//!
+//! A second way (`lines`): the variables in `FROM_LINES` take the value of the statement
+//! lines of the 10-K, also when the company facts have a value.
 
-use crate::filing::{capex_lines_in, has_investing_lines, load_filing, member_value, outflow, variable_of_tag, Filing, Line, MemberFact, Statement, YearView};
+use crate::filing::{capex_lines_in, debt_lines_in, depreciation_lines_in, depreciation_value, input_value, liability_total, has_investing_lines, load_filing, member_value, outflow, variable_of_tag, Filing, Line, MemberFact, Statement, YearView, OPERATING_TOTALS};
 use crate::registry::Registry;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -19,7 +22,7 @@ pub const TRIGGERS: [&str; 3] = ["revenue", "capex", "shares_diluted"];
 pub const FILLED: [&str; 4] = ["revenue", "capex", "shares_diluted", "shares_basic"];
 
 /// The variables whose value the lines of the 10-K replace, for each fiscal year that the 10-K holds.
-pub const FROM_LINES: [&str; 2] = ["capex", "capitalized_software"];
+pub const FROM_LINES: [&str; 4] = ["capex", "capitalized_software", "da_total", "total_debt"];
 
 /// What the mapper asks of the filing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -148,6 +151,34 @@ impl Supplement {
         load_filing(ticker, &folder).ok().map(|filing| Supplement::new(registry, filing))
     }
 
+    /// `da_total` (lines of the operating section) or `total_debt` (lines of the liabilities side of the
+    /// balance sheet) for the fiscal year that ends on `end`. None: the filing does not hold this statement
+    /// for this year (a 10-K has two balance sheets and three cash-flow years). `Filled::Keep`: the lines are
+    /// not reliable, or there is no line; the company-facts value stays. No line is not a value of 0.
+    fn input_lines(&self, end: &str, name: &str) -> Option<Filled> {
+        let year = self.filing.year(end)?;
+        let debt = name == "total_debt";
+        let statement = year.statements.iter().find(|s| s.kind == if debt { "balance" } else { "cash" })?;
+        let found = if debt {
+            liability_total(statement)?.value?;
+            debt_lines_in(Some(statement), year.members, &self.variables)
+        } else {
+            // A year of another statement only (no operating total): not a year of this statement.
+            statement.lines().iter().find(|l| OPERATING_TOTALS.contains(&l.tag.as_str()))?.value?;
+            depreciation_lines_in(Some(statement), year.members, &self.variables)
+        };
+        let accession = &self.filing.accession;
+        let result = if debt { input_value(&found) } else { depreciation_value(&found, &self.variables) };
+        Some(match result {
+            Ok(value) => {
+                let tags: Vec<String> = found.lines.iter().map(|(l, effect)| format!("{}{}", if *effect < 0.0 { "less " } else { "" }, l.tag)).collect();
+                let edge = if !debt && self.filing.is_oldest_year(end) { " [oldest year of this 10-K: earlier years use the company facts, with a different line definition]" } else { "" };
+                Filled::Value(value, format!("{LINES_PREFIX}{accession}: {}{edge}", tags.join(" + ")))
+            }
+            Err(why) => Filled::Keep(format!("10-K {accession} not used: {why}")),
+        })
+    }
+
     /// `capex` (equipment lines) or `capitalized_software` for the fiscal year that ends on `end`, from the
     /// capex lines of the 10-K (calculation tree rule, `filing::capex_lines_in`). The source text lists the
     /// lines that the value sums. Both variables of one year come from one source: if the equipment lines are
@@ -158,6 +189,9 @@ impl Supplement {
         }
         if !self.open(end) {
             return None;
+        }
+        if name == "da_total" || name == "total_debt" {
+            return self.input_lines(end, name);
         }
         let year = self.filing.year(end)?;
         let cash = year.statements.iter().find(|s| s.kind == "cash")?;
@@ -493,5 +527,35 @@ mod tests {
         // No earnings per share: the largest class.
         assert_eq!(share_count(&equal, |_, _| None).unwrap().0, 375.0);
         assert!(share_count(&[], |_, _| None).is_none());
+    }
+
+    #[test]
+    fn debt_and_depreciation_lines_replace_only_the_years_that_the_statement_has() {
+        let registry = Registry::embedded().unwrap();
+        let total = line("us-gaap_LiabilitiesAndStockholdersEquity", 1.0, 900.0, vec![
+            line("us-gaap_ShortTermBorrowings", 1.0, 25.0, vec![]),
+            line("us-gaap_LongTermDebtNoncurrent", 1.0, 100.0, vec![]),
+        ]);
+        let balance = Statement { kind: "balance".into(), name: "Balance".into(), role: "b".into(), roots: vec![total] };
+        let operating = line("us-gaap_NetCashProvidedByUsedInOperatingActivities", 1.0, 50.0, vec![line("us-gaap_DepreciationAndAmortization", 1.0, 30.0, vec![])]);
+        let mut f = filing(Vec::new(), HashMap::new());
+        f.statements = vec![balance, Statement { kind: "cash".into(), name: "Cash".into(), role: "c".into(), roots: vec![operating] }];
+        // An older year of the cash-flow statement with no balance values.
+        let mut old = f.statements.clone();
+        old[0].roots[0].value = None;
+        f.earlier = vec![crate::filing::FilingYear { end: "2022-12-31".into(), statements: old, values: HashMap::new(), members: HashMap::new() }];
+        let supplement = Supplement::new(&registry, f);
+        let (debt, source) = value(supplement.lines("2024-12-31", "total_debt"));
+        assert_eq!(debt, 125.0);
+        assert_eq!(source, "10-K lines 0000000001-25-000001: us-gaap_ShortTermBorrowings + us-gaap_LongTermDebtNoncurrent");
+        assert_eq!(value(supplement.lines("2024-12-31", "da_total")).0, 30.0);
+        assert_eq!(value(supplement.lines("2022-12-31", "da_total")).0, 30.0);
+        assert!(supplement.lines("2022-12-31", "total_debt").is_none(), "no balance sheet for this year");
+        assert!(supplement.lines("2019-12-31", "da_total").is_none());
+        // No debt line is not a debt of 0: the company-facts value stays.
+        let none = Statement { kind: "balance".into(), name: "Balance".into(), role: "b".into(), roots: vec![line("us-gaap_Liabilities", 1.0, 9.0, vec![])] };
+        let mut g = filing(Vec::new(), HashMap::new());
+        g.statements = vec![none];
+        assert!(matches!(Supplement::new(&registry, g).lines("2024-12-31", "total_debt"), Some(Filled::Keep(note)) if note.ends_with("not used: no line")));
     }
 }

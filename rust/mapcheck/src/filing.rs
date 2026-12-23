@@ -44,10 +44,17 @@ struct Patterns {
     not_capex_label: Regex,
     intangibles: Regex,
     not_a_payment: Regex,
-    da: Regex,
-    not_da: Regex,
+    depreciation: Regex,
+    not_depreciation: Regex,
+    amortization: Regex,
+    asset_amortization: Regex,
+    not_asset_amortization: Regex,
+    intangible: Regex,
+    lease: Regex,
     debt: Regex,
+    debt_label: Regex,
     not_debt: Regex,
+    not_debt_label: Regex,
 }
 
 fn patterns() -> &'static Patterns {
@@ -73,10 +80,23 @@ fn patterns() -> &'static Patterns {
             not_capex_label: re("business(es)?\\b|acquisition"),
             intangibles: re("IntangibleAssets|Spectrum|Licenses"),
             not_a_payment: re("^Proceeds|Businesses|Acquisitions?Net"),
-            da: re("Depreciation|Amortization|Depletion"),
-            not_da: re("DebtDiscount|DebtIssuance|FinancingCosts|DeferredCharges|Premium|ShareBased|Contract|Content"),
-            debt: re("Debt|Borrowings|NotesPayable|CommercialPaper|LineOfCredit|LongTermNotes|SeniorNotes"),
-            not_debt: re("DebtSecurities|RightOfUse|PropertyPlant|Receivable|Investments?$"),
+            // Depreciation and amortization, for a line with no standard variable. A line that says
+            // depreciation or depletion is one. A line that says only amortization is one only if it says
+            // what long-life asset it amortizes (an intangible asset, software, an acquired asset), or if it
+            // is the bare amortization line. Amortization of other items (leases, incentives, commissions,
+            // contract costs, content, financing costs, premiums) is not in the standard variable.
+            depreciation: re("Depreciat|Depletion"),
+            not_depreciation: re("^GainLoss|IncomeTax|DeferredTax"),
+            amortization: re("Amorti[sz]"),
+            asset_amortization: re("Intangible|Software|Acquired|Purchased ?Technology"),
+            intangible: re("Intangible"),
+            lease: re("Lease|Right.?Of.?Use"),
+            not_asset_amortization: re("Incentive|Commission|Contract|Content|Film|Debt|Financing|Discount|Premium|Deferred|Inventor|Share.?Based|Stock.?Based|Compensation|Pension|Retirement|Investment|Securities|Acquisition.?Cost"),
+            // Interest-bearing debt, for a line with no standard variable. Lease lines are not in the list.
+            debt: re("Debt|Borrowing|NotesPayable|SeniorNotes|SubordinatedNotes|SecuredNotes|ConvertibleNotes|LongTermNotes|CommercialPaper|Lines?OfCredit|CreditFacilit|Debenture|TermLoan|LoansPayable|Mortgage(Note|Loan|sPayable)|BondsPayable|SecuritizationBonds|MortgageBonds"),
+            debt_label: re("\\bdebt\\b|borrowing|notes payable|senior notes|convertible notes|commercial paper|lines? of credit|credit facilit|debenture|term loan|loans payable|bonds payable|securitization bonds|mortgage bonds"),
+            not_debt: re("OtherThan|Excluding|DebtSecurities|Investments?$|RightOfUse|^Accrued|InterestPayable|AccruedInterest|Derivative|Deposits|StockholdersEquity"),
+            not_debt_label: re("other than|excluding|accrued interest|interest payable|derivative|deposits"),
         }
     })
 }
@@ -755,14 +775,147 @@ pub fn intangible_purchase_lines<'a>(filing: &'a Filing, variables: &HashMap<Str
         .collect()
 }
 
-pub fn depreciation_lines(filing: &Filing) -> Vec<&Line> {
-    let p = patterns();
-    lines_matching(filing.statement("cash"), &p.da, &OPERATING_TOTALS, Some(&p.not_da))
+/// The lines of one input, found with the calculation tree.
+#[derive(Debug, Default)]
+pub struct InputLines<'a> {
+    /// Each line with its effect on the total of the section (+1 or -1, the product of the weights).
+    pub lines: Vec<(&'a Line, f64)>,
+    /// Lines of the input with no consolidated value, but with a value for a segment member.
+    pub unresolved: Vec<&'a Line>,
 }
 
-pub fn debt_lines(filing: &Filing) -> Vec<&Line> {
+impl<'a> InputLines<'a> {
+    /// The sum of the lines with their effects (None: no line with a value).
+    pub fn value(&self) -> Option<f64> {
+        (!self.lines.is_empty()).then(|| self.lines.iter().map(|(l, effect)| effect * l.value.unwrap_or(0.0)).sum())
+    }
+
+    pub fn all(&self) -> Vec<&'a Line> {
+        self.lines.iter().map(|(l, _)| *l).collect()
+    }
+}
+
+/// Go down the tree below `line`. A line that `is_input` accepts is counted, and its parts are not: the
+/// parent already contains them. The same tag counts one time.
+fn visit_input<'a>(line: &'a Line, sign_above: f64, members: &Members, is_input: &dyn Fn(&Line) -> bool, seen: &mut HashSet<&'a str>, out: &mut InputLines<'a>) {
+    // The equity side of the balance sheet has no debt and no depreciation (the equity part of a
+    // convertible note is not debt).
+    let name = local(&line.tag);
+    if ["StockholdersEquity", "PartnersCapital", "MembersEquity"].iter().any(|t| name.starts_with(t)) {
+        return;
+    }
+    let effect = sign_above * line.weight;
+    if is_input(line) {
+        if line.value.is_some() {
+            if seen.insert(line.tag.as_str()) {
+                out.lines.push((line, effect));
+            }
+            return;
+        }
+        // No consolidated value. With a segment value only (not 0), the amount is not known. With no
+        // value at all, the line is empty in this year (or it is a heading): look at its parts.
+        if line.children.is_empty() {
+            let segment_value = members.get(&line.tag).is_some_and(|facts| facts.iter().any(|f| f.value != 0.0));
+            if segment_value && seen.insert(line.tag.as_str()) {
+                out.unresolved.push(line);
+            }
+            return;
+        }
+    }
+    for child in &line.children {
+        visit_input(child, effect, members, is_input, seen, out);
+    }
+}
+
+/// The standard variables of a depreciation and amortization line.
+const DA_VARIABLES: [&str; 3] = ["da_total", "depreciation", "opex_amortization"];
+/// The standard variables of a debt line. A finance lease on its own line is not one of them.
+const DEBT_VARIABLES: [&str; 6] = ["total_debt", "debt_current", "short_term_borrowings", "long_term_debt_current", "long_term_debt", "long_term_debt_total"];
+
+/// True if the line says depreciation or depletion (or its variable is depreciation or the total).
+pub fn says_depreciation(line: &Line, variables: &HashMap<String, String>) -> bool {
     let p = patterns();
-    lines_matching(filing.statement("balance"), &p.debt, &LIABILITY_TOTALS, Some(&p.not_debt))
+    matches!(line.variable(variables), Some("da_total" | "depreciation")) || p.depreciation.is_match(local(&line.tag)) || p.depreciation.is_match(&line.label)
+}
+
+fn is_da_line(line: &Line, variables: &HashMap<String, String>) -> bool {
+    if let Some(variable) = line.variable(variables) {
+        return DA_VARIABLES.contains(&variable);
+    }
+    let p = patterns();
+    let (name, label) = (local(&line.tag), line.label.as_str());
+    if p.depreciation.is_match(name) || p.depreciation.is_match(label) {
+        return !p.not_depreciation.is_match(name);
+    }
+    if !(p.amortization.is_match(name) || p.amortization.is_match(label)) {
+        return false;
+    }
+    // The bare amortization line (AMD: us-gaap_AdjustmentForAmortization, "Amortization").
+    let bare = name == "AdjustmentForAmortization" || label.trim().eq_ignore_ascii_case("amortization");
+    let asset = p.asset_amortization.is_match(name) || p.asset_amortization.is_match(label);
+    // A lease line is out. A line that the filer does not split, for intangible assets and leased
+    // assets together, is in (AVGO).
+    let says = |r: &Regex| r.is_match(name) || r.is_match(label);
+    (bare || asset) && !says(&p.not_asset_amortization) && (says(&p.intangible) || !says(&p.lease))
+}
+
+fn is_debt_line(line: &Line, variables: &HashMap<String, String>) -> bool {
+    if let Some(variable) = line.variable(variables) {
+        return DEBT_VARIABLES.contains(&variable);
+    }
+    let p = patterns();
+    let (name, label) = (local(&line.tag), line.label.as_str());
+    (p.debt.is_match(name) || p.debt_label.is_match(label)) && !p.not_debt.is_match(name) && !p.not_debt_label.is_match(label)
+}
+
+/// The depreciation and amortization lines: the lines below the operating total of the cash-flow statement.
+pub fn depreciation_lines_in<'a>(cash: Option<&'a Statement>, members: &Members, variables: &HashMap<String, String>) -> InputLines<'a> {
+    let mut out = InputLines::default();
+    let Some(top) = cash.and_then(|c| c.lines().into_iter().find(|l| OPERATING_TOTALS.contains(&l.tag.as_str()))) else { return out };
+    let mut seen = HashSet::new();
+    for child in &top.children {
+        visit_input(child, 1.0, members, &|l| is_da_line(l, variables), &mut seen, &mut out);
+    }
+    out
+}
+
+/// The total of the liabilities side of the balance sheet: liabilities and equity, or liabilities.
+pub fn liability_total(balance: &Statement) -> Option<&Line> {
+    let lines = balance.lines();
+    LIABILITY_TOTALS.iter().rev().find_map(|tag| lines.iter().find(|l| l.tag == *tag).copied())
+}
+
+/// The debt lines: the lines below the total of the liabilities side of the balance sheet.
+pub fn debt_lines_in<'a>(balance: Option<&'a Statement>, members: &Members, variables: &HashMap<String, String>) -> InputLines<'a> {
+    let mut out = InputLines::default();
+    let Some(top) = balance.and_then(liability_total) else { return out };
+    let mut seen = HashSet::new();
+    for child in &top.children {
+        visit_input(child, 1.0, members, &|l| is_debt_line(l, variables), &mut seen, &mut out);
+    }
+    out
+}
+
+/// The value of an input from its lines, or why the lines are not reliable.
+pub fn input_value(found: &InputLines) -> Result<f64, String> {
+    if let Some(line) = found.unresolved.first() {
+        return Err(format!("the line {} has no consolidated value", line.tag));
+    }
+    match found.value() {
+        None => Err("no line".to_string()),
+        Some(v) if v < 0.0 => Err("the sum of the lines is negative".to_string()),
+        Some(v) => Ok(v),
+    }
+}
+
+/// `input_value` for depreciation and amortization: one line or more must say depreciation or
+/// depletion. A statement that shows only amortization lines has its depreciation in a line that
+/// the rule did not find.
+pub fn depreciation_value(found: &InputLines, variables: &HashMap<String, String>) -> Result<f64, String> {
+    if !found.lines.is_empty() && !found.lines.iter().any(|(l, _)| says_depreciation(l, variables)) {
+        return Err("no depreciation line".to_string());
+    }
+    input_value(found)
 }
 
 /// Three inputs from the statements of the filing (None: no line found). The values
@@ -786,21 +939,14 @@ pub fn estimates(registry: &Registry, filing: &Filing) -> FilingEstimates {
             Some(lines.iter().map(|l| l.weight * l.value.unwrap_or(0.0)).sum())
         }
     };
-    let total = |lines: &[&Line]| -> Option<f64> {
-        if lines.is_empty() {
-            None
-        } else {
-            Some(lines.iter().map(|l| l.value.unwrap_or(0.0)).sum())
-        }
-    };
     let lines = capex_lines_in(filing.statement("cash"), &variables);
     let capex = outflow(&[lines.equipment.as_slice(), lines.software.as_slice()].concat());
     let intangibles = cash_effect(&intangible_purchase_lines(filing, &variables));
     FilingEstimates {
         capex,
         capex_with_intangibles: capex.map(|c| c + intangibles.unwrap_or(0.0)),
-        da_total: total(&depreciation_lines(filing)),
-        total_debt: total(&debt_lines(filing)),
+        da_total: depreciation_value(&depreciation_lines_in(filing.statement("cash"), &filing.members, &variables), &variables).ok(),
+        total_debt: input_value(&debt_lines_in(filing.statement("balance"), &filing.members, &variables)).ok(),
     }
 }
 
@@ -868,8 +1014,8 @@ pub fn report(registry: &Registry, filing: &Filing, statement: Option<&str>, foc
         let sections: [(&str, Vec<&Line>); 4] = [
             ("Capital expenditure lines (in the investing section)", capex_lines_in(filing.statement("cash"), &variables).all()),
             ("Purchases of intangible assets (in the investing section)", intangible_purchase_lines(filing, &variables)),
-            ("Depreciation and amortization lines (in the operating section)", depreciation_lines(filing)),
-            ("Debt lines (balance sheet)", debt_lines(filing)),
+            ("Depreciation and amortization lines (in the operating section)", depreciation_lines_in(filing.statement("cash"), &filing.members, &variables).all()),
+            ("Debt lines (balance sheet)", debt_lines_in(filing.statement("balance"), &filing.members, &variables).all()),
         ];
         for (title, lines) in sections {
             let _ = writeln!(out, "\n  {title}:");
@@ -1122,8 +1268,9 @@ mod tests {
     #[test]
     fn depreciation_lines_do_not_include_debt_discount_and_debt_lines_do_not_include_leases() {
         let f = filing();
-        assert_eq!(tags(depreciation_lines(&f)), vec!["us-gaap_Depreciation", "us-gaap_AdjustmentForAmortization"]);
-        assert_eq!(tags(debt_lines(&f)), vec!["us-gaap_ShortTermBorrowings", "us-gaap_LongTermDebtNoncurrent"]);
+        let v = variable_of_tag(&Registry::embedded().unwrap());
+        assert_eq!(tags(depreciation_lines_in(f.statement("cash"), &f.members, &v).all()), vec!["us-gaap_Depreciation", "us-gaap_AdjustmentForAmortization"]);
+        assert_eq!(tags(debt_lines_in(f.statement("balance"), &f.members, &v).all()), vec!["us-gaap_ShortTermBorrowings", "us-gaap_LongTermDebtNoncurrent"]);
     }
 
     #[test]
@@ -1276,5 +1423,79 @@ mod tests {
         let mut by_label = leaf("acme_SaleOfPropertyPlantAndEquipmentNet", -1.0, 4.0);
         by_label.label = "Proceeds from sale of equipment".into();
         assert!(equipment_tags(&investing_with(vec![sale, by_label])).is_empty());
+    }
+
+    fn labelled(tag: &str, label: &str, weight: f64, value: Option<f64>, children: Vec<Line>) -> Line {
+        Line { tag: tag.into(), label: label.into(), weight, value, children }
+    }
+
+    fn statement(kind: &str, total: &str, lines: Vec<Line>) -> Statement {
+        let root = labelled(total, total, 1.0, Some(1.0), lines);
+        Statement { kind: kind.into(), name: kind.into(), role: "r".into(), roots: vec![root] }
+    }
+
+    #[test]
+    fn depreciation_lines_are_long_life_assets_only() {
+        let v = variable_of_tag(&Registry::embedded().unwrap());
+        let l = |tag: &str, label: &str, value: f64| labelled(tag, label, 1.0, Some(value), Vec::new());
+        let cash = statement("cash", "us-gaap_NetCashProvidedByUsedInOperatingActivities", vec![
+            l("us-gaap_OtherDepreciationAndAmortization", "Depreciation and amortization", 750.0),
+            l("us-gaap_AdjustmentForAmortization", "Amortization", 2254.0),
+            l("us-gaap_CapitalizedComputerSoftwareAmortization1", "Amortization of capitalized software", 81.0),
+            l("acme_DepreciationExcludingIntangibleAssetsAndDeferredContractCosts", "Depreciation", 250.0),
+            // Not in the value: leases, contract costs, incentives, inventory, financing costs, investments, share pay.
+            l("us-gaap_OperatingLeaseRightOfUseAssetAmortizationExpense", "Operating lease amortization", 145.0),
+            l("us-gaap_AmortizationOfDeferredSalesCommissions", "Amortization of deferred commissions", 621.0),
+            l("v_AmortizationOfClientIncentives", "Client incentives", 18317.0),
+            l("slb_AmortizationOfInventoryPurchaseAccountingAdjustment", "Amortization of inventory adjustment", 166.0),
+            l("us-gaap_AmortizationOfFinancingCostsAndDiscounts", "Amortization of debt discount", 12.0),
+            l("us-gaap_AccretionAmortizationOfDiscountsAndPremiumsInvestments", "Accretion of investments", -3.0),
+            l("us-gaap_ShareBasedCompensation", "Stock-based compensation", 99.0),
+            // One line for intangible and leased assets together, and a depreciation line with a loss on disposal.
+            l("avgo_Amortizationofintangibleandrightofuseassets", "Amortization of intangible and right-of-use assets", 8000.0),
+            l("isrg_DepreciationandGainLossonDispositionofPropertyPlantEquipment", "Depreciation and loss on disposal", 615.0),
+        ]);
+        let found = depreciation_lines_in(Some(&cash), &HashMap::new(), &v);
+        assert_eq!(found.lines.len(), 6);
+        // 750 + 2254 + 81 + 250 + 8000 + 615
+        assert_eq!(depreciation_value(&found, &v), Ok(11950.0));
+    }
+
+    #[test]
+    fn amortization_lines_with_no_depreciation_line_give_no_value() {
+        let v = variable_of_tag(&Registry::embedded().unwrap());
+        let cash = statement("cash", "us-gaap_NetCashProvidedByUsedInOperatingActivities", vec![labelled("us-gaap_AmortizationOfIntangibleAssets", "Amortization of intangible assets", 1.0, Some(31.0), Vec::new())]);
+        let found = depreciation_lines_in(Some(&cash), &HashMap::new(), &v);
+        assert_eq!(depreciation_value(&found, &v), Err("no depreciation line".to_string()));
+    }
+
+    #[test]
+    fn debt_lines_are_below_the_liability_total_and_not_leases_or_other_than_debt() {
+        let v = variable_of_tag(&Registry::embedded().unwrap());
+        let l = |tag: &str, label: &str, value: f64| labelled(tag, label, 1.0, Some(value), Vec::new());
+        let balance = statement("balance", "us-gaap_LiabilitiesAndStockholdersEquity", vec![
+            labelled("us-gaap_LiabilitiesCurrent", "Current liabilities", 1.0, Some(9.0), vec![
+                l("acme_ShortTermBorrowingsAndLongTermDebtCurrent", "Short-term borrowings and current portion", 1894.0),
+                l("us-gaap_OperatingLeaseLiabilityCurrent", "Lease liabilities", 2680.0),
+                l("us-gaap_FinanceLeaseLiabilityCurrent", "Finance lease debt", 170.0),
+                l("us-gaap_AccruedLiabilitiesCurrent", "Accrued liabilities", 5.0),
+            ]),
+            // A subtotal that is not debt: its parts are examined, and the debt line below it counts.
+            labelled("us-gaap_LiabilitiesOtherThanLongtermDebtNoncurrent", "Other than long-term debt", 1.0, Some(415.0), vec![
+                l("us-gaap_NotesPayable", "Notes payable to affiliates", 15.0),
+                l("us-gaap_DeferredIncomeTaxLiabilitiesNet", "Deferred taxes", 400.0),
+            ]),
+            l("us-gaap_LongTermDebtNoncurrent", "Long-term debt", 9742.0),
+            // A line with no value and no segment fact is empty in this year.
+            labelled("acme_SeniorNotes", "Senior notes", 1.0, None, Vec::new()),
+            labelled("us-gaap_StockholdersEquity", "Equity", 1.0, Some(7.0), vec![l("acme_ConvertibleNotesEquityPart", "Convertible notes, equity part", 3.0)]),
+        ]);
+        let found = debt_lines_in(Some(&balance), &HashMap::new(), &v);
+        assert_eq!(found.lines.iter().map(|(x, _)| x.tag.as_str()).collect::<Vec<_>>(), vec!["acme_ShortTermBorrowingsAndLongTermDebtCurrent", "us-gaap_NotesPayable", "us-gaap_LongTermDebtNoncurrent"]);
+        // 1894 + 15 + 9742
+        assert_eq!(input_value(&found), Ok(11651.0));
+        // The same line with a value for a segment member only: the total is not known.
+        let members: Members = [("acme_SeniorNotes".to_string(), vec![MemberFact { axis: "a".into(), member: "m".into(), value: 1.0 }])].into();
+        assert_eq!(input_value(&debt_lines_in(Some(&balance), &members, &v)), Err("the line acme_SeniorNotes has no consolidated value".to_string()));
     }
 }

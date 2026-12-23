@@ -471,6 +471,7 @@ name = "da_total"
 statement = "income_statement"
 core = true
 memo = true
+note = "Depreciation and amortization of long-life assets. For a fiscal year in the latest 10-K, the lines of the operating section replace the value (rust/mapcheck/src/supplement.rs); the company-facts value stays in da_total_companyfacts."
 tags = [
     "us-gaap/DepreciationDepletionAndAmortization",
     "us-gaap/DepreciationAndAmortization",
@@ -478,6 +479,14 @@ tags = [
     "ifrs-full/DepreciationAndAmortisationExpense",
 ]
 formulas = ["depreciation + opex_amortization?"]
+
+[[variable]]
+name = "da_total_companyfacts"
+statement = "income_statement"
+memo = true
+companyfacts_of = "da_total"
+note = "The company-facts value of da_total (a tag or the formula), before the lines of the 10-K replace it (a fiscal year in the latest 10-K). It has no tag. Models do not read it."
+tags = []
 
 [[variable]]
 name = "sbc_total"
@@ -886,13 +895,21 @@ formulas = ["long_term_debt + long_term_debt_current"]
 name = "total_debt"
 statement = "balance_sheet"
 core = true
-note = "All interest-bearing debt. Operating leases are not included. Filers tag debt in different ways and the tags can overlap, thus this value is a first estimate. The audit compares the two formulas; when they disagree, examine the debt note of the filing and put a reviewed value in scenarios.CAPITAL_OVERRIDES."
+note = "All interest-bearing debt. Operating leases are not included. Filers tag debt in different ways and the tags can overlap, thus this value is a first estimate. The audit compares the two formulas; when they disagree, examine the debt note of the filing and put a reviewed value in scenarios.CAPITAL_OVERRIDES. For a fiscal year whose balance sheet is in the latest 10-K, the debt lines of that balance sheet replace the value (rust/mapcheck/src/supplement.rs); the company-facts value stays in total_debt_companyfacts."
 tags = [
     "us-gaap/DebtLongtermAndShorttermCombinedAmount",
     "us-gaap/DebtAndCapitalLeaseObligations",
     "ifrs-full/Borrowings",
 ]
 formulas = ["debt_current? + long_term_debt", "short_term_borrowings? + long_term_debt_total"]
+
+[[variable]]
+name = "total_debt_companyfacts"
+statement = "balance_sheet"
+memo = true
+companyfacts_of = "total_debt"
+note = "The company-facts value of total_debt (a tag or a formula), before the debt lines of the 10-K balance sheet replace it (a fiscal year in the latest 10-K). It has no tag. Models do not read it."
+tags = []
 
 [[variable]]
 name = "finance_lease_liabilities"

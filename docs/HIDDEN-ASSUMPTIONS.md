@@ -158,10 +158,16 @@ The printed lines show what the value contains. (Update 2026-11-21: the capex li
 from the calculation tree: a standard variable of the line decides, and words decide only for a
 line with no standard variable; the AMD discontinued capex and the MA software line are correct.
 MCD "other productive assets" is a purchase of restaurant businesses: it is out, by its label.
-Depreciation and debt lines still use words. Open: a company tag with an unusual name and no
+Open: a company tag with an unusual name and no
 standard variable is missed; one line of VSAT and URI holds PP&E and intangibles; DE and CNH
 lease lines are out until the owner decides; the oldest year of a 10-K is a change of definition,
 because the older years use the company facts. See `rust/mapcheck/README.md`, "Capex lines of the 10-K".)
+(Update 2026-12-23: the depreciation and debt lines also come from the calculation tree, and the filing value is now the
+standard variable `da_total` and `total_debt` for the annual periods that the latest 10-K has. A line with no standard
+variable is still classified by words. Known errors, among them a utility line "Capitalization, Long-Term Debt and Equity"
+that counts the equity as debt, and a current part of debt inside another line that is not counted: `rust/mapcheck/README.md`,
+"Depreciation and debt lines of the 10-K". A 10-Q period keeps the company facts, thus the debt of the latest balance sheet
+and the debt of the fiscal years can have two definitions.)
 
 **44. A share count can have no scale.** McDonald's tags 716.4 for 716.4 million shares.
 The importer and the Rust mapper correct a factor of 1,000 or 1,000,000 when net income

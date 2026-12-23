@@ -32,3 +32,11 @@ Part 1 (capex), 2026-11-21, branch `claude/filing-capex`: the capex lines of the
 Part 1 (capex) is merged: pull request 122. Parts 2 (depreciation) and 3 (debt) are not started (2026-11-21).
 
 Board note 2026-12-23: Fundamental Research does parts 2 and 3 for Technology (order of the Head of Staff, 2026-12-23). Technology is the code reviewer.
+
+Parts 2 and 3, 2026-12-23 (branch `claude/f-filing-values-1223`, not reviewed): `da_total` and `total_debt` take the value of
+the lines of the latest 10-K; the company-facts values are in `da_total_companyfacts` and `total_debt_companyfacts`. Rules,
+agreement tables and known errors: `rust/mapcheck/README.md`, "Depreciation and debt lines of the 10-K". The Yahoo comparison of
+the acceptance was not measured (no network). S&P 500 screen: one P50 changes (QCOM -0.5%), VMRK PASS to WARN; most companies
+have a 10-Q that is newer than the 10-K, and the model reads the debt of that balance sheet. Open before the merge: the debt rule
+counts equity for CWT, HTO, NJR and OGS (the line "Capitalization, Long-Term Debt and Equity").
+
