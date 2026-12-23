@@ -2,7 +2,7 @@
 id: T-20261223-mortgage-reit-class
 title: "Mortgage REITs in the class standard get a cash-flow value: refuse them"
 area: importer
-status: ready
+status: backlog
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
