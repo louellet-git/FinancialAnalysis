@@ -1,6 +1,6 @@
 # A-143: commission of the option bots
 
-Updated: 2026-11-21. Commit: not yet made.
+Updated: 2026-12-23. Commit: 867d30c3 (checked).
 
 ## Choice
 $0.65 for each contract, on each side (`rust/src/trading/engine.rs`, `RiskConfig::default`).
@@ -9,8 +9,9 @@ $0.65 for each contract, on each side (`rust/src/trading/engine.rs`, `RiskConfig
   (`engine.rs`). A $1 vertical costs $1.30 at entry. A round trip of it costs $2.60.
 - The entry commission is paid at the fill. The exit commission is paid at an exit by rule. A position
   that expires pays no exit commission (`engine.rs`).
-- The sizing counts both commissions in the maximum loss of the trade (`engine.rs.0 * commission`),
+- The sizing counts both commissions in the maximum loss of the trade (`engine.rs`: 2 times the commission of one unit),
   also for a position that expires.
+- The bots s11 and s14 have the value 0.65 in their own pre-filter. `--commission` does not change it.
 - `fa trade paper` has no commission option: it uses the default of 0.65 (`rust/src/trading/paper.rs`).
 
 ## Where used

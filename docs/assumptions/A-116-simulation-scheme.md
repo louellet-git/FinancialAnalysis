@@ -1,6 +1,6 @@
 # A-116: Simulation scheme and run defaults
 
-Updated: 2026-11-21. Commit: not yet made.
+Updated: 2026-12-23. Commit: 867d30c3 (checked).
 
 ## Choice
 - CIR: the Andersen quadratic-exponential (QE) scheme, switch psi_c = 1.5. Each step has the exact
@@ -8,6 +8,10 @@ Updated: 2026-11-21. Commit: not yet made.
 - CKLS with gamma above 0 (gamma 0.5 too): Milstein with full truncation. Gamma 0 uses the exact Gaussian step. For gamma 0.5 with the QE scheme use the model `Cir`.
 - Vasicek, Hull-White, Ho-Lee: exact Gaussian step.
 - `fa models simulate` defaults: 10 years, 252 steps per year, 100000 paths, seed 1.
+- Start rate with no `--r0`: `theta`. With `--calibrated`, the last rate of the sample. Ho-Lee and Hull-White
+  always use the forward rate of the curve at 0 (A-115).
+- Horizons with no `--horizons`: 1, 2, 5, 10, 20, 30 years, up to `--years`.
+- Model with no `--model`: Vasicek. Method with no `--method`: `ml`.
 - The discount factor is `exp(-integral of r)`, with the trapezoid rule (error of order dt^2).
 
 ## Where used
