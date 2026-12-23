@@ -35,7 +35,7 @@ pub const DECIDED_2026_11_21: &str = "decided 2026-11-21";
 pub const OPEN_2026_11_21: &str = "measured 2026-11-21; off, the pairing at L is open";
 /// The bank model: off, because it failed the tests B3 and B4 of its design (A-046).
 pub const FAILED_2026_12_22: &str = "failed B3 and B4 2026-12-22, off";
-/// A model that is off: it failed its point-in-time test (A-051).
+/// The models that are off: they failed their point-in-time test (insurer A-050, REIT A-051).
 pub const FAILED_TEST_2026_12_23: &str = "failed its test 2026-12-23, off";
 /// A record that the model-change gate of 2026-12-22 decided (A-047).
 pub const DECIDED_2026_12_22: &str = "decided 2026-12-22";
@@ -100,6 +100,7 @@ pub static TABLE: &[Assumption] = &[
     row!("A-003", "floor on the growth of a base year that fell", "last_floor", |r| r.last_floor.map_or("off".into(), |x| format!("{:.0}%", x * 100.0)), "last_floor", Record::File("A-003-base-year-decline-floor.md"), DECIDED_2026_11_20, &[]),
     row!("none", "margin: weight of the table in the shock size (an option, off)", "margin_sigma_nu", |r| r.margin_sigma_nu.map_or("off".into(), |x| format!("{x}")), "margin_sigma_nu", Record::None, CONVENTION, &[]),
     row!("A-046", "banks of the set have a value (off: no company of the template bank has a model)", "bank_model", |r| flag_text("bank_model", r.bank_model), "bank_model", Record::File("A-046-bank-set.md"), FAILED_2026_12_22, &["the set"]),
+    row!("A-050", "insurers of the set have a value (off: no company of the template insurer has a model)", "insurer_model", |r| flag_text("insurer_model", r.insurer_model), "insurer_model", Record::File("A-050-insurer-set.md"), FAILED_TEST_2026_12_23, &[]),
     row!("A-051", "REITs of the set have a value in fa dcf auto (off: no company of the template reit has a model)", "reit_model", |r| flag_text("reit_model", r.reit_model), "reit_model", Record::File("A-051-reit-ffo.md"), FAILED_TEST_2026_12_23, &[]),
     row!("A-047", "base: the four quarters to the last 10-Q (off: the last fiscal year)", "base_roll", |r| flag_text("base_roll", r.base_roll), "base_roll", Record::File("A-047-base-four-quarters.md"), DECIDED_2026_12_22, &["base revenue"]),
     row!("A-047", "base: limits of the roll", "roll_days", |r| format!("{} days, {} of the revenue, {} years", r.roll_limits.days, pct1(r.roll_limits.scope), r.roll_limits.shorter), "roll_limits", Record::File("A-047-base-four-quarters.md"), DECIDED_2026_12_22, &[]),

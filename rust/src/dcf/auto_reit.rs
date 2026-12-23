@@ -53,7 +53,7 @@ const PERIODS: usize = 40;
 /// The tags that `filer_template` reads for `reit`: a company with none of them is never a REIT, on any date.
 const PROPERTY_TAGS: [&str; 5] = ["RealEstateInvestmentPropertyNet", "RealEstateInvestmentPropertyAtCost", "RealEstateGrossAtCarryingValue", "NetInvestmentInLeaseExcludingAccruedInterestAfterAllowanceForCreditLoss", "NetInvestmentInLease"];
 
-pub const BANNER_REIT: &str = "REIT model: a screen, not for a decision. It FAILED its point-in-time test (its median is not better than "FFO stays" for 1 year). Off by default.";
+pub const BANNER_REIT: &str = "REIT model: a screen, not for a decision. It FAILED its point-in-time test (its median is not better than the FFO that stays for 1 year). Off by default.";
 
 pub const NO_DEPRECIATION: &str = "no depreciation tag";
 pub const NO_INCOME: &str = "no net income";
