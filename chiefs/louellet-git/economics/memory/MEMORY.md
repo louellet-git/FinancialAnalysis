@@ -6,11 +6,11 @@ Team line 2026-12-23: lesson: my two mutants of `fa macro state` did not find th
 the code reviewer of Technology found it. Change: no agent file changed (a review that is not the author stays a rule).
 
 ## Goal now (orders of the Head of Staff, 2026-12-23: full speed, up to four agents, each gate stays)
-- Premium series, new base (A-047), ticket `T-20261222-premium-series-new-base`, branch
-  `econ/premium-series-new-base`: a child session runs 415 weeks in 6 chunks and commits to
-  `analysis/macro/premium-series-new-base/`. Then I write the page (G2 record, no-fixed-point flags, G4 with and
-  without the 27 utility-model names, 2026-12-11 on both bases), correct `2026-11-30-market-premium.md`
-  under G1 to G4, and run `fa macro premium-test` (local VIX copy; aggregates only). Technology writes the store.
+- Premium series, new base (A-047): done, 415 weeks (2019-01-04 to 2026-12-11), files in
+  `analysis/macro/premium-series-new-base/`, page `analysis/macro/2026-12-23-premium-series-new-base.md` (at the gate).
+  Its level (table cut before 2017) is about 1.1 points below the weekly store points: compare ranks, not levels.
+  Next: `fa macro premium-test`, the run of record (local VIX copy in `wt-econ-prem/data/raw/vix`, made with
+  `fa sync --only vix`; one run on the full series; aggregates only). Technology writes the store.
 - E7 (the heads of `merlan1996` own the epic). Part A of S3 is on main: `fa macro state` (PR 633, 648; files
   only; exit 65 for a late input; `--no-premium`). Part B (the 7 driver values) waits for their answer on
   `T-20261222-e7-split-s3-s4` (check at 21:00 UTC; no answer after one working day: one line to the Head of Staff).
