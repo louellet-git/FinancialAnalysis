@@ -29,6 +29,10 @@ pub fn load_or_warn(cache: &Path) -> Vec<Split> {
 /// only: a split after it (an ex-date after the last close) is not in the closes (SNDK: 1:8 on 2026-11-20, prices to 2026-11-19).
 pub fn price_last_date(cache: &Path, ticker: &str) -> Option<String> {
     let prices = crate::market::prices::cache_path(cache, ticker);
+    // with `--live-closes` the closes go to the newest row of the run-time read, so the share basis goes to that date too
+    if let Some(d) = crate::market::prices::live(&prices).and_then(|l| l.rows.iter().map(|r| r.date.clone()).max()) {
+        return Some(d.get(..10).unwrap_or(&d).to_string());
+    }
     let meta = prices.with_file_name("prices.meta.json");
     let from_meta = std::fs::read_to_string(meta).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).and_then(|v| v.get("last_date")?.as_str().map(str::to_string));
     let date = from_meta.or_else(|| crate::market::prices::read_cache(&prices).ok()?.last().map(|p| p.date.clone()))?;

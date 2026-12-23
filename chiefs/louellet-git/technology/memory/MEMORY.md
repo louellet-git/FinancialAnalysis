@@ -1,17 +1,19 @@
 # Dashboard: technology (louellet-git)
 For the next session of this head: how the environment and the sources behave, and what the person
 decided. Keep this file below 60 lines. Started 2026-11-20.
-Dream pass: 2026-12-09 19:15 UTC (before a compaction). Hook: hook not seen (compaction of 2026-12-09).
+Dream pass: 2026-12-09 19:15 UTC (before a compaction). Hook: hook not seen (compactions of 2026-12-09 and 2026-12-22).
 Team line (2026-12-09): lesson: I sent the HoS a reach count from a simulation (63, real 62) and a gain with no base
 (the HoS read 4, real 12); change: tested rule below (a number of record comes from the real tree, with its base).
 
-## Order now (Head of Staff, 2026-12-22; hold of 12-09 removed, owner 16:21 UTC; reset 2026-12-23 16:00 UTC)
-1. Protected: the store runs, the daily option save (trigger D4, to "20 of 20"; 15 of 20 on 12-21).
-2. `T-20261206-score-walk-cfg-test` (part 1 the walk fix, part 2 the 37 files), each with the QA gate.
-3. My rows of the chain in `EPICS.md` that are not blocked: B3 (one report form and run log; Quant I4 needs it),
-   then D3, D5, D6, M1, M3; say what blocks a row that I skip.
-4. RF stages 3 and 4: ask QA if gate condition 4 is met; start only on its yes. Paper host: no account, no cost.
-One message to the HoS for each result that passed its gate; none for a notice.
+## Order now (Head of Staff, 2026-12-23, 00:42 and 01:07 UTC; owner 00:40 UTC: parallelize, refactor, finish tickets)
+1. Four agents at the same time until the reset (2026-12-23 16:00 UTC), each in its own worktree, builds through the shared queue.
+2. `T-20261223-yahoo-stop` (this change), then `T-20261222-price-source-stop` (branch claude/live-closes), then the weekly premium run where the key is.
+3. RF stage 3a (test files), stage 4 with the helper rules; 3b (split of `paper.rs`) after the word of Quant.
+4. `T-20261222-session-cost`, `T-20261223-next-earnings-date-error`, the four official series, the four Yahoo replacement tickets, the 15 split rows, `T-20261206-missing-price-files`, D3, D5, D6, M1, M3.
+5. Moved: Economics has economics-data, fred-local, e7-monthly-run, premium-series-new-base. Fundamental Research has filing-values, share-fault-follow-up, gone-return-hole, m3-pre2009. I review their code.
+6. Protected: the store runs (no price and no estimate since 2026-12-23). The daily option save is off (day 16 of 20; delete nothing).
+Done 2026-12-23: PR 611 (window guard, append-only records).
+Done 2026-12-22: PRs 571, 575, 576, 583 (B3 part 1), 587 (scale errors).
 Done: M6 (v6 blind read, PR 444, TOTAL FAIL); RF stage 1 (PR 488, 8 of 131 key changes avoided); RF stage 2
 (PRs 490-492; 4 findings in T-20261206-helper-rule-differences) and 2b (PR 493: walk 128 -> 62 files, 13 of 131 avoided).
 Open: the store run check "more than 1% of the SEC companies old" failed on 12-03 (after the reset);
@@ -19,7 +21,7 @@ a weekly-mode run before each rebalance build (FR asked; to the board after the 
 
 ## Standing words of the person (record: RECORD.md)
 - Merge my branches after a QA pass and a green check, no new question. Take the next ticket with no wait.
-- A done message to the Head of Staff for each result; no status report. Questions for Luc go to the Head
+- Questions for Luc go to the Head
   of Staff (one yes/no with research first); a permission refusal is mine to filter; urgent only direct.
 - Lean: "not obsessive and tight fisted"; "Let's not get overly complicated".
 - The model of an agent follows its role (owner word 2026-12-22, PR 569): use the model of the agent file; write a different model in the ledger row. Heads orchestrate and delegate; parallel work when the files do not overlap.
@@ -29,6 +31,7 @@ a weekly-mode run before each rebalance build (FR asked; to the board after the 
 - Programs may send orders to the Alpaca PAPER account only, controls 0 to 8, never in a cloud session.
 - Condition of Quality and Risk (2026-12-22): propose no change to the rule, list or dates of `dcf-sleeve-paper-v1` before its forward test ends (I read its window by error).
 - No backtest without `--end` before a registered window; the guard is `T-20261222-window-guard`.
+- Messages to the Head of Staff (2026-12-22): only a decision that is theirs, a blocker, an alarm, an error of a control, or an ask for the owner. The title of a merged pull request is the report.
 - Record numbers: Technology A-200 to A-229. No model name in any repo file or git ref.
 - When a head rule changes here, make the general change in `louellet-git/the-heads` too.
 
