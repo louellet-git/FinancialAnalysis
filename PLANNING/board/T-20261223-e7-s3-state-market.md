@@ -1,0 +1,40 @@
+---
+id: T-20261223-e7-s3-state-market
+title: E7.S3, part A - `fa macro state`, what the market prices of a date imply (curve, forwards, real yields, inflation gap, credit spread level, market premium), with the date and the source of each value
+area: cli
+status: in-progress
+owner: louellet-git
+requested_by: louellet-git
+head: economics
+order: 1
+story: E7.S3
+branch: econ/e7-s3-state
+created: 2026-12-23
+acceptance: The real command `fa macro state --date D --cache STORE` runs on the store and prints one row for each measure with its value, unit, data date and source. The four tests below pass, both test suites pass, and the gate of Quality and Risk passes. The command reads files only, claims no direction and gives no forecast. It does not compute the 7 driver values of Table 2 of the E7 page (part B, after the answer of the heads of `merlan1996`).
+---
+Order of the Head of Staff, 2026-12-23 00:39 UTC: do not wait for the answer on `T-20261222-e7-split-s3-s4`;
+start the parts of S3 that do not overlap with the work of the heads of `merlan1996`; do not change their files.
+
+**Scope of part A (no overlap).** The measures that market prices of the date give, from data and functions that
+are on main: Treasury par yields (3 months, 2, 10 and 30 years), the slopes (10 years less 2 years, 10 years less
+3 months), the forward rates that the code already gives, the real yields (5 and 10 years), the inflation gap
+(nominal less real: 5 years, 10 years, and 5 years in 5 years), the level of the HQM 10-year spread
+(`macro_test::hqm_spread`), and the weekly market premium of the last Friday in the store on or before the date
+(with its engine id, its count of names and the label "old base (fiscal year)").
+
+**Not in part A (overlap; part B).** The 7 driver values of Table 2 of
+`analysis/macro/2026-12-06-e7-macro-model-design.md` (growth, inflation, policy rate, real yield, dollar, credit
+spread, energy: the transforms and the lags). The driver test Q1 of the heads of `merlan1996` computes the same
+values, so one place must compute them, or an equality test must join the two. That choice is theirs.
+
+**The tests, fixed before the build.**
+1. Point in time. For a date D, a row dated after D in any input file changes no byte of the output.
+2. Late input. Each input has a maximum age in days, fixed in the code and printed in the help. An input that is
+   older than its maximum at D makes the exit code not zero and the message names the series. This is the
+   condition of `T-20261222-e7-monthly-run` ("a series that is late makes the run red and names it").
+3. Equality. For the same date, each value is equal to the value of the command that exists (`fa rates`,
+   `fa rates inflation`, `fa macro hqm-spread`, the premium file of the store). The new code calls the functions
+   that exist; it has no second copy of a formula.
+4. The output has a fixed header, and a value that does not exist is empty, never 0.
+
+Entry form (row A1): not a hypothesis run. This is a measurement for a date; no test of an edge, no trial count.
