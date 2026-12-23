@@ -135,3 +135,7 @@ and no error of a candidate. The later years of these two cuts overlap the first
 Above 25%, the band cannot pass, and the page says so before the proof.
 
 **Guard.** The modes `strength` and `proof` call `guard_scored_years`. The mode `count` prints counts only and can include the blind years.
+
+**Accepted by Quality and Risk (2026-12-23), with four conditions for the mode `strength`.** (1) It prints only the half-width divided by the mean truth for each band.
+(2) Its output is committed before the proof run. (3) A band above 25% is closed on the page before the proof, and no band, rule or method changes after this output.
+(4) The page names the overlap of the later years with the proof. The pass at the proof uses the interval of the proof data, not the strength number.
