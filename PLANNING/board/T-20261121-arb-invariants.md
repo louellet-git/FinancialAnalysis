@@ -5,8 +5,10 @@ area: engine
 status: backlog
 owner: louellet-git
 head: quant
+branch:
 story: E4.S2
 order: 0.9
+branch: claude/quant-arb-daily
 created: 2026-11-21
 requested_by: louellet-git
 acceptance: (1) A research note on how quant firms keep and monitor no-arbitrage relations, with sources. (2) A register (one file for each relation: statement, formula, data, tolerance at bid and ask, source, check command, status). (3) One command runs every relation on the newest stored data, writes one dated report, and marks each break; it runs each market day without a person. Each step is small and shows value before the next.
@@ -53,3 +55,8 @@ Next: the continuous capture (after PR 131), break persistence (`for`), then the
 Note of Quality and Risk: a runner keeps the cache path (`compare_vx` takes a history closure).
 
 2026-12-22: PR 183 (steps 1 to 3, part 1) merged on 2026-11-21. Its branch is deleted. The steps after part 1 are in the backlog.
+
+2026-12-23: two parts are built. `fa arb run --symbol T --from D --to D` shows the breaks that stay over the stored dates. The relation VIX-REPLICATION is active for SPX: a measurement with no tolerance; the
+store has no published VIX file, so no gap was measured. Open: the run on each market day without a person. It needs the host, and no strategy or check uses a break of an indicative feed today.
+
+2026-12-23: the two parts are on main (PR 625). The ticket waits for the host; its last part is the run on each market day.

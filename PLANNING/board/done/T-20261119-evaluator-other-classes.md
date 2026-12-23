@@ -2,14 +2,15 @@
 id: T-20261119-evaluator-other-classes
 title: Decide and build the value models for the classes that have no data or no revenue
 area: engine
-status: backlog
+status: done
 owner: louellet-git
 head: fundamental
 order: 7
 story: E3.S1
-branch:
+branch: claude/f-other-classes-1223
 created: 2026-11-19
 acceptance: Each class that `mapcheck` gives the status N/A has a decision (a model, or a recorded reason for no model), and one class has a working model.
+merged: pull request of the branch claude/f-other-classes-1223
 ---
 Sequence: 5 of 5. Split this ticket into one ticket for each class when the work starts.
 
@@ -25,3 +26,5 @@ Classes that `mapcheck` does not judge now (126 of 1,249 tickers in the cache):
   and a value of each project with a probability of success.
 - Utilities and other regulated companies are in the template `standard` now. Check if
   they need a model on the regulated asset base.
+
+Result 2026-12-23: `docs/research/not-judged-classes-2026-12.md`. Each class has a decision; the class with a working model is a mine developer with a plan (`fa dcf miner`).

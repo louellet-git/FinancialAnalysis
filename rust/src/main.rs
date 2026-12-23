@@ -28,6 +28,7 @@ USAGE:
   fa bonds hqm get [--force]                      download the Treasury HQM spot files into data/raw/bonds/treasury_hqm/
   fa forwards [--date D]                          GSW zero-coupon yields and forward rates (Federal Reserve Board)
   fa forwards check [--days N]                    GSW par yields against Treasury (exit 1 on mismatch)
+  fa forwards check --stats --from-store [--from D] [--to D]   GSW minus Treasury par by tenor, stored files only
   fa futures roots                                contract facts of each root
   fa futures quote SYMBOL [--date D]              last daily value; SYMBOL is a root (ES) or a contract (ESZ26)
   fa futures history SYMBOL --start D [--end D]   daily values of a contract or of the Yahoo series of a root
@@ -53,6 +54,7 @@ USAGE:
   fa prices get TICKER... [--tickers-file F] [--source S] [--full]   daily price history into data/raw (fa prices --help)
   fa prices intraday SYMBOL [--interval 1m|5m] --from D [--to D]   1- and 5-minute bars of Alpaca (free key) into data/raw/trading
   fa arb run --symbol T --date D [--time HHMM] [--rate R] [--out PATH]   # register checks on one stored snapshot (cache only)
+  fa arb run --symbol T --from D --to D [--rate R] [--out PATH]         # the same on each stored date; breaks that stay
   fa options snapshot SYMBOL [--source alpaca] | history SYMBOL --date D | --from D --to D
                                                   option chain of today, or the surface of past dates from daily closes (fa options --help)
   fa prices show TICKER [--from D] [--to D] | last TICKER... | check TICKER... [--sources A,B]
@@ -257,7 +259,20 @@ fn rates(fa: &Fa, rest: &[String]) -> financial_analysis::Result<ExitCode> {
 
 fn forwards_cmd(fa: &Fa, rest: &[String]) -> ExitCode {
     let flag = |name: &str| rest.iter().position(|a| a == name).and_then(|i| rest.get(i + 1)).cloned();
-    let result = if rest.first().map(String::as_str) == Some("check") {
+    let has = |name: &str| rest.iter().any(|a| a == name);
+    let result = if has("--help") || has("-h") || has("help") {
+        println!("{}", financial_analysis::forwards::HELP);
+        Ok(ExitCode::SUCCESS)
+    } else if has("--stats") || has("--from-store") {
+        if rest.first().map(String::as_str) == Some("check") && has("--stats") && has("--from-store") {
+            financial_analysis::forwards::par_stats(&fa.repo, flag("--from").as_deref(), flag("--to").as_deref()).map(|(from, to, s)| {
+                print!("{}", financial_analysis::forwards::stats_text(&from, &to, &s));
+                ExitCode::SUCCESS
+            })
+        } else {
+            Err("use: fa forwards check --stats --from-store [--from D] [--to D]".to_string())
+        }
+    } else if rest.first().map(String::as_str) == Some("check") {
         let days = flag("--days").map_or(Ok(30), |d| d.parse::<u32>().map_err(|_| format!("bad --days '{d}'")));
         days.and_then(|d| financial_analysis::forwards::check(&fa.repo, d)).map(|r| {
             print_json(&r);
