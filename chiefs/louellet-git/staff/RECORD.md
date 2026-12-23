@@ -1731,3 +1731,29 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
 - Board at 00:40 UTC: 72 open tickets (Technology 26, Quant 25, Fundamental 10, the owner 4, Economics 3,
   Quality 3, Staff 1); 48 of them were logged by him.
 
+## 2026-12-23, 00:43 UTC: first results of the push, and one ask for him
+
+- Quant (pull request 614, at the gate): the design page of the base sleeve. Its result: a fixed share of the
+  market is the risk control; no volatility target (over 117 months the live S&P 500 risk control index and a
+  fixed mix of the same volatility both gave 7.7% a year above cash; number of Quant, not checked by me).
+  Ask for him: the largest fall from the peak that he accepts (row G1 of `owner-actions.md`).
+- Quant: the replay test, the rehearsal, the firing texts, the exposure check and the class-share refusal are
+  built on one branch. They go as one pull request when pull request 562 is on main. So 562 holds eight owner
+  tickets and this batch.
+- Quality: the verdict on the two reads of registered windows is on main (the forward test of the stock sleeve
+  stays valid; the value-rank window 2023 to 2026 is not clean). At most two builds at the same time on its
+  machine. First gates of the week: 4 of 23 pull requests failed, 3 of 9 design reads failed.
+- Technology: the window guard is at the gate (pull request 611, two changes built); the run-time read of
+  closes follows it. The overlap with the heads of merlan1996 is three changes of their frozen page R1 only.
+
+## 2026-12-23, 00:52 UTC: sources of estimates; the Yahoo terms (my decisions; two asks for him)
+
+- Technology (page `docs/research/estimates-source-2026-12-23.md`): estimates and report dates have two free
+  sources with conditions; price targets have none. BEA and BLS keys: not now.
+- The Yahoo terms, read at the source by Technology, forbid automated access without permission. My decision:
+  no new use; each Yahoo loader gets a ticket and a replacement (Alpaca at run time, or a source with clear
+  terms); Quality and Risk rules on the present use, the stored files and the past results.
+- For him: rows H1 (a free account at Business Quant and one written question to them) and H2 (a person reads
+  nasdaq.com/legal) of `owner-actions.md`. Economics: the overlap with the heads of merlan1996 is the seven
+  driver values of their Table 2 and the dollar source; `fa macro state` part A and the December brief started.
+
