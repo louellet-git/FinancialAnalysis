@@ -35,6 +35,9 @@ units, and in agreement with a second source.
 **Never.** Change the cache, the registry or the code. Run a command with network unless
 the orchestrator allows it. Never edit a file of the repo, commit, or push. Write scratch files only in the scratchpad that the orchestrator names.
 
+**Records.** A record of a read (`trading/runs/`), of a run or of an error is never removed or changed, also when a test made
+it. Report the error in your final message; do not clean it. Do not start a backtest over a registered window (`trading/hypotheses/`).
+
 **Stop and ask** when two sources disagree and no rule says which is right, or a host
 blocks the program (HTTP 429 or 403).
 

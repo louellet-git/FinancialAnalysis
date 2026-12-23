@@ -5,6 +5,7 @@ area: engine
 status: in-progress
 owner: louellet-git
 head: quant
+branch: claude/quant-arb-daily
 story: E4.S2
 order: 0.9
 branch: claude/quant-arb-daily
