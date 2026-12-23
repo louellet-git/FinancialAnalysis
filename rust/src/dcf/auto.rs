@@ -96,6 +96,11 @@ pub struct Rules {
     pub debt_market: bool,
     /// No value for a lender (`AutoInputs::lender`, record A-055). Default on; off in the sleeve and the premium series.
     pub lender_refusal: bool,
+    /// The limit of the terminal growth by the growth process uses the long-run level of the process: the target plus the
+    /// drift of the fade (`terminal.cap_fade`, record A-057). 1: the end of the ramp. 2: the value of the last projected
+    /// year (for information only). 0: the target alone. Default 0 (off): the form of `HIDDEN-ASSUMPTIONS.md` #161 and
+    /// the record A-001 disagree, and the study of A-057 decides.
+    pub tg_cap_fade: u8,
     pub roll_limits: super::auto_roll::RollLimits,
     /// The growth history keeps a jump that has no cash for businesses behind it (organic: NVDA 2024); a jump with
     /// cash for businesses, or a jump that reverses, is left out. Off: every jump is left out (the rule of the table).
@@ -249,6 +254,7 @@ impl Default for Rules {
             base_roll: true,
             debt_market: false,
             lender_refusal: true,
+            tg_cap_fade: 0,
             roll_limits: super::auto_roll::RollLimits::default(),
             history_organic: true,
             margin_pool_se: 0.08,
@@ -1794,7 +1800,12 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
     } else {
         ("repo convention (IBM and ANT files); long_run is off", "capped by the target of the growth process, the risk-free rate and the cost of capital less 2% (the engine)")
     };
-    row("terminal growth", format!("{} (std {})", pct(tg_mean), pct(rules.terminal_growth.1)), tg_source, tg_rule);
+    let tg_rule = if rules.tg_cap_fade != 0 && drift_end.abs() > 1e-12 {
+        tg_rule.replace("the target of the growth process", "the long-run level of the growth process (the target plus the drift of the fade, rule tg_cap_fade, record A-057)")
+    } else {
+        tg_rule.to_string()
+    };
+    row("terminal growth", format!("{} (std {})", pct(tg_mean), pct(rules.terminal_growth.1)), tg_source, &tg_rule);
     row("horizon", format!("{} years", rules.years), "owner rule", "annual steps, Gordon terminal value");
 
     // ---------------- the model file
@@ -1892,7 +1903,14 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
             let _ = writeln!(tw, "[rates]\nmodel = \"fixed\"\nrf = {}\n", f(DEFAULT_RF));
         }
     }
-    let _ = writeln!(tw, "[terminal]\ngrowth = {{ mean = {}, std = {} }}\ncap_by_process = \"growth\"\nrf_margin = 0.0\n", f(tg_mean), f(rules.terminal_growth.1));
+    // with no drift the level of the process is its target: the file has no key
+    let cap_fade = match rules.tg_cap_fade {
+        _ if drift_end.abs() <= 1e-12 => "",
+        1 => "cap_fade = \"end\"\n",
+        2 => "cap_fade = \"last_year\"\n",
+        _ => "",
+    };
+    let _ = writeln!(tw, "[terminal]\ngrowth = {{ mean = {}, std = {} }}\ncap_by_process = \"growth\"\n{cap_fade}rf_margin = 0.0\n", f(tg_mean), f(rules.terminal_growth.1));
     let _ = writeln!(tw, "[reinvestment]\nmode = \"margin\"");
     for (name, fit) in [("growth", &gfit), ("margin", &mfit)] {
         if fit.var_post.sqrt() > 1e-9 && fit.start_sd > 1e-9 {

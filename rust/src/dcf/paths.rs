@@ -268,6 +268,8 @@ pub struct PathEngine {
     loss_limit: f64,
     term_g: usize,
     cap_proc: Option<usize>,
+    /// `terminal.cap_fade`: the drift that the limit by the process adds to the target, with `lo` and `hi` of the process.
+    cap_fade: Option<(f64, f64, f64)>,
     rf_margin: Option<f64>,
     roic: RoicC,
     failure: Option<FailC>,
@@ -596,6 +598,20 @@ impl PathEngine {
             ),
             None => None,
         };
+        let cap_fade = match t.cap_fade.as_deref() {
+            None => None,
+            Some(mode) => {
+                let Some(cp) = cap_proc else {
+                    return err("terminal.cap_fade needs terminal.cap_by_process.");
+                };
+                let drift = match mode {
+                    "end" => spec.process[&procs[cp].name].drift.as_ref().map_or(0.0, |r| r.end),
+                    "last_year" => procs[cp].drift.last().copied().unwrap_or(0.0),
+                    _ => return err(format!("terminal.cap_fade must be \"end\" or \"last_year\", got {mode:?}.")),
+                };
+                Some((drift, procs[cp].lo, procs[cp].hi))
+            }
+        };
         let roic = match &t.roic {
             None => RoicC::None,
             Some(StartSpec::Tied(s)) if s == "wacc" => RoicC::Wacc,
@@ -677,6 +693,7 @@ impl PathEngine {
             loss_limit: spec.tax.loss_limit_share,
             term_g,
             cap_proc,
+            cap_fade,
             rf_margin: t.rf_margin,
             roic,
             failure,
@@ -967,8 +984,9 @@ impl PathEngine {
             k_terminal = k_t;
             let mut tg = sc.vals[self.term_g];
             if let Some(cp) = self.cap_proc {
-                if tg > sc.tgt[cp] {
-                    tg = sc.tgt[cp];
+                let level = self.cap_fade.map_or(sc.tgt[cp], |(drift, lo, hi)| (sc.tgt[cp] + drift).clamp(lo, hi));
+                if tg > level {
+                    tg = level;
                     flags |= CAP_PROCESS;
                 }
             }

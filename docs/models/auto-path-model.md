@@ -48,6 +48,7 @@ valuation. Do not use it alone for a trade (`CLAUDE.md`, "Review of a valuation 
 5. Write a model file (`engine = "paths"`) and run the path engine (`rust/src/dcf/paths.rs`).
 6. Terminal value: Gordon form with the terminal growth. Its draw has the mean L (the same number as the fade level) and the standard deviation 0.75%.
    The engine then lowers it on a path: not above the growth target of the path, not above the risk-free rate, not above the cost of capital less 2% (A-057).
+   The first limit does not add the drift of the fade. With `--rules tg_cap_fade=1` it does (the long-run level; default off).
 
 ## Outputs
 The model numbers with their source (`--explain`), the P10, P50 and P90 of the value
@@ -76,7 +77,7 @@ value, 3 no value, 2 an error. `fa dcf screen` gives one CSV row for each ticker
 | A-053 | Outside owners of a part of the company | not in the value: test O1 failed (2026-12-23) | The value for each share is too high for such a company. `fa dcf auto`, `fa dcf screen` and the sleeve give a warning from a part of 0.10; `--explain` gives a row |
 | A-012 | Age of a price | 10 days (curve flag: 3 days) | Conventions |
 | A-013 | Design of the process table | 60% jump, buckets, 150 obs | `docs/models/process-calibration.md` |
-| A-057 | Limits of the terminal growth | growth target; risk-free + 0; cost of capital less 2% | The target limit cut 57.5% of the IBM paths (2026-11-20 data). No study: ticket `T-20261223-terminal-growth-limit` |
+| A-057 | Limits of the terminal growth | growth target; risk-free + 0; cost of capital less 2%; `tg_cap_fade` off | The target limit cut 57.5% of the IBM paths (2026-11-20 data). The drift of the fade in this limit is measured and not adopted. Study: ticket `T-20261223-terminal-growth-limit` |
 | A-060 | Dependence between the draws | start with target only | Growth, margin, rate and premium are independent; no source |
 | A-061 | Limits and short-history constants of the builder | 4 growth years and others | No `--rules` key; no source |
 | A-020 | Smaller builder conventions | `min_years` 3, `own_sigma_nu` 4, others | One record for many rows |
