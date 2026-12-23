@@ -3,7 +3,7 @@ RECORD command: fa dcf pit --template reit --simulate --cache /home/user/fa-data
 RECORD store commit: 385e6c48ea6bf8d02b82fc83a07c3a863a831261
 RECORD seed: 7
 RECORD simulations: 1000; paths of the band: 200000
-RECORD code commit: (to add after the commit)
+RECORD code commit: c57d64b9 (run 1; the program was built before the commit from the same source of the model)
 RECORD SHA-256 of the program: 856bd46683d7649118e1ba9eb6e9e575baf731ac3bec2e3dc8df0decb5290fd2
 RECORD candidates (the lists of today, a property tag of the template): 171 of 2113 tickers
 RECORD years: cuts 2016 to 2024 (T+1) and to 2022 (T+3); true model up to 2015, 73 members
