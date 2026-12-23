@@ -190,10 +190,10 @@ fn header_html(company: &Company, cap: &CapitalStructure, scenarios: &[Scenario]
 // Price and valuation
 // ---------------------------------------------------------------------------
 
-fn price_section(doc: &mut Doc, ticker: &str, prices: Option<&[PricePoint]>, scenarios: &[Scenario], stats: &Stats) -> String {
+fn price_section(doc: &mut Doc, ticker: &str, prices: Option<&[PricePoint]>, scenarios: &[Scenario], stats: &Stats) -> Result<String, String> {
     let points = prices.filter(|p| !p.is_empty());
     let Some(points) = points else {
-        return section(
+        return Ok(section(
             SECTION_TITLES[0],
             &card(
                 "Price history",
@@ -204,7 +204,7 @@ fn price_section(doc: &mut Doc, ticker: &str, prices: Option<&[PricePoint]>, sce
                 )),
                 true,
             ),
-        );
+        ));
     };
     let weekly_note = if points.len() > WEEKLY_LIMIT { " (weekly resolution before the trailing year to keep the file light)" } else { "" };
     let mut cards = card(
@@ -214,16 +214,16 @@ fn price_section(doc: &mut Doc, ticker: &str, prices: Option<&[PricePoint]>, sce
             points[0].date,
             points[points.len() - 1].date
         ),
-        &doc.fig(price_history_figure(points)),
+        &doc.fig(price_history_figure(points)?),
         true,
     );
     cards += &card(
         "Price vs valuation",
         "Closes with each scenario's P50 per-share value and the base P10\u{2013}P90 band \u{2014} defaults to the trailing 6 months, range buttons 1M\u{2013}2Y",
-        &doc.fig(valuation_zoom_figure(points, scenarios, stats)),
+        &doc.fig(valuation_zoom_figure(points, scenarios, stats)?),
         true,
     );
-    section(SECTION_TITLES[0], &cards)
+    Ok(section(SECTION_TITLES[0], &cards))
 }
 
 // ---------------------------------------------------------------------------
@@ -899,7 +899,7 @@ pub fn build(company: &Company, inputs: &Inputs) -> Result<Built, String> {
     }
     let mut doc = Doc::default();
     let header = header_html(company, &cap, &scenarios, &stats, inputs.price, inputs.price_note, inputs.as_of);
-    let sections = price_section(&mut doc, &company.ticker, inputs.prices, &scenarios, &stats)
+    let sections = price_section(&mut doc, &company.ticker, inputs.prices, &scenarios, &stats)?
         + &fundamentals_section(&mut doc, company)
         + &aggregate_section(&mut doc, company, &runs, &cap, inputs.price, base_year)?
         + &driver_section(&mut doc, inputs.repo, &company.ticker, stat(&stats, "base").copied(), inputs.price, base_year)

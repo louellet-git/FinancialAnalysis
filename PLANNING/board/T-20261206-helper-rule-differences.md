@@ -2,7 +2,7 @@
 id: T-20261206-helper-rule-differences
 title: "Four helper rule differences found in RF stage 2 (no change now)"
 area: engine
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 head: technology
@@ -28,3 +28,18 @@ difference. Found in RF stage 2 (PRs 491 and 492):
    of record quotes either table.
 
 **Do it inside refactoring stage 4, then close.** Decision of the Head of Staff, 2026-12-22 (owner tickets of the Head of Technology).
+
+## Result, 2026-12-23 (branch claude/helper-rules)
+| Helper | One rule now | Effect |
+|---|---|---|
+| `days_from_civil` | `mapcheck::dates` | equal for all valid months; a month out of 1 to 12 still gives a number |
+| `add_days` | `mapcheck::dates::add_days`: `None` for a bad date | the backtest skips the vintage and gives the reason; `fa report` stops and names the date; the panel leaves the row out and counts it; a utility or bank year has no label, no ROE and no payout |
+| Median (midpoint copies) | `stats::median` | largest difference 2.2e-16 on the test lists |
+| Median (upper middle) in `mapcheck` summary and `fa universe hole` | the true median | no change of a printed number on the 2,484 stored tickers; `fa universe hole` table 4 was not run (its cache is not here) |
+
+Proof: 157 commands with no network, `fa dcf drivers IBM`, `fa dcf auto` for 8 tickers and `fa options check` give the same output as before.
+
+Not changed on purpose: `dollar_volume_med20` in `portfolio/panel.rs` (9 of 2,392,044 windows differ in the last bit, and the panel file prints all digits) and
+`dcf/sleeve.rs` (the paper sleeve). These places still take the upper middle value of an even list: `dcf/auto.rs` (the effective tax rate: a change can
+move a value, so it needs Fundamental Research), `dcf/calibrate.rs`, `dcf/auto_returns.rs`, `trading/premium.rs`, `portfolio/cli.rs`, `macro_test/design.rs` and
+`option_bars.rs`, `ratemodels/data.rs`, `volmodels/sabr.rs`, `mapcheck/src/scale.rs`. Change one only when its file changes for a different reason.

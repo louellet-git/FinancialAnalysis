@@ -16,6 +16,7 @@
 //!   contract that did not trade that day has no close. A close is not a price at 16:00: a thin contract
 //!   traded at any time of the day while the underlying moved.
 
+use crate::dcf::stats::median;
 use crate::trading::pricing::{intrinsic, norm_cdf};
 
 pub const MIN_VOL: f64 = 1e-4;
@@ -84,12 +85,8 @@ pub fn forward_from_parity_n(pairs: &[(f64, f64, f64)], spot: f64, df: f64, stri
     let mut near: Vec<&(f64, f64, f64)> = pairs.iter().filter(|p| p.0 > 0.0 && p.1 > 0.0 && p.2 > 0.0).collect();
     near.sort_by(|a, b| (a.0 - spot).abs().total_cmp(&(b.0 - spot).abs()));
     near.truncate(strikes);
-    let mut f: Vec<f64> = near.iter().map(|(k, c, p)| k + (c - p) / df).collect();
-    if f.is_empty() {
-        return None;
-    }
-    f.sort_by(f64::total_cmp);
-    let median = if f.len() % 2 == 1 { f[f.len() / 2] } else { 0.5 * (f[f.len() / 2 - 1] + f[f.len() / 2]) };
+    let f: Vec<f64> = near.iter().map(|(k, c, p)| k + (c - p) / df).collect();
+    let median = median(&f)?;
     (median > 0.5 * spot && median < 2.0 * spot).then_some(median)
 }
 

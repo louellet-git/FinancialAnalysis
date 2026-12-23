@@ -837,15 +837,19 @@ mod tests {
         (yoe + era * 400 + i64::from(m <= 2), m, d)
     }
 
+    /// All valid months give the old output. A month out of 1 to 12 has the answer of the one function
+    /// (`mapcheck::dates`, helper rules T-20261206); `parse_rfc3339` refuses such a month before it makes a day number.
     #[test]
     fn the_date_helpers_give_the_same_output_as_before_rf_stage_2() {
         for y in -1200..=3200 {
-            for m in -30..=30 {
+            for m in 1..=12 {
                 for d in -2..=33 {
                     assert_eq!(days_from_civil(y, m, d), old_days_from_civil(y, m, d), "{y}-{m}-{d}");
                 }
             }
         }
+        assert_eq!(parse_rfc3339("2026-13-01T00:00:00Z"), None);
+        assert_eq!(parse_rfc3339("2026-00-01T00:00:00Z"), None);
         for z in -1_000_000..=1_500_000 {
             assert_eq!(civil_from_days(z), old_civil_from_days(z), "{z}");
         }
