@@ -212,10 +212,35 @@ A Form 25 puts a company in the listed group, so the "Delisted" row is the same 
 
 ### What a filing gives
 
-**The planned reading is not done.** The SEC answered HTTP 429 one time in the list requests. The `fa universe` client waited
-300 s, tried again and finished. No more requests went to the SEC after that run, so no filing was read on 2026-12-23. The
-seeded sample of 60 filings is in `gone-return-hole_filing_sample.csv` (seed 20261223), not read. Thus there is no new fact on
-price, cash or shares, or reading by a program. Table 4 (18 filings, not at random) is still the only evidence.
+**The 60 filings of the seeded sample are read** (2026-12-23, seed 20261223, one SEC request each, no refusal). One reader, no second
+reading. The payment that I read in each filing is in `gone-return-hole_filing_sample.csv`.
+
+| Group | Filings | Purchase of the company | Payment for each share in the filing | Cash only |
+|---|---|---|---|---|
+| Bought: 8-K item 2.01 | 20 | 14 | 14 | 9 |
+| Bought: deal document, no 2.01 | 14 | 13 | 13 | 6 |
+| Failed: 8-K item 1.03 | 12 | 0 | 2 (zero: shares cancelled) | 0 |
+| Delisted: Form 25 only | 8 | 2 | 2 | 2 |
+| Deregistered: Form 15 only | 6 | 0 | 0 | 0 |
+
+- **When the company was bought, the filing gives the payment: 29 of 29.** For 17 of them it is cash only, so no other price is necessary.
+  The other 12 need the price of the buyer, or the value of a later payment. One of the 13 deal documents gives only an estimate (LVB).
+- **The class "Bought: 8-K 2.01" is too large.** 14 of 20 are a purchase of the company (70%, 95% interval 48% to 85%). One is a new parent company, and
+  the holders stay. In three the company is the buyer, one sold its property, and one used the wrong item. So Table 6 gives an upper limit for this class.
+- **A possible correction, found in this sample and not tested on other filings:** the 15 filings with a purchase or a new parent also have an item 3.01,
+  3.03 or 5.01. The other 5 have none of these. The two purchases in the class "Delisted" also have items 3.01 and 5.01, but no 2.01.
+- **Failed companies:** two of 12 say that the shares are cancelled with no payment, and one expects very little or no value. The other nine are about the start of
+  the case or a plan, and give no word on the shares. Zero is an assumption for them, not a fact of the filing.
+- **Deregistered companies give no price** (0 of 6). This is 29% of the 3-year exits of all filers, and 10% of the listed ones.
+- **Traps.** A share ratio can be followed by a consolidation on the same day (Towers Watson: 2.6490, then 1 for 2.6490). A Form 25 can be for notes of a subsidiary (2 of 8).
+
+**Can a program read the price?** One simple rule, written one time (the text after "converted into the right to receive", then the offer price): it
+gives the correct price in 11 of the 17 cash cases, no price in 6, and a wrong number in 3 of the 60 filings (one par value or issue price, one condition of a contract,
+one other amount in a deal in shares). A wrong number is worse than none, so a person or a second rule must check each price before use.
+
+**What this means for the return hole.** For listed companies and 3 years, the two "bought" classes are 66% of the exits. If the sample is correct for them,
+about half of the exits can get a payment from a filing. The rest needs a market price or a bound. The free Alpaca bars start in 2016-01, so they do not cover the exits
+of 2009 to 2015.
 
 The lists show this (counted filers only, no filing read): 1,561 of 1,911 listed "8-K 2.01" company-years (82%) have a
 DEFM14A, DEFM14C, SC 14D9 or SC TO-T from 365 days before the last 10-K to the 8-K. A form in a list does not show that a
