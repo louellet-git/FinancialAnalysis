@@ -28,3 +28,7 @@ No price, and no later return, decides this question. Base years 2012 to 2015 st
 2. Evidence on the growth of a company after a period of low growth: does it go back to the growth of the economy, and in how many years?
 3. The alternatives: no limit; the limit on the growth of year 10 and not on the target; a terminal growth between the target and L with a measured weight.
 4. The effect on a list: the P50, the width from P10 to P90, and the share of the terminal value.
+
+**Conditions of Quality and Risk (2026-12-23).**
+1. `dcf-sleeve-paper-v1` keeps its rules, whatever the study finds. A change for the sleeve is a version 2 with its own entry.
+2. The study measures the effect on the rank of the names of a list, not only on the P50, because the limit lowers almost every value and the sleeve uses the rank.
