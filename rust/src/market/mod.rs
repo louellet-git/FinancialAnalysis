@@ -21,6 +21,7 @@
 //! `estimates.json`, `surprises.json`.
 
 pub mod alpaca;
+pub mod arb_persist;
 pub mod arb_run;
 pub mod consensus;
 pub mod earnings_dates;
@@ -59,6 +60,7 @@ pub mod universe_hole;
 pub mod spf;
 pub mod commodity;
 pub mod imf_pcps;
+pub mod vix_replication;
 
 use serde::de::{MapAccess, Visitor};
 use serde::ser::SerializeMap;
