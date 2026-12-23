@@ -26,3 +26,5 @@ gives FAIL on shares_diluted. Open, the ticket stays in progress until this runs
 expected revenue 14,724,234 and net income 880,251 (yen millions). Then replace the fixture with the real file.
 
 Board update 2026-12-05 (Head of Staff): back to `backlog`. A part is merged (PR 258) and its branch is gone; the open parts are in the text above. The head sets `in-progress` with a new branch when work starts again.
+
+**Parked.** Decision of the Head of Staff, 2026-12-22 (owner tickets of the Head of Technology): it waits for the key of the owner (one command on the laptop, see part 1).

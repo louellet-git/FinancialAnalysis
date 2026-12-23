@@ -143,9 +143,9 @@ rust/target/release/fa report IBM             # one-page HTML report: data/proce
 rust/target/release/fa rates                  # Treasury curves, SOFR, EFFR, inflation (also: fa bonds)
 rust/target/release/fa sync --status IBM      # what is old, for each data set (no request); also: fa sync --dry-run
 rust/target/release/fa sync IBM MSFT          # bring the old data sets up to date (one queue for each host; --only, --skip, --force, --max-minutes)
-rust/target/release/fa trade fetch            # option bots: download the bars (Yahoo) into the cache
+rust/target/release/fa trade fetch            # stopped since 2026-12-23 (terms of Yahoo); the option bots read the stored bars
 rust/target/release/fa trade backtest         # option bots, leaderboard
-rust/target/release/fa trade paper            # option bots: one paper-trade step (model prices with --no-live; the live chain is refused until an Alpaca adapter exists, T-20261121-cboe-off)
+rust/target/release/fa trade paper            # option bots: one paper-trade step (signals on the Alpaca indicative chain; --no-live: model prices)
 ```
 
 All commands: `README.md`.

@@ -3,7 +3,7 @@
 
 use super::config::SyncConfig;
 use super::dataset::{host_seconds, DataSet, Scope, ALL};
-use super::fresh::{earnings_sec_state, keys_of, state_of, Counts, Ctx, State};
+use super::fresh::{earnings_sec_state, keys_of, state_of, Counts, Ctx, State, SEC_GAP};
 use super::ledger::Ledger;
 use crate::market::{earnings_dates, price_cache};
 use std::collections::BTreeMap;
@@ -55,6 +55,9 @@ pub struct Plan {
     pub oldest: Vec<(DataSet, String)>,
     /// A data set that does not run, with the reason.
     pub skipped: Vec<(DataSet, String)>,
+    /// The companies whose newest 10-K or 10-Q is in the SEC filing list and not in the SEC company facts, with its date. The sync
+    /// asked for it; the data are not there. They are in `counts` as current, so the status names them on a line of their own.
+    pub waiting: Vec<(String, String)>,
     /// Lines for the summary: what a missing key or contact would add.
     pub hints: Vec<String>,
 }
@@ -97,7 +100,7 @@ pub struct PlanInput<'a> {
     pub option_symbols: Vec<String>,
 }
 
-/// The sources of the prices of a ticker, in the order of the existing code: Tiingo (with a key), Yahoo, Nasdaq, Alpaca (with keys; last). A
+/// The sources of the prices of a ticker, in the order of the existing code: Tiingo (with a key), Nasdaq, Alpaca (with keys; last). A
 /// cache of one source keeps that source: the cache is not mixed, and a block of its host does not make the sync replace the
 /// cache with the data of another source. Only when the key of the cache source is gone, the other sources are tried.
 pub fn price_hosts(ctx: &Ctx, ticker: &str, keys: &KeyInfo) -> Vec<String> {
@@ -105,7 +108,7 @@ pub fn price_hosts(ctx: &Ctx, ticker: &str, keys: &KeyInfo) -> Vec<String> {
     if keys.tiingo {
         available.push("tiingo");
     }
-    available.extend(["yahoo", "nasdaq"]);
+    available.push("nasdaq");
     if keys.alpaca {
         // Last: the IEX close is not the official close and the history is short (2020-07-27); see `price_source::sources`.
         available.push("alpaca");
@@ -188,6 +191,11 @@ pub fn make_plan(inp: &PlanInput) -> Plan {
         let mut oldest: Option<String> = None;
         for key in &keys {
             let state = state_of(inp.ctx, inp.ledger, inp.cfg, set, key);
+            if set == DataSet::Sec && state.is_current() {
+                if let Some(filed) = inp.ledger.get(SEC_GAP, key) {
+                    plan.waiting.push((key.clone(), filed.to_string()));
+                }
+            }
             if let Some(d) = state.date() {
                 if oldest.as_deref().is_none_or(|o| d < o) {
                     oldest = Some(d.to_string());
@@ -239,7 +247,8 @@ pub fn make_plan(inp: &PlanInput) -> Plan {
                         DataSet::Estimates => (vec!["nasdaq".into()], 3),
                         DataSet::Intraday => {
                             let alpaca = inp.keys.alpaca;
-                            (if alpaca { vec!["alpaca".into(), "yahoo".into()] } else { vec!["yahoo".into()] }, intraday_requests(inp.ctx, key, alpaca))
+                            // Alpaca only (no Yahoo since 2026-12-23). No keys: the job fails with a message.
+                            (vec!["alpaca".into()], intraday_requests(inp.ctx, key, alpaca))
                         }
                         DataSet::Options => {
                             // Alpaca only (the Cboe delayed quotes are not read: T-20261121-cboe-off). No keys: the job fails with a message.
@@ -262,10 +271,8 @@ pub fn make_plan(inp: &PlanInput) -> Plan {
                                 "cboe"
                             } else if key == "policy-path" {
                                 "atlantafed"
-                            } else if key.starts_with("cftc:") {
-                                "cftc"
                             } else {
-                                "yahoo"
+                                "cftc"
                             };
                             (vec![host.into()], 1)
                         }
@@ -301,7 +308,7 @@ pub fn make_plan(inp: &PlanInput) -> Plan {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::super::fresh::tests::{ctx_at, temp, write_prices};
+    use super::super::fresh::tests::{ctx_at, temp, write_check, write_facts, write_prices};
     use super::*;
 
     pub fn input<'a>(ctx: &'a Ctx, cfg: &'a SyncConfig, ledger: &'a Ledger, tickers: &[&str], sets: &[DataSet]) -> PlanInput<'a> {
@@ -323,6 +330,24 @@ pub(crate) mod tests {
 
     fn keys_of_plan(p: &Plan, set: DataSet) -> Vec<String> {
         p.items.iter().filter(|i| i.set == set).map(|i| i.key.clone()).collect()
+    }
+
+    #[test]
+    fn a_report_that_the_sec_facts_do_not_have_is_asked_for_and_then_named() {
+        let repo = temp("plan-sec-gap");
+        let cache = repo.join("data/raw");
+        write_facts(&cache, "MAA", "2026-04-30");
+        write_check(&cache, "MAA", "2026-12-22", "2026-10-29");
+        let (cfg, mut ledger) = (SyncConfig::default(), Ledger::in_memory());
+        let ctx = ctx_at(&repo, "2026-12-22");
+        let p = make_plan(&input(&ctx, &cfg, &ledger, &["MAA"], &[DataSet::Sec]));
+        assert_eq!((keys_of_plan(&p, DataSet::Sec), p.waiting.len()), (vec!["MAA".to_string()], 0), "not asked yet");
+        ledger.set(SEC_GAP, "MAA", "2026-10-29");
+        let p = make_plan(&input(&ctx, &cfg, &ledger, &["MAA"], &[DataSet::Sec]));
+        assert!(p.items.is_empty());
+        assert_eq!(p.waiting, [("MAA".to_string(), "2026-10-29".to_string())]);
+        assert_eq!(p.counts_of(DataSet::Sec), Some(Counts { current: 1, old: 0, missing: 0 }));
+        let _ = std::fs::remove_dir_all(&repo);
     }
 
     #[test]
@@ -410,9 +435,9 @@ pub(crate) mod tests {
         let ctx = ctx_at(&repo, "2026-11-19");
         let none = KeyInfo::default();
         assert_eq!(price_hosts(&ctx, "IBM", &none), ["nasdaq"], "the cache of Nasdaq stays with Nasdaq");
-        assert_eq!(price_hosts(&ctx, "NEW", &none), ["yahoo", "nasdaq"], "no cache: the order of the existing code");
+        assert_eq!(price_hosts(&ctx, "NEW", &none), ["nasdaq"], "no cache: the order of the existing code");
         let all = KeyInfo { tiingo: true, alpaca: true, fred: false, fmp: false };
-        assert_eq!(price_hosts(&ctx, "NEW", &all), ["tiingo", "yahoo", "nasdaq", "alpaca"]);
+        assert_eq!(price_hosts(&ctx, "NEW", &all), ["tiingo", "nasdaq", "alpaca"]);
         assert_eq!(price_hosts(&ctx, "IBM", &all), ["nasdaq"]);
         let _ = std::fs::remove_dir_all(&repo);
     }

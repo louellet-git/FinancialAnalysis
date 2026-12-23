@@ -8,7 +8,7 @@
 
 use super::dataset::DataSet;
 use super::exec::{JobOutcome, Runner, Status};
-use super::fresh::{earnings_sec_state, file_date, Ctx};
+use super::fresh::{earnings_sec_state, facts_gap, Ctx, SEC_GAP};
 use super::config::SyncConfig;
 use super::ledger::Ledger;
 use super::plan::{last_date_of_file, KeyInfo, PlanItem, CALENDAR_DAYS, CALENDAR_KEY, DEFAULT_INTRADAY_DAYS};
@@ -162,12 +162,11 @@ impl RealRunner {
                 return self.fail(item, &e);
             }
         }
-        // The facts: missing, or a filing of the list that is newer than the cached facts.
+        // The facts: missing, or without a filing that the list has.
         let facts = mapcheck::run::facts_path(&self.ctx.cache, t);
-        let facts_day = facts.as_deref().and_then(file_date);
-        let latest = mapcheck::sec::load_filing_list_check(&self.ctx.cache, t).and_then(|k| k.latest_periodic);
-        let need = self.force || facts.is_none() || matches!((&latest, &facts_day), (Some(f), Some(d)) if f >= d);
+        let need = self.force || facts.is_none() || facts_gap(&self.ctx.cache, t).is_some();
         if !need {
+            self.ledger.lock().unwrap_or_else(|e| e.into_inner()).remove(SEC_GAP, t);
             return self.done(item, Status::Current, "the filing list shows nothing newer than the cached facts", requests);
         }
         let Some(cik) = self.cik_of(t) else {
@@ -205,6 +204,19 @@ impl RealRunner {
                 None => "store not written (no registry)".to_string(),
             }
         };
+        // The SEC can list a filing whose data are not in its company facts (MAA, 2026: two 10-Qs). Then the item is not current.
+        let gap = facts_gap(&self.ctx.cache, t);
+        {
+            let mut l = self.ledger.lock().unwrap_or_else(|e| e.into_inner());
+            match &gap {
+                Some(filed) => l.set(SEC_GAP, t, filed),
+                None => l.remove(SEC_GAP, t),
+            }
+        }
+        if let Some(filed) = gap {
+            self.mark(item.set, t);
+            return JobOutcome::new(Status::NotYet, format!("the SEC company facts do not have the filing of {filed} yet; {store_note}")).requests(requests);
+        }
         self.done(item, Status::Updated, format!("company facts; {store_note}"), requests)
     }
 
@@ -291,13 +303,10 @@ impl RealRunner {
                 }
             }
         }
-        match crate::trading::fetch::refresh_file(dir, s, crate::trading::data::Interval::FiveMinute) {
-            Ok(m) => self.done(item, if m.added > 0 { Status::Updated } else { Status::Current }, format!("yahoo +{} rows (60 days at most)", m.added), 1),
-            Err(e) => {
-                errors.push(format!("yahoo: {e}"));
-                self.fail(item, &errors.join("; "))
-            }
+        if errors.is_empty() {
+            errors.push("the Alpaca keys are not set; the 5-minute bars have no other source (no Yahoo since 2026-12-23)".into());
         }
+        self.fail(item, &errors.join("; "))
     }
 
     // ------------------------------------------------------------ estimates and earnings
@@ -452,8 +461,6 @@ impl RealRunner {
                 Some(r) => crate::futures::cftc::positions(repo, r, super::fresh::FUTURES_CFTC_WEEKS).map(|_| "CFTC positions".to_string()),
                 None => Err(format!("unknown root {root}")),
             }
-        } else if let Some(root) = k.strip_prefix("yahoo:") {
-            crate::futures::quote(repo, root, None).map(|s| format!("{} ({} days)", s.symbol, s.observations.len()))
         } else {
             Err(format!("unknown futures item {k}"))
         };

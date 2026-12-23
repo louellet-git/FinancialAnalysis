@@ -1,0 +1,36 @@
+{
+  "code": {
+    "commit": "75131f89b0a0751ce16c9aff832794e33df6f6fa",
+    "dirty": false
+  },
+  "command": [
+    "--strategy",
+    "value-rank",
+    "--start",
+    "2016-11-21",
+    "--rebalance",
+    "quarterly",
+    "--tickers-file",
+    "<path outside the repository>",
+    "--table",
+    "analysis/priors/process_priors_2026-11-19.toml",
+    "--panel",
+    "<path outside the repository>",
+    "--cache",
+    "<store>"
+  ],
+  "history_incomplete": "the clone is shallow (get the full history first: `git fetch --unshallow origin`, or a bounded `git fetch --depth=100000 origin main`)",
+  "kind": "window-read",
+  "run": {
+    "end": "2026-12-15",
+    "start": "2016-11-21"
+  },
+  "run_time_utc": "20261222T204139Z",
+  "store": "<store>",
+  "strategy": "value-rank",
+  "window": {
+    "owner": "dcf-sleeve-paper-v1",
+    "read_hypothesis": "dcf-sleeve-paper-v1",
+    "start": "2026-12-01"
+  }
+}

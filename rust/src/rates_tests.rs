@@ -359,6 +359,27 @@ fn a_failed_download_gives_the_old_cache() {
 }
 
 #[test]
+fn a_refresh_keeps_each_date_once_newest_first() {
+    let dir = tmp("refresh-dup");
+    let head = "Date,\"1 Mo\",\"10 Yr\"";
+    let old = format!("{head}\n11/19/2026,4.10,5.00\n11/20/2026,4.11,5.01\n");
+    std::fs::create_dir_all(dir.join("rates")).unwrap();
+    let path = dir.join("rates").join("treasury_nominal_2026.csv");
+    std::fs::write(&path, &old).unwrap();
+    // The download has the last date again (same values), a changed 11/19 row, and one new date.
+    let new = format!("{head}\n11/23/2026,4.12,5.02\n11/20/2026,4.11,5.01\n11/19/2026,4.10,5.05\n");
+    let net = FnNet(Box::new(move |_| Ok(new.clone())), Rc::new(RefCell::new(0)));
+    let mut r = Rates::with_net(dir, Box::new(net), day("2026-11-23").unwrap());
+    let curves = r.load_treasury_curve(2026, false, true).unwrap();
+    assert_eq!(curves.len(), 3);
+    let text = std::fs::read_to_string(&path).unwrap();
+    let want = format!("{head}\n11/23/2026,4.12,5.02\n11/20/2026,4.11,5.01\n11/19/2026,4.10,5.05\n");
+    assert_eq!(text, want);
+    // The same text again does not change the file.
+    assert_eq!(merge_treasury_csv(Some(&text), &want), want);
+}
+
+#[test]
 fn a_bad_answer_is_not_cached() {
     let net = FnNet(Box::new(|_| Ok("<html>maintenance</html>".into())), Rc::new(RefCell::new(0)));
     let mut r = Rates::with_net(tmp("bad-payload"), Box::new(net), day(TODAY).unwrap());
@@ -778,4 +799,56 @@ fn treasury_file_without_a_row_of_the_year_keeps_the_cache() {
     let (mut r, _) = fixture_rates("header-only-no-cache");
     let e = r.load_treasury_curve(2030, false, true).unwrap_err();
     assert!(e.contains("no row of 2030"), "{e}");
+}
+
+// The history file of `fa rates nyfed --from` (`rates_nyfed.rs`). The answers have the form of a `search.json` answer,
+// with made-up values. 2026-01-06 has no row. 2026-01-02 and 2026-01-08 are outside the range.
+fn nyfed_answer(kind: &str, days: &[(&str, f64)]) -> String {
+    let rows: Vec<String> = days.iter().map(|(d, v)| format!(r#"{{"effectiveDate":"{d}","type":"{kind}","percentRate":{v}}}"#)).collect();
+    format!(r#"{{"refRates":[{}]}}"#, rows.join(","))
+}
+
+fn nyfed_file_run(name: &str, sofr_fails: bool) -> (Res<Vec<crate::rates_nyfed::NyfedSeries>>, PathBuf, Vec<String>) {
+    let urls = Rc::new(RefCell::new(Vec::new()));
+    let seen = urls.clone();
+    let net = FnNet(
+        Box::new(move |url: &str| {
+            seen.borrow_mut().push(url.to_string());
+            if !url.contains("/sofr/") {
+                return Ok(nyfed_answer("EFFR", &[("2026-01-08", 9.99), ("2026-01-07", 3.64), ("2026-01-05", 3.63), ("2026-01-02", 9.99)]));
+            }
+            if sofr_fails {
+                return Err("HTTP 403".into());
+            }
+            Ok(nyfed_answer("SOFR", &[("2026-01-07", 3.6), ("2026-01-05", 3.65)]))
+        }),
+        Rc::new(RefCell::new(0)),
+    );
+    let dir = tmp(name);
+    let mut r = Rates::with_net(dir.clone(), Box::new(net), day(TODAY).unwrap());
+    let out = dir.join("rates").join("nyfed_effr_sofr.csv");
+    let res = r.write_nyfed(&crate::rates_nyfed::DEFAULT_RATES, day("2026-01-05").unwrap(), day("2026-01-07").unwrap(), &out);
+    let urls = urls.borrow().clone();
+    (res, out, urls)
+}
+
+#[test]
+fn nyfed_file_makes_one_request_for_each_rate_and_holds_only_the_published_days_of_the_range() {
+    let (res, out, urls) = nyfed_file_run("nyfed-file", false);
+    let counts = res.unwrap();
+    assert_eq!(urls.len(), 2);
+    assert!(urls[0].contains("/unsecured/effr/") && urls[0].ends_with("startDate=2026-01-05&endDate=2026-01-07"), "{urls:?}");
+    assert!(urls[1].contains("/secured/sofr/"));
+    // The missing day has no row (not a 0 and not a filled value).
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), "date,rate,type\n2026-01-05,3.63,EFFR\n2026-01-05,3.65,SOFR\n2026-01-07,3.64,EFFR\n2026-01-07,3.6,SOFR\n");
+    assert_eq!((counts[0].rows, counts[0].first.as_str(), counts[0].last.as_str()), (2, "2026-01-05", "2026-01-07"));
+    let note = std::fs::read_to_string(crate::rates_nyfed::note_path(&out)).unwrap();
+    assert!(note.contains(&urls[0]) && note.contains("SHA-256") && note.contains("Terms of Use") && note.contains("DTCC"), "{note}");
+}
+
+#[test]
+fn nyfed_file_is_not_written_when_one_rate_fails() {
+    let (res, out, _) = nyfed_file_run("nyfed-file-fail", true);
+    assert!(res.unwrap_err().contains("403"));
+    assert!(!out.exists() && !crate::rates_nyfed::note_path(&out).exists());
 }

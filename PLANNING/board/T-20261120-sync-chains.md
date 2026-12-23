@@ -27,3 +27,5 @@ What the code needs (from the author of steps 2 and 3):
    An Alpaca error text goes through the scrub of `Client` (it is applied inside the client).
 6. Trap: the file date is the UTC date of the run; a run after 20:00 ET gets the next date
    (`docs/traps/2026-11-20-option-file-names-and-the-last-file.md`).
+
+**Parked.** Decision of the Head of Staff, 2026-12-22 (owner tickets of the Head of Technology): it waits for the answer of the owner on the saved option chains. The daily option save runs until then.

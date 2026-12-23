@@ -74,8 +74,15 @@ fa dcf premium-series --tickers-file FILE --start D1 --end D2 --out FILE [OPTION
                   equity weight at s1 (A-039: equity not positive, no convergence); FLAG when the count is above 0 (rule G4
                   of the market gauge: such members count 0 at the solution)
   --table FILE    parameter table
-  --rules K=V,..  change a rule of the builder (the list: fa dcf auto --help)
+  --rules K=V,..  change a rule of the builder (the list: fa dcf auto --help). The default of this command is base_roll=0
+                  and bank_model=0 (the stored series: the last fiscal year, no banks), until a new version of the series
   --jobs N        threads (default: all); the result does not depend on N";
+
+/// The rules of the stored series: the base is the last fiscal year (`base_roll=0`, record A-047) and the banks have no value (`bank_model=0`, record A-046) until the owner of the series makes a new
+/// version, because one series must have one base. A `base_roll` in the text of the user wins.
+pub(super) fn series_rules(text: &str) -> String {
+    format!("base_roll=0,bank_model=0,{text}")
+}
 
 /// The header of the CSV: a fixed contract with the programs that read the file.
 pub const HEADER: &str = "friday,anchor,curve_source,curve_date,zero10,s1,n_value,n_list,ret_w,n_ret,s2_facts,s2_time,s2_rates,s2_premium,s2_growth,s2_residual,s2_nomodel,s2_change";
@@ -431,7 +438,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     }
     let jobs = jobs_of(&o)?;
     let tickers = tickers_of(&o, &cache)?;
-    let rules = super::auto_pit::parse_rules(o.get("--rules").unwrap_or(""))?;
+    let rules = super::auto_pit::parse_rules(&series_rules(o.get("--rules").unwrap_or("")))?;
     let fridays = fridays(start, end);
     if fridays.is_empty() {
         return e("no Friday between --start and --end");

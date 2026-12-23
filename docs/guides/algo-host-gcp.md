@@ -23,66 +23,33 @@ orders only to the Alpaca PAPER account (`CLAUDE.md`, "Purpose"; `docs/QUALITY-S
    - Firewall: no HTTP or HTTPS. Create.
 3. Click "SSH" on the line of the machine. A terminal opens in the browser. All next steps are in it.
 
-## 2. Prepare the machine (copy each block into the SSH window)
-```bash
-sudo timedatectl set-timezone America/New_York
-timedatectl          # "System clock synchronized: yes" must show
-sudo useradd -m -s /bin/bash algo
-sudo mkdir -p /home/algo/fa/rust/target/release /home/algo/fa/data/processed/algo
-sudo chown -R algo:algo /home/algo/fa
-```
-
-## 3. Put the program on the machine
+## 2. Get the files
 1. On GitHub (logged in), open the private store `louellet-git/fa-data`, folder `bin/`, and download
-   `fa-linux-x86_64` (the Head of Technology puts each new build there, with its SHA-256 in `bin/SHA256SUMS`).
-2. In the SSH window: the gear menu → "Upload file" → choose that file. Then:
+   `fa-linux-x86_64` and `SHA256SUMS` (the Head of Technology puts each new build there).
+2. From this repo, download `trading/host/setup.sh`.
+3. In the SSH window: the gear menu → "Upload file" → upload the three files.
+
+## 3. Run the setup script
 ```bash
-sha256sum fa-linux-x86_64     # must equal the line in bin/SHA256SUMS
-sudo install -o algo -g algo -m 755 fa-linux-x86_64 /home/algo/fa/rust/target/release/fa
-sudo -u algo /home/algo/fa/rust/target/release/fa algo --help | head -3
+sudo bash setup.sh --binary fa-linux-x86_64 --sums SHA256SUMS
+timedatectl          # "System clock synchronized: yes" must show
 ```
+The script checks the program against its checksum before it writes a file. Then it sets the time zone, makes the user
+`algo` and the folders, installs the program, and writes the key file (empty), the service and the timer. The first run
+ends with "KEYS MISSING". A second run is safe: it keeps your keys and a service file that you changed. For a new build,
+upload the program and `SHA256SUMS` again and run the same line. Its test needs no account: `bash trading/host/test.sh`.
 
 ## 4. The keys (your own PAPER keys; they stay on this machine only)
-In the Alpaca web site, paper account → API keys → generate. Then (replace the two values):
-```bash
-sudo tee /etc/fa-algo.env >/dev/null <<'END'
-ALPACA_PAPER_KEY_ID=PASTE_KEY_ID
-ALPACA_PAPER_SECRET_KEY=PASTE_SECRET
-APCA_API_KEY_ID=PASTE_KEY_ID
-APCA_API_SECRET_KEY=PASTE_SECRET
-FA_REPO=/home/algo/fa
-END
-sudo chmod 600 /etc/fa-algo.env
-```
+In the Alpaca web site, paper account → API keys → generate. Then `sudo nano /etc/fa-algo.env`: put the key ID after
+both `ALPACA_PAPER_KEY_ID=` and `APCA_API_KEY_ID=`, and the secret after both `ALPACA_PAPER_SECRET_KEY=` and
+`APCA_API_SECRET_KEY=`. Save, and run the line of section 3 again. It ends with "READY" and shows the next start.
+
 The same paper key reads the market data host (tested on 2026-11-25: a paper key gave HTTP 200 on
 data.alpaca.markets). Do not put a live key here. Do not paste a key into a chat.
 
 ## 5. The service (each market day, 09:31 to 15:55 New York time)
-```bash
-sudo tee /etc/systemd/system/fa-algo.service >/dev/null <<'END'
-[Unit]
-Description=fa paper algo (Alpaca paper account)
-After=network-online.target
-[Service]
-User=algo
-WorkingDirectory=/home/algo/fa
-EnvironmentFile=/etc/fa-algo.env
-ExecStart=/home/algo/fa/rust/target/release/fa algo run --strategy demo --symbol SPY --until 15:55
-Restart=on-failure
-RestartSec=60
-END
-sudo tee /etc/systemd/system/fa-algo.timer >/dev/null <<'END'
-[Unit]
-Description=start fa algo on market days
-[Timer]
-OnCalendar=Mon..Fri 09:31 America/New_York
-Persistent=false
-[Install]
-WantedBy=timers.target
-END
-sudo systemctl daemon-reload && sudo systemctl enable --now fa-algo.timer
-systemctl list-timers fa-algo.timer
-```
+The script made `/etc/systemd/system/fa-algo.service` and `fa-algo.timer`. To see the next start:
+`systemctl list-timers fa-algo.timer`.
 - This first line uses the program's own simulator: it sends nothing to Alpaca. When step A of the paper orders
   passes its gate, the Head of Quant Research gives the new line (with `--broker alpaca-paper`, and later
   `--send`) and a new binary; then edit `ExecStart` and run `sudo systemctl daemon-reload`.

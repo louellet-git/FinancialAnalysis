@@ -10,6 +10,7 @@ use super::dataset::{AgeUnit, DataSet};
 use super::ledger::Ledger;
 use crate::market::{consensus, earnings_dates, options, price_cache, price_cli};
 use mapcheck::dates;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -144,15 +145,12 @@ pub fn keys_of(set: DataSet, ctx: &Ctx, cfg: &SyncConfig, tickers: &[String], in
     }
 }
 
-/// The items of the futures data set: the VIX futures curve, the policy path, and the CFTC positions and the Yahoo
-/// series of each root.
+/// The items of the futures data set: the VIX futures curve, the policy path, and the CFTC positions of each root.
+/// The Yahoo series of each root are not here since 2026-12-23: the stored files stay, and no program asks for new ones.
 pub fn futures_keys() -> Vec<String> {
     let mut out = vec!["vx".to_string(), "policy-path".to_string()];
     for r in crate::futures::facts::ROOTS.iter() {
         out.push(format!("cftc:{}", r.root));
-    }
-    for r in crate::futures::facts::ROOTS.iter().filter(|r| !r.yahoo_suffix.is_empty()) {
-        out.push(format!("yahoo:{}", r.root));
     }
     out
 }
@@ -221,8 +219,6 @@ fn cache_date(set: DataSet, ctx: &Ctx, key: &str) -> Option<String> {
             } else if let Some(root) = key.strip_prefix("cftc:") {
                 let code = crate::futures::facts::root(root)?.cftc_code;
                 file_date(&dir.join(format!("cftc_{code}_{}.json", FUTURES_CFTC_WEEKS)))
-            } else if let Some(root) = key.strip_prefix("yahoo:") {
-                file_date(&dir.join(format!("yahoo_{root}_F.json")))
             } else {
                 None
             }
@@ -234,6 +230,47 @@ fn cache_date(set: DataSet, ctx: &Ctx, key: &str) -> Option<String> {
 
 /// The weeks of the CFTC positions that the sync asks for (the file name has the number).
 pub const FUTURES_CFTC_WEEKS: u32 = 4;
+
+/// The ledger name of a filing that the SEC filing list has and the SEC company facts do not have (value: the filing date).
+pub const SEC_GAP: &str = "sec_gap";
+
+/// The filing date of the newest 10-K or 10-Q INSIDE a facts file. The time of the file says nothing: a new clone of the data
+/// store gives each file the time of the clone (found on 2026-12-22: 135 companies stayed behind, and each one looked current).
+pub fn newest_filing_in_facts(path: &Path) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct Facts {
+        #[serde(default)]
+        facts: HashMap<String, HashMap<String, Tag>>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Tag {
+        #[serde(default)]
+        units: HashMap<String, Vec<Fact>>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Fact {
+        form: Option<String>,
+        filed: Option<String>,
+    }
+    let facts: Facts = serde_json::from_slice(&mapcheck::run::read_bytes(path).ok()?).ok()?;
+    facts
+        .facts
+        .into_values()
+        .flat_map(HashMap::into_values)
+        .flat_map(|t| t.units.into_values())
+        .flatten()
+        .filter(|f| f.form.as_deref().is_some_and(|x| mapcheck::sec::PERIODIC_FORMS.contains(&x)))
+        .filter_map(|f| f.filed)
+        .max()
+}
+
+/// The date of a 10-K or 10-Q of the SEC filing list that the cached facts do not have. `None`: the facts have it, or the list
+/// has none, or there is no facts file. A facts file that cannot be read has nothing, so the date is given.
+pub fn facts_gap(cache: &Path, ticker: &str) -> Option<String> {
+    let filed = mapcheck::sec::load_filing_list_check(cache, ticker)?.latest_periodic?;
+    let have = newest_filing_in_facts(&mapcheck::run::facts_path(cache, ticker)?);
+    have.is_none_or(|h| h < filed).then_some(filed)
+}
 
 /// The state of one item of a data set.
 pub fn state_of(ctx: &Ctx, ledger: &Ledger, cfg: &SyncConfig, set: DataSet, key: &str) -> State {
@@ -255,13 +292,10 @@ pub fn state_of(ctx: &Ctx, ledger: &Ledger, cfg: &SyncConfig, set: DataSet, key:
         DataSet::Sec => {
             let base = judge(set, date.clone(), ctx, cfg);
             if let State::Current(_) = &base {
-                // A filing that is newer than the cached facts makes the facts old, whatever the date of the look.
-                let check = mapcheck::sec::load_filing_list_check(&ctx.cache, key);
-                let facts = mapcheck::run::facts_path(&ctx.cache, key).and_then(|p| file_date(&p));
-                if let (Some(filed), Some(facts)) = (check.and_then(|k| k.latest_periodic), facts) {
-                    if filed >= facts {
-                        return State::Old { date, why: format!("a filing of {filed} is newer than the cached facts ({facts})") };
-                    }
+                // A filing that the cached facts do not have makes the facts old, whatever the date of the look. When the sync
+                // asked and the SEC itself does not have it in the facts, a new request of the same day gives nothing.
+                if let Some(filed) = facts_gap(&ctx.cache, key).filter(|f| ledger.get(SEC_GAP, key) != Some(f)) {
+                    return State::Old { date, why: format!("a filing of {filed} is newer than the cached facts") };
                 }
             }
             base
@@ -312,7 +346,10 @@ pub fn old_data_warning(repo: &Path, ticker: &str, sets: &[DataSet]) -> Option<S
             super::dataset::Scope::Tickers => ticker.clone(),
             _ => keys_of(*set, &ctx, &cfg, &[], &[], &[]).first().cloned().unwrap_or_default(),
         };
-        if let State::Old { date: Some(d), .. } = state_of(&ctx, &ledger, &cfg, *set, &key) {
+        // The value of a company stands on its last reports: a report that the facts do not have is named, also when the SEC has no data for it.
+        if let Some(filed) = (*set == DataSet::Sec).then(|| facts_gap(&ctx.cache, &key)).flatten() {
+            old.push(format!("sec without the 10-K or 10-Q of {filed}"));
+        } else if let State::Old { date: Some(d), .. } = state_of(&ctx, &ledger, &cfg, *set, &key) {
             old.push(format!("{} from {d} ({} old, maximum {})", set.name(), age_text(*set, &d, ctx.today), cfg.age_of(*set)));
         }
     }
@@ -403,38 +440,52 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(&repo);
     }
 
+    /// A facts file with one 10-Q of `filed`, and a later filing of a form that is not a periodic report.
+    pub fn write_facts(cache: &Path, ticker: &str, filed: &str) {
+        let dir = cache.join(ticker);
+        std::fs::create_dir_all(&dir).unwrap();
+        let text = format!(
+            r#"{{"cik":1,"facts":{{"dei":{{}},"us-gaap":{{"Assets":{{"label":"Assets","units":{{"USD":[{{"end":"2026-01-01","val":1,"form":"10-Q","filed":"{filed}"}},{{"val":2,"form":"424B5","filed":"2099-01-01"}},{{"val":3}}]}}}}}}}}}}"#
+        );
+        std::fs::write(dir.join("company_facts.json"), text).unwrap();
+    }
+
+    pub fn write_check(cache: &Path, ticker: &str, checked: &str, filed: &str) {
+        let text = format!(r#"{{"ticker":"{ticker}","checked":"{checked}","latest_periodic":{{"form":"10-Q","filed":"{filed}"}},"filings":[]}}"#);
+        std::fs::write(cache.join(ticker).join("sec_8k_earnings.json"), text).unwrap();
+    }
+
+    /// The fault of 2026-12-22: the files of a new clone have the time of today, and a filing of an earlier day was not asked for.
     #[test]
-    fn a_new_filing_makes_the_facts_old_whatever_the_date_of_the_look() {
+    fn a_filing_that_the_facts_do_not_have_makes_them_old_also_when_the_file_is_new() {
         let repo = temp("sec");
         let cache = repo.join("data/raw");
-        let dir = cache.join("IBM");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("company_facts.json.gz"), "x").unwrap();
-        let facts_day = file_date(&dir.join("company_facts.json.gz")).unwrap();
-        let today = dates::format(dates::parse(&facts_day).unwrap() + 1);
-        let (cfg, ledger) = (SyncConfig::default(), Ledger::in_memory());
-        let write_check = |checked: &str, filed: &str| {
-            std::fs::write(
-                dir.join("sec_8k_earnings.json"),
-                format!(r#"{{"ticker":"IBM","checked":"{checked}","latest_periodic":{{"form":"10-Q","filed":"{filed}"}},"filings":[]}}"#),
-            )
-            .unwrap();
-        };
-        let ctx = ctx_at(&repo, &today);
-        // No look at the filing list yet: the date is the date of the facts file (1 day old: current only on the same day).
-        std::fs::remove_file(dir.join("sec_8k_earnings.json")).ok();
-        assert!(matches!(state_of(&ctx, &ledger, &cfg, DataSet::Sec, "IBM"), State::Current(_) | State::Old { .. }));
-        // A look today that shows a filing older than the facts: current.
-        write_check(&today, &dates::format(dates::parse(&facts_day).unwrap() - 20));
-        assert!(state_of(&ctx, &ledger, &cfg, DataSet::Sec, "IBM").is_current());
-        // A look today that shows a filing of the day of the facts or later: old.
-        write_check(&today, &facts_day);
+        // The file is written now, so its time is today or later than each date of this test.
+        write_facts(&cache, "IBM", "2026-08-26");
+        let (cfg, mut ledger) = (SyncConfig::default(), Ledger::in_memory());
+        let ctx = ctx_at(&repo, "2026-12-22");
+        assert_eq!(newest_filing_in_facts(&cache.join("IBM/company_facts.json")).as_deref(), Some("2026-08-26"), "a 424B5 is not a periodic report");
+        write_check(&cache, "IBM", "2026-12-22", "2026-12-09");
         let st = state_of(&ctx, &ledger, &cfg, DataSet::Sec, "IBM");
-        assert!(matches!(&st, State::Old { why, .. } if why.contains("newer than the cached facts")), "{st:?}");
-        // The look of 3 market days ago is old, whatever it shows.
-        let later = ctx_at(&repo, &dates::format(dates::parse(&today).unwrap() + 10));
-        write_check(&today, &dates::format(dates::parse(&facts_day).unwrap() - 20));
-        assert!(!state_of(&later, &ledger, &cfg, DataSet::Sec, "IBM").is_current());
+        assert!(matches!(&st, State::Old { why, .. } if why.contains("2026-12-09") && why.contains("newer than the cached facts")), "{st:?}");
+        // The facts have the newest filing: current.
+        write_check(&cache, "IBM", "2026-12-22", "2026-08-26");
+        assert!(state_of(&ctx, &ledger, &cfg, DataSet::Sec, "IBM").is_current());
+        // The sync asked and the SEC facts do not have it: no new request today, for this filing only.
+        write_check(&cache, "IBM", "2026-12-22", "2026-12-09");
+        ledger.set(SEC_GAP, "IBM", "2026-12-09");
+        assert!(state_of(&ctx, &ledger, &cfg, DataSet::Sec, "IBM").is_current());
+        ledger.set(SEC_GAP, "IBM", "2026-08-01");
+        assert!(!state_of(&ctx, &ledger, &cfg, DataSet::Sec, "IBM").is_current(), "a later filing is asked for");
+        // A look of an earlier market day is old, so the sync asks again on the next day.
+        ledger.set(SEC_GAP, "IBM", "2026-12-09");
+        assert!(!state_of(&ctx_at(&repo, "2026-12-30"), &ledger, &cfg, DataSet::Sec, "IBM").is_current());
+        // A facts file that cannot be read has nothing.
+        std::fs::write(cache.join("IBM/company_facts.json"), "not json").unwrap();
+        assert_eq!(facts_gap(&cache, "IBM").as_deref(), Some("2026-12-09"));
+        // The value commands name the report that is missing.
+        let w = old_data_warning(&repo, "ibm", &[DataSet::Sec]).unwrap();
+        assert!(w.contains("sec without the 10-K or 10-Q of 2026-12-09"), "{w}");
         let _ = std::fs::remove_dir_all(&repo);
     }
 

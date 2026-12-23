@@ -36,14 +36,21 @@ fa dcf utility [TICKER ... | --tickers-file FILE] [OPTIONS]
 pub fn print_auto(ticker: &str, m: &AutoModel, price: Option<f64>, sims: usize, seed: u64, json: bool, explain: bool) -> R<()> {
     let u = m.utility.as_ref().ok_or_else(|| DcfError("no utility model".into()))?;
     let v = u.evaluate(sims, seed).map_err(|x| DcfError(x.to_string()))?;
+    let bank = m.summary.size == "bank";
+    // design B6 of the bank model: the value with a full fade, for each share
+    let fade = bank.then(|| super::auto_bank::full_fade(&u.ex) / u.shares);
     if json {
         let shifted = |r: &Result<f64, String>| r.as_ref().ok().copied();
-        let out = serde_json::json!({
+        let mut out = serde_json::json!({
             "ticker": ticker, "model": "excess_return", "value_at_means": v.at_means, "p10": v.p10, "p50": v.p50, "p90": v.p90, "mean": v.mean,
             "book": v.book, "pv_spreads": v.pv_spreads, "pv_terminal": v.pv_terminal, "terminal_share": v.terminal_share,
             "k": u.ex.k, "g": u.ex.growth(), "value_k_minus_1": shifted(&v.k_minus), "value_k_plus_1": shifted(&v.k_plus),
             "price": price, "seed": seed, "paths": sims, "flags": v.flags(), "warnings": m.warnings,
         });
+        if let Some(f) = fade {
+            out["value_over_book"] = serde_json::json!(v.at_means / v.book);
+            out["value_full_fade"] = serde_json::json!(f);
+        }
         println!("{out}");
         return Ok(());
     }
@@ -59,12 +66,21 @@ pub fn print_auto(ticker: &str, m: &AutoModel, price: Option<f64>, sims: usize, 
             println!("  - {w}");
         }
     }
-    println!("\nUTILITY VALUE: excess return on common equity (ROE shocks, {sims} paths, seed {seed}); there is no path model file for this template");
-    println!("  {BANNER_UTILITY}");
+    if bank {
+        println!("\nBANK VALUE: excess return on common equity (ROE and x shocks, {sims} paths, seed {seed}); there is no path model file for this template");
+        println!("  {}", super::auto_bank::BANNER_BANK);
+    } else {
+        println!("\nUTILITY VALUE: excess return on common equity (ROE shocks, {sims} paths, seed {seed}); there is no path model file for this template");
+        println!("  {BANNER_UTILITY}");
+    }
     println!("  value at the means ${:.2} for each share: book ${:.2} + PV of the spreads ${:.2} + PV of the terminal value ${:.2} (terminal share {:.1}%)", v.at_means, v.book, v.pv_spreads, v.pv_terminal, v.terminal_share * 100.0);
     let show = |r: &Result<f64, String>| r.as_ref().map_or_else(|x| format!("no value ({x})"), |x| format!("${x:.2}"));
     // the band of the ROE shocks next to the band of the cost of equity (the larger one; the flags rarely fire)
-    println!("  value over book {:.2}; P10 ${:.2} | P50 ${:.2} | P90 ${:.2} | mean ${:.2} (ROE shocks only); value at k + 1 point {} | at k - 1 point {} (the cost of equity)", v.at_means / v.book, v.p10, v.p50, v.p90, v.mean, show(&v.k_plus), show(&v.k_minus));
+    let shocks = if bank { "ROE and x shocks" } else { "ROE shocks only" };
+    println!("  value over book {:.2}; P10 ${:.2} | P50 ${:.2} | P90 ${:.2} | mean ${:.2} ({shocks}); value at k + 1 point {} | at k - 1 point {} (the cost of equity)", v.at_means / v.book, v.p10, v.p50, v.p90, v.mean, show(&v.k_plus), show(&v.k_minus));
+    if let Some(f) = fade {
+        println!("  value with a full fade (the ROE goes to k in a straight line over the years, no terminal value) ${f:.2}");
+    }
     println!("  k {:.2}%, g {:.2}%, k - g {:.2} points", u.ex.k * 100.0, u.ex.growth() * 100.0, v.spread * 100.0);
     for f in v.flags() {
         println!("  FLAG: {f}");
@@ -225,7 +241,7 @@ pub struct Cell {
 }
 
 impl Cell {
-    fn add(&mut self, actual: f64, q: [f64; 3]) {
+    pub(super) fn add(&mut self, actual: f64, q: [f64; 3]) {
         self.n += 1;
         if actual < q[0] {
             self.below += 1;
@@ -265,7 +281,7 @@ pub fn company_cells(years: &[YearData], class: &UtilityClass, cut: i32, paths: 
         let fit = own_fit(history, class);
         let (Some(r0), Some(b0)) = (fit.r0, all[b].equity.filter(|x| *x > 0.0)) else { continue };
         // the cost of equity and the growth cap are not read: the paths of the ROE and of the book equity do not depend on them
-        let ex = super::excess_return::Excess { b0, r0, mu: fit.mu, phi: class.phi, sigma: class.sigma, payout: fit.payout, k: 0.08, g_cap: 0.03, years: rules.years.max(PIT_H) };
+        let ex = super::excess_return::Excess { b0, r0, mu: fit.mu, phi: class.phi, sigma: class.sigma, sigma_x: 0.0, payout: fit.payout, k: 0.08, g_cap: 0.03, years: rules.years.max(PIT_H) };
         let sim = ex.shocked_paths(paths, seed);
         let band = |f: &dyn Fn(&super::excess_return::RoeEquity) -> f64| {
             let s = sorted_copy(&sim.iter().map(f).collect::<Vec<_>>());

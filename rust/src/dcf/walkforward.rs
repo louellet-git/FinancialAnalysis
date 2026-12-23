@@ -236,7 +236,7 @@ pub fn poisoned_after(f: &CompanyFacts, cutoff: &str, factor: f64) -> CompanyFac
             (ns.clone(), m)
         })
         .collect();
-    CompanyFacts { cik: f.cik.clone(), entity_name: f.entity_name.clone(), facts }
+    CompanyFacts { cik: f.cik.clone(), entity_name: f.entity_name.clone(), facts, scale: Default::default() }
 }
 
 /// The facts as of `cutoff`: the facts filed on or before it. With `poison`, the facts filed after it are changed first.

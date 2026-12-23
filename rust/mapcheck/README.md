@@ -178,6 +178,19 @@ consolidated value, the same as the base). A line whose name or label starts wit
 without the filing (`main.rs`, `cmd_crosscheck`); its filing side uses the rule above, thus its capex agreement (98% on `batch50.txt`) shows how close the company facts are to the filing lines, not the new values. The warning `filled_from_filing` is gone for CI, COP, PSX, TKO, TPL and URI,
 because their value is now a replaced value, not a gap fill.
 
+## Scale errors of the filer
+
+`src/scale.rs` judges the facts before the period selection (WAT: 98,204,000,000 diluted shares; BWXT: an operating
+lease liability of 44.221B). The verdict of a fact uses only its own filing and the filings with an earlier filing
+date, thus a point-in-time copy of the facts gives the same verdict.
+
+A share count is flagged when nothing agrees with it (within a factor of 2), two sources agree on a factor of 1,000
+or 1,000,000, and one of them is of the same filing. The sources: the cover count and the other values of the filing
+(one source); net income / EPS; the same period in an earlier filing; the history of the tag. A money value is judged
+only if it is a part of a `[[within]]` rule and above its total. A flagged share count is divided (or multiplied)
+only when the cover count of the same filing agrees with the result; else it is not used, and an earlier good fact of
+the same period is used if there is one. The limits: `docs/traps/2026-12-22-filer-scale-errors.md`.
+
 ## The checks
 
 | Question | Finding | Level | Meaning |
@@ -192,6 +205,7 @@ because their value is now a replaced value, not a gap fill.
 | | `short_history` | WARN | Fewer than 4 fiscal years have revenue, operating cash flow and capex. |
 | | `share_count_identity` | WARN | The share count differs more than 10% from net income divided by EPS. |
 | | `share_count_scaled` | INFO | The filer reports the share count with no scale; the mapper corrected a factor of 1,000 or 1,000,000. |
+| Is a value of the wrong size? | `scale_error` | WARN | The filer tagged a share count, or a part that is above its total, about 1,000 or 1,000,000 times too large or too small. The value is corrected (the cover count of the same filing agrees) or not used. See "Scale errors of the filer". |
 | Was a value counted two times? | `exceeds_total` | FAIL | One variable is larger than a total that contains it. |
 | | `formula_not_used` | WARN | A formula gave a value that is larger than its total (two terms contain the same amount). The variable has no value. |
 | | `overlap:<rollup>` | WARN | Lines that are usually separate are together larger than their total: two of them overlap for this filer. |
@@ -280,7 +294,7 @@ The 7 `FAIL` of 2026-11-19, each with its cause (5 stay `FAIL`):
 
 | Ticker | Finding | Cause |
 |---|---|---|
-| BWXT | `exceeds_total` | Error of the filer: the lease liability is tagged 1,000 times too large in three 10-Ks. |
+| BWXT | `exceeds_total` | Error of the filer: the lease liability is tagged 1,000 times too large in three 10-Ks. Since 2026-12-22 the value is not used (`scale.rs`), and BWXT is `WARN`. |
 | PRAX, CYTK | `exceeds_total` | The filer uses the tag for cash and short-term investments for a total that includes long-term securities. |
 | NLY, AGNC | (closed on 2026-11-20) | Mortgage REITs: the top line is the interest income. The registry has it as `investment_income_operating` (tag `InterestIncomeOperating`). Both are now `WARN` with the type `fund`. |
 | FWONA | `core_missing_critical` | A tracking stock: the share count has two segment members (group and share class). |

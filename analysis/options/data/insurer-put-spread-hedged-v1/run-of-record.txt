@@ -1,0 +1,9 @@
+hypothesis trading/hypotheses/insurer-put-spread-hedged-v1.toml (commit 72fd79fab1fae18ebc08e16aea3eb417d4edd4b4, sha256 0c25bff7de24725f2456ecf3e83e945fcb3abb010f3f5b054c582dead4ff6399); code commit 72fd79fab1fae18ebc08e16aea3eb417d4edd4b4
+the registered run (model prices, USD a spread at a SPY price of 730.20): 1425 spreads in 1764 weeks
+M = -23.9 after the credit cut of 91.5; standard error 11.49; z -2.08 (limit 3.05); target 44.7
+verdict: FAIL (the premium is not shown)
+information, no weight in the verdict: result before the hedge and before the cut 162.7; share of SPY above cash 95.0; cost of the hedge at 0.01 USD a share 0.9
+information: M of the entries of 1993 to 2003: -36.0 (472 spreads)
+information: M of the entries of 2004 to 2014: -15.9 (459 spreads)
+information: M of the entries of 2015 to 2026: -19.7 (494 spreads)
+information: spreads with an early exit: 106; their M: -257.8

@@ -23,6 +23,7 @@ pub mod engine;
 pub mod lock;
 pub mod option;
 pub mod paper;
+pub mod report_form;
 pub mod scorecard;
 pub mod source;
 pub mod targets;

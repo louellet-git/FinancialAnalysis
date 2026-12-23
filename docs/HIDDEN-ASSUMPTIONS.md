@@ -1011,7 +1011,7 @@ comparison (see the ticket `option-backtest-rust`).
 *Evidence:* `fa trade fetch` into a copy of the cache, 2026-11-19.
 
 **92. The live option chain is the Cboe delayed quote file, and it does not list each expiry that
-a bot asks for.** Superseded on 2026-11-21 (`T-20261121-cboe-off`): no program reads the Cboe delayed file now; `fa trade paper` refuses a live chain. The text below is the record of the old state. The file is the one that the delayed-quotes pages of cboe.com read. It is not a
+a bot asks for.** Superseded on 2026-11-21 (`T-20261121-cboe-off`): no program reads the Cboe delayed file now; `fa trade paper` reads the Alpaca indicative chain (T-20261121-paper-alpaca-chain). The text below is the record of the old state. The file is the one that the delayed-quotes pages of cboe.com read. It is not a
 published API: Cboe can change it. The quotes are about 15 minutes late, and before the open they
 can be stale. The bots assume an expiry on each trading day, and they use `busday_offset`
 (no holiday calendar). The chain has an expiry on each trading day for about two weeks, then
@@ -1448,9 +1448,11 @@ size of the three items that are in the mapping (per share). The variable `total
 the mapping and prints the warning. For IBM the debt includes the debt of the financing business.
 *Evidence:* `fa dcf auto IBM --explain` (the line `net debt` and the memo line).
 
-**194. The balance sheet and the flows can have different dates.** Revenue, margin and SBC come from the last fiscal year. Net debt and the share count come from
-the latest 10-Q if it is newer. The trailing four quarters are not used (the quarters of the mapping are single quarters; the fourth quarter is not in the 10-Q files). For a fast
-grower the revenue base is 3 to 12 months old. The point-in-time test uses fiscal years only.
+**194. (Changed 2026-12-22, A-047: the flows are now the four quarters to the last 10-Q, `base_roll`, default on.) The balance sheet and the flows can have different dates.**
+This stays true when the base does not roll: a flow of a 10-Q is missing, the fiscal year and its year to date have two scopes, or the rolled history is too short.
+Then the model prints a warning and uses the last fiscal year. These keep the fiscal-year base: `fa dcf pit`, `fa dcf returns`, `fa dcf walkforward` and the strategy `value-rank` (they read fiscal years only),
+`fa dcf premium-series` (the stored series has one base; `--rules base_roll=1` changes it; the series has no banks, `bank_model=0`), and the utility model. A premium of the stored series is not comparable with a premium of
+`fa dcf implied` or `fa dcf price` with the default rules.
 
 **195. (Changed 2026-11-20, see #263: the count at the end of the period plus the dilution is now the default.)
 The share count is the weighted average of the diluted shares of the latest period,** not the count at the end of the period. A company with large buybacks or an issue of
@@ -1988,6 +1990,11 @@ Number these in the next free numbers when the branch merges (the last number on
 **297. In 4 of 6 10-K filings of 2004 and 2008 the statements are in EX-13**, not in the main document, and one filing holds the same label in several tables (parent only, guarantors, segments). A table parser must pick the consolidated statement. *Evidence:* `mapcheck pre2009 probe`; the sample document, part 3.
 
 **298. The filing list of a big filer is long.** JPMorgan has 26,603 recent filings and 72 older pages (73 requests); a normal company needs 1 to 5. Use the quarterly index for a full run. *Evidence:* `requests.log` of the sample run.
+
+## Outside owners (added 2026-12-23)
+
+**299. The value of `fa dcf auto` contains the part of the outside owners.** Some listed companies own only a part of their operating company (RYAN, VIRT, KNTK, VNOM) or of large subsidiaries (DVA). The model values the whole company and divides by the listed
+shares, so the value for each share is too high. In the S&P 500 list, 22 names have an outside part of 10% or more of the profit. The memo line "noncontrolling_interest" gives only the book value and is too small. *Evidence:* `T-20261223-outside-owners`, `fa dcf auto RYAN --explain`.
 
 ## Could not verify
 

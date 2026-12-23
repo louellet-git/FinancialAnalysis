@@ -2,6 +2,7 @@
 //! out-of-sample lock, the cost levels, the trade list and the poison check. It adds no engine: the runs use
 //! `portfolio::run` and the strategies as they are.
 
+use super::run_records::{self, RECORD_LIST};
 use super::{Config, Perf, Report, Strategy, Trade, View};
 use mapcheck::facts::CompanyFacts;
 use serde::Deserialize;
@@ -34,6 +35,10 @@ pub const BUILD_DIRTY: bool = match option_env!("FA_BUILD_DIRTY") {
 
 /// The strategy name of the trade-level walk-forward (`fa portfolio walkforward`). A hypothesis file with it has no params.
 pub const WALKFORWARD: &str = "trade-walkforward";
+/// The strategies of the hypothesis files that this harness reads.
+const HARNESS_STRATEGIES: [&str; 4] = ["value-rank", "value-rank-weekly", "momentum", WALKFORWARD];
+/// The most letters that a wrong spelling of a harness strategy differs from it (`near_name`).
+const SPELLING_DISTANCE: usize = 2;
 
 /// A registered hypothesis (`trading/hypotheses/<id>.toml`).
 #[derive(Debug, Clone, Deserialize, PartialEq)]
@@ -74,6 +79,56 @@ pub struct Hypothesis {
     /// The success criterion, written before the run.
     #[serde(default)]
     pub success: Option<String>,
+    /// The entry of the idea queue (row A1): needed in a file registered on or after `ENTRY_FROM`.
+    #[serde(default)]
+    pub entry: Option<Entry>,
+}
+
+/// The files on main before row A1 (2026-12-22): only these ids run with no `[entry]` table. The exemption is by id, not by the
+/// date that the author types (a new file with an old date needs the entry too).
+pub const ENTRY_EXEMPT: [&str; 5] = ["a009-weekly-hold-v1", "dcf-sleeve-paper-v1", "trade-walkforward-v1", "value-rank-sp500-v1", "value-rank-sp500-v2"];
+/// Below this power the run is refused; from it to `POWER_OK` the run prints a low-power warning.
+pub const POWER_MIN: f64 = 0.5;
+pub const POWER_OK: f64 = 0.8;
+
+/// The entry of the idea queue (`trading/hypotheses/README.md`, row A1): the reason for the edge and who pays, the target
+/// edge from a decision rule, the power on our data, the cost, and the inputs of the queue order.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Entry {
+    pub edge_reason: String,
+    pub who_pays: String,
+    pub target_edge: String,
+    pub power: String,
+    pub power_value: f64,
+    pub cost_usd: f64,
+    pub prior_real: f64,
+    pub value_if_real: f64,
+}
+
+impl Entry {
+    fn check(&self) -> Result<(), String> {
+        let texts = [("edge_reason", &self.edge_reason), ("who_pays", &self.who_pays), ("target_edge", &self.target_edge), ("power", &self.power)];
+        if let Some((name, _)) = texts.iter().find(|(_, v)| v.trim().is_empty()) {
+            return Err(format!("hypothesis entry: {name} is empty (row A1: no run without the entry)"));
+        }
+        let unit = |v: f64| v.is_finite() && (0.0..=1.0).contains(&v);
+        if !unit(self.power_value) || !unit(self.prior_real) {
+            return Err("hypothesis entry: power_value and prior_real are from 0 to 1".into());
+        }
+        if !(self.cost_usd.is_finite() && self.cost_usd > 0.0) || !(self.value_if_real.is_finite() && self.value_if_real >= 0.0) {
+            return Err("hypothesis entry: cost_usd must be more than 0 and value_if_real at least 0".into());
+        }
+        if self.power_value < POWER_MIN {
+            return Err(format!("hypothesis entry: power {:.2} is below {POWER_MIN}: the run is refused (a miss says nothing and a hit overstates the edge; get more data or a larger target from the decision rule)", self.power_value));
+        }
+        Ok(())
+    }
+
+    /// The order of the queue: the expected value for each USD of the test.
+    pub fn value_per_usd(&self) -> f64 {
+        self.prior_real * self.value_if_real * self.power_value / self.cost_usd
+    }
 }
 
 /// The parameters that a hypothesis file can set, and the option of the command for each.
@@ -86,7 +141,24 @@ impl Hypothesis {
         if h.prior_variants.is_none() {
             return Err("hypothesis file: prior_variants is needed (the number of variants tried before this file, even if 0)".into());
         }
+        match &h.entry {
+            Some(e) => e.check()?,
+            None if !ENTRY_EXEMPT.contains(&h.id.as_str()) => {
+                return Err(format!("hypothesis file: the [entry] table with its power line is needed (row A1; trading/hypotheses/README.md); only the files on main before 2026-12-22 are exempt: {}", ENTRY_EXEMPT.join(", ")));
+            }
+            None => {}
+        }
         Ok(h)
+    }
+
+    /// The line that the run prints about the power of its entry: a WARNING below `POWER_OK`, none without an entry.
+    pub fn power_note(&self) -> Option<String> {
+        let e = self.entry.as_ref()?;
+        Some(if e.power_value < POWER_OK {
+            format!("WARNING: low power {:.2} (below {POWER_OK}): the verdict must say \"low power\" ({})", e.power_value, e.power)
+        } else {
+            format!("power {:.2} ({}); value per USD {:.1}", e.power_value, e.power, e.value_per_usd())
+        })
     }
 
     /// Parse an ancestor or another file of the folder: a file that was registered before `prior_variants` existed
@@ -105,7 +177,7 @@ impl Hypothesis {
         if h.hypothesis.trim().is_empty() || h.universe.trim().is_empty() {
             return Err("hypothesis file: the text of the hypothesis and the universe are needed".into());
         }
-        if !["value-rank", "value-rank-weekly", "momentum", WALKFORWARD].contains(&h.strategy.as_str()) {
+        if !HARNESS_STRATEGIES.contains(&h.strategy.as_str()) {
             return Err(format!("hypothesis strategy '{}': value-rank, value-rank-weekly, momentum or trade-walkforward", h.strategy));
         }
         if let Some(k) = h.params.keys().find(|k| !PARAMS.iter().any(|p| p.0 == k.as_str())) {
@@ -284,7 +356,9 @@ pub fn prove_committed(repo: &Path, file: &Path) -> Result<FileProof, String> {
 /// The commit of the code and whether the code has a change that is not committed (the run logs are not counted).
 pub fn code_state(repo: &Path) -> (Option<String>, bool) {
     let commit = git(repo, &["rev-parse", "HEAD"]);
-    let dirty = git(repo, &["status", "--porcelain", "--", ".", ":(exclude)trading/runs"]).is_none_or(|s| !s.is_empty());
+    // the run logs and their list are records, not code
+    let list = format!(":(exclude){RECORD_LIST}");
+    let dirty = git(repo, &["status", "--porcelain", "--", ".", ":(exclude)trading/runs", &list]).is_none_or(|s| !s.is_empty());
     (commit, dirty)
 }
 
@@ -653,70 +727,335 @@ pub fn count_runs(repo: &Path, h: &Hypothesis, r: &Resolved) -> Counts {
     Counts { n_id: n_id + 1, n_family: n_family + 1, prior_id: h.prior_variants.unwrap_or(0), prior_family, earlier_reads: reads, exploratory_dates, family_sharpes }
 }
 
-/// Make the file `trading/runs/<id>/<stamp>.json` with the record "started". The record is there before any result. An
-/// existing file is never replaced.
-pub fn write_started(repo: &Path, id: &str, stamp: &str, record: &Value) -> Result<PathBuf, String> {
+/// Make a new record file and add its row to the list of the run records. An existing file is never replaced. The list is opened
+/// first: a record whose row cannot be written is not made.
+fn write_record(repo: &Path, id: &str, name: &str, record: &Value, why: &str) -> Result<PathBuf, String> {
     use std::io::Write;
+    let mut list = run_records::open_list(repo)?;
     let dir = repo.join("trading").join("runs").join(id);
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let path = dir.join(format!("{stamp}.json"));
-    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|e| format!("{}: {e} (a run log is never replaced; wait one second)", path.display()))?;
-    let text = serde_json::to_string_pretty(record).map_err(|e| e.to_string())?;
-    file.write_all(text.as_bytes()).and_then(|_| file.write_all(b"\n")).map_err(|e| format!("{}: {e}", path.display()))?;
+    let path = dir.join(name);
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|e| format!("{}: {e} ({why})", path.display()))?;
+    let text = format!("{}\n", serde_json::to_string_pretty(record).map_err(|e| e.to_string())?);
+    file.write_all(text.as_bytes()).map_err(|e| format!("{}: {e}", path.display()))?;
+    run_records::add_row(&mut list, &format!("trading/runs/{id}/{name}"), &run_records::record_sha(text.as_bytes()))?;
     Ok(path)
 }
 
-/// Replace the record "started" of this run by the final record. A file with any other status is never replaced.
+/// Make the file `trading/runs/<id>/<stamp>.json` with the record "started". The record is there before any result. An
+/// existing file is never replaced.
+pub fn write_started(repo: &Path, id: &str, stamp: &str, record: &Value) -> Result<PathBuf, String> {
+    write_record(repo, id, &format!("{stamp}.json"), record, "a run log is never replaced; wait one second")
+}
+
+/// Replace the record "started" of this run by the final record, and set its row in the list. A file with any other status is
+/// never replaced. `path` is the path that `write_started` gave.
 pub fn finalize(path: &Path, record: &Value) -> Result<(), String> {
     let old: Value = serde_json::from_slice(&std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?).map_err(|e| format!("{}: {e}", path.display()))?;
     if old["status"].as_str() != Some("started") {
         return Err(format!("{}: the status is not 'started': a finished run log is never changed", path.display()));
     }
+    let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    // <repo>/trading/runs/<id>/<stamp>.json
+    let (Some(dir), Some(repo)) = (path.parent(), path.ancestors().nth(4)) else { return Err(format!("{}: not the path of a run log", path.display())) };
     let tmp = path.with_extension("tmp");
-    let text = serde_json::to_string_pretty(record).map_err(|e| e.to_string())?;
-    std::fs::write(&tmp, format!("{text}\n")).and_then(|_| std::fs::rename(&tmp, path)).map_err(|e| format!("{}: {e}", path.display()))
+    let text = format!("{}\n", serde_json::to_string_pretty(record).map_err(|e| e.to_string())?);
+    std::fs::write(&tmp, &text).and_then(|_| std::fs::rename(&tmp, path)).map_err(|e| format!("{}: {e}", path.display()))?;
+    run_records::set_row(repo, &format!("trading/runs/{}/{}", name(dir), name(path)), &run_records::record_sha(text.as_bytes()))
 }
 
-/// A run with no hypothesis file must not reach the out-of-sample window of a registered hypothesis of the same strategy.
-/// The registered windows that an exploratory run (no hypothesis file) reads. The run is permitted (a head that
-/// does not use the harness is not slowed), but each result line says that it is not counted and which window it read.
-/// One registered window that an exploratory run reads.
+// ---- the registered windows and a run with no hypothesis file ----
+
+/// The option that names a registered window that a run with no hypothesis file may read (one for each window).
+pub const READ_WINDOW: &str = "--read-window";
+/// The option that gives the reason for the read; it goes into the window-read record.
+pub const READ_REASON: &str = "--read-reason";
+
+/// The out-of-sample window of one registered hypothesis.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExploreRead {
-    /// The hypothesis whose window is read, and the id that owns the window.
+    /// The hypothesis whose window it is (the value of `--read-window`), and the id that owns the window.
     pub id: String,
     pub window_id: String,
     pub window_start: i64,
+    pub strategy: String,
+    pub family: String,
 }
 
-pub fn exploratory_reads(repo: &Path, strategy: &str, end: i64) -> Vec<ExploreRead> {
-    let mut out = Vec::new();
-    for e in std::fs::read_dir(hypotheses_dir(repo)).into_iter().flatten().flatten() {
-        let Some(h) = std::fs::read_to_string(e.path()).ok().and_then(|t| Hypothesis::parse_lenient(&t).ok()) else { continue };
-        if h.strategy != strategy {
-            continue;
-        }
-        if let Ok(r) = resolve(repo, &h) {
-            if oos_read(end, r.window_start) {
-                out.push(ExploreRead { id: h.id.clone(), window_id: r.window_id.clone(), window_start: r.window_start });
+/// The fields of a hypothesis file that give its window (all other fields are not read here).
+#[derive(Deserialize)]
+struct WindowFields {
+    id: String,
+    strategy: String,
+    oos_start: String,
+    #[serde(default)]
+    parent: Option<String>,
+    #[serde(default)]
+    family: Option<String>,
+}
+
+impl WindowFields {
+    fn read(file: &Path) -> Result<(WindowFields, String), String> {
+        let text = std::fs::read_to_string(file).map_err(|e| e.to_string())?;
+        let f: WindowFields = toml::from_str(&text).map_err(|e| e.to_string())?;
+        Ok((f, text))
+    }
+
+    fn day(&self) -> Result<i64, String> {
+        mapcheck::dates::parse(&self.oos_start).ok_or_else(|| format!("oos_start '{}' of '{}' is not YYYY-MM-DD", self.oos_start, self.id))
+    }
+}
+
+/// The harness strategy that `name` is a wrong spelling of: the letters and digits (lower case) differ by at most
+/// `SPELLING_DISTANCE` edits.
+fn near_name(name: &str) -> Option<&'static str> {
+    let plain = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<Vec<char>>();
+    let a = plain(name);
+    HARNESS_STRATEGIES.into_iter().find(|known| {
+        let b = plain(known);
+        // the edit distance, one row at a time
+        let mut row: Vec<usize> = (0..=b.len()).collect();
+        for (i, x) in a.iter().enumerate() {
+            let mut corner = row[0];
+            row[0] = i + 1;
+            for (j, y) in b.iter().enumerate() {
+                let new = (corner + usize::from(x != y)).min(row[j] + 1).min(row[j + 1] + 1);
+                corner = row[j + 1];
+                row[j + 1] = new;
             }
         }
-    }
-    out
+        row[b.len()] <= SPELLING_DISTANCE
+    })
 }
 
-/// Write the record of an exploratory read: a new file `trading/runs/<id>/window-read-<stamp>.json`. It is a read, not a variant.
-/// Never replaces a file.
-pub fn write_window_read(repo: &Path, read: &ExploreRead, stamp: &str, record: &Value) -> Result<PathBuf, String> {
-    use std::io::Write;
-    let dir = repo.join("trading").join("runs").join(&read.id);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let path = dir.join(format!("window-read-{stamp}.json"));
-    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|e| format!("{}: {e} (a record is never replaced; wait one second)", path.display()))?;
-    let text = serde_json::to_string_pretty(record).map_err(|e| e.to_string())?;
-    file.write_all(text.as_bytes()).and_then(|_| file.write_all(b"\n")).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(path)
+/// The window of one hypothesis file. A file of this harness gets the full checks of the harness (`resolve`).
+fn window_of(repo: &Path, file: &Path) -> Result<ExploreRead, String> {
+    let (f, text) = WindowFields::read(file)?;
+    if file.file_stem().and_then(|s| s.to_str()) != Some(f.id.as_str()) {
+        return Err(format!("the id '{}' is not the file name", f.id));
+    }
+    if HARNESS_STRATEGIES.contains(&f.strategy.as_str()) {
+        let r = resolve(repo, &Hypothesis::parse_lenient(&text)?)?;
+        return Ok(ExploreRead { id: f.id, window_id: r.window_id, window_start: r.window_start, strategy: f.strategy, family: r.family });
+    }
+    // Another strategy: a different command reads the file (`fa macro signal-b`, `fa trade insurer`) or it is an idea with no
+    // code yet. It has its own tables, so only the fields of its window are read. A wrong spelling is not another strategy.
+    if let Some(known) = near_name(&f.strategy) {
+        return Err(format!("the strategy '{}' looks like a wrong spelling of '{known}'", f.strategy));
+    }
+    // the same chain of parents as `resolve`, read by the window fields only
+    let (mut window_start, mut window_id, mut family, mut parent) = (f.day()?, f.id.clone(), f.family.clone(), f.parent.clone());
+    let mut chain = vec![f.id.clone()];
+    while let Some(p) = parent {
+        if chain.contains(&p) || chain.len() > 20 {
+            return Err(format!("hypothesis parents form a loop at '{p}'"));
+        }
+        let (cur, _) = WindowFields::read(&hypotheses_dir(repo).join(format!("{p}.toml"))).map_err(|e| format!("parent hypothesis '{p}': {e}"))?;
+        (window_start, window_id) = (cur.day()?, cur.id.clone());
+        family = family.or(cur.family);
+        parent = cur.parent;
+        chain.push(p);
+    }
+    let family = family.unwrap_or_else(|| f.strategy.clone());
+    Ok(ExploreRead { id: f.id, window_id, window_start, strategy: f.strategy, family })
 }
+
+/// The windows of all hypothesis files (`trading/hypotheses/*.toml` of the working tree; no git). A file that cannot be read,
+/// parsed or resolved is an error that names it: its window is not known.
+pub fn registered_windows(repo: &Path) -> Result<Vec<ExploreRead>, String> {
+    let dir = hypotheses_dir(repo);
+    let unreadable = |e: std::io::Error| format!("refused: the folder of the hypothesis files {} cannot be read ({e})", dir.display());
+    let entries = match std::fs::read_dir(&dir) {
+        Ok(d) => d,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(unreadable(e)),
+    };
+    let mut files = Vec::new();
+    for e in entries {
+        let p = e.map_err(unreadable)?.path();
+        if p.extension().is_some_and(|x| x == "toml") {
+            files.push(p);
+        }
+    }
+    files.sort();
+    files
+        .iter()
+        .map(|f| {
+            window_of(repo, f).map_err(|e| {
+                let name = f.file_name().unwrap_or_default().to_string_lossy();
+                format!("refused: the hypothesis file trading/hypotheses/{name} cannot be used: {e}. Its out-of-sample window is not known, so a run with no hypothesis file is not permitted. Nothing was written. Correct the file.")
+            })
+        })
+        .collect()
+}
+
+/// The strategies whose windows apply to a run that ranks or trades by the P50 of the model over the price. A window belongs to the
+/// signal, not to the name of a command (Quality and Risk, 2026-12-23): the sleeve report (its file has the strategy
+/// `value-rank`), the weekly rule with its calibration, the trades and the walk-forward of the trades use the same signal.
+pub const P50_SIGNAL: [&str; 2] = ["value-rank", "value-rank-weekly"];
+/// The windows of the trades and of their walk-forward: their own hypothesis and the signal.
+pub const TRADES_AND_SIGNAL: [&str; 3] = [WALKFORWARD, P50_SIGNAL[0], P50_SIGNAL[1]];
+
+/// The strategies whose windows apply to a backtest of `strategy`: those of its signal, else its own.
+pub fn window_strategies<'a>(strategy: &'a str) -> Vec<&'a str> {
+    if P50_SIGNAL.contains(&strategy) { P50_SIGNAL.to_vec() } else { vec![strategy] }
+}
+
+/// The last day that a run reads.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum LastDay {
+    /// `--end`.
+    Asked(i64),
+    /// No `--end`: the run asks for the data up to today, and can end before a window (`WindowPermit::open_end`).
+    Open,
+    /// The last day of the input file of a command that has no `--end`.
+    Data(i64),
+}
+
+/// What the guard permits for a run with no hypothesis file.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WindowPermit {
+    /// The windows that the run reads, each named by `--read-window`. A record is written for each.
+    pub reads: Vec<ExploreRead>,
+    /// The text of `--read-reason`.
+    pub reason: Option<String>,
+    /// No `--end`: the first window that is not named. The run ends on the day before it.
+    cap: Option<ExploreRead>,
+}
+
+impl WindowPermit {
+    /// The last day of the run that is known before any data is read, for the window-read record: `--end`; else the day before
+    /// the first window that is not named; else none (the run goes to the last day of the data).
+    pub fn known_end(&self, asked: Option<i64>) -> Option<i64> {
+        asked.or_else(|| self.cap.as_ref().map(|w| w.window_start - 1))
+    }
+
+    /// The last day of a run with no `--end` on data that ends on `data_end`, and the line of the output if a window cuts the run.
+    pub fn open_end(&self, data_end: i64) -> (i64, Option<String>) {
+        let day = mapcheck::dates::format;
+        match &self.cap {
+            Some(w) if oos_read(data_end, w.window_start) => {
+                let end = w.window_start - 1;
+                (end, Some(format!("no --end: the run ends on {}, the day before the out-of-sample window of '{}' (owner '{}', from {})", day(end), w.id, w.window_id, day(w.window_start))))
+            }
+            _ => (data_end, None),
+        }
+    }
+}
+
+/// The refusal: each window that the run reaches and does not name, and the option that permits the read.
+fn refusal(blocked: &[&ExploreRead], start: i64, last: LastDay) -> String {
+    let day = mapcheck::dates::format;
+    let mut t = format!("refused: a run with no hypothesis file reaches {} registered out-of-sample window(s) that it does not name. No result was computed and nothing was written.", blocked.len());
+    let first = blocked.iter().map(|w| w.window_start).min().unwrap_or(i64::MAX);
+    if last == LastDay::Open {
+        let _ = write!(t, "\nWith no --end the run would end on {}, the day before the first of these windows, and that is before the start {}.", day(first - 1), day(start));
+    }
+    for w in blocked {
+        let _ = write!(t, "\n  window of '{}' (owner '{}', from {}): {READ_WINDOW} {}", w.id, w.window_id, day(w.window_start), w.id);
+    }
+    let all: Vec<String> = blocked.iter().map(|w| format!("{READ_WINDOW} {}", w.id)).collect();
+    let _ = write!(t, "\nTo read them, name each window and give the reason: {} {READ_REASON} \"TEXT\"", all.join(" "));
+    if matches!(last, LastDay::Asked(_)) && first > start {
+        let _ = write!(t, "\nOr end the run before the first of them: --end {}", day(first - 1));
+    }
+    t
+}
+
+/// A run with no hypothesis file must not reach the out-of-sample window of a registered hypothesis of `strategies`, unless the
+/// call names that window and gives a reason. It reads only the arguments and the hypothesis files (no price, no git): call it
+/// before any data is read. `start` is the first day of the run.
+pub fn guard_windows(repo: &Path, strategies: &[&str], start: i64, last: LastDay, args: &[String]) -> Result<WindowPermit, String> {
+    let mut named: Vec<&str> = args.windows(2).filter(|w| w[0] == READ_WINDOW).map(|w| w[1].as_str()).collect();
+    named.sort_unstable();
+    named.dedup();
+    let reason = args.windows(2).find(|w| w[0] == READ_REASON).map(|w| w[1].trim().to_string());
+    if !named.is_empty() && reason.as_deref().is_none_or(str::is_empty) {
+        return Err(format!("{READ_WINDOW} needs {READ_REASON} TEXT: the window-read record holds the reason"));
+    }
+    if named.is_empty() && reason.is_some() {
+        return Err(format!("{READ_REASON} is given only with {READ_WINDOW} ID"));
+    }
+    let mut mine = registered_windows(repo)?;
+    if let Some(x) = named.iter().find(|x| !mine.iter().any(|w| w.id == **x)) {
+        return Err(format!("{READ_WINDOW} {x}: no file in trading/hypotheses has this id"));
+    }
+    let others: Vec<String> = mine.iter().filter(|w| !strategies.contains(&w.strategy.as_str())).map(|w| format!("{} ({})", w.id, w.strategy)).collect();
+    if !others.is_empty() {
+        eprintln!("windows not checked by this command (another strategy): {}", others.join(", "));
+    }
+    mine.retain(|w| strategies.contains(&w.strategy.as_str()));
+    mine.sort_by(|a, b| (a.window_start, &a.id).cmp(&(b.window_start, &b.id)));
+    let unnamed = |w: &ExploreRead| !named.contains(&w.id.as_str());
+    let cap = match last {
+        LastDay::Open => mine.iter().find(|w| unnamed(w)).cloned(),
+        _ => None,
+    };
+    // with no --end the reach is decided by the dates alone, before any data is read: no data goes past today
+    let today = now_secs().div_euclid(86_400);
+    let end = match last {
+        LastDay::Asked(e) | LastDay::Data(e) => e,
+        LastDay::Open => cap.as_ref().map_or(today, |w| today.min(w.window_start - 1)),
+    };
+    let reads: Vec<ExploreRead> = mine.iter().filter(|w| oos_read(end, w.window_start)).cloned().collect();
+    let blocked: Vec<&ExploreRead> = match last {
+        LastDay::Open if cap.as_ref().is_some_and(|w| w.window_start - 1 < start) => mine.iter().filter(|w| unnamed(w)).collect(),
+        LastDay::Open => Vec::new(),
+        _ => reads.iter().filter(|w| unnamed(w)).collect(),
+    };
+    if !blocked.is_empty() {
+        return Err(refusal(&blocked, start, last));
+    }
+    if let Some(x) = named.iter().find(|x| !reads.iter().any(|w| w.id == **x)) {
+        let why = match &cap {
+            Some(c) => format!("with no --end it ends on {}, the day before the window of '{}', which is not named", mapcheck::dates::format(c.window_start - 1), c.id),
+            None => "it is not a window of the strategy of the run, or it starts after the last day of the run".to_string(),
+        };
+        return Err(format!("{READ_WINDOW} {x}: this run does not reach that window ({why})"));
+    }
+    Ok(WindowPermit { reads, reason, cap })
+}
+
+/// The window-read records of a command with a start and an open or asked end (`record_window_reads`). No record without a read.
+pub fn record_reads_of(repo: &Path, permit: &WindowPermit, start: i64, asked_end: Option<i64>, strategy: &str, args: &[String]) -> Result<Vec<String>, String> {
+    if permit.reads.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (code, dirty) = code_state(repo);
+    let run = json!({
+        "code": { "commit": code, "dirty": dirty },
+        "run": { "start": mapcheck::dates::format(start), "end": permit.known_end(asked_end).map(mapcheck::dates::format) },
+        "strategy": strategy, "command": log_args(repo, args), "store": "<store>",
+        "history_incomplete": history_state(repo),
+    });
+    record_window_reads(repo, permit, &utc_stamp(now_secs()), &run)
+}
+
+/// Write the window-read record of each window of the permit, BEFORE any result: a new file for each (a read, not a variant).
+/// `run` holds the fields of the run. The paths from the repository root are returned.
+pub fn record_window_reads(repo: &Path, permit: &WindowPermit, stamp: &str, run: &Value) -> Result<Vec<String>, String> {
+    let mut files = Vec::new();
+    for read in &permit.reads {
+        let mut record = run.clone();
+        record["kind"] = json!("window-read");
+        record["run_time_utc"] = json!(stamp);
+        record["window"] = json!({ "read_hypothesis": read.id, "owner": read.window_id, "start": mapcheck::dates::format(read.window_start) });
+        record["reason"] = json!(permit.reason);
+        let path = write_window_read(repo, read, stamp, &record)?;
+        files.push(rel_path(repo, &path.to_string_lossy()));
+    }
+    Ok(files)
+}
+
+/// Write the record of an exploratory read: a new file `trading/runs/<id>/window-read-<stamp>.json`, with its row in the list
+/// of the run records. It is a read, not a variant. Never replaces a file.
+pub fn write_window_read(repo: &Path, read: &ExploreRead, stamp: &str, record: &Value) -> Result<PathBuf, String> {
+    write_record(repo, &read.id, &format!("window-read-{stamp}.json"), record, "a record is never replaced; wait one second")
+}
+
+#[cfg(test)]
+#[path = "window_tests.rs"]
+mod window_tests;
 
 #[cfg(test)]
 mod tests {
@@ -747,7 +1086,8 @@ cost_bp = 10
     fn scratch(name: &str) -> PathBuf {
         let p = std::env::temp_dir().join(format!("fa-harness-{name}-{}-{}", std::process::id(), now_secs()));
         let _ = std::fs::remove_dir_all(&p);
-        std::fs::create_dir_all(&p).unwrap();
+        std::fs::create_dir_all(p.join("rust")).unwrap();
+        std::fs::write(p.join(RECORD_LIST), "").unwrap();
         p
     }
 
@@ -767,6 +1107,7 @@ cost_bp = 10
         assert_eq!(Hypothesis::parse(&GOOD.replace("strategy = \"value-rank\"", "strategy = \"value-rank-weekly\"")).unwrap().strategy, "value-rank-weekly");
         assert!(Hypothesis::parse(&GOOD.replace("paths = 300", "pathz = 300")).is_err());
         assert!(Hypothesis::parse(&format!("{GOOD}\nextra = 1")).is_err());
+        assert!(Hypothesis::parse(GOOD).unwrap().power_note().is_none(), "an exempt id (a file on main before 2026-12-22) needs no entry");
         assert!(Hypothesis::parse(&GOOD.replace("oos_start = \"2023-01-01\"", "")).is_err());
         // prior_variants is needed
         assert!(Hypothesis::parse(&GOOD.replace("prior_variants = 4", "")).unwrap_err().contains("prior_variants"));
@@ -836,7 +1177,7 @@ cost_bp = 10
         std::fs::create_dir_all(hypotheses_dir(&repo)).unwrap();
         let put = |id: &str, extra: &str, oos: &str| {
             let t = GOOD.replace("value-rank-sp500-v1", id).replace("2023-01-01", oos).replace("prior_variants = 4", &format!("prior_variants = 4\n{extra}"));
-            std::fs::write(hypotheses_dir(&repo).join(format!("{id}.toml")), t).unwrap();
+            std::fs::write(hypotheses_dir(&repo).join(format!("{id}.toml")), format!("{t}{ENTRY}")).unwrap();
         };
         put("a", "family = \"vr\"", "2023-01-01");
         put("b", "parent = \"a\"\noos_inherits = \"a\"", "2025-06-01");
@@ -847,7 +1188,7 @@ cost_bp = 10
         let a = resolve(&repo, &load("a")).unwrap();
         assert_eq!((a.family.as_str(), a.window_id.as_str(), a.chain.len()), ("vr", "a", 1));
         // no family in the file or in the ancestors: the strategy name
-        std::fs::write(hypotheses_dir(&repo).join("z.toml"), GOOD.replace("value-rank-sp500-v1", "z")).unwrap();
+        std::fs::write(hypotheses_dir(&repo).join("z.toml"), format!("{}{ENTRY}", GOOD.replace("value-rank-sp500-v1", "z"))).unwrap();
         assert_eq!(resolve(&repo, &load("z")).unwrap().family, "value-rank");
         // a loop is an error
         put("p", "parent = \"q\"", "2023-01-01");
@@ -917,18 +1258,6 @@ cost_bp = 10
     }
 
     #[test]
-    fn an_exploratory_run_that_reaches_a_registered_window_is_named() {
-        let repo = scratch("explore");
-        std::fs::create_dir_all(hypotheses_dir(&repo)).unwrap();
-        std::fs::write(hypotheses_dir(&repo).join("value-rank-sp500-v1.toml"), GOOD).unwrap();
-        assert!(exploratory_reads(&repo, "value-rank", d("2022-12-31")).is_empty());
-        let e = exploratory_reads(&repo, "value-rank", d("2023-01-01"));
-        assert_eq!(e, vec![ExploreRead { id: "value-rank-sp500-v1".into(), window_id: "value-rank-sp500-v1".into(), window_start: d("2023-01-01") }]);
-        assert!(exploratory_reads(&repo, "momentum", d("2026-01-01")).is_empty()); // another strategy
-        let _ = std::fs::remove_dir_all(&repo);
-    }
-
-    #[test]
     fn an_incomplete_git_history_is_found() {
         // no git repository
         let plain = scratch("nogit");
@@ -960,7 +1289,7 @@ cost_bp = 10
         std::fs::create_dir_all(hypotheses_dir(&repo)).unwrap();
         let put = |id: &str, extra: &str| {
             let t = GOOD.replace("value-rank-sp500-v1", id).replace("prior_variants = 4", &format!("prior_variants = 4\n{extra}"));
-            std::fs::write(hypotheses_dir(&repo).join(format!("{id}.toml")), t).unwrap();
+            std::fs::write(hypotheses_dir(&repo).join(format!("{id}.toml")), format!("{t}{ENTRY}")).unwrap();
         };
         put("a", "family = \"one\"");
         put("b", "parent = \"a\"\nfamily = \"two\"");
@@ -981,7 +1310,7 @@ cost_bp = 10
         let r = resolve(&repo, &h).unwrap();
         let c0 = count_runs(&repo, &h, &r);
         assert!(c0.exploratory_dates.is_empty() && oos_clean(&h, &h.id, &c0.earlier_reads, &c0.exploratory_dates, false).0);
-        let read = exploratory_reads(&repo, "value-rank", d("2023-03-31")).remove(0);
+        let read = registered_windows(&repo).unwrap().remove(0);
         let rec = json!({ "kind": "window-read", "run_time_utc": "20261121T050000Z", "window": { "owner": read.window_id } });
         let p = write_window_read(&repo, &read, "20261121T050000Z", &rec).unwrap();
         assert!(p.ends_with("value-rank-sp500-v1/window-read-20261121T050000Z.json"));
@@ -1251,5 +1580,53 @@ cost_bp = 10
         poison_facts(&mut facts, "2020-12-31", 1000.0);
         let v: Vec<Option<f64>> = facts.facts["us-gaap"]["Revenues"].units["USD"].iter().map(|f| f.val).collect();
         assert_eq!(v, [Some(100.0), Some(120_000.0), Some(130_000.0), Some(140.0)]);
+    }
+
+    const ENTRY: &str = r#"
+[entry]
+edge_reason = "a constraint of other traders"
+who_pays = "funds that must rebalance at the month end"
+target_edge = "2% a year net, from the decision rule"
+power = "n 480, sd 1.5%, d 0.15%, 5% two-sided"
+power_value = 0.81
+cost_usd = 40
+prior_real = 0.3
+value_if_real = 4000
+"#;
+
+    /// A NEW file (id not exempt) with the given date and entry text.
+    fn dated(date: &str, entry: &str) -> String {
+        format!("{}{entry}", GOOD.replace("date = \"2026-11-21\"", &format!("date = \"{date}\"")).replace("id = \"value-rank-sp500-v1\"", "id = \"new-idea-v1\""))
+    }
+
+    #[test]
+    fn a_new_file_without_its_entry_or_its_power_line_is_refused_whatever_its_date() {
+        let e = Hypothesis::parse(&dated("2026-12-22", "")).unwrap_err();
+        assert!(e.contains("[entry]") && e.contains("value-rank-sp500-v1"), "{e}");
+        assert!(Hypothesis::parse(&dated("2026-12-21", "")).unwrap_err().contains("[entry]"), "an old date typed in a new file does not exempt it");
+        assert!(Hypothesis::parse(&dated("2020-01-01", "")).is_err());
+        for id in ENTRY_EXEMPT {
+            assert!(Hypothesis::parse(&GOOD.replace("value-rank-sp500-v1", id)).is_ok(), "{id} is exempt");
+        }
+        let no_power = ENTRY.lines().filter(|l| !l.starts_with("power ")).collect::<Vec<_>>().join("\n");
+        assert!(Hypothesis::parse(&dated("2026-12-22", &no_power)).unwrap_err().contains("power"), "no power line: refused");
+        let empty = ENTRY.replace("power = \"n 480, sd 1.5%, d 0.15%, 5% two-sided\"", "power = \" \"");
+        assert!(Hypothesis::parse(&dated("2026-12-22", &empty)).unwrap_err().contains("power is empty"));
+        assert!(Hypothesis::parse(&dated("2026-12-22", &format!("{ENTRY}extra = 1\n"))).is_err(), "an unknown entry field is refused");
+    }
+
+    #[test]
+    fn the_power_of_the_entry_refuses_below_one_half_and_warns_below_0_8() {
+        let h = Hypothesis::parse(&dated("2026-12-22", ENTRY)).unwrap();
+        let note = h.power_note().unwrap();
+        assert!(note.starts_with("power 0.81") && note.contains("value per USD 24.3"), "{note}");
+        let low = Hypothesis::parse(&dated("2026-12-22", &ENTRY.replace("0.81", "0.62"))).unwrap();
+        assert!(low.power_note().unwrap().starts_with("WARNING: low power 0.62"));
+        let e = Hypothesis::parse(&dated("2026-12-22", &ENTRY.replace("0.81", "0.49"))).unwrap_err();
+        assert!(e.contains("power 0.49 is below 0.5") && e.contains("refused"), "{e}");
+        for bad in [("0.81", "1.2"), ("prior_real = 0.3", "prior_real = -0.1"), ("cost_usd = 40", "cost_usd = 0"), ("value_if_real = 4000", "value_if_real = -1")] {
+            assert!(Hypothesis::parse(&dated("2026-12-22", &ENTRY.replace(bad.0, bad.1))).is_err(), "{bad:?}");
+        }
+        assert!(Hypothesis::parse(&format!("{GOOD}{}", ENTRY.replace("0.81", "0.49"))).is_err(), "an entry that is there is checked also in an exempt file");
     }
 }

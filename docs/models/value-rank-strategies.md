@@ -64,7 +64,8 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
     (item 15), the whole list for momentum (`bench=ew_whole_list`). Before 2026-12-01 it was against `ew-scored`. BREACH means
     that a check of the harness failed: `poison_failed` (a poison check), `oos_read` (a hypothesis run that ends on or
     after the start of its out-of-sample window), `registered_window_read` (an exploratory run that reads a registered
-    window), or `code_dirty` (code with changes that are not committed). OK does not say that the result is good or
+    window that the call named with `--read-window`; without the name the command refuses the run, see
+    `trading/runs/README.md`), or `code_dirty` (code with changes that are not committed). OK does not say that the result is good or
     that it may be used: an exploratory run has no hypothesis file and is never used for a decision.
 11. Numbers that the document quotes need their command, store commit and start date. Run A: `fa portfolio backtest
     --strategy value-rank --start 2018-01-01 --cache <store>` (no tickers file: 1005 tickers with a price file, 843
@@ -162,6 +163,8 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
     - Note (2026-12-01): the excess of the exploration of panel v2 (4 signals, and the placebo) was against `ew-scored`, the
       equal weight of all names ever scored. The headline is now `ew-matched` (item 15). The 4 signals against `ew-matched`:
       not measured. For the placebo, see item 15.
+    - The base of the sleeve is the last fiscal year (`base_roll=0`, A-047), also at the March rebalance. A change of the base needs a new
+      version of the hypothesis, registered and gated before the build.
 14. The report of the DCF sleeve (ticket `T-20261130-sleeve-backtest-report`, chain row S3b):
     `fa portfolio backtest --strategy dcf-sleeve --panel FILE --start D`. Code: `rust/src/portfolio/sleeve_report.rs`. It runs
     the rules 1 to 4, 6 and 7 of `trading/hypotheses/dcf-sleeve-paper-v1.toml`. The rules 5 and 8 are about paper orders and
@@ -186,6 +189,8 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
       `analysis/priors/process_priors_2026-11-19.toml`, `trading/hypotheses/data/dcf_sleeve_universe.txt`). A panel with other
       inputs is refused with the name of the field (`check_use`). The options `--paths`, `--seed`, `--table`,
       `--tickers-file`, `--cost-bp` and `--hypothesis` are not allowed with this strategy.
+    - Window. The windows of the same signal apply (`value-rank-weekly` from 2018-01-01, `value-rank` from 2023-01-01, the sleeve
+      from 2026-12-01). With no `--end`, the report ends on 2017-12-31. A run that reaches a window needs `--read-window` and `--read-reason` (`trading/runs/README.md`).
     - No `--hypothesis`. The harness takes the file with the strategy `value-rank` and an out-of-sample window from
       2026-12-01. It cannot run this rule, and the file is not changed. The page says: "a report of the rule
       dcf-sleeve-paper-v1, not a run of the hypothesis". The command writes no run log.

@@ -31,6 +31,7 @@ pub mod billdiag;
 pub mod forwards;
 pub mod rates;
 pub mod rates_derived;
+pub mod rates_nyfed;
 pub mod hqm;
 pub mod refdata;
 pub mod verdict_rates;
@@ -376,6 +377,20 @@ impl Fa {
             let mut r = self.source();
             let to = to_year.unwrap_or_else(|| curve::civil_from_days(r.today).0);
             r.write_derived(dir, from_year.unwrap_or(rates::treasury_first_year(false)), to)
+        })
+    }
+
+    /// Write the history of the New York Fed rates from `from` to `to` (default today) into `out`.
+    pub fn nyfed_file(&self, rates: &[&str], from: &str, to: Option<&str>, out: &std::path::Path) -> Result<Vec<rates_nyfed::NyfedSeries>> {
+        data(|| {
+            let mut r = self.source();
+            let day = |s: &str| rates::parse_on(Some(s))?.ok_or_else(|| format!("bad date '{s}'"));
+            let from = day(from)?;
+            let to = match to {
+                Some(t) => day(t)?,
+                None => r.today,
+            };
+            r.write_nyfed(rates, from, to, out)
         })
     }
 

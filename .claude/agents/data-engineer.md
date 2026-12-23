@@ -2,7 +2,7 @@
 name: data-engineer
 description: Use to add or change a data source, a loader, a cache rule, a `fa sync` data set, the SEC mapping program `rust/mapcheck`, or the registry `financial_analysis/standard_variables.toml`. Give it the ticket and the worktree path. Do not use it for model logic (valuation-quant), for data checks (data-quality-analyst) or for core CLI work (rust-engineer).
 tools: Read, Grep, Glob, Edit, Write, Bash
-model: sonnet
+model: opus
 color: cyan
 skills:
   - data-source-onboarding
@@ -35,6 +35,9 @@ date, the `mapcheck` panel counts before and after, the suite counts, and open p
 5. Rust only; no hand fix of a number in the cache.
 
 **Never.** Never commit, push, or open a pull request: the orchestrator does this. Never commit `data/`.
+
+**Records.** A record of a read (`trading/runs/`), of a run or of an error is never removed or changed, also when a test made
+it. Report the error in your final message; do not clean it. Do not start a backtest over a registered window (`trading/hypotheses/`).
 
 **Stop and ask** when the terms forbid the use, a source needs payment or a key that
 the owner has not given, or a registry change moves a reviewed number.
