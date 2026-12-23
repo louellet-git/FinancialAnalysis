@@ -3,7 +3,7 @@
 Updated: 2026-12-23. Status: an option, off by default. Test D2 passed; test D3 cannot be judged (ruling of Quality and Risk, 2026-12-23).
 
 ## Choice
-`debt_market` off: the model subtracts the book value of the debt. With `--rules debt_market=1`, the model subtracts the debt at market value for a company with a reported fair value and a maturity ladder.
+`debt_market` off (`--rules debt_market=0`): the model subtracts the book value of the debt. With `--rules debt_market=1`, the model subtracts the debt at market value for a company with a reported fair value and a maturity ladder.
 `R = F + M(d) - M(e)`. `F` is the reported fair value over a book value of the same 10-K (date `e`; the book value rule is below). `M(date)` is the value of the ladder as bonds,
 on the GSW zero curve of that date plus `kd_spread` (A-011), with the coupon "interest expense / mean book debt". `d` is the model date.
 The correction in dollars is `(R - 1) x min(book value in F, total_debt)`. In all other cases `R = 1`.
