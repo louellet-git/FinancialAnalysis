@@ -2,7 +2,8 @@
 id: T-20261119-evaluator-insurer
 title: Build the value model for insurers
 area: engine
-status: review
+status: done
+merged: PR 651
 owner: louellet-git
 head: fundamental
 order: 4

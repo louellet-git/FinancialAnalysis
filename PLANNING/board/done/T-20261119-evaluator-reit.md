@@ -2,7 +2,8 @@
 id: T-20261119-evaluator-reit
 title: Build the value model for REITs
 area: engine
-status: review
+status: done
+merged: PR 651
 owner: louellet-git
 head: fundamental
 order: 5
