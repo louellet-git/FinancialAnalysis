@@ -297,8 +297,9 @@ Not read: a separate agreement for market data (IEX quotes) beyond these terms; 
     data host (`GET /v2/stocks/bars`, feed `sip`, `adjustment=split`, from 10 days before the last store row to the day before
     today, 100 symbols a request, 0.4 s between requests). The one reader of the price files (`market/prices.rs`) adds the rows in
     memory; a write of such a file is refused. Overlap days must agree with the store to 0.5%, or all differ by one split ratio.
-    No Alpaca close goes into a file for the store or the repo: the close column of `--values-out` and the change column of
-    `--per-ticker` are empty, and a file with closes is refused in the data cache and in a git work tree (not in an ignored folder).
+    No Alpaca close goes into a file for the store or the repo: the close column of `--values-out` is empty. `--per-ticker` is refused with
+    the option, because the weights and the parts of a ticker give its price move (Quality and Risk, 2026-12-23). An output file of such a
+    run is refused in the data cache and in a git work tree (not in an ignored folder), before the read.
     Real run, 2026-12-22 (10 tickers with IBM, BRK-B and SPY, `fa dcf implied`, store 2b3d5f1b2): 1 request, newest date
     2026-12-21, largest difference of the overlap days 0.000%. Without a key the command stops. Same day, `fa portfolio panel`
     with `sp500.txt` and SPY: 6 requests, rows for 503 of 504 tickers, AES and TECH without the newest date (their rows end on

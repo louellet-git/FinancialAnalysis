@@ -319,7 +319,8 @@ fn verdict_cmd(fa: &Fa, rest: &[String]) -> financial_analysis::Result<ExitCode>
         let cache = financial_analysis::market::price_cli::cache_dir(&fa.repo);
         match financial_analysis::market::live_closes::read(&fa.repo, &cache, std::slice::from_ref(ticker)) {
             Ok(s) => {
-                live_has_ticker = s.missing.is_empty();
+                // with no new row, the close is still the old one of the store, and the warning on its age must stay
+                live_has_ticker = s.added > 0;
                 eprint!("{}", s.text());
             }
             Err(e) => return Ok(usage_error(&e)),
