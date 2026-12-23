@@ -1463,7 +1463,7 @@ have a regression beta and an equity weight.) Beta and the equity weight need pr
 beta 1.0 and an equity weight of 1.0 (the cost of equity for the cash flow of the whole company): for a company with much debt the value is too low. The output has a warning. The regression
 beta uses 5 years of weekly returns of the stock (adjusted close) against SPY (the close of the trading cache) and the weight 2/3 (the rest is 1.0). The standard error of such a beta is about 0.1.
 
-**197. Only the template `standard` has a model.** A bank, an insurer, a REIT, a fund, a foreign filer, a company with no revenue and a new registrant get the text "no model for this template". A free-cash-flow DCF is the wrong
+**197. Only the template `standard` has a model.** A bank, an insurer, a REIT, a fund, a lender (A-055), a foreign filer, a company with no revenue and a new registrant get the text "no model for this template". A free-cash-flow DCF is the wrong
 tool for them. The next step is a model for each template (excess return for a bank, FFO for a REIT). A mapping status of FAIL, or a necessary variable with no value
 (operating cash flow, capex, cash, diluted shares), also gives no value. The status WARN runs and prints the warnings that touch a model input.
 

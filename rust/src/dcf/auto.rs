@@ -482,7 +482,7 @@ pub struct AutoInputs {
     pub name: String,
     /// The reporting currency of the values (empty or `USD`: dollars). Any other value: the model refuses (no conversion exists).
     pub currency: String,
-    /// `standard`, `bank`, `insurer`, `reit`, `fund`, `foreign`, `new`, `non-usd`, `no-revenue`.
+    /// `standard`, `bank`, `insurer`, `reit`, `fund`, `utility`, `lender`, `foreign`, `new`, `non-usd`, `no-revenue`.
     pub template: String,
     /// `PASS`, `WARN`, `FAIL`, `N/A` or `ERROR` (`mapcheck`).
     pub status: String,
@@ -901,7 +901,7 @@ pub struct AutoModel {
 pub enum Refusal {
     /// No data (no company facts, not us-gaap).
     NoData(String),
-    /// A template that has no model: bank, insurer, reit, fund, or a company that the mapping does not judge.
+    /// A template that has no model: bank, insurer, reit, fund, lender, or a company that the mapping does not judge.
     Template(String),
     /// The mapping status is FAIL.
     Fail(String),
@@ -947,6 +947,7 @@ impl fmt::Display for Refusal {
         match self {
             Refusal::NoData(m) => write!(f, "no data: {m}"),
             Refusal::Template(t) if t == "bank" => write!(f, "no model for this template (bank): a free-cash-flow DCF is the wrong tool for it. The bank model failed its tests and is off; `--rules bank_model=1` gives its value for a deposit or custody bank (a screen, not for a decision)"),
+            Refusal::Template(t) if t == "lender" => write!(f, "no model for this template (lender): 25% or more of the total assets are loans, securities or servicing rights, and the interest expense is 15% or more of revenue. Debt is the raw material of a lender, so a free-cash-flow value has no clear meaning"),
             Refusal::Template(t) => write!(f, "no model for this template ({t}): a free-cash-flow DCF is the wrong tool for it"),
             Refusal::Fail(m) => write!(f, "the mapping status is FAIL: {m}"),
             Refusal::Missing(v) => write!(f, "necessary variable with no value: {}", v.join(", ")),

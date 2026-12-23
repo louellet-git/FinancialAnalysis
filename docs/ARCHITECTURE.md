@@ -614,7 +614,7 @@ data, run it, and test it. No hand input and no network. An automatic model is a
 | Acquisition charge | `acquisitions_net_of_cash` / `revenue`, 5 years (a year with no value is 0), `w` of the growth mean | Cost of the model: `w` x the mean ratio (`acq_w`, record A-002, 2026-11-20). It falls linearly to zero along the drift ramp when the company mean is above L (`acq_fade`); else constant. |
 | Terminal growth, horizon | one long-run growth L (record A-001) | Mean L (the same number as the fade level), standard deviation 0.75%, the caps of the engine; 10 years. `long_run=off` gives the mean 2.25% of the old model. |
 
-**Templates and data quality.** Only `standard` has a model. `bank`, `insurer`, `reit`, `fund`, `foreign`, `new`, `non-usd` and `no-revenue` give "no model for this template". A mapping
+**Templates and data quality.** Only `standard` has a model. `bank`, `insurer`, `reit`, `fund`, `lender`, `foreign`, `new`, `non-usd` and `no-revenue` give "no model for this template". A `lender` (A-055) has no current-assets total, loans, securities or servicing rights of 25% or more of total assets, and an interest expense of 15% or more of revenue (for example a mortgage REIT that no other rule finds). A mapping
 status of FAIL, a necessary variable with no value, or fewer than 3 fiscal years in sequence give no value and name the reason. A mapping status of WARN runs, and the warnings that touch a model input are printed.
 
 **`fa dcf auto TICKER [--price P] [--explain] [--write FILE] [--cache DIR] [--table FILE] [--as-of D] [--seed S] [--sims N]`.** It prints the banner "Automatic model: a screen, not a reviewed valuation.",

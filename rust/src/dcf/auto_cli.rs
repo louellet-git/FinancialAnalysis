@@ -31,7 +31,7 @@ fa dcf auto TICKER [OPTIONS]
   Make a path model for a ticker from the company facts of the cache, the parameter table and the yield curve,
   and run it. No network, no hand input. Output: the numbers of the model with source and rule (--explain), then
   the output of `fa dcf drivers TICKER --model FILE`, then, with a price, what the price implies.
-  A template other than `standard` (bank, insurer, reit, fund) and a mapping status FAIL give no value. A regulated utility
+  A template other than `standard` (bank, insurer, reit, fund, lender) and a mapping status FAIL give no value. A regulated utility
   (template `utility`) has the excess-return value on common equity (`fa dcf utility`; no model file, no path engine).
   --cache DIR     company facts (default <repo>/data/raw): <TICKER>/company_facts.json[.gz], rates/gsw_feds200628.csv,
                   <TICKER>/prices.json and SPY/prices.json (else trading/SPY_1d.csv) for the beta
