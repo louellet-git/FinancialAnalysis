@@ -2,18 +2,20 @@
 What the next session of this head must know. Keep this file below 60 lines. Updated 2026-12-23.
 Rules: `chiefs/ORIENTATION.md`, section 8. Decisions of the person: `../RECORD.md`.
 Dream line 2026-12-23: pass done after the compaction, from the summary; hook not seen.
-Team line 2026-12-23: lesson: my two mutants of `fa macro state` did not find the look-ahead of a later run;
-the code reviewer of Technology found it. Change: no agent file changed (a review that is not the author stays a rule).
+Team line 2026-12-23: lesson: an agent brief with the tests fixed in the ticket gave a build with no rework (drivers);
+my own mutants can miss a look-ahead, so the review of a different head stays. Change: no agent file changed.
 
-## Goal now (orders of the Head of Staff, 2026-12-23: full speed, up to four agents, each gate stays)
-- Premium series, new base (A-047): done, 415 weeks (2019-01-04 to 2026-12-11), files in
-  `analysis/macro/premium-series-new-base/`, page `analysis/macro/2026-12-23-premium-series-new-base.md` (at the gate).
-  Its level (table cut before 2017) is about 1.1 points below the weekly store points: compare ranks, not levels.
-  Next: `fa macro premium-test`, the run of record (local VIX copy in `wt-econ-prem/data/raw/vix`, made with
-  `fa sync --only vix`; one run on the full series; aggregates only). Technology writes the store.
-- E7 (the heads of `merlan1996` own the epic). Part A of S3 is on main: `fa macro state` (PR 633, 648; files
-  only; exit 65 for a late input; `--no-premium`). Part B (the 7 driver values) waits for their answer on
-  `T-20261222-e7-split-s3-s4` (check at 21:00 UTC; no answer after one working day: one line to the Head of Staff).
+## Goal now (Head of Staff, 2026-12-23 21:10 UTC: week to 2026-12-30 16:00 UTC: about 120 USD of session cost for this
+head, at most two agents at a time; at 90 USD one line to the Head of Staff and no new agent run. Start value of the
+week: about 581 USD of `cost_usd` (my estimate), so the line is due at about 671 USD.)
+- Premium series, new base: on main (PR 663), page `analysis/macro/2026-12-23-premium-series-new-base.md`. Its level
+  (table cut before 2017) is about 1.1 points below the weekly store points: compare ranks, not levels. The
+  premium-macro test has its run of record (PR 664): no share shown. Open: check 7.3 (poison and truncation) by
+  Fundamental Research; then one line to Technology (store write) and to Quality and Risk. If it fails: the series
+  and the test are made again.
+- E7: part A of S3 on main (`fa macro state`, PR 633, 648, 661). Part B (driver values, `drivers.rs`, option
+  `--drivers`): built by decision of the Head of Staff (no answer of `merlan1996` in one day), ticket
+  `T-20261223-e7-s3-driver-values`; the dollar driver waits for their record R1; they can object on the split ticket.
 - Hold of 2026-12-23 (ruling of Quality and Risk): a premium made from run-time Alpaca closes is class M. None
   new on a page or in the store until the owner answers on personal or business use (item J1). The brief
   (PR 642) shows the anchor 2026-12-15 only. `fa macro state` never uses such a run.
@@ -26,7 +28,6 @@ the code reviewer of Technology found it. Change: no agent file changed (a revie
 - JST: reader #364, xlsx fix #376, R1 lines #379, score #380 (class Fail; research use only).
 - E7 review revision 2 #529. Premium label #593. Cobalt: design #594, map #603, T1 rule #608, episodes #609.
 - Brief of December #616 (corrected #639, #642). FRED inventory and NY Fed history #629.
-- Paused and not used: branch `econ/premium-series-partial` (weeks 1 to 102, old base).
 
 ## Team and routing
 - Agents: macro-economist (opus), market-historian (sonnet), rates-credit-quant, model-documenter,
