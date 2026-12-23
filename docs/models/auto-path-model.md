@@ -106,6 +106,8 @@ Other models: `docs/models/process-calibration.md`, `implied-and-attribute.md`, 
   largest 1% of the paths hold. The mean is a measurement of the distribution, not a better estimate than the P50 (the
   headline stays the P50). It is unstable when one tail holds a large share, and it is not tested against later returns.
   The screen CSV (last column `mean`), `fa dcf pit` and `fa dcf returns` leave a path with a value that is not finite out of the mean with no count; `fa dcf auto` prints the count.
+- A company that lends to its own customers has two businesses, and one cash-flow model of the total does not fit it. The program gives no warning: two
+  rules to find these companies failed their tests. `docs/research/captive-finance-label-2026-12.md` has 18 such names, confirmed in the 10-K text (for example DE, CAT, F, GM).
 - No bank, insurer, REIT or fund. No pension, lease or minority item in the net debt.
 - The two defaults of 2026-11-20 (A-001, A-002) change every value. Data of 2026-11-19
   (data store commit 41116d0), `fa dcf screen` of `sp500.txt`, 4,000 paths, seed 7, 430
