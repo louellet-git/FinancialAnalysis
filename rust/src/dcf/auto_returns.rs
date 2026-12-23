@@ -29,6 +29,29 @@ type R<T> = Result<T, DcfError>;
 /// A year with fewer observations is not a cluster of the mean over the years (its rank correlation is too noisy).
 pub const MIN_YEAR_OBS: usize = 20;
 
+/// A row with a dividend yield (`dividends_paid` of the year / (share count x close)) above this is out of the results.
+/// 1.0 is a yearly dividend above the whole market value of the equity: no solvent company of these lists pays that in a
+/// normal year, so the usual cause is a wrong input (COP, model date 2019-04-10: a diluted count 1,000 times too small gave
+/// 1,731%). The whole row goes out, not only its yield: the same share count is the divisor of the value a share. The limit
+/// is high on purpose: a large real special dividend (a recapitalisation can pay more than half of the market value) stays.
+/// Each row that is out is printed by name, so that a person sees a real one. The limit is not a result of the study. It
+/// does not find a smaller error, or a share count that is too large.
+pub const MAX_DIV_YIELD: f64 = 1.0;
+
+/// The rows that stay and the rows with a yield above `MAX_DIV_YIELD`, each in the order of `obs`.
+pub fn split_high_yield(obs: Vec<RetObs>) -> (Vec<RetObs>, Vec<RetObs>) {
+    obs.into_iter().partition(|o| o.div_yield.is_none_or(|y| y <= MAX_DIV_YIELD))
+}
+
+/// The count of the rows that are out, then one line for each: ticker, date of the model, end of the fiscal year, yield.
+pub fn high_yield_report(out: &[RetObs]) -> String {
+    let mut t = format!("rows out for a dividend yield above {:.0}%: {}\n", 100.0 * MAX_DIV_YIELD, out.len());
+    for o in out {
+        let _ = writeln!(t, "  OUT {} date {} (fiscal year end {}): dividend yield {:.1}%", o.ticker, o.as_of, o.fy_end, 100.0 * o.div_yield.unwrap_or(f64::NAN));
+    }
+    t
+}
+
 pub const USAGE: &str = "\
 fa dcf returns [OPTIONS]
   The value of the automatic model (P50 / price) against the later stock returns. For each company of the standard
@@ -44,6 +67,8 @@ fa dcf returns [OPTIONS]
   --paths N (1000) paths for each model        --seed S (7)
   --out FILE       write one CSV line for each observation
   --limit N        the first N companies only (a quick check)
+  A row with a dividend yield above 100% (a wrong share count, as a rule) is left out of all results and of --out;
+  the output gives the count and each such row (ticker, date, yield).
   --years A..B     the years of the model date to score (default 2016..: the blind years 2012 to 2015 are not scored).
                    A range that holds a blind year is refused before any read (`guard_scored_years`).";
 
@@ -477,6 +502,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         })
         .collect();
     obs.sort_by(|a, b| (a.ticker.as_str(), a.as_of.as_str()).cmp(&(b.ticker.as_str(), b.as_of.as_str())));
+    let (obs, high_yield) = split_high_yield(obs);
     let companies = {
         let mut v: Vec<&str> = obs.iter().map(|o| o.ticker.as_str()).collect();
         v.dedup();
@@ -492,6 +518,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         if curves.is_some() { "GSW" } else { "none (fixed rate)" },
         if index.is_some() { "SPY" } else { "none (beta 1)" }
     );
+    text.push_str(&high_yield_report(&high_yield));
     text.push_str(&super::share_basis::check_report(&splits, &tickers));
     if let Some(w) = beta_warning(index.is_none()) {
         text.push_str(&w);
@@ -550,6 +577,27 @@ mod tests {
         assert_eq!(scored_years(Some("2016..2023")).unwrap(), (2016, Some(2023)));
         assert!(scored_years(Some("2023..2016")).is_err());
         assert!(scored_years(Some("2016")).is_err());
+    }
+
+    fn row(ticker: &str, div_yield: Option<f64>) -> RetObs {
+        RetObs { ticker: ticker.into(), fy_end: "2018-12-31".into(), as_of: "2019-04-10".into(), year: 2019, size: 1, p50: 10.0, price: 8.0, r1: Some(0.1), r3: None, div_yield }
+    }
+
+    #[test]
+    fn high_yield_only_a_row_above_the_limit_is_out_and_the_others_do_not_change() {
+        let rows = vec![row("LOW", Some(0.9999)), row("AT", Some(1.0)), row("ABOVE", Some(1.0001)), row("COP", Some(17.31)), row("ZERO", Some(0.0)), row("NONE", None)];
+        let (kept, out) = split_high_yield(rows.clone());
+        assert_eq!(kept, vec![rows[0].clone(), rows[1].clone(), rows[4].clone(), rows[5].clone()]);
+        assert_eq!(out, vec![rows[2].clone(), rows[3].clone()]);
+    }
+
+    #[test]
+    fn high_yield_report_prints_the_count_and_each_row_by_name() {
+        assert_eq!(
+            high_yield_report(&[row("ABOVE", Some(1.5)), row("COP", Some(17.31))]),
+            "rows out for a dividend yield above 100%: 2\n  OUT ABOVE date 2019-04-10 (fiscal year end 2018-12-31): dividend yield 150.0%\n  OUT COP date 2019-04-10 (fiscal year end 2018-12-31): dividend yield 1731.0%\n"
+        );
+        assert_eq!(high_yield_report(&[]), "rows out for a dividend yield above 100%: 0\n");
     }
 
     #[test]

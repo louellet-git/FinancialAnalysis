@@ -64,7 +64,8 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
     (item 15), the whole list for momentum (`bench=ew_whole_list`). Before 2026-12-01 it was against `ew-scored`. BREACH means
     that a check of the harness failed: `poison_failed` (a poison check), `oos_read` (a hypothesis run that ends on or
     after the start of its out-of-sample window), `registered_window_read` (an exploratory run that reads a registered
-    window), or `code_dirty` (code with changes that are not committed). OK does not say that the result is good or
+    window that the call named with `--read-window`; without the name the command refuses the run, see
+    `trading/runs/README.md`), or `code_dirty` (code with changes that are not committed). OK does not say that the result is good or
     that it may be used: an exploratory run has no hypothesis file and is never used for a decision.
 11. Numbers that the document quotes need their command, store commit and start date. Run A: `fa portfolio backtest
     --strategy value-rank --start 2018-01-01 --cache <store>` (no tickers file: 1005 tickers with a price file, 843
@@ -188,6 +189,8 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
       `analysis/priors/process_priors_2026-11-19.toml`, `trading/hypotheses/data/dcf_sleeve_universe.txt`). A panel with other
       inputs is refused with the name of the field (`check_use`). The options `--paths`, `--seed`, `--table`,
       `--tickers-file`, `--cost-bp` and `--hypothesis` are not allowed with this strategy.
+    - Window. The windows of the same signal apply (`value-rank-weekly` from 2018-01-01, `value-rank` from 2023-01-01, the sleeve
+      from 2026-12-01). With no `--end`, the report ends on 2017-12-31. A run that reaches a window needs `--read-window` and `--read-reason` (`trading/runs/README.md`).
     - No `--hypothesis`. The harness takes the file with the strategy `value-rank` and an out-of-sample window from
       2026-12-01. It cannot run this rule, and the file is not changed. The page says: "a report of the rule
       dcf-sleeve-paper-v1, not a run of the hypothesis". The command writes no run log.

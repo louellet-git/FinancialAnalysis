@@ -2,13 +2,13 @@
 id: T-20261121-fred-local
 title: Replace the FRED files with their original public sources
 area: data
-status: backlog
+status: in-progress
 owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 1
 story: E5.S2
-branch: none
+branch: claude/official-series
 created: 2026-11-21
 acceptance: Each series of `macro/fred` and `bonds/fred_*` has an original source with its terms, or a recorded decision to drop it; a series from a public-domain source equals the FRED values on the overlap; the readers use the new files; then the store has no FRED file.
 ---
@@ -76,3 +76,25 @@ Last-Modified of each new HQM file at `hqm get`, and check the availability rule
 2026-12-22 (Head of Technology): do these four first, because the state command of the macro model (E7.S3) needs them current and the daily
 store run does not update `macro/fred` (last store commit 2026-11-30): PAYEMS and CPIAUCNS (BLS), TB3MS (Federal Reserve Board), DFII10 (Treasury
 real par curve, which the daily run already gets). The first three end 2026-10 in the store, DFII10 ends 2026-11-19.
+
+2026-12-23 (Head of Economics of louellet-git, by order of the Head of Staff of 00:42 UTC: Economics takes this ticket for this push; the
+code reviewer of Technology is the non-author review and Quality and Risk is the gate). Step 4 in work on branch
+`econ/fred-original-sources`: readers from the original publisher for PAYEMS, UNRATE and CPIAUCNS (BLS) and for TB3MS and GS10 (Federal
+Reserve Board, H.15), with the terms row of each source first and an equality test against the FRED file on the overlap. Economics has read
+access to the store only: the store write and its workflow stay with the Head of Technology.
+
+2026-12-23, later (Head of Economics). Correction of the note above: the Head of Technology already builds the readers for PAYEMS, CPIAUCNS,
+TB3MS and DFII10 (branch `claude/official-series`, a data set of `fa sync`), so Economics wrote no reader for BLS or the Board. Done on branch
+`econ/fred-original-sources`: the inventory `docs/fred-replacement-inventory-2026-12-23.md` (each of the 15 files of `macro/fred`: its
+readers in the code, its terms class, one decision), with four questions: two have an answer, and two are open for the removal step (the
+data path of signal B; the live FRED paths of `fa sync`, `fa rates fred` and `fa rates check`). `bonds/` has no `fred_*.csv` file any more.
+Asked of Technology: add UNRATE, CES0500000003 and GS10 to the same readers. This ticket stays open for the readers and the removal step.
+
+**2026-12-23, TB3MS and GS10 from the Federal Reserve Board (branch claude/official-series).** `fa sync --only macro`
+writes `<cache>/macro/official/`. One real read: 1,114 (TB3MS) and 883 (GS10) months equal to the FRED files. The
+equality record with the SHA-256 values is in `docs/DATA-SOURCES.md`. DFII10: `fa rates derived` makes it from the
+Treasury real curve, so there is no second reader. BLS (PAYEMS, CPIAUCNS, UNRATE, CES0500000003): no series until the
+terms can be read and a real read is good (the BLS refused on 2026-12-23).
+
+Open: (1) the workflow line of the data store; (2) `fa macro signal-b` changes to `macro/official/TB3MS.csv` when the
+FRED file leaves the store; (3) the H.15 reader must change before 2027-03-31; (4) the BLS terms.

@@ -179,9 +179,9 @@ fn status_and_dry_run_make_no_request() {
         } else {
             assert!(text.contains("dry run: no request is made"), "{text}");
             assert!(text.contains("nasdaq") && text.contains("request(s)") && text.contains("estimated time of the run"), "{text}");
-            // prices: MSFT (cache of nasdaq) 1 request and NVDA (yahoo first) 1 request; estimates: 3 tickers x 3 requests on nasdaq.
-            assert!(text.contains("nasdaq 10 request(s)"), "{text}");
-            assert!(text.contains("yahoo 1 request(s)"), "{text}");
+            // prices: MSFT (cache of nasdaq) 1 request and NVDA (nasdaq first) 1 request; estimates: 3 tickers x 3 requests on nasdaq.
+            assert!(text.contains("nasdaq 11 request(s)"), "{text}");
+            assert!(!text.contains("yahoo"), "{text}");
         }
     }
     assert_eq!(built.load(Ordering::SeqCst), 0);
@@ -253,14 +253,14 @@ fn a_failed_ticker_is_in_the_summary_and_the_exit_code_depends_on_the_whole_data
 fn a_block_of_one_host_does_not_fail_the_other_data_sets() {
     let b = Bench::new("block", "2026-11-19");
     let mut fake = b.fake();
-    fake.block = Some(("yahoo".into(), DataSet::Intraday));
+    fake.block = Some(("alpaca".into(), DataSet::Intraday));
     let (text, code, _) = b.run(&["IBM", "--only", "prices,intraday,gsw"], env(true, false), fake);
     // The intraday data set is blocked as a whole (its only source stopped): that is a failure of that data set.
     assert_eq!(code, 1, "{text}");
     assert!(text.contains("prices 1 updated"), "{text}");
     assert!(text.contains("gsw 1 updated"), "{text}");
     assert!(text.contains("intraday") && text.contains("blocked"), "{text}");
-    assert!(text.contains("yahoo") && text.contains("BLOCKED for this run"), "{text}");
+    assert!(text.contains("alpaca") && text.contains("BLOCKED for this run"), "{text}");
 }
 
 #[test]

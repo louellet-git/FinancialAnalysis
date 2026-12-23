@@ -343,7 +343,7 @@ one shared client and 0.5 s between two requests. The User-Agent text is
 |---|---|
 | `mod.rs` | Output types, the cache (`load`), and the commands `quote`, `history`, `curve` |
 | `facts.rs` | Table of contract facts for each root; reads symbols (`ES`, `ESZ26`) |
-| `yahoo.rs` | Yahoo chart endpoint: CME and CBOT contracts (ES, NQ, ZT, ZF, ZN, TN, ZB, UB, SR3, SR1, ZQ) |
+| `yahoo.rs` | Reader of the stored Yahoo files (no request since 2026-12-23): CME and CBOT contracts (ES, NQ, ZT, ZF, ZN, TN, ZB, UB, SR3, SR1, ZQ) |
 | `cboe.rs` | Cboe VIX futures: settlement file of a date and history file of a contract |
 | `cftc.rs` | CFTC Commitments of Traders, Traders in Financial Futures |
 | `mpt.rs` | Atlanta Fed Market Probability Tracker; a small zip and xlsx reader |
@@ -358,8 +358,8 @@ one shared client and 0.5 s between two requests. The User-Agent text is
    for 1 hour (Yahoo), 6 hours (Cboe, NY Fed) or 12 hours (CFTC, Atlanta Fed). If a
    download fails and an old file parses, the program uses the old file and prints a warning.
 3. Source choice for each kind of data: VIX futures from Cboe (settlement price, a file of
-   the exchange); CME and CBOT futures from Yahoo (daily close that Yahoo gives, and the last
-   trade); positions from the CFTC; the policy path from the Atlanta Fed. The CME website
+   the exchange); CME and CBOT futures only from the stored Yahoo files (no source since
+   2026-12-23); positions from the CFTC; the policy path from the Atlanta Fed. The CME website
    is not used: it refuses automated access (hidden assumption 76).
 4. Know the limits before you use a value: hidden assumptions 70 to 78.
 
@@ -675,9 +675,9 @@ traps #260 to #270).
 | `Rules` (`auto.rs`) | Alternatives for measurement and for the owner: `rf`, `erp`, `beta_weight`, `equity_weight_one`, `terminal_growth`, `terminal_rf`, `years`, `long_cap`, `long_run` (default 0.040; `off` or 0: the old model; `terminal_growth=X` also turns it off), `fade_years`, `growth_w`, `growth_phi`, `margin_w`, `margin_last`, `sbc_cost`, `acq_charge`, `acq_f`, `acq_mult`, `acq_w` (default 1; 0: no charge; `acq_charge` and `acq_f` win), `acq_fade` (default 1; 0: constant charge), `off` for `long_run` and the flags only, `bridge_lti`, `bridge_leases`, `no_interest_income`, `shares_latest`, `stub`, `mid_year`. `--rules K=V,..` of `fa dcf auto`, `screen`, `pit` and `returns` sets them (`auto_pit::parse_rules`). |
 | `[discount]` (`process.rs`, `paths.rs`) | `stub_years`, `year1_share`, `mid_year`. Not set: the end-of-year rule of before (the hand models do not change). |
 | `fa dcf screen --implied` (`auto_cli.rs`) | `implied_discount_rate`: the cost of capital of year 1 that gives the price (a search on the premium). New CSV columns: `model_rate`, `implied_rate`, `sbc_ratio`, `net_debt`, `shares`, `beta`, `equity_weight`. |
-| `fa dcf returns` (`auto_returns.rs`) | The P50 / price of the point-in-time model (date: end of the fiscal year + 100 days) against the later 1-year and 3-year price returns: rank correlations by year and pooled, quintiles inside each year, size buckets, the years as clusters. About 10 s for 420 companies. Result: `analysis/priors/auto_returns_2026-11-20.txt`. |
+| `fa dcf returns` (`auto_returns.rs`) | The P50 / price of the point-in-time model (date: end of the fiscal year + 100 days) against the later 1-year and 3-year price returns: rank correlations by year and pooled, quintiles inside each year, size buckets, the years as clusters. A row with a dividend yield above 100% is left out and printed by name (a wrong share count, as a rule). About 10 s for 420 companies. Result: `analysis/priors/auto_returns_2026-11-20.txt`. |
 | `fa dcf walkforward` (`walkforward.rs`, `wf_stats.rs`, `wf_float.rs`, `wf_v6.rs`) | The walk-forward test of the automatic model (design M2, phase 1; model document `docs/models/walkforward.md`): for each cut year, the table from the facts filed by its end, the 10-K filings of the next year, the parts S, P, H, B, V1, V2, V3 and one page. The universe is a trait (`UniverseSource`); today it is the list of today (SURVIVOR BIAS). No network. `--version6 --counts-only`: the counts of the float table of design version 6 (universe rule, model, proxy, two upper float thirds, size floor line), nothing else. `--version6 --blind-read-of-record --placebo-runs N` (`wf_v6.rs`): the one logged read of the float table: V1 on the two upper float thirds with the two exit bounds, S, P, H, B, the TOTAL (S, P, H, B, V1); V2 and V3 on their own lines. N has no default. |
-| `fa portfolio backtest` (`rust/src/portfolio/`) | One portfolio backtester. `mod.rs`: the engine (positions, daily close value, cost in basis points on each traded value, cash, SPY as benchmark; total and annual return, volatility, maximum drawdown, turnover, cost). `strategies.rs`: the reference strategies `value-rank` (the function `model_p50` of `auto_returns.rs`, with the fiscal years of a vintage: only the SEC facts filed before the date) and `momentum` (12-1 months); both take the top quintile with equal weight. `EqualWeight` is the reference line of the whole list. `harness.rs`: the hypothesis file, the add-only run log with the variant counts, the out-of-sample flag, the cost levels (0x, 1x, 2x), the trade list and the poison check (`trading/hypotheses/`, `trading/runs/`). `cli.rs`: the command. A strategy reads prices through a `View` that holds the days before the rebalance date; the engine trades at the close of that date. The engine reads the cache only. The ticker lists are today's lists (survivorship; trap file `docs/traps/2026-11-20-portfolio-backtest.md`). |
+| `fa portfolio backtest` (`rust/src/portfolio/`) | One portfolio backtester. `mod.rs`: the engine (positions, daily close value, cost in basis points on each traded value, cash, SPY as benchmark; total and annual return, volatility, maximum drawdown, turnover, cost). `strategies.rs`: the reference strategies `value-rank` (the function `model_p50` of `auto_returns.rs`, with the fiscal years of a vintage: only the SEC facts filed before the date) and `momentum` (12-1 months); both take the top quintile with equal weight. `EqualWeight` is the reference line of the whole list. `harness.rs`: the hypothesis file, the add-only run log with the variant counts, the out-of-sample flag, the guard of the registered windows for a run with no hypothesis file (`guard_windows`; rule in `trading/runs/README.md`), the cost levels (0x, 1x, 2x), the trade list and the poison check (`trading/hypotheses/`, `trading/runs/`). `run_records.rs`: the list of the run records (`rust/run_records.txt`, one sha256 for each json file of `trading/runs/`; `rust/tests/run_records.rs` fails when a record is removed or changed). `cli.rs`: the command. A strategy reads prices through a `View` that holds the days before the rebalance date; the engine trades at the close of that date. The engine reads the cache only. The ticker lists are today's lists (survivorship; trap file `docs/traps/2026-11-20-portfolio-backtest.md`). |
 | `filer_template` (`rust/mapcheck/src/checks.rs`) | Also domestic and split deposit lines, deposit-taking lenders, lenders with no current-assets total, real estate at gross less depreciation, sales-type leases of real estate (#264). |
 
 Screen of `sp500.txt` before and after the four corrections (2026-11-19 data, 4,000 paths): median P50 / price 0.480 and 0.489; P50 at or
@@ -719,7 +719,7 @@ These parts are Rust code only. The Python files `scripts/analyze.py`, `scripts/
 |---|---|
 | `company.rs` | Typed company: periods with one value for each registry variable, the source texts and the unmapped tags. `Company::from_store` reads the content of the store file in memory, `Company::load` reads the file. Free cash flow and its margin. `series` gives the values of one metric, oldest first (a variable, `free_cash_flow` or `fcf_margin`). |
 | `market/mod.rs` | Rounding as Python `round(x, 6)`, JSON with `NaN` (written by Python), key order of a JSON object, the HTTP client with 2 seconds between requests. |
-| `market/prices.rs` | The older Yahoo loader (adjusted, as `yfinance`); cache `data/raw/<T>/prices.json`; HTTP 429 keeps the cache. `fa analyze` and `fa report` use it. New code uses the price layer below. |
+| `market/prices.rs` | The older loader of the stored prices (a Yahoo request is refused since 2026-12-23); cache `data/raw/<T>/prices.json`; HTTP 429 keeps the cache. `fa analyze` and `fa report` use it. New code uses the price layer below. |
 | `market/options.rs` | The snapshot files `data/raw/<T>/options/<date>[T<hhmm>].json` (old Cboe files, Alpaca files); `compute_chain_metrics`. |
 | `market/fmp.rs` | FMP estimates and surprises (the source of revenue estimates); key from `FMP_API_KEY`; caches `estimates.json`, `surprises.json`. |
 | `market/consensus.rs` | The consensus snapshot files (Nasdaq source: see the section on estimates below) and `yf_earnings.json` of the Python code (read only). |
@@ -813,7 +813,7 @@ Modules:
 
 Commands and rules:
 
-1. **Daily prices.** `fa prices get TICKER... --source alpaca`. Alpaca is the LAST source when no source is forced (order: Tiingo, Yahoo, Nasdaq, Alpaca; #284): its close is the IEX close and its history starts 2020-07-27. It is the check source and the fallback. The call is `GET /v2/stocks/bars` with `timeframe=1Day`, `adjustment=split`, `feed=iex`,
+1. **Daily prices.** `fa prices get TICKER... --source alpaca`. Alpaca is the LAST source when no source is forced (order: Tiingo, Nasdaq, Alpaca; #284): its close is the IEX close and its history starts 2020-07-27. It is the check source and the fallback. The call is `GET /v2/stocks/bars` with `timeframe=1Day`, `adjustment=split`, `feed=iex`,
    100 symbols in a request, `limit=10000`, and paging. The series is split adjusted and not dividend adjusted (the same series as the Nasdaq source). The cache record says
    `adjusted: splits` and `detail: feed=iex adjustment=split`. The bar of today stays out until 16:20 New York time.
 2. **Intraday bars.** `fa prices intraday SYMBOL --interval 5m|1m --from D [--to D] [--feed iex|sip]` writes `data/raw/trading/<SYMBOL>_5m.csv` (or `_1m.csv`) in the form of
@@ -911,7 +911,7 @@ The table of the data sets, with their names, maximum ages and hosts, is in `doc
 
 | Module | Function |
 |---|---|
-| `sync/dataset.rs` | The 13 data sets (`sec`, `filings`, `prices`, `intraday`, `estimates`, `earnings`, `options`, `rates`, `gsw`, `fred`, `futures`, `vix`, `bonds`), their maximum ages (one table), hosts and the request pauses of the hosts (`HOSTS`). |
+| `sync/dataset.rs` | The 14 data sets (`sec`, `filings`, `prices`, `intraday`, `estimates`, `earnings`, `options`, `rates`, `macro`, `gsw`, `fred`, `futures`, `vix`, `bonds`), their maximum ages (one table), hosts and the request pauses of the hosts (`HOSTS`). |
 | `sync/config.rs` | The optional file `sync.toml`: ages, the default list of tickers, the option symbols, the intraday symbols. A wrong key is an error. |
 | `sync/calendar.rs` | Market days: weekends and the holidays of the New York Stock Exchange. A maximum age of 1 day counts market days. |
 | `sync/ledger.rs` | `data/raw/_sync/checked.json`: the date of the last good check of each item (for an item that has no record in its own cache). Not data; it can be deleted. |
@@ -919,6 +919,7 @@ The table of the data sets, with their names, maximum ages and hosts, is in `doc
 | `sync/plan.rs` | The plan: the items to run, the counts (current, old, no data), the requests for each host, the estimate of the time (the longest queue), the hints for missing keys. |
 | `sync/exec.rs` | The executor: one thread and one queue for each host, all hosts at the same time; a stable order; the stop flag and the time limit; the summary of each data set. It does not know the network (a test gives a fake runner). |
 | `sync/runner.rs` | The real runner: one job for each data set. |
+| `sync/official.rs` | The data set `macro`: TB3MS and GS10 from H.15 of the Federal Reserve Board (one request), the checks of the answer, the files of `macro/official/` and the late rule. |
 | `sync/interrupt.rs` | Ctrl+C (Unix signal, Windows console handler). |
 | `hostnet.rs` | One request slot for each host group: the pause of the host, never two requests to one host at the same time, the counts, the stop of a host for the run. |
 
@@ -982,13 +983,13 @@ Commands:
 
 | Command | Function |
 |---|---|
-| `fa trade fetch` | Downloads the bars and merges them into the CSV cache. |
+| `fa trade fetch` | Stopped since 2026-12-23 (terms of Yahoo): it says so and changes no file. |
 | `fa trade backtest` | Runs the 22 bots on the cache and prints a leaderboard. |
 | `fa trade paper` | One forward paper-trade step for each bot. It sends no broker orders. |
 
 | Module | Function |
 |---|---|
-| `fetch.rs` | The bars of SPY, QQQ, ^VIX, ^VXN, ^VIX1D (1d, 1h, 5m) and ^IRX (1d) from the Yahoo chart endpoint. It merges each reply into the CSV file of the cache (see below). It reuses the HTTP client and the reply reader of `rust/src/futures/` (`futures::download`, `yahoo::parse_raw`). |
+| `fetch.rs` | The bars of SPY, QQQ, ^VIX, ^VXN, ^VIX1D (1d, 1h, 5m) and ^IRX (1d); no request since 2026-12-23. It merged each reply into the CSV file of the cache (see below). It reuses the HTTP client and the reply reader of `rust/src/futures/` (`futures::download`, `yahoo::parse_raw`). |
 | `chain.rs` | The option chain of one underlying: the container type, the adapter from the Alpaca snapshot (`market::options_cli::fetch_alpaca`, `indicative` feed), one request set for each symbol of a run, and the option name parser. No index chain. |
 | `paper.rs` | The paper trader. It refreshes the data, runs each bot again with entries blocked before the paper start, and prices the new signals on the indicative chain. State: `data/processed/trading/paper/<bot>.json`. |
 | `data.rs` | Reads the CSV files one time. Aligns the bars of all symbols, the vol indexes (VIX, VXN, VIX1D) and the rate on one bar index. A timestamp is an integer. |

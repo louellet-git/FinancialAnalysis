@@ -7,6 +7,7 @@ owner: louellet-git
 head: quant
 story: E4.S7
 order: 3
+branch: claude/quant-share-check
 created: 2026-12-22
 requested_by: louellet-git
 acceptance: The targets file of 2027-03-22 is on main through the gate of Quality and Risk, and its pull request shows each step below with its result.
@@ -22,3 +23,14 @@ Steps before the build:
 3. Prices: the closes must be current. The store closes stopped on 2026-12-15 and 2026-12-16 (`T-20261222-price-source-stop`).
 4. Share classes: `T-20261222-class-share-order` is done.
 5. Stop: if dcf-stocks is under its 10% stop, a code path for a rebalance under a stop comes first. Tell Quality and Risk in February.
+
+2026-12-23, results:
+- Step 1 has its answer. The list of v1 comes only from a build of commit b6109ad (`fa dcf sleeve` on main refuses the rule file, `docs/traps/2026-12-01-sleeve-v1-list-only-from-the-pinned-engine.md`).
+  That commit has no `base_roll`: its base is the last fiscal year. So no option is necessary.
+- Step 2: the check in code is on branch `claude/quant-share-check` and does not merge now, because v1 cannot use it (the pinned engine does not have it). In March, compare the counts by hand for the
+  selected names, with the counts of the pinned engine. Open choice for a later rule: 28 of 277 eligible names have no cover count in the SEC facts; the check refuses them, and that is a change
+  of the universe. The better choice is "kept, not checked", as in rule 7.
+- A check by hand of the 20 names of 2026-12-08 found no scale fault. It found a different fault: `trading/research/2026-12-23-dcf-outside-owners.md`.
+
+2026-12-23, Quality and Risk: the condition on `base_roll` is closed. The check by hand of the 20 names is accepted for March. For a later rule: a name with no cover count is "not checked"; each list
+prints the count of such names, and the build stops if they are more than a quarter of the selected names. The result page of v1 has a condition: `trading/runs/dcf-sleeve-paper-v1/NOTES.md`, 2026-12-23.

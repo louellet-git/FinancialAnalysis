@@ -16,6 +16,7 @@
 )]
 
 pub mod algo;
+pub mod base_sleeve;
 pub mod bots;
 pub mod calendar;
 pub mod chain;

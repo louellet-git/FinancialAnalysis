@@ -34,4 +34,4 @@ Test: fixed answers with all shocks off; the point-in-time test for the 40 REITs
 
 Result 2026-12-23: the code is ready and the point-in-time test ran one time: the four coverage cells pass, and T4 fails for 1 year (median error
 0.1049 against 0.1016 for "FFO stays"). `analysis/priors/reit_value_model_result_2026-12-23.md`. The model is a labelled screen, off by default,
-with no second try on the same years. One part of the acceptance is not met: there is no net-asset-value check.
+with no second try on the same years. The net-asset-value check is a table at four rates (5% to 8%), with no chosen rate.

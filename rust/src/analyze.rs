@@ -414,12 +414,13 @@ pub fn load_market(cache: &Path, ticker: &str, o: &Options, src: &Sources) -> Ma
     let nasdaq_surprises = estimates_cache::surprises_for_sheet(cache, ticker, &src.today).filter(|s| !s.is_empty());
     match nasdaq_surprises {
         Some(s) => {
-            println!("  {} earnings surprise records loaded (Nasdaq file)", s.len());
+            let date = estimates_cache::load_surprises(cache, ticker).map(|f| f.fetched);
+            println!("  {} earnings surprise records loaded (Nasdaq file; {})", s.len(), consensus::date_words(date.as_deref()));
             m.surprises = s;
         }
         None => match consensus::cached_surprises(cache, ticker) {
             Some(s) => {
-                println!("  {} earnings surprise records loaded (Python cache file)", s.len());
+                println!("  {} earnings surprise records loaded (Python cache file; {})", s.len(), consensus::date_words(None));
                 m.surprises = s;
             }
             None => println!("  no earnings cache for {ticker}; run: fa estimates get {ticker}"),
@@ -427,6 +428,8 @@ pub fn load_market(cache: &Path, ticker: &str, o: &Options, src: &Sources) -> Ma
     }
 
     println!("Fetching analyst estimates (FMP, optional; the revenue estimates)...");
+    // a cache file of FMP has no date in it; without the file (or with --refresh) the records are those of today
+    let fmp_date = (o.refresh || !cache.join(ticker.to_uppercase()).join("estimates.json").is_file()).then(|| src.today.clone());
     let estimates = fmp::load_estimates(cache, ticker, o.refresh, src.fmp.as_ref());
     match estimates {
         Ok(e) => {
@@ -438,7 +441,7 @@ pub fn load_market(cache: &Path, ticker: &str, o: &Options, src: &Sources) -> Ma
                     Err(e) => println!("  Warning: FMP surprises failed: {e}"),
                 }
             }
-            println!("  {} FMP estimate records loaded", e.len());
+            println!("  {} FMP estimate records loaded ({})", e.len(), consensus::date_words(fmp_date.as_deref()));
             m.estimates = e;
         }
         Err(FmpError::NoKey) => println!("  FMP unavailable ({}): no revenue estimates", FmpError::NoKey),
