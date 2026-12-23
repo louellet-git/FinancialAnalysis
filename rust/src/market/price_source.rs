@@ -1,6 +1,6 @@
-//! Sources of daily prices: Tiingo, the Yahoo chart endpoint and the Nasdaq site API.
+//! Sources of daily prices: Tiingo, the Nasdaq site API and Alpaca (`alpaca.rs`).
 //!
-//! One trait (`PriceSource`) for all three. A source gives `Row`s. The close of a row is split
+//! One trait (`PriceSource`) for all of them. A source gives `Row`s. The close of a row is split
 //! adjusted and not dividend adjusted (the price that the exchange showed, in the share count of
 //! today). `adj_close` is set when the source also adjusts for dividends. The cache (`price_cache`)
 //! chooses which of the two it keeps.
@@ -8,7 +8,6 @@
 //! | Source | Key | Splits | Dividends | Depth | Official API |
 //! |---|---|---|---|---|---|
 //! | Tiingo | `TIINGO_API_KEY` | adjusted | adjusted (`adjClose`) | 30 years and more | yes |
-//! | Yahoo chart | none | adjusted | adjusted (`adjclose`) | from the first trade | no |
 //! | Nasdaq site | none | adjusted | not adjusted | 10 years | no |
 //! | Alpaca | `APCA_API_KEY_ID`, `APCA_API_SECRET_KEY` | adjusted | not adjusted | since 2016 | yes (`alpaca.rs`) |
 //!
@@ -18,14 +17,11 @@
 //! The parsers are functions of the reply bytes, so the tests need no network.
 
 use super::{download, download_with_headers, parse_date, round6};
-use crate::futures::yahoo::parse_raw;
-use crate::trading::calendar::{iso, ny_offset};
 use serde_json::Value;
 use std::path::Path;
 
 pub const TIINGO_KEY_ENV: &str = "TIINGO_API_KEY";
 pub const TIINGO_BASE: &str = "https://api.tiingo.com/tiingo/daily";
-pub const YAHOO_BASE: &str = "https://query1.finance.yahoo.com/v8/finance/chart";
 pub const NASDAQ_BASE: &str = "https://api.nasdaq.com/api/quote";
 /// The start date of a full history request.
 pub const FULL_FROM: &str = "1970-01-01";
@@ -265,97 +261,6 @@ impl PriceSource for Tiingo {
     }
 }
 
-// ---------------------------------------------------------------- Yahoo
-
-/// Yahoo rows from a chart reply (with `events=div|split`).
-pub fn parse_yahoo(bytes: &[u8]) -> Result<Vec<Row>, String> {
-    let raw = parse_raw(bytes)?;
-    let root: Value = serde_json::from_slice(bytes).map_err(|e| format!("Yahoo response is not JSON: {e}"))?;
-    let result = &root["chart"]["result"][0];
-    let n = raw.stamps.len();
-    let adj: Option<Vec<Option<f64>>> = result["indicators"]["adjclose"][0]["adjclose"].as_array().map(|a| a.iter().map(Value::as_f64).collect());
-    if let Some(a) = &adj {
-        if a.len() != n {
-            return Err(format!("Yahoo adjclose array has {} items; the time stamp array has {n}", a.len()));
-        }
-    }
-    let new_york = raw.time_zone == "America/New_York";
-    let day_of = |utc: i64| iso((utc + if new_york { ny_offset(utc) } else { raw.offset }).div_euclid(86_400) as i32);
-    let mut rows: Vec<Row> = Vec::new();
-    for i in 0..n {
-        let Some(close) = raw.close[i].filter(|c| c.is_finite() && *c > 0.0) else { continue };
-        let pick = |x: Option<f64>| x.filter(|v| v.is_finite() && *v > 0.0).unwrap_or(close);
-        rows.push(Row {
-            date: day_of(raw.stamps[i]),
-            open: round6(pick(raw.open[i])),
-            high: round6(pick(raw.high[i])),
-            low: round6(pick(raw.low[i])),
-            close: round6(close),
-            volume: raw.volume[i].filter(|v| v.is_finite()).unwrap_or(0.0) as i64,
-            adj_close: adj.as_ref().and_then(|a| a[i]).filter(|v| v.is_finite()).map(round6),
-            dividend: None,
-            split: None,
-        });
-    }
-    // Yahoo adds a live row of today besides the daily row: the last row stays.
-    if rows.len() > 1 && rows[rows.len() - 1].date == rows[rows.len() - 2].date {
-        rows.remove(rows.len() - 2);
-    }
-    if let Some(map) = result["events"]["dividends"].as_object() {
-        for ev in map.values() {
-            if let (Some(ts), Some(amount)) = (ev["date"].as_i64(), ev["amount"].as_f64()) {
-                let d = day_of(ts);
-                if let Some(r) = rows.iter_mut().find(|r| r.date == d) {
-                    r.dividend = Some(amount);
-                }
-            }
-        }
-    }
-    if let Some(map) = result["events"]["splits"].as_object() {
-        for ev in map.values() {
-            if let (Some(ts), Some(num), Some(den)) = (ev["date"].as_i64(), ev["numerator"].as_f64(), ev["denominator"].as_f64()) {
-                let d = day_of(ts);
-                if let (Some(r), true) = (rows.iter_mut().find(|r| r.date == d), den > 0.0) {
-                    r.split = Some(num / den);
-                }
-            }
-        }
-    }
-    Ok(sort_dedupe(rows))
-}
-
-pub struct Yahoo {
-    get: Get,
-}
-
-impl Yahoo {
-    pub fn new(get: Get) -> Yahoo {
-        Yahoo { get }
-    }
-    pub fn live() -> Yahoo {
-        Yahoo::new(Box::new(download))
-    }
-    /// `period1` and `period2` give daily rows for the whole history (`range=max` can give a coarser interval).
-    pub fn url(ticker: &str, from: Option<&str>, to: &str) -> String {
-        let p1 = from.and_then(parse_date).map_or(0, |d| d * 86_400);
-        let p2 = (parse_date(to).unwrap_or_else(mapcheck::dates::today) + 2) * 86_400;
-        format!("{YAHOO_BASE}/{ticker}?period1={p1}&period2={p2}&interval=1d&includeAdjustedClose=true&events=div%7Csplit")
-    }
-}
-
-impl PriceSource for Yahoo {
-    fn name(&self) -> &'static str {
-        "yahoo"
-    }
-    fn adjusts_dividends(&self) -> bool {
-        true
-    }
-    fn fetch(&self, ticker: &str, from: Option<&str>, to: &str) -> Result<Vec<Row>, FetchError> {
-        let bytes = (self.get)(&Yahoo::url(&ticker.to_uppercase(), from, to)).map_err(classify)?;
-        parse_yahoo(&bytes).map_err(FetchError::Failed)
-    }
-}
-
 // ---------------------------------------------------------------- Nasdaq
 
 fn money(text: &str) -> Option<f64> {
@@ -459,7 +364,7 @@ impl PriceSource for Nasdaq {
 }
 
 /// The sources in the order of use: Tiingo (when its key exists), Nasdaq, Alpaca (when its keys exist; last, see below). `only` forces one.
-/// Yahoo is not a source since 2026-12-23 (`mapcheck::http::YAHOO_STOP`); its parser stays, because stored files have its format.
+/// Yahoo is not a source since 2026-12-23 (`mapcheck::http::YAHOO_STOP`). The stored Yahoo files are read by `prices::read_cache`.
 pub fn sources(repo: &Path, only: Option<&str>) -> Result<Vec<Box<dyn PriceSource>>, String> {
     if only == Some("yahoo") {
         return Err(format!("yahoo is not a source: {}", mapcheck::http::YAHOO_STOP));
@@ -633,33 +538,6 @@ mod tests {
         assert_eq!(key_from_env_file("FMP_API_KEY=x\n"), None);
     }
 
-    fn yahoo_fixture() -> String {
-        // 2024-06-07 and 2024-06-10 at 13:30 UTC (09:30 New York, UTC-4), a dividend on 06-10, a 10-for-1 split on 06-10.
-        let (t1, t2, t3) = (1_717_767_000i64, 1_718_026_200i64, 1_718_112_600i64);
-        format!(
-            r#"{{"chart":{{"error":null,"result":[{{"meta":{{"symbol":"NVDA","gmtoffset":-14400,"exchangeTimezoneName":"America/New_York","shortName":"N"}},
-            "timestamp":[{t1},{t2},{t3}],
-            "events":{{"dividends":{{"{t2}":{{"amount":0.01,"date":{t2}}}}},"splits":{{"{t2}":{{"date":{t2},"numerator":10,"denominator":1,"splitRatio":"10:1"}}}}}},
-            "indicators":{{"quote":[{{"open":[119.77,120.37,121.77],"high":[121.69,123.1,122.87],"low":[118.02,117.01,118.74],"close":[120.888,121.79,null],"volume":[412385800,314162700,null]}}],
-            "adjclose":[{{"adjclose":[120.8,121.78,null]}}]}}}}]}}}}"#
-        )
-    }
-
-    #[test]
-    fn yahoo_fixture_rows_dividends_splits() {
-        let rows = parse_yahoo(yahoo_fixture().as_bytes()).unwrap();
-        assert_eq!(rows.len(), 2, "a row with no close is dropped");
-        assert_eq!(rows[0].date, "2024-06-07");
-        assert_eq!(rows[1].date, "2024-06-10");
-        assert_eq!(rows[0].adj_close, Some(120.8));
-        assert_eq!(rows[1].dividend, Some(0.01));
-        assert_eq!(rows[1].split, Some(10.0));
-        assert!(Yahoo::url("MSFT", None, "2026-11-19").contains("period1=0&period2="));
-        assert!(Yahoo::url("MSFT", Some("1970-01-02"), "2026-11-19").contains("period1=86400"));
-        assert!(parse_yahoo(br#"{"chart":{"result":null,"error":{"code":"Not Found","description":"No data found"}}}"#).unwrap_err().contains("Yahoo error"));
-    }
-
-
     #[test]
     fn a_403_and_a_429_stop_a_source_and_other_errors_do_not() {
         assert!(matches!(classify("HTTP 403 for https://x".into()), FetchError::RateLimited(_)));
@@ -667,14 +545,6 @@ mod tests {
         assert!(matches!(classify("HTTP 404 for https://x".into()), FetchError::Failed(_)));
         assert!(matches!(classify("connection reset".into()), FetchError::Failed(_)));
     }
-    #[test]
-    fn yahoo_429_is_rate_limited() {
-        let y = Yahoo::new(Box::new(|u| Err(format!("HTTP 429 for {u}"))));
-        assert!(matches!(y.fetch("IBM", None, "2026-11-19"), Err(FetchError::RateLimited(_))));
-        let y = Yahoo::new(Box::new(|_| Err("connection reset".into())));
-        assert!(matches!(y.fetch("IBM", None, "2026-11-19"), Err(FetchError::Failed(_))));
-    }
-
     #[test]
     fn source_choice() {
         let dir = std::env::temp_dir().join(format!("fa_src_{}", std::process::id()));

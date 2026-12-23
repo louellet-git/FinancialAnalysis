@@ -81,6 +81,16 @@ fn valid_meta(cache: &Path, ticker: &str, rows: &[PricePoint]) -> Option<Meta> {
     agrees.then_some(m)
 }
 
+/// The file and the source of the prices of a ticker, for the text of a command: `data/raw/<T>/prices.json, source tiingo`.
+/// No source when no record agrees with the file.
+pub fn file_text(cache: &Path, ticker: &str) -> String {
+    let file = format!("data/raw/{}/prices.json", ticker.to_uppercase());
+    match history(cache, ticker).and_then(|rows| valid_meta(cache, ticker, &rows)) {
+        Some(m) => format!("{file}, source {}", m.source),
+        None => file,
+    }
+}
+
 /// The history of a ticker (as the older readers see it), if there is a cache file.
 pub fn history(cache: &Path, ticker: &str) -> Option<Vec<PricePoint>> {
     let path = prices_path(cache, ticker);

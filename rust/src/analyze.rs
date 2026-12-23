@@ -348,13 +348,14 @@ fa analyze TICKER [--refresh] [--out FILE] [--no-market] [--no-options] [--no-es
 Import the company (SEC company facts, cache first), add the market data, and write the nine-sheet
 xlsx file (default: data/processed/<TICKER>_financials.xlsx).
 
-  --refresh       get the SEC company facts, the prices, the option chain and the FMP data again
+  --refresh       get the SEC company facts, the option chain and the FMP data again (not the prices)
   --out FILE      the output file
   --no-market     skip prices, estimates, surprises and options
   --no-options    skip the option chain
   --no-estimates  skip the forward consensus snapshot
 
-Sources (one request for each source, 2 seconds apart): prices from the Yahoo chart endpoint, the option
+Prices come from the price file of the cache (`fa prices get`); this command asks no price source.
+Sources (one request for each source, 2 seconds apart): the option
 chain from the Alpaca option chain (keys: APCA_API_KEY_ID and APCA_API_SECRET_KEY; a snapshot of today in the cache is used first; no Cboe source), the revenue estimates from Financial Modeling Prep (key: FMP_API_KEY
 in the environment or in .env). The forward consensus (EPS, price targets, ratings), the earnings surprises
 and the earnings dates are read from the cache that `fa estimates get` and `fa earnings calendar` write
@@ -385,7 +386,6 @@ pub fn parse_args(args: &[String]) -> Result<(String, Options), String> {
 /// Where the market data comes from. The real sources, or (in a test) functions.
 pub struct Sources<'a> {
     pub today: String,
-    pub yahoo: &'a dyn Fn(&str) -> Result<Vec<u8>, String>,
     /// Takes today's Alpaca option chain of a ticker into the cache (it gives a text line). No Cboe source.
     pub alpaca: &'a dyn Fn(&str) -> Result<String, String>,
     pub fmp: Option<Fmp<'a>>,
@@ -397,16 +397,16 @@ pub fn load_market(cache: &Path, ticker: &str, o: &Options, src: &Sources) -> Ma
     if o.no_market {
         return m;
     }
-    println!("Fetching stock prices (Yahoo chart endpoint)...");
-    match prices::load_prices(cache, ticker, o.refresh, src.yahoo) {
-        Ok((p, source)) => {
-            if let prices::Source::CacheAfterFailure(reason) = &source {
-                println!("  Warning: refresh failed ({reason}); the cache file stays and is used");
+    println!("Reading stock prices (the price file of the cache; no request)...");
+    match prices::load_prices(cache, ticker) {
+        Ok(p) => {
+            if o.refresh {
+                println!("  --refresh gets no prices here; `fa prices get {ticker}` does");
             }
-            println!("  {} price points loaded", p.len());
+            println!("  {} price points loaded ({})", p.len(), crate::market::price_cache::file_text(cache, ticker));
             m.prices = p;
         }
-        Err(e) => println!("  Warning: price fetch failed: {e}"),
+        Err(e) => println!("  Warning: {e}"),
     }
 
     // The earnings surprises: the Nasdaq file (`fa estimates get`) first, then the cache file of the Python code.
@@ -470,7 +470,7 @@ pub fn load_market(cache: &Path, ticker: &str, o: &Options, src: &Sources) -> Ma
                 println!("  {} option contracts across {n_expiries} expiries loaded", snapshot.quotes.len());
                 m.option_chain = Some(snapshot);
             }
-            Err(e) => println!("  Warning: option-chain fetch failed: {}", prices::explain(&e)),
+            Err(e) => println!("  Warning: option-chain fetch failed: {e}"),
         }
     }
     m
@@ -512,7 +512,6 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
     let company = Company::from_store(&registry, &imported.store)?;
 
     let key = if o.no_market { None } else { fmp::api_key(repo) };
-    let yahoo = |url: &str| crate::market::download(url);
     let today = crate::market::today_iso();
     let alpaca = |t: &str| crate::market::options_cli::snapshot_alpaca(repo, &cache, t, &today, o.refresh);
     let http = key.as_deref().map(fmp::http_fetch);
@@ -520,7 +519,7 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
         (Some(k), Some(h)) => Some(Fmp::new(k, h)),
         _ => None,
     };
-    let sources = Sources { today: today.clone(), yahoo: &yahoo, alpaca: &alpaca, fmp };
+    let sources = Sources { today: today.clone(), alpaca: &alpaca, fmp };
     let market = load_market(&cache, &ticker, &o, &sources);
 
     println!("Writing {} ...", out.display());
@@ -691,20 +690,18 @@ mod tests {
     #[test]
     fn market_steps_use_caches_and_say_when_there_is_no_source() {
         let dir = std::env::temp_dir().join(format!("fa-market-{}", std::process::id()));
-        let chart = std::fs::read_to_string(format!("{}/tests/fixtures/market/yahoo_prices.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
-        let chart: Value = serde_json::from_str(&chart).unwrap();
-        let reply = chart["chart"].to_string().into_bytes();
-        let yahoo = |_: &str| -> Result<Vec<u8>, String> { Ok(reply.clone()) };
+        let fixture = std::fs::read_to_string(format!("{}/tests/fixtures/market/yahoo_prices.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let fixture: Value = serde_json::from_str(&fixture).unwrap();
+        std::fs::create_dir_all(dir.join("TEST")).unwrap();
+        std::fs::write(prices::cache_path(&dir, "TEST"), fixture["expected"].to_string()).unwrap();
         let alpaca = |t: &str| -> Result<String, String> { Err(format!("no Alpaca keys for {t}")) };
-        let sources = Sources { today: "2026-11-19".into(), yahoo: &yahoo, alpaca: &alpaca, fmp: None };
+        let sources = Sources { today: "2026-11-19".into(), alpaca: &alpaca, fmp: None };
         let m = load_market(&dir, "TEST", &Options::default(), &sources);
         assert_eq!(m.prices.len(), 5);
         assert!(m.estimates.is_empty() && m.surprises.is_empty() && m.consensus.is_none() && m.option_chain.is_none());
-        assert!(prices::cache_path(&dir, "TEST").is_file(), "the prices are cached");
         // --no-market: nothing is read, nothing is asked.
-        let never = |_: &str| -> Result<Vec<u8>, String> { panic!("no request") };
         let never_alpaca = |_: &str| -> Result<String, String> { panic!("no request") };
-        let s2 = Sources { today: "2026-11-19".into(), yahoo: &never, alpaca: &never_alpaca, fmp: None };
+        let s2 = Sources { today: "2026-11-19".into(), alpaca: &never_alpaca, fmp: None };
         let m2 = load_market(&dir, "TEST", &Options { no_market: true, ..Default::default() }, &s2);
         assert!(m2.prices.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
