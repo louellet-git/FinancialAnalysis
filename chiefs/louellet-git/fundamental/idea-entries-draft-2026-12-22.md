@@ -4,6 +4,9 @@ Head of Fundamental Research, 2026-12-22. No return was read for these entries. 
 exist yet; the fields here are those of row A1. "Power" is the chance that the test passes (one-sided 5%) when the edge is real.
 The volatility numbers are assumptions of this head; the first step of a test measures them on the old years.
 
+**2026-12-22, later: both entries are in the form of row A1 now** (`trading/hypotheses/QUEUE.md`; entry 2 is `trading/hypotheses/low-net-issues-french-v1.toml`).
+The file is correct where it differs from this draft: the level is two-sided, the tracking error must be 4.3% or less, and the live record of the fund PKW is named.
+
 ## Entry 1: the month turn on small companies (from the owner question of 2026-12-11 on paydays): REFUSED AT ENTRY
 
 Refused at entry by the Head of Staff, 2026-12-22: the power is too low, so a fail would say nothing. No return was read. Do not run it later

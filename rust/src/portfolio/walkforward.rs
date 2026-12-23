@@ -16,7 +16,7 @@
 //! The page (`render`) has the five parts of the hypothesis, P1 to P5, each with its value, then the reported figures.
 
 use super::cli::{check_options, opt, publish, refuse_existing, write_new};
-use super::harness::{self, sha256_hex, Hypothesis};
+use super::harness::{self, sha256_hex, Hypothesis, LastDay, Scope};
 use super::panel::Provenance;
 use super::risk;
 use super::trades::{check_fresh, load_bars, mark_return, Bar, Meta, Reason, HEAD_LINES, N_TRADE_COLUMNS};
@@ -55,6 +55,13 @@ fa portfolio walkforward --trades TRADES --out FILE [--placebo-trades FILE] [--m
                      the run writes the add-only log trading/runs/<id>/<UTC time>.json with the variant counts, the number
                      of rules of the grid and the window flags. The universe of the file must be the tickers file of the panel
                      (same hash). No file: an exploratory run, not counted as a variant.
+  --read-window ID   only with no --hypothesis: permit the run to read the out-of-sample window of the registered hypothesis ID.
+                     Give it one time for each window that the run reaches. An ID that the run does not reach is an error.
+  --read-reason TEXT necessary with --read-window: why you read the window. It goes into the window-read record.
+  The windows (no --hypothesis): the last day of the run is the latest signal day or exit day of the trades files. The command
+  refuses a run that reaches the window of a registered trade-walkforward hypothesis and does not name it. It reads no price
+  file and writes nothing. It also refuses if a hypothesis file cannot be read. A permitted read writes
+  trading/runs/<id>/window-read-<UTC time>.json before it reads a price file, and the file stays if the run fails: commit it.
   The prices are market prices (daily bars), the list of tickers is today's list (survivorship).";
 
 pub const IN_SAMPLE_LABEL: &str = "chosen with later data, not a result";
@@ -647,7 +654,7 @@ pub fn check_registered_rules(registered: &str, file: &str, headers: &[(&str, &s
     Ok(())
 }
 
-const KNOWN: [&str; 6] = ["--trades", "--placebo-trades", "--min-trades", "--out", "--cache", "--hypothesis"];
+const KNOWN: [&str; 8] = ["--trades", "--placebo-trades", "--min-trades", "--out", "--cache", "--hypothesis", "--read-window", "--read-reason"];
 
 /// `fa portfolio walkforward`.
 pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
@@ -661,34 +668,59 @@ pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
     }
     let cache: PathBuf = opt(args, "--cache").map(PathBuf::from).unwrap_or_else(|| repo.join("data").join("raw"));
     let t0 = std::time::Instant::now();
+    if opt(args, "--hypothesis").is_some() {
+        if let Some(x) = [harness::READ_WINDOW, harness::READ_REASON].iter().find(|x| opt(args, x).is_some()) {
+            return Err(format!("{x} is for a run with no hypothesis file: a hypothesis run reads the window of its file"));
+        }
+    }
     let text = std::fs::read_to_string(trades_file).map_err(|e| format!("{trades_file}: {e}"))?;
     let tf = read_trades(&text)?;
-    let prov = Provenance::current(&cache);
-    check_fresh(&tf.meta.as_panel_header(), &prov)?;
     let placebo_text = opt(args, "--placebo-trades").map(|f| std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))).transpose()?;
     let placebo = placebo_text.as_deref().map(read_trades).transpose()?;
-    if let Some(p) = &placebo {
-        check_fresh(&p.meta.as_panel_header(), &prov)?;
-        check_pair(&tf, p)?;
-    }
     if tf.trades.is_empty() {
         return Err("the trades file has no trade".into());
     }
     let (first, last) = tf.trades.iter().fold((i64::MAX, i64::MIN), |(a, b), x| (a.min(x.signal), b.max(x.signal)));
     let strategy = harness::WALKFORWARD;
-
-    // The record of the run is written BEFORE the first result exists.
+    // A run with no hypothesis file: the registered windows are checked before any price file is read. The run reads up to
+    // the latest signal or exit of the trades (the returns of the trades hold the prices of their exit days).
+    let read_to = tf.trades.iter().chain(placebo.iter().flat_map(|p| p.trades.iter())).fold(last, |m, x| m.max(x.signal).max(x.exit));
+    let permit = match opt(args, "--hypothesis") {
+        Some(_) => None,
+        None => Some(harness::guard_windows(repo, Scope::Strategy(strategy), first, LastDay::Data(read_to), args)?),
+    };
+    // Each registered window that this run reads gets a record BEFORE any price file is read (also a run that fails leaves it).
     let (code, dirty) = harness::code_state(repo);
-    let mut state: Option<(PathBuf, harness::Counts, bool, bool, Vec<String>, i64)> = None;
-    let mut record = serde_json::Value::Null;
     let mut exploratory_note = String::new();
-    let mut prior_variants = 0usize;
     let grid = serde_json::json!({
         "n_rules": tf.rule_ids.len(), "rules_sha256": tf.meta.get("rules_sha256"), "panel_sha256": tf.meta.get("panel_sha256"),
         "min_trades": min_trades, "borrow_bp_default": tf.meta.get("borrow_bp_default"), "n_trades": tf.trades.len(),
         "placebo": placebo.as_ref().map(|p| serde_json::json!({ "shuffle": p.meta.get("shuffle"), "n_trades": p.trades.len() })),
         "panel": { "start": tf.meta.get("panel_start"), "end": tf.meta.get("panel_end"), "paths": tf.meta.get("panel_paths"), "seed": tf.meta.get("panel_seed"), "tickers_sha256": tf.meta.get("panel_tickers_sha256"), "table_sha256": tf.meta.get("panel_table_sha256") },
     });
+    if let Some(permit) = permit.as_ref().filter(|p| !p.reads.is_empty()) {
+        let run = serde_json::json!({
+            "code": { "commit": code, "dirty": dirty },
+            "run": { "start": mapcheck::dates::format(first), "end": mapcheck::dates::format(read_to) },
+            "strategy": strategy, "command": harness::log_args(repo, args), "store": "<store>", "grid": grid,
+            "history_incomplete": harness::history_state(repo),
+        });
+        let files = harness::record_window_reads(repo, permit, &harness::utc_stamp(harness::now_secs()), &run)?;
+        for (read, p) in permit.reads.iter().zip(files) {
+            let _ = writeln!(exploratory_note, "WARNING: this exploratory run reads the out-of-sample window of '{}' from {}: window read recorded: {p} (commit it with your work)", read.id, mapcheck::dates::format(read.window_start));
+        }
+    }
+    let prov = Provenance::current(&cache);
+    check_fresh(&tf.meta.as_panel_header(), &prov)?;
+    if let Some(p) = &placebo {
+        check_fresh(&p.meta.as_panel_header(), &prov)?;
+        check_pair(&tf, p)?;
+    }
+
+    // The record of the run is written BEFORE the first result exists.
+    let mut state: Option<(PathBuf, harness::Counts, bool, bool, Vec<String>, i64)> = None;
+    let mut record = serde_json::Value::Null;
+    let mut prior_variants = 0usize;
     match opt(args, "--hypothesis") {
         Some(f) => {
             let proof = harness::prove_committed(repo, &PathBuf::from(f))?;
@@ -763,18 +795,6 @@ pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
             state = Some((path, counts, read, clean, why, res.window_start));
         }
         None => {
-            let reads = harness::exploratory_reads(repo, strategy, last);
-            let stamp = harness::utc_stamp(harness::now_secs());
-            for read in &reads {
-                let rec = serde_json::json!({
-                    "kind": "window-read", "run_time_utc": stamp, "code": { "commit": code, "dirty": dirty },
-                    "window": { "read_hypothesis": read.id, "owner": read.window_id, "start": mapcheck::dates::format(read.window_start) },
-                    "run": { "start": mapcheck::dates::format(first), "end": mapcheck::dates::format(last) },
-                    "strategy": strategy, "command": harness::log_args(repo, args), "store": "<store>", "grid": grid,
-                });
-                let p = harness::write_window_read(repo, read, &stamp, &rec)?;
-                let _ = writeln!(exploratory_note, "WARNING: this exploratory run reads the out-of-sample window of '{}' from {}: window read recorded: {} (commit it with your work)", read.id, mapcheck::dates::format(read.window_start), harness::rel_path(repo, &p.to_string_lossy()));
-            }
             exploratory_note.push_str("exploratory run: no hypothesis file, not usable for a decision (not counted as a variant; the prior variants are counted as 0)\n");
         }
     }

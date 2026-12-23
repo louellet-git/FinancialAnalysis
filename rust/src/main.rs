@@ -349,6 +349,14 @@ fn dispatch(fa: &Fa, args: &[String]) -> financial_analysis::Result<ExitCode> {
         }),
         Some("forwards") => Ok(forwards_cmd(fa, &args[1..])),
         Some("futures") => Ok(financial_analysis::futures::cli::run(&fa.repo, &args[1..])),
+        // `--report-out` of the sleeve report: see `sleeve_report::takes_report_out`.
+        Some("portfolio") if financial_analysis::portfolio::sleeve_report::takes_report_out(&args[1..]) => match financial_analysis::portfolio::sleeve_report::run(&fa.repo, &args[2..]) {
+            Ok(()) => Ok(ExitCode::SUCCESS),
+            Err(e) => {
+                eprintln!("fa: {e}");
+                Ok(ExitCode::from(2))
+            }
+        },
         Some("portfolio") => Ok(ExitCode::from(financial_analysis::portfolio::cli::run(&fa.repo, &args[1..]))),
         Some("backtest") => Ok(ExitCode::from(financial_analysis::dcf::cli::backtest(&fa.repo, &args[1..]))),
         Some("dcf") => Ok(ExitCode::from(financial_analysis::dcf::cli::run(&fa.repo, &args[1..]))),

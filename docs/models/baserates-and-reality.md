@@ -17,7 +17,7 @@ implied premium of the list, against those past numbers. Both are measurements. 
 | Date | `--as-of D` (`baserates`); D2 (`attribute`) | Only facts filed on or before the date |
 | List | `--tickers-file`; `--baserate-list FILE` (default: the tickers of the run before `--top`) | Today's names |
 | SEC number (CIK) | the filing list of the cache | One row for each number |
-| Premium history | `--premium-history FILE`, a CSV of `fa dcf premium-series` | Columns `anchor`, `s1` |
+| Premium history | `--premium-history FILE`, a CSV of `fa dcf premium-series` | Columns `anchor`, `s1`. The series has the base of the last fiscal year and no banks: the command needs `--rules base_roll=0,bank_model=0` (A-046, A-047) |
 | Implied growth | the growth view of `attribute` at D2, at the model premium | One path at the means |
 
 ## Method (short)

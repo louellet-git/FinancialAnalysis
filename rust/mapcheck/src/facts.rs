@@ -35,13 +35,16 @@ pub fn is_ifrs_namespace(namespace: &str) -> bool {
 pub enum Forms {
     Annual,
     Quarterly,
+    /// The 10-Q, with the flows from the start of the fiscal year (`start`: the day number of its first day) to the end of the quarter.
+    /// The balances are those of the quarter end.
+    Ytd { start: i64 },
 }
 
 impl Forms {
     pub fn primary(self) -> &'static str {
         match self {
             Forms::Annual => "10-K",
-            Forms::Quarterly => "10-Q",
+            Forms::Quarterly | Forms::Ytd { .. } => "10-Q",
         }
     }
 
@@ -52,7 +55,7 @@ impl Forms {
             (Forms::Annual, Some("10-K" | "10-K/A" | "40-F" | "40-F/A" | "20-F" | "20-F/A")) => true,
             // EDINET document type 120: the annual securities report (有価証券報告書) of a Japanese filer.
             (Forms::Annual, Some(crate::edinet::FORM_ANNUAL)) => true,
-            (Forms::Quarterly, Some("10-Q")) | (Forms::Quarterly, Some("10-Q/A")) => true,
+            (Forms::Quarterly | Forms::Ytd { .. }, Some("10-Q" | "10-Q/A")) => true,
             _ => false,
         }
     }
@@ -434,11 +437,37 @@ pub fn select_quarter(entries: &[Fact], end: &str) -> Option<Selected> {
     Some(Selected { value: ytd.val? - prior.val?, filed: filed.to_string(), accn: String::new(), note: YTD_NOTE })
 }
 
+/// A year-to-date fact may start this many days before or after the first day of the fiscal year (a filer gives the same
+/// period with dates that differ by some days).
+pub const YTD_START_DAYS: i64 = 10;
+
+/// True for a 10-Q fact of the period from `start` to `end`.
+fn is_ytd(e: &Fact, end: &str, start: i64) -> bool {
+    e.end == end && Forms::Quarterly.has(e.form.as_deref()) && e.val.is_some() && e.start.as_deref().and_then(dates::parse).is_some_and(|s| (s - start).abs() <= YTD_START_DAYS)
+}
+
+/// The value from the first day of the fiscal year to `end` (the latest filing).
+pub fn select_ytd(entries: &[Fact], end: &str, start: i64) -> Option<Selected> {
+    let best = latest(entries.iter().filter(|e| is_ytd(e, end, start)))?;
+    Some(Selected { value: best.val?, filed: best.filed().to_string(), accn: best.accn.clone().unwrap_or_default(), note: "" })
+}
+
+/// Each filed value of the year to date to `end`: (filing date, value).
+pub fn filed_ytd(entries: &[Fact], end: &str, start: i64) -> Vec<(String, f64)> {
+    entries.iter().filter(|e| is_ytd(e, end, start)).filter_map(|e| Some((e.filed().to_string(), e.val?))).collect()
+}
+
+/// Each filed value of the fiscal year that ends on `end`: (filing date, value).
+pub fn filed_annual(entries: &[Fact], end: &str) -> Vec<(String, f64)> {
+    entries.iter().filter(|e| e.end == end && Forms::Annual.has(e.form.as_deref()) && within(e.days(), ANNUAL_DAYS)).filter_map(|e| Some((e.filed().to_string(), e.val?))).collect()
+}
+
 pub fn select(entries: &[Fact], end: &str, forms: Forms, period: Period) -> Option<Selected> {
     match (period, forms) {
         (Period::Instant, _) => select_instant(entries, end, forms),
         (Period::Duration, Forms::Annual) => select_annual(entries, end),
         (Period::Duration, Forms::Quarterly) => select_quarter(entries, end),
+        (Period::Duration, Forms::Ytd { start }) => select_ytd(entries, end, start),
     }
 }
 
