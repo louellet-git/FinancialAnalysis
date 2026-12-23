@@ -103,3 +103,35 @@ The harness sets `outside_owners = 0` for each registered id that uses the value
 **Accepted by Quality and Risk (2026-12-23), with two additions.**
 - Band 0.05 to 0.15: rule 1 passes there almost by default (h = 0 against a truth of 0.10 gives an error of 0.11). So the pass of this band rests on rule 3.
 - The proof is printed with and without the ten names that were seen. If the two differ in pass or fail, the band does not pass.
+
+## 9. The method is fixed by reason; there is no choice run (2026-12-23, before any error was printed). This section wins.
+
+**Why.** The cut years 2012 to 2015 are blind years of the repo. Quality and Risk closed the choice run on them (2026-12-23), also with no price
+in it. Earlier years do not have sufficient data. So no data selects the method.
+
+**The method: candidate (b), the sum of N / the sum of A over the last 3 fiscal years** that were filed at the date (two years at least).
+- A sum, not one year: one bad year can make N / A very large or negative. In a sum, a year has the weight of its profit.
+- A sum, not a median: a median ignores the size of the profit of each year.
+- Three years, not five: the part changes when partners change their units into shares, and an old year then shows an old structure. Section 5 already
+  said, before a run, that the method with fewer years wins when two are equal.
+- **What was seen before:** the head saw the yearly parts of ten names for 2021 to 2025, and the counts of all four candidates
+  (`outside_owners_counts_2026-12-23.txt`). No error of a candidate was seen.
+
+**The proof.** One run, cut years 2018 to 2022, with the three rules of section 8 and its two additions. Candidate (a), the last year, is only the
+comparison in rule 3. It cannot replace the method after the proof. The program has no mode `choose`, and candidates (c) and (d) are removed from the code.
+The proof does not print them.
+
+**Counts of the proof years for the method** (company-years with a truth / companies; without the ten names in brackets):
+
+| Band | Counts |
+|---|---|
+| 0.05 to 0.15 | 209 / 96 (207 / 95) |
+| 0.15 to 0.35 | 145 / 68 (136 / 66) |
+| above 0.35 | 113 / 53 (106 / 50) |
+
+**The strength number** needs a spread, and the choice years cannot give it now. It comes from the cut years 2016 and 2017, which are in no test and are not blind.
+A mode `strength` prints for each band only the expected half-width of the 95% interval of rule 2, divided by the mean truth. It prints no mean error, no bias
+and no error of a candidate. The later years of these two cuts overlap the first later years of the proof, so the spread is not fully independent of the proof.
+Above 25%, the band cannot pass, and the page says so before the proof.
+
+**Guard.** The modes `strength` and `proof` call `guard_scored_years`. The mode `count` prints counts only and can include the blind years.
