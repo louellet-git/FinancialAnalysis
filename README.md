@@ -298,6 +298,7 @@ decimals (0.0507 is 5.07%). Each value has the date of its observation. The cach
 fa rates                                  # snapshot: curves, SOFR, EFFR, FOMC range, inflation
 fa rates yield --tenor 10Y --date 2026-07-16
 fa rates inflation
+fa rates nyfed --from 2025-01-01 --out data/raw/rates/nyfed_effr_sofr.csv   # EFFR and SOFR history in one file
 fa rates check                            # cross-check against FRED (exit 1 on a mismatch)
 ```
 
