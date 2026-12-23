@@ -554,7 +554,7 @@ name = "da_total"
 statement = "income_statement"
 core = true
 memo = true
-note = "Depreciation and amortization of long-life assets. For a fiscal year in the latest 10-K, the lines of the operating section replace the value (rust/mapcheck/src/supplement.rs); the company-facts value stays in da_total_companyfacts. An annual value and a 10-Q value can thus have two definitions: a reader that rolls four quarters must use da_total_companyfacts."
+note = "Depreciation and amortization of long-life assets. For a fiscal year in the latest 10-K, the lines of the operating section replace the value (rust/mapcheck/src/supplement.rs); the company-facts value stays in da_total_companyfacts. An annual value and a 10-Q value can thus have two definitions: a reader that rolls four quarters must use da_total_companyfacts. The annual series also has two definitions: the lines for the years in the latest 10-K (three years), the company facts for the years before. A reader of a long series must use da_total_companyfacts."
 tags = [
     "us-gaap/DepreciationDepletionAndAmortization",
     "us-gaap/DepreciationAndAmortization",
@@ -1568,6 +1568,7 @@ tags = [
 name = "debt_fair_value"
 statement = "disclosure"
 memo = true
+no_period_date = true
 note = "The fair value of the debt that the company reports in its notes (A-048). The [[pair]] step gives the value. It has the scope of debt_fair_value_book only if that variable has a value."
 tags = []
 
@@ -1575,6 +1576,7 @@ tags = []
 name = "debt_fair_value_book"
 statement = "disclosure"
 memo = true
+no_period_date = true
 note = "The book value with the same scope as debt_fair_value, from the same filing and date (A-048). The [[pair]] step gives the value; no value: the company has no pair."
 tags = []
 
@@ -1582,6 +1584,7 @@ tags = []
 name = "debt_carrying_amount"
 statement = "disclosure"
 memo = true
+no_period_date = true
 note = "The carrying amount of the debt instruments in the notes. A book value for debt_fair_value when the debt has no tag of a balance-sheet variable (A-048)."
 tags = [
     "us-gaap/DebtInstrumentCarryingAmount",
@@ -1591,6 +1594,7 @@ tags = [
 name = "debt_discount_unamortized"
 statement = "disclosure"
 memo = true
+no_period_date = true
 note = "The issue discount and cost of the debt that is not yet amortized, from the debt note. It shows that the book value of the note is the principal (A-048, case 2 of the book value rule)."
 tags = [
     "us-gaap/DebtInstrumentUnamortizedDiscountPremiumAndDebtIssuanceCostsNet",
@@ -1601,6 +1605,7 @@ tags = [
 name = "debt_maturity_year1"
 statement = "disclosure"
 memo = true
+no_period_date = true
 note = "Principal of long-term debt that is due in the next 12 months (the maturity ladder of the notes, A-048)."
 tags = [
     "us-gaap/LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths",
@@ -1610,6 +1615,7 @@ tags = [
 name = "debt_maturity_year2"
 statement = "disclosure"
 memo = true
+no_period_date = true
 note = "Principal of long-term debt that is due in year 2 (the maturity ladder of the notes, A-048)."
 tags = [
     "us-gaap/LongTermDebtMaturitiesRepaymentsOfPrincipalInYearTwo",
@@ -1619,6 +1625,7 @@ tags = [
 name = "debt_maturity_year3"
 statement = "disclosure"
 memo = true
+no_period_date = true
 note = "Principal of long-term debt that is due in year 3 (the maturity ladder of the notes, A-048)."
 tags = [
     "us-gaap/LongTermDebtMaturitiesRepaymentsOfPrincipalInYearThree",
@@ -1628,6 +1635,7 @@ tags = [
 name = "debt_maturity_year4"
 statement = "disclosure"
 memo = true
+no_period_date = true
 note = "Principal of long-term debt that is due in year 4 (the maturity ladder of the notes, A-048)."
 tags = [
     "us-gaap/LongTermDebtMaturitiesRepaymentsOfPrincipalInYearFour",
@@ -1637,6 +1645,7 @@ tags = [
 name = "debt_maturity_year5"
 statement = "disclosure"
 memo = true
+no_period_date = true
 note = "Principal of long-term debt that is due in year 5 (the maturity ladder of the notes, A-048)."
 tags = [
     "us-gaap/LongTermDebtMaturitiesRepaymentsOfPrincipalInYearFive",
@@ -1646,6 +1655,7 @@ tags = [
 name = "debt_maturity_after_year5"
 statement = "disclosure"
 memo = true
+no_period_date = true
 note = "Principal of long-term debt that is due after year 5 (the maturity ladder of the notes, A-048)."
 tags = [
     "us-gaap/LongTermDebtMaturitiesRepaymentsOfPrincipalAfterYearFive",
@@ -1656,6 +1666,8 @@ tags = [
 # ============================================================================
 # A value and its book value that must have one scope. For a period, the first pair with a fact of both tags in one filing
 # (the same date) gives `value` and `book`. With no such pair, the first tag of a value with a fact gives `value` only.
+# An exception to "one tag gives a value to one variable only": us-gaap/LongTermDebt and us-gaap/DebtInstrumentCarryingAmount are in a pair
+# and also in a variable. This is no double count: the two variables of a pair are memo variables, and no formula and no rollup reads them.
 
 [[pair]]
 value = "debt_fair_value"

@@ -148,6 +148,9 @@ Names with a value: S&P 500 420 and 420; next 500 319 and 319; next 1000 548 and
 - No name of the S&P 500 changes on any date. All other rows are equal in each column.
 - The premium of each list and its median value / price are equal with the rule on and off, on each date. The names that
   lose a value were not in the premium list (no price).
+- **On a date between about 2024-02-29 and 2025-02-27 the rule refuses KKR**, a name of the S&P 500 (found by the model validator of the gate). In FY2023 KKR has claims of 34.2%
+  and interest of 19.1% of revenue. `fa dcf implied --price-date 2024-06-28` on `sp500.txt`, rule on against off: KKR is the only name that changes (value at the means US$5.87 against a price of
+  US$105.24 with the rule off). 390 values and not 391. The premium of the list is 4.08% and not 4.06%. The sleeve and the premium series have the rule off, so they do not change.
 - **The lender rule refuses KKR on none of the four dates.** KKR has no value on the first three for its own reasons (mapping
   status FAIL on 2019-01-11 and 2020-04-17; template `insurer` on 2023-10-20). UWMC is never refused by this rule.
 

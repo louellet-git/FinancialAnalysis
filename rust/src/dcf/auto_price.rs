@@ -132,6 +132,8 @@ pub struct PageMeta {
     pub balance: String,
     /// The base of the model of the stock (`Rules::base_roll`); the premium of the page has the same rule.
     pub base: String,
+    /// The rule set of the two values and of the premium of the list (the weekly premium series has its own rule set).
+    pub rules: String,
     pub engine: String,
     pub store: String,
     /// The close of the page is the newest row of the price file of the stock, and that row is older than the day of the run:
@@ -267,8 +269,8 @@ pub fn page_text(v: &TwoValues, m: &PageMeta) -> String {
     }
     s.push_str(&format!("**Limits.** The P10 to P90 is the range of the paths of the engine, not a value. {} The mark-to-market value is a measurement: its premium comes from the prices of the list, and it never becomes an input of our value. This is the automatic model of the engine, not a reviewed valuation, and not a trade view.\n\n", if m.weight_fixed_point { "The weight of the equity in the cost of capital comes from the model's own equity value (A-039), so the close of the stock does not enter the two values." } else { "The close of the stock enters both values through the weight of the equity in the cost of capital." }));
     s.push_str(&format!(
-        "Status: facts of the fiscal year to {} (filed {}), balance sheet {}; base: {}; curve {}; engine {}, data store {}; no review of the model validator or the auditor.\n",
-        m.fiscal_end, m.filed, m.balance, m.base, m.curve, m.engine, m.store
+        "Status: facts of the fiscal year to {} (filed {}), balance sheet {}; base: {}; rules: {}; curve {}; engine {}, data store {}; no review of the model validator or the auditor.\n",
+        m.fiscal_end, m.filed, m.balance, m.base, m.rules, m.curve, m.engine, m.store
     ));
     s
 }
@@ -353,6 +355,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         filed: last.map_or("-".into(), |y| y.filed.clone()),
         balance: inp.and_then(|i| i.balance.as_ref()).map_or("-".into(), |b| format!("{} ({})", b.end, b.form)),
         base: base_text(inp, &rules),
+        rules: o.get("--rules").filter(|r| !r.is_empty()).map_or("default".into(), |r| format!("default with {r}")),
         engine: git_short(repo),
         store: git_short(&cache),
         newest_close_old: false,
