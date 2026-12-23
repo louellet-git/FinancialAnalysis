@@ -2,10 +2,10 @@
 id: T-20261025-bridge-per-ticker-rule
 title: Add bridge-per-ticker rule and validator
 area: planning
-status: in-progress
+status: done
+merged: pull request 667 (9cba284f), 2026-12-23
 owner: louellet-git
 head: fundamental
-order: 4
 story: E6.S2
 branch: claude/f-bridge-rule-1223
 created: 2026-10-25
@@ -54,3 +54,5 @@ say that a person or a review examined the lines between the debt and the equity
    come from `analysis/IBM/report/SOURCE-AUDIT.md`, row 25. The date 2025-12-31 comes from rows 24 and 25 (fiscal year 2025).
 8. **JNJ date.** The documents give no single date of a balance sheet. The field holds a text that says which filings the lines use.
 9. **Age.** The check does not examine how old a bridge is. The bridge of IBM is from the balance sheet of 2025-12-31, as its model.
+
+**Closed 2026-12-23.** Rule R3 and `fa dcf bridge` are on main. IBM passes. ANT, DUOL, JNJ and NVDA have no reviewed bridge, so their values are not for a decision. A review of one of them is a new ticket.

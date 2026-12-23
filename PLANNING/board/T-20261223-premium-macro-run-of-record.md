@@ -24,3 +24,8 @@ One run. The command is not run on a part of the series before it.
 2026-12-23, gate of Quality and Risk (CHANGES, text only): the page names the departure from rule 7.4 (check 7.3 was not done on this
 series before the run). Open after the merge: check 7.3 on this series (poison and truncation tests on 3 dates), asked from Fundamental
 Research. If it fails, the series is made again and this test is run again.
+
+2026-12-23, Fundamental Research: **check 7.3 on this series passes.** The truncation run and the poison run are equal byte for byte to the base run
+on 2020-03-20, 2022-06-17 and 2025-04-04 (the date and the Friday before it, 18 columns), and each base row is equal to the row of `series.csv`. In the control
+run the row changes. The check came after the run of record, so the departure from rule 7.4 stays. Record: `analysis/priors/data/premium_series_pit_2026-12-23/result.md`,
+on the branch `claude/f-premium-pit-1223` until the next code pull request of Fundamental Research.
