@@ -14,6 +14,12 @@ A company is in the set when both are true on the date of the model:
 The base is equity - preferred equity - all of AOCI. AOCI of a year: `accumulated_oci`; else the year before + `comprehensive_income`
 - `net_income`; else the year has no row. Never zero.
 
+Dividends to common (in the payout yield): `dividends_paid`. `preferred_dividends` is subtracted only when the source tag holds all
+classes (`PaymentsOfDividends`), as in the bank model. No value is 0.
+
+The table of the parts of AOCI (currency, pension) is not part of the program: the parts have no standard variable. A one-time
+script outside the repo makes it for the page.
+
 ## Where used
 | Model | File | Parameter name |
 |---|---|---|
@@ -27,7 +33,7 @@ The base is equity - preferred equity - all of AOCI. AOCI of a year: `accumulate
 | Take out the securities part only | The sum of the parts agrees with the total in 69 of 166 years |
 
 ## Why this choice
-Design sections 2, 3 and 11. No reason uses the price.
+Design sections 2, 3, 11 and 12. No reason uses the price.
 
 ## Effect on the result
 Store `385e6c48e`, latest year: 62 companies of the three lists (test `c2_the_set_of_the_store`).

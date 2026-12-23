@@ -131,11 +131,6 @@ pub struct UtilityClass {
 /// (a year with no filing date is not used) and have a label year from `min_year` to `max_year` enter; `None` for no filter.
 /// `None` back: the sample is smaller than the least size of a cell of the table (`MIN_OBS` pairs, `MIN_UNITS` companies).
 pub fn class_numbers(set: &[(String, Vec<RoeYear>)], as_of: Option<&str>, min_year: Option<i32>, max_year: Option<i32>) -> Option<UtilityClass> {
-    class_numbers_from(set, as_of, min_year, max_year, MIN_OBS)
-}
-
-/// `class_numbers` with a different least number of pairs (the insurer class: `MIN_UNITS` companies is its only minimum).
-pub fn class_numbers_from(set: &[(String, Vec<RoeYear>)], as_of: Option<&str>, min_year: Option<i32>, max_year: Option<i32>, min_pairs: usize) -> Option<UtilityClass> {
     let keep = |y: &RoeYear| as_of.is_none_or(|d| !y.filed.is_empty() && y.filed.as_str() <= d) && min_year.is_none_or(|m| y.year >= m) && max_year.is_none_or(|m| y.year <= m);
     let mut roes = Vec::new();
     let (mut payouts, mut nets) = (Vec::new(), Vec::new());
@@ -158,7 +153,7 @@ pub fn class_numbers_from(set: &[(String, Vec<RoeYear>)], as_of: Option<&str>, m
         }
     }
     let units = pairs.iter().map(|p| p.unit).collect::<std::collections::BTreeSet<_>>().len();
-    if pairs.len() < min_pairs || units < MIN_UNITS || payouts.is_empty() {
+    if pairs.len() < MIN_OBS || units < MIN_UNITS || payouts.is_empty() {
         return None;
     }
     let fit = fit_ar1(&pairs)?;

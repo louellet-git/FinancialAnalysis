@@ -6,7 +6,7 @@ Updated: 2026-12-23. Commit: the pull request of `T-20261119-evaluator-insurer`.
 It values an insurer from its common equity without accumulated other comprehensive income (AOCI) and the return on it above the
 cost of equity. The free-cash-flow model gives an insurer no value. **The point-in-time test has no result: a screen, not for a
 decision. The model is off by default (`--rules insurer_model=1`). No page, list, premium or sleeve uses it.**
-Design: `analysis/priors/insurer_value_model_design_2026-12-23.md` (sections 10 and 11 win).
+Design: `analysis/priors/insurer_value_model_design_2026-12-23.md` (sections 10 to 12 win).
 
 ## Inputs
 | Input | Source (variable or file) | Note |
@@ -24,7 +24,7 @@ The price of the stock is never an input. All facts are cut at the date of the m
 ## Method
 1. Set (A-050). A company outside the set gets no value and a reason.
 2. Class numbers from the members in `sp500.txt`, `next500.txt` and `next1000.txt`: mean ROE; P10, P50, P90 of d; `phi`, `sigma`,
-   `tau` (`fit_ar1`); the pool of pairs `(e, u)` of past company-years.
+   `tau` (`fit_ar1`); the pool of pairs `(e, u)` of past company-years. With fewer than 150 pairs or 25 companies there is no value.
 3. Company: `mu = w` own mean ROE + `(1 - w)` class mean ROE; `d` = own median of 5 years, cut to the class P10 and P90.
 4. Path, 10 years: `r(t) = mu + phi (r(t-1) - mu) + e`; `B(t) = B(t-1) (1 + r(t) - max(0, d + u))`; `(e, u)` is one pair, drawn
    with replacement.
@@ -44,7 +44,8 @@ the value at `k` - 1 and `k` + 1 point, the value with a full fade, the value wi
 | A-001 | Long-run growth | 4.0% | the cap of `g` |
 
 ## Point-in-time test
-It has separate steps. Design sections 10 and 11 have the pass rules.
+It has separate steps. Design sections 10 to 12 have the pass rules. P1 and P2: cuts 2016 to 2024. P3 and P4: cuts 2016 to 2022.
+The base years 2012 to 2015 are blind years of the repo. The class of the first cut uses facts filed on or before 30 June 2017.
 
 | Step | Command |
 |---|---|
@@ -52,14 +53,14 @@ It has separate steps. Design sections 10 and 11 have the pass rules.
 | Strength of the test (reads no value of a test year) | `fa dcf pit --template insurer --simulate --out FILE` |
 | Score | `fa dcf pit --template insurer --score --simulation FILE` |
 
-The score cuts 2014 and 2015 are in the blind years (2012 to 2015). The score command stops on the guard of the blind years.
-The score has no run.
+The score has no run. The table of the parts of AOCI (currency, pension) comes from a one-time script, not from the program.
 
 ## Limits
 - The base has no AOCI: it does not show the loss from a rise of the interest rates. This is the largest risk of an insurer.
 - No underwriting or investment drivers: the facts give no one definition of the combined ratio.
 - The class is the names of today (survivor bias), and the SIC code is the code of today. One class for all insurers.
 - L holds CNA, so the class counts CNA two times.
+- The simulation reads later values into memory to see if an outcome exists. It prints none of them.
 - The filings of 2023 changed the basis of long-duration contracts.
 - The residual of a short series is too small (the mean of the company is in it). The simulation uses the model as the truth and
   cannot show this.

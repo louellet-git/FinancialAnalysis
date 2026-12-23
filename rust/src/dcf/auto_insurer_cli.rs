@@ -2,7 +2,7 @@
 //! `analysis/priors/insurer_value_model_design_2026-12-23.md`; sections 10 and 11 win). Three separate steps:
 //! - `--counts-only`: the set and the numbers of observations.
 //! - `--simulate`: the strength of the test, with the model as the truth. It uses the numbers of the class at the first cut
-//!   (facts filed on or before 30 June 2015) and the COUNTS of the cells. No value of a test year goes into it:
+//!   (facts filed on or before 30 June 2017) and the COUNTS of the cells. No value of a test year goes into it:
 //!   `simulate_power` takes `InsurerClass` and `Counts` only, and `Counts` holds no number of a company (`cell_counts`).
 //! - `--score --simulation FILE`: the score against the outcomes, with the limits that the simulation record fixed.
 //!
@@ -18,7 +18,7 @@ use super::nprandom::Pcg64;
 use super::stats::{median, percentile, sorted_copy};
 use super::DcfError;
 use mapcheck::facts::{CompanyFacts, Forms};
-use mapcheck::registry::{Registry, Tag};
+use mapcheck::registry::Registry;
 use rayon::prelude::*;
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -26,10 +26,10 @@ use std::path::Path;
 
 type R<T> = Result<T, DcfError>;
 
-/// The cuts of the cells at T+1 and at T+3 (section 10, point 3).
-pub const CUTS_T1: std::ops::RangeInclusive<i32> = 2014..=2024;
-pub const CUTS_T3: std::ops::RangeInclusive<i32> = 2014..=2022;
-pub const FIRST_CUT: i32 = 2014;
+/// The cuts of the cells at T+1 and at T+3 (section 12, point 1: the base years 2012 to 2015 are blind years of the repo).
+pub const CUTS_T1: std::ops::RangeInclusive<i32> = 2016..=2024;
+pub const CUTS_T3: std::ops::RangeInclusive<i32> = 2016..=2022;
+pub const FIRST_CUT: i32 = 2016;
 /// The fiscal years with a row that a company needs at a cut.
 pub const NEED_YEARS: usize = 5;
 pub const HORIZONS: usize = 3;
@@ -463,7 +463,7 @@ pub fn simulate_report(cache: &Path, sims: usize, band_paths: usize, seed: u64) 
     let registry = Registry::embedded().map_err(DcfError)?;
     let cands = load(cache);
     let sets: Vec<CutSet> = CUTS_T1.map(|cut| cut_set(&registry, &cands, cut)).collect();
-    let class = sets[0].class(&cands).ok_or_else(|| DcfError(format!("no class numbers at the first cut {FIRST_CUT} (fewer than 25 companies with a pair of ROE values)")))?;
+    let class = sets[0].class(&cands).ok_or_else(|| DcfError(format!("no class numbers at the first cut {FIRST_CUT} (fewer company-years than the least cell of the table)")))?;
     let counts = cell_counts(&registry, &cands, &sets);
     let mut s = String::new();
     let _ = writeln!(s, "INSURER MODEL: SIMULATION OF THE STRENGTH OF THE TEST (design section 11). NO SCORE: no value of a test year is used.");
@@ -658,12 +658,9 @@ pub fn score_tables(obs: &[Obs], limits: &Limits, can: bool) -> String {
     s
 }
 
-/// The tag of a part of AOCI that is not the securities part (information table only; no model reads it).
-const OTHER_PARTS: [&str; 2] = ["AccumulatedOtherComprehensiveIncomeLossForeignCurrencyTranslationAdjustmentNetOfTax", "AccumulatedOtherComprehensiveIncomeLossDefinedBenefitPensionAndOtherPostretirementPlansNetOfTax"];
-
-/// The information tables of the equity: the yearly change with AOCI and without, the change of basis of 2023, and the part of
-/// AOCI that is not from securities.
-pub fn equity_tables(all: &[(String, Outcomes)], other: &[(String, i32, f64)]) -> String {
+/// The information tables of the equity: the yearly change with AOCI and without, and the change of basis of 2023. The table of
+/// the parts of AOCI is not made here: the parts have no standard variable (section 12, point 5).
+pub fn equity_tables(all: &[(String, Outcomes)]) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "\nCHANGE OF THE EQUITY IN A YEAR, median over the companies (percent of the equity at the start; information only; 2022 is the year of the rate rise)\nyear | companies | equity with AOCI | B (without AOCI)");
     let years: std::collections::BTreeSet<i32> = all.iter().flat_map(|(_, o)| o.keys().copied()).collect();
@@ -679,35 +676,7 @@ pub fn equity_tables(all: &[(String, Outcomes)], other: &[(String, i32, f64)]) -
         let _ = writeln!(s, "{t} | {:.2} | {:.2} | {:.1}", a / 1e9, b / 1e9, (b / a - 1.0) * 100.0);
     }
     let _ = writeln!(s, "{large} of {} companies changed by more than 2%.", restated.len());
-    let _ = writeln!(s, "\nTHE PART OF AOCI THAT IS NOT FROM SECURITIES (currency + pension, where the tags of the parts exist; percent of the equity with AOCI)\nticker | year | percent");
-    for (t, year, share) in other {
-        let _ = writeln!(s, "{t} | {year} | {:.1}", share * 100.0);
-    }
     s
-}
-
-/// (ticker, label year, share) of the two other parts of AOCI in the equity, for 2022 and the latest year. The tags of the
-/// parts have no standard variable: this table reads them from the facts, and nothing else does.
-fn other_parts(registry: &Registry, cands: &[(String, &CompanyFacts)]) -> Vec<(String, i32, f64)> {
-    let mut out = Vec::new();
-    for (ticker, facts) in cands {
-        let ends = mapcheck::facts::period_ends(facts, &registry.anchors, Forms::Annual, None);
-        let latest = ends.last().map(|e| label(e));
-        for end in ends.iter().filter(|e| label(e) == 2022 || Some(label(e)) == latest) {
-            let parts: Vec<f64> = OTHER_PARTS
-                .iter()
-                .filter_map(|name| {
-                    let tag = Tag { full: format!("us-gaap/{name}"), namespace: "us-gaap".into(), name: (*name).into() };
-                    mapcheck::facts::select_instant(facts.entries(&tag, "USD"), end, Forms::Annual).map(|x| x.value)
-                })
-                .collect();
-            let equity = mapcheck::mapper::resolve_period_with(registry, facts, end, Forms::Annual, None).get(registry, "equity");
-            if let Some(e) = equity.filter(|e| *e > 0.0 && !parts.is_empty()) {
-                out.push((ticker.clone(), label(end), parts.iter().sum::<f64>() / e));
-            }
-        }
-    }
-    out
 }
 
 /// The text of `--score`. `limits` and `can` come from the recorded simulation.
@@ -739,8 +708,7 @@ pub fn score_report(cache: &Path, limits: &Limits, can: bool, paths: usize, seed
     counts_text(&mut s, &sets, &counts);
     s.push_str(&score_tables(&obs, limits, can));
     let all: Vec<(String, Outcomes)> = found.iter().map(|(i, o)| (cands[*i].ticker.clone(), o.clone())).collect();
-    let facts: Vec<(String, &CompanyFacts)> = found.keys().map(|&i| (cands[i].ticker.clone(), &cands[i].facts)).collect();
-    s.push_str(&equity_tables(&all, &other_parts(&registry, &facts)));
+    s.push_str(&equity_tables(&all));
     let _ = writeln!(s, "\nLIMITS");
     let _ = writeln!(s, "  - The lists hold the names of today (survivor bias); the SIC code is the code of today; the template is that of the date of the cut.");
     let _ = writeln!(s, "  - P1 and P2 have one common draw for each year. P3 and P4 use windows of 3 years that overlap: about 3 independent periods.");
@@ -751,6 +719,11 @@ pub fn score_report(cache: &Path, limits: &Limits, can: bool, paths: usize, seed
 // ---------------------------------------------------------------------------------------------
 // The command
 // ---------------------------------------------------------------------------------------------
+
+/// The guard of the blind years for a score from the first cut `first`.
+pub fn score_guard(first: i32) -> R<()> {
+    super::blind::guard_scored_years("fa dcf pit --template insurer --score", Some(first), Some(*CUTS_T1.end()))
+}
 
 /// `fa dcf pit --template insurer ...`.
 pub(super) fn command(repo: &Path, args: &[String]) -> R<()> {
@@ -769,7 +742,7 @@ pub(super) fn command(repo: &Path, args: &[String]) -> R<()> {
         let file = o.get("--simulation").ok_or_else(|| DcfError("--score needs --simulation FILE: the recorded output of --simulate".into()))?;
         let record = std::fs::read_to_string(file).map_err(|x| DcfError(format!("--simulation {file}: {x}")))?;
         let (limits, can) = parse_simulation(&record)?;
-        super::blind::guard_scored_years("fa dcf pit --template insurer --score", Some(FIRST_CUT), Some(*CUTS_T1.end()))?;
+        score_guard(FIRST_CUT)?;
         score_report(&cache, &limits, can, SCORE_PATHS, SEED)?
     };
     print!("{text}");

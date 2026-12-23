@@ -147,10 +147,6 @@ pub fn yields(years: &[YearData]) -> Vec<Option<f64>> {
         .collect()
 }
 
-/// The class needs `MIN_UNITS` (25) companies with a pair. It has no least number of pairs: the least cell of the calibration
-/// table (150 pairs) is above the data of the insurers at the first cut of the test (A-049).
-const MIN_PAIRS: usize = 0;
-
 /// The numbers of the class of the insurers on one date.
 #[derive(Debug, Clone, PartialEq)]
 pub struct InsurerClass {
@@ -172,7 +168,7 @@ fn mean(v: &[f64]) -> f64 {
 }
 
 /// The class numbers of a set of insurers `(ticker, rows)`: every row is used (the caller cuts the facts at the date).
-/// `None`: fewer than 25 companies with a pair, or no pair for the pool.
+/// `None`: fewer company-years than the least cell of the table (150 pairs of ROE values, 25 companies), or no pair for the pool.
 ///
 /// The residual of a pair: `e = (r - rbar_y) - phi (r_before - rbar_x)`, with the means over the pairs of the company and
 /// `phi` of the class; a company with one pair gives no residual. `e` is centred over the pool. `u = d(t)` less the mean of
@@ -180,7 +176,7 @@ fn mean(v: &[f64]) -> f64 {
 pub fn insurer_class(set: &[(String, Vec<InsurerYear>)]) -> Option<InsurerClass> {
     let plain: Vec<(String, Vec<YearData>)> = set.iter().map(|(t, rows)| (t.clone(), rows.iter().map(|r| r.y.clone()).collect())).collect();
     let roes: Vec<(String, Vec<RoeYear>)> = plain.iter().map(|(t, ys)| (t.clone(), roe_years_in(ys, INSURER_ROE_LIMITS))).collect();
-    let base = class_numbers_from(&roes, None, None, None, MIN_PAIRS)?;
+    let base = class_numbers(&roes, None, None, None)?;
     let (mut all_roe, mut all_d) = (Vec::new(), Vec::new());
     let mut pool: Vec<(f64, f64)> = Vec::new();
     let mut standardized = Vec::new();
@@ -266,7 +262,7 @@ pub struct InsurerData {
     pub inputs: AutoInputs,
     /// The AOCI at the date of the balance sheet.
     pub aoci: f64,
-    /// `None`: fewer than 25 companies with a pair.
+    /// `None`: fewer company-years than the least cell of the table.
     pub class: Option<InsurerClass>,
 }
 
@@ -367,7 +363,7 @@ pub fn build_insurer(inputs: &AutoInputs, market: &Market, rules: &Rules) -> Res
     let spec = ExcessSpec {
         kind: "insurer",
         class: class.map(|c| &c.base),
-        no_class: "no class numbers of the insurers on this date (fewer than 25 companies with a pair of ROE values)",
+        no_class: "no class numbers of the insurers on this date (fewer company-years than the least cell of the table)",
         roe_limits: INSURER_ROE_LIMITS,
         weight_cap: None,
         sigma_x: 0.0,

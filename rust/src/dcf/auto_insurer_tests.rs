@@ -165,15 +165,16 @@ fn c2_the_set_of_the_store() {
     assert!(!got.iter().any(|t| t == "BLK" || t == "AMP"));
 }
 
-/// The class needs 25 companies and no least number of pairs: 30 companies with 3 pairs each (90 pairs) have numbers, 24 have
-/// none.
+/// The class has the least cell of the table (150 pairs, 25 companies). 30 companies with the years to 2014 give 4 pairs each
+/// (120): none. With the years to 2016 they give 6 each (180). 24 companies are too few.
 #[test]
-fn the_class_needs_25_companies_and_no_least_number_of_pairs() {
+fn the_class_needs_the_least_cell_of_the_table() {
     let registry = Registry::embedded().unwrap();
-    let set = |n: usize| -> Vec<(String, Vec<InsurerYear>)> { (0..n).map(|i| (format!("T{i}"), view(&registry, &parsed(&facts(i, i32::MAX)), Some("2014-06-30")).unwrap().years)).collect() };
-    let c = insurer_class(&set(30)).unwrap();
-    assert_eq!((c.base.companies, c.base.pairs, c.pool.len()), (30, 90, 90));
-    assert!(insurer_class(&set(24)).is_none());
+    let set = |n: usize, date: &str| -> Vec<(String, Vec<InsurerYear>)> { (0..n).map(|i| (format!("T{i}"), view(&registry, &parsed(&facts(i, i32::MAX)), Some(date)).unwrap().years)).collect() };
+    assert!(insurer_class(&set(30, "2015-06-30")).is_none());
+    let c = insurer_class(&set(30, "2017-06-30")).unwrap();
+    assert_eq!((c.base.companies, c.base.pairs, c.pool.len()), (30, 180, 180));
+    assert!(insurer_class(&set(24, "2025-06-30")).is_none());
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -298,7 +299,7 @@ fn an_outcome_is_from_the_first_10k() {
 }
 
 /// Section 11, point 4: the simulation and the score are separate, and when all outcome values change (net income,
-/// comprehensive income, equity, AOCI, dividends, buybacks of each year after the first cut), the numbers of the simulation do
+/// comprehensive income, equity, AOCI, dividends, buybacks of each year after the first cut, 2016), the numbers of the simulation do
 /// not move. The score moves (the poison is effective).
 #[test]
 fn the_simulation_does_not_move_when_all_outcome_values_change() {
@@ -306,14 +307,14 @@ fn the_simulation_does_not_move_when_all_outcome_values_change() {
     let simulate = || simulate_report(&s.0, 40, 2000, 7).unwrap();
     let score = || score_report(&s.0, &DESIGN_LIMITS, true, 100, 7).unwrap();
     let (a, b) = (simulate(), score());
-    write_store(&s.0, 2015);
+    write_store(&s.0, 2017);
     assert_eq!(simulate(), a);
     assert_ne!(score(), b);
-    assert!(a.contains("COUNT P1 (ROE at T+1): 440 company-years of 40 companies"), "{a}");
+    assert!(a.contains("COUNT P1 (ROE at T+1): 360 company-years of 40 companies"), "{a}");
     assert!(a.contains("RECORD seed: 7") && a.contains("DECIDES "), "{a}");
     let (limits, _) = parse_simulation(&a).unwrap();
     assert!((0..4).all(|c| (0..4).all(|x| limits[c][x].0 >= CAP_LIMITS[c][x].0 - 0.005 && limits[c][x].1 <= CAP_LIMITS[c][x].1 + 0.005)));
-    for text in ["P2 the same with all of AOCI", "P4 the same with all of AOCI", "CHANGE OF THE EQUITY IN A YEAR", "CHANGE OF BASIS OF 2023", "NOT FROM SECURITIES", "BASE YEARS WITH NO OUTCOME", "CANNOT show the loss"] {
+    for text in ["P2 the same with all of AOCI", "P4 the same with all of AOCI", "CHANGE OF THE EQUITY IN A YEAR", "CHANGE OF BASIS OF 2023", "BASE YEARS WITH NO OUTCOME", "CANNOT show the loss"] {
         assert!(b.contains(text), "{text}\n{b}");
     }
 }
@@ -384,7 +385,7 @@ fn the_decision_of_the_simulation() {
 }
 
 #[test]
-fn the_score_needs_the_record_and_the_blind_years_guard_stands() {
+fn the_score_needs_the_record() {
     let mut record = String::from("RECORD store commit: x\nRECORD seed: 7\n");
     for (c, cell) in ["P1", "P2", "P3", "P4"].iter().enumerate() {
         record.push_str(&format!("LIMIT {cell} inside 75.00 85.00 below 5.00 15.00 above 5.00 15.00 below50 40.00 {}.00\n", 60 + c));
@@ -402,25 +403,30 @@ fn the_score_needs_the_record_and_the_blind_years_guard_stands() {
     assert!(run(&["--template", "insurer", "--score", "--simulation", "/nonexistent"]).contains("/nonexistent"));
     assert!(run(&["--template", "insurer"]).contains("exactly one"));
     assert!(run(&["--template", "insurer", "--simulate", "--score"]).contains("exactly one"));
-    let file = std::env::temp_dir().join(format!("fa-insurer-record-{}", std::process::id()));
-    std::fs::write(&file, record).unwrap();
-    let why = run(&["--template", "insurer", "--score", "--simulation", file.to_str().unwrap()]);
-    let _ = std::fs::remove_file(&file);
-    assert!(why.contains("blind years"), "{why}");
 }
 
-/// The cells of the score by hand: four companies-years at T+1 of the cut 2015 with a band (0, 1, 2).
+/// Section 12, point 1: the score years of the insurer (2016 to 2024) pass the guard of the blind years, and a first cut of 2015
+/// is refused.
+#[test]
+fn the_score_years_pass_the_blind_guard_and_a_first_cut_of_2015_is_refused() {
+    assert_eq!((FIRST_CUT, *CUTS_T1.start(), *CUTS_T3.start()), (2016, 2016, 2016));
+    assert!(score_guard(FIRST_CUT).is_ok());
+    let why = score_guard(2015).unwrap_err().to_string();
+    assert!(why.contains("blind years") && why.contains("2015"), "{why}");
+}
+
+/// The cells of the score by hand: four companies-years at T+1 of the cut 2017 with a band (0, 1, 2).
 #[test]
 fn the_score_tables_count_the_cells() {
     let q = [0.0, 1.0, 2.0];
     let obs: Vec<Obs> = [-1.0, 0.5, 1.5, 3.0]
         .iter()
-        .map(|&x| Obs { ticker: "ACGL".into(), cut: 2015, h: 1, roe: Some((x, q)), growth: Some((x, q)), with_aoci: Some((x + 5.0, q)), last_roe: Some(x + 2.0), class_median: x - 2.0 })
+        .map(|&x| Obs { ticker: "ACGL".into(), cut: 2017, h: 1, roe: Some((x, q)), growth: Some((x, q)), with_aoci: Some((x + 5.0, q)), last_roe: Some(x + 2.0), class_median: x - 2.0 })
         .collect();
     let text = score_tables(&obs, &DESIGN_LIMITS, true);
-    assert!(text.contains("P1 ROE T+1, cuts 2014 to 2024 | 4 | 25.0 | 50.0 | 25.0 | 50.0 | FAIL"), "{text}");
+    assert!(text.contains("P1 ROE T+1, cuts 2016 to 2024 | 4 | 25.0 | 50.0 | 25.0 | 50.0 | FAIL"), "{text}");
     assert!(text.contains("P2 the same with all of AOCI in the equity (information only) | 4 | 0.0 | 0.0 | 100.0 | 0.0 | none"), "{text}");
-    assert!(text.contains("P3 ROE T+3, cuts 2014 to 2022 | 0 |"), "{text}");
+    assert!(text.contains("P3 ROE T+3, cuts 2016 to 2022 | 0 |"), "{text}");
     // errors of the median: 2, 0.5, 0.5, 2 (mean 1.25); of the last ROE and of the class median: 2
     assert!(text.contains("C5 in P1 | 4 | 125.00 | 200.00 | 200.00 | pass"), "{text}");
     assert!(text.contains("property, T+1 (the cuts of P1), ROE | 4 |"), "{text}");
