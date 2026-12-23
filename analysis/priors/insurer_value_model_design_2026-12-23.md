@@ -130,3 +130,30 @@ Where this section and a section above differ, this section is correct.
 5. **The rule for the limits.** If a correct model passes in fewer than 50% of the simulations, the limits (75% to 85%, tails 5% to 15%) become the central 90% range of the simulation for each cell. They are then fixed and committed.
    If a band 1.5 times too wide or too narrow then passes in more than 50%, the test cannot separate a good model from a bad one. The model is then a labelled screen with any score, and the page says so.
 6. **Limit of the test years.** The years 2020 to 2023 have the pandemic claims and the rate rise. They are in the test, and in no estimate of an earlier cut.
+
+## 11. Corrections after the read of Quality and Risk (2026-12-23, before a score)
+
+This section wins over all sections above. Points 4 and 5 of section 10 are out.
+
+**The strength of the test (replaces the earlier points on the simulation and on the limits).**
+1. **Pass rule of a cell.** Inside P10 to P90: 75% to 85%. Each tail: 5% to 15%. New: the share below P50 is 40% to 60%. The last rule finds a shifted band, which was the fault of the bank model.
+2. **The limits can get wider one time, up to a fixed cap.** If a correct model passes the four cells together in fewer than 50% of the simulations, the limits become the central 90% range of the simulation, but not wider than this cap:
+   inside 70% to 90%; each tail 3% to 20%; below P50 35% to 65%.
+3. **Four wrong models** go through the same simulation: a band 1.5 times too wide, a band 1.5 times too narrow, a median 0.3 standard deviations too high, and a median 0.3 standard deviations too low.
+   Each one must pass in 20% or fewer of the simulations. If one passes more often, or if a correct model passes in fewer than 50% at the cap, the test cannot decide.
+   The model is then a labelled screen with any score, and the page says so.
+4. **Two separate commands.** One command makes the simulation, and one makes the score. A test changes all outcome values and shows that the numbers of the simulation do not move. The output of the simulation goes into the repo with its record
+   (code commit, SHA-256 of the program, store commit, seed, command) before the score run. Quality and Risk reads it first. The code of the model does not change between the two. The page counts each run of the simulation.
+5. **Weak evidence in each case.** P1 and P2 have one common draw for each year. P3 and P4 use windows of 3 years that overlap, so they hold about 3 independent periods. The lists hold today's names.
+6. **The common part.** The size is the correlation inside a year of the standardized ROE residuals (residual / own standard deviation of the company), by the one-way random-effects estimator (analysis of variance), on the years filed before the
+   first cut. It is cut to 0 to 0.5. About 4 years give it, so it is not exact. The output also gives the numbers of points 2 and 3 at 0.5 and at 2 times the estimate (not above 0.5). The estimate itself sets the limits.
+
+**The base without AOCI (fault 4).**
+- An information table gives, for each year and 2022 by itself, the change of equity with AOCI and the change of `B`. The page says that P2 and P4 cannot show the loss of a rate rise, and that this is the largest risk of an insurer.
+- We take out all of AOCI, not only the securities part. Reason: the parts have tags, but their sum agrees with the total in only 69 of 166 years, and two rules would give two kinds of equity in one class.
+  Where the tags of the parts exist, the page prints the other part (currency, pension) as a share of equity, for example for AFL.
+- The page prints the change of basis of 2023 (long-duration contracts) for the cuts 2020 to 2022 of P4.
+
+**The set (fault 5).** The template is that of the date of the cut, from facts filed by then. The SIC code is of today, and the page says so. The page prints the share of the base years with no outcome, by reason.
+
+**Dividends (fault 6).** Common dividends = `dividends_paid` - `preferred_dividends`, because the first tag of `dividends_paid` includes the preferred dividends. The reason text of the excluded pattern for AOCI in `standard_variables.toml` changes with the new variable.
