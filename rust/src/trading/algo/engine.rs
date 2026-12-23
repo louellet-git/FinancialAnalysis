@@ -136,7 +136,7 @@ pub struct DecisionCtx<'a> {
     pub input: &'a Input,
 }
 
-/// A receiver of the decisions. The paper broker (`paper.rs`) is the only one. The engine keeps its own simulator fill: the
+/// A receiver of the decisions. The paper broker (`paper/`) is the only one. The engine keeps its own simulator fill: the
 /// hook gets the simulator result for each decision, so that the journal can show both next to each other.
 pub trait OrderHook {
     /// Called for each valid input before the engine acts (the hook reads the state of its orders).

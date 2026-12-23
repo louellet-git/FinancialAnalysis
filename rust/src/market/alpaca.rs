@@ -69,7 +69,7 @@ pub fn trading_base() -> String {
 }
 
 /// The host of an https URL, exactly as written: `None` for a URL that is not https, has a user, a port, an escape or a
-/// space. The order code (`trading/algo/paper.rs`) and the contract list use this one function; the data module never
+/// space. The order code (`trading/algo/paper/`) and the contract list use this one function; the data module never
 /// calls the order code.
 pub fn exact_host(url: &str) -> Option<&str> {
     let rest = url.strip_prefix("https://")?;

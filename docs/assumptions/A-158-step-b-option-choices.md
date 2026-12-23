@@ -17,7 +17,7 @@ Updated: 2026-11-30 (gate G3 of step B; G5: 6 e by the program with one working 
 | Model | File | Parameter name |
 |---|---|---|
 | Algo engine | `rust/src/trading/algo/option.rs` | `MIN_DAYS`, `MAX_DAYS`, `TARGET_DAYS`, `rank_contracts`, `check_entry_quote`, `check_exit_quote`, `cents_up`, `alert_line`, `MarketCalendar`, `close_deadline`, `program_close_due` |
-| Algo engine | `rust/src/trading/algo/paper.rs` | `PaperHook::option_entry`, `option_exit`, `option_poll`, `program_close_step` |
+| Algo engine | `rust/src/trading/algo/paper/hook_option.rs` | `PaperHook::option_entry`, `option_exit`, `option_poll`, `program_close_step` |
 
 ## Alternatives considered
 | Alternative | Why not chosen |

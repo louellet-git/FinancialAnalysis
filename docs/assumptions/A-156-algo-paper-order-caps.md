@@ -14,7 +14,7 @@ Step A has these caps:
 ## Where used
 | Model | File | Parameter name |
 |---|---|---|
-| Algo engine | `rust/src/trading/algo/paper.rs` | `LIMITS.max_qty`, `LIMITS.orders_per_min`, `LIMITS.orders_per_day`, `ORDER_TTL_MS`, `MAX_API_ERRORS` |
+| Algo engine | `rust/src/trading/algo/paper/limits.rs` | `LIMITS.max_qty`, `LIMITS.orders_per_min`, `LIMITS.orders_per_day`, `ORDER_TTL_MS`, `MAX_API_ERRORS` |
 
 ## Alternatives considered
 | Alternative | Why not chosen |

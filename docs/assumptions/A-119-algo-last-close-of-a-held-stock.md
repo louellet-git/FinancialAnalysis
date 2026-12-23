@@ -15,7 +15,7 @@ In all other cases the stop of the sleeve is NOT CHECKABLE. An option has no suc
 ## Where used
 | Model | File | Parameter name |
 |---|---|---|
-| Risk report and start gate | `rust/src/trading/algo/paper.rs` | `last_price_of`, `sleeve_history` |
+| Risk report and start gate | `rust/src/trading/algo/paper/gate.rs` | `last_price_of`, `sleeve_history` |
 
 ## Alternatives considered
 | Alternative | Why not chosen |
