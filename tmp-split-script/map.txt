@@ -1,0 +1,657 @@
+top	use super::engine::{DecisionCtx, OrderHook, Stop};	mod
+top	use super::option::{self, Instrument, OptionFeed};	mod
+top	use super::report_form::{ReportForm, VerdictResult};	mod
+top	use super::scorecard;	mod
+top	use super::{Input, Side};	mod
+top	use crate::market::keys::{read_key, scrub_all};	mod
+top	use serde_json::{json, Value};	mod
+top	use std::collections::{HashSet, VecDeque};	mod
+top	use std::io::Write;	mod
+top	use std::path::{Path, PathBuf};	mod
+top	const PAPER_HOST	transport
+top	const KEY_ID_VAR	transport
+top	const SECRET_VAR	transport
+top	const SYMBOLS	transport
+top	struct Limits	limits
+top	const LIMITS	limits
+top	const ORDER_TTL_MS	limits
+top	const POLL_EVERY_MS	limits
+top	const MAX_API_ERRORS	limits
+top	enum Method	transport
+top	impl Method	transport
+top	struct Reply	transport
+top	trait Transport	transport
+top	use crate::market::alpaca::exact_host;	mod
+top	fn host_is_paper	transport
+top	fn paper_url	transport
+top	struct PaperKeys	transport
+top	impl PaperKeys	transport
+top	struct RealTransport	transport
+top	impl RealTransport	transport
+top	impl Transport for RealTransport	transport
+top	enum Mode	transport
+top	fn choose_mode	transport
+top	struct OrderReq	limits
+top	struct Facts	limits
+top	fn is_stock_symbol	limits
+top	fn check_order	limits
+top	struct Budget	transport
+top	impl Budget	transport
+top	struct Account	account
+top	const RUNNING_SLEEVES	account
+top	const RUNNING_SHARE_PCT	account
+top	fn account_gross_limit	account
+top	fn account_loss_stop	account
+top	fn num	account
+top	fn parse_paper_account	account
+top	fn parse_positions	account
+top	fn sleeve_gross	account
+top	type PositionsRead	account
+top	fn avg_entry	account
+top	fn adv_dollars	account
+top	const ACCOUNT_READ_EVERY_MS	account
+top	fn sleeve_peak_path	account
+top	fn sleeve_pnl_peak	account
+top	fn sleeve_peak	account
+top	const MAX_ORDER_LIST	broker_state
+top	struct HeldPosition	broker_state
+top	fn parse_held	broker_state
+top	struct DayOrder	broker_state
+top	impl DayOrder	broker_state
+top	fn id_tail	broker_state
+top	fn known_sleeve_of	sleeves
+top	fn is_sleeve_id	sleeves
+top	const CLOSE_ID	sleeves
+top	const CLOSE_CAP_ID	sleeves
+top	fn is_close_cap_id	sleeves
+top	const MARKET_PART_ID	sleeves
+top	fn is_market_part_id	sleeves
+top	fn dcf_cap_of_day	sleeves
+top	fn dcf_person_cap	sleeves
+top	fn is_dcf_rule_id	sleeves
+top	fn dcf_remaining	sleeves
+top	fn is_close_id	sleeves
+top	fn is_sleeve_or_close_id	sleeves
+top	fn is_our_id	sleeves
+top	const SLEEVE_STOCK	sleeves
+top	const SLEEVE_OPTION	sleeves
+top	const SLEEVE_DCF	sleeves
+top	const KNOWN_SLEEVES	sleeves
+top	const SLEEVE_DCF_SHARE_PCT	sleeves
+top	const SLEEVE_STOCK_SHARE_PCT	sleeves
+top	const SLEEVE_OPTION_SHARE_PCT	sleeves
+top	fn sleeve_share_pct	sleeves
+top	const STRATEGIES	sleeves
+top	const STRATEGY_TARGETS	sleeves
+top	const DCF_TASK_EXAMPLE	sleeves
+top	const SLEEVE_OWN_VALUE_STOPS	sleeves
+top	fn sleeve_for	sleeves
+top	fn sleeve_for_tag	sleeves
+top	fn parse_our_orders	sleeves
+top	fn parse_orders_with	broker_state
+top	fn parse_order_list	broker_state
+top	fn counted_orders	broker_state
+top	fn net_filled	broker_state
+top	struct StopNumbers	broker_state
+top	impl StopNumbers	broker_state
+top	fn sleeve_stop_numbers	broker_state
+top	fn sleeve_start_capital	broker_state
+top	fn parse_history_points	broker_state
+top	fn parse_history_peak	broker_state
+top	fn check_position_is_ours	broker_state
+top	struct BrokerState	broker_state
+top	fn ny_midnight	broker_state
+top	const LEDGER_FROM	history
+top	const MAX_HISTORY_PAGES	history
+top	fn read_order_history	history
+top	fn follow_replace_chains	history
+top	const UNITS_PER_SHARE	ledger
+top	fn parse_units	ledger
+top	fn units_of	ledger
+top	fn fmt_units	ledger
+top	fn whole_shares	ledger
+top	struct LedgerOrder	ledger
+top	fn ledger_orders	ledger
+top	fn ledger_positions	ledger
+top	fn reconcile	ledger
+top	const ADJUSTMENTS_FILE	ledger
+top	struct Adjustment	ledger
+top	struct AdjustmentFile	ledger
+top	fn parse_adjustments	ledger
+top	struct OptEvent	ledger
+top	const OPTION_EVENT_TYPES	ledger
+top	const MAX_EVENT_PAGE	ledger
+top	fn parse_option_events	ledger
+top	fn read_option_events	ledger
+top	fn held_at	ledger
+top	fn build_ledger	ledger
+top	struct PnlStep	ledger
+top	fn sleeve_pnl_path	ledger
+top	type PnlPath	ledger
+top	type DailyCloses	ledger
+top	struct AcctPos	ledger
+top	fn parse_all_positions	ledger
+top	fn read_sleeve_state	broker_read
+top	fn sleeve_symbol_ok	broker_read
+top	fn read_broker_state	broker_read
+top	fn option_tag	broker_read
+top	struct OptPos	broker_read
+top	fn parse_option_positions	broker_read
+top	struct OptExtra	broker_read
+top	fn history_peak	broker_read
+top	fn read_option_state	broker_read
+top	fn dry_state_report	broker_read
+top	fn dry_option_state_report	broker_read
+top	struct GetOnly	transport
+top	impl Transport for GetOnly	transport
+top	fn host_name	helpers
+top	fn order_view	helpers
+top	fn is_terminal	helpers
+top	fn cents	helpers
+top	struct Tracked	hook
+top	impl Tracked	hook
+top	struct Chosen	hook
+top	struct PaperHook	hook
+top	struct CloseRun	hook
+top	enum CloseOnlyEnd	hook
+top	impl CloseOnlyEnd	hook
+top	fn is_duplicate_refusal	hook
+top	const REPRICE_EVERY_MS	hook
+top	fn default_closes	hook
+top	struct OptRun	hook
+top	const OPTION_POSITION_EVERY_MS	hook
+top	const OPTION_NOTICE_EVERY_MS	hook
+impl PaperHook	fn new	hook
+impl PaperHook	fn with_adjustments	hook
+impl PaperHook	fn with_closes	hook
+impl PaperHook	fn with_no_closes	hook
+impl PaperHook	fn with_close	hook
+impl PaperHook	fn with_close_only	hook
+impl PaperHook	fn with_flat_at_close	hook
+impl PaperHook	fn window	hook
+impl PaperHook	fn with_task_end	hook
+impl PaperHook	fn with_clock	hook
+impl PaperHook	fn sleeve_share	hook
+impl PaperHook	fn stop_numbers	hook
+impl PaperHook	fn sleeve_capital	hook
+impl PaperHook	fn with_sleeve	hook
+impl PaperHook	fn sleeve_name	hook
+impl PaperHook	fn sleeve_pnl	hook
+impl PaperHook	fn id_prefix	hook
+impl PaperHook	fn with_options	hook
+impl PaperHook	fn is_option	hook
+impl PaperHook	fn tag	hook
+impl PaperHook	fn mult	hook
+impl PaperHook	fn is_send	hook
+impl PaperHook	fn with_kill_file	hook
+impl PaperHook	fn start_position	hook
+impl PaperHook	fn kill_present	hook
+impl PaperHook	fn day_loss_limit	hook
+impl PaperHook	fn clean	hook
+impl PaperHook	fn log	hook
+impl PaperHook	fn log_soft	hook
+impl PaperHook	fn call	hook
+impl PaperHook	fn call_lookup	hook
+impl PaperHook	fn call_critical	hook
+impl PaperHook	fn call_with	hook_start
+impl PaperHook	fn start_dry	hook_start
+impl PaperHook	fn start	hook_start
+impl PaperHook	fn start_inner	hook_start
+impl PaperHook	fn option_bid	hook_start
+impl PaperHook	fn sleeve_path	hook_start
+impl PaperHook	fn own_gross	hook_start
+impl PaperHook	fn read_positions	hook_start
+impl PaperHook	fn refresh	hook_start
+impl PaperHook	fn sleeve_own_cash	hook_start
+impl PaperHook	fn record_stop	hook_start
+impl PaperHook	fn account_stop_check	hook_start
+impl PaperHook	fn stop_checks	hook_start
+impl PaperHook	fn write_peak	hook_start
+impl PaperHook	fn open_qty	hook_orders
+impl PaperHook	fn next_id	hook_orders
+impl PaperHook	fn submit	hook_orders
+impl PaperHook	fn same_view_as_broker	hook_orders
+impl PaperHook	fn accept_reply	hook_orders
+impl PaperHook	fn mark_failed	hook_orders
+impl PaperHook	fn apply_fill	hook_orders
+impl PaperHook	fn finish_refused	hook_orders
+impl PaperHook	fn write_pairs	hook_orders
+impl PaperHook	fn poll_orders	hook_orders
+impl PaperHook	fn reprice	hook_orders
+impl PaperHook	fn adopt_replacement	hook_orders
+impl PaperHook	fn check_syncs	hook_orders
+impl PaperHook	fn count_cancel	hook_orders
+impl PaperHook	fn update_from	hook_orders
+impl PaperHook	fn cancel_all	hook_orders
+impl PaperHook	fn read_calendar	hook_option
+impl PaperHook	fn option_entry	hook_option
+impl PaperHook	fn option_exit	hook_option
+impl PaperHook	fn decision_option	hook_option
+impl PaperHook	fn calendar_for_alert	hook_option
+impl PaperHook	fn option_poll	hook_option
+impl PaperHook	fn option_account_checks	hook_option
+impl PaperHook	fn option_preview	hook_option
+impl PaperHook	fn flat_at_close_step	hook_option
+impl PaperHook	fn program_close_step	hook_option
+impl PaperHook	fn fixed_close_id	hook_close
+impl PaperHook	fn count_api_error	hook_close
+impl PaperHook	fn other_process_sent	hook_close
+impl PaperHook	fn own_sell_today	hook_close
+impl PaperHook	fn close_precheck	hook_close
+impl PaperHook	fn adopt_foreign_close	hook_close
+impl PaperHook	fn close_only_held	hook_close
+impl PaperHook	fn close_only_window	hook_close
+impl PaperHook	fn close_only_window_start	hook_close
+impl PaperHook	fn close_only_tick	hook_close
+impl PaperHook	fn close_only_fill_text	hook_close
+impl PaperHook	fn close_only_position_check	hook_close
+impl PaperHook	fn close_only_finish	hook_close
+impl PaperHook	fn close_only_run	hook_close
+impl PaperHook	fn close_only_run_inner	hook_close
+impl PaperHook	fn close_send	hook_close
+impl PaperHook	fn close_poll	hook_close
+impl PaperHook	fn close_finish	hook_close
+impl PaperHook	fn is_ours	hook_close
+impl PaperHook	fn day_pnl	hook_close
+top	impl OrderHook for PaperHook	hook
+top	impl Drop for PaperHook	hook
+top	fn journal_path	hook
+top	fn journal_paths	hook
+top	fn task_end_for	hook
+top	fn task_for	hook
+top	fn peak_path	hook
+top	fn verify_order	hook
+top	fn check_close_quote	host
+top	fn is_wash_refusal	host
+top	struct OrderEnv	host
+top	impl OrderEnv	host
+top	fn order_host_command	host
+top	fn canonical	host
+top	fn check_order_host	host
+top	const ORDER_TASKS_FILE	tasks
+top	const KILL_FILE	tasks
+top	const SCHEDULED_ENTRYPOINT	tasks
+top	const SESSION_REFUSAL	tasks
+top	struct OrderTask	tasks
+top	impl OrderTask	tasks
+top	fn default_instrument	tasks
+top	struct TaskFile	tasks
+top	fn parse_order_tasks	tasks
+top	struct TaskRequest	tasks
+top	fn check_order_task	tasks
+top	const ENVELOPE_FILE	envelope
+top	const ENVELOPE_VERSION	envelope
+top	const ORDER_TYPES	envelope
+top	const TIME_IN_FORCE	envelope
+top	const BROKERS	envelope
+top	const LONG_ONLY	envelope
+top	const MARGIN	envelope
+top	const MAX_OPEN_OPTION_POSITIONS	envelope
+top	const MAX_TASK_LIFE_DAYS	envelope
+top	const REQUESTS_PER_MIN_PER_SLEEVE	envelope
+top	const ACCOUNT_REQUESTS_PER_MIN	envelope
+top	const SLEEVES_AT_THE_SAME_TIME	envelope
+top	const EARLIEST_NEW_YORK	envelope
+top	const NO_NEW_POSITION_AFTER_NEW_YORK	envelope
+top	const LATEST_UNTIL_NEW_YORK	envelope
+top	const CALENDAR_BACK_DAYS	envelope
+top	const CAP_REACHED_TEXT	envelope
+top	struct Window	envelope
+top	fn window_for	limits
+top	fn window_refusal	limits
+top	struct Envelope	envelope
+top	struct EnvSleeve	envelope
+top	struct EnvAccount	envelope
+top	struct EnvTask	envelope
+top	struct EnvStock	envelope
+top	struct EnvCaps	envelope
+top	struct EnvStops	envelope
+top	struct EnvOptions	envelope
+top	fn parse_envelope	envelope
+top	fn check_envelope_constants	envelope
+top	fn admit	envelope
+top	fn report_strategy	envelope
+top	type MainText	envelope
+top	fn check_task_report	envelope
+top	fn admit_send	envelope
+top	fn admit_open	envelope
+top	fn admit_report	envelope
+top	struct ReportOrder	report_data
+top	struct ReportData	report_data
+top	const REPORT_LOOKBACK_DAYS	report_data
+top	const REPORT_CALENDAR_AHEAD_DAYS	report_data
+top	fn iso_days_from	report_data
+top	const REPORT_HISTORY_PERIOD	report_data
+top	fn order_mult	report_data
+top	fn parse_report_orders	report_data
+top	fn parse_report_list	report_data
+top	fn fetch_report_data	report_data
+top	struct Report	report
+top	impl Report	report
+top	fn evaluate_report	report
+top	fn held_options_at_end	report
+top	struct SleeveHistory	gate
+top	fn last_price_of	gate
+top	fn sleeve_history	gate
+top	fn stop_checkable_on	gate
+top	fn run_evidence	gate
+top	fn sleeve_of_cid	gate
+top	fn scan_dates	gate
+top	fn breach_gate	gate
+top	struct GateDay	gate
+top	impl GateDay	gate
+top	fn gate_days	gate
+top	const GATE_RECORD_FILE	gate
+top	const GATE_RECORD_HEADER	gate
+top	fn gate_differences	gate
+top	const STOP_MARKER_PREFIX	stops
+top	const ACCOUNT_SCOPE	stops
+top	const STOPS_FILE	stops
+top	const STOP_MARKER_TRIES	stops
+top	struct StopMark	stops
+top	fn stop_marker_name	stops
+top	fn stop_scope_ok	stops
+top	fn parse_stop_markers	stops
+top	struct StopsFile	stops
+top	struct StopEntry	stops
+top	fn parse_stops_file	stops
+top	fn stop_mark_for	stops
+top	fn stop_mark_refusal	stops
+top	type PaperCall	stops
+top	fn write_stop_marker	stops
+top	fn stop_marker_alert	stops
+top	fn journal_cash_by_chain	stops
+top	fn start_day_cash_flow	history
+top	fn in_session	host
+top	fn check_send_permission	host
+top	fn check_close_permission	host
+top	fn kill_path	host
+top	fn strip_account_numbers	helpers
+top	struct JournalTee	helpers
+top	const JOURNAL_PREFIX	helpers
+top	impl JournalTee	helpers
+top	impl Write for JournalTee	helpers
+top	fn ny_hours_gate	helpers
+top	enum Clock	helpers
+top	fn read_clock	helpers
+top	fn market_gate	helpers
+top	mod marker_mock	marker_mock
+tests	fn host_is_compared_exactly_and_the_url_is_built_from_the_constant	transport_tests
+tests	fn a_base_url_setting_never_changes_the_order_host	transport_tests
+tests	fn a_redirect_is_not_followed_and_the_order_is_not_sent_again	transport_tests
+tests	fn only_the_paper_variables_are_read	transport_tests
+tests	fn without_send_or_without_keys_no_request_is_possible	transport_tests
+tests	fn a_send_run_with_the_kill_file_makes_no_post	transport_tests
+tests	fn the_account_check_refuses_a_bad_account_before_any_order	transport_tests
+tests	fn a_secret_in_an_error_text_is_taken_out	transport_tests
+tests	fn start_refuses_a_held_position_open_orders_and_a_sleeve_stop	hook_start_tests
+tests	fn the_limit_constant_is_the_paper_table	limits_tests
+tests	fn each_limit_refuses_and_a_missing_fact_refuses	limits_tests
+tests	fn the_hook_reads_the_account_for_each_order_and_refuses_when_it_cannot	hook_tests
+tests	fn the_stop_cancels_open_orders_keeps_the_position_and_sends_no_new_order	hook_tests
+tests	fn a_loss_stop_through_the_engine_keeps_the_broker_position	hook_tests
+tests	fn the_broker_loss_stop_asks_the_engine_to_stop	hook_tests
+tests	fn client_order_ids_are_unique_short_journaled_and_never_repeated	hook_tests
+tests	fn a_failed_send_reads_the_order_by_its_client_id_and_never_retries	hook_tests
+tests	fn three_api_errors_in_a_row_end_the_run	hook_tests
+tests	fn orders_are_day_limit_orders_with_the_quote_as_the_limit	hook_tests
+tests	fn no_option_and_no_other_symbol	hook_tests
+tests	fn no_margin_the_order_value_must_be_inside_the_cash	hook_tests
+tests	fn at_most_six_orders_a_minute_and_ten_a_day_and_the_budget	hook_tests
+tests	fn the_order_journal_is_under_the_ignored_folder_and_each_line_has_the_time	hook_tests
+tests	fn a_sell_that_makes_the_position_negative_is_refused	hook_tests
+tests	fn the_market_clock_gate_open_closed_and_failed	helpers_tests
+tests	fn a_reply_that_does_not_match_the_request_marks_the_order_failed_and_stops_the_run	hook_tests
+tests	fn a_filled_quantity_above_the_order_or_negative_or_not_whole_is_refused	hook_tests
+tests	fn a_reply_with_no_id_is_read_by_the_client_id_so_no_open_order_is_untracked	hook_tests
+tests	fn a_status_read_for_another_order_or_with_a_bad_fill_stops_the_run	hook_tests
+tests	fn the_cancels_at_a_stop_skip_the_budget_and_the_error_count	hook_tests
+tests	fn an_exit_with_no_stop_cancels_the_open_orders	hook_tests
+tests	fn a_restart_keeps_the_day_pnl_from_the_journal	hook_tests
+tests	fn one_failed_send_counts_once_in_the_error_count	hook_tests
+tests	fn a_refused_start_with_an_open_order_that_is_not_ours_sends_no_cancel	hook_tests
+tests	fn a_stop_cancels_only_the_orders_that_this_program_sent	hook_tests
+tests	fn a_status_read_that_falls_from_filled_1_to_filled_0_is_refused_and_stops_the_run	hook_tests
+tests	fn the_inside_the_repo_check_resolves_dots_symlinks_and_relative_paths	host_tests
+tests	fn send_is_refused_in_a_claude_code_or_cloud_session	host_tests
+tests	fn send_needs_the_order_host_file_with_this_host_name	host_tests
+tests	fn without_the_paper_keys_the_start_gate_uses_the_new_york_hours_and_no_request	host_tests
+tests	fn the_contract_list_host_of_the_data_module_is_the_paper_host_of_the_order_code	tasks_tests
+tests	fn the_committed_order_task_file_has_the_three_approved_entries	tasks_tests
+tests	fn a_session_send_is_refused_without_the_task_name_or_with_other_arguments_or_after_the_end_date	tasks_tests
+tests	fn on_the_laptop_the_order_host_file_rule_stays_with_or_without_the_task	tasks_tests
+tests	fn the_approved_task_in_a_session_reaches_the_account_check_and_other_commands_make_no_request	tasks_tests
+tests	fn the_firing_command_of_the_dcf_task_passes_the_task_check_only_with_the_task_poll_time	tasks_tests
+tests	fn the_order_task_sends_only_from_a_scheduled_firing	tasks_tests
+tests	fn the_counter_the_cap_and_the_next_id_come_from_the_broker_when_the_journal_is_empty	hook_start_tests
+tests	fn the_ten_a_day_cap_counts_the_orders_at_the_broker	hook_start_tests
+tests	fn the_day_loss_stop_uses_the_fills_at_the_broker	hook_start_tests
+tests	fn a_position_of_ours_from_an_earlier_day_is_continued_and_the_rule_may_sell_it	hook_start_tests
+tests	fn a_position_that_is_not_ours_refuses_the_start_and_sends_and_cancels_nothing	hook_start_tests
+tests	fn the_sleeve_peak_comes_from_the_broker_history_and_a_missing_history_refuses	hook_start_tests
+tests	fn a_full_page_of_orders_refuses_because_the_list_may_be_cut	hook_start_tests
+tests	fn an_order_of_another_process_between_the_start_and_the_send_stops_the_run_and_is_not_adopted	hook_start_tests
+tests	fn a_refused_client_id_stops_the_run_and_the_existing_order_is_not_adopted	hook_start_tests
+tests	fn the_journal_tee_takes_out_a_key_and_an_account_number_itself	helpers_tests
+tests	fn the_committed_kill_file_refuses_an_order_and_stops_a_run_at_its_next_input	helpers_tests
+tests	fn each_journal_line_is_also_printed_with_the_prefix_and_without_a_key_or_an_account_number	helpers_tests
+tests	fn a_dry_run_reads_the_state_with_get_only_and_prints_a_summary_without_the_account_number	broker_state_tests
+tests	fn parsers_and_helpers_fixed_answers	broker_state_tests
+tests	fn step_b_buys_one_call_nearest_21_days_at_the_money_with_a_limit_at_the_ask	hook_option_tests
+tests	fn the_expiry_choice_and_the_window_of_control_6_d	hook_option_tests
+tests	fn control_6_a_one_long_call_only_one_position_no_put_no_short_no_second_contract	hook_option_tests
+tests	fn a_second_entry_while_a_position_is_open_is_refused_through_the_hook	hook_option_tests
+tests	fn control_6_b_the_max_loss_is_the_debit_times_100_and_must_be_inside_the_cap_and_the_cash	hook_option_tests
+tests	fn control_6_c_each_quote_refusal_sends_nothing_and_says_why	hook_option_tests
+tests	fn the_sell_rule_closes_the_call_with_a_limit_at_the_bid_and_a_wrong_reply_symbol_stops_the_run	hook_option_tests
+tests	fn control_6_e_the_alert_starts_at_the_first_loop_of_the_last_two_trading_days_and_repeats_in_each_loop	hook_option_tests
+tests	fn control_6_e_a_holiday_moves_the_alert_and_an_early_close_moves_the_deadline	hook_option_tests
+tests	fn control_6_e_a_position_that_no_order_of_ours_made_and_a_notice_are_stops	hook_option_tests
+tests	fn control_6_e_the_daily_stop_marks_a_long_option_at_its_bid_and_at_zero_with_no_bid	hook_option_tests
+tests	fn the_kill_file_the_other_process_and_the_cap_apply_to_the_option_branch	hook_option_tests
+tests	fn a_call_of_ours_from_an_earlier_day_is_continued_and_the_rule_may_close_it	hook_option_tests
+tests	fn a_dry_run_of_step_b_names_the_contract_makes_no_order_request_and_previews_the_checks	hook_option_tests
+tests	fn every_committed_task_is_admitted_by_the_committed_envelope	envelope_tests
+tests	fn a_task_outside_the_envelope_is_refused_for_each_field	envelope_tests
+tests	fn the_code_refuses_to_start_when_a_limit_of_the_envelope_and_of_the_code_differ	envelope_tests
+tests	fn the_report_passes_a_clean_day_and_prints_the_pairs_and_the_spread_paid	report_tests
+tests	fn the_report_breaches_for_each_reason	report_tests
+tests	fn the_gate_list_shows_each_date_and_the_record_finds_a_changed_verdict	report_tests
+tests	fn a_breach_blocks_the_start_until_the_cleared_file_is_on_main_and_an_unreadable_file_blocks_too	report_tests
+tests	fn the_report_data_is_read_with_get_requests_only_and_our_orders_are_found	report_tests
+tests	fn the_client_id_carries_the_sleeve_and_the_old_id_of_step_a_still_counts	report_tests
+tests	fn the_report_names_the_sleeve_of_each_id_and_prints_the_scorecard_and_the_reads	report_tests
+tests	fn a_refused_second_buy_never_replaces_the_held_contract	hook_option_tests
+tests	fn a_buy_that_the_broker_refuses_does_not_set_the_contract	hook_option_tests
+tests	fn a_cancel_counts_toward_the_ten_a_day_cap_at_run_time	hook_tests
+tests	fn the_cancels_of_a_stop_and_of_an_earlier_run_of_the_day_count_too	hook_tests
+tests	fn the_report_counts_a_cancel_as_an_order	hook_tests
+tests	fn an_entry_needs_the_market_calendar_a_trading_day_for_the_expiry_and_an_expiry_inside_the_task	hook_option_tests
+tests	fn the_strike_is_the_nearest_whose_debit_is_inside_the_cap_and_which_passes_control_6_c	hook_option_tests
+tests	fn the_percent_limits_use_the_sleeve_capital_not_the_account	hook_option_tests
+tests	fn the_option_fills_of_the_journal_carry_the_multiplier_and_the_stock_fills_stay_out	hook_option_tests
+tests	fn the_age_of_an_option_quote_is_measured_from_the_read_of_the_snapshot	hook_option_tests
+tests	fn a_failed_read_of_the_option_feed_is_logged_counts_as_an_api_error_and_never_sets_the_mark_to_zero	hook_option_tests
+tests	fn a_dry_run_buy_of_one_share_gives_a_day_pnl_of_the_price_move_only	hook_option_tests
+tests	fn a_send_buy_of_one_share_filled_at_p_with_a_later_mid_m_gives_a_day_pnl_of_m_minus_p_only	hook_option_tests
+tests	fn m06_the_cap_is_by_sleeve_so_the_stock_orders_of_spy_a_do_not_count_in_the_option_sleeve	hook_start_tests
+tests	fn m16_a_quantity_that_differs_from_ours_on_our_own_contract_is_a_stop_and_refuses_the_start	hook_start_tests
+tests	fn m19_two_option_positions_at_the_start_refuse_the_run_even_when_one_is_ours	hook_start_tests
+tests	fn m18_and_m20_the_option_flag_and_the_capital_share_range_are_checked	hook_start_tests
+tests	fn the_task_file_and_the_envelope_refuse_an_unknown_field	envelope_tests
+tests	fn a_task_with_a_future_owner_word_an_unknown_strategy_or_no_task_is_not_admitted	envelope_tests
+tests	fn the_strike_search_goes_from_the_money_up_to_15_percent_above_and_stops_at_the_first_strike_that_passes	hook_option_tests
+tests	fn many_strikes_are_read_in_chunks_and_the_search_stops_at_the_first_chunk_with_a_pass	hook_option_tests
+tests	fn a_sell_to_close_is_never_sent_after_a_stop_or_a_kill	hook_option_tests
+tests	fn a_dcf_stocks_task_is_admitted_with_the_sleeve_history_and_its_send_needs_the_first_build_date	envelope_tests
+tests	fn the_window_has_fixed_times_and_moves_with_an_early_close	limits_tests
+tests	fn a_stock_run_sends_no_order_outside_the_window_and_a_closing_sell_goes_until_15_55	limits_tests
+tests	fn on_an_early_close_day_the_window_moves_with_the_close_and_the_run_needs_the_calendar	limits_tests
+tests	fn the_option_run_uses_the_window_and_the_calendar_of_the_day_too	limits_tests
+tests	fn flat_at_close_sells_our_position_between_15_45_and_15_55_and_the_default_leaves_it	limits_tests
+tests	fn flat_at_close_sells_the_option_at_the_bid_in_the_closing_window	limits_tests
+tests	fn a_task_has_the_full_session_by_default_and_a_shorter_window_needs_its_reason	limits_tests
+tests	fn a_day_that_reached_the_cap_and_refused_the_next_order_is_risk_pass_with_a_cap_reached_line	limits_tests
+tests	fn the_refusal_at_the_cap_stops_the_run_as_a_planned_stop	limits_tests
+tests	fn the_tenth_order_never_makes_eleven_and_the_day_is_cap_reached_not_a_breach	limits_tests
+tests	fn a_start_on_the_expiry_day_reads_the_calendar_back_and_writes_the_alert	hook_sync_tests
+tests	fn a_buy_that_the_simulator_fills_and_the_broker_cancels_unfilled_leaves_the_engine_flat_and_the_sell_signal_makes_no_order	hook_sync_tests
+tests	fn a_fill_at_the_broker_that_the_simulator_did_not_make_syncs_the_engine_up_to_one	hook_sync_tests
+tests	fn a_dry_run_and_an_order_with_equal_fills_make_no_sync	hook_sync_tests
+tests	fn a_fill_in_the_cancel_race_is_synced_and_the_next_buy_is_refused_by_the_broker_position	hook_sync_tests
+tests	fn the_known_sleeve_of_an_id_and_the_ids_of_a_sleeve	ledger_tests
+tests	fn the_sum_of_the_sleeve_ledgers_equals_the_broker_total_after_a_part_fill_of_each	ledger_tests
+tests	fn the_order_history_is_read_in_pages_and_each_order_once	ledger_tests
+tests	fn a_sell_of_sleeve_a_is_refused_when_a_holds_nothing_and_b_holds_one_share	ledger_tests
+tests	fn an_open_order_of_another_sleeve_is_expected_and_an_opposite_one_makes_the_order_wait	ledger_tests
+tests	fn a_manual_position_with_no_prefix_blocks_the_start_of_every_sleeve_and_is_a_breach_in_the_report	ledger_tests
+tests	fn the_account_daily_loss_stop_stops_both_sleeves	ledger_tests
+tests	fn a_sleeve_stop_stops_only_its_own_sleeve	ledger_tests
+tests	fn a_wash_trade_refusal_of_the_broker_is_a_refusal_not_an_api_error	ledger_tests
+tests	fn control_6_e_by_the_program_sells_the_call_to_close_from_14_30_of_the_day_before_the_last_trading_day	hook_close_tests
+tests	fn control_6_e_by_the_program_is_one_working_order_repriced_at_most_every_5_minutes_inside_the_cap	hook_close_tests
+tests	fn the_close_only_run_ends_at_once_with_no_option_and_waits_for_the_close_window	hook_close_tests
+tests	fn the_close_only_run_sells_the_call_with_the_deterministic_client_id_and_reports_the_end	hook_close_tests
+tests	fn the_close_only_run_never_sends_an_order_that_opens_or_adds_and_keeps_the_cap_of_the_day	hook_close_tests
+tests	fn two_processes_send_one_close_the_second_waits_or_follows_the_first	hook_close_tests
+tests	fn a_new_entry_is_refused_when_its_close_window_is_open_already	hook_close_tests
+tests	fn the_report_breaches_when_a_call_is_held_at_the_end_of_a_day_inside_its_close_window	report_tests
+tests	fn a_replace_chain_with_a_part_fill_on_the_first_and_the_rest_on_the_last_gives_the_right_ledger	history_tests
+tests	fn a_start_with_fills_and_no_source_of_the_daily_closes_refuses	history_tests
+tests	fn after_a_notice_a_person_closes_what_the_event_left_and_a_run_is_still_refused	history_tests
+tests	fn the_close_command_sells_at_most_the_ledger_position_and_never_buys	hook_close_tests
+tests	fn the_close_command_is_refused_after_a_kill_without_after_kill_and_allowed_with_it	hook_close_tests
+tests	fn the_close_command_may_run_after_a_sleeve_stop_and_after_the_account_stop	hook_close_tests
+tests	fn at_the_cap_one_closing_order_goes_the_report_shows_a_note_and_a_second_one_is_refused	hook_close_tests
+tests	fn an_adjustment_removes_a_position_so_the_reconcile_passes_after_a_manual_close	ledger_tests
+tests	fn a_negative_or_too_large_adjustment_fails_closed	ledger_tests
+tests	fn an_unknown_field_in_the_adjustments_file_is_refused	ledger_tests
+tests	fn a_broker_expiry_or_exercise_goes_to_the_sleeve_that_holds_the_contract_and_the_ledger_balances	ledger_tests
+tests	fn the_sleeve_peak_is_rebuilt_from_the_broker_history_in_a_new_container_and_the_file_follows_it	ledger_tests
+tests	fn the_account_daily_loss_stop_is_2_percent_of_the_sum_of_the_capitals_of_the_running_sleeves	account_tests
+tests	fn the_gross_of_a_sleeve_is_its_own_positions_so_the_numbers_of_2026_12_16_pass	account_tests
+tests	fn the_account_gross_limit_still_refuses_a_buy_of_a_sleeve_that_holds_nothing	account_tests
+tests	fn a_sleeve_counts_its_share_of_a_position_and_an_unknown_ledger_refuses	account_tests
+tests	fn the_shares_in_the_option_sleeve_ledger_count_in_its_gross_and_a_ledger_that_the_broker_does_not_hold_refuses	account_tests
+tests	fn spy_a_and_spy_opt_b_buy_at_the_same_time_against_the_cash_and_the_gross_of_one_account	account_tests
+tests	fn a_start_marks_a_held_call_at_its_bid_and_the_option_reads_count_in_the_budget	hook_start_tests
+tests	fn a_failed_patch_reads_the_replacement_back_by_its_new_client_id	hook_start_tests
+tests	fn a_start_with_no_local_journal_keeps_a_positive_cash_flow_of_the_broker	history_tests
+tests	fn a_sale_of_a_position_of_an_earlier_day_in_a_new_container_gives_the_true_day_pnl_and_no_stop	history_tests
+tests	fn a_new_container_whose_journal_has_only_its_own_fill_keeps_the_fills_of_the_earlier_firings	history_tests
+tests	fn the_start_of_firing_c_of_2026_12_08_gives_the_true_day_cash_flow_for_each_kind_of_journal	history_tests
+tests	fn a_start_follows_a_replace_chain_that_carries_its_earlier_fills	history_tests
+tests	fn the_journal_counts_the_carried_fill_of_a_replace_chain_once	history_tests
+tests	fn the_journal_counts_a_chain_of_three_once_next_to_an_order_with_no_chain	history_tests
+tests	fn before_16_20_the_report_names_the_price_of_today_as_the_last_bar_value	history_tests
+tests	fn a_sleeve_whose_own_cash_is_spent_is_refused_even_when_the_account_has_cash	ledger_tests
+tests	fn two_sleeves_deciding_at_the_same_moment_never_pass_their_capital_shares_and_the_account_cash_is_a_refusal	ledger_tests
+tests	fn an_http_429_is_an_api_error_and_three_in_a_row_end_the_run	ledger_tests
+tests	fn the_ledger_counts_units_of_one_ten_thousandth_of_a_share_with_no_float	ledger_tests
+tests	fn the_5_pct_limit_of_a_past_order_day_uses_the_close_before_the_day_not_the_close_of_the_day	report_tests
+tests	fn the_report_shows_a_targets_file_that_no_run_used_once_and_scores_the_used_file	report_tests
+tests	fn a_targets_file_with_an_order_of_its_own_or_replaced_after_its_order_days_is_used	report_tests
+tests	fn the_report_applies_the_cap_of_a_persons_close_of_the_run_on_an_order_day	report_tests
+tests	fn the_report_uses_the_6g_cap_for_dcf_stocks_and_no_new_order_on_another_day	report_tests
+tests	fn an_account_move_without_a_sleeve_move_does_not_change_the_sleeve_numbers	gate_tests
+tests	fn the_run_and_the_report_give_the_same_stop_numbers_on_the_same_history	gate_tests
+tests	fn a_held_name_with_no_close_makes_the_sleeve_stop_not_checkable_and_the_sleeve_does_not_start	gate_tests
+tests	fn a_weekend_a_holiday_and_today_before_its_bar_are_not_a_stop_not_checkable	gate_tests
+tests	fn a_market_day_with_no_order_is_no_run_or_no_signal_and_counted_apart	gate_tests
+tests	fn three_sleeves_deciding_together_stay_under_the_sum_of_their_shares	ledger_tests
+tests	fn the_stop_markers_are_read_from_the_watchlists_and_a_bad_marker_fails_closed	stops_tests
+tests	fn the_committed_stops_file_has_the_stop_of_2026_12_10_and_a_bad_file_fails_closed	stops_tests
+tests	fn a_marker_write_is_confirmed_by_a_read_a_used_name_counts_as_written_and_a_failed_write_is_tried_three_times	stops_tests
+tests	fn a_sleeve_stop_in_one_container_holds_the_sleeve_in_a_fresh_container_and_writes_its_marker_on_the_paper_host	stops_tests
+tests	fn a_failed_marker_write_gives_the_alert_line_and_the_run_stays_stopped	stops_tests
+tests	fn the_marker_write_goes_to_the_paper_host_whatever_the_base_url_setting	stops_tests
+tests	fn a_sleeve_stop_on_a_market_move_is_a_stop_of_that_sleeve_and_not_a_breach	stops_tests
+tests	fn a_held_stock_with_no_trade_yet_is_valued_at_the_close_of_the_session_before_and_every_sleeve_starts	gate_tests
+tests	fn a_stop_that_is_not_checkable_holds_its_own_sleeve_only_until_the_close_or_the_cleared_file	gate_tests
+tests	fn a_failed_price_read_an_option_and_a_date_with_no_spy_bar_have_no_last_close_rule	gate_tests
+tests	fn a_stock_bought_today_with_no_bar_is_valued_at_its_fill_of_today	gate_tests
+tests	fn an_order_submitted_after_a_stop_of_its_day_is_a_breach_and_one_before_it_is_not	stops_tests
+tests	fn the_report_of_2026_12_10_finds_the_vnom_order_after_the_stop_of_11_49	stops_tests
+top	mod report_admission_tests	report_admission_tests
+tests	static ENV_LOCK	test_support
+tests	const T0	test_support
+tests	const ACCOUNT_NUMBER	test_support
+tests	const START_REQUESTS	hook_tests
+tests	const KEY	test_support
+tests	const SECRET	test_support
+tests	struct Req	test_support
+tests	struct Ord1	test_support
+tests	struct World	test_support
+tests	fn world	test_support
+tests	struct Mock	test_support
+tests	fn order_json	test_support
+tests	impl Transport for Mock	test_support
+tests	struct Buf	test_support
+tests	impl Write for Buf	test_support
+tests	impl Buf	test_support
+tests	fn tmp	test_support
+tests	fn inp	test_support
+tests	struct Rig	test_support
+tests	fn rig_with	test_support
+tests	fn rig	test_support
+tests	fn decide	test_support
+tests	fn posts	test_support
+tests	fn live_host	test_support
+tests	fn good_facts	test_support
+tests	fn buy1	test_support
+tests	fn good_reply	hook_tests
+tests	fn send_with_reply	hook_tests
+tests	fn host_env	test_support
+tests	const TASKS	tasks_tests
+tests	fn task_req	tasks_tests
+tests	fn read_tasks	tasks_tests
+tests	fn our_order	test_support
+tests	fn started	test_support
+tests	const OSYM	test_support
+tests	const OTHER_SYM	test_support
+tests	fn contract	test_support
+tests	fn quote	test_support
+tests	struct FixtureFeed	test_support
+tests	impl OptionFeed for FixtureFeed	test_support
+tests	fn base_contracts	test_support
+tests	struct OOrd	test_support
+tests	struct OWorld	test_support
+tests	fn plain_calendar	test_support
+tests	fn oorder_json	test_support
+tests	struct OMock	test_support
+tests	impl Transport for OMock	test_support
+tests	struct ORig	test_support
+tests	fn oworld	test_support
+tests	fn orig_with	test_support
+tests	fn orig_build	test_support
+tests	fn orig	test_support
+tests	fn oposts	test_support
+tests	fn spy	test_support
+tests	fn refusal_text	test_support
+tests	fn ny_ms	test_support
+tests	fn envelope_text	test_support
+tests	fn tasks_text	test_support
+tests	fn rep_order	test_support
+tests	fn rep_data	test_support
+tests	fn report_env	test_support
+tests	fn priced_chain	hook_option_tests
+tests	struct BuyThenSell	hook_sync_tests
+tests	impl Strategy for BuyThenSell	hook_sync_tests
+tests	fn engine_cfg	hook_sync_tests
+tests	fn rig_on	test_support
+tests	fn sleeve_order	test_support
+tests	fn held_world	hook_close_tests
+tests	fn orig_at	hook_close_tests
+tests	fn set_now	hook_close_tests
+tests	fn co_run	hook_close_tests
+tests	fn all_posts	hook_close_tests
+tests	const FIXED_ID	hook_close_tests
+tests	fn rig_build	test_support
+tests	fn adj	ledger_tests
+tests	fn close_quote	hook_close_tests
+tests	fn day_1208_start	history_tests
+tests	fn chain_start_cash_flow	history_tests
+tests	fn chain_order	history_tests
+tests	fn marker	test_support
+tests	fn thin_name_data	gate_tests
+tests	const MONDAY	gate_tests

@@ -1,0 +1,20 @@
+Split of rust/src/trading/algo/paper.rs into rust/src/trading/algo/paper/. Python 3, no packages.
+
+RUN AGAIN after paper.rs changed on an older branch (S = this folder, R = the repo root):
+  1. Get the new one-file paper.rs outside the repo, for example
+       git -C R show <branch>:rust/src/trading/algo/paper.rs > S/paper.orig.rs
+     (With a merge, resolve it as one file first.)
+  2. python3 -I S/split.py S/paper.orig.rs R
+     It replaces R/.../algo/paper/ and removes paper.rs. Hand edits in paper/ are lost.
+     "items with no line in map.txt": add each to map.txt as container<TAB>item<TAB>file, then run again.
+  3. python3 -I S/fix_vis.py S/paper.orig.rs R
+     Runs the split and cargo check until the build passes; adds to vis.txt each `pub(super)` that the compiler needs.
+  4. python3 -I S/prove.py S/paper.orig.rs R/rust/src/trading/algo/paper
+     Only use, mod, brace, cfg(test) and include path lines may differ; "not found" must be empty.
+  5. cargo test --manifest-path R/rust/Cargo.toml --locked --lib -- trading::algo
+     If `no_order_code_in_the_repo` names a file of paper/ that has new order code, review it, then add it to
+     ORDER_FILES in rust/src/trading/algo/source.rs (that file is edited by hand, the split does not touch it).
+
+Files: split.py (the split), lex.py (item reader), map.txt (item -> file), vis.txt (visibility), fix_vis.py, prove.py,
+check_vis.py (optional: lists pub(super) names that no other file names). gen_map.py made the first map.txt from line
+numbers of the first paper.rs: do not run it again.
