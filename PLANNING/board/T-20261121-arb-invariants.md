@@ -2,10 +2,10 @@
 id: T-20261121-arb-invariants
 title: A register of no-arbitrage relations and an automatic daily check of all of them
 area: engine
-status: in-progress
+status: backlog
 owner: louellet-git
 head: quant
-branch: claude/quant-arb-daily
+branch:
 story: E4.S2
 order: 0.9
 branch: claude/quant-arb-daily
@@ -58,3 +58,5 @@ Note of Quality and Risk: a runner keeps the cache path (`compare_vx` takes a hi
 
 2026-12-23: two parts are built. `fa arb run --symbol T --from D --to D` shows the breaks that stay over the stored dates. The relation VIX-REPLICATION is active for SPX: a measurement with no tolerance; the
 store has no published VIX file, so no gap was measured. Open: the run on each market day without a person. It needs the host, and no strategy or check uses a break of an indicative feed today.
+
+2026-12-23: the two parts are on main (PR 625). The ticket waits for the host; its last part is the run on each market day.

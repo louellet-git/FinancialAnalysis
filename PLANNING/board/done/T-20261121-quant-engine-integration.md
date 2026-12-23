@@ -2,7 +2,7 @@
 id: T-20261121-quant-engine-integration
 title: Repeatable steps of the quant studies into the engine (the table)
 area: engine
-status: in-progress
+status: done
 owner: louellet-git
 head: quant
 story: E4.S4
@@ -62,3 +62,14 @@ Board update 2026-12-05 (Head of Staff): back to `backlog`. A part is merged (PR
 - Rows 3 and 4 are built: `fa recon rich-cheap --dates D1,D2,... --bills-by-bucket` and `fa forwards check --stats --from-store`. They give the numbers of the notes (one standard deviation: 2.2, the note
   has 2.3 from rounding).
 - Row 2 is closed with no build: its question has its answer (the Treasury 1Y is the 52-week bill, +0.7 bp), row 4 gives GSW minus Treasury at 1Y, and no program uses the rest.
+
+2026-12-23, the end of the table. Each row of quant is a command or is closed with a reason:
+- Commands: 1 (`fa recon history --lasting`), 3, 4 (PR 623), 9 to 12 (PR 196), 20a and 21 (PR 625).
+- 2: closed, see above.
+- 5 (HQM spot against GSW zero plus spread): closed. `fa recon bonds` has the HQM test, and no program uses the rest.
+- 13, 14, 15, 17 (option bots: run log, variants, leaderboard, signal tests): closed. The option bots are not a profit path, and no new bot test is planned. The trials are counted in `trading/hypotheses/QUEUE.md`.
+- 18, 19 (seeds and timings of the Bates fit): closed. No program or decision uses them; `fa vol fit --seed N` gives one seed.
+- 20b, 20c, 20e, 20f (roughness, skew at the money, VIX parity against VX, volume filter): closed. No strategy or check uses them. 20d exists in `fa options check`.
+- 22 (filter and marker values): closed. One run for each value is enough: `fa options check --iv-mark N`.
+- 28, 30 (archive plan and report): closed until the host exists; the continuous capture needs it.
+The rows of other heads are requests to them and are in their own lists.
