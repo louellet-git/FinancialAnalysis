@@ -21,9 +21,55 @@ h is the outside part of the profit in the 3 years before the date. The truth is
   This is a reason for a different method, not for a different reading of this test. No second method runs on these years.
 
 ## What changed in the programs
-- `fa dcf auto`, `fa dcf screen` and `fa dcf sleeve` print a data check on stderr when the outside part after the share count is 0.10 or more, or when the part is not known and the book part is 0.10 or more. `--explain` has a row.
+- `fa dcf auto` and `fa dcf screen` print a data check on stderr when the outside part after the share count is 0.10 or more, or when the part is not known and the book part is 0.10 or more. `--explain` has a row.
 - No value, no list, no log and no CSV file changes. The code of the cut is removed, because no band can use it.
 - `fa dcf outside-check` makes the test numbers again.
+- Check on the S&P 500 list, date 2026-12-15, seed 7, the program before and after: the CSV of `screen` and the CSV of `implied` are equal byte for byte. The screen gives the warning for 25 of the 503 names.
+- `fa dcf sleeve` has the same check for the names of its list. It cannot run for `dcf-sleeve-paper-v1`: that list comes from the fixed engine of commit b6109ad, which does not have the check. For the names of v1, use `fa dcf screen NAMES --as-of D`.
+
+## The 20 names of 2026-12-08 without the companies with outside owners
+**After the fact, with a rule that is not part of v1.** No list, log, target or trade of v1 changes.
+
+The fixed engine (b6109ad) with the data cut of 2026-12-04 gives the committed list again: 20 of 20 names and ranks. With the companies of the leave-out rule excluded, **10 of the 20 names change**:
+
+| | Names |
+|---|---|
+| Leave | CF, DVA, FNF, HESM, KNTK, MGM, PR, RYAN, VIRT, VNOM |
+| Come in | APTV, EOG, FCFS, GEN, IT, KNX, LULU, PBF, SJM, WEX |
+
+| Name | Part of the profit, 3 years | After the share count |
+|---|---|---|
+| RYAN | 0.657 | 0.627 |
+| KNTK | 0.526 | 0.522 |
+| VIRT | 0.482 | 0.481 |
+| VNOM | 0.454 | 0.454 |
+| HESM | 0.644 | 0.389 |
+| MGM | 0.278 | 0.271 |
+| DVA | 0.277 | 0.259 |
+| PR | 0.258 | 0.245 |
+| CF | 0.179 | 0.178 |
+| FNF | 0.077 | 0.073 |
+
+- The rule leaves out 143 of the 803 companies of the universe that have data. So 18% of the companies are 50% of the list: a rank on value / price picks the companies with this fault.
+- Nine of the ten have a part of 0.10 or more after the share count and get the warning. FNF (0.073) does not.
+
+## The past list of 2018 to 2026 (S3b) without these companies
+**After the fact, with a rule that is not part of v1. Not a test: the fault was known before the run, the years are not blind, and the universe is the list of today (survivor bias).**
+
+| Price returns after the cost, 2018-03-20 to 2026-11-20 | Base | Without outside owners | Difference |
+|---|---|---|---|
+| Sleeve, a year | +22.45% | +21.94% | -0.51 points |
+| Benchmark (equal weight of the eligible names), a year | +14.77% | +14.92% | +0.15 points |
+| **Excess of the sleeve, a year** | **+7.68%** | **+7.02%** | **-0.66 points** |
+| Newey-West t of the monthly excess | 2.12 | 1.87 | |
+| Largest fall | -54.0% | -47.8% | |
+
+- The excess falls by about one tenth. So most of the past excess does not come from this fault. This does not show that the rest is an edge.
+- The page of S3b gives +8.27% (`sleeve_backtest_2026-11-30.md`). The base here is +7.68% because the engine and the store are newer. Compare only the two columns above.
+- **The runs.** Two commands of the design, section 11, 2026-12-23 07:27:48 to 07:28:41 UTC. Program: commit b8a644fe (branch `claude/f-outside-owners-variant-1223`, a one-time variant, not for `main`), SHA-256 cf46603f93352e664f3c02c49512f7926c65953f9a85a510c59f098b81977591. Store 385e6c48e, stored prices only (Nasdaq).
+- **Window reads,** accepted by Quality and Risk before the runs: `a009-weekly-hold-v1`, `value-rank-sp500-v1`, `value-rank-sp500-v2`. Reason: "Information only, order of the Head of Staff of 2026-12-23: the effect on the S3b past list of leaving out the companies with outside owners.
+  The fault was known before the run; no rule, choice or verdict uses the result." The records are in `trading/runs/`.
+- Two earlier starts (07:26:32 and 07:26:34 UTC) used a program that did not match the panels. The program refused them and gave no result. Their records are also in `trading/runs/`.
 
 ## Why no check found the fault before
 | Check | What it looks at | Why it did not see the claim |
