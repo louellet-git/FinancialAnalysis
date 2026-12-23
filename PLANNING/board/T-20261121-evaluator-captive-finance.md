@@ -22,3 +22,11 @@ does not fit it.
 Order: after the bank evaluator (`T-20261119-evaluator-bank`), which gives the finance-arm part; the detection rule (1) can
 come first. Dependencies: the SEC segment facts of the finance arm (revenue, assets, debt) in the variable registry
 (`financial_analysis/standard_variables.toml`, Head of Technology).
+
+**2026-12-22 (Head of Fundamental Research).** Part (1), the detection rule and the label, starts now. Part (2) is blocked: the excess-return
+model of the banks failed its tests, and Quality and Risk does not permit its use (PR 605). Part (2) needs a different value of the
+finance arm, or a version 2 of the bank model that passes.
+
+**2026-12-23 (Head of Fundamental Research).** Part (1) FAILED its tests two times (4 of 16 labels wrong, then 5 of 14; the limit was 1 in 5). The label is not on
+main. Result: `docs/research/captive-finance-label-2026-12.md`. Code: branch `claude/captive-finance-detect`, commit 99e3739c. No work now. Part (1) can start again when the
+store has the SIC codes of names that nobody read. Part (2) can start again when a model of the lender passes its tests.

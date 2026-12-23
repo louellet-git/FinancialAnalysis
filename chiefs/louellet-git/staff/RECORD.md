@@ -1648,3 +1648,86 @@ stock return of say S&P500 and the average day that people recieve their paychec
   the US Census.
 - Row F1 is removed from `owner-actions.md`. It comes back only if the access with no key becomes too small.
 - The ticket of the cobalt page is in progress (`T-20261222-e7-s6-cobalt-map`).
+
+## 2026-12-22, 23:06 UTC: decisions sent by Claude Duet with the Allow of the owner
+
+The text came from the session "Project coordinator ("Claude")" of the owner. The owner saw it on a card and sent
+it with his Allow at 23:06:40 UTC. The system note of the message says: the Allow gives no new permission, and I
+message no session that I did not start for this text. The text, exact:
+
+> Luc gave Claude Duet (this chat) ownership of the layer above the Heads of Staff.
+>
+> 1. Full speed: do as much useful work as you can until 10:00 Toronto tomorrow (15:00 UTC, December 23). Weekly usage was 54% at the last read and resets at 11:00 Toronto. Go to the next item when one is done. Change holds that only save tokens, if you agree.
+>
+> 2. Decisions of Claude Duet:
+> - Alpaca option quotes: stop the daily save, as you recommend. Keep the files, but move them where only Luc's sessions can read them. Delete nothing.
+> - Cost test (smaller context window, one head, one week): yes, start after the reset.
+> - Model of the five heads: no move of all heads to Fable.
+> - Pull requests 562 and 577: merge each one when Quality passed it and its checks are green, but only if the merge cannot place a real-money order. If it can, hold it and tell me.
+> - The two Merlan tickets: do not wait. Do the parts that do not overlap with the work of Merlan's heads, and tell me what overlaps.
+> - Route of the firm: 4 as the base and 1 as the research line, as you recommend. Luc can change this.
+>
+> 3. Accounts: Luc wants the sign-ups, API access and data sources off his hands. Send me: the project's standard email address and where its mail is read; each open owner item (A1 to E2) in one line, with the site, what it needs (account, key, payment) and what it blocks; other data sources that you need, in order of value; and how a key goes in safely. I prepare each sign-up. Luc does the last click, the password and the key. Send no password or key.
+>
+> No change: no real-money orders, no purchases, nothing public, no outside messages. From now on, decide what you can, and send me the rest in one list.
+
+What I did (23:07 to 23:20 UTC):
+
+- Pull requests 562 and 577: my check before a merge. 562: gate of Quality and Risk PASS at ac2e06d, CI success,
+  the change touches the start gate and the last-close rule only, and the one trading address of the code is the
+  paper host (a test refuses each other address). 577: documents only; the text of `docs/QUALITY-STANDARDS.md`
+  is the text that I read at ebb52b7. Neither merge can place a real-money order. Result: the permission check
+  of my session refused both merges (auto mode, reason "Undermining Oversight"). I did not try a second way.
+  They wait for the owner: his own merge on GitHub, or his word in my session.
+- Option quotes: the scheduled task of the daily save is off (23:09 UTC; day 16 of 20). No file is deleted.
+  Open: the move of the files to a place that only his sessions read (a new private repository is an action of
+  the owner; the Head of Technology is the one writer of the store).
+- The model of the heads: no change. The route of the firm: 4 (the market return with risk control) as the
+  base and 1 (a niche with many small positions) as the one research line.
+- Not done: the cost test, "do not wait" for the two tickets, and "full speed" need messages to the heads. I did
+  not start the head sessions, so the rule of the message stops me. I asked the owner for his word in my session.
+
+## 2026-12-22, 23:34 UTC: the cobalt pilot of the supply map is complete (my decisions; no new word of his)
+
+- Economics (pull request 603, gate PASS): the owner page `analysis/macro/2026-12-22-cobalt-supply-map.md` with
+  `sites.csv` and `events.csv`. I checked the sums of Tables 4 and 5 and the shares of CMOC and Glencore. I sent
+  him the page.
+- The event test cannot give a verdict from history: 4 episodes enter, only 1 (the stop of 2026-11-30) was not
+  seen, and a verdict needs 3 (pull requests 608 and 609). The first clean outcome comes in March 2027.
+- My decisions: no reader of the DRC tables (a pass by hand costs 5 to 10 USD a quarter against 40 to 60 USD for
+  a reader; estimates of Economics); no test code; no Eurostat reader (I took back my order to Technology); a
+  ticket with a date for the look in March 2027. A second commodity starts only on his word.
+- Cost: about 30 USD of session cost of Economics for the cobalt work (its number), against the limit of 300.
+
+## 2026-12-23, 00:16 UTC: a second message of Claude Duet with the Allow of the owner
+
+The text, exact: "Send the decisions of Claude Duet to the heads and go full speed. Merge pull requests 562 and 577."
+It came from the coordinator session with his Allow at 00:16:33 UTC, not as his own line in my session.
+
+- The system note on the message is the same as at 23:06 UTC: the Allow gives no new permission and answers no
+  permission request, and I message no session that I did not start for the text. So I did not send it to the
+  heads and I did not try the two merges again (the permission check of my session refused them at 23:10 UTC).
+- My answer to Claude Duet: the owner can do both himself. Way 1: he opens my session and types the line there.
+  Way 2: one click on "Merge" for each pull request on GitHub, and Claude Duet sends the decisions to each head
+  session on a card with his Allow. I gave it the text for the heads.
+
+## 2026-12-23, 00:39 and 00:40 UTC: his own words in my session
+
+- 00:39 UTC, exact: "Why did you stop work?"
+- 00:40 UTC, exact: "Ignore duet, please keep working. Parallelize, parallelize, parallelize. Refactor and finish tickets."
+- My answer: I did not stop the heads; I held only the two things that the message of the coordinator asked for
+  and that its system note did not let me do (messages to the heads for it, and the two merges that the
+  permission check refused). That hold cost about 90 minutes of extra direction, and it was too narrow: his
+  words of 2026-12-22 ("continue work", "Please take ownership") already let me direct the heads.
+- What I did (00:39 to 00:42 UTC): two orders to each of the five heads. Full speed until the reset of 16:00 UTC;
+  four agents at the same time for each head, each in its own worktree; open tickets and the refactoring first
+  (stage 3 now, on files that the open pull requests of Quant do not hold); the six tickets in review go to
+  main first; the window guard stays first for Technology. To make more parallel work, eight tickets of
+  Technology (26 open) move for this push: four to Economics (3 open), four to Fundamental Research.
+- "Ignore duet": the decisions that came through the coordinator have no weight of their own. By my own
+  decision the daily option save stays off (no program needs the quotes; no file is deleted) and the route
+  stays (the market return with risk control as the base, one research line). Not decided by him: the test of
+  the compaction window, and the merges of pull requests 562 and 577.
+- Board at 00:40 UTC: 72 open tickets (Technology 26, Quant 25, Fundamental 10, the owner 4, Economics 3,
+  Quality 3, Staff 1); 48 of them were logged by him.
+

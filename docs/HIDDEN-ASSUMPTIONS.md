@@ -1451,7 +1451,7 @@ the mapping and prints the warning. For IBM the debt includes the debt of the fi
 **194. (Changed 2026-12-22, A-047: the flows are now the four quarters to the last 10-Q, `base_roll`, default on.) The balance sheet and the flows can have different dates.**
 This stays true when the base does not roll: a flow of a 10-Q is missing, the fiscal year and its year to date have two scopes, or the rolled history is too short.
 Then the model prints a warning and uses the last fiscal year. These keep the fiscal-year base: `fa dcf pit`, `fa dcf returns`, `fa dcf walkforward` and the strategy `value-rank` (they read fiscal years only),
-`fa dcf premium-series` (the stored series has one base; `--rules base_roll=1` changes it), and the utility model. A premium of the stored series is not comparable with a premium of
+`fa dcf premium-series` (the stored series has one base; `--rules base_roll=1` changes it; the series has no banks, `bank_model=0`), and the utility model. A premium of the stored series is not comparable with a premium of
 `fa dcf implied` or `fa dcf price` with the default rules.
 
 **195. (Changed 2026-11-20, see #263: the count at the end of the period plus the dilution is now the default.)
