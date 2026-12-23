@@ -33,6 +33,7 @@
 #              counts the amount two times. A formula must not mix memo and line
 #              variables (a one-term fallback is permitted), and a rollup has no
 #              memo variable.
+#   no_period_date  true: the filing date of this variable does not count for the date of the period
 #   note       scope and precedence
 #
 # [[rollup]]   a total and the line variables that are its parts. The test framework
@@ -251,6 +252,86 @@ statement = "income_statement"
 memo = true
 tags = [
     "us-gaap/AssetImpairmentCharges",
+]
+
+[[variable]]
+name = "real_estate_depreciation_schedule_iii"
+statement = "income_statement"
+memo = true
+no_period_date = true
+note = "Depreciation of real estate of the year, from Schedule III. Read by the REIT model only (record A-051): no formula, no rollup."
+tags = [
+    "us-gaap/SECScheduleIIIRealEstateAccumulatedDepreciationDepreciationExpense",
+    "us-gaap/RealEstateAccumulatedDepreciationDepreciationExpense",
+]
+
+[[variable]]
+name = "gain_on_real_estate_sale"
+statement = "income_statement"
+memo = true
+no_period_date = true
+note = "Gain (positive) or loss on the sale of property in continuing operations. The first tag with a value. Read by the REIT model only (record A-051): no formula, no rollup."
+tags = [
+    "us-gaap/GainLossOnSaleOfProperties",
+    "us-gaap/GainsLossesOnSalesOfInvestmentRealEstate",
+    "us-gaap/GainLossOnSaleOfPropertiesNetOfApplicableIncomeTaxes",
+    "us-gaap/GainLossOnDispositionOfAssets1",
+    "us-gaap/GainLossOnDispositionOfAssets",
+    "us-gaap/GainLossOnSaleOfPropertyPlantEquipment",
+    "us-gaap/DisposalGroupNotDiscontinuedOperationGainLossOnDisposal",
+]
+
+[[variable]]
+name = "gain_on_disposal_discontinued"
+statement = "income_statement"
+memo = true
+no_period_date = true
+note = "Gain (positive) or loss on a disposal in discontinued operations. Read by the REIT model only (record A-051): no formula, no rollup."
+tags = [
+    "us-gaap/DiscontinuedOperationGainLossOnDisposalOfDiscontinuedOperationNetOfTax",
+    "us-gaap/GainLossOnDispositionOfRealEstateDiscontinuedOperations",
+]
+
+[[variable]]
+name = "real_estate_impairment"
+statement = "income_statement"
+memo = true
+no_period_date = true
+note = "Write-down of real estate. Read by the REIT model only (record A-051): no formula, no rollup."
+tags = [
+    "us-gaap/ImpairmentOfRealEstate",
+]
+
+[[variable]]
+name = "long_lived_impairment_held"
+statement = "income_statement"
+memo = true
+no_period_date = true
+note = "Write-down of long-lived assets that stay in use. Read by the REIT model only (record A-051): no formula, no rollup."
+tags = [
+    "us-gaap/ImpairmentOfLongLivedAssetsHeldForUse",
+]
+
+[[variable]]
+name = "long_lived_impairment_to_dispose"
+statement = "income_statement"
+memo = true
+no_period_date = true
+note = "Write-down of long-lived assets that will be sold. Read by the REIT model only (record A-051): no formula, no rollup."
+tags = [
+    "us-gaap/ImpairmentOfLongLivedAssetsToBeDisposedOf",
+]
+
+[[variable]]
+name = "dividend_per_share"
+statement = "income_statement"
+unit = "USD/shares"
+memo = true
+no_period_date = true
+note = "Dividends on one common share in the period: declared, else paid. On the share basis of the filing (share_basis puts it on the basis of today). Read by the REIT model only (record A-051): no formula, no rollup."
+tags = [
+    "us-gaap/CommonStockDividendsPerShareDeclared",
+    "us-gaap/CommonStockDividendsPerShareCashPaid",
 ]
 
 [[variable]]
@@ -1051,6 +1132,26 @@ tags = [
 ]
 
 [[variable]]
+name = "secured_debt"
+statement = "balance_sheet"
+memo = true
+no_period_date = true
+note = "Secured debt. An of-which number of the debt. Read by the REIT model only (record A-051): no formula, no rollup."
+tags = [
+    "us-gaap/SecuredDebt",
+]
+
+[[variable]]
+name = "unsecured_debt"
+statement = "balance_sheet"
+memo = true
+no_period_date = true
+note = "Unsecured debt. An of-which number of the debt. Read by the REIT model only (record A-051): no formula, no rollup."
+tags = [
+    "us-gaap/UnsecuredDebt",
+]
+
+[[variable]]
 name = "total_equity_incl_nci"
 statement = "balance_sheet"
 tags = [
@@ -1249,6 +1350,18 @@ statement = "cash_flow"
 tags = [
     "us-gaap/ProceedsFromSaleOfPropertyPlantAndEquipment",
     "us-gaap/ProceedsFromSaleOfProductiveAssets",
+]
+
+[[variable]]
+name = "proceeds_sale_real_estate"
+statement = "cash_flow"
+memo = true
+no_period_date = true
+note = "Cash from the sale of real estate. proceeds_sale_ppe has the property, plant and equipment tags. Read by the REIT model only (record A-051): no formula, no rollup."
+tags = [
+    "us-gaap/ProceedsFromSaleOfRealEstateHeldforinvestment",
+    "us-gaap/ProceedsFromSaleOfRealEstate",
+    "us-gaap/ProceedsFromSaleOfPropertyHeldForSale",
 ]
 
 [[variable]]

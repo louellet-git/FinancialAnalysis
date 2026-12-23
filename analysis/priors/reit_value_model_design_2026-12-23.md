@@ -172,3 +172,20 @@ This section wins over all sections above. Points 3 and 4 of section 7 are out.
 - a base year with `f(0)` not above 0: no forecast. It is out of the four cells, and its later result is printed as information (hotels in 2020 are the known case);
 - a real year with a known `f` at or below 0: it counts, below P10;
 - a real year with no FFO because of the gain rule, and a company with no later 10-K: out, counted by reason. If all of these together are above 10% of the base years, the page says that the cell is not representative, and the model is a screen.
+
+**The table of the new standard variables (written before the model code).** All are memo variables: no formula and no rollup reads them.
+
+| Variable | Tags (us-gaap), in their order |
+|---|---|
+| `real_estate_depreciation_schedule_iii` | `SECScheduleIIIRealEstateAccumulatedDepreciationDepreciationExpense`, `RealEstateAccumulatedDepreciationDepreciationExpense` |
+| `gain_on_real_estate_sale` | `GainLossOnSaleOfProperties`, `GainsLossesOnSalesOfInvestmentRealEstate`, `GainLossOnSaleOfPropertiesNetOfApplicableIncomeTaxes`, `GainLossOnDispositionOfAssets1`, `GainLossOnDispositionOfAssets`, `GainLossOnSaleOfPropertyPlantEquipment`, `DisposalGroupNotDiscontinuedOperationGainLossOnDisposal` |
+| `gain_on_disposal_discontinued` | `DiscontinuedOperationGainLossOnDisposalOfDiscontinuedOperationNetOfTax`, `GainLossOnDispositionOfRealEstateDiscontinuedOperations` |
+| `real_estate_impairment` | `ImpairmentOfRealEstate` |
+| `long_lived_impairment_held` | `ImpairmentOfLongLivedAssetsHeldForUse` |
+| `long_lived_impairment_to_dispose` | `ImpairmentOfLongLivedAssetsToBeDisposedOf` |
+| `dividend_per_share` (USD for each share) | `CommonStockDividendsPerShareDeclared`, `CommonStockDividendsPerShareCashPaid` |
+| `proceeds_sale_real_estate` | `ProceedsFromSaleOfRealEstateHeldforinvestment`, `ProceedsFromSaleOfRealEstate`, `ProceedsFromSaleOfPropertyHeldForSale` |
+| `secured_debt` | `SecuredDebt` |
+| `unsecured_debt` | `UnsecuredDebt` |
+
+The model also reads variables of the registry: `net_income_to_common`, `net_income`, `net_income_incl_nci`, `preferred_dividends`, `equity`, `preferred_equity`, `noncontrolling_interest`, `da_total`, `depreciation`, `asset_impairment`, `dividends_paid`, `shares_diluted`, `proceeds_sale_ppe`, `total_assets`, `total_debt`, `cash_and_equivalents`, `interest_expense`, `income_tax_expense`, `revenue`.

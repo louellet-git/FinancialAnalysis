@@ -41,6 +41,7 @@ fa dcf auto TICKER [OPTIONS]
   --table FILE    parameter table (default analysis/priors/process_priors_2026-11-19.toml)
   --as-of DATE    date of the model and of the yield curve (default today)
   --rules K=V,..  change a rule of the builder (a flag is 0 or 1):
+                  REITs: reit_model (default 0; 1: fa dcf auto gives a value for an equity REIT of the set, a screen, record A-051)
                   banks: bank_model (default 0: no company of the template bank has a model; 1: the banks of the set have a value,
                   from a model that failed its tests B3 and B4: a screen, not for a decision)
                   base: base_roll (default 1: the four quarters to the last 10-Q; 0: the last fiscal year), roll_days, roll_scope,

@@ -1070,6 +1070,13 @@ and `fa dcf auto`) gives each input of the template `bank` either the data of a 
 the date, or the reason why it is not in the set (`Refusal::BankSet`; its key is the key of the old template refusal). A value of a
 bank is in `AutoModel::utility` with `summary.size` = `bank`. `fa dcf pit --template bank` is the point-in-time test.
 
+## The REIT value model (`auto_reit.rs`, `auto_reit_cli.rs`)
+
+Ticket `T-20261119-evaluator-reit`. Model document: `docs/models/reit-ffo.md`. Records: A-051, A-052. It is a small evaluator of
+its own: a dividend from funds from operations for each share. It is off by default (`--rules reit_model=1`). `fa dcf auto` is its
+only reader; the screen, the lists and the premium do not use it. `fa dcf pit --template reit` is the test in separate steps:
+`--counts-only`, `--simulate` (no value of a test year is used) and `--score`.
+
 ## Tests
 
 `cargo test --manifest-path rust/Cargo.toml --locked`: the tests of the `fa` crate (the command prints the counts; no document names them, so that each change does not edit the same line).

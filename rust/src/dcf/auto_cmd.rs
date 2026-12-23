@@ -93,6 +93,10 @@ fn auto_inner(repo: &Path, args: &[String]) -> R<u8> {
     };
     let index = index_from_cache(&cache);
     let market = market_from_cache(&cache, &ticker, &as_of, price, &rules, curve.as_ref(), index.as_deref());
+    // a REIT with `reit_model` on: the dividend model of `auto_reit.rs`. No screen, list or premium reads it.
+    if rules.reit_model && inputs.template == "reit" {
+        return reit_auto(&ticker, &cache, &as_of, &market, &rules, (o.num("--sims", 10_000)?, o.num("--seed", 7)?), json);
+    }
     let model = match build(&inputs, &table, &fade, &market, &rules, BuildOptions::default()) {
         Ok(m) => m,
         Err(r) => {
@@ -158,3 +162,22 @@ fn auto_inner(repo: &Path, args: &[String]) -> R<u8> {
     Ok(0)
 }
 
+
+/// `fa dcf auto` for a REIT with `reit_model` on. Exit code 3: no value.
+fn reit_auto(ticker: &str, cache: &Path, as_of: &str, market: &Market, rules: &Rules, (sims, seed): (usize, u64), json: bool) -> R<u8> {
+    let built = super::auto_reit::build(cache, ticker, as_of, market, rules).and_then(|m| m.evaluate(sims, seed).map(|v| (m, v)));
+    match built {
+        Ok((m, v)) if json => println!("{}", serde_json::json!({
+            "ticker": ticker, "model": "reit_ffo_dividend", "screen": true, "value_at_means": v.at_means, "p10": v.p10, "p50": v.p50, "p90": v.p90, "mean": v.mean,
+            "terminal_share": v.terminal_share, "ffo_per_share": m.form.f0, "payout": m.form.payout, "k": m.form.k, "g": m.form.g_terminal,
+            "value_k_minus_1": v.k_minus.as_ref().ok(), "value_k_plus_1": v.k_plus.as_ref().ok(), "nav": m.nav.as_ref().map(|n| n.rows.clone()), "implied_cap_rate": m.nav.as_ref().and_then(|n| n.implied),
+            "price": market.price, "seed": seed, "paths": sims, "warnings": m.warnings,
+        })),
+        Ok((m, v)) => print!("{}", super::auto_reit::render(&m, &v, market.price, sims, seed)),
+        Err(why) => {
+            println!("NO VALUE: no REIT value: {why}");
+            return Ok(3);
+        }
+    }
+    Ok(0)
+}
