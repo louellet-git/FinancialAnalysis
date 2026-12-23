@@ -2,12 +2,13 @@
 id: T-20261120-model-docs-backlog
 title: Write the model documents and the assumption records of the other models
 area: docs
-status: in-progress
+status: done
 owner: louellet-git
-head: fundamental
+head: quant
 order: 2
 story: E6.S1
-branch: claude/f-model-docs-1223
+branch: claude/quant-model-docs
+merged: pull request 665
 created: 2026-11-20
 acceptance: Each model of the list has a model document (at most 120 lines) and each assumption of it has a record (at most 60 lines), and the table of the model document names each record.
 ---
@@ -67,3 +68,33 @@ Choices that stay without a record (no review of these files):
 
 No source, with a large effect: the terminal limit by the growth target (A-057), the independence of the draws
 (A-060, the P10), the derived margin of the classic engine (A-062, not measured).
+
+## Gap list of parts 5 to 7 (2026-12-23, Quantitative Research, agent `model-documenter`)
+
+The three documents existed. Closed: new records A-250 to A-255 (A-100 to A-159 is full), corrections in old
+records, and the three documents (each 120 lines or less). No value and no code changed.
+
+| Part | Choice (code) | Record |
+|---|---|---|
+| 5 `fa recon` | Measures of `history` (`history.rs`) | A-250 |
+| 5 | Features and samples of `explain` (`explain.rs`) | A-251 |
+| 5 | HQM test: the record said mean ICE OAS; the code uses the A spread (`recon.rs`) | A-109 (corrected) |
+| 5 | Short life, bill cost, curve rules | A-103, A-106, A-108 |
+| 6 `fa models` | Estimators, refusals, studies (`calib.rs`, `rolling.rs`) | A-252 |
+| 6 | Start rate, horizons, default model and method (`cli.rs`) | A-116 |
+| 7 backtest | Rule constants of the bots (`bots/`) | A-253 |
+| 7 | Missing data, `--end`, strike search (`data.rs`, `engine.rs`) | A-254 |
+| 7 | Sample and filters of the price check (`pricecheck.rs`) | A-255 |
+| 7 | Table metrics, cut scan defaults (`metrics.rs`) | A-147 |
+
+Large effect and no recorded reason or study: the rule constants of the bots (A-253), the skew values (A-141), the
+overnight and open and close weights (A-146), the short-rate proxy (A-111), the HQM flat spread (A-109).
+
+Defects of the code seen (not corrected, ticket `T-20261223-bot-data-defects`):
+1. `rust/src/trading/data.rs` (`load_market`): `--end D` keeps the daily bar of D + 1.
+2. `data.rs` (`load_market`): the first gaps of a volatility series are filled from a later bar.
+3. `bots/s11_vrp_condor.rs`, `bots/s14_spy_qqq_rotation.rs`: commission 0.65 (s11 also 3%) fixed in the bot.
+
+Not run: `fa recon explain` and `fa trade pricecheck` (their files are not in the store).
+
+**Closed on 2026-12-23.** Quant ran `fa recon bonds`, `history` and `rich-cheap` again and compared the new numbers with the records; they agree. The choices of parts 1 to 4 that have no record are in the list above; they belong to the reviews of those tickers.

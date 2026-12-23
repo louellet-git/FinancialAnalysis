@@ -1,13 +1,15 @@
 # A-106: Cost of one leg in the rich and cheap measure
 
-Updated: 2026-11-21. Commit: not yet made.
+Updated: 2026-12-23. Commit: 867d30c3 (checked).
 
 ## Choice
 Cost (bp of yield) of one leg = the larger of (a) the yield change of one price step and
 (b) the bid-ask. One price step is 1/64 of a point for notes and bonds (the code moves the
 price by 1/128 each way). A bill has a floor of 1 bp. If the file has no bid-ask, the bid-ask
 is the median of the file values in the same maturity bucket (global median if the bucket
-has none). The `SELL` column is taken as the bid side.
+has none). The `SELL` column is taken as the bid side. For a note or bond, the file has a bid-ask only if
+`BUY` is above `SELL`. For a bill, the code uses the absolute difference of the two. With no file value
+at all, the bid-ask is 0.
 
 ## Where used
 | Model | File | Parameter name |
