@@ -208,3 +208,81 @@ fn the_command_with_the_v1_rule_file_stops_at_the_guard_with_exit_2() {
     assert_eq!(command(&repo, &args), 2);
     assert!(!out.exists(), "no target file");
 }
+
+fn counts(model: f64, cover: &[f64]) -> ShareCounts {
+    ShareCounts { model: Some(model), cover: cover.to_vec() }
+}
+
+/// The band by hand: 50 / 100 = 0.5 and 200 / 100 = 2.0 are inside; 49 / 100 and 201 / 100 are outside; the COP-type fault
+/// (1,000 times too small) is 0.001.
+#[test]
+fn the_share_count_band_has_both_ends_inside() {
+    assert_eq!(SHARE_COUNT_BAND, (0.5, 2.0));
+    assert_eq!(share_check(&counts(105.0, &[100.0])), Ok(1.05));
+    assert_eq!(share_check(&counts(50.0, &[100.0])), Ok(0.5));
+    assert_eq!(share_check(&counts(200.0, &[100.0])), Ok(2.0));
+    let outside = |m: f64| share_check(&counts(m, &[100.0])).unwrap_err();
+    assert_eq!(outside(49.0), (Some(0.49), "ratio outside the band"));
+    assert_eq!(outside(201.0), (Some(2.01), "ratio outside the band"));
+    assert_eq!(share_check(&counts(1.2e6, &[1.2e9])).unwrap_err().0, Some(0.001));
+}
+
+/// A name that cannot be checked is refused: no model count, no cover count, or one count for each of two classes (the
+/// check does not add them and does not choose one, although 150 / (60 + 40) would be inside the band).
+#[test]
+fn a_missing_or_double_share_count_refuses() {
+    let why = |c: ShareCounts| share_check(&c).unwrap_err();
+    assert_eq!(why(ShareCounts { model: None, cover: vec![100.0] }), (None, "no model share count"));
+    assert_eq!(why(counts(0.0, &[100.0])), (None, "no model share count"));
+    assert_eq!(why(counts(100.0, &[])), (None, "no cover share count in the filing"));
+    assert_eq!(why(counts(150.0, &[40.0, 60.0])), (None, "several cover share counts in the filing"));
+}
+
+/// The cover count is that of the filing of the balance sheet period, filed up to the cut, on the split basis.
+#[test]
+fn the_cover_count_is_that_of_the_filing_of_the_balance_sheet() {
+    let row = |end: &str, val: f64, form: &str, filed: &str, accn: &str| serde_json::json!({"end": end, "val": val, "form": form, "filed": filed, "accn": accn});
+    let f = serde_json::json!({"facts": {"dei": {"EntityCommonStockSharesOutstanding": {"units": {"shares": [
+        row("2026-07-31", 90.0, "10-Q", "2026-08-05", "Q2"),
+        row("2026-10-31", 100.0, "10-Q", "2026-11-05", "Q3"),
+        row("2026-11-15", 700.0, "8-K", "2026-11-16", "E1"),
+        row("2026-11-30", 300.0, "10-Q/A", "2026-12-01", "Q3A")
+    ]}}}}});
+    let none = super::share_basis::Basis { splits: &[], ticker: "X", to: "" };
+    // the period of 2026-09-30: the first filing with a cover date from that day on, not the Q2 filing, the 8-K or the amendment
+    assert_eq!(cover_counts(&f, "2026-09-30", "2026-12-15", &none), vec![100.0]);
+    // not yet filed at the cut: no count, and no fill from the filing before
+    assert_eq!(cover_counts(&f, "2026-09-30", "2026-11-04", &none), Vec::<f64>::new());
+    // a cover date 121 days after the period end is that of a different filing
+    assert_eq!(cover_counts(&f, "2026-07-02", "2026-12-15", &none), vec![90.0]);
+    assert_eq!(cover_counts(&f, "2026-04-01", "2026-12-15", &none), Vec::<f64>::new());
+    // a split of 3 for 1 after the filing: the cover count is on the basis of the price file, as the model count is
+    let splits = vec![crate::market::splits::Split { ticker: "X".into(), ex_date: "2026-11-20".into(), old_rate: 1.0, new_rate: 3.0, factor: 3.0, kind: "forward".into(), sec_check: String::new() }];
+    let after = super::share_basis::Basis { splits: &splits, ticker: "X", to: "2026-12-15" };
+    assert_eq!(cover_counts(&f, "2026-09-30", "2026-12-15", &after), vec![300.0]);
+}
+
+/// 22 names in the order T00 to T21. T00 has a count 1,000 times too small, T03 has no cover count, T21 is below the list.
+/// With the check: T01, T02, T04 to T20 and nothing else in place of T00 and T03 but the next names. Without: T00 to T19.
+#[test]
+fn a_refused_name_is_replaced_and_the_list_without_the_check_is_kept() {
+    let count = |t: &str| match t {
+        "T00" => counts(1.0, &[1000.0]),
+        "T03" => counts(100.0, &[]),
+        _ => counts(100.0, &[100.0]),
+    };
+    let x = select_share_checked(&many(23), &count, &|_| (vec![], vec![]));
+    let names = |s: &Selection| s.picks.iter().map(|p| p.ticker.clone()).collect::<Vec<_>>();
+    let t = |i: usize| format!("T{i:02}");
+    assert_eq!(names(&x.without), (0..20).map(t).collect::<Vec<_>>());
+    assert_eq!(names(&x.selection), (0..22).filter(|i| *i != 0 && *i != 3).map(t).collect::<Vec<_>>());
+    assert_eq!(x.eligible, 23);
+    assert_eq!(x.refused.iter().map(|r| (r.ticker.as_str(), r.rank, r.ratio)).collect::<Vec<_>>(), vec![("T00", 1, Some(0.001)), ("T03", 4, None)]);
+    assert_eq!((x.selection.skipped.len(), x.selection.refuse.clone()), (0, None));
+    let report = share_report(&x);
+    assert_eq!(report[0], "share count check: 2 of 23 eligible names refused");
+    assert_eq!(report[1], "  refused T00 (rank 1): model 1, cover 1000, ratio 0.0010 (ratio outside the band; band 0.5 to 2)");
+    assert_eq!(report[2], "  refused T03 (rank 4): model 100, cover none, ratio none (no cover share count in the filing; band 0.5 to 2)");
+    assert!(report[3].starts_with("without the share count check (20 names): T00,T01,"), "{}", report[3]);
+    assert_eq!(report[4], "the check removed: T00,T03; added: T20,T21");
+}

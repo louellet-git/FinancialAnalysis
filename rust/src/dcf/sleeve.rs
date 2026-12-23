@@ -6,6 +6,10 @@
 //! day before the date (the last SPY close before it). The rebalance dates belong to the order task (rule 4), and
 //! `cost_bp` is a parameter of a backtest: this command reads neither.
 
+//!
+//! The share count check (`share_check`) is a data check that the command always runs; it is not a rule of the selection and it
+//! has no option. It is a second, independent control beside the scale guard of the mapper (`mapcheck::scale`).
+
 use super::auto::*;
 use super::auto_cli::{load_table, map_inputs_pit, screen_rows, ScreenConfig};
 use super::DcfError;
@@ -201,6 +205,143 @@ pub fn check_facts(facts: &serde_json::Value, points: &[crate::market::prices::P
     (flags, notes)
 }
 
+/// The share count check: the band of (the diluted count that the model uses) / (the cover count of the same filing). Both
+/// ends are inside. It is fixed (condition of Quality and Risk, 2026-12-22): no option and no rule file changes it.
+pub const SHARE_COUNT_BAND: (f64, f64) = (0.5, 2.0);
+
+/// The cover date of a filing is at most this many days after the end of its balance sheet period.
+pub const COVER_DAYS: i64 = 120;
+
+/// The two share counts of one name, on one share basis (that of the price file).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ShareCounts {
+    /// The diluted count that the model uses (`ScreenValue::shares`).
+    pub model: Option<f64>,
+    /// The different cover counts of the filing of the balance sheet period. One value is necessary: none, or one value for
+    /// each of several share classes, cannot be compared.
+    pub cover: Vec<f64>,
+}
+
+/// The different values of `dei:EntityCommonStockSharesOutstanding` in the filing of the balance sheet period that ends on
+/// `balance_end`: the first 10-K or 10-Q filed on or before `cut` with a cover date from `balance_end` to `COVER_DAYS` after
+/// it. An older or a later filing gives nothing (no fill). Each value is put on the share basis of `basis`.
+pub fn cover_counts(facts: &serde_json::Value, balance_end: &str, cut: &str, basis: &super::share_basis::Basis) -> Vec<f64> {
+    let day = |d: &str| crate::curve::parse_iso(d.get(..10).unwrap_or(d));
+    let Some(end) = day(balance_end) else { return Vec::new() };
+    let rows: Vec<(&str, &str, f64)> = facts["facts"]["dei"]["EntityCommonStockSharesOutstanding"]["units"]["shares"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+        .iter()
+        .filter(|f| f["form"].as_str().is_some_and(|x| x.starts_with("10-K") || x.starts_with("10-Q")))
+        .filter(|f| f["end"].as_str().and_then(day).is_some_and(|d| (0..=COVER_DAYS).contains(&(d - end))))
+        .filter_map(|f| Some((f["filed"].as_str().filter(|d| *d <= cut)?, f["accn"].as_str()?, f["val"].as_f64().filter(|v| *v > 0.0)?)))
+        .collect();
+    let Some(&(filed, accn, _)) = rows.iter().min_by_key(|r| (r.0, r.1)) else { return Vec::new() };
+    let mut values: Vec<f64> = Vec::new();
+    for r in rows.iter().filter(|r| r.1 == accn) {
+        let v = r.2 * basis.factor(filed);
+        if !values.contains(&v) {
+            values.push(v);
+        }
+    }
+    values.sort_by(f64::total_cmp);
+    values
+}
+
+/// The check of one name: `Ok(ratio)` inside `SHARE_COUNT_BAND`, else `Err((ratio, reason))`. A count that is missing or not
+/// single refuses the name too (no ratio): the check cannot pass a name that it did not check.
+pub fn share_check(c: &ShareCounts) -> Result<f64, (Option<f64>, &'static str)> {
+    let model = c.model.filter(|v| v.is_finite() && *v > 0.0).ok_or((None, "no model share count"))?;
+    let cover = match c.cover.as_slice() {
+        [v] if v.is_finite() && *v > 0.0 => *v,
+        [] | [_] => return Err((None, "no cover share count in the filing")),
+        _ => return Err((None, "several cover share counts in the filing")),
+    };
+    let ratio = model / cover;
+    if (SHARE_COUNT_BAND.0..=SHARE_COUNT_BAND.1).contains(&ratio) {
+        Ok(ratio)
+    } else {
+        Err((Some(ratio), "ratio outside the band"))
+    }
+}
+
+/// An eligible name that the share count check refuses.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShareRefusal {
+    pub ticker: String,
+    /// The rank in the eligible list (rules 1 to 3), from 1.
+    pub rank: usize,
+    pub counts: ShareCounts,
+    pub ratio: Option<f64>,
+    pub reason: &'static str,
+}
+
+impl ShareRefusal {
+    /// The two counts, the ratio and the reason.
+    pub fn text(&self) -> String {
+        let n = |v: &f64| format!("{v:.0}");
+        let model = self.counts.model.as_ref().map_or("none".to_string(), n);
+        let cover = if self.counts.cover.is_empty() { "none".to_string() } else { self.counts.cover.iter().map(n).collect::<Vec<_>>().join(" and ") };
+        let ratio = self.ratio.map_or("none".to_string(), |r| format!("{r:.4}"));
+        format!("model {model}, cover {cover}, ratio {ratio} ({}; band {} to {})", self.reason, SHARE_COUNT_BAND.0, SHARE_COUNT_BAND.1)
+    }
+}
+
+/// The selection with the share count check, and the selection without it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Checked {
+    pub selection: Selection,
+    pub notes: Notes,
+    /// Rules 1 to 3 and 7 only: what the list is without the share count check.
+    pub without: Selection,
+    /// Each eligible name that the check refuses, in the order of the rank (also a name below the last pick).
+    pub refused: Vec<ShareRefusal>,
+    /// The eligible names that the check read.
+    pub eligible: usize,
+}
+
+/// The share count check on the eligible names, then rules 1 to 3 and 7 (`select_with_notes`) on the names that pass. A
+/// refused name is not a flag of rule 7: it does not count to `MAX_FLAGS`, and the next name takes its place.
+pub fn select_share_checked(c: &[Candidate], counts: &dyn Fn(&str) -> ShareCounts, check_one: &dyn Fn(&str) -> CheckResult) -> Checked {
+    let mut ok: Vec<(&str, f64)> = c.iter().filter_map(|x| eligible_values(x).map(|(p50, close)| (x.ticker.as_str(), p50 / close))).collect();
+    ok.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    let eligible = ok.len();
+    let refused: Vec<ShareRefusal> = ok
+        .iter()
+        .enumerate()
+        .filter_map(|(i, (t, _))| {
+            let counts = counts(t);
+            let (ratio, reason) = share_check(&counts).err()?;
+            Some(ShareRefusal { ticker: t.to_string(), rank: i + 1, counts, ratio, reason })
+        })
+        .collect();
+    let passed: Vec<Candidate> = c.iter().filter(|x| !refused.iter().any(|r| r.ticker == x.ticker)).cloned().collect();
+    let (selection, notes) = select_with_notes(&passed, check_one);
+    let (without, _) = select_with_notes(c, check_one);
+    Checked { selection, notes, without, refused, eligible }
+}
+
+/// The lines of the output of the check: each refused name, the list without the check and what the check changed.
+pub fn share_report(x: &Checked) -> Vec<String> {
+    fn names(s: &Selection) -> Vec<&str> {
+        s.picks.iter().map(|p| p.ticker.as_str()).collect()
+    }
+    let (with, without) = (names(&x.selection), names(&x.without));
+    let only = |a: &[&str], b: &[&str]| {
+        let v: Vec<&str> = a.iter().filter(|t| !b.contains(t)).copied().collect();
+        if v.is_empty() { "none".to_string() } else { v.join(",") }
+    };
+    let mut out = vec![format!("share count check: {} of {} eligible names refused", x.refused.len(), x.eligible)];
+    out.extend(x.refused.iter().map(|r| format!("  refused {} (rank {}): {}", r.ticker, r.rank, r.text())));
+    out.push(format!("without the share count check ({} names): {}", without.len(), without.join(",")));
+    out.push(format!("the check removed: {}; added: {}", only(&without, &with), only(&with, &without)));
+    if let Some(why) = &x.without.refuse {
+        out.push(format!("without the share count check the date is refused: {why}"));
+    }
+    out
+}
+
 /// The data cut: the last date of `index` before `date` (the trading day before the rebalance).
 pub fn data_cut(index: &[(String, f64)], date: &str) -> Option<String> {
     index.iter().map(|(d, _)| d.get(..10).unwrap_or(d)).filter(|d| *d < date).max().map(|d| d.to_string())
@@ -298,6 +439,8 @@ struct RuleParams {
 }
 
 const USAGE: &str = "usage: fa dcf sleeve --rule trading/hypotheses/dcf-sleeve-paper-v1.toml --date YYYY-MM-DD [--cache DIR] [--out FILE] [--log FILE] [--exclude T1,T2]\n\
+Always: the share count check. A name with (diluted shares of the model) / (cover shares of the filing) outside 0.5 to 2.0, or\n\
+with no single cover count, is refused. stderr and the log show each refused name and the list without the check. No option.\n\
 exit 0: the list; exit 3: REFUSE (no trade on this date; the reason is on stderr and in the log); exit 2: an error";
 
 /// The fixed place of the log of the data check (rule 7), from the repository root.
@@ -396,10 +539,31 @@ pub(crate) fn run(repo: &Path, args: &[String]) -> R<bool> {
     }
     let cands: Vec<Candidate> = cands.into_iter().filter(|c| !exclude.contains(&c.ticker)).collect();
     let check_one = |t: &str| check_ticker(read_facts(&cache, t).as_ref(), points.get(t).map(Vec::as_slice).unwrap_or(&[]), &cut);
-    let (sel, notes) = select_with_notes(&cands, &check_one);
-    rows_log.extend(log_rows(&date, &cut, &sel, &notes));
+    let splits = super::share_basis::load_or_warn(&cache);
+    let balance_end: HashMap<&str, &str> = inputs.iter().filter_map(|i| Some((i.ticker.as_str(), i.balance.as_ref()?.end.as_str()))).collect();
+    let model: HashMap<&str, f64> = rows.iter().filter_map(|r| Some((r.ticker.as_str(), r.outcome.as_ref().ok()?.shares))).collect();
+    let counts = |t: &str| {
+        let to = super::share_basis::to_for(&cache, t, &splits);
+        let basis = super::share_basis::Basis { splits: &splits, ticker: t, to: &to };
+        let cover = match (read_facts(&cache, t), balance_end.get(t)) {
+            (Some(f), Some(end)) => cover_counts(&f, end, &cut, &basis),
+            _ => Vec::new(),
+        };
+        ShareCounts { model: model.get(t).copied(), cover }
+    };
+    let checked = select_share_checked(&cands, &counts, &check_one);
+    let (sel, notes) = (&checked.selection, &checked.notes);
+    for r in &checked.refused {
+        logrow(&r.ticker, r.rank.to_string(), "share count", &r.text(), "refused");
+    }
+    let without: Vec<&str> = checked.without.picks.iter().map(|p| p.ticker.as_str()).collect();
+    logrow("", String::new(), "share count", &format!("list without the check: {}", without.join(" ")), "information");
+    rows_log.extend(log_rows(&date, &cut, sel, notes));
     let eligible = cands.iter().filter(|c| eligible_values(c).is_some()).count();
     eprintln!("# {RULE_ID}: rebalance {date}, data cut {cut}; {} tickers, {} with a standard-template value, {eligible} eligible; {} picks; skipped by the data check: {}; manual: {}; log: {}", tickers.len(), cands.iter().filter(|c| c.p50.is_some()).count(), sel.picks.len(), if sel.skipped.is_empty() { "none".to_string() } else { sel.skipped.iter().map(|s| s.0.as_str()).collect::<Vec<_>>().join(",") }, if exclude.is_empty() { "none".to_string() } else { exclude.join(",") }, log.display());
+    for line in share_report(&checked) {
+        eprintln!("# {line}");
+    }
     if let Some(dir) = log.parent() {
         std::fs::create_dir_all(dir).map_err(|x| DcfError(format!("{}: {x}", dir.display())))?;
     }
@@ -409,7 +573,7 @@ pub(crate) fn run(repo: &Path, args: &[String]) -> R<bool> {
         text_log.push('\n');
     }
     std::fs::write(&log, text_log).map_err(|x| DcfError(format!("{}: {x}", log.display())))?;
-    if let Some(why) = sel.refuse {
+    if let Some(why) = &sel.refuse {
         eprintln!("REFUSE: {why}");
         return Ok(false);
     }

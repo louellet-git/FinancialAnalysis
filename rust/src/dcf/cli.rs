@@ -26,7 +26,7 @@ USAGE:
   fa dcf implied [--tickers-file FILE | TICKER ...] [OPTIONS]  what the price implies (cost of capital, growth, margin) and group medians, no random part; fa dcf implied --help
   fa dcf price TICKER [--price-date D] [--out FILE]   the internal value and the mark-to-market value of one stock, and the one page; fa dcf price --help
   fa dcf miner --plan FILE --as-of D [--cache DIR]   a miner from its mine plan: blocks, price paths, the uranium price that the close needs (docs/models/miner-value.md)
-  fa dcf sleeve --rule FILE --date D [--cache DIR] [--out FILE] [--log FILE] [--exclude T1,T2]   the target list of the paper sleeve dcf-sleeve-paper-v1 for one rebalance date (CSV for the order task; exit 3: REFUSE)
+  fa dcf sleeve --rule FILE --date D [--cache DIR] [--out FILE] [--log FILE] [--exclude T1,T2]   the target list of the paper sleeve dcf-sleeve-paper-v1 for one rebalance date (CSV for the order task; always with the share count check 0.5 to 2.0; exit 3: REFUSE)
   fa dcf attribute [--tickers-file FILE | TICKER ...] --from D1 --to D2   where the value of a stock went between two dates (facts, rates, premium, rest); fa dcf attribute --help
   fa dcf premium-series --tickers-file FILE --start D1 --end D2 --out FILE [--bridge]   one CSV row each Friday: the premium that the list implies, the median return, the weekly bridge; fa dcf premium-series --help
   fa dcf baserates [--tickers-file FILE | TICKER ...] --as-of D [--years 10] [--out FILE]   how fast the revenue of companies grew, by size (a measurement of the past, point in time); fa dcf baserates --help

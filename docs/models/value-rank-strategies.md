@@ -237,6 +237,19 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
       (sd 1.11, standard error 0.16), so about 0 as expected. 43 of the 50 placebo runs are below the real +1.25%: the
       real score is at about the 86th percentile of the placebo, near 1 sd above it, not a clear signal. At the default
       10 bp: value-rank +14.83%, `ew-matched` +13.80%, excess +1.03%.
+15. The share count check of `fa dcf sleeve` (ticket `T-20261222-march-targets-build`, step 2). Code: `dcf::sleeve`
+    (`share_check`, `cover_counts`, `select_share_checked`). It is a data check, not a rule of the selection. The command
+    always runs it. There is no option. The band is from Quality and Risk (2026-12-22).
+    - Ratio: the diluted share count that the model uses, divided by the cover count
+      (`dei:EntityCommonStockSharesOutstanding`) of the filing of the balance sheet. Both are on the split basis of the price
+      file. A ratio from 0.5 to 2.0 passes, with both ends.
+    - A name with no model count, with no cover count in that filing, or with more than one, is refused. There is no fill
+      from an older filing. The SEC facts give no cover count for most companies with more than one class of shares. These
+      names cannot enter the list.
+    - A refused name is not a flag of rule 7. The next name takes its place. stderr shows each refused name with the two
+      counts and the ratio, and the list without the check. The log has the same rows.
+    - Limits: the report of item 14 does not run this check. The pinned engine of `dcf-sleeve-paper-v1` (commit b6109ad)
+      does not have it, and a later build refuses that rule file. Thus this check does not control a list of v1.
 
 ## Outputs
 Total and annual return, volatility, maximum drawdown, turnover and cost, against SPY and the equal-weight
