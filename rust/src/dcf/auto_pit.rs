@@ -65,7 +65,13 @@ fa dcf pit [OPTIONS]
                    utilities from the fiscal years up to --cut (needed); the other options of this test do not apply
   --template bank  the tests B3 and B4 of the bank model (the bands of the ROE and of B*, the error of the median ROE against the
                    last ROE and the class median); without --cut the cuts 2017 and 2020. --counts-only: the set and the number of
-                   observations only, no score";
+                   observations only, no score
+  --template insurer  the test of the insurer model, in separate steps (design section 11): --counts-only (the set and the
+                   numbers of observations), --simulate [--out FILE] (the strength of the test; it reads no value of a test
+                   year), --score --simulation FILE (the score; FILE is the recorded output of --simulate). Also --cache, --out
+  --template reit  the test of the REIT model, in separate steps (design section 8): --counts-only [--date DATE] (the set),
+                   --simulate [--out FILE] (the strength of the test; it reads no value of a test year), --score --simulation
+                   FILE (the score; FILE is the recorded output of --simulate). Also --cache, --out";
 
 /// One base year of one company, with the model band and the real values.
 #[derive(Debug, Clone, PartialEq)]
@@ -923,6 +929,8 @@ pub fn parse_rules(text: &str) -> R<Rules> {
             "ew_value" => r.ew_value = if x > 0.0 { Some(x) } else { None },
             "ew_fixed_point" => r.ew_fixed_point = x != 0.0,
             "bank_model" => r.bank_model = x != 0.0,
+            "insurer_model" => r.insurer_model = x != 0.0,
+            "reit_model" => r.reit_model = x != 0.0,
             "terminal_rf" => r.terminal_rf = x != 0.0,
             "long_cap" => r.long_cap = Some(x),
             "long_run" => r.long_run = if x > 0.0 { Some(x) } else { None },
@@ -1107,6 +1115,12 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     if args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{USAGE}");
         return Ok(());
+    }
+    if opt(args, "--template") == Some("insurer") {
+        return super::auto_insurer_cli::command(repo, args);
+    }
+    if opt(args, "--template") == Some("reit") {
+        return super::auto_reit_cli::command(repo, args);
     }
     let known = ["--cache", "--table", "--cut", "--paths", "--seed", "--rules", "--out", "--limit", "--half", "--diag", "--base-to", "--freeze", "--min-end", "--template"];
     let mut i = 0;

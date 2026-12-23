@@ -34,3 +34,7 @@ Steps before the build:
 
 2026-12-23, Quality and Risk: the condition on `base_roll` is closed. The check by hand of the 20 names is accepted for March. For a later rule: a name with no cover count is "not checked"; each list
 prints the count of such names, and the build stops if they are more than a quarter of the selected names. The result page of v1 has a condition: `trading/runs/dcf-sleeve-paper-v1/NOTES.md`, 2026-12-23.
+
+2026-12-23, one more step before the targets file (Head of Fundamental Research, PR 637, PASS of Quality and Risk): `fa dcf sleeve --share-check FILE --date D`. FILE comes from `fa dcf screen --out` of the pinned
+build on the same day (universe of the rule, `--as-of` the data cut, `--sims 1`); the check runs with the present program. Exit 0: go on. Exit 3: no new list on that date; write the stop in the sleeve log, and
+Quality and Risk decides before the next date. It compares the pinned engine with the present mapping, so it does not see a fault that both have. The check by hand of the 20 names (against the cover count) stays.

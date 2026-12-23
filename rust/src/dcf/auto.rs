@@ -115,6 +115,10 @@ pub struct Rules {
     pub ew_fixed_point: bool,
     /// Value the banks of the set (`auto_bank.rs`, record A-046). Default off: the model failed its tests B3 and B4 (2026-12-22). Off: each company of the template `bank` has no model.
     pub bank_model: bool,
+    /// Value the insurers of the set (`auto_insurer.rs`, record A-050). Default off: the model failed its point-in-time test.
+    pub insurer_model: bool,
+    /// Value the equity REITs of the set (`auto_reit.rs`, records A-051 and A-052). Default off: the model failed its point-in-time test. Read by `fa dcf auto` only.
+    pub reit_model: bool,
     /// The mean terminal growth is the 10-year zero yield (the long-run growth of the implied ERP of Damodaran).
     pub terminal_rf: bool,
     /// The level that the company growth fades to. `None`: the 10-year zero yield.
@@ -250,6 +254,8 @@ impl Default for Rules {
             ew_value: None,
             ew_fixed_point: true,
             bank_model: false,
+            insurer_model: false,
+            reit_model: false,
             terminal_rf: false,
             long_cap: None,
             long_run: Some(LONG_RUN_GROWTH),
@@ -485,6 +491,9 @@ pub struct AutoInputs {
     /// The bank step of the template `bank` (`auto_bank::attach_bank`): the data of a member of the set, or the reason why the
     /// company is not in it. `None` for any other template, and for a bank before the attach step.
     pub bank: Option<Box<super::auto_bank::BankAttach>>,
+    /// The insurer step of the template `insurer` (`auto_insurer::attach_insurer`, only with `insurer_model` on). `None` for
+    /// any other template, and for an insurer before the attach step.
+    pub insurer: Option<Box<super::auto_insurer::InsurerAttach>>,
 }
 
 /// True for dollars: an empty currency (an input made by hand or by a test) or `USD`.
@@ -899,6 +908,8 @@ pub enum Refusal {
     Excess(String),
     /// A company of the template `bank` that is not in the set of the bank model (`auto_bank::set_rule`), with the reason.
     BankSet(String),
+    /// A company of the template `insurer` that is not in the set of the insurer model (`auto_insurer::set_rule`).
+    InsurerSet(String),
 }
 
 impl Refusal {
@@ -915,6 +926,7 @@ impl Refusal {
             Refusal::NoEquityWeight(_) => "no fixed point of the equity weight".to_string(),
             Refusal::Excess(_) => "excess-return model: no value".to_string(),
             Refusal::BankSet(_) => "template bank: no model".to_string(),
+            Refusal::InsurerSet(_) => "template insurer: no model".to_string(),
         }
     }
 }
@@ -933,6 +945,7 @@ impl fmt::Display for Refusal {
             Refusal::NoEquityWeight(c) => write!(f, "no fixed point of the equity weight with a positive model equity: {c}"),
             Refusal::Excess(m) => write!(f, "the excess-return model has no value: {m}"),
             Refusal::BankSet(m) => write!(f, "no model for this bank: {m}"),
+            Refusal::InsurerSet(m) => write!(f, "no model for this insurer: {m}"),
         }
     }
 }
@@ -1231,6 +1244,10 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
     // a bank after the bank step (`auto_bank.rs`): the excess-return model, or the reason why it is not in the set
     if opts.valuation && inputs.template == "bank" && inputs.bank.is_some() && rules.bank_model {
         return super::auto_bank::build_bank(inputs, market, rules);
+    }
+    // an insurer after the insurer step (`auto_insurer.rs`): the excess-return model, or the reason why it is not in the set
+    if opts.valuation && inputs.template == "insurer" && inputs.insurer.is_some() && rules.insurer_model {
+        return super::auto_insurer::build_insurer(inputs, market, rules);
     }
     if !(rules.ew_fixed_point && opts.valuation) {
         return build_once(inputs, table, fade, market, rules, opts);

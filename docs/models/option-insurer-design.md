@@ -7,6 +7,8 @@ indicative quotes. None is a tradable price. The page gives a design and a scale
 Nothing assumes real money. Quality and Risk owns the capital standard and the risk appetite (I2): the
 tables give a range of appetites, not a choice. The repo sends no order to a broker.
 
+2026-12-23: the spread and price-gap statistics of Alpaca data are removed (ruling of Quality and Risk, 2026-12-23). The method and the conclusions stay.
+
 ## 1. What the page answers
 A person writes option contracts and receives the premium, like an insurer. This page gives: the product, the
 book (lines, tenors, strikes, limits), the expected result of a normal year, and the loss in the catastrophe
@@ -94,36 +96,36 @@ the mid; a quote with no bid counts as no quote. "Days" = the median, over 5 sam
 exists only for a day with a trade in the feed. Gate (a convention, not fitted; it uses the tests of control 6c):
 at least 10 puts in the band with OI >= 500 and a spread <= 10% of the mid, and at least 30 days of 41.
 
-| Und. | Puts in band | Median OI | OI >= 500 | Median spread % of mid | Spread <= 10% | Both | Days of 41 (median) | Days (lowest of 5) | Gate |
-|---|---|---|---|---|---|---|---|---|---|
-| AAPL | 21 | 396 | 9 | 8.5 | 15 | 9 | 41 | 4 | no |
-| AMZN | 14 | 318 | 5 | 4.7 | 11 | 5 | 41 | 4 | no |
-| CAT | 25 | 47 | 5 | 17.0 | 8 | 4 | 35 | 2 | no |
-| GLD | 66 | 13 | 12 | 3.8 | 64 | 12 | 31 | 4 | yes |
-| JNJ | 15 | 43 | 2 | 28.8 | 1 | 1 | 4 | 1 | no |
-| JPM | 13 | 114 | 3 | 6.5 | 7 | 3 | 41 | 4 | no |
-| KO | 19 | 75 | 4 | 17.5 | 5 | 3 | 4 | 2 | no |
-| NEE | 13 | 10 | 3 | 91.9 | 1 | 1 | 3 | 2 | no |
-| QQQ | 101 | 5 | 23 | 1.6 | 101 | 23 | 34 | 4 | yes |
-| SPY | 102 | 297 | 45 | 1.9 | 102 | 45 | 41 | 41 | yes |
-| TLT | 28 | 362 | 14 | 16.7 | 7 | 4 | 26 | 2 | no |
-| USO | 33 | 85 | 8 | 11.2 | 12 | 6 | 36 | 33 | no |
-| XLB | 20 | 1 | 4 | 107.9 | 0 | 0 | 0 | 0 | no |
-| XLC | 20 | 0 | 0 | 87.1 | 0 | 0 | 1 | 0 | no |
-| XLE | 25 | 81 | 6 | 22.5 | 4 | 3 | 4 | 3 | no |
-| XLF | 26 | 205 | 9 | 28.6 | 4 | 1 | 39 | 35 | no |
-| XLI | 39 | 41 | 14 | 38.7 | 0 | 0 | 31 | 17 | no |
-| XLK | 35 | 15 | 6 | 23.8 | 5 | 1 | 15 | 3 | no |
-| XLP | 34 | 67 | 11 | 31.6 | 7 | 6 | 28 | 3 | no |
-| XLRE | 4 | 85 | 1 | 164.8 | 0 | 0 | 7 | 0 | no |
-| XLU | 20 | 42 | 9 | 28.6 | 2 | 2 | 38 | 23 | no |
-| XLV | 41 | 12 | 3 | 50.0 | 1 | 1 | 4 | 0 | no |
-| XLY | 29 | 2 | 6 | 47.2 | 0 | 0 | 3 | 1 | no |
-| XOM | 7 | 70 | 2 | 4.8 | 5 | 2 | 40 | 4 | no |
+| Und. | Puts in band | Median OI | OI >= 500 | Spread <= 10% | Both | Days of 41 (median) | Days (lowest of 5) | Gate |
+|---|---|---|---|---|---|---|---|---|
+| AAPL | 21 | 396 | 9 | 15 | 9 | 41 | 4 | no |
+| AMZN | 14 | 318 | 5 | 11 | 5 | 41 | 4 | no |
+| CAT | 25 | 47 | 5 | 8 | 4 | 35 | 2 | no |
+| GLD | 66 | 13 | 12 | 64 | 12 | 31 | 4 | yes |
+| JNJ | 15 | 43 | 2 | 1 | 1 | 4 | 1 | no |
+| JPM | 13 | 114 | 3 | 7 | 3 | 41 | 4 | no |
+| KO | 19 | 75 | 4 | 5 | 3 | 4 | 2 | no |
+| NEE | 13 | 10 | 3 | 1 | 1 | 3 | 2 | no |
+| QQQ | 101 | 5 | 23 | 101 | 23 | 34 | 4 | yes |
+| SPY | 102 | 297 | 45 | 102 | 45 | 41 | 41 | yes |
+| TLT | 28 | 362 | 14 | 7 | 4 | 26 | 2 | no |
+| USO | 33 | 85 | 8 | 12 | 6 | 36 | 33 | no |
+| XLB | 20 | 1 | 4 | 0 | 0 | 0 | 0 | no |
+| XLC | 20 | 0 | 0 | 0 | 0 | 1 | 0 | no |
+| XLE | 25 | 81 | 6 | 4 | 3 | 4 | 3 | no |
+| XLF | 26 | 205 | 9 | 4 | 1 | 39 | 35 | no |
+| XLI | 39 | 41 | 14 | 0 | 0 | 31 | 17 | no |
+| XLK | 35 | 15 | 6 | 5 | 1 | 15 | 3 | no |
+| XLP | 34 | 67 | 11 | 7 | 6 | 28 | 3 | no |
+| XLRE | 4 | 85 | 1 | 0 | 0 | 7 | 0 | no |
+| XLU | 20 | 42 | 9 | 2 | 2 | 38 | 23 | no |
+| XLV | 41 | 12 | 3 | 1 | 1 | 4 | 0 | no |
+| XLY | 29 | 2 | 6 | 0 | 0 | 3 | 1 | no |
+| XOM | 7 | 70 | 2 | 5 | 2 | 40 | 4 | no |
 
 Reading:
 - Pass: SPY, QQQ, GLD. Close: AAPL (9 of 10 puts). All other 20 lines fail today: the 11 sector funds have a
-  median spread of 22% to 165% of the mid and 0 to 6 puts pass both tests; most single companies have OI below 500.
+  wide median spread and 0 to 6 puts pass both tests; most single companies have OI below 500.
 - The OI figure of GLD and QQQ has a low median because the band holds many strikes with no open interest; the
   count of puts with OI >= 500 is the figure that matters (12 and 23).
 - The feed is indicative: a quote of the real book can be tighter. A sector fund can pass later on a real quote.
@@ -149,15 +151,15 @@ independent windows is about 350.
 | Expected claim of the spread | 104.5 (loss ratio 57.6%) |
 | Cost, model rule (A-142, A-143, exit when in the money) | 6.3 |
 | Net result, model cost | 70.6 |
-| Cost with the Alpaca spread (median 0.11 USD a put in the band, ALP: entry 11.0 + fee 1.30 + exit 9.5% x 11.0) | 13.35 (expense ratio 7.4%) |
-| Net result per spread and roll, Alpaca cost | 63.6 (combined ratio 65.0%) |
 | Windows with any loss / with the full loss | 9.5% / 5.3% |
 | Maximum loss (width - credit - entry crossing) | about 1,290 |
+A cost with the median indicative spread of the Alpaca snapshot is higher than the model cost, and the net result stays above 0
+(numbers removed 2026-12-23).
 The reinsurance costs 3 of 4 USD of the margin of the short put. It buys the cap of the loss (section 7.2).
 
 ### 6.2 The strike and width grid (SIM; model cost; USD per spread and roll; S = 730.20)
 Per roll = 24 sessions, 10.5 rolls a year. Median year and worst year are per open spread, sum of rolls
-(calendar years 1993 to 2026, 34 years). Add 7.0 USD to the cost for the Alpaca spread (section 6.1).
+(calendar years 1993 to 2026, 34 years). The table uses the model cost.
 | K/S | Width | Credit | Claim | Cost | Net | Any loss | Full loss | Median year | Worst year | Negative years of 34 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 0.97 | 0.7% (5.1 USD) | 114.7 | 77.3 | 9.2 | 28.2 | 16.6% | 13.7% | 472 | -1,096 | 8 |
@@ -185,15 +187,14 @@ money on model prices; the s11 note shows the cost, not the premium, as the caus
 A narrow spread pays the same cost for less credit. This is why the book uses a width of 2% of the price.
 
 ### 6.3 Model-error band of the premium
-| Measure | Value | Source |
-|---|---|---|
-| Model less Alpaca bar close, all SPY options, vol points: mean / spread (sd) | +0.08 / 2.35 | PC, row ALL: `ALL 3889 +7.8 -1.1 72.2 +0.011 0.493 5 +0.08 2.35 2981` |
-| Mean absolute gap of an option, USD | 0.493 (all); 0.255 (puts K/S 0.95-0.98); 0.200 (puts K/S 0.90-0.95) | PC rows ALL, put 0.95-0.98, put 0.90-0.95 |
-| Puts K/S 0.95-0.98: vol points mean / sd | -0.31 / 1.72 (n = 645) | PC |
-| Puts K/S 0.90-0.95: vol points mean / sd | -0.15 / 2.36 (n = 417) | PC |
-| Puts K/S 0.85-0.90 (deep): vol points mean / sd | -1.65 / 4.81 (n = 98): the model is too low | PC |
-| Bar closes inside the model bid and ask | 5% | PC, column in-sprd% |
-| Compared / dropped bars | 3,889 compared; 3,302 dropped (798 range, 26 no input, 1,116 volume < 10, 1,114 close < 0.10, 248 stale) | PC |
+`fa trade pricecheck` (PC) compared the model with the Alpaca bar closes of the SPY options: 3,889 bars compared, 3,302 dropped
+(798 range, 26 no input, 1,116 volume < 10, 1,114 close < 0.10, 248 stale). The numbers of the gap are not on this page.
+- The mean gap over all options is small against the scatter of the single bars.
+- For the deep out-of-the-money puts (K/S 0.85-0.90) the model is too low.
+- Few bar closes fall inside the model bid and ask.
+
+The error band of this page is +-2.35 vol points on each leg. It is a setting of the policy
+(`trading/hypotheses/insurer-put-spread-v1.toml`).
 
 Effect on the credit of the SPY K/S 0.95, 2% spread (SIM, both legs +2.35 vol points, or -2.35 vol points):
 credit 181.5 -> 213.0 (+31.5) or 148.8 (-32.7) USD. This is +-17% of the credit and +-50% of the net result.
@@ -255,7 +256,7 @@ Plain words on the return after costs:
   carries 2 SPY spreads at 200,000 USD. Then SL = 2,580 USD (1.3%) and the mean result is about 1,340 USD
   (0.7% of capital), less than the cash interest of 8,300 USD. The book of this page needs the margin of a
   defined-risk spread instead of the cash for the assignment (question 2 for I2).
-- First policy (SPY, K/S 0.97, width 5 USD, one spread open, 10.5 rolls): credit 114.7, claim 77.3, Alpaca cost
+- First policy (SPY, K/S 0.97, width 5 USD, one spread open, 10.5 rolls): credit 114.7, claim 77.3, cost
   13.35, net 24.0 a roll: about 252 USD a year (0.13% of capital; median year about 429; worst year about
   -1,139). The model error (+-12 a roll) is as large as the result. It tests the pipe. It is not income.
 
@@ -316,7 +317,7 @@ and earns 13% of the credit (23.8 against 181.5 USD). SL sizes the book: n = A x
 | Unearned premium | credit x remaining variance time / total time. |
 | Claim reserve | cost to close less UPR, floor 0. Marked each day (6f mark). |
 | Stop of the line | proposal: a line stops after 2 full losses in 60 days (a convention). |
-| Report | section 3, point 7. A combined ratio of the SIM mean is 65% (6.1): it is a model result on one history. |
+| Report | section 3, point 7. A combined ratio of the SIM mean is below 100% (6.1): it is a model result on one history. |
 
 ## 9. The path
 | Step | What | Gate |

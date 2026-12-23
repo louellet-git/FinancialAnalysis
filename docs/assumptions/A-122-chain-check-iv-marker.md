@@ -29,7 +29,7 @@ Cause: on IBM 2026-11-19 the largest breaks came from one stale quote each (tick
 
 ## Effect on the result
 It decides which breaks the report shows as "no marked leg". Example, `fa options check IBM --date 2026-11-19 --rate 0.04` (Cboe file, 2026-11-21 run):
-427 breaks of the checks 1 to 5, 366 with a marked leg, 61 with none. Run with `--iv-mark 0` to see the other split. No other sensitivity is recorded.
+most breaks of the checks 1 to 5 have a marked leg (counts removed 2026-12-23). Run with `--iv-mark 0` to see the other split. No other sensitivity is recorded.
 
 ## Who decided and when
 Agent `volatility-derivatives-quant`, ticket of 2026-11-20; review PASS-WITH-NOTES of 2026-11-20 (see the ticket). The value itself: no person named.
