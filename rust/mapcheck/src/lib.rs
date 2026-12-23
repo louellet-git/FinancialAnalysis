@@ -13,6 +13,7 @@ pub mod http;
 pub mod import;
 pub mod mapper;
 pub mod pre2009;
+pub mod pre2009_tables;
 pub mod registry;
 pub mod run;
 pub mod scale;

@@ -337,6 +337,7 @@ pub fn run(args: &[String]) -> Result<bool, String> {
         Some("xbrl") => return xbrl_command(args),
         Some("ex27") => return ex27_command(args),
         Some("probe") => return probe_command(args),
+        Some("tfetch" | "tables" | "tdump") => return crate::pre2009_tables::run(args),
         _ => {}
     }
     let dir = PathBuf::from(arg_value(args, "--dir").ok_or(USAGE)?);
