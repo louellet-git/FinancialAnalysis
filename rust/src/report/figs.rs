@@ -854,7 +854,7 @@ pub fn hedgehog_figure(result: &BacktestResult, actuals: &BTreeMap<i32, f64>, la
 // Options market
 // ---------------------------------------------------------------------------
 
-pub fn iv_term_figure(metrics: &ChainMetrics, next_earnings: Option<&str>) -> Option<Fig> {
+pub fn iv_term_figure(metrics: &ChainMetrics, next_earnings: Option<&str>, calculated: bool) -> Option<Fig> {
     let ems: Vec<_> = metrics.expiries.iter().filter(|e| e.atm_iv.is_some()).collect();
     if ems.is_empty() {
         return None;
@@ -870,7 +870,7 @@ pub fn iv_term_figure(metrics: &ChainMetrics, next_earnings: Option<&str>) -> Op
     if let Some(ne) = next_earnings {
         vline(&mut layout, json!(ne), AXIS, 1);
         annotation(&mut layout, json!({"x": ne, "yref": "paper", "y": 0.02, "yanchor": "bottom", "xanchor": "left", "xshift": 6,
-                                        "text": format!("Earnings {ne}"), "showarrow": false, "font": font(11, INK_MUTED)}));
+                                        "text": format!("Earnings {ne}{}", if calculated { " (calculated)" } else { "" }), "showarrow": false, "font": font(11, INK_MUTED)}));
         if let Some(h) = ems.iter().find(|e| e.expiry.as_str() >= ne) {
             let iv = h.atm_iv.unwrap_or(0.0) * 100.0;
             annotation(&mut layout, json!({"x": h.expiry, "y": iv, "text": format!("Earnings hump \u{2014} {}%", fixed(iv, 1)), "showarrow": true,
