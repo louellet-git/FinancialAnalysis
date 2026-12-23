@@ -34,7 +34,9 @@ Part 1 (capex) is merged: pull request 122. Parts 2 (depreciation) and 3 (debt) 
 Board note 2026-12-23: Fundamental Research does parts 2 and 3 for Technology (order of the Head of Staff, 2026-12-23). Technology is the code reviewer.
 
 Part 2 (depreciation), 2026-12-23 (branch `claude/f-filing-values-1223`, not reviewed): `da_total` takes the value of the lines
-of the latest 10-K; the company-facts value is in `da_total_companyfacts`. S&P 500 screen: no P50 changes. Rules, agreement
+of the latest 10-K; the company-facts value is in `da_total_companyfacts`. S&P 500 screen: no P50 changes. That is not evidence for the
+rule: outside tests, only `rust/src/dcf/auto_reit.rs` (off by default) reads `da_total`, and it reads
+`da_total_companyfacts`. The evidence is the agreement of 92% on the check tickers. Rules, agreement
 tables and known errors (ED, RYAN): `rust/mapcheck/README.md`, "Depreciation lines of the 10-K". The Yahoo comparison of the
 acceptance was not measured (no network).
 

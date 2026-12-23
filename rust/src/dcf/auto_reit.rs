@@ -116,9 +116,10 @@ pub fn reit_year(registry: &Registry, p: &PeriodData, basis: &Basis) -> ReitYear
     let factor = |name: &str| basis.factor(p.filed_of(registry, name).or(p.filed.as_deref()).unwrap_or(&p.end));
     let tax = get("income_tax_expense").unwrap_or(0.0);
     let income = get("net_income_to_common").or_else(|| get("net_income").map(|n| n - get("preferred_dividends").unwrap_or(0.0).abs()));
-    // the first total depreciation tag (not its formula), else Schedule III, else Depreciation
-    let depreciation = get("da_total")
-        .filter(|_| p.source(registry, "da_total").starts_with("us-gaap/"))
+    // the first total depreciation tag (not its formula), else Schedule III, else Depreciation. The company-facts
+    // value: the tested model did not use the lines of the 10-K (`da_total`).
+    let depreciation = get("da_total_companyfacts")
+        .filter(|_| p.source(registry, "da_total_companyfacts").starts_with("us-gaap/"))
         .or_else(|| get("real_estate_depreciation_schedule_iii"))
         .or_else(|| get("depreciation"));
     let impairment = get("real_estate_impairment")

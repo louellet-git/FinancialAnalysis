@@ -184,6 +184,7 @@ For each fiscal year of the cash-flow statement of the latest 10-K (three), the 
 facts have a value. The company-facts value (a tag or a formula) stays in `da_total_companyfacts`. The source text is
 `10-K lines <accession>:` and the tags of the lines. An older year does not change. Only annual periods change: a 10-Q period
 uses the company facts.
+`da_total` includes the depreciation of a discontinued business; `capex` takes the continuing operations only.
 
 The rule (`filing::depreciation_lines_in`): go down from the operating total. A line with the variable `da_total`,
 `depreciation` or `opex_amortization` counts. A line with a different variable does not. A line with no variable counts if

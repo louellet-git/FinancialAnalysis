@@ -275,10 +275,11 @@ fn finish(registry: &Registry, tag_values: Vec<Option<f64>>, tag_sources: Vec<Op
     }
 }
 
-/// Add each note to the source of its variable (a variable with no source has no value: no note).
+/// Add each note to the source of its variable (a variable with no source has no value: no note). A source that
+/// already is from the filing (the gap fill) gets no note that the filing is not used.
 fn add_notes(notes: &[(usize, String)], sources: &mut [Option<String>]) {
     for (i, note) in notes {
-        if let Some(source) = sources[*i].as_mut() {
+        if let Some(source) = sources[*i].as_mut().filter(|s| !crate::supplement::from_filing(s)) {
             source.push_str(&format!(" ({note})"));
         }
     }
@@ -1304,6 +1305,21 @@ mod tests {
         full.facts.get_mut("us-gaap").unwrap().insert("WeightedAverageNumberOfDilutedSharesOutstanding".to_string(), crate::facts::Concept { units });
         resolve_period_with(&registry, &full, FY.1, Forms::Annual, Some(&never));
         resolve_period_with(&registry, &facts, FY.1, Forms::Quarterly, Some(&never_quarter));
+    }
+
+    #[test]
+    fn a_value_from_the_filing_has_no_note_that_the_filing_is_not_used() {
+        let registry = Registry::embedded().unwrap();
+        let facts = company(vec![("Revenues", flow(1000.0)), ("PaymentsToDevelopSoftware", flow(30.0))]);
+        let zero = "= 0 (filing a: the investing activities have no capital expenditure line)";
+        // The lines give no capex, and the gap fill takes a value from the same 10-K.
+        let fill = |_: &str, name: &str, mode: FillMode| match (mode, name) {
+            (FillMode::Lines, "capex") => Some(Filled::Keep("10-K a not used: no capex line".to_string())),
+            (FillMode::Gap, "capex") => Some(Filled::Value(0.0, zero.to_string())),
+            _ => None,
+        };
+        let p = resolve_period_with(&registry, &facts, FY.1, Forms::Annual, Some(&fill));
+        assert_eq!(p.source(&registry, "capex"), zero);
     }
 
     #[test]

@@ -554,7 +554,7 @@ name = "da_total"
 statement = "income_statement"
 core = true
 memo = true
-note = "Depreciation and amortization of long-life assets. For a fiscal year in the latest 10-K, the lines of the operating section replace the value (rust/mapcheck/src/supplement.rs); the company-facts value stays in da_total_companyfacts."
+note = "Depreciation and amortization of long-life assets. For a fiscal year in the latest 10-K, the lines of the operating section replace the value (rust/mapcheck/src/supplement.rs); the company-facts value stays in da_total_companyfacts. An annual value and a 10-Q value can thus have two definitions: a reader that rolls four quarters must use da_total_companyfacts."
 tags = [
     "us-gaap/DepreciationDepletionAndAmortization",
     "us-gaap/DepreciationAndAmortization",
@@ -568,7 +568,7 @@ name = "da_total_companyfacts"
 statement = "income_statement"
 memo = true
 companyfacts_of = "da_total"
-note = "The company-facts value of da_total (a tag or the formula), before the lines of the 10-K replace it (a fiscal year in the latest 10-K). It has no tag. Models do not read it."
+note = "The company-facts value of da_total (a tag or the formula), before the lines of the 10-K replace it (a fiscal year in the latest 10-K). It has no tag. Of the models, only the REIT model (rust/src/dcf/auto_reit.rs) reads it."
 tags = []
 
 [[variable]]

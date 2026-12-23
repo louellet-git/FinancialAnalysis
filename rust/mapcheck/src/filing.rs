@@ -46,6 +46,8 @@ struct Patterns {
     not_a_payment: Regex,
     depreciation: Regex,
     not_depreciation: Regex,
+    not_da_name: Regex,
+    not_da_label: Regex,
     amortization: Regex,
     asset_amortization: Regex,
     not_asset_amortization: Regex,
@@ -87,6 +89,9 @@ fn patterns() -> &'static Patterns {
             // contract costs, content, financing costs, premiums) is not in the standard variable.
             depreciation: re("Depreciat|Depletion"),
             not_depreciation: re("^GainLoss|IncomeTax|DeferredTax"),
+            // A change in the value of investments or in a balance is not an expense of the year.
+            not_da_name: re("Unrealized|Appreciation|IncreaseDecrease"),
+            not_da_label: re("net of (accumulated )?depreciation"),
             amortization: re("Amorti[sz]"),
             asset_amortization: re("Intangible|Software|Acquired|Purchased ?Technology"),
             intangible: re("Intangible"),
@@ -844,6 +849,9 @@ fn is_da_line(line: &Line, variables: &HashMap<String, String>) -> bool {
     }
     let p = patterns();
     let (name, label) = (local(&line.tag), line.label.as_str());
+    if p.not_da_name.is_match(name) || p.not_da_label.is_match(label) {
+        return false;
+    }
     if p.depreciation.is_match(name) || p.depreciation.is_match(label) {
         return !p.not_depreciation.is_match(name);
     }
@@ -1222,6 +1230,32 @@ mod tests {
         let f = filing();
         assert_eq!(f.statements.iter().map(|s| s.kind.as_str()).collect::<Vec<_>>(), vec!["income", "balance", "cash"]);
         assert_eq!(f.statement("balance").unwrap().name, "Consolidated Balance Sheets");
+    }
+
+    #[test]
+    fn unrealized_depreciation_and_balance_changes_are_not_depreciation() {
+        let line = |tag: &str, label: &str| labelled(tag, label, 1.0, Some(1.0), Vec::new());
+        let v = HashMap::new();
+        assert!(!is_da_line(&line("us-gaap_UnrealizedGainLossOnInvestments", "Net change in unrealized appreciation and depreciation on investments"), &v));
+        assert!(!is_da_line(&line("acme_UnrealizedAppreciationDepreciationOnInvestments", "Investments"), &v));
+        assert!(!is_da_line(&line("us-gaap_IncreaseDecreaseInOtherOperatingCapitalNet", "Other assets and liabilities, net of depreciation"), &v));
+        assert!(!is_da_line(&line("acme_OtherChanges", "Other, net of depreciation"), &v));
+        assert!(is_da_line(&line("acme_DepreciationOfPlant", "Depreciation"), &v));
+    }
+
+    #[test]
+    fn the_first_cash_flow_statement_of_a_filing_is_taken() {
+        // A filing with the statement of a subsidiary after the statement of the group.
+        const SUB: &str = "http://acme/role/SubsidiaryCashFlow";
+        let mut meta = meta();
+        let file = &mut meta["instance"]["acme-20241231.htm"];
+        file["report"]["R7"] = json!({"groupType": "statement", "subGroupType": "", "longName": "0007 - Statement - Subsidiary Statements of Cash Flows", "role": SUB});
+        file["tag"]["us-gaap_NetCashProvidedByUsedInOperatingActivities"]["calculation"][SUB] = json!({"parentTag": null, "root": true});
+        file["tag"]["us-gaap_Depreciation"]["calculation"][SUB] = json!({"parentTag": "us-gaap_NetCashProvidedByUsedInOperatingActivities", "weight": 1.0, "order": 1.0});
+        let statements = build_statements(&meta, &HashMap::new());
+        let cash: Vec<&Statement> = statements.iter().filter(|s| s.kind == "cash").collect();
+        assert_eq!(cash.len(), 1);
+        assert_eq!(cash[0].role, CF);
     }
 
     #[test]
