@@ -13,3 +13,4 @@ requested_by: louellet-git
 acceptance: "One page names two or three niches with the reason and who pays, the positions a year, the capacity, a live record, the evidence class and the power on our data. Quality and Risk accepts it, and the Head of Staff chooses one."
 ---
 Order of the Head of Staff, 2026-12-23 00:39 UTC. The page: `trading/research/2026-12-23-niches.md`. No strategy run.
+Quality and Risk: PASS on version 2 (2026-12-23). The choice of the Head of Staff is open: step 1 of niche A (about 20 USD), or stop.
