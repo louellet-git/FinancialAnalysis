@@ -26,7 +26,8 @@ fa dcf utility [TICKER ... | --tickers-file FILE] [OPTIONS]
   value over book, the share of the value from the terminal value, k, g, the value at k - 1 point and k + 1 point, the flags
   (terminal share above 60%, k - g below 2 points) or the refusal. The price is shown for comparison only; it is never an input.
   --cache DIR     company facts (default <repo>/data/raw)
-  --as-of DATE    date of the model, of the curve and of the class numbers (default today)
+  --as-of DATE    date of the model, of the curve and of the class numbers (default today). With a date, the facts and the
+                  close are those of the date, as for `fa dcf auto`
   --sims N (4000) paths for each ticker       --seed S (7)
   --rules K=V,..  change a rule (the list: fa dcf auto --help); the rules that a utility reads: years, erp, beta_weight, rf, long_run
   --class-only    print the class numbers only
@@ -134,6 +135,10 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     let o = Opts::parse(args, &["--cache", "--as-of", "--sims", "--seed", "--rules", "--tickers-file", "--out", "--jobs"], &["--class-only"])?;
     let cache = cache_dir(repo, &o);
     let (as_of, as_of_day) = as_of_of(&o)?;
+    let cut = o.get("--as-of");
+    if cut.is_some() {
+        eprintln!("{}", super::auto_cli::as_of_note(&as_of, None));
+    }
     let (sims, seed): (usize, u64) = (o.num("--sims", 4000)?, o.num("--seed", 7)?);
     let jobs = jobs_of(&o)?;
     let rules = super::auto_pit::parse_rules(o.get("--rules").unwrap_or(""))?;
@@ -165,7 +170,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     // the models
     let given = universe_or_given(&o)?;
     let members: Vec<String> = if given.is_empty() { series.iter().map(|(t, _)| t.clone()).collect() } else { given };
-    let (mut inputs, _) = map_inputs_raw(&cache, &members, as_of_day, None, super::auto_cli::MAP_PERIODS, jobs)?;
+    let (mut inputs, _) = map_inputs_raw(&cache, &members, as_of_day, cut, super::auto_cli::MAP_PERIODS, jobs)?;
     for i in inputs.iter_mut().filter(|i| i.template == "utility") {
         i.utility_class = Some(class.clone());
     }
@@ -173,7 +178,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     let rows: Vec<Row> = inputs
         .par_iter()
         .map(|inp| {
-            let market = market_from_cache(&cache, &inp.ticker, &as_of, None, &rules, curve.as_ref(), index.as_deref());
+            let market = market_at(&cache, &inp.ticker, &as_of, None, cut, &rules, curve.as_ref(), index.as_deref());
             let res = if inp.template != "utility" {
                 Err(format!("template {}: not a utility by the rule", inp.template))
             } else {
@@ -365,7 +370,7 @@ pub fn pit_report(cache: &Path, cut: i32, paths: usize, seed: u64, rules: &Rules
     // a member: the template of its last fiscal year with a label year up to the cut is `utility`
     let members: Vec<(String, Vec<YearData>)> = loaded
         .into_iter()
-        .filter(|(_, ys)| ys.iter().rfind(|(_, y)| super::backtest::add_days(&y.end, -182).get(..4).and_then(|x| x.parse::<i32>().ok()).is_some_and(|l| l <= cut)).is_some_and(|(tpl, _)| tpl == "utility"))
+        .filter(|(_, ys)| ys.iter().rfind(|(_, y)| super::panel::label_year(&y.end).is_some_and(|l| l <= cut)).is_some_and(|(tpl, _)| tpl == "utility"))
         .map(|(t, ys)| (t, ys.into_iter().map(|(_, y)| y).collect()))
         .collect();
     let set: Vec<(String, Vec<RoeYear>)> = members.iter().map(|(t, y)| (t.clone(), roe_years(y))).collect();

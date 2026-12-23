@@ -1,7 +1,7 @@
-//! Market data for the backtest, read from the CSV cache (`fetch` writes it).
+//! Market data for the backtest, read from the CSV cache (format: `fetch`).
 //!
 //! The cache directory is `$TRADING_DATA_DIR`, else `<repo>/data/raw/trading/`. This module
-//! never downloads data (`fetch` does). Each CSV file is read one time into arrays, and every timestamp is
+//! never downloads data. Each CSV file is read one time into arrays, and every timestamp is
 //! turned into integers one time, so the engine indexes by position only.
 //!
 //! Time rules (same as the Python code): all times are New York wall time. A daily bar is at
@@ -206,7 +206,7 @@ impl Store {
 
     pub(super) fn need(&self, symbol: &str, interval: &str) -> Result<Arc<Series>, String> {
         self.get(symbol, interval)?
-            .ok_or_else(|| format!("no cache file for {symbol} {interval} in {} (run `fa trade fetch`)", self.dir.display()))
+            .ok_or_else(|| format!("no cache file for {symbol} {interval} in {} (the stored bar files come with the data store)", self.dir.display()))
     }
 }
 

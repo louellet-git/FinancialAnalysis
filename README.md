@@ -21,6 +21,7 @@ Agents: read `CLAUDE.md` first. Open work: `PLANNING/board/`. The agent teams: `
 ```bash
 cargo build --release --manifest-path rust/mapcheck/Cargo.toml   # the Rust program that makes the standard variables (necessary)
 cargo build --release --manifest-path rust/Cargo.toml            # the `fa` program
+# or with no build: `tools/get_fa.sh FOLDER` of the data store gets the program that the daily store run built from main (2 seconds; set FA_REPO to your checkout)
 cargo test --manifest-path rust/mapcheck/Cargo.toml    # all mapcheck tests, no network (it prints the counts)
 cargo test --manifest-path rust/Cargo.toml --locked    # all fa tests, no network (it prints the counts) (`fa` crate: DCF, backtest, report, rates, bonds, company data, market data, xlsx file, models, futures, option trading, bond research, data sync)
 ```
@@ -196,7 +197,7 @@ passes: `analysis/ANT/COMMANDS.md`, `analysis/JNJ/COMMANDS.md`; for IBM:
 Remote data has a disk cache in `data/raw/TICKER/`. Option chains are saved as dated
 snapshots, because the source gives only current data. A run on the same day reads the
 disk; `fa analyze --refresh` gets new data. Prices come from the cached price file
-(`fa prices get`). No program asks Yahoo since 2026-12-23 (its terms; `docs/DATA-SOURCES.md`). The forward consensus (EPS, price targets, ratings), the surprises and the earnings dates come from the Nasdaq site API (no key): `fa estimates get` and `fa earnings calendar` write the cache, `fa analyze` reads it (see `docs/HIDDEN-ASSUMPTIONS.md`, #215 to #229). Revenue estimates need `FMP_API_KEY`.
+(`fa prices get`); `fa analyze` and `fa report` ask no price source. No program asks Yahoo since 2026-12-23 (its terms; `docs/DATA-SOURCES.md`). The forward consensus (EPS, price targets, ratings), the surprises and the earnings dates come from the Nasdaq site API (no key): `fa estimates get` and `fa earnings calendar` write the cache, `fa analyze` reads it (see `docs/HIDDEN-ASSUMPTIONS.md`, #215 to #229). Revenue estimates need `FMP_API_KEY`.
 
 ### Closes after the store (`--live-closes`)
 
@@ -226,7 +227,7 @@ fa portfolio backtest --strategy value-rank --panel FILE --start D --live-closes
 ### Golden cases (`fa selftest golden`)
 
 `rust/tests/golden/cases.toml` lists commands with the SHA-256 of their expected output. The author and the reviewer
-of a change to the engine run it (not in CI: the store is private).
+of a change to the engine run it (not in CI: the store is private, and most cases read it).
 
 ```bash
 rust/target/release/fa selftest golden                       # run all cases; exit 1 on a difference (first 20 lines)
@@ -242,7 +243,7 @@ misses can only make the case FAIL (the output changes), never pass: then add th
 are skipped says "0 of N cases ran" and exits 0. The `store` commit is information only. A mask hides only lines that vary (timing lines); any other mask needs a `why`. The command never downloads:
 it runs only commands of an allow list that read the cache, and a case whose command asks for the network FAILS and names the request. `--update` needs a reason; it rewrites the input hashes and the expected text together, and the reason and the date go
 into the case file, and the expected text goes into `rust/tests/golden/NAME.txt`, so the pull request shows the change.
-A case that runs longer than the deadline (default 30 minutes, `--timeout-mins N`) is killed and FAILS. The expected texts are public: a case must not print raw option quotes (the options case uses `--top 0`).
+A case that runs longer than the deadline (default 30 minutes, `--timeout-mins N`) is killed and FAILS. The expected texts are public: a case must not print a raw option quote or a price from a data source. The two option cases (`options_check_spx`, `vol_fit_heston_spx`) read a made-up chain in `rust/tests/fixtures/madeup_chain/` (option `--cache DIR`), so they need no data store.
 `fa selftest golden --help` has the details.
 
 ## Standard input variables
@@ -398,13 +399,12 @@ cargo run --bin fa -- forwards --date 2026-11-13   # GSW zero-coupon yields and 
 cargo run --bin fa -- forwards check               # GSW against Treasury par yields, exit 1 on mismatch
 cargo run --bin fa -- forwards check --stats --from-store   # GSW minus Treasury par by tenor, stored files only
 cargo run --bin fa -- futures roots                 # contract facts of each root
-cargo run --bin fa -- futures quote ESZ26            # CME contracts: stored files only (no source since 2026-12-23); VXZ26 uses Cboe
-cargo run --bin fa -- futures history ZQX26 --start 2026-11-01   # daily values of one contract
-cargo run --bin fa -- futures curve SR3              # all listed contracts; implied rate = 100 - price
+cargo run --bin fa -- futures quote VXZ26            # VX contracts only (Cboe); CME and CBOT roots have no source since 2026-12-23
+cargo run --bin fa -- futures history VXZ26 --start 2026-11-01   # daily settlement of one VX contract
 cargo run --bin fa -- futures curve VX --date 2026-11-17         # Cboe settlement of one date
 cargo run --bin fa -- futures positions ES --weeks 4 # CFTC Commitments of Traders (Rust only)
 cargo run --bin fa -- futures policy-path            # Atlanta Fed policy-rate path from SOFR options
-cargo run --bin fa -- futures check                  # two cross-checks, exit 1 on mismatch
+cargo run --bin fa -- futures check                  # cross-check of the two Cboe VX files, exit 1 on mismatch
 cargo run --release --bin fa -- models calibrate --model cir --method ml --start 2000-01-01 --freq weekly   # fit one model to GSW 1Y zero yield
 cargo run --release --bin fa -- models rolling --model vasicek --method ml --window 5y --step 3m --out roll.csv  # parameters in windows
 cargo run --release --bin fa -- models frequencies --model vasicek --method ml   # daily, weekly, monthly
@@ -546,12 +546,12 @@ cargo build --release --manifest-path rust/Cargo.toml # one time
 rust/target/release/fa trade fetch                    # stopped since 2026-12-23 (terms of Yahoo): it says so; the stored bars stay
 rust/target/release/fa prices intraday SPY --interval 5m --from 2020-01-01   # 5-minute bars since a date (Alpaca, free key)
 rust/target/release/fa options history SPY --from 2024-03-01 --to 2024-03-29 # option surface of past dates from daily closes (Alpaca)
-rust/target/release/fa options check SPX --date 2026-11-20 [--rate R] [--time HHMM] [--min-size USD] [--iv-mark POINTS] [--compare D2] [--otm | --all-strikes] [--detail]      # no-arbitrage checks of a stored chain at executable prices (bid and ask); upper parity bound only; without --rate the Treasury curve can be downloaded (one file), give --rate R for no network
+rust/target/release/fa options check SPX --date 2026-11-20 [--rate R] [--time HHMM] [--min-size USD] [--iv-mark POINTS] [--compare D2] [--otm | --all-strikes] [--detail] [--cache DIR]      # no-arbitrage checks of a stored chain at executable prices (bid and ask); upper parity bound only; without --rate the Treasury curve can be downloaded (one file), give --rate R for no network
 rust/target/release/fa arb run --symbol SPX --date 2026-11-20 --rate 0.04 [--time HHMM] [--out PATH]      # the register checks (arbitrage/register/) on one stored snapshot: one table (id, class, status, tested, pass, break, not tested, dropped legs) and a JSON file; cache only, never downloads; exit 0 with breaks
 rust/target/release/fa arb run --symbol SPX --from 2026-11-20 --to 2026-12-21 [--out PATH]                   # the same checks on each stored date: breaks on each date and breaks on 2 or more dates in a row (counts and contracts, no quote)
 rust/target/release/fa options snapshot SPY --source alpaca                  # option chain of today (Alpaca, free key); SPX and VIX too (both roots; level and volatility from put-call parity)
 rust/target/release/fa options archive [SPX SPY VIX] [--keep-days N] [--min-share X] [--force]    # copy the live Alpaca chains with the time (fa options snapshot --source alpaca skips when a live Alpaca file of today exists unless --refresh; file <date>T<hhmm>.json and a gzip copy), refuse a half chain (below 80% of the last Alpaca file; --force or --min-share X to take a real shrink), and fetch the Cboe VX settlement file; readers take --date D (last file of the date) and --time HHMM
-rust/target/release/fa vol fit heston --symbol SPX --date 2026-11-20  # fit Heston (or bates) to a stored snapshot with bid and ask; error by expiry in vol points
+rust/target/release/fa vol fit heston --symbol SPX --date 2026-11-20  # fit Heston (or bates) to a stored snapshot with bid and ask; error by expiry in vol points; --cache DIR: another cache folder
 rust/target/release/fa trade backtest                 # all bots, leaderboard (Rust, 1 second)
 rust/target/release/fa trade backtest --bot s14b_spy_trend_calls -v
 rust/target/release/fa trade backtest --max-risk 250  # larger risk for each trade
@@ -569,11 +569,10 @@ options (`--no-refresh`, `--no-live`, `--start D`, `--max-risk N`).
 The code is in `rust/src/trading/`. It has 22 bots. Each bot has a research note in
 `trading/research/`. The results are in `trading/research/LEADERBOARD.md`.
 
-Data sources (free, no key, no login). The bars came from the Yahoo
-chart endpoint until 2026-12-23. Its terms forbid automated access, so `fa trade fetch` now stops with a
-message; the stored files stay as they are.
+Data sources. The stored bars came from the Yahoo chart endpoint until 2026-12-23. Its terms forbid
+automated access, so `fa trade fetch` stops with a message; the stored files stay as they are.
 `fa trade paper` prices the new signals on the option chain of the Alpaca `indicative` feed (modified quotes; needs the two Alpaca keys; GET requests only).
-`--no-live` prices with the model (add `--no-refresh` to make no request at all). Yahoo is not a source of option chains: it refuses a program that has no browser
+`--no-live` prices with the model and makes no request. Yahoo is not a source of option chains: it refuses a program that has no browser
 identity (HTTP 429 at the crumb request).
 
 Limits that you must know before you trade:

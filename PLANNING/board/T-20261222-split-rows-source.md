@@ -62,3 +62,6 @@ acceptance ("no value of record changes") is not done.
 **The new texts do not stay.** `fa splits get` writes the whole file again. Its recast rule counts only the weighted average
 tags and ratios of 1.8 or more (or 0.55 or less), so it cannot confirm a 5-for-4 or 3-for-2 split. A change of the rule or of
 the correction file is necessary before the next run.
+
+2026-12-23, later: the 13 new source texts are in the store (commit ba2e0dd73); `fa dcf auto` of HEI, RUSHA, SF, IESC and BF-B gives the same output before and
+after. Open: SENEA and SNDK (two 8-K documents, when the SEC limit permits), and the rule of `fa splits get`, which would write the old texts again.

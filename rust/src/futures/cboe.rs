@@ -201,7 +201,6 @@ pub fn series(repo: &Path, contract: &Contract, start: i64, end: i64, latest: bo
             low: r.low,
             volume: Some(r.volume),
             open_interest: Some(r.open_interest),
-            implied_rate: None,
         })
         .collect();
     if latest {
@@ -235,7 +234,6 @@ pub fn series(repo: &Path, contract: &Contract, start: i64, end: i64, latest: bo
         price_type: PRICE_TYPE.into(),
         time_zone: "America/Chicago (trade date of CFE)".into(),
         note,
-        live: None,
         observations,
     })
 }
@@ -252,7 +250,6 @@ pub fn curve(repo: &Path, requested: &str, day: i64) -> Result<Curve> {
             contract: if r.is_monthly() { format!("{} (monthly)", r.symbol) } else { format!("{} (weekly)", r.symbol) },
             expiry: Some(r.expiry),
             price: r.price,
-            implied_rate: None,
         })
         .collect();
     if points.is_empty() {
