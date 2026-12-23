@@ -1090,6 +1090,46 @@ tags = [
 ]
 
 [[variable]]
+name = "listed_shares_balance"
+statement = "disclosure"
+unit = "shares"
+memo = true
+no_period_date = true
+of_filing_units = true
+note = "The listed shares of the classes with economic rights at the balance date of the 10-K. Only rust/mapcheck/src/units.rs gives the value (no company-facts tag)."
+tags = []
+
+[[variable]]
+name = "outside_units"
+statement = "disclosure"
+unit = "shares"
+memo = true
+no_period_date = true
+of_filing_units = true
+note = "The units (vote-only shares with units) of the outside owners that can become listed shares one for one, at the same date. Only rust/mapcheck/src/units.rs gives the value (no company-facts tag)."
+tags = []
+
+[[variable]]
+name = "outside_units_mean"
+statement = "disclosure"
+unit = "shares"
+memo = true
+no_period_date = true
+of_filing_units = true
+note = "The mean of outside_units at the start and at the end of the year. Only rust/mapcheck/src/units.rs gives the value (no company-facts tag)."
+tags = []
+
+[[variable]]
+name = "unit_dilution_shares"
+statement = "disclosure"
+unit = "shares"
+memo = true
+no_period_date = true
+of_filing_units = true
+note = "The diluted less the basic weighted share count of the same year. Only rust/mapcheck/src/units.rs gives the value (no company-facts tag)."
+tags = []
+
+[[variable]]
 name = "retained_earnings"
 statement = "balance_sheet"
 memo = true

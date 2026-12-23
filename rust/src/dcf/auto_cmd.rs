@@ -77,6 +77,9 @@ fn auto_inner(repo: &Path, args: &[String]) -> R<u8> {
     // `to`: the last date of the price file (with no price file: today, with a warning)
     let to = super::share_basis::basis_to(&cache, &ticker, true);
     let mut inputs = inputs_from_report(&registry, &report, &splits, &to);
+    if rules.outside_units {
+        super::outside_units::attach(std::slice::from_mut(&mut inputs), &cache, &as_of, &splits).map_err(DcfError)?;
+    }
     // a utility needs the class numbers of the utilities on the date (computed from the facts filed on or before it)
     super::auto_utility::attach_class(std::slice::from_mut(&mut inputs), &cache, as_of_day, None);
     // a bank needs the set rules and the class numbers of the banks on the date

@@ -258,6 +258,8 @@ pub fn stock_json(registry: &Registry, report: &TickerReport, years: usize) -> V
     let variables: Vec<Value> = registry
         .variables
         .iter()
+        // the variables of the outside units are not in these periods (mapcheck units.rs)
+        .filter(|v| !v.of_filing_units)
         .map(|v| {
             let values: Vec<Value> = periods.iter().map(|p| p["values"][&v.name].clone()).collect();
             let sources: Vec<Value> = periods.iter().map(|p| p["sources"][&v.name].clone()).collect();

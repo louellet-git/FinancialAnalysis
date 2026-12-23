@@ -138,3 +138,78 @@ Only a company that satisfies section 3 changes. IBM has no units: its numbers (
 - Rule 3 of section 6 is the median of the absolute differences, in points of the ownership part.
 - The result page gives the number of SEC requests. The documents stay in the scratch folder, not in the store and not in the repo.
 - A run that stops before a result is not the one run. A second stop ends the try, and Quality and Risk gets a message.
+
+## 10. The build set: corrections and result (2026-12-23, after the code, no value for each share)
+
+Code: `rust/mapcheck/src/units.rs` (reader), `mapcheck units`, `rust/src/dcf/outside_units.rs` (count), rule `outside_units`, off.
+
+**Corrections to section 3 and 4.** Each one was made after a look at the build set, so the build set proves nothing.
+
+| # | Correction | Reason |
+|---|---|---|
+| 1 | The one-for-one sentence: the verb can also be `convert`; the ratio can be `into an equal number of ... Class A` or `one Class A share for each`. Share-award units are removed before the match | HESM, SYM and WBI say it in these words. A share award is not a unit of the operating company |
+| 2 | A full stop after `Inc`, `Corp`, `Co`, `Ltd`, `L.P`, `L.L.C`, `No`, `U.S` does not end a sentence. A sentence above 1,500 bytes is not read | The split cut "Inc. Class A" in two. A long "sentence" is a table |
+| 3 | **A new condition:** one sentence must name the vote-only class and units (or interests) and say how they go together (an equal, equivalent or corresponding number, `together with`, `for each`, one for one) | PJT gives one class B share to each holder, with votes for all of his units. The count of the shares (125) is not the count of the units |
+| 4 | The listed class can also come from the title of the listed security (`Security12bTitle`). A group member ("class A and non-voting stock") gives its right to each class that it names | Some filings give the trading symbol with no class member |
+| 5 | When no listed class is identified, a count with no class is used only if no vote-only class can be it | Else class A can be counted as units |
+| 6 | Section 3, "source of the count": the program reads only the vote-only shares (or class B partnership units), not the unit counts of the operating company | The unit tags differ for each filer. It was not built |
+
+**How the sentence is found.** The text facts of the instance document, without HTML, split at full stops. It must have a word of change (exchange, redeem, redemption, convert), `unit` or `interest`, and the ratio.
+It is found for 19 of the 21 (not ANDG: no ratio is written; not WTTR: no such sentence).
+
+**Result on the 21** (part of B in A + B, percent; the stated part was read by the builder of the rule, so it is not the table of section 9.2):
+
+| Company | Program | Stated | Source of the stated part | Difference, or why no number |
+|---|---|---|---|---|
+| ANDG | none | 88.6 | text (11.4% owned) | no one-for-one sentence |
+| ARES | none | 32.1 | tag | no sentence pairs class C with units (votes per unit) |
+| FPS | 14.6 | 14.6 | tag | 0.0 |
+| HESM | 37.7 | 37.7 | tag, text | 0.0 |
+| HGTY | 70.6 | 70.9 | tag (1 - 29.1) | 0.3 |
+| HLNE | 21.3 | 22.7 | tag (1 - 77.3) | 1.4 |
+| KRP | 13.4 | none | | |
+| LGN | 39.4 | 39.4 | tag | 0.0 |
+| MC | none | 8.0 | tag | no sentence pairs the class with units (class B is not the units) |
+| PJT | none | 38.0 | tag | the same (one share for each holder) |
+| PLNT | 0.4 | 0.4 | tag | 0.0 |
+| RPRX | 25.7 | 26.0 | two tags, 22 + 4 (a sum of the builder) | 0.3 |
+| RYAN | 50.9 | 50.9 | tag | 0.0 |
+| SEI | 22.5 | none | | |
+| SYM | 80.9 | 80.9 | tag | 0.0 |
+| TKO | 59.9 | 59.9 | tag | 0.0 |
+| VNOM | 52.2 | 53.5 | text (100 - 46.5) | 1.3 |
+| WBI | 65.0 | none | | |
+| WHD | 13.7 | 13.7 | tag (1 - 86.3) | 0.0 |
+| WTTR | none | none | | no vote-only class (class B has dividends) |
+| YOU | 26.2 | 26.2 | tag | 0.0 |
+
+**Controls:** 11 of 11 give no units (BELFA, GEF, WMG, VERX, V, BRK-B, ERIE, APA, FCX, INTC, FNF).
+
+**Against the pass rule, on the build set.**
+
+| Rule | Build set | Result |
+|---|---|---|
+| 1. 15 companies with units, a stated part and a number | 13 | not met |
+| 2. A number for 80% of the companies with a stated part | 13 of 17 (76%) | **not met** |
+| 3. Median difference 1.0 point or less | 0.0 | met |
+| 4. Not more than 1 in 10 above 3 points | 0 of 13 | met |
+| 5. No false units | 0 of 11 | met |
+
+**Conclusion: the proof is not worth a run with this reader.** The coverage is below 80% on the set that the rule was built on. A new set will usually be lower. The numbers that the program gives agree well.
+The four misses with a stated part (ANDG, ARES, MC, PJT) need the unit counts of the operating company (correction 6) or a ratio that is not written.
+
+**Faults found in the design.**
+- Section 4 said that the diluted count of HESM holds the units. The 10-K does not: the diluted and basic class A counts are equal, so d = 0 and U = 0.
+- **The rule for U can be wrong.** For MC (no number now) and KRP, d is large for a reason that may not be the units (share awards, other instruments). Then U = the mean of B is taken off in error. The error is not larger than the mean of B.
+- A class with dividends and no right of its own (WTTR) is read as economic.
+- Not examined: companies with two kinds of outside owners (PAGP).
+
+## 11. The proof run (only after a better coverage and an agreement of the head)
+
+The new documents go to a scratch folder `<DIR>/<TICKER>/filings/<accession>/` (instance `*_htm.xml`). One command:
+
+```
+rust/mapcheck/target/release/mapcheck units --filings <DIR> LB BROS BWIN EE CWEN RSI APAM UWMC UTZ MRVI INR MDLN RKT TW OWL VIRT ASTS KNTK CNM IBKR
+```
+
+The companies of section 9.3 are added to the same command, in that order, only when fewer than 15 have units and a stated part.

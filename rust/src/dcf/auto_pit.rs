@@ -943,6 +943,7 @@ pub fn parse_rules(text: &str) -> R<Rules> {
             "bridge_leases" => r.bridge_leases = x != 0.0,
             "no_interest_income" => r.no_interest_income = x != 0.0,
             "shares_latest" => r.shares_latest = x != 0.0,
+            "outside_units" => r.outside_units = x != 0.0,
             "stub" => r.stub = x != 0.0,
             "mid_year" => r.mid_year = x != 0.0,
             "acq_charge" => r.acq_charge = x != 0.0,

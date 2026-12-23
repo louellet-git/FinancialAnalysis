@@ -209,6 +209,10 @@ pub fn values_listing(registry: &Registry, r: &TickerReport) -> String {
     let mut filled = 0;
     let mut from_formula = 0;
     for (i, variable) in registry.variables.iter().enumerate() {
+        // the variables of the outside units are not in these periods (units.rs): no line and no count
+        if variable.of_filing_units && period.values[i].is_none() {
+            continue;
+        }
         if variable.statement != statement {
             statement = &variable.statement;
             let _ = writeln!(out, "\n  --- {statement} ---");
@@ -234,7 +238,7 @@ pub fn values_listing(registry: &Registry, r: &TickerReport) -> String {
     }
     let core = registry.core().len();
     let _ = writeln!(out, "\n  Variables with a value: {filled} of {} ({from_formula} from a formula).  Core inputs (*): {} of {core}.",
-        registry.variables.len(), r.core_filled);
+        registry.variables.iter().filter(|v| !v.of_filing_units).count(), r.core_filled);
     for f in &r.findings {
         let _ = writeln!(out, "  {:4} {:36} {}", f.severity.label(), f.code, f.detail);
     }

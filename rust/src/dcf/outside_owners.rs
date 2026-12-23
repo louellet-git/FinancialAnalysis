@@ -218,7 +218,14 @@ pub fn assess_inputs(inputs: &AutoInputs, rules: &Rules) -> Option<Assessment> {
 pub fn check_lines<'a>(inputs: impl IntoIterator<Item = &'a AutoInputs>, rules: &Rules) -> Vec<String> {
     inputs
         .into_iter()
-        .filter_map(|i| Some(format!("data check outside owners: {}: {}", i.ticker, assess_inputs(i, rules)?.warning()?)))
+        .filter_map(|i| {
+            // with the units in the share count, only other outside owners give a warning
+            let text = match super::outside_units::applied(i, rules) {
+                Some(u) => super::outside_units::other_owners(&i.years, u),
+                None => assess_inputs(i, rules)?.warning(),
+            };
+            Some(format!("data check outside owners: {}: {}", i.ticker, text?))
+        })
         .collect()
 }
 

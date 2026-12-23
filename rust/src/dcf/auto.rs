@@ -147,6 +147,9 @@ pub struct Rules {
     /// The share count is the count at the end of the latest period (`shares_outstanding`) plus the dilution of the
     /// period (`shares_diluted - shares_basic`), not the weighted average of the period.
     pub shares_latest: bool,
+    /// Share count of a company with outside units: A + B + d - U from its 10-K (`outside_units.rs`). Off: the test of the
+    /// design did not run.
+    pub outside_units: bool,
     /// The discount starts at the date of the model and the cash flow of year 1 before the balance sheet date is left
     /// out (it is already in the bridge).
     pub stub: bool,
@@ -265,6 +268,7 @@ impl Default for Rules {
             bridge_leases: false,
             no_interest_income: true,
             shares_latest: true,
+            outside_units: false,
             stub: true,
             mid_year: false,
             acq_charge: false,
@@ -498,6 +502,8 @@ pub struct AutoInputs {
     /// The insurer step of the template `insurer` (`auto_insurer::attach_insurer`, only with `insurer_model` on). `None` for
     /// any other template, and for an insurer before the attach step.
     pub insurer: Option<Box<super::auto_insurer::InsurerAttach>>,
+    /// The counts of the outside units of the 10-K (`outside_units::attach`, only with the rule `outside_units` on).
+    pub outside_units: Option<super::outside_units::UnitCounts>,
 }
 
 /// True for dollars: an empty currency (an input made by hand or by a test) or `USD`.
@@ -1577,7 +1583,12 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
     let leases = if rules.bridge_leases { balance.operating_leases.unwrap_or(0.0).max(0.0) } else { 0.0 };
     let cash = balance.cash.unwrap_or(0.0) + lti;
     let net_debt = debt + leases - cash;
-    let shares = share_count(&balance, rules.shares_latest && opts.valuation, &mut warnings);
+    // with the rule `outside_units` on and the counts of the 10-K: A + B + d - U, all of one balance date
+    let units = super::outside_units::applied(inputs, rules).filter(|_| opts.valuation);
+    let shares = match units {
+        Some(u) => u.count(),
+        None => share_count(&balance, rules.shares_latest && opts.valuation, &mut warnings),
+    };
     let weighted = balance.shares.unwrap_or(1.0);
     // the timing of the discount: from the date of the model to the end of year 1; the part of year 1 before the
     // balance sheet date is in the bridge
@@ -1691,7 +1702,18 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
     if !memo.is_empty() && opts.valuation {
         row("memo: not in the bridge", memo.join("; "), "balance sheet variables", "the value per share would change by the amount shown if the item were a claim in the bridge");
     }
-    if let Some(a) = opts.valuation.then(|| super::outside_owners::assess(&inputs.years, &balance, shares)).filter(|a| !a.labels().is_empty()) {
+    if let Some(u) = units {
+        row(
+            "outside units",
+            super::outside_units::explain(u),
+            &format!("listed_shares_balance, outside_units, outside_units_mean, unit_dilution_shares: {}", u.source),
+            "the outside units can become listed shares one for one, so they are in the share count",
+        );
+        if let Some(rest) = super::outside_units::other_owners(&inputs.years, u) {
+            row("outside owners", rest, "net_income_noncontrolling and net_income of the last fiscal year", "not taken out of the value (A-053)");
+        }
+    }
+    if let Some(a) = opts.valuation.then(|| super::outside_owners::assess(&inputs.years, &balance, shares)).filter(|a| units.is_none() && !a.labels().is_empty()) {
         row(
             "outside owners",
             format!("part of the profit {:.3} ({}); S / B {}; after the share count {:.3}; label: {}", a.part, super::outside_owners::METHOD.name(), a.s_over_b.map_or("not known".into(), |x| format!("{x:.3}")), a.h_eff, a.labels().join("; ")),
@@ -1699,7 +1721,9 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
             "not taken out of the value (test O1 failed, A-053); after the share count = max(0, 1 - (1 - h) S / B), B = S less the dilution of the year",
         );
     }
-    let shares_source = if (shares - weighted).abs() > 0.5 {
+    let shares_source = if let Some(u) = units {
+        format!("listed shares and outside units of the 10-K filed {}, balance date {} (A + B + d - U)", u.filed, u.end)
+    } else if (shares - weighted).abs() > 0.5 {
         format!("shares_outstanding at the end of the period plus the dilution (shares_diluted - shares_basic), period {} ({})", balance.end, balance.form)
     } else {
         format!("shares_diluted (weighted average), period {} ({})", balance.end, balance.form)

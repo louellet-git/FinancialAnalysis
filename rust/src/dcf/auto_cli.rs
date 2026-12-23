@@ -63,7 +63,8 @@ fa dcf auto TICKER [OPTIONS]
                   (the fade level and the terminal mean are both the 10-year zero yield; wins over long_run), years
                   (horizon), stub, mid_year
                   `off` is allowed for long_run and for the flags only
-                  cash flow and bridge: sbc_cost, acq_charge, no_interest_income, bridge_lti, bridge_leases, shares_latest
+                  cash flow and bridge: sbc_cost, acq_charge, no_interest_income, bridge_lti, bridge_leases, shares_latest,
+                  outside_units (off; only fa dcf auto and screen read the 10-K)
                   acquisitions: acq_f (a share f of the spend recurs: charge f times the mean spend ratio, and the
                   growth history loses (1 - f) acq_mult of the revenue that each dollar bought), acq_mult, acq_w (default 1: the
                   charge is w times the mean spend ratio, w = the weight of the history in the growth mean; the
@@ -680,6 +681,9 @@ fn screen_inner(repo: &Path, args: &[String]) -> R<()> {
     let (mut inputs, map_s) = map_inputs(&cache, &tickers, as_of_day, jobs)?;
     if rules.insurer_model {
         super::auto_insurer::attach_insurer(&mut inputs, &cache, as_of_day, jobs);
+    }
+    if rules.outside_units {
+        super::outside_units::attach(&mut inputs, &cache, &as_of, &super::share_basis::load_or_warn(&cache)).map_err(DcfError)?;
     }
     let cfg = ScreenConfig { table: &table, fade: &fade, rules: rules.clone(), sims, seed, implied_rate: o.flag("--implied") };
     let (rows, timing) = screen_rows(&inputs, &cache, &as_of, &prices, &cfg, jobs)?;

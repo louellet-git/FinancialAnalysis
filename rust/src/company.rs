@@ -362,7 +362,8 @@ mod tests {
         let c = Company::from_store(&registry, &store).unwrap();
         assert_eq!(c.periods.len(), 2);
         for (period, json) in c.periods.iter().zip(store["periods"].as_array().unwrap()) {
-            for (i, v) in registry.variables.iter().enumerate() {
+            // the variables of the outside units are not in a store file (mapcheck units.rs)
+            for (i, v) in registry.variables.iter().enumerate().filter(|(_, v)| !v.of_filing_units) {
                 assert!(json.get(&v.name).is_some(), "the store file has the variable {}", v.name);
                 assert_eq!(period.values[i], json[&v.name].as_f64(), "{}", v.name);
             }

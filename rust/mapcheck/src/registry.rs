@@ -53,6 +53,8 @@ struct RawVariable {
     companyfacts_of: Option<String>,
     #[serde(default)]
     no_period_date: bool,
+    #[serde(default)]
+    of_filing_units: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -129,6 +131,8 @@ pub struct Variable {
     /// The filing date of this variable does not count for the filing date of the period (`PeriodData::filed`), so that
     /// a variable that one model reads does not move the date of a period for the other models.
     pub no_period_date: bool,
+    /// Only `units.rs` gives the value (from the 10-K, in a period of its own): no tag and no formula.
+    pub of_filing_units: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -219,7 +223,7 @@ impl Registry {
                 if !v.tags.is_empty() || !v.formulas.is_empty() || !index.contains_key(target.as_str()) {
                     return Err(format!("{}: companyfacts_of '{target}' needs a known variable and no tag and no formula", v.name));
                 }
-            } else if v.tags.is_empty() && v.formulas.is_empty() {
+            } else if v.tags.is_empty() && v.formulas.is_empty() && !v.of_filing_units {
                 return Err(format!("{}: no tags and no formula", v.name));
             }
             let mut tags = Vec::new();
@@ -267,6 +271,7 @@ impl Registry {
                 scoped_min_assets_share: v.scoped_min_assets_share,
                 companyfacts_of: v.companyfacts_of.clone(),
                 no_period_date: v.no_period_date,
+                of_filing_units: v.of_filing_units,
             });
         }
 

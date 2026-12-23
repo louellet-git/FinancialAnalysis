@@ -24,6 +24,7 @@ USAGE
     mapcheck import  [OPTIONS] TICKER ...     write data/processed/<TICKER>.json
     mapcheck values  [OPTIONS] TICKER ...     each variable with its value and source
     mapcheck filing  [OPTIONS] TICKER ...     the statements of the latest 10-K
+    mapcheck units   [OPTIONS] TICKER ...     listed shares, outside units and their part, from the latest 10-K (--filings DIR)
     mapcheck crosscheck [OPTIONS] TICKER ...  standard variables against the filing
     mapcheck pre2009 ...                      research on SEC data before 2009 (see src/pre2009.rs; docs/research/sec-pre2009-sample.md)
 
@@ -512,6 +513,20 @@ fn cmd_crosscheck(raw: &[String]) -> Result<bool, String> {
     Ok(true)
 }
 
+/// `mapcheck units`: A, B and B / (A + B) from the 10-K of the cache, or of `--filings DIR`. No request.
+fn cmd_units(raw: &[String]) -> Result<bool, String> {
+    let mut with_value = COMMON_VALUES.to_vec();
+    with_value.push("--filings");
+    let args = Args::parse(raw, &with_value, &[])?;
+    let root = args.value("--filings").map(std::path::PathBuf::from).unwrap_or_else(|| cache_of(&args));
+    let tickers = args.tickers()?;
+    if tickers.is_empty() {
+        return Err("give one or more tickers".to_string());
+    }
+    print!("{}", mapcheck::units::report(&root, &tickers));
+    Ok(true)
+}
+
 fn run() -> Result<bool, String> {
     let raw: Vec<String> = std::env::args().skip(1).collect();
     if raw.iter().any(|a| a == "-h" || a == "--help") {
@@ -524,6 +539,7 @@ fn run() -> Result<bool, String> {
         Some("import") => cmd_import(&raw[1..]),
         Some("values") => cmd_values(&raw[1..]),
         Some("filing") => cmd_filing(&raw[1..]),
+        Some("units") => cmd_units(&raw[1..]),
         Some("crosscheck") => cmd_crosscheck(&raw[1..]),
         Some("pre2009") => mapcheck::pre2009::run(&raw[1..]),
         _ => cmd_check(&raw),
