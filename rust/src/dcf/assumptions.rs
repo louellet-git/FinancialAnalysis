@@ -10,7 +10,7 @@
 //! rules of the text, and prints one block that a record can quote.
 
 use super::auto::{ExplainRow, Rules};
-use super::auto_cli::{load_table, map_inputs, read_prices, screen_rows, ScreenConfig, ScreenRow};
+use super::auto_cli::{load_table, map_inputs, map_inputs_pit, read_prices, screen_rows_at, ScreenConfig, ScreenRow};
 use super::auto_pit::{ticker_half, coverage, median_error, parse_rules, pit_observations, pit_setup, PitObs, Series, HORIZON};
 use super::stats::median;
 use super::DcfError;
@@ -24,8 +24,6 @@ type R<T> = Result<T, DcfError>;
 pub enum Record {
     /// A file in `docs/assumptions/`.
     File(&'static str),
-    /// The record is to be written (`docs/models/auto-path-model.md`, "not written").
-    NotWritten,
     /// No record: the value is a part of another row, or is not a choice that is studied.
     None,
 }
@@ -35,11 +33,19 @@ pub const DECIDED_2026_11_21: &str = "decided 2026-11-21";
 pub const OPEN_2026_11_21: &str = "measured 2026-11-21; off, the pairing at L is open";
 /// The bank model: off, because it failed the tests B3 and B4 of its design (A-046).
 pub const FAILED_2026_12_22: &str = "failed B3 and B4 2026-12-22, off";
+/// The models that are off: they failed their point-in-time test (insurer A-050, REIT A-051).
+pub const FAILED_TEST_2026_12_23: &str = "failed its test 2026-12-23, off";
 /// A record that the model-change gate of 2026-12-22 decided (A-047).
 pub const DECIDED_2026_12_22: &str = "decided 2026-12-22";
+/// An option that passed the test D2 of its design and that no test D3 could judge (A-048).
+pub const NOT_JUDGED_2026_12_23: &str = "D2 passed, D3 not judged 2026-12-23, off";
+/// The lender rule (A-055): on in the live commands, off in the registered runs; the model-change gate decides.
+pub const PROPOSED_2026_12_23: &str = "proposed 2026-12-23, on in the live commands";
 /// A record of an option that is measured and not adopted (A-010).
 pub const MEASURED_NOT_ADOPTED: &str = "measured 2026-11-21, not adopted";
 pub const CONVENTION: &str = "convention, not studied";
+/// A record exists, and it says that no study decided the value.
+pub const RECORDED_NOT_STUDIED: &str = "convention with a record, not studied";
 /// A record that the model-change gate of 2026-11-30 decided (A-038, A-039).
 pub const DECIDED_2026_11_30: &str = "decided 2026-11-30";
 
@@ -98,8 +104,12 @@ pub static TABLE: &[Assumption] = &[
     row!("A-003", "floor on the growth of a base year that fell", "last_floor", |r| r.last_floor.map_or("off".into(), |x| format!("{:.0}%", x * 100.0)), "last_floor", Record::File("A-003-base-year-decline-floor.md"), DECIDED_2026_11_20, &[]),
     row!("none", "margin: weight of the table in the shock size (an option, off)", "margin_sigma_nu", |r| r.margin_sigma_nu.map_or("off".into(), |x| format!("{x}")), "margin_sigma_nu", Record::None, CONVENTION, &[]),
     row!("A-046", "banks of the set have a value (off: no company of the template bank has a model)", "bank_model", |r| flag_text("bank_model", r.bank_model), "bank_model", Record::File("A-046-bank-set.md"), FAILED_2026_12_22, &["the set"]),
+    row!("A-050", "insurers of the set have a value (off: no company of the template insurer has a model)", "insurer_model", |r| flag_text("insurer_model", r.insurer_model), "insurer_model", Record::File("A-050-insurer-set.md"), FAILED_TEST_2026_12_23, &[]),
+    row!("A-051", "REITs of the set have a value in fa dcf auto (off: no company of the template reit has a model)", "reit_model", |r| flag_text("reit_model", r.reit_model), "reit_model", Record::File("A-051-reit-ffo.md"), FAILED_TEST_2026_12_23, &[]),
     row!("A-047", "base: the four quarters to the last 10-Q (off: the last fiscal year)", "base_roll", |r| flag_text("base_roll", r.base_roll), "base_roll", Record::File("A-047-base-four-quarters.md"), DECIDED_2026_12_22, &["base revenue"]),
     row!("A-047", "base: limits of the roll", "roll_days", |r| format!("{} days, {} of the revenue, {} years", r.roll_limits.days, pct1(r.roll_limits.scope), r.roll_limits.shorter), "roll_limits", Record::File("A-047-base-four-quarters.md"), DECIDED_2026_12_22, &[]),
+    row!("A-048", "debt of the bridge at market value (a reported fair value and a ladder; off: the book value)", "debt_market", |r| flag_text("debt_market", r.debt_market), "debt_market", Record::File("A-048-debt-at-market-value.md"), NOT_JUDGED_2026_12_23, &["debt at market value"]),
+    row!("A-055", "no value for a lender (live commands; off in the sleeve and the premium series)", "lender_refusal", |r| flag_text("lender_refusal", r.lender_refusal), "lender_refusal", Record::File("A-055-lender-rule.md"), PROPOSED_2026_12_23, &[]),
     row!("none", "statutory tax rate (when the effective rate is not stable)", "none", |r| pct2(r.statutory_tax), "statutory_tax", Record::None, CONVENTION, &[]),
     row!("none", "least number of fiscal years in the chain", "none", |r| format!("{} years", r.min_years), "min_years", Record::None, CONVENTION, &[]),
     row!("none", "slow-fade half-life when the table has no fade cells", "none", |r| format!("{} years", r.default_slow_half_life), "default_slow_half_life", Record::None, CONVENTION, &[]),
@@ -110,13 +120,13 @@ pub static TABLE: &[Assumption] = &[
     row!("none", "terminal growth, mean (used when long_run is off)", "terminal_growth", |r| pct2(r.terminal_growth.0), "terminal_growth", Record::None, CONVENTION, &[]),
     row!("A-022", "equity risk premium, mean", "erp", |r| pct2(r.erp.0), "erp", Record::File("A-022-equity-risk-premium.md"), DECIDED_2026_11_30, &[]),
     row!("none", "equity risk premium, standard deviation", "none", |r| pct2(r.erp.1), "erp", Record::None, CONVENTION, &[]),
-    row!("none", "risk-free rate (10-year zero yield of the GSW curve)", "rf", |r| r.rf_fixed.map_or("GSW 10-year zero yield".into(), pct2), "rf_fixed", Record::NotWritten, CONVENTION, &[]),
+    row!("A-023", "risk-free rate (10-year zero yield of the GSW curve)", "rf", |r| r.rf_fixed.map_or("GSW 10-year zero yield".into(), pct2), "rf_fixed", Record::File("A-023-risk-free-rate.md"), RECORDED_NOT_STUDIED, &[]),
     row!("none", "Hull-White mean reversion a", "none", |r| format!("{}", r.hw_a), "hw_a", Record::None, CONVENTION, &[]),
     row!("none", "Hull-White volatility sigma", "none", |r| format!("{}", r.hw_sigma), "hw_sigma", Record::None, CONVENTION, &[]),
     row!("none", "cost of debt: spread over the risk-free rate", "none", |r| pct2(r.kd_spread), "kd_spread", Record::None, CONVENTION, &[]),
-    row!("none", "horizon", "years", |r| format!("{} years", r.years), "years", Record::NotWritten, CONVENTION, &[]),
-    row!("none", "beta: weight of the regression beta (the rest is 1.0)", "beta_weight", |r| format!("{:.3}", r.beta_weight), "beta_weight", Record::NotWritten, CONVENTION, &[]),
-    row!("none", "SBC is a cost of the model", "sbc_cost", |r| onoff(r.sbc_cost), "sbc_cost", Record::NotWritten, CONVENTION, &[]),
+    row!("A-024", "horizon", "years", |r| format!("{} years", r.years), "years", Record::File("A-024-horizon.md"), RECORDED_NOT_STUDIED, &[]),
+    row!("A-025", "beta: weight of the regression beta (the rest is 1.0)", "beta_weight", |r| format!("{:.3}", r.beta_weight), "beta_weight", Record::File("A-025-beta.md"), RECORDED_NOT_STUDIED, &[]),
+    row!("A-026", "SBC is a cost of the model", "sbc_cost", |r| onoff(r.sbc_cost), "sbc_cost", Record::File("A-026-sbc-cost.md"), RECORDED_NOT_STUDIED, &[]),
     row!("none", "terminal growth, standard deviation", "none", |r| pct2(r.terminal_growth.1), "terminal_growth", Record::None, CONVENTION, &[]),
     row!("none", "timing: discount from the model date (stub)", "stub", |r| onoff(r.stub), "stub", Record::None, CONVENTION, &[]),
     row!("none", "timing: cash flows in the middle of the year", "mid_year", |r| onoff(r.mid_year), "mid_year", Record::None, CONVENTION, &[]),
@@ -143,7 +153,6 @@ pub fn tag_rows(rows: &[ExplainRow]) -> Vec<ExplainRow> {
 fn record_text(a: &Assumption) -> String {
     match a.record {
         Record::File(f) => format!("docs/assumptions/{f}"),
-        Record::NotWritten => "record not written".into(),
         Record::None => "-".into(),
     }
 }
@@ -394,10 +403,18 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     let alt = parse_rules(effect)?;
     let (table, fade) = load_table(&table_file)?;
 
-    let (inputs, _) = map_inputs(&cache, &tickers, as_of_day, jobs)?;
+    // with --as-of, the facts and the price close are those of the date (as for `fa dcf screen`)
+    let past = value_of(args, "--as-of");
+    if past.is_some() {
+        eprintln!("{}", super::auto_cli::as_of_note(&as_of, Some(&table_file)));
+    }
+    let (inputs, _) = match past {
+        Some(d) => map_inputs_pit(&cache, &tickers, d, as_of_day, jobs)?,
+        None => map_inputs(&cache, &tickers, as_of_day, jobs)?,
+    };
     let run = |rules: &Rules| -> R<Vec<ScreenRow>> {
         let cfg = ScreenConfig { table: &table, fade: &fade, rules: rules.clone(), sims, seed, implied_rate: false };
-        Ok(screen_rows(&inputs, &cache, &as_of, &prices, &cfg, jobs)?.0)
+        Ok(screen_rows_at(&inputs, &cache, &as_of, &prices, past, &cfg, jobs)?.0)
     };
     let rows0 = run(&base)?;
     let rows1 = run(&alt)?;
@@ -468,7 +485,7 @@ mod tests {
             assert!(block.contains(&format!("{}:", a.field)), "the field '{}' is not set in the block `impl Default for Rules` of {}", a.field, a.file);
             assert_eq!(a.id == "none", !matches!(a.record, Record::File(_)));
             if a.id != "none" {
-                assert!([DECIDED_2026_11_20, DECIDED_2026_11_21, DECIDED_2026_11_30, OPEN_2026_11_21, DECIDED_2026_12_22, FAILED_2026_12_22, MEASURED_NOT_ADOPTED].contains(&a.state), "{}", a.state);
+                assert!([DECIDED_2026_11_20, DECIDED_2026_11_21, DECIDED_2026_11_30, OPEN_2026_11_21, DECIDED_2026_12_22, NOT_JUDGED_2026_12_23, FAILED_2026_12_22, FAILED_TEST_2026_12_23, PROPOSED_2026_12_23, MEASURED_NOT_ADOPTED, RECORDED_NOT_STUDIED].contains(&a.state), "{}", a.state);
             }
         }
     }

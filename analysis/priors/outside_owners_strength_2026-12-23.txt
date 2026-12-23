@@ -1,0 +1,19 @@
+RECORD command: fa dcf outside-check strength --cache /home/user/fa-data
+RECORD code commit: b28dabd601a3549effa561cbd22bf246873cfe76
+RECORD SHA-256 of the program: 75a91a454f12d18af6fd910bb3072aebf37cf7798ba3264c5f4d200f62f42b0b
+RECORD store commit: 385e6c48ea6bf8d02b82fc83a07c3a863a831261
+RECORD start: 2026-12-23 05:42:22 UTC
+
+TEST O1, STRENGTH, cut years 2016 and 2017: expected half-width of the 95% interval of rule 2 over the mean truth (limit 0.25).
+Limit: the later years of these cuts overlap the first later years of the proof.
+
+with the ten names:
+  band 0.05 to 0.15: 96 proof companies; half-width 0.199: can pass
+  band 0.15 to 0.35: 68 proof companies; half-width 0.155: can pass
+  band above 0.35: 53 proof companies; half-width 0.210: can pass
+
+without the ten names:
+  band 0.05 to 0.15: 95 proof companies; half-width 0.204: can pass
+  band 0.15 to 0.35: 66 proof companies; half-width 0.161: can pass
+  band above 0.35: 50 proof companies; half-width 0.217: can pass
+

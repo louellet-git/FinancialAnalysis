@@ -2,6 +2,8 @@
 
 *Why the whole US stock market looks expensive in November 2026, measured by the extra return over bonds that its price implies, with 140 years of history.*
 
+**Correction of 2026-12-23:** the weekly S&P 500 numbers of this page come from more than one engine version. On one series with one version, the place of the reading stays (the lowest 5% of the weeks since 2019), but the level and the bridge of 2026 change. See the correction below the status line, before page 2.
+
 You asked: "how is it that like the entire stock market is just overpriced?". The premium is the extra yearly return over government bonds that a buyer gets at today's price, if the cash flows come as our models expect. A low premium means a high price. The answer: the price implies an extra return of about 3%, lower than in about 95% of the weeks since 2019; in the past, such low readings came before lower 10-year returns on average, but with a wide spread and no date for a fall.
 
 ## The answer
@@ -48,6 +50,17 @@ The months overlap: the sample (1893 to 2016) has only 12 separate 10-year perio
 Status: `fa dcf market` (Robert J. Shiller, U.S. stock market data, https://shillerdata.com/, file read 2026-11-21; CPI; data store) and the weekly S&P 500 run of record (`fa dcf premium-series`); the market's reasons from the sources named in the text.
 
 Note of 2026-12-22 (no number of this page changes): the weekly S&P 500 premium on this page is on the old base (the last fiscal year of each company). From 2026-12-22 our model commands start from the last four quarters (assumption record A-047), which gives a different level (for example 3.78% against 3.57% for the row of 2026-12-18). Do not compare a number of this page with a premium made after that date.
+
+Correction of 2026-12-23 (rules G1 to G4 of the market gauge, `docs/QUALITY-STANDARDS.md`, section 6). The weekly numbers of this page come from more than one engine version: 2.50%, 2.83% and 3.14% are points of different versions, and the rank and the median 4.19% compare them with a series of an older version. One series with one engine version now exists: `2026-12-23-premium-series-new-base.md` (415 weeks, the new base, the table cut before 2017). Read the weekly numbers of this page with these four points:
+
+1. **The place of the reading stays.** On the one series, the row of 2026-11-20 is 2.22% (2.13% without the 27 companies that the utility model values). Of the 412 weeks to that date, 398 (96.6%) have a higher value. So "lower than about 95% of the weeks since 2019" stays correct.
+2. **The level changes.** The level of the one series is about one point below the level of this page, because its table uses only data before 2017 (Table 4 of the new page). "About 3%" is the level with the default table. Do not put a number of this page and a number of the new series in one comparison.
+3. **The earlier readings change.** On the one series the median is 3.73%, the high is 7.40% (2020-03-20) and the first row is 5.44% (2019-01-04). The numbers 5.63%, 7.77% and 4.19% of Table 1 are from the older version.
+4. **The bridge of 2026 changes.** On the one series, 2026 to 11-20 is: change of value +0.7, earnings facts +14.9, time +4.9, rates -14.0, premium -4.4, growth -1.4, no model +0.8 (Table 5 of the new page). So the sentence "the premium became smaller instead" is not correct on the new series: the earnings facts gave about as much value as the higher rates took. The median premium also fell in 2026 on the new series (2.84% on 2026-01-02 to 2.22% on 2026-11-20); the bridge weights companies by market value, so the two can differ. The implied real return "3.1% + 2.8%" uses the level of this page; on the one series the row of 2026-11-20 is 2.22%.
+
+The long dividend model (Tables 1 to 3, since 1883) and the sources of the market's reasons do not change.
+
+The PDF copy of this page (`2026-11-30-market-premium.pdf`) was removed on 2026-12-23, because it did not have this correction. This file is the page.
 
 <div style="page-break-before: always"></div>
 

@@ -34,7 +34,7 @@ below 0.5 gives no verdict (row A1), and each output line says so.
 
 ## The test after the SPY share
 `fa trade insurer blind` tests a different entry, `trading/hypotheses/insurer-put-spread-hedged-v1.toml`: one new spread of 37 USD width each week, less the
-same daily share of SPY above cash, less the measured error of the model credit (91.5 USD). `--cut` and `--noise` are the two blind steps and `--run` is
+same daily share of SPY above cash, less the measured error of the model credit. `--cut` and `--noise` are the two blind steps and `--run` is
 the one run. `--run` refuses code that is not committed. Result: FAIL (`analysis/options/2026-12-22-insurer-hedged-result.md`).
 
 ## Code and command

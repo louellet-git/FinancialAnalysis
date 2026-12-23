@@ -2,13 +2,13 @@
 id: T-20261121-rates-balance-sheet
 title: The effect of a change of the yield curve on the assets and liabilities of a company (debt, investments, pensions), next to the effect on the discount rate
 area: engine
-status: backlog
+status: review
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 0.007
 story: E2.S2
-branch: claude/premium-series
+branch: claude/debt-market-value
 created: 2026-11-21
 acceptance: (1) This design is committed before any measurement; (2) a measurement for the S&P 100 (no model change): for each company, the change of the market value of its debt, of its interest-bearing investments and of its pension obligation for the curve change of the week to 2026-11-20, from SEC facts, as points of its equity value, next to the rates part of `fa dcf attribute`; (3) a decision on a model change, with its own written test (a backtest) before it changes any value.
 ---
@@ -62,3 +62,14 @@ columns of `fa dcf attribute` (`T-20261121-premium-company-part`, an agent); the
   equity value). That is a known error of single values, and the owner uses price pages.
 - First step when the work starts: a review of the measurement. Then item 3 (the bridge at market value), with its record and its
   point-in-time test written before the run. `T-20261121-dcf-engine-integration` is closed, so this ticket has the whole step.
+
+**Result, 2026-12-23: the debt at market value is an option in the bridge (rule `debt_market`, record A-048). It is off by default, so no value changes.** Page: `analysis/priors/debt_market_value_result_2026-12-23.md`.
+- Quality and Risk returned the first version. The book value rule of the design was corrected before the code, and the test ran a second time with the rule of the model.
+- With the option, value 2026-12-15 of the S&P 500 list: 36 of 420 values change (median of the 36: +1.43%; the largest: CHTR +27.8%). A company with no fair value of its debt or no ladder keeps the book value.
+- Tests of the design: D1 failed. D2 passed (error 33% lower; 20.8% without 2022; the pass rule is 20%). D4 passed.
+- **D3 cannot be judged** for D2, because no year has 50 rows. Quality and Risk, 2026-12-23: the strict reading, so the option is off. With years of 30 rows or more it is better in 10 of 14 (a limit set after the result: information only).
+- To turn it on: a new design with a D3 for the pairs of one scope, written before the run, and a fresh test (new 10-K notes, or companies that were not used).
+- **Not done:** the debt securities held and the pensions stay at the values of the balance sheet, and the discount does not use the term structure of the curve. No fixed or floating split is in the SEC facts.
+  Debt in other currencies moves with the US dollar curve.
+- Checks: with the option off the output of four dates is equal to the old program. `fa dcf pit` and `fa dcf returns` do not change. `mapcheck` 204 tests pass; in `fa`, the tests of the debt, the sleeve, the register and the automatic model pass (258).
+  IBM version 4 does not change (83.84 / 151.84 / 258.03).

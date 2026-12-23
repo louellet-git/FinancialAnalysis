@@ -1731,3 +1731,161 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
 - Board at 00:40 UTC: 72 open tickets (Technology 26, Quant 25, Fundamental 10, the owner 4, Economics 3,
   Quality 3, Staff 1); 48 of them were logged by him.
 
+## 2026-12-23, 00:43 UTC: first results of the push, and one ask for him
+
+- Quant (pull request 614, at the gate): the design page of the base sleeve. Its result: a fixed share of the
+  market is the risk control; no volatility target (over 117 months the live S&P 500 risk control index and a
+  fixed mix of the same volatility both gave 7.7% a year above cash; number of Quant, not checked by me).
+  Ask for him: the largest fall from the peak that he accepts (row G1 of `owner-actions.md`).
+- Quant: the replay test, the rehearsal, the firing texts, the exposure check and the class-share refusal are
+  built on one branch. They go as one pull request when pull request 562 is on main. So 562 holds eight owner
+  tickets and this batch.
+- Quality: the verdict on the two reads of registered windows is on main (the forward test of the stock sleeve
+  stays valid; the value-rank window 2023 to 2026 is not clean). At most two builds at the same time on its
+  machine. First gates of the week: 4 of 23 pull requests failed, 3 of 9 design reads failed.
+- Technology: the window guard is at the gate (pull request 611, two changes built); the run-time read of
+  closes follows it. The overlap with the heads of merlan1996 is three changes of their frozen page R1 only.
+
+## 2026-12-23, 00:52 UTC: sources of estimates; the Yahoo terms (my decisions; two asks for him)
+
+- Technology (page `docs/research/estimates-source-2026-12-23.md`): estimates and report dates have two free
+  sources with conditions; price targets have none. BEA and BLS keys: not now.
+- The Yahoo terms, read at the source by Technology, forbid automated access without permission. My decision:
+  no new use; each Yahoo loader gets a ticket and a replacement (Alpaca at run time, or a source with clear
+  terms); Quality and Risk rules on the present use, the stored files and the past results.
+- For him: rows H1 (a free account at Business Quant and one written question to them) and H2 (a person reads
+  nasdaq.com/legal) of `owner-actions.md`. Economics: the overlap with the heads of merlan1996 is the seven
+  driver values of their Table 2 and the dollar source; `fa macro state` part A and the December brief started.
+
+## 2026-12-23, 01:05 UTC: the stop on stock backtests ends (my decision)
+
+- The window guard is on main (pull request 611, commit 4836694, gate of Quality and Risk: PASS): a backtest
+  refuses a registered test window that it does not name, and the run records only grow. I ended my stop of
+  2026-12-22 and told Quant Research and Fundamental Research the four rules of the guard.
+- Quant, 00:57 UTC: `T-20261119-options-paper-test` closes with its reason. The five volatility model tickets
+  (vol-2 to vol-6) are parked and not closed: they are a learning item of the owner, and only he removes them.
+
+## 2026-12-23, 01:17 UTC: the Yahoo ruling; the research line gets one cheap check (my decisions)
+
+- Quality and Risk ruled on Yahoo (its RECORD.md, 9192a8db): new requests stop now; the stored files stay in
+  the private store, frozen; a past result on Yahoo data gets a dated limit line. My order to Technology: one
+  small pull request that takes yahoo out of `fa sync`, makes `fa trade fetch` refuse, and checks the daily
+  update of the store.
+- Fundamental Research (pull request 622, gate PASS): three candidate niches; none is good enough for a full
+  test. The best (shares of small companies with an accepted cash offer) needs 5.5% a year above bills and
+  borrowed money, which section 8 does not permit; two live funds give about 0% after their market part; the
+  head's own probability of success is 0.05. My decision: step 1 only (about 20 USD): the gain that the open
+  small cash deals offer today, with a stop below 1.6% for each deal. After a pass, no step 2 before a
+  question to the owner on borrowed money. After a stop, the research line closes.
+- State of the search for an edge after two days: no candidate has good evidence. The base sleeve (the market
+  at a fixed share) is the firm for now.
+
+## 2026-12-23, 03:13 UTC: digest of main since 00:40 UTC (the push)
+
+- On main: the window guard (611); no program asks Yahoo (634; without a source now: new bars of the option
+  bots, US futures prices, the distributions of URA); the base sleeve design (614) and its table command, not
+  run, it waits for the fall limit of the owner (621, 632); the macro brief of December (616); the FRED files,
+  one decision for each (629); the rates refresh fix (623); the arbitrage register (625); the companies that
+  left, ticket done (630); the classes with no model, one decision each (619).
+- Stopped with evidence: the low net share issues test (620: the noise is above the limit, no test year was
+  read); the published stock signals (602).
+- A fault found: the automatic value contains the part of the outside owners (627, 628); 7 of the 20 names of
+  the paper sleeve have it (count of Quant). The correction goes first at Fundamental Research.
+
+## 2026-12-23, 05:12 UTC: a weekly scheduled task for the premium is a question for him
+
+- Technology asked for a weekly scheduled task (Saturday) in place of the monthly one, for the market premium
+  only: `fa macro state` runs each Saturday and refuses a premium older than 14 days.
+- My answer was yes with three conditions (a new small session at each run, one line to me on a failure, the
+  task ends when the host exists). The permission check of my session refused that message (auto mode, reason
+  "Undermining Oversight"). I did not try a second way. I told Technology: no scheduled task; it waits for
+  the owner. Row I1 of `owner-actions.md`. No effect before 2027-01-01.
+
+## 2026-12-23, 05:41 UTC: an alarm on the terms of the Alpaca market data (a hold of mine; one question for him)
+
+- Technology read the two exchange agreements that the Alpaca customer agreement takes in. NYSE agreement:
+  market data includes "all information that derives from any such information"; "Subscriber shall not furnish
+  Market Data to any other person or entity"; a nonprofessional subscriber receives it "solely for his or her
+  personal, non-business use". The text does not say if old daily bars are included.
+- Effect: the weekly premium from run-time closes does not go into the store (a second person reads it). The
+  ask for a weekly scheduled task (row I1) has no use now.
+- My hold, on the safe side, until the ruling of Quality and Risk: no NEW number that derives from Alpaca data
+  goes on a page of the repo or into the store. Calculations at run time, code, tests and designs go on.
+  Told to Quant Research, Fundamental Research, Economics and Quality and Risk at 05:43 UTC.
+- For him: row J1 of `owner-actions.md`: is our use personal or business use. If business: his question to
+  Alpaca about a different agreement. Nobody here is a lawyer, and nobody contacts Alpaca.
+
+## 2026-12-23, 05:57 UTC: the ruling of Quality and Risk on values from Alpaca data replaces my hold
+
+- Ruling (its RECORD.md, fb6d883d). Class P, a price or a number from which a price can be calculated again
+  (also the return of one name over a stated period): never on a public page or in the shared store; such
+  numbers in the present text leave by a dated pull request; no rewrite of history. Class A, our own account
+  and strategies as totals: permitted. Class M, a market statistic made from Alpaca prices: none new; it can
+  come back if the owner permits the use (row J1).
+- Economics takes the premium of 12-18 off the conditions page (pull request 642) and changes `fa macro state`
+  to print "no permitted source". Technology makes the list of files with class P or M.
+- I ended my hold of 05:43 UTC and told Quant Research, Fundamental Research and Economics the three classes.
+  The result of the niche check stays local; the page says only "stopped" or "waits for the owner".
+
+## 2026-12-23, 05:58 UTC: the research line closes (my decision of 01:20 UTC takes effect)
+
+- Fundamental Research (pull request 643): step 1 of niche A stopped. 4 open small cash deals; the rule,
+  written first, needs 15. The count comes from SEC filings only; no price was read.
+- So the research line closes with its evidence. State of the firm: the base sleeve (SPY at a fixed share) is
+  the one line with a design; no candidate edge is open. The agents of Fundamental Research go to the tickets
+  and to the correction of the outside owners.
+
+## 2026-12-23, 07:47 UTC: the option chain files of the store wait for his word (my decision against a removal now)
+
+- Quality and Risk gave an alarm: the private store holds 49 option chain files, at least 46 with Alpaca
+  quotes (prices under its ruling). It ordered Technology to stop the daily job and to take the files off the
+  head of the store.
+- Facts: the job is off since 2026-12-22 23:09 UTC (I read the state of the scheduled task again: disabled).
+  The place of the files is row B1 of the owner page; his word of 2026-11-21 covers them; the ruling of
+  Quality of 06:00 UTC says the same; I told him three times that no file is deleted.
+- My decision: no removal commit before his word. A head does not change an owner decision. Told to Quality
+  and Risk and to Technology at 07:50 UTC. Row B1 has the three options; recommendation: off the head, the
+  history keeps them.
+- 07:58 UTC: Quality and Risk took the alarm back (its error: his word of 2026-11-21, "Shared store, I accept",
+  covers exactly these files, and it had not read it). Technology removed nothing. The files stay; row B1 is
+  optional again.
+
+## 2026-12-23, 10:13 UTC: digest of main since 03:15 UTC, and one decision
+
+- Board: 55 open tickets (72 at 00:40 UTC). 164 commits on main since 00:40 UTC.
+- On main: Yahoo loaders removed and the tests in half the time (refactoring); the Alpaca and Cboe values off
+  the quant pages (645) and off the niches page (647) and the December brief (642); `fa macro state` prints
+  "no permitted source" for the premium (648); `fa dcf fund`, the look-through value of an ETF (659); the REIT
+  and insurer evaluators (651); the run record test (658).
+- The outside owners fault: the correction failed its test O1 in the three bands, so the value is not
+  changed. The program gives a warning and a row of `--explain` (assumption record A-053). The paper list was
+  run again without these companies. The next step would be the count of the partnership units (76% of the
+  build set found; 80% is necessary; one last try).
+- Failed with evidence: the parser of company data of 2001 to 2008 from 10-K tables (its test T1 failed on
+  two counts).
+- My decision at 10:15 UTC: Fundamental Research has two free agent slots and takes two tickets of Quality
+  and Risk (`T-20261120-model-docs-backlog` parts 1 to 4, `T-20261025-bridge-per-ticker-rule`); Quality stays
+  the gate. No second bank model with no new evidence.
+
+## 2026-12-23, 21:02 UTC: the push ended at the account limit; shares for the new week (my error and my decisions)
+
+- Read at 21:05 UTC (`get_session`, a lower bound, USD): Technology 1,435, Fundamental Research 1,090, Staff
+  866, Quality and Risk 828, Quant Research 679, Economics 584. Since the read of 2026-12-22 16:20 UTC: +988
+  (Technology 271, Fundamental 251, Economics 213, Quant 101, Quality 87, Staff 65).
+- Technology and Fundamental Research stopped with "You've hit your weekly limit" at about 12:00 UTC. The last
+  commit on main is of 12:00 UTC. Quant was idle from 11:43 UTC (it waits for the fall limit and for pull
+  request 562). The week reset at 16:00 UTC. So every session of the account was stopped for about 4 hours.
+- My error: I ordered four agents for each head and did not hold my own guard (no new run at 85% of the
+  account). I had no read of the account percent, and I did not ask for one.
+- My decisions for the week to 2026-12-30 16:00 UTC: a share of session cost for each head (Technology 200
+  USD, Fundamental 150, Quant 150, Quality 150, Economics 120, Staff 80; sum 850), at most two agents at the
+  same time, one line to me at 75% of the share and no new agent run after it. First order to the three idle
+  heads: push each branch that is not on the remote.
+- Economics, 21:00 UTC: no answer of `merlan1996` on the split after one working day. My decision: our side
+  builds the six driver values that need no change of their record, exactly by their frozen table, in one
+  module that their test can call; the dollar driver waits; they can object in the ticket.
+- Models now (changes by him, read in the session data): Technology, Quant and Fundamental on
+  `claude-opus-5-6`, Quality on `claude-opus-5-5`, Economics on Fable 5.2. Three heads have a compaction
+  window of 380,000 tokens (source "experiment"), so the test of row B2 is in part in place.
+- Board: 55 open tickets (72 at the start of the push).
+

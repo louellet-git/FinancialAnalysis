@@ -1,6 +1,6 @@
 # A-108: Conventions of the bootstrapped par curve
 
-Updated: 2026-11-21. Commit: not yet made.
+Updated: 2026-12-23. Commit: 867d30c3 (checked).
 
 ## Choice
 `fa recon bonds` bootstraps the Treasury par curve to a zero curve with these rules:
@@ -12,6 +12,9 @@ Updated: 2026-11-21. Commit: not yet made.
   is flat after the last node.
 - Settlement is T+1 business day. Federal Reserve holidays are not business days.
 - Observed price is the FedInvest end-of-day clean price.
+- The forward rates at the nodes are limited so that they stay at 0 or above (Hagan and West, section 4).
+- A holiday on a Saturday is not observed on the Friday (Federal Reserve rule).
+- `fa recon bonds` and `bills` with no `--date` go back up to 6 days to a day with end-of-day prices.
 
 ## Where used
 | Model | File | Parameter name |

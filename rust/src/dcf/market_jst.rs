@@ -8,6 +8,7 @@
 //! years Y+1 to Y+10 in both. No function reads a year above Y - lag for a predictor.
 
 use super::market::{solve_erp, ERP_HI, ERP_LO, G0_MAX, G0_MIN};
+use super::stats::median;
 use super::DcfError;
 use crate::futures::mpt::{attr, shared_strings, zip_entry};
 use std::collections::{BTreeMap, HashMap};
@@ -313,15 +314,6 @@ pub struct Convention {
     pub bill_scale: f64,
 }
 
-fn median(mut v: Vec<f64>) -> Option<f64> {
-    if v.is_empty() {
-        return None;
-    }
-    v.sort_by(|a, b| a.total_cmp(b));
-    let n = v.len();
-    Some(if n % 2 == 1 { v[n / 2] } else { 0.5 * (v[n / 2 - 1] + v[n / 2]) })
-}
-
 /// R-0. It reads no premium and no outcome. Check 2 (units): the median |eq_tr| must be below 1 (else an error). If the
 /// median |bill_rate| is 1 or more, bill_rate is percent and the scale is 0.01 (the unit check decides, section 2).
 pub fn convention_check(j: &Jst) -> R<Convention> {
@@ -355,8 +347,8 @@ pub fn convention_check(j: &Jst) -> R<Convention> {
         let missing = has.iter().filter(|(_, f)| !years.values().any(f)).map(|(c, _)| *c).collect();
         rows.push(ConventionRow { country: name.clone(), checked, failed, missing, out });
     }
-    let median_abs_bill = median(bills).ok_or_else(|| DcfError("R-0: no bill_rate value".into()))?;
-    let median_abs_tr = median(trs).ok_or_else(|| DcfError("R-0: no eq_tr value".into()))?;
+    let median_abs_bill = median(&bills).ok_or_else(|| DcfError("R-0: no bill_rate value".into()))?;
+    let median_abs_tr = median(&trs).ok_or_else(|| DcfError("R-0: no eq_tr value".into()))?;
     if median_abs_tr >= 1.0 {
         return e(format!("R-0 unit check: the median absolute eq_tr is {median_abs_tr:.4}, not below 1; eq_tr is not in decimals"));
     }

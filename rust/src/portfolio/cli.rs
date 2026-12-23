@@ -1,6 +1,6 @@
 //! The command `fa portfolio backtest`.
 
-use super::harness::{self, Hypothesis};
+use super::harness::{self, Hypothesis, LastDay};
 use super::strategies::{load_vintages_with, EqualWeight, Momentum, Pick, Signal, ValueRank, Vintages};
 use super::{perf_line, Config, Prices, Rebalance, Report};
 use crate::dcf::auto::{index_from_cache, DEFAULT_TABLE};
@@ -30,6 +30,9 @@ fa portfolio backtest --strategy NAME --start D [--end D] [OPTIONS]
                      dcf-sleeve (the report of the rule dcf-sleeve-paper-v1 on a signal panel with --rebalance sleeve: 20 names, the data
                        check of rule 7, the benchmark of all eligible names; its own options: see below; not a hypothesis run)
   --cache DIR        company facts and prices (default <repo>/data/raw). The command only reads it.
+  --live-closes      add the closes after the last store row from Alpaca (feed sip, one day late at most), in memory only; keys
+                     APCA_API_KEY_ID and APCA_API_SECRET_KEY. Not with --hypothesis or dcf-sleeve. The files of --out, --trades and
+                     --holdings then stay local (not in the data cache or a git work tree). Off: the store closes only.
   --start D          first day, YYYY-MM-DD
   --end D            last day (default: the last SPY day)
   --rebalance R      monthly (default) or quarterly: the first trading day of the month or the quarter; weekly: the Friday
@@ -68,6 +71,14 @@ fa portfolio backtest --strategy NAME --start D [--end D] [OPTIONS]
                      rebalance day; use one in Feb-Mar and one in the second half of the year); fail if a target weight of a rebalance up to
                      D (D included) or a trade before D differs
   Each run prints the result at 0x, 1x and 2x the cost, and the flag oos-read (the end is after oos_start of the hypothesis).
+  --read-window ID   only with no --hypothesis: permit the run to read the out-of-sample window of the registered hypothesis ID.
+                     Give it one time for each window that the run reaches. An ID that the run does not reach is an error.
+  --read-reason TEXT necessary with --read-window: why you read the window. It goes into the window-read record.
+  The windows (no --hypothesis): the command refuses a run that reaches the window of a registered hypothesis of the same
+  signal (trading/hypotheses/*.toml; value-rank, value-rank-weekly and dcf-sleeve have one signal, the P50 over the price) and does not name it. It refuses before it reads a price, and it writes nothing. With no
+  --end, the run ends on the day before the first such window, and the output says so. The command also refuses if a
+  hypothesis file cannot be read. A permitted read writes trading/runs/<id>/window-read-<UTC time>.json before the first
+  price is read, and the file stays if the run fails: commit it.
   Survivorship: the lists of tickers are today's lists, so the result is too good. The output has an equal-weight line of
   the whole list for the comparison.";
 
@@ -85,6 +96,8 @@ fa portfolio calibrate --start D [--end D] [OPTIONS]
   --block-weeks N (26) block of the circular bootstrap, in weeks (the checks 13 and 52 are also printed)
   --boot-seed S (7)    seed of the bootstrap          --reps N (10000): resamples
   --stress-file FILE   stress windows, one line name,start,end (analysis/macro/stress-windows.csv); descriptive only
+  --read-window ID --read-reason TEXT   as for backtest: the windows of value-rank-weekly and value-rank apply. With no --end,
+                       the measurement ends on the day before the first window that the call does not name.
   The command has no run log and no --hypothesis: it is an exploratory measurement, not a registered run.";
 
 pub const LIMITS: &str = "\
@@ -142,13 +155,14 @@ pub fn run(repo: &Path, args: &[String]) -> u8 {
 }
 
 /// Each option that `backtest` knows. Each takes one value.
-const KNOWN: [&str; 27] = [
+const KNOWN: [&str; 29] = [
     "--strategy", "--cache", "--start", "--end", "--rebalance", "--cost-bp", "--tickers-file", "--paths", "--seed", "--table", "--out", "--hypothesis", "--trades", "--poison-check", "--neutral", "--pick",
-    "--holdings", "--hold", "--panel", "--signal", "--shuffle", "--checks-out", "--names-out", "--page", "--rule", "--placebo-seeds", "--factors",
+    "--holdings", "--hold", "--panel", "--signal", "--shuffle", "--checks-out", "--names-out", "--page", "--rule", "--placebo-seeds", "--factors", "--read-window", "--read-reason",
 ];
 
 /// Each option that `calibrate` knows. Each takes one value.
-const CALIBRATE_KNOWN: [&str; 13] = ["--cache", "--start", "--end", "--tickers-file", "--paths", "--seed", "--table", "--ranks-out", "--entries-out", "--block-weeks", "--boot-seed", "--reps", "--stress-file"];
+const CALIBRATE_KNOWN: [&str; 15] =
+    ["--cache", "--start", "--end", "--tickers-file", "--paths", "--seed", "--table", "--ranks-out", "--entries-out", "--block-weeks", "--boot-seed", "--reps", "--stress-file", "--read-window", "--read-reason"];
 
 /// An option that the command does not know (a typo, or `--option=value`), or an option with no value, is an error. It runs before any work.
 pub(super) fn check_options(args: &[String], known: &[&str]) -> Result<(), String> {
@@ -210,7 +224,8 @@ pub(super) struct Inputs {
     pub(super) bars: BTreeMap<String, Vec<super::panel::Bar>>,
 }
 
-pub(super) fn load_inputs(args: &[String], cache: &Path) -> Result<Inputs, String> {
+/// The text of `--tickers-file` and the tickers of the run (without SPY): those of the file, else each ticker of the cache.
+fn universe_of(args: &[String], cache: &Path) -> Result<(Option<String>, Vec<String>), String> {
     let universe_text = match opt(args, "--tickers-file") {
         Some(f) => Some(std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))?),
         None => None,
@@ -220,6 +235,18 @@ pub(super) fn load_inputs(args: &[String], cache: &Path) -> Result<Inputs, Strin
         None => crate::dcf::panel::cache_tickers(cache)?,
     };
     tickers.retain(|t| t != "SPY");
+    Ok((universe_text, tickers))
+}
+
+/// `--live-closes`: one read of the closes after the store for the tickers of the run and SPY, before `load_inputs`.
+pub(super) fn read_live(repo: &Path, args: &[String], cache: &Path) -> Result<crate::market::live_closes::Summary, String> {
+    let mut names = universe_of(args, cache)?.1;
+    names.push("SPY".into());
+    crate::market::live_closes::read(repo, cache, &names)
+}
+
+pub(super) fn load_inputs(args: &[String], cache: &Path) -> Result<Inputs, String> {
+    let (universe_text, mut tickers) = universe_of(args, cache)?;
     let mut names = tickers.clone();
     names.push("SPY".into());
     type Loaded = (String, Vec<(String, f64)>, Vec<super::panel::Bar>);
@@ -301,7 +328,7 @@ pub(super) fn sector_map(cache: &Path, universe: &[String], mode: Option<&str>) 
     }
 }
 
-fn calibrate(repo: &Path, args: &[String]) -> Result<(), String> {
+pub(super) fn calibrate(repo: &Path, args: &[String]) -> Result<(), String> {
     check_options(args, &CALIBRATE_KNOWN)?;
     refuse_existing(args, &["--ranks-out", "--entries-out"])?;
     let num = |name: &str, default: u64| -> Result<u64, String> { opt(args, name).map_or(Ok(default), |v| v.parse().map_err(|_| format!("{name} '{v}': a whole number"))) };
@@ -317,9 +344,17 @@ fn calibrate(repo: &Path, args: &[String]) -> Result<(), String> {
         Some(f) => super::calibrate::parse_windows(&std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))?)?,
         None => Vec::new(),
     };
+    // the registered windows of the weekly rule, before any price is read
+    let asked_end = day_of(args, "--end")?;
+    let permit = harness::guard_windows(repo, &harness::P50_SIGNAL, start, asked_end.map_or(LastDay::Open, LastDay::Asked), args)?;
+    // the record of each window that the run reads is written BEFORE the first price is read (also a run that fails leaves it)
+    let read_files = harness::record_reads_of(repo, &permit, start, asked_end, "value-rank-weekly", args)?;
     let Inputs { tickers, raw, prices, .. } = load_inputs(args, &cache)?;
     let spy_last = prices.0["SPY"].last().map(|x| x.0).ok_or("SPY has no prices")?;
-    let end = day_of(args, "--end")?.unwrap_or(spy_last);
+    let (end, cut_note) = match asked_end {
+        Some(d) => (d, None),
+        None => permit.open_end(spy_last),
+    };
     let cal: Vec<i64> = prices.0["SPY"].iter().map(|x| x.0).filter(|d| *d >= start && *d <= end).collect();
     let rdays = super::rebalance_days(&cal, start, end, Rebalance::Weekly);
 
@@ -339,6 +374,9 @@ fn calibrate(repo: &Path, args: &[String]) -> Result<(), String> {
         write_new(f, &super::calibrate::entries_csv(&entries))?;
     }
     let beta_note = beta_warning(index.is_none()).unwrap_or_default();
+    for line in cut_note.iter().cloned().chain(read_files.iter().map(|p| format!("window read recorded: {p} (commit it with your work)"))) {
+        println!("{line}");
+    }
     print!("{}{}{}", parts.split_note, beta_note, super::calibrate::summary(&rows, &entries, &windows, &params));
     Ok(())
 }
@@ -356,8 +394,19 @@ struct Body {
     gate: String,
 }
 
-fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
+pub(super) fn backtest(repo: &Path, given: &[String]) -> Result<(), String> {
+    // `--live-closes` has no value: it goes out before the check of the options. The command line of the logs is `given`.
+    let (without, live_on) = crate::market::live_closes::take_flag(given);
+    let args_in: &[String] = &without;
     check_options(args_in, &KNOWN)?;
+    if live_on {
+        if let Some(x) = ["--hypothesis", "--rule"].iter().find(|x| opt(args_in, x).is_some()) {
+            return Err(format!("--live-closes is not for a run with {x}: a run of record is from the store closes, so it can be made again"));
+        }
+        if opt(args_in, "--strategy") == Some("dcf-sleeve") {
+            return Err("--live-closes is not for --strategy dcf-sleeve (the report of a registered rule is from the store closes)".into());
+        }
+    }
     refuse_existing(args_in, &["--trades", "--out", "--holdings", "--checks-out", "--names-out", "--page"])?;
     if opt(args_in, "--strategy") == Some("dcf-sleeve") {
         return super::sleeve_report::run(repo, args_in);
@@ -386,6 +435,9 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
         None => None,
     };
     if hyp.is_some() {
+        if let Some(x) = [harness::READ_WINDOW, harness::READ_REASON].iter().find(|x| opt(args_in, x).is_some()) {
+            return Err(format!("{x} is for a run with no hypothesis file: a hypothesis run reads the window of its file"));
+        }
         if let Some(x) = ["--neutral", "--pick", "--signal", "--shuffle"].iter().find(|x| opt(args_in, x).is_some()) {
             return Err(format!("{x} is not a parameter of a hypothesis file: the run would differ from the registered one"));
         }
@@ -395,6 +447,8 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
         if let Some(why) = harness::history_state(repo) {
             return Err(format!("the git history of the run logs is incomplete ({why}): a hypothesis run is refused, because the variant count could be too low"));
         }
+        // the run log gets its row in the list of the run records: check it before any price is read
+        super::run_records::open_list(repo)?;
     }
     let merged: Vec<String> = match &hyp {
         Some((h, _)) => h.merge_args(args_in, repo)?,
@@ -459,11 +513,49 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
         return Err("--panel is for the value-rank strategies, and not with --poison-check (a poison run must compute the models)".into());
     }
 
+    // A run with no hypothesis file: the registered windows are checked before any price or model value is read.
+    let asked_end = day_of(args, "--end")?;
+    let permit = match &hyp {
+        Some(_) => None,
+        None => Some(harness::guard_windows(repo, &harness::window_strategies(strategy), start, asked_end.map_or(LastDay::Open, LastDay::Asked), args)?),
+    };
+
+    // `--live-closes`: the files of the run are checked before the record, and the run-time read comes after the guard and the record.
+    if live_on {
+        let files: Vec<&str> = ["--trades", "--out", "--holdings"].iter().filter_map(|x| opt(args, x)).collect();
+        crate::market::live_closes::refuse_tracked_output(&cache, &files)?;
+    }
+    // Each registered window that this run reads gets a record BEFORE the first price is read (also a run that fails leaves it).
+    let explore_reads: Vec<harness::ExploreRead> = permit.as_ref().map(|p| p.reads.clone()).unwrap_or_default();
+    let mut explore_files: Vec<String> = Vec::new();
+    let mut explore_incomplete: Option<String> = None;
+    if let Some(permit) = permit.as_ref().filter(|p| !p.reads.is_empty()) {
+        explore_incomplete = harness::history_state(repo);
+        let (code, dirty) = harness::code_state(repo);
+        let run = serde_json::json!({
+            "code": { "commit": code, "dirty": dirty },
+            "run": { "start": mapcheck::dates::format(start), "end": permit.known_end(asked_end).map(mapcheck::dates::format) },
+            "strategy": strategy,
+            "command": harness::log_args(repo, given),
+            "store": "<store>",
+            "history_incomplete": explore_incomplete,
+        });
+        explore_files = harness::record_window_reads(repo, permit, &harness::utc_stamp(harness::now_secs()), &run)?;
+    }
+    let live = if live_on { Some(read_live(repo, args, &cache)?) } else { None };
+    let live_text = live.as_ref().map(|s| s.text()).unwrap_or_default();
+
     let t0 = std::time::Instant::now();
     let Inputs { tickers, raw, prices, universe_text, .. } = load_inputs(args, &cache)?;
-    let end = match day_of(args, "--end")? {
-        Some(d) => d,
-        None => prices.0["SPY"].last().map(|x| x.0).ok_or("SPY has no prices")?,
+    let (end, cut_note) = match asked_end {
+        Some(d) => (d, None),
+        None => {
+            let last = prices.0["SPY"].last().map(|x| x.0).ok_or("SPY has no prices")?;
+            match &permit {
+                Some(p) => p.open_end(last),
+                None => (last, None),
+            }
+        }
     };
     let cfg = Config { start, end, rebalance, cost_bp };
     let late = tickers.iter().filter(|t| prices.0.get(*t).and_then(|s| s.first()).is_some_and(|f| f.0 > start)).count();
@@ -484,7 +576,7 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
         None => None,
         Some(f) => {
             let tickers_sha = harness::sha256_hex(universe_text.as_deref().ok_or("--panel needs --tickers-file (the panel is tied to its hash)")?.as_bytes());
-            let now = super::panel::Provenance::current(&cache);
+            let now = super::panel::Provenance::current(&cache).with_live_closes(live_on);
             let want = super::panel::Want {
                 tickers_sha256: tickers_sha,
                 table_sha256: std::fs::read(&table_file).map(|b| harness::sha256_hex(&b)).unwrap_or_else(|_| "none".into()),
@@ -509,9 +601,6 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
     let (code, dirty) = harness::code_state(repo);
     let mut start_record = serde_json::Value::Null;
     let mut state: Option<(PathBuf, harness::Counts, bool, bool, Vec<String>, i64)> = None;
-    let mut explore_reads: Vec<harness::ExploreRead> = Vec::new();
-    let mut explore_files: Vec<String> = Vec::new();
-    let mut explore_incomplete: Option<String> = None;
     if let Some((hy, proof)) = &hyp {
         let res = harness::resolve(repo, hy)?;
         let counts = harness::count_runs(repo, hy, &res);
@@ -555,7 +644,7 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
             },
             "table": table_json,
             "config": {
-                "command": harness::log_args(repo, args_in), "effective_arguments": harness::log_args(repo, args), "store": "<store>",
+                "command": harness::log_args(repo, given), "effective_arguments": harness::log_args(repo, args), "store": "<store>",
                 "start": mapcheck::dates::format(start), "end": mapcheck::dates::format(end), "rebalance": format!("{rebalance:?}"),
                 "cost_bp": cost_bp, "hold": hold, "paths": paths, "seed": seed, "n_tickers": tickers.len(), "panel_sha256": panel.as_ref().map(|p| p.sha256.clone()), "signal": signal.name(), "shuffle": shuffle,
                 "poison_check_days": poisons.iter().map(|p| p.0.clone()).collect::<Vec<_>>(),
@@ -564,28 +653,6 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
         let path = harness::write_started(repo, &hy.id, &stamp, &start_record)?;
         eprintln!("run log started: {} (no result is printed before the run ends)", harness::rel_path(repo, &path.to_string_lossy()));
         state = Some((path, counts, read, clean, why, res.window_start));
-    } else {
-        explore_reads = harness::exploratory_reads(repo, strategy, end);
-        if !explore_reads.is_empty() {
-            explore_incomplete = harness::history_state(repo);
-        }
-        // Each registered window that this run reads gets a record BEFORE any result: a new file for each window (a read, not a variant).
-        let stamp = harness::utc_stamp(harness::now_secs());
-        for read in &explore_reads {
-            let record = serde_json::json!({
-                "kind": "window-read",
-                "run_time_utc": stamp,
-                "code": { "commit": code, "dirty": dirty },
-                "window": { "read_hypothesis": read.id, "owner": read.window_id, "start": mapcheck::dates::format(read.window_start) },
-                "run": { "start": mapcheck::dates::format(start), "end": mapcheck::dates::format(end) },
-                "strategy": strategy,
-                "command": harness::log_args(repo, args_in),
-                "store": "<store>",
-                "history_incomplete": explore_incomplete,
-            });
-            let path = harness::write_window_read(repo, read, &stamp, &record)?;
-            explore_files.push(harness::rel_path(repo, &path.to_string_lossy()));
-        }
     }
 
     let work = || -> Result<Body, String> {
@@ -629,7 +696,8 @@ fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
         let ew_head = ew_matched.as_ref().unwrap_or(&ew);
         let benches = Benches { matched: ew_matched.as_ref(), scored: ew_scored.as_ref(), whole: &ew };
         let placebo = shuffle.map_or(String::new(), |sd| format!("PLACEBO (shuffle {sd}): the score values are permuted across the scored tickers on each rebalance day; the rank has no information, so this result is noise, not a strategy.\n"));
-        let mut out = headed(&format!("{placebo}{}{beta_note}{}", vr.as_ref().map_or("", |p| p.split_note.as_str()), render(&report, &benches, &cfg, args_in, &info)));
+        let cut = cut_note.as_ref().map_or(String::new(), |l| format!("{l}\n"));
+        let mut out = headed(&format!("{live_text}{cut}{placebo}{}{beta_note}{}", vr.as_ref().map_or("", |p| p.split_note.as_str()), render(&report, &benches, &cfg, given, &info)));
 
         let (zero, two) = harness::cost_levels(&prices, &universe, &report, &cfg, hold)?;
         let mut h = String::new();

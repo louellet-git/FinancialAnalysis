@@ -33,6 +33,7 @@ pub mod hqm_spread;
 pub mod option_bars;
 pub mod ranges;
 pub mod signal_b;
+pub mod state;
 pub mod extras;
 pub mod stats;
 pub mod view;
@@ -69,7 +70,8 @@ The E7 readers (design 2026-12-06-e7; each has --help):
 fa macro ranges       the 1-month ranges of gold, uranium, GLD and URA
 fa macro hqm-spread   the monthly HQM 10Y less UST 10Y spread
 fa macro dollar       the H.10 broad dollar index, month-end (read at each run, no copy)
-fa macro option-bars  Alpaca option bars of GLD and URA at each month end (local session cache)";
+fa macro option-bars  Alpaca option bars of GLD and URA at each month end (local session cache)
+fa macro state        what the market prices of a date give: curve, forwards, real yields, HQM spread, premium";
 
 #[derive(Debug, Serialize)]
 pub struct Results {
@@ -350,13 +352,14 @@ fn command_inner(repo: &Path, args: &[String]) -> Result<i32, CmdError> {
         Some("ranges") => return ranges::command(repo, &args[1..]),
         Some("hqm-spread") => return hqm_spread::command(repo, &args[1..]),
         Some("dollar") => return h10::command(repo, &args[1..]),
+        Some("state") => return state::command(repo, &args[1..]),
         Some("option-bars") => return option_bars::command(repo, &args[1..]),
         Some("signal-b") => return signal_b::command(repo, &args[1..]),
         Some("-h" | "--help") | None => {
             println!("{USAGE}");
             return Ok(0);
         }
-        Some(o) => return Err(Usage(format!("unknown macro command '{o}' (premium-test, view, fund-drivers, ranges, signal-b, hqm-spread, dollar, option-bars)"))),
+        Some(o) => return Err(Usage(format!("unknown macro command '{o}' (premium-test, view, fund-drivers, ranges, signal-b, hqm-spread, dollar, option-bars, state)"))),
     }
     let a = &args[1..];
     if a.iter().any(|x| x == "-h" || x == "--help") {

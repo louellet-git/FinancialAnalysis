@@ -52,6 +52,10 @@ fa dcf premium-series --tickers-file FILE --start D1 --end D2 --out FILE [OPTION
   --tickers-file F  the list (one ticker each line)
   --start D1 --end D2  the dates (YYYY-MM-DD); the first row is the first Friday on or after D1
   --cache DIR     as for `fa dcf auto`
+  --live-closes   add the closes after the last store row from Alpaca (feed sip), in memory only; keys APCA_API_KEY_ID and
+                  APCA_API_SECRET_KEY. No Alpaca close goes into a file: the column of the closes of --values-out is then
+                  empty, --per-ticker is refused (its weights and parts give the price moves), and no output file can be in
+                  the data cache or in a git work tree. The CSV of --out has a last column live_closes with the word yes
   --out FILE      the CSV; each row is written when it is done
   --bridge        also make the s2_* columns (this is the slow part)
   --per-ticker FILE  with --bridge: a second CSV with one row for each week and ticker with a weight (the first week has
@@ -74,24 +78,32 @@ fa dcf premium-series --tickers-file FILE --start D1 --end D2 --out FILE [OPTION
                   equity weight at s1 (A-039: equity not positive, no convergence); FLAG when the count is above 0 (rule G4
                   of the market gauge: such members count 0 at the solution)
   --table FILE    parameter table
-  --rules K=V,..  change a rule of the builder (the list: fa dcf auto --help). The default of this command is base_roll=0
-                  and bank_model=0 (the stored series: the last fiscal year, no banks), until a new version of the series
+  --rules K=V,..  change a rule of the builder (the list: fa dcf auto --help). The default of this command is base_roll=0,
+                  bank_model=0, debt_market=0 and lender_refusal=0 (the stored series: the last fiscal year, no banks, debt at book value,
+                  no lender rule), until a new version of the series
   --jobs N        threads (default: all); the result does not depend on N";
 
 /// The rules of the stored series: the base is the last fiscal year (`base_roll=0`, record A-047) and the banks have no value (`bank_model=0`, record A-046) until the owner of the series makes a new
-/// version, because one series must have one base. A `base_roll` in the text of the user wins.
+/// version, because one series must have one base. The series also keeps the book value of the debt (`debt_market=0`, record A-048)
+/// and has no lender rule (`lender_refusal=0`, record A-055). A rule in the text of the user wins.
 pub(super) fn series_rules(text: &str) -> String {
-    format!("base_roll=0,bank_model=0,{text}")
+    format!("base_roll=0,bank_model=0,debt_market=0,lender_refusal=0,{text}")
 }
 
 /// The header of the CSV: a fixed contract with the programs that read the file.
 pub const HEADER: &str = "friday,anchor,curve_source,curve_date,zero10,s1,n_value,n_list,ret_w,n_ret,s2_facts,s2_time,s2_rates,s2_premium,s2_growth,s2_residual,s2_nomodel,s2_change";
+
+/// The header of the CSV with `--live-closes`: one more column at the end, so a reader by name or by position still works, and
+/// each row says that it used closes that are not in the store.
+pub const HEADER_LIVE: &str = "friday,anchor,curve_source,curve_date,zero10,s1,n_value,n_list,ret_w,n_ret,s2_facts,s2_time,s2_rates,s2_premium,s2_growth,s2_residual,s2_nomodel,s2_change,live_closes";
 
 /// The header of the second CSV (`--per-ticker`): a fixed contract. Decimals. The parts are shares of the market value of the
 /// list at the previous anchor, so the rows of a week add to the s2_* columns of the main CSV.
 pub const PER_TICKER_HEADER: &str = "friday,anchor,ticker,weight,change,facts,time,rates,premium,growth,residual,nomodel";
 /// The header of `--values-out` (story E3.S6): one row for each week and ticker with a value and a close.
 pub const VALUES_HEADER: &str = "friday,anchor,ticker,close,value_ours,value_s1,sector";
+/// The header of `--values-out` with `--live-closes`: the column of the closes stays and is empty, and its name says why.
+pub const VALUES_HEADER_LIVE: &str = "friday,anchor,ticker,close_empty_no_stored_alpaca_close,value_ours,value_s1,sector";
 /// The header of `--solution-out` (rule G4 of the market gauge): the members with no fixed point of the equity weight at s1 (A-039),
 /// by cause. Above 0, the premium of that week is flagged. A separate file: the main CSV keeps its columns.
 pub const SOLUTION_HEADER: &str = "friday,anchor,s1,nfp_not_positive,nfp_no_convergence,flag";
@@ -215,6 +227,11 @@ pub struct ValueRow {
 }
 
 impl ValueRow {
+    /// The row with no close (an Alpaca close is never stored): the field of `csv_line` is then empty.
+    pub fn without_close(&self) -> ValueRow {
+        ValueRow { close: f64::NAN, ..self.clone() }
+    }
+
     pub fn csv_line(&self, friday: &str, anchor: &str) -> String {
         format!("{friday},{anchor},{},{},{},{},{}", self.ticker, f(Some(self.close)), f(Some(self.value_ours)), f(self.value_s1), self.sector)
     }
@@ -417,12 +434,12 @@ pub fn windows_line(prev_anchor: &str, anchor: &str) -> String {
     format!("{prev_anchor},{anchor}")
 }
 
-fn command_inner(repo: &Path, args: &[String]) -> R<()> {
+pub(crate) fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     if args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{PREMIUM_SERIES_USAGE}");
         return Ok(());
     }
-    let o = Opts::parse(args, &["--cache", "--out", "--jobs", "--table", "--start", "--end", "--tickers-file", "--rules", "--per-ticker", "--windows-out", "--values-out", "--less-out", "--solution-out"], &["--bridge"])?;
+    let o = Opts::parse(args, &["--cache", "--out", "--jobs", "--table", "--start", "--end", "--tickers-file", "--rules", "--per-ticker", "--windows-out", "--values-out", "--less-out", "--solution-out"], &["--bridge", crate::market::live_closes::FLAG])?;
     if o.get("--per-ticker").is_some() && !o.flag("--bridge") {
         return e("--per-ticker needs --bridge");
     }
@@ -443,6 +460,20 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     if fridays.is_empty() {
         return e("no Friday between --start and --end");
     }
+    // before the SPY series and the closes are read: the Fridays after the store need the rows of the run-time read
+    let live = if o.flag(crate::market::live_closes::FLAG) {
+        if o.get("--per-ticker").is_some() {
+            return e("--per-ticker with --live-closes: the weights and the parts of a ticker give its price move, so this file would be a copy of the Alpaca closes. Run without one of the two options");
+        }
+        let files: Vec<&str> = ["--out", "--windows-out", "--values-out", "--less-out", "--solution-out"].iter().filter_map(|k| o.get(k)).collect();
+        crate::market::live_closes::refuse_tracked_output(&cache, &files).map_err(DcfError)?;
+        let mut names = tickers.clone();
+        names.push("SPY".into());
+        Some(crate::market::live_closes::read(repo, &cache, &names).map_err(DcfError)?)
+    } else {
+        None
+    };
+    let no_closes = live.is_some();
     let spy = index_from_cache(&cache).ok_or_else(|| DcfError("no SPY price series in the cache".into()))?;
     let gsw = std::fs::read_to_string(cache.join("rates").join("gsw_feds200628.csv")).ok().and_then(|t| crate::forwards::parse_gsw(&t).ok());
     if gsw.is_none() {
@@ -462,7 +493,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         mapper: Box::new(|a| map_inputs_pit(&cache, &tickers, a, mapcheck::dates::parse(a).unwrap_or(0), None).map(|x| x.0)),
     };
     let mut file = std::fs::File::create(out).map_err(|x| DcfError(format!("{out}: {x}")))?;
-    writeln!(file, "{HEADER}").map_err(|x| DcfError(x.to_string()))?;
+    writeln!(file, "{}", if no_closes { HEADER_LIVE } else { HEADER }).map_err(|x| DcfError(x.to_string()))?;
     let mut per_ticker_file = match o.get("--per-ticker") {
         Some(p) => {
             let mut pf = std::fs::File::create(p).map_err(|x| DcfError(format!("{p}: {x}")))?;
@@ -489,11 +520,15 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
             None => Ok(None),
         }
     };
-    let mut values_file = open("--values-out", VALUES_HEADER)?;
+    let mut values_file = open("--values-out", if no_closes { VALUES_HEADER_LIVE } else { VALUES_HEADER })?;
     let mut less_file = open("--less-out", LESS_HEADER)?;
     let mut solution_file = open("--solution-out", SOLUTION_HEADER)?;
     let mut prev_anchor: Option<String> = None;
     println!("PREMIUM SERIES {} to {}: {} Fridays, {} tickers, {}. No random part. A market-implied value is a measurement, not an input. The list is a list of today's names (survivorship).", fridays[0], fridays[fridays.len() - 1], fridays.len(), tickers.len(), if ctx.bridge { "with the bridge" } else { "no bridge" });
+    if let Some(s) = &live {
+        print!("{}", s.text());
+        println!("No Alpaca close goes into a file: the close column of --values-out is empty.");
+    }
     let mut run = || -> R<()> {
         let t_all = Instant::now();
         let mut prior: Option<State> = None;
@@ -501,7 +536,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         for fr in &fridays {
             let t0 = Instant::now();
             let (row, state) = week_row(&ctx, fr, prior.as_ref())?;
-            writeln!(file, "{}", row.csv_line()).and_then(|_| file.flush()).map_err(|x| DcfError(x.to_string()))?;
+            writeln!(file, "{}{}", row.csv_line(), if no_closes { ",yes" } else { "" }).and_then(|_| file.flush()).map_err(|x| DcfError(x.to_string()))?;
             if let Some(pf) = per_ticker_file.as_mut() {
                 for t in &row.per_ticker {
                     writeln!(pf, "{}", t.csv_line(&row.friday, &row.anchor)).map_err(|x| DcfError(x.to_string()))?;
@@ -510,6 +545,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
             }
             if let Some(vf) = values_file.as_mut() {
                 for v in &row.values {
+                    let v = if no_closes { v.without_close() } else { v.clone() };
                     writeln!(vf, "{}", v.csv_line(&row.friday, &row.anchor)).map_err(|x| DcfError(x.to_string()))?;
                 }
                 vf.flush().map_err(|x| DcfError(x.to_string()))?;

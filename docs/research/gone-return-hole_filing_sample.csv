@@ -1,0 +1,61 @@
+group,cut_year,cik,name,form,filed,items,accession,document,payment_per_share,reading,program_rule
+bought_8k,2012,1520512,il2m INTERNATIONAL CORP.,8-K,2015-05-19,"1.01,2.01,9.01",0001213900-15-003978,f8k051215_il2minternational.htm,none,not a purchase of the company,nothing found
+bought_8k,2012,1470215,Towers Watson & Co.,8-K,2016-01-05,"2.01,3.03,5.01,5.02,5.03,9.01",0001193125-16-420526,d116348d8k.htm,"2.6490 shares of Willis, then 1 new share for 2.6490",shares only,nothing found
+bought_8k,2010,719164,SCHAWK INC,8-K,2014-07-29,"1.02,2.01,3.01,3.03,5.01,5.02,5.03,5.07",0000913849-14-000246,f8k_072914.htm,$11.80 + 0.20582 share of Matthews,cash and shares,other than cash only
+bought_8k,2013,1537169,"AVALANCHE INTERNATIONAL, CORP.",8-K/A,2017-08-24,"2.01,5.02,9.01",0001214659-17-005272,d8241708ka2.htm,none,the company is the buyer,nothing found
+bought_8k,2013,804212,AIRGAS INC,8-K,2016-05-23,"1.02,2.01,3.01,3.03,5.01,5.02,5.03,7.01,9.01",0001193125-16-599268,d176924d8k.htm,$143.00,cash only,other than cash only
+bought_8k,2009,801351,WARNACO GROUP INC /DE/,8-K,2013-02-14,"1.02,2.01,3.01,3.03,5.01,5.02,5.03,5.07,9.01",0000801351-13-000005,eightkwarnacoterm21313.htm,$51.75 + 0.1822 share of PVH,cash and shares,other than cash only
+bought_8k,2013,828878,HH BIOTECHNOLOGY HOLDINGS CO,8-K,2016-06-10,"2.01,9.01",0001038838-16-000257,form8k060616.htm,none,the company is the buyer,nothing found
+bought_8k,2011,895329,TUFCO TECHNOLOGIES INC,8-K,2014-02-28,"1.01,2.01,2.03,3.01,3.03,5.01,5.02,5.03,9.01",0001193125-14-075697,d683484d8k.htm,$6.07,cash only,6.07
+bought_8k,2013,1528558,"Rouse Properties, LLC",8-K,2016-07-06,"2.01,3.01,3.03,5.01,5.02,5.03,8.01,9.01",0001104659-16-131198,a16-14488_18k.htm,$18.25,cash only,18.25
+bought_8k,2012,1080099,INFORMATICA LLC,8-K,2015-08-06,"1.01,2.01,2.03,3.01,3.03,5.01,5.02,5.03,9.01",0001104659-15-057006,a15-17102_18k.htm,$48.75,cash only,48.75
+bought_8k,2011,1484478,"Furiex Pharmaceuticals, Inc.",8-K,2014-07-03,"1.01,2.01,3.01,3.03,5.01,5.02,5.03,9.01",0001193125-14-260889,d753812d8k.htm,$95.00 + right to $30.00 at most,cash and a later payment,other than cash only
+bought_8k,2012,70684,NATIONAL WESTERN LIFE INSURANCE CO,8-K,2015-10-02,"2.01,3.01,3.03,5.02,8.01,9.01",0000070684-15-000038,a8-kreorganziation10x01x20.htm,1 share of the new parent for 1,"new parent company, the holders stay",nothing found
+bought_8k,2010,1171298,SOLTA MEDICAL INC,8-K,2014-01-24,"1.02,2.01,3.01,3.03,5.01,5.02,5.03,8.01,9.01",0001193125-14-020556,d660080d8k.htm,$2.92,cash only,2.92
+bought_8k,2009,216324,IMAGE ENTERTAINMENT INC,8-K,2012-10-04,"2.01,3.03,5.01,5.02",0001140361-12-042842,form8k.htm,0.00972 share of Holdings,shares only,other than cash only
+bought_8k,2010,1102287,PREMIERWEST BANCORP,8-K,2013-04-10,"2.01,3.01,5.01,5.02",0000896595-13-000037,f8kprwt040913commer.htm,$2.00,cash only,2.00
+bought_8k,2010,1470699,"Archipelago Learning, Inc.",8-K,2012-05-17,"1.02,2.01,3.01,3.03,5.01,5.02,5.03,8.01,9.01",0001193125-12-238437,d353960d8k.htm,$11.10,cash only,other than cash only
+bought_8k,2010,100412,250 WEST 57TH ST ASSOCIATES L.L.C.,8-K,2013-10-11,2.01,0001193125-13-397449,d609107d8k.htm,none,"sale of the property, amount for the company only",nothing found
+bought_8k,2010,732412,MULTIBAND CORP,8-K,2013-08-30,"1.02,2.01,3.01,3.03,5.01,5.02,5.03,5.07,8.01",0001144204-13-048696,v354091_8k.htm,$3.25,cash only,other than cash only
+bought_8k,2009,1434830,GMS Capital Corp.,8-K,2012-03-22,"1.01,2.01,7.01,8.01,9.01",0001469299-12-000077,gmsform8k031612.htm,none,the company is the buyer,3.50
+bought_8k,2013,1488075,"IntraLinks Holdings, Inc.",8-K/A,2017-01-19,"1.02,2.01,3.01,3.03,5.01,5.02,5.03,9.01",0001488075-17-000026,copyofform8-kxsncracquisit.htm,$13.00,cash only,other than cash only
+bought_deal_doc,2011,1143921,"VANTAGESOUTH BANCSHARES, INC.",DEFM14A,2014-05-14,,0001193125-14-199276,d696966ddefm14a.htm,6.28597 shares of Yadkin + a part of about $4.0 million,cash and shares,other than cash only
+bought_deal_doc,2010,1172480,SANTARUS INC,SC 14D9,2013-12-03,,0001193125-13-460043,d636131dsc14d9.htm,$32.00,cash only,32.00
+bought_deal_doc,2012,54441,FURMANITE CORP,DEFM14A,2016-01-19,,0001193125-16-432565,d28780ddefm14a.htm,0.215 share of Team,shares only,other than cash only
+bought_deal_doc,2013,1342126,Morgans Hotel Group Co.,DEFM14A,2016-08-04,,0001193125-16-670960,d208371ddefm14a.htm,$2.25,cash only,2.25
+bought_deal_doc,2010,914024,SHAW GROUP INC,DEFM14A,2012-11-20,,0001193125-12-476681,d442022ddefm14a.htm,$41.00 + 0.12883 share of CB&I,cash and shares,other than cash only
+bought_deal_doc,2011,1008817,SAPIENT CORP,SC 14D9,2014-11-12,,0001193125-14-409354,d818496dsc14d9.htm,$25.00,cash only,25.00
+bought_deal_doc,2012,1493491,Heritage Financial Group Inc,DEFM14A,2015-05-01,,0001193125-15-165980,d862107ddefm14a.htm,0.9266 share of Renasant,shares only,27.00
+bought_deal_doc,2010,110536,NATIONAL TECHNICAL SYSTEMS INC /CA/,DEFM14A,2013-10-28,,0001193125-13-412717,d597936ddefm14a.htm,$23.00,cash only,23.00
+bought_deal_doc,2013,1433269,Diligent Corp,DEFM14A,2016-03-15,,0001047469-16-011127,a2227787zdefm14a.htm,$4.90,cash only,4.90
+bought_deal_doc,2010,1471136,Hondo Minerals Corp,SC 14D9,2012-12-18,,0001387131-12-004054,hmnc-sc14d9_121812.htm,none,offer for a subsidiary,nothing found
+bought_deal_doc,2010,812301,"Patient Safety Technologies, Inc",DEFM14A,2014-02-25,,0001213900-14-001125,defm14a0214_patientsafety.htm,$2.22,cash only,other than cash only
+bought_deal_doc,2009,885542,PEOPLES BANCORPORATION INC /SC/,DEFM14A,2012-03-23,,0001047469-12-003230,a2208463zdefm14a.htm,0.1413 share of the buyer,shares only,other than cash only
+bought_deal_doc,2012,1402366,"LVB Acquisition, Inc.",DEFM14A,2014-09-30,,0001193125-14-359171,d766338ddefm14a.htm,about $8.41 + 0.0564 share of Zimmer (estimate in the document),cash and shares,other than cash only
+bought_deal_doc,2009,1071992,CAPITAL BANK CORP,DEFM14A,2012-09-12,,0001193125-12-388318,d409194ddefm14a.htm,0.1354 share of CBF,shares only,other than cash only
+failed,2009,1023362,POWERWAVE TECHNOLOGIES INC,8-K,2013-01-28,"1.02,1.03,2.04,3.01",0001193125-13-026381,d475334d8k.htm,none,the company expects very little or no value for the shares,nothing found
+failed,2009,1274563,HELICOS BIOSCIENCES CORP,8-K,2012-11-15,"1.03,2.04",0001104659-12-078229,a12-26709_48k.htm,none,"start of a bankruptcy case or a plan, no word on a payment for the shares",nothing found
+failed,2011,30302,ALCO STORES INC,8-K,2014-10-14,"1.01,1.03,2.04,3.01,8.01,9.01",0001104659-14-071598,a14-22357_18k.htm,none,"start of a bankruptcy case or a plan, no word on a payment for the shares",nothing found
+failed,2012,728249,INTERPHASE CORP,8-K,2015-10-01,"1.03,2.04,2.05,5.02,8.01,9.01",0001437749-15-017854,inph20150930_8k.htm,none,"start of a bankruptcy case or a plan, no word on a payment for the shares",nothing found
+failed,2010,1394954,GT Advanced Technologies Inc.,8-K,2016-03-14,1.03,0001628280-16-012680,gtat8-kx3x14x20161.htm,0,"shares cancelled, no payment",nothing found
+failed,2013,1424328,MULTIMEDIA PLATFORMS INC.,8-K,2016-10-05,1.03,0001477932-16-012825,mmpw_8k.htm,none,"start of a bankruptcy case or a plan, no word on a payment for the shares",nothing found
+failed,2011,1493587,"Luxeyard, Inc.",8-K,2013-01-09,1.03,0001144204-13-001481,v331612_8k.htm,none,"start of a bankruptcy case or a plan, no word on a payment for the shares",nothing found
+failed,2009,1262751,GRYPHON GOLD CORP,8-K,2013-08-01,"1.03,9.01",0001062993-13-003721,form8k.htm,none,"start of a bankruptcy case or a plan, no word on a payment for the shares",nothing found
+failed,2011,319156,"HILLTOP ENERGY, LLC.",8-K,2016-03-01,"1.03,9.01",0001104659-16-101413,a16-5474_18k.htm,0,"shares cancelled, no payment",nothing found
+failed,2011,1383960,"UNIVERSITY GENERAL HEALTH SYSTEM, INC.",8-K,2015-03-05,"1.03,5.02,9.01",0001193125-15-078979,d887077d8k.htm,none,"start of a bankruptcy case or a plan, no word on a payment for the shares",nothing found
+failed,2009,1176325,Skinny Nutritional Corp.,8-K,2014-09-08,"1.03,9.01",0001213900-14-006463,f8k090514_skinnynutritional.htm,none,"start of a bankruptcy case or a plan, no word on a payment for the shares",nothing found
+failed,2009,22551,TRI VALLEY CORP,8-K,2012-08-09,"1.01,1.03,2.03,2.04,9.01",0001471242-12-001053,tvly8k8812.htm,none,"start of a bankruptcy case or a plan, no word on a payment for the shares",nothing found
+delisted,2010,65100,"MERRILL LYNCH & CO., INC.",25-NSE,2014-05-20,,0001143362-14-000072,xslF25X02/primary_doc.xml,none,a security of a subsidiary,nothing found
+delisted,2009,1332896,"TH Merger Company, LLC",8-K,2012-04-03,"1.02,3.01,3.03,5.01,5.02,5.03,9.01",0001104659-12-023558,a12-8552_18k.htm,$4.25,"cash only, no item 2.01",other than cash only
+delisted,2010,1021422,"Eastern Light Capital, Inc.",8-K,2012-01-20,"3.01,9.01",0001079973-12-000037,elc_8k.htm,none,removed by the exchange,nothing found
+delisted,2011,1453090,Weatherford International Ltd./Switzerland,8-K,2014-06-17,5.07,0001453090-14-000051,form8-kregardingirelandvot.htm,none,"new parent company, vote only",nothing found
+delisted,2009,1135711,NETLOGIC MICROSYSTEMS INC,8-K,2012-02-17,"3.01,3.03,5.01,5.02,5.03,8.01,9.01",0001193125-12-066477,d302795d8k.htm,$50.00,"cash only, no item 2.01",50.00
+delisted,2013,1522699,Nuveen Long/Short Commodity Total Return Fund,8-K,2017-01-03,"3.01,3.03,5.02,9.01",0001193125-17-000546,d290383d8k.htm,"net asset value, no number",fund liquidation,nothing found
+delisted,2009,1234308,DIRECTV HOLDINGS LLC,25,2015-10-30,,0001465112-15-000030,directvholdingsform25_1030.htm,none,notes of a subsidiary,nothing found
+delisted,2011,1074909,FAB Universal Corp.,8-K,2015-02-10,"5.02,8.01",0001548123-15-000019,fabform8kbodresignations2101.htm,none,news of the company,nothing found
+dereg,2011,1487439,Crown Alliance Capital Ltd,15-15D,2014-03-31,,0001255294-14-000258,mainbody.htm,none,no word on a payment,nothing found
+dereg,2013,1424812,"Amarantus Bioscience Holdings, Inc.",15-12G,2017-12-04,,0001213900-17-012902,f1512g1217_amarantusbio.htm,none,no word on a payment,nothing found
+dereg,2009,1076691,OCONEE FINANCIAL CORP,15-12G,2012-04-18,,0001019687-12-001426,oconee_1512g.htm,none,no word on a payment,nothing found
+dereg,2009,815024,American Affordable Housing II Limited Partnership,15-12G,2012-01-04,,0000815024-12-000002,aahiiform15.htm,none,no word on a payment,nothing found
+dereg,2012,1482361,"Stratex Oil & Gas Holdings, Inc.",8-K,2015-10-28,"2.04,3.02,9.01",0001213900-15-007974,f8k102315_stratexoil.htm,none,no word on a payment,0.01
+dereg,2009,725537,SECURITY CAPITAL CORP/MS,15-12G,2012-04-17,,0000725537-12-000016,form15.htm,none,no word on a payment,nothing found

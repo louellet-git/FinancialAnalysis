@@ -36,8 +36,9 @@ pub fn sorted_copy(values: &[f64]) -> Vec<f64> {
     v
 }
 
-/// The median with the rule of `percentile` (linear, numpy): `None` for an empty list; NaN sorts last. The one copy for the dcf
-/// modules (RF stage 2). The midpoint copies (`market_jst.rs`, `fit.rs`, `market/option_arb.rs`) use a different rule and stay.
+/// The median with the rule of `percentile` (linear, numpy): `None` for an empty list; NaN sorts last. The one copy of this
+/// crate (RF stage 2 and the helper rules, T-20261206). One place stays: `portfolio/panel.rs` `dollar_volume_med20`, where the
+/// change would move the last digit of a number in the panel file.
 pub fn median(values: &[f64]) -> Option<f64> {
     (!values.is_empty()).then(|| percentile(&sorted_copy(values), 50.0))
 }

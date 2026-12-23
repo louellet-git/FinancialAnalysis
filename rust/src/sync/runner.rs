@@ -11,6 +11,7 @@ use super::exec::{JobOutcome, Runner, Status};
 use super::fresh::{earnings_sec_state, facts_gap, Ctx, SEC_GAP};
 use super::config::SyncConfig;
 use super::ledger::Ledger;
+use super::official;
 use super::plan::{last_date_of_file, KeyInfo, PlanItem, CALENDAR_DAYS, CALENDAR_KEY, DEFAULT_INTRADAY_DAYS};
 use crate::hostnet;
 use crate::market::{self, alpaca, earnings_dates, estimates_cache, intraday, nasdaq_est, options_cli, price_cache, price_source};
@@ -303,13 +304,10 @@ impl RealRunner {
                 }
             }
         }
-        match crate::trading::fetch::refresh_file(dir, s, crate::trading::data::Interval::FiveMinute) {
-            Ok(m) => self.done(item, if m.added > 0 { Status::Updated } else { Status::Current }, format!("yahoo +{} rows (60 days at most)", m.added), 1),
-            Err(e) => {
-                errors.push(format!("yahoo: {e}"));
-                self.fail(item, &errors.join("; "))
-            }
+        if errors.is_empty() {
+            errors.push("the Alpaca keys are not set; the 5-minute bars have no other source (no Yahoo since 2026-12-23)".into());
         }
+        self.fail(item, &errors.join("; "))
     }
 
     // ------------------------------------------------------------ estimates and earnings
@@ -426,6 +424,13 @@ impl RealRunner {
         }
     }
 
+    fn job_macro(&self, item: &PlanItem) -> JobOutcome {
+        match official::run(&self.ctx.cache, self.ctx.today, |url| crate::rates::Net::get(&mut crate::rates::Live::new(), url)) {
+            Ok((status, note)) => self.done(item, status, note, 1),
+            Err(e) => self.fail(item, &e),
+        }
+    }
+
     fn job_gsw(&self, item: &PlanItem) -> JobOutcome {
         let path = crate::forwards::cache_path(&self.ctx.repo);
         let before = [modified(&path)];
@@ -464,8 +469,6 @@ impl RealRunner {
                 Some(r) => crate::futures::cftc::positions(repo, r, super::fresh::FUTURES_CFTC_WEEKS).map(|_| "CFTC positions".to_string()),
                 None => Err(format!("unknown root {root}")),
             }
-        } else if let Some(root) = k.strip_prefix("yahoo:") {
-            crate::futures::quote(repo, root, None).map(|s| format!("{} ({} days)", s.symbol, s.observations.len()))
         } else {
             Err(format!("unknown futures item {k}"))
         };
@@ -544,6 +547,7 @@ impl Runner for RealRunner {
             }
             DataSet::Options => self.job_options(item),
             DataSet::Rates => self.job_rates(item),
+            DataSet::Macro => self.job_macro(item),
             DataSet::Gsw => self.job_gsw(item),
             DataSet::Fred => self.job_fred(item),
             DataSet::Futures => self.job_futures(item),

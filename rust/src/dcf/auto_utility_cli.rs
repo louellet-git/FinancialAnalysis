@@ -26,7 +26,8 @@ fa dcf utility [TICKER ... | --tickers-file FILE] [OPTIONS]
   value over book, the share of the value from the terminal value, k, g, the value at k - 1 point and k + 1 point, the flags
   (terminal share above 60%, k - g below 2 points) or the refusal. The price is shown for comparison only; it is never an input.
   --cache DIR     company facts (default <repo>/data/raw)
-  --as-of DATE    date of the model, of the curve and of the class numbers (default today)
+  --as-of DATE    date of the model, of the curve and of the class numbers (default today). With a date, the facts and the
+                  close are those of the date, as for `fa dcf auto`
   --sims N (4000) paths for each ticker       --seed S (7)
   --rules K=V,..  change a rule (the list: fa dcf auto --help); the rules that a utility reads: years, erp, beta_weight, rf, long_run
   --class-only    print the class numbers only
@@ -38,7 +39,8 @@ pub fn print_auto(ticker: &str, m: &AutoModel, price: Option<f64>, sims: usize, 
     let v = u.evaluate(sims, seed).map_err(|x| DcfError(x.to_string()))?;
     let bank = m.summary.size == "bank";
     // design B6 of the bank model: the value with a full fade, for each share
-    let fade = bank.then(|| super::auto_bank::full_fade(&u.ex) / u.shares);
+    let insurer = m.summary.size == "insurer";
+    let fade = (bank || insurer).then(|| super::auto_bank::full_fade(&u.ex) / u.shares);
     if json {
         let shifted = |r: &Result<f64, String>| r.as_ref().ok().copied();
         let mut out = serde_json::json!({
@@ -50,6 +52,9 @@ pub fn print_auto(ticker: &str, m: &AutoModel, price: Option<f64>, sims: usize, 
         if let Some(f) = fade {
             out["value_over_book"] = serde_json::json!(v.at_means / v.book);
             out["value_full_fade"] = serde_json::json!(f);
+        }
+        if let Some(a) = u.aoci {
+            out["value_with_aoci"] = serde_json::json!(with_aoci(u, a));
         }
         println!("{out}");
         return Ok(());
@@ -66,7 +71,10 @@ pub fn print_auto(ticker: &str, m: &AutoModel, price: Option<f64>, sims: usize, 
             println!("  - {w}");
         }
     }
-    if bank {
+    if insurer {
+        println!("\nINSURER VALUE: excess return on common equity without AOCI (pairs of past shocks, {sims} paths, seed {seed}); there is no path model file for this template");
+        println!("  {}", super::auto_insurer::BANNER_INSURER);
+    } else if bank {
         println!("\nBANK VALUE: excess return on common equity (ROE and x shocks, {sims} paths, seed {seed}); there is no path model file for this template");
         println!("  {}", super::auto_bank::BANNER_BANK);
     } else {
@@ -76,10 +84,13 @@ pub fn print_auto(ticker: &str, m: &AutoModel, price: Option<f64>, sims: usize, 
     println!("  value at the means ${:.2} for each share: book ${:.2} + PV of the spreads ${:.2} + PV of the terminal value ${:.2} (terminal share {:.1}%)", v.at_means, v.book, v.pv_spreads, v.pv_terminal, v.terminal_share * 100.0);
     let show = |r: &Result<f64, String>| r.as_ref().map_or_else(|x| format!("no value ({x})"), |x| format!("${x:.2}"));
     // the band of the ROE shocks next to the band of the cost of equity (the larger one; the flags rarely fire)
-    let shocks = if bank { "ROE and x shocks" } else { "ROE shocks only" };
+    let shocks = if insurer { "ROE and payout shocks" } else if bank { "ROE and x shocks" } else { "ROE shocks only" };
     println!("  value over book {:.2}; P10 ${:.2} | P50 ${:.2} | P90 ${:.2} | mean ${:.2} ({shocks}); value at k + 1 point {} | at k - 1 point {} (the cost of equity)", v.at_means / v.book, v.p10, v.p50, v.p90, v.mean, show(&v.k_plus), show(&v.k_minus));
     if let Some(f) = fade {
         println!("  value with a full fade (the ROE goes to k in a straight line over the years, no terminal value) ${f:.2}");
+    }
+    if let Some(x) = u.aoci.and_then(|a| with_aoci(u, a)) {
+        println!("  value with AOCI in the book equity (information only) ${x:.2}");
     }
     println!("  k {:.2}%, g {:.2}%, k - g {:.2} points", u.ex.k * 100.0, u.ex.growth() * 100.0, v.spread * 100.0);
     for f in v.flags() {
@@ -89,6 +100,12 @@ pub fn print_auto(ticker: &str, m: &AutoModel, price: Option<f64>, sims: usize, 
         println!("  for comparison only: the price ${p:.2}; value at the means over price {:.2}; the price is not an input", v.at_means / p);
     }
     Ok(())
+}
+
+/// The value at the means for each share with the AOCI in `B(0)` (insurer model; information only).
+fn with_aoci(u: &UtilityModel, aoci: f64) -> Option<f64> {
+    let ex = super::excess_return::Excess { b0: u.ex.b0 + aoci, ..u.ex };
+    ex.at_means().ok().map(|p| p.value / u.shares)
 }
 
 fn universe_or_given(o: &Opts) -> R<Vec<String>> {
@@ -118,6 +135,10 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     let o = Opts::parse(args, &["--cache", "--as-of", "--sims", "--seed", "--rules", "--tickers-file", "--out", "--jobs"], &["--class-only"])?;
     let cache = cache_dir(repo, &o);
     let (as_of, as_of_day) = as_of_of(&o)?;
+    let cut = o.get("--as-of");
+    if cut.is_some() {
+        eprintln!("{}", super::auto_cli::as_of_note(&as_of, None));
+    }
     let (sims, seed): (usize, u64) = (o.num("--sims", 4000)?, o.num("--seed", 7)?);
     let jobs = jobs_of(&o)?;
     let rules = super::auto_pit::parse_rules(o.get("--rules").unwrap_or(""))?;
@@ -149,7 +170,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     // the models
     let given = universe_or_given(&o)?;
     let members: Vec<String> = if given.is_empty() { series.iter().map(|(t, _)| t.clone()).collect() } else { given };
-    let (mut inputs, _) = map_inputs_raw(&cache, &members, as_of_day, None, super::auto_cli::MAP_PERIODS, jobs)?;
+    let (mut inputs, _) = map_inputs_raw(&cache, &members, as_of_day, cut, super::auto_cli::MAP_PERIODS, jobs)?;
     for i in inputs.iter_mut().filter(|i| i.template == "utility") {
         i.utility_class = Some(class.clone());
     }
@@ -157,7 +178,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     let rows: Vec<Row> = inputs
         .par_iter()
         .map(|inp| {
-            let market = market_from_cache(&cache, &inp.ticker, &as_of, None, &rules, curve.as_ref(), index.as_deref());
+            let market = market_at(&cache, &inp.ticker, &as_of, None, cut, &rules, curve.as_ref(), index.as_deref());
             let res = if inp.template != "utility" {
                 Err(format!("template {}: not a utility by the rule", inp.template))
             } else {
@@ -281,7 +302,7 @@ pub fn company_cells(years: &[YearData], class: &UtilityClass, cut: i32, paths: 
         let fit = own_fit(history, class);
         let (Some(r0), Some(b0)) = (fit.r0, all[b].equity.filter(|x| *x > 0.0)) else { continue };
         // the cost of equity and the growth cap are not read: the paths of the ROE and of the book equity do not depend on them
-        let ex = super::excess_return::Excess { b0, r0, mu: fit.mu, phi: class.phi, sigma: class.sigma, sigma_x: 0.0, payout: fit.payout, k: 0.08, g_cap: 0.03, years: rules.years.max(PIT_H) };
+        let ex = super::excess_return::Excess { b0, r0, mu: fit.mu, phi: class.phi, sigma: class.sigma, sigma_x: 0.0, payout: fit.payout, payout_yield: None, k: 0.08, g_cap: 0.03, years: rules.years.max(PIT_H) };
         let sim = ex.shocked_paths(paths, seed);
         let band = |f: &dyn Fn(&super::excess_return::RoeEquity) -> f64| {
             let s = sorted_copy(&sim.iter().map(f).collect::<Vec<_>>());
@@ -349,7 +370,7 @@ pub fn pit_report(cache: &Path, cut: i32, paths: usize, seed: u64, rules: &Rules
     // a member: the template of its last fiscal year with a label year up to the cut is `utility`
     let members: Vec<(String, Vec<YearData>)> = loaded
         .into_iter()
-        .filter(|(_, ys)| ys.iter().rfind(|(_, y)| super::backtest::add_days(&y.end, -182).get(..4).and_then(|x| x.parse::<i32>().ok()).is_some_and(|l| l <= cut)).is_some_and(|(tpl, _)| tpl == "utility"))
+        .filter(|(_, ys)| ys.iter().rfind(|(_, y)| super::panel::label_year(&y.end).is_some_and(|l| l <= cut)).is_some_and(|(tpl, _)| tpl == "utility"))
         .map(|(t, ys)| (t, ys.into_iter().map(|(_, y)| y).collect()))
         .collect();
     let set: Vec<(String, Vec<RoeYear>)> = members.iter().map(|(t, y)| (t.clone(), roe_years(y))).collect();

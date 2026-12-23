@@ -26,6 +26,11 @@ fa usage show [--dir D]\n\
   Tokens and USD at list price for each ticket since the last weekly reset (Wednesday 16:00 UTC) or --since, from all\n\
   transcripts under --root (default ~/.claude/projects, sub-folders too). With --head: the share of the head\n\
   from the last table of PLANNING/board/EPICS.md (--epics), the used USD and the remaining USD.\n\
+  fa usage show --by-day [--since RFC3339] [--root DIR]\n\
+  One row for each session, UTC day and \"main\" or \"agent\" (all subagent files of the session), same window and files\n\
+  as --week: model calls, mean and largest context at a call (input + cache read + cache write tokens), tokens and USD\n\
+  at list price for input, cache read, cache write and output, total USD, and cache% (the share of cache read + cache\n\
+  write USD in the total). Each call has the price of its own model; a model with no price shows \"no price\".\n\
   Local only: nothing leaves the machine (owner, 2026-11-21: \"Let's not get overly complicated\").";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -187,6 +192,23 @@ fn git_branch(dir: &str) -> Option<String> {
     (o.status.success() && !b.is_empty() && b != "HEAD").then_some(b)
 }
 
+impl Acc {
+    fn new(since: Option<&str>) -> Acc {
+        Acc {
+            msgs: HashMap::new(),
+            seen_tools: Default::default(),
+            agent_calls: BTreeMap::new(),
+            skill_calls: BTreeMap::new(),
+            last_ts: String::new(),
+            cwd_branch: HashMap::new(),
+            worktrees: Vec::new(),
+            since: since.map(|s| s.chars().take(19).collect()),
+            detail: HashMap::new(),
+        }
+    }
+}
+
+/// `agent_type` is only a label that each new message keeps: `by_day` gives the session id here.
 fn stream_file(path: &Path, is_agent: bool, agent_type: &str, acc: &mut Acc) {
     let Ok(f) = std::fs::File::open(path) else { return };
     let mut rd = BufReader::with_capacity(1 << 20, f);
@@ -341,17 +363,7 @@ pub fn count(
     names: &Names,
     head: Option<&str>,
 ) -> Summary {
-    let mut acc = Acc {
-        msgs: HashMap::new(),
-        seen_tools: Default::default(),
-        agent_calls: BTreeMap::new(),
-        skill_calls: BTreeMap::new(),
-        last_ts: String::new(),
-        cwd_branch: HashMap::new(),
-        worktrees: Vec::new(),
-        since: None,
-        detail: HashMap::new(),
-    };
+    let mut acc = Acc::new(None);
     stream_file(transcript, false, "", &mut acc);
     if let Some(dir) = subagents {
         let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
@@ -579,17 +591,7 @@ pub struct Week {
 /// Count the lines at or after `since` (a time with at least 19 characters, "YYYY-MM-DDTHH:MM:SS") of the files.
 /// Each message id counts one time over all files (a subagent file can repeat the lines of its parent).
 pub fn week(files: &[PathBuf], since: &str, bm: &BTreeMap<String, String>) -> Week {
-    let mut acc = Acc {
-        msgs: HashMap::new(),
-        seen_tools: Default::default(),
-        agent_calls: BTreeMap::new(),
-        skill_calls: BTreeMap::new(),
-        last_ts: String::new(),
-        cwd_branch: HashMap::new(),
-        worktrees: Vec::new(),
-        since: Some(since.chars().take(19).collect()),
-        detail: HashMap::new(),
-    };
+    let mut acc = Acc::new(Some(since));
     for f in files {
         stream_file(f, false, "", &mut acc);
     }
@@ -664,20 +666,159 @@ pub fn render_week(w: &Week, since: &str, now: &str, head: Option<&str>, share: 
         o += &line(k, r);
     }
     o += &line("TOTAL", &w.total);
-    o += "USD at list price (Anthropic model list, cached 2026-11-03).\n";
-    if w.total.unsplit_write > 0 {
-        o += &format!("{} cache write tokens have no 5-minute/1-hour split: priced at the 5-minute rate.\n", w.total.unsplit_write);
-    }
-    if !w.unpriced_models.is_empty() {
-        let m: Vec<String> = w.unpriced_models.iter().map(|(k, v)| format!("{k} ({v} messages)")).collect();
-        o += &format!("(no price) for: {}. Their tokens are counted, no USD is added.\n", m.join(", "));
-    }
+    o += "USD at list price (Anthropic model list, read 2026-12-22).\n";
+    o += &price_notes(w.total.unsplit_write, &w.unpriced_models);
     o += "Haiku cache prices are not verified.\n";
     if let Some(h) = head {
         match share {
             Some(s) => o += &format!("Head {h}: share {s:.2} USD, used {:.2} USD, remaining {:.2} USD\n", w.total.usd, s - w.total.usd),
             None => o += &format!("Head {h}: share not found (used {:.2} USD)\n", w.total.usd),
         }
+    }
+    o
+}
+
+// ---------------------------------------------------------------- by day
+
+/// The model calls of one session on one UTC day, for the main transcript or for its subagent files.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct DayRow {
+    pub calls: u64,
+    /// The sum and the largest of the context size of a call: input + cache read + cache write tokens.
+    pub context_sum: u64,
+    pub context_max: u64,
+    pub tokens: Tokens,
+    /// USD of the calls with a price, by class: input, cache read, cache write, output.
+    pub usd: [f64; 4],
+    pub unpriced_calls: u64,
+    pub unpriced_tokens: u64,
+    /// Cache write tokens of calls with no 5-minute/1-hour split (priced at the 5-minute rate).
+    pub unsplit_write: u64,
+}
+
+impl DayRow {
+    fn add(&mut self, o: &DayRow) {
+        self.calls += o.calls;
+        self.context_sum += o.context_sum;
+        self.context_max = self.context_max.max(o.context_max);
+        self.tokens.add(&o.tokens);
+        for (a, b) in self.usd.iter_mut().zip(o.usd) {
+            *a += b;
+        }
+        self.unpriced_calls += o.unpriced_calls;
+        self.unpriced_tokens += o.unpriced_tokens;
+        self.unsplit_write += o.unsplit_write;
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Days {
+    /// (day, session id, is a subagent row)
+    pub rows: BTreeMap<(String, String, bool), DayRow>,
+    /// model -> calls, for each model without a price
+    pub unpriced_models: BTreeMap<String, u64>,
+}
+
+/// The session id of a transcript file, and true for a subagent file: `<session>.jsonl` or `<session>/subagents/.../x.jsonl`.
+fn session_of(path: &Path) -> (String, bool) {
+    let parts: Vec<_> = path.components().map(|c| c.as_os_str().to_string_lossy()).collect();
+    match parts.iter().rposition(|c| c == "subagents") {
+        Some(i) if i > 0 => (parts[i - 1].to_string(), true),
+        _ => (path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(), false),
+    }
+}
+
+/// Count the model calls at or after `since` by session and UTC day. Each message id counts one time over all files; a
+/// message that is in a main transcript and in a subagent file counts for the main transcript.
+pub fn by_day(files: &[PathBuf], since: &str) -> Days {
+    let mut acc = Acc::new(Some(since));
+    let mut list: Vec<(&PathBuf, (String, bool))> = files.iter().map(|f| (f, session_of(f))).collect();
+    list.sort_by_key(|(_, (_, sub))| *sub); // stable: the main transcripts first
+    for (f, (session, sub)) in list {
+        stream_file(f, sub, &session, &mut acc);
+    }
+    let mut d = Days::default();
+    for (id, (_, sub, session, t, (_, ts))) in acc.msgs {
+        let (model, w1h, unsplit) = acc.detail.remove(&id).unwrap_or_default();
+        // A line that the program itself writes (an API error, an interrupt) has no tokens: it is not a call.
+        if t.total() == 0 {
+            continue;
+        }
+        let context = t.input + t.cache_read + t.cache_write;
+        let mut r = DayRow { calls: 1, context_sum: context, context_max: context, tokens: t, ..Default::default() };
+        r.unsplit_write = if unsplit { t.cache_write } else { 0 };
+        match price(&model) {
+            Some(p) => {
+                r.usd = [
+                    cost(&p, &Tokens { input: t.input, ..Default::default() }, 0),
+                    cost(&p, &Tokens { cache_read: t.cache_read, ..Default::default() }, 0),
+                    cost(&p, &Tokens { cache_write: t.cache_write, ..Default::default() }, w1h),
+                    cost(&p, &Tokens { output: t.output, ..Default::default() }, 0),
+                ]
+            }
+            None => {
+                r.unpriced_calls = 1;
+                r.unpriced_tokens = t.total();
+                *d.unpriced_models.entry(if model.is_empty() { "(none)".into() } else { model }).or_insert(0) += 1;
+            }
+        }
+        d.rows.entry((ts.chars().take(10).collect(), session, sub)).or_default().add(&r);
+    }
+    d
+}
+
+pub fn render_by_day(d: &Days, since: &str, now: &str) -> String {
+    let mut o = format!("Window: {since} to {now} (UTC)\n");
+    if d.rows.is_empty() {
+        return o + "no model calls in the window\n";
+    }
+    let row = |day: &str, session: &str, who: &str, r: &DayRow| {
+        // No call of the row has a price: the text "no price", never 0 USD.
+        let none = r.unpriced_calls == r.calls;
+        let usd = |v: f64| if none { "no price".to_string() } else { format!("{v:.2}") };
+        let total: f64 = r.usd.iter().sum();
+        let share = if none || total == 0.0 { "-".to_string() } else { format!("{:.1}", (r.usd[1] + r.usd[2]) / total * 100.0) };
+        let mean = (r.context_sum as f64 / r.calls.max(1) as f64).round() as u64;
+        let t = &r.tokens;
+        let mut s = format!(
+            "{day:<10} {session:<8} {who:<5} {:>6} {mean:>9} {:>9} {:>9} {:>8} {:>11} {:>8} {:>11} {:>8} {:>9} {:>8} {:>9} {share:>6}",
+            r.calls, r.context_max, t.input, usd(r.usd[0]), t.cache_read, usd(r.usd[1]), t.cache_write, usd(r.usd[2]), t.output, usd(r.usd[3]), usd(total)
+        );
+        if r.unpriced_calls > 0 {
+            s += &format!("  (no price) {} calls, {} tokens", r.unpriced_calls, r.unpriced_tokens);
+        }
+        s + "\n"
+    };
+    o += &format!(
+        "{:<10} {:<8} {:<5} {:>6} {:>9} {:>9} {:>9} {:>8} {:>11} {:>8} {:>11} {:>8} {:>9} {:>8} {:>9} {:>6}\n",
+        "day", "session", "who", "calls", "mean ctx", "max ctx", "input", "USD", "cache read", "USD", "cache write", "USD", "output", "USD", "total USD", "cache%"
+    );
+    let who = |sub: bool| if sub { "agent" } else { "main" };
+    let mut totals: BTreeMap<bool, DayRow> = BTreeMap::new();
+    let mut all = DayRow::default();
+    for ((day, session, sub), r) in &d.rows {
+        o += &row(day, &session.chars().take(8).collect::<String>(), who(*sub), r);
+        totals.entry(*sub).or_default().add(r);
+        all.add(r);
+    }
+    for (sub, r) in &totals {
+        o += &row("TOTAL", "", who(*sub), r);
+    }
+    o += &row("TOTAL", "", "all", &all);
+    o += "USD at list price. cache% = cache read USD + cache write USD, as a share of total USD.\n";
+    o += "ctx = the context of one call: input + cache read + cache write tokens. agent = all subagent files of the session.\n";
+    o + &price_notes(all.unsplit_write, &d.unpriced_models)
+}
+
+/// The notes of the two price views: cache writes without a split, and models without a price.
+fn price_notes(unsplit_write: u64, unpriced: &BTreeMap<String, u64>) -> String {
+    let mut o = String::new();
+    if unsplit_write > 0 {
+        o += &format!("{unsplit_write} cache write tokens have no 5-minute/1-hour split: priced at the 5-minute rate.\n");
+    }
+    if !unpriced.is_empty() {
+        let m: Vec<String> = unpriced.iter().map(|(k, v)| format!("{k} ({v} messages)")).collect();
+        o += &format!("(no price) for: {}. Their tokens are counted, no USD is added.\n", m.join(", "));
     }
     o
 }
@@ -722,13 +863,26 @@ fn default_dir() -> PathBuf {
     std::env::var_os("FA_USAGE_DIR").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("fa-usage"))
 }
 
-fn show_week(repo: &Path, since: Option<String>, head: Option<String>, root: Option<PathBuf>, epics: Option<PathBuf>, board: Option<PathBuf>) -> Result<i32, String> {
+/// The window and the root of the two price views: (from, now) in unix seconds, and the folder of the transcripts.
+fn window(since: Option<String>, root: Option<PathBuf>) -> Result<(i64, i64, PathBuf), String> {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|e| e.to_string())?.as_secs() as i64;
     let from = match since {
         Some(s) => parse_rfc3339(&s).ok_or_else(|| format!("--since needs an RFC 3339 time, for example 2026-11-25T16:00:00Z (got '{s}')"))?,
         None => last_reset(now),
     };
     let root = root.or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".claude").join("projects"))).ok_or("no HOME; give --root")?;
+    Ok((from, now, root))
+}
+
+fn show_by_day(since: Option<String>, root: Option<PathBuf>) -> Result<i32, String> {
+    let (from, now, root) = window(since, root)?;
+    let d = by_day(&jsonl_files(&root, from), &format_utc(from));
+    print!("{}", render_by_day(&d, &format_utc(from), &format_utc(now)));
+    Ok(0)
+}
+
+fn show_week(repo: &Path, since: Option<String>, head: Option<String>, root: Option<PathBuf>, epics: Option<PathBuf>, board: Option<PathBuf>) -> Result<i32, String> {
+    let (from, now, root) = window(since, root)?;
     let bm = branch_map(&board.unwrap_or_else(|| repo.join("PLANNING").join("board")));
     let w = week(&jsonl_files(&root, from), &format_utc(from), &bm);
     let share = head.as_deref().and_then(|h| {
@@ -744,6 +898,7 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
     let mut transcript = None;
     let (mut subagents, mut board, mut head, mut out, mut dir) = (None, None, None, None, None);
     let (mut week_mode, mut since, mut root, mut epics) = (false, None::<String>, None::<PathBuf>, None::<PathBuf>);
+    let mut day_mode = false;
     let mut i = 1;
     while i < args.len() {
         let opt = args[i].as_str();
@@ -759,6 +914,7 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
             "--out" => out = Some(PathBuf::from(val()?)),
             "--dir" => dir = Some(PathBuf::from(val()?)),
             "--week" => week_mode = true,
+            "--by-day" => day_mode = true,
             "--since" => since = Some(val()?),
             "--root" => root = Some(PathBuf::from(val()?)),
             "--epics" => epics = Some(PathBuf::from(val()?)),
@@ -796,6 +952,12 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
             Ok(0)
         }
         Some("show") => {
+            if day_mode {
+                if week_mode || head.is_some() {
+                    return Err(format!("--by-day takes --since and --root, not --week or --head\n{USAGE}"));
+                }
+                return show_by_day(since, root);
+            }
             if week_mode || since.is_some() {
                 return show_week(repo, since, head, root, epics, board);
             }
@@ -837,15 +999,19 @@ mod tests {
         (yoe + era * 400 + i64::from(m <= 2), m, d)
     }
 
+    /// All valid months give the old output. A month out of 1 to 12 has the answer of the one function
+    /// (`mapcheck::dates`, helper rules T-20261206); `parse_rfc3339` refuses such a month before it makes a day number.
     #[test]
     fn the_date_helpers_give_the_same_output_as_before_rf_stage_2() {
         for y in -1200..=3200 {
-            for m in -30..=30 {
+            for m in 1..=12 {
                 for d in -2..=33 {
                     assert_eq!(days_from_civil(y, m, d), old_days_from_civil(y, m, d), "{y}-{m}-{d}");
                 }
             }
         }
+        assert_eq!(parse_rfc3339("2026-13-01T00:00:00Z"), None);
+        assert_eq!(parse_rfc3339("2026-00-01T00:00:00Z"), None);
         for z in -1_000_000..=1_500_000 {
             assert_eq!(civil_from_days(z), old_civil_from_days(z), "{z}");
         }
@@ -1102,6 +1268,84 @@ mod tests {
         assert!(t.contains("share 227.00 USD, used 41.70 USD, remaining 185.30 USD"), "{t}");
         let t = render_week(&w, "a", "b", Some("Technology"), None);
         assert!(t.contains("share not found"), "{t}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn by_day_has_hand_calculated_rows_for_two_days_two_models_and_a_subagent() {
+        let d = tmpdir("byday");
+        let session = "aaaaaaaa-1111";
+        std::fs::create_dir_all(d.join(session).join("subagents")).unwrap();
+        // m1 (opus): input 0.1M x 4 = 0.40, read 1M x 0.2 = 0.20, write 0.1M 5m x 5 + 0.3M 1h x 8 = 2.90, output 0.05M x 20 = 1.00
+        let m1 = wline("m1", "claude-opus-5-5", "2026-11-25T17:00:00Z", [100_000, 50_000, 1_000_000, 400_000], Some((100_000, 300_000)));
+        let main = [
+            wline("old", "claude-opus-5-5", "2026-11-25T15:00:00Z", [9_000_000, 0, 0, 0], None), // before the window
+            m1.clone(),
+            m1.clone(), // the doubled line: one call
+            // m2 (sonnet): input 0.2M x 2 = 0.40, read 0.3M x 0.1 = 0.03, output 0.1M x 10 = 1.00
+            wline("m2", "claude-sonnet-5-5", "2026-11-25T23:59:59Z", [200_000, 100_000, 300_000, 0], None),
+            // m3 (opus, day 2, no split): read 2M x 0.2 = 0.40, write 0.1M x 5 = 0.50, output 0.01M x 20 = 0.20
+            wline("m3", "claude-opus-5-5", "2026-11-26T00:00:00Z", [0, 10_000, 2_000_000, 100_000], None),
+            // no price: context 10 + 30 + 40 = 80, 100 tokens
+            wline("m4", "claude-unknown-9", "2026-11-26T01:00:00Z", [10, 20, 30, 40], None),
+            // no tokens: not a call
+            wline("m5", "<synthetic>", "2026-11-26T02:00:00Z", [0, 0, 0, 0], None),
+        ]
+        .join("\n");
+        std::fs::write(d.join(format!("{session}.jsonl")), main).unwrap();
+        let sub = [
+            m1, // a line of the parent in a subagent file: it stays a call of the main transcript
+            // s1 (sonnet): read 1M x 0.1 = 0.10, write 1M 1h x 4 = 4.00
+            wline("s1", "claude-sonnet-5-5", "2026-11-25T18:00:00Z", [0, 0, 1_000_000, 1_000_000], Some((0, 1_000_000))),
+            wline("s2", "claude-unknown-9", "2026-11-26T03:00:00Z", [1, 2, 3, 4], None),
+        ]
+        .join("\n");
+        std::fs::write(d.join(session).join("subagents").join("agent-x.jsonl"), sub).unwrap();
+
+        let days = by_day(&jsonl_files(&d, 0), "2026-11-25T16:00:00Z");
+        let key = |day: &str, sub: bool| (day.to_string(), session.to_string(), sub);
+        assert_eq!(days.rows.len(), 4);
+        let near = |a: [f64; 4], b: [f64; 4]| assert!(a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-9), "{a:?} {b:?}");
+
+        let a = &days.rows[&key("2026-11-25", false)];
+        assert_eq!((a.calls, a.context_sum, a.context_max), (2, 2_000_000, 1_500_000));
+        assert_eq!(a.tokens, Tokens { input: 300_000, output: 150_000, cache_read: 1_300_000, cache_write: 400_000 });
+        near(a.usd, [0.80, 0.23, 2.90, 2.00]);
+
+        let b = &days.rows[&key("2026-11-26", false)];
+        assert_eq!((b.calls, b.context_sum, b.context_max), (2, 2_100_080, 2_100_000));
+        near(b.usd, [0.0, 0.40, 0.50, 0.20]);
+        assert_eq!((b.unpriced_calls, b.unpriced_tokens, b.unsplit_write), (1, 100, 100_040));
+
+        let s = &days.rows[&key("2026-11-25", true)];
+        assert_eq!((s.calls, s.context_max), (1, 2_000_000));
+        near(s.usd, [0.0, 0.10, 4.00, 0.0]);
+
+        assert_eq!(days.unpriced_models.get("claude-unknown-9"), Some(&2));
+        assert!(!days.unpriced_models.contains_key("<synthetic>"));
+
+        let t = render_by_day(&days, "2026-11-25T16:00:00Z", "2026-11-26T20:00:00Z");
+        // the line that starts with these cells, with one space between the cells
+        let cells = |start: &str| t.lines().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).find(|l| l.starts_with(start)).unwrap_or_else(|| panic!("no row {start}: {t}"));
+        // main, day 1: total 5.93, cache (0.23 + 2.90) / 5.93 = 52.8 %
+        assert_eq!(cells("2026-11-25 aaaaaaaa main"), "2026-11-25 aaaaaaaa main 2 1000000 1500000 300000 0.80 1300000 0.23 400000 2.90 150000 2.00 5.93 52.8");
+        assert!(cells("2026-11-26 aaaaaaaa main").ends_with("1.10 81.8 (no price) 1 calls, 100 tokens"), "{t}");
+        // a row with no price at all has no USD number
+        assert_eq!(cells("2026-11-26 aaaaaaaa agent"), "2026-11-26 aaaaaaaa agent 1 8 8 1 no price 3 no price 4 no price 2 no price no price - (no price) 1 calls, 10 tokens");
+        // totals: main 5.93 + 1.10, agent 4.10, all 11.13; cache of all (3.13 + 0.90 + 4.10) / 11.13 = 73.0 %
+        assert!(cells("TOTAL main").contains(" 7.03 57.3 "), "{t}");
+        assert!(cells("TOTAL agent").contains(" 4.10 100.0 "), "{t}");
+        assert!(cells("TOTAL all").contains(" 11.13 73.0 "), "{t}");
+
+        // the command runs; one view at a time
+        let run = |extra: &[&str]| {
+            let mut args = vec!["show", "--by-day", "--since", "2026-11-25T16:00:00Z", "--root", d.to_str().unwrap()];
+            args.extend(extra);
+            command(&d, &args.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+        };
+        assert_eq!(run(&[]), Ok(0));
+        assert!(run(&["--week"]).is_err());
+        assert!(run(&["--head", "technology"]).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
 
