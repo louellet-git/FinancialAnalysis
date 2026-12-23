@@ -162,6 +162,7 @@ APCA_API_SECRET_KEY=... fa macro option-bars GLD URA   # Alpaca option bars at e
 fa estimates show IBM [--price P]                 # consensus by period, revisions, forward P/E, target against the last close, next report date
 fa earnings calendar [IBM...] [--tickers-file F] [--from D] [--days 60]   # Nasdaq earnings calendar scan, next report date of each ticker (network)
 fa earnings dates IBM JNJ [--tolerance 1]         # past report dates against the SEC 8-K list (mapcheck fetch --submissions TICKER)
+fa earnings date-error --cache data/raw --tickers-file rust/mapcheck/universe/sp500.txt   # error of the calculated date on past reports (no request)
 fa fund holdings URA --from 2023-07-31       # SEC N-PORT history of an ETF into data/raw/URA/nport (network; the fields: currency, exchange rate, net assets, monthly returns, flows)
 fa fund attribution URA [--from D]               # layers 1 and 2 of an ETF: net assets, price against NAV return, the parts of the return and a named remainder; reads the cache, no request
 fa fund attribution GLD [--fetch] [--refresh] [--from D]   # the SPDR Gold Trust from its own 10-Q and 10-K, quarter ends: ounces x gold price - fee against the NAV, the premium level, NAV return = gold + fee drag + named rest; --fetch gets the SEC files that the cache lacks ; then a monthly view: World Bank monthly average gold against GLD month-end closes (approximate)
