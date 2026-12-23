@@ -222,6 +222,9 @@ pub fn refusal_reason(r: &Refusal) -> String {
 /// The same steps as before, in the same order; `model_dist` is this with the reason dropped.
 pub fn model_dist_why(ticker: &str, years: &[YearData], as_of: &str, price: f64, prices: &[(String, f64)], p: &RetParams) -> Result<ModelDist, String> {
     let (inputs, market) = model_parts(ticker, years, as_of, price, prices, p)?;
+    if super::outside_owners::variant_leaves_out(&inputs, p.rules) {
+        return Err("outside owners (one-time variant)".into());
+    }
     let model = build(&inputs, p.table, p.fade, &market, p.rules, BuildOptions::default()).map_err(|r| refusal_reason(&r))?;
     let spec = PathsSpec::from_toml(&model.toml).map_err(|_| "the paths spec does not parse".to_string())?;
     let eng = PathEngine::new(&spec).map_err(|_| "the path engine refuses the spec".to_string())?;

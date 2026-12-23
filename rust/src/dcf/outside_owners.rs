@@ -190,6 +190,12 @@ impl Assessment {
     }
 }
 
+/// ONE-TIME VARIANT (not in the repo): true when a list leaves the company out, with OUTSIDE_VARIANT=1.
+pub fn variant_leaves_out(inputs: &AutoInputs, rules: &Rules) -> bool {
+    static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var("OUTSIDE_VARIANT").is_ok_and(|v| v == "1"));
+    *ON && assess_inputs(inputs, rules).is_some_and(|a| a.h_eff > 0.0 || (a.not_known() && a.book_part.is_some_and(|b| b >= BOOK_PART_LIMIT)))
+}
+
 /// The profit numbers of the fiscal years.
 pub fn profits(years: &[YearData]) -> Vec<Profit> {
     years.iter().map(|y| Profit { outside: y.outside_profit, listed: y.net_income }).collect()

@@ -398,11 +398,13 @@ pub(crate) fn run(repo: &Path, args: &[String]) -> R<bool> {
     // the forward test keeps the base of its start, the last fiscal year, until a new version of the rule names base_roll=1 (A-047)
     let cfg = ScreenConfig { table: &table, fade: &fade, rules: Rules { base_roll: false, ..Rules::default() }, sims: r.params.paths, seed: r.params.seed, implied_rate: false };
     let (rows, _) = screen_rows(&inputs, &cache, &cut, &prices, &cfg, None)?;
+    let left_out: Vec<&str> = inputs.iter().filter(|i| super::outside_owners::variant_leaves_out(i, &cfg.rules)).map(|i| i.ticker.as_str()).collect();
+    eprintln!("VARIANT: {} names left out: {}", left_out.len(), left_out.join(","));
     let cands: Vec<Candidate> = rows
         .iter()
         .map(|row| {
             let (close, dollar_volume) = closes.get(&row.ticker).copied().unwrap_or((None, None));
-            let v = row.outcome.as_ref().ok().filter(|_| row.template == "standard");
+            let v = row.outcome.as_ref().ok().filter(|_| row.template == "standard" && !left_out.contains(&row.ticker.as_str()));
             Candidate { ticker: row.ticker.clone(), p50: v.map(|v| v.p50), base_revenue: v.map_or(f64::INFINITY, |v| v.base_revenue), close, dollar_volume }
         })
         .collect();
