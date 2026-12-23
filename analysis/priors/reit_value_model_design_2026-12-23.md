@@ -146,3 +146,29 @@ Where this section and a section above differ, this section is correct.
    If a wrong band (1.5 times too wide or too narrow) then passes in more than 50%, the test cannot separate a good model from a bad one. The model is then a labelled screen with any score, and the page says so.
 5. **An abnormal base year.** The value starts from the last year. The page prints a warning when `f(0)` is more than 50% from the median of the last 3 years. This is a warning only. It changes no value.
 6. **Mortgage REITs.** They are not in the set. STWD and RITM have the template `standard`, and the automatic model gives them a cash-flow value today. That is a fault of the class rule: ticket `T-20261223-mortgage-reit-class`.
+
+## 8. Corrections after the read of Quality and Risk (2026-12-23, before a score)
+
+This section wins over all sections above. Points 3 and 4 of section 7 are out.
+
+**The strength of the test (replaces the earlier points on the simulation and on the limits).**
+1. **Pass rule of a cell.** Inside P10 to P90: 75% to 85%. Each tail: 5% to 15%. New: the share below P50 is 40% to 60%. The last rule finds a shifted band, which was the fault of the bank model.
+2. **The limits can get wider one time, up to a fixed cap.** If a correct model passes the four cells together in fewer than 50% of the simulations, the limits become the central 90% range of the simulation, but not wider than this cap:
+   inside 70% to 90%; each tail 3% to 20%; below P50 35% to 65%.
+3. **Four wrong models** go through the same simulation: a band 1.5 times too wide, a band 1.5 times too narrow, a median 0.3 standard deviations too high, and a median 0.3 standard deviations too low.
+   Each one must pass in 20% or fewer of the simulations. If one passes more often, or if a correct model passes in fewer than 50% at the cap, the test cannot decide.
+   The model is then a labelled screen with any score, and the page says so.
+4. **Two separate commands.** One command makes the simulation, and one makes the score. A test changes all outcome values and shows that the numbers of the simulation do not move. The output of the simulation goes into the repo with its record
+   (code commit, SHA-256 of the program, store commit, seed, command) before the score run. Quality and Risk reads it first. The code of the model does not change between the two. The page counts each run of the simulation.
+5. **Weak evidence in each case.** P1 and P2 have one common draw for each year. P3 and P4 use windows of 3 years that overlap, so they hold about 3 independent periods. The lists hold today's names.
+6. **The common part.** The true model of the simulation uses the common shocks `c` and the residuals `e` of the years filed before the first cut (growth of about 2011 to 2015). These years hold no crash, so the simulation makes the test look
+   stronger than it is. The page says so. The output also gives the numbers of points 2 and 3 with `c` at 0.5 and at 2 times its size. The size as estimated sets the limits. In the wrong models, "1.5 times" applies to `c` and `e` together.
+
+**Dates (fault R1).** For a cut `T`, an estimate uses only facts filed on or before 30 June of `T+1`. Each real value, and the base value that goes with it, comes from the first 10-K that reports the year. A later restatement does not change them.
+
+**Inputs (fault R2).** Each input is a standard variable. Before the model code, a table in this file lists each new variable with its tags in their order, and the registry gets them as memo variables. The dividend per share goes through `share_basis`.
+
+**Years that leave (fault R3).** The page prints the share of each branch, by year:
+- a base year with `f(0)` not above 0: no forecast. It is out of the four cells, and its later result is printed as information (hotels in 2020 are the known case);
+- a real year with a known `f` at or below 0: it counts, below P10;
+- a real year with no FFO because of the gain rule, and a company with no later 10-K: out, counted by reason. If all of these together are above 10% of the base years, the page says that the cell is not representative, and the model is a screen.
