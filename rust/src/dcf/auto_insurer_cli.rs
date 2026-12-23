@@ -66,7 +66,7 @@ fn group_of(ticker: &str) -> &'static str {
 
 /// The label year of a fiscal year end (the calendar year of the middle of the year).
 fn label(end: &str) -> i32 {
-    super::backtest::add_days(end, -182).get(..4).and_then(|x| x.parse().ok()).unwrap_or(0)
+    super::panel::label_year(end).unwrap_or(0)
 }
 
 /// The date of a cut.

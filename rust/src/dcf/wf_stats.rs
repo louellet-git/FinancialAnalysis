@@ -87,7 +87,11 @@ pub fn two_way_slope(obs: &[Clustered]) -> Option<Slope> {
 /// The ranks of `x` as z-scores (mean 0, population variance 1). With these, the pooled slope of the ranks of the response on the
 /// ranks of the regressor is the mean of the rank correlations of the years, weighted by the number of observations.
 pub fn z_ranks(x: &[f64]) -> Vec<f64> {
-    let r = ranks(x);
+    z_of_ranks(&ranks(x))
+}
+
+/// The second half of `z_ranks`: `r` comes from `ranks`.
+pub(super) fn z_of_ranks(r: &[f64]) -> Vec<f64> {
     let n = r.len() as f64;
     let m = r.iter().sum::<f64>() / n;
     let sd = (r.iter().map(|v| (v - m).powi(2)).sum::<f64>() / n).sqrt();
@@ -106,19 +110,15 @@ pub fn percentile_of(x: &[f64], q: f64) -> f64 {
 
 /// Permute the values of `x` inside each group (`group[i]` is the date of item `i`) with a seeded generator. The set of values of
 /// each group stays; the order changes. The stream of a group depends on the seed and on the group key only, so the result does not
-/// depend on the order of the items. Uses `portfolio::strategies::shuffle_scores`, the function of `--shuffle` of the panel.
+/// depend on the order of the items. Uses `portfolio::strategies::shuffle_permutation`, the permutation of `--shuffle` of the panel.
 pub fn shuffle_in_groups(x: &[f64], group: &[i64], seed: u64) -> Vec<f64> {
-    use std::collections::BTreeMap;
-    let mut members: BTreeMap<i64, Vec<usize>> = BTreeMap::new();
-    for (i, g) in group.iter().enumerate() {
-        members.entry(*g).or_default().push(i);
-    }
+    // a stable sort: inside a group the items stay in their order
+    let mut members: Vec<usize> = (0..group.len()).collect();
+    members.sort_by_key(|i| group[*i]);
     let mut out = x.to_vec();
-    for (day, idx) in members {
-        let mut items: Vec<(String, f64, String)> = idx.iter().map(|i| (i.to_string(), x[*i], String::new())).collect();
-        crate::portfolio::strategies::shuffle_scores(&mut items, seed, day);
-        for (k, i) in idx.iter().enumerate() {
-            out[*i] = items[k].1;
+    for idx in members.chunk_by(|a, b| group[*a] == group[*b]) {
+        for (k, src) in crate::portfolio::strategies::shuffle_permutation(idx.len(), seed, group[idx[0]]).into_iter().enumerate() {
+            out[idx[k]] = x[idx[src]];
         }
     }
     out

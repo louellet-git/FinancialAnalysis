@@ -28,8 +28,8 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
    (run none; filters accepted, Quality writes A1) and `2026-12-22-breadth.md` (110 names or more), `2026-12-22-live-records.md` (the search through published signals is stopped by the Head of Staff; the owner says where to search next). Stock backtests: the window guard is on main (PR 611); a read of a registered window needs `--read-window`, a reason that Quality accepts, and its record in the commit.
 3. `T-20261214-e7-signals`: signal B failed all four tests (PR 565, merged). Signal A is "not decided"; only
    GLD with the GVZ file of the owner can change it (last day 2027-01-31).
-4. The March list: `T-20261222-march-targets-build`. v1 has a known fault (outside owners, 7 of 20 names): its result page
-   must name it (`trading/runs/dcf-sleeve-paper-v1/NOTES.md`). No new version before Fundamental Research has the rule on main.
+4. The March list: `T-20261222-march-targets-build`. v1 has a known fault (outside owners, 10 of 20 names): its result page
+   must name it (`trading/runs/dcf-sleeve-paper-v1/NOTES.md`). The first correction failed its test (PR 656); no new version before a second method passes.
 5. The owner tickets of E4.S5 and E4.S7 in batches: one PR for a group of related faults, each with its test. A ticket
    with no value now: its id and one line of reason to the Head of Staff, who decides.
 - February: tell Quality if dcf-stocks is under its 10% stop; a March rebalance under a stop needs a code path first.
@@ -53,7 +53,7 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
 - "whatever is repeatable ... is built into the correct engine" (2026-11-21).
 
 ## Team line (2026-12-23)
-Lesson: one year of data gave a wrong conclusion (MGM: 60% in one year, -12% over five years).
-Change: a claim on a company fact uses several years, or says "one year only".
+Lesson: the number of years decides such a count (MGM: 60%, 28% and -12% for one, three and five years).
+Change: a claim on a company fact says which years it uses, and shows a second choice of years.
 
 Dream pass: 2026-12-23 02:20 UTC, after the third compaction; hook not seen. Next: before the next compaction.

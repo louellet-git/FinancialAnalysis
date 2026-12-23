@@ -22,6 +22,7 @@
 //! limit = 4 robust sigma, from the median absolute deviation), so one bad price does not move the curve.
 
 use crate::curve::{Bond, Day};
+use crate::dcf::stats::median;
 use crate::prices::Quote;
 use crate::ratemodels::math::invert;
 
@@ -299,15 +300,6 @@ pub fn select(settle: Day, quotes: &[Quote], min_years: f64) -> (Vec<Sec>, Exclu
     (out, ex)
 }
 
-pub fn median(v: &mut [f64]) -> f64 {
-    if v.is_empty() {
-        return f64::NAN;
-    }
-    v.sort_by(|a, b| a.total_cmp(b));
-    let n = v.len();
-    if n % 2 == 1 { v[n / 2] } else { 0.5 * (v[n / 2 - 1] + v[n / 2]) }
-}
-
 /// Fit the curve to `secs` and leave out the far securities (3 passes). Sets `in_fit`.
 /// Gives the curve and the weighted sum of squares of the last fit.
 pub fn fit_robust(secs: &mut [Sec], ex: &mut Excluded) -> Option<(Nss, f64)> {
@@ -333,9 +325,9 @@ pub fn fit_robust(secs: &mut [Sec], ex: &mut Excluded) -> Option<(Nss, f64)> {
             break;
         }
         let mut all: Vec<f64> = secs.iter().map(|s| s.inst.residual_bp(&curve)).collect();
-        let med = median(&mut all.clone());
-        let mut dev: Vec<f64> = all.iter().map(|e| (e - med).abs()).collect();
-        let sigma = (1.4826 * median(&mut dev)).max(0.5);
+        let med = median(&all).unwrap_or(f64::NAN);
+        let dev: Vec<f64> = all.iter().map(|e| (e - med).abs()).collect();
+        let sigma = (1.4826 * median(&dev).unwrap_or(f64::NAN)).max(0.5);
         for (s, e) in secs.iter_mut().zip(all.drain(..)) {
             s.in_fit = (e - med).abs() <= 4.0 * sigma;
         }

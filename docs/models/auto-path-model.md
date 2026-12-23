@@ -24,7 +24,7 @@ valuation. Do not use it alone for a trade (`CLAUDE.md`, "Review of a valuation 
 | Parameter table | `analysis/priors/process_priors_2026-11-19.toml` | AR(1) cells by size bucket and fade cells |
 | Yield curve | GSW file in the cache (`fa forwards`) | Else a fixed 4.2% with a warning |
 | Price and beta | `data/raw/<T>/prices.json`, `SPY_1d.csv` | Else beta 1.0 and equity weight 1.0, with warnings |
-| Model date | `--as-of` | Default: today |
+| Model date | `--as-of` | Default: today. With a date, the facts (by filing date), the price close, the curve and the beta are those of the date. The parameter table, the default rules, the split table, the SIC codes and the member lists are those of today |
 
 ## Method (short)
 1. Map the company facts. Refuse a ticker with mapping status FAIL, fewer than 3

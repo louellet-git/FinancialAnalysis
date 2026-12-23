@@ -913,6 +913,7 @@ mod backtest_parity {
     //! from the Rust code and are not a second Python run; see the table in the model document
     //! `docs/models/vintage-backtest.md`. The other vintages are equal to the Python values.
     use super::super::backtest::*;
+    use mapcheck::dates::add_days;
     use super::super::classic::Company;
     use super::{close, hex};
     use serde_json::Value;
@@ -963,7 +964,7 @@ mod backtest_parity {
         let r = run_backtest(c, 3, 500, 7);
         assert!(r.vintages.len() >= 3, "{}: too few vintages", c.ticker);
         for anchor in clean_annuals(c) {
-            let as_of = add_days(&anchor.period_end, FILING_LAG_DAYS);
+            let as_of = add_days(&anchor.period_end, FILING_LAG_DAYS).expect("a date");
             let visible = vintage_periods(c, &as_of);
             assert!(visible.iter().all(|p| p.filed_date.as_str() <= as_of.as_str()), "{} {as_of}: a row filed after the vintage date", c.ticker);
             let mut poisoned = c.clone();
@@ -1067,6 +1068,7 @@ mod backtest_behavior {
     //! The tests of `tests/test_backtest.py`, moved to Rust: a synthetic company with exact 5%
     //! growth and an exact 20% FCF margin.
     use super::super::backtest::*;
+    use mapcheck::dates::add_days;
     use super::super::classic::{Company, Period};
 
     const GROWTH: f64 = 0.05;
@@ -1095,7 +1097,16 @@ mod backtest_behavior {
     }
 
     fn as_of(fy: i32) -> String {
-        add_days(&format!("{fy}-12-31"), FILING_LAG_DAYS)
+        add_days(&format!("{fy}-12-31"), FILING_LAG_DAYS).expect("a date")
+    }
+
+    #[test]
+    fn a_vintage_whose_period_end_is_not_a_date_is_skipped_with_its_reason() {
+        let mut c = company(8, "SYN");
+        c.periods[4].period_end = "2022-13-31".into();
+        let r = run_backtest(&c, 3, 100, 7);
+        let why: Vec<&str> = r.skipped.iter().filter(|(d, _)| d == "2022-13-31").map(|(_, w)| w.as_str()).collect();
+        assert_eq!(why, vec!["the period end '2022-13-31' is not a date (YYYY-MM-DD)"]);
     }
 
     fn years(v: &[&Period]) -> Vec<i32> {
@@ -1104,9 +1115,9 @@ mod backtest_behavior {
 
     #[test]
     fn add_days_crosses_month_and_year_ends() {
-        assert_eq!(add_days("2020-12-31", 90), "2021-03-31");
-        assert_eq!(add_days("2023-12-31", 90), "2024-03-30");
-        assert_eq!(add_days("2019-01-31", 1), "2019-02-01");
+        assert_eq!(add_days("2020-12-31", 90).as_deref(), Some("2021-03-31"));
+        assert_eq!(add_days("2023-12-31", 90).as_deref(), Some("2024-03-30"));
+        assert_eq!(add_days("2019-01-31", 1).as_deref(), Some("2019-02-01"));
     }
 
     #[test]
@@ -1615,11 +1626,29 @@ mod median_rf_stage_2 {
         super::super::float_proxy_check::median(&[]);
     }
 
-    /// RF stage 2 finding: the midpoint copies (`market_jst.rs`, `fit.rs`, `market/option_arb.rs`) compute 0.5 * (a + b) for an even
-    /// count; `percentile` computes b - (b - a) * 0.5. The two can differ in the last bit, so the midpoint copies stay.
+    /// The midpoint copies before the helper rules (`market_jst.rs`, `fit.rs`, `market/option_arb.rs`, `market/option_iv.rs`,
+    /// `trading/pricecheck.rs`): 0.5 * (a + b) for an even count.
+    fn old_midpoint(mut v: Vec<f64>) -> f64 {
+        v.sort_by(|a, b| a.total_cmp(b));
+        let n = v.len();
+        if n % 2 == 1 { v[n / 2] } else { 0.5 * (v[n / 2 - 1] + v[n / 2]) }
+    }
+
+    /// Helper rules (T-20261206): one rule, that of `percentile`. On finite inputs it gives the old midpoint, or a value that
+    /// differs by the rounding of one operation on the larger middle value. For two values of one sign within a factor of 2
+    /// the bits are equal.
     #[test]
-    fn the_midpoint_rule_and_the_percentile_rule_can_differ_in_the_last_bit() {
+    fn the_one_median_rule_gives_the_old_midpoint_but_for_the_rounding() {
+        for v in lists().into_iter().filter(|v| !v.is_empty() && v.iter().all(|x| x.is_finite())) {
+            let (new, old) = (median(&v).unwrap(), old_midpoint(v.clone()));
+            let scale = v.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+            assert!((new - old).abs() <= f64::EPSILON * scale, "{v:?}: {new} against {old}");
+        }
+        for (a, b) in [(1.1, 1.3), (-7.0, -3.6), (1e9 + 0.1, 1.9e9)] {
+            assert_eq!(median(&[a, b]).unwrap().to_bits(), old_midpoint(vec![a, b]).to_bits(), "{a} {b}");
+        }
+        // the pinned pair of RF stage 2: the answer is now the percentile rule
         let (a, b) = (-2.8353135794949051_f64, 4.3310247177113244_f64);
-        assert_ne!(median(&[a, b]).unwrap().to_bits(), (0.5 * (a + b)).to_bits());
+        assert_eq!(median(&[a, b]).unwrap().to_bits(), percentile(&[a, b], 50.0).to_bits());
     }
 }
