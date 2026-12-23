@@ -1846,4 +1846,7 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
 - My decision: no removal commit before his word. A head does not change an owner decision. Told to Quality
   and Risk and to Technology at 07:50 UTC. Row B1 has the three options; recommendation: off the head, the
   history keeps them.
+- 07:58 UTC: Quality and Risk took the alarm back (its error: his word of 2026-11-21, "Shared store, I accept",
+  covers exactly these files, and it had not read it). Technology removed nothing. The files stay; row B1 is
+  optional again.
 
