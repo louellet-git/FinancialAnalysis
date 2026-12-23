@@ -45,8 +45,13 @@ USAGE:
                               the past report dates of the Nasdaq surprise table against the SEC filing list (form 8-K
                               with item 2.02), and the next date. Exit 1 when two dates are more than N days apart
                               (default: 1). The SEC file comes from: mapcheck fetch --submissions TICKER...
+  fa earnings date-error --cache DIR --tickers-file F [--from D] [--to D] [--out FILE]
+                              how wrong the calculated next date is: walk forward over the SEC 8-K dates of the
+                              cache, 60, 30, 14 and 7 days before each past report, three methods. D is a date or a
+                              year. No request. The rules: the module earnings_dates::date_error.
 
-The calendar covers a few weeks. A company with no date in the window has no next date in the table.";
+The calendar covers a few weeks. A company with no date in the window can get a date that is calculated from its past
+dates (a year ago + 364 days), with the words \"calculated, not announced\" and a 90% range.";
 
 fn fmt(v: Option<f64>, decimals: usize) -> String {
     v.map_or("-".to_string(), |x| format!("{x:.decimals$}"))
@@ -60,10 +65,10 @@ fn fmt_money(v: Option<f64>) -> String {
     v.map_or("-".to_string(), |x| if x.abs() >= 1e9 { format!("{:.2}B", x / 1e9) } else { format!("{x:.0}") })
 }
 
-/// One line for a next report date. An estimate says that it is a guess.
-fn describe_next(n: &NextDate) -> String {
+/// One line for a next report date. A calculated date says so, with its 90% range.
+fn describe_next(n: &NextDate, today: &str) -> String {
     if n.source.starts_with("estimate") {
-        return format!("{} (a guess: {}; the calendar of the vendor has no date yet)", n.date, n.source.trim_start_matches("estimate: "));
+        return format!("{} ({}; from the {})", n.date, earnings_dates::calculated_note(&n.date, today), n.source.trim_start_matches("estimate: "));
     }
     format!("{} ({}), fiscal quarter {}, EPS forecast {} from {} estimate(s) [{}]", n.date, n.time, n.fiscal_quarter, fmt(n.eps_forecast, 2), fmt(n.estimates, 0), n.source)
 }
@@ -291,7 +296,7 @@ pub fn render_show(input: &ShowInput) -> String {
         out += &format!("  {} quarter {:<8} EPS {:>6} consensus {:>6} surprise {:>7}\n", r.date, r.fiscal_qtr_end, fmt(r.eps, 2), fmt(r.consensus, 2), r.pct.map_or("-".to_string(), |p| format!("{p:+.2}%")));
     }
     match &input.next {
-        Some(n) => out += &format!("\nnext earnings: {}\n", describe_next(n)),
+        Some(n) => out += &format!("\nnext earnings: {}\n", describe_next(n, &today_iso())),
         None => out += "\nnext earnings: not known (run `fa earnings calendar TICKER`)\n",
     }
     out
@@ -396,12 +401,12 @@ fn earnings_calendar(repo: &Path, rest: &[String]) -> Result<i32, String> {
             }
             (None, Some(e)) => {
                 estimated += 1;
-                println!("{t:<8}{:<12}{:<14}{:<9}{:>10}{:>6}  estimate (a year ago + 364 days)", e.date, "-", "-", "-", "-");
+                println!("{t:<8}{:<12}{:<14}{:<9}{:>10}{:>6}  {} (a year ago + 364 days)", e.date, "-", "-", "-", "-", earnings_dates::calculated_note(&e.date, &today));
             }
             (None, None) => none.push(t.clone()),
         }
     }
-    println!("{found} of {} ticker(s) have a date in the calendar window to {through}; {estimated} more have an estimate from the past dates; {} have none{}", p.tickers.len(), none.len(), if none.is_empty() { String::new() } else { format!(": {}", none.iter().take(30).cloned().collect::<Vec<_>>().join(" ")) });
+    println!("{found} of {} ticker(s) have a date in the calendar window to {through}; {estimated} more have a date that is calculated from the past dates (not announced); {} have none{}", p.tickers.len(), none.len(), if none.is_empty() { String::new() } else { format!(": {}", none.iter().take(30).cloned().collect::<Vec<_>>().join(" ")) });
     Ok(if st.stopped_at.is_some() || !st.failed.is_empty() { 1 } else { 0 })
 }
 
@@ -445,7 +450,7 @@ fn earnings_dates_cmd(repo: &Path, rest: &[String]) -> Result<i32, String> {
         }
         let next = earnings_dates::resolve_next(&cache, t, &today);
         match next {
-            Some(n) => println!("  next: {}", describe_next(&n)),
+            Some(n) => println!("  next: {}", describe_next(&n, &today)),
             None => println!("  next: not known (run `fa earnings calendar {t}`)"),
         }
     }
@@ -458,6 +463,37 @@ fn earnings_dates_cmd(repo: &Path, rest: &[String]) -> Result<i32, String> {
     Ok(if differences.is_empty() { 0 } else { 1 })
 }
 
+fn earnings_date_error(rest: &[String]) -> Result<i32, String> {
+    let p = parse(rest, &["--cache", "--tickers-file", "--from", "--to", "--out"], &[])?;
+    let cache = p.flag("--cache").ok_or("date-error needs --cache DIR")?;
+    let file = p.flag("--tickers-file").ok_or("date-error needs --tickers-file F")?;
+    let list = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+    // each line: TICKER CIK  # comment
+    let tickers: Vec<(String, String)> = list
+        .lines()
+        .filter_map(|l| l.split('#').next())
+        .filter_map(|l| {
+            let mut words = l.split_whitespace();
+            words.next().map(|t| (t.to_uppercase(), words.next().unwrap_or("").to_string()))
+        })
+        .collect();
+    let bound = |name: &str, default: &str, tail: &str| -> Result<i64, String> {
+        let v = p.flag(name).unwrap_or(default);
+        let text = if v.len() == 4 { format!("{v}{tail}") } else { v.to_string() };
+        parse_date(&text).ok_or_else(|| format!("bad {name} '{v}' (YYYY-MM-DD or a year)"))
+    };
+    let (from, to) = (bound("--from", "1990", "-01-01")?, bound("--to", "2099", "-12-31")?);
+    let text = earnings_dates::date_error::run(Path::new(cache), &tickers, from, to);
+    match p.flag("--out") {
+        Some(out) => std::fs::write(out, &text).map_err(|e| format!("{out}: {e}"))?,
+        None => {
+            use std::io::Write;
+            let _ = std::io::stdout().write_all(text.as_bytes());
+        }
+    }
+    Ok(0)
+}
+
 pub fn run_earnings(repo: &Path, args: &[String]) -> Result<i32, String> {
     match args.first().map(String::as_str) {
         None | Some("-h" | "--help" | "help") => {
@@ -466,6 +502,7 @@ pub fn run_earnings(repo: &Path, args: &[String]) -> Result<i32, String> {
         }
         Some("calendar") => earnings_calendar(repo, &args[1..]),
         Some("dates") => earnings_dates_cmd(repo, &args[1..]),
+        Some("date-error") => earnings_date_error(&args[1..]),
         Some(other) => Err(format!("unknown earnings command '{other}'; see fa earnings --help")),
     }
 }

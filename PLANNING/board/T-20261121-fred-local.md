@@ -89,3 +89,12 @@ TB3MS and DFII10 (branch `claude/official-series`, a data set of `fa sync`), so 
 readers in the code, its terms class, one decision), with four questions: two have an answer, and two are open for the removal step (the
 data path of signal B; the live FRED paths of `fa sync`, `fa rates fred` and `fa rates check`). `bonds/` has no `fred_*.csv` file any more.
 Asked of Technology: add UNRATE, CES0500000003 and GS10 to the same readers. This ticket stays open for the readers and the removal step.
+
+**2026-12-23, TB3MS and GS10 from the Federal Reserve Board (branch claude/official-series).** `fa sync --only macro`
+writes `<cache>/macro/official/`. One real read: 1,114 (TB3MS) and 883 (GS10) months equal to the FRED files. The
+equality record with the SHA-256 values is in `docs/DATA-SOURCES.md`. DFII10: `fa rates derived` makes it from the
+Treasury real curve, so there is no second reader. BLS (PAYEMS, CPIAUCNS, UNRATE, CES0500000003): no series until the
+terms can be read and a real read is good (the BLS refused on 2026-12-23).
+
+Open: (1) the workflow line of the data store; (2) `fa macro signal-b` changes to `macro/official/TB3MS.csv` when the
+FRED file leaves the store; (3) the H.15 reader must change before 2027-03-31; (4) the BLS terms.
