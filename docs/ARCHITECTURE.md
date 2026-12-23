@@ -1072,6 +1072,25 @@ and `fa dcf auto`) gives each input of the template `bank` either the data of a 
 the date, or the reason why it is not in the set (`Refusal::BankSet`; its key is the key of the old template refusal). A value of a
 bank is in `AutoModel::utility` with `summary.size` = `bank`. `fa dcf pit --template bank` is the point-in-time test.
 
+## Check list for a new data set
+
+A new data set (a new outside source with its own command) changes these places:
+
+1. **Own file.** The code of the source is in one new file, for example `rust/src/market/<name>.rs`. Its tests use fixture text, not the
+   network. Its requests go through `hostnet`.
+2. **`rust/src/market/mod.rs`.** Add the `pub mod` line (for a file in a different folder, the `mod.rs` of that folder).
+3. **`rust/src/main.rs`.** Add one line in `dispatch`: `Some("name") => done(financial_analysis::market::name::run(&fa.repo, &args[1..])),`.
+   The function gives `Result<i32, String>`. Add the command to the text `USAGE` in the same file.
+4. **`rust/src/hostnet.rs`.** For a new site, add its group to `GROUPS` and change the length of the array. All host names of one site are
+   in one group, so they share one request queue. Set its time limit in `timeout_of` if the files are large.
+5. **Data-source table.** Add the row in the table of `docs/DATA-SOURCES.md`.
+6. **Sync list.** If `fa sync` must get the data set, add it to `rust/src/sync/dataset.rs` (`DataSet`, `ALL`, `HOSTS` for a new host),
+   and follow the compiler errors in the other files of `rust/src/sync/`.
+7. **`rust/score_key_exclude.txt`.** A new file is in the key of the score code. If the score does not read the file, add one line for it.
+   A test in `rust/src/portfolio/panel.rs` fails if the score reaches a file of the list.
+
+Also add the command to `README.md`.
+
 ## Tests
 
 `cargo test --manifest-path rust/Cargo.toml --locked`: the tests of the `fa` crate (the command prints the counts; no document names them, so that each change does not edit the same line).
