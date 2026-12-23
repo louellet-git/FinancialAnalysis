@@ -3,6 +3,7 @@ id: T-20261223-earnings-second-8k
 title: "The calculated earnings date does not take a second 8-K of a quarter as a report, and it does not jump a quarter"
 area: importer
 status: done
+merged: pull request 654
 owner: louellet-git
 requested_by: louellet-git
 head: technology

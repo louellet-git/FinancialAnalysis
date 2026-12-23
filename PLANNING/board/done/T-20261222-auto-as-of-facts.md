@@ -2,7 +2,8 @@
 id: T-20261222-auto-as-of-facts
 title: "fa dcf auto --as-of and screen --as-of use facts that were filed after the date"
 area: engine
-status: review
+status: done
+merged: pull request 654
 owner: louellet-git
 requested_by: louellet-git
 head: technology

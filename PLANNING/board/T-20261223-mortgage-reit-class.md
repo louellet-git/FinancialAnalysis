@@ -15,7 +15,7 @@ acceptance: "`fa dcf auto` gives no value for STWD and RITM, with a reason. A ru
 Seen on 2026-12-23 (store 385e6c48e): STWD and RITM have the template `standard`, and `fa dcf auto` gives them a value from free cash flow. ARR is `standard` too, but its mapping status FAIL stops the value.
 For a lender, debt is the raw material, so this value has no clear meaning. DX (`fund`), BXMT (`bank`), NLY and AGNC get no value now.
 
-**Result, 2026-12-23: the new template `lender` gives no value** (`mapcheck::checks::is_lender`, record A-055; page `analysis/priors/lender_refusal_design_2026-12-23.md`).
+**Result, 2026-12-23: the rule `lender_refusal` gives no value in the live commands** (the function `mapcheck::checks::is_lender`, record A-055; page `analysis/priors/lender_refusal_design_2026-12-23.md`).
 - Rule, from the facts of the last fiscal year: no current-assets total, claims (loans, securities, servicing rights) of 25% or more of the assets, and interest of 15% or more of revenue.
 - 8 of 2,003 names change, all in the next 1000: STWD, RITM, PFSI, FMCC, EFC and AGM lose a value; ARR and HASI had none, and now have this reason. All other rows are equal in each column.
 - Limit: on past dates the rule misses some years (STWD 2013 to 2021, RITM 2021), because the loan tags of these years are not in the company facts.

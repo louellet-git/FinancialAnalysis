@@ -24,8 +24,6 @@ type R<T> = Result<T, DcfError>;
 pub enum Record {
     /// A file in `docs/assumptions/`.
     File(&'static str),
-    /// The record is to be written (`docs/models/auto-path-model.md`, "not written").
-    NotWritten,
     /// No record: the value is a part of another row, or is not a choice that is studied.
     None,
 }
@@ -46,6 +44,8 @@ pub const PROPOSED_2026_12_23: &str = "proposed 2026-12-23, on in the live comma
 /// A record of an option that is measured and not adopted (A-010).
 pub const MEASURED_NOT_ADOPTED: &str = "measured 2026-11-21, not adopted";
 pub const CONVENTION: &str = "convention, not studied";
+/// A record exists, and it says that no study decided the value.
+pub const RECORDED_NOT_STUDIED: &str = "convention with a record, not studied";
 /// A record that the model-change gate of 2026-11-30 decided (A-038, A-039).
 pub const DECIDED_2026_11_30: &str = "decided 2026-11-30";
 
@@ -120,13 +120,13 @@ pub static TABLE: &[Assumption] = &[
     row!("none", "terminal growth, mean (used when long_run is off)", "terminal_growth", |r| pct2(r.terminal_growth.0), "terminal_growth", Record::None, CONVENTION, &[]),
     row!("A-022", "equity risk premium, mean", "erp", |r| pct2(r.erp.0), "erp", Record::File("A-022-equity-risk-premium.md"), DECIDED_2026_11_30, &[]),
     row!("none", "equity risk premium, standard deviation", "none", |r| pct2(r.erp.1), "erp", Record::None, CONVENTION, &[]),
-    row!("none", "risk-free rate (10-year zero yield of the GSW curve)", "rf", |r| r.rf_fixed.map_or("GSW 10-year zero yield".into(), pct2), "rf_fixed", Record::NotWritten, CONVENTION, &[]),
+    row!("A-023", "risk-free rate (10-year zero yield of the GSW curve)", "rf", |r| r.rf_fixed.map_or("GSW 10-year zero yield".into(), pct2), "rf_fixed", Record::File("A-023-risk-free-rate.md"), RECORDED_NOT_STUDIED, &[]),
     row!("none", "Hull-White mean reversion a", "none", |r| format!("{}", r.hw_a), "hw_a", Record::None, CONVENTION, &[]),
     row!("none", "Hull-White volatility sigma", "none", |r| format!("{}", r.hw_sigma), "hw_sigma", Record::None, CONVENTION, &[]),
     row!("none", "cost of debt: spread over the risk-free rate", "none", |r| pct2(r.kd_spread), "kd_spread", Record::None, CONVENTION, &[]),
-    row!("none", "horizon", "years", |r| format!("{} years", r.years), "years", Record::NotWritten, CONVENTION, &[]),
-    row!("none", "beta: weight of the regression beta (the rest is 1.0)", "beta_weight", |r| format!("{:.3}", r.beta_weight), "beta_weight", Record::NotWritten, CONVENTION, &[]),
-    row!("none", "SBC is a cost of the model", "sbc_cost", |r| onoff(r.sbc_cost), "sbc_cost", Record::NotWritten, CONVENTION, &[]),
+    row!("A-024", "horizon", "years", |r| format!("{} years", r.years), "years", Record::File("A-024-horizon.md"), RECORDED_NOT_STUDIED, &[]),
+    row!("A-025", "beta: weight of the regression beta (the rest is 1.0)", "beta_weight", |r| format!("{:.3}", r.beta_weight), "beta_weight", Record::File("A-025-beta.md"), RECORDED_NOT_STUDIED, &[]),
+    row!("A-026", "SBC is a cost of the model", "sbc_cost", |r| onoff(r.sbc_cost), "sbc_cost", Record::File("A-026-sbc-cost.md"), RECORDED_NOT_STUDIED, &[]),
     row!("none", "terminal growth, standard deviation", "none", |r| pct2(r.terminal_growth.1), "terminal_growth", Record::None, CONVENTION, &[]),
     row!("none", "timing: discount from the model date (stub)", "stub", |r| onoff(r.stub), "stub", Record::None, CONVENTION, &[]),
     row!("none", "timing: cash flows in the middle of the year", "mid_year", |r| onoff(r.mid_year), "mid_year", Record::None, CONVENTION, &[]),
@@ -153,7 +153,6 @@ pub fn tag_rows(rows: &[ExplainRow]) -> Vec<ExplainRow> {
 fn record_text(a: &Assumption) -> String {
     match a.record {
         Record::File(f) => format!("docs/assumptions/{f}"),
-        Record::NotWritten => "record not written".into(),
         Record::None => "-".into(),
     }
 }
@@ -486,7 +485,7 @@ mod tests {
             assert!(block.contains(&format!("{}:", a.field)), "the field '{}' is not set in the block `impl Default for Rules` of {}", a.field, a.file);
             assert_eq!(a.id == "none", !matches!(a.record, Record::File(_)));
             if a.id != "none" {
-                assert!([DECIDED_2026_11_20, DECIDED_2026_11_21, DECIDED_2026_11_30, OPEN_2026_11_21, DECIDED_2026_12_22, NOT_JUDGED_2026_12_23, FAILED_2026_12_22, FAILED_TEST_2026_12_23, PROPOSED_2026_12_23, MEASURED_NOT_ADOPTED].contains(&a.state), "{}", a.state);
+                assert!([DECIDED_2026_11_20, DECIDED_2026_11_21, DECIDED_2026_11_30, OPEN_2026_11_21, DECIDED_2026_12_22, NOT_JUDGED_2026_12_23, FAILED_2026_12_22, FAILED_TEST_2026_12_23, PROPOSED_2026_12_23, MEASURED_NOT_ADOPTED, RECORDED_NOT_STUDIED].contains(&a.state), "{}", a.state);
             }
         }
     }

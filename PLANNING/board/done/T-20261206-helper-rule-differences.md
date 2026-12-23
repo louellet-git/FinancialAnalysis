@@ -2,7 +2,8 @@
 id: T-20261206-helper-rule-differences
 title: "Four helper rule differences found in RF stage 2 (no change now)"
 area: engine
-status: review
+status: done
+merged: pull request 654
 owner: louellet-git
 requested_by: louellet-git
 head: technology

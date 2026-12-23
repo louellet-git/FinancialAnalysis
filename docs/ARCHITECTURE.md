@@ -472,7 +472,8 @@ in parallel. Parallel paths do not change a result.
 Ticket `T-20261119-stochastic-dcf-drivers`. A model file with `engine = "paths"` runs here. The old
 engine (`driver.rs`) and its three model files do not change. The old engine draws each driver one
 time for each path. The path engine draws the parameters one time for each path and then moves the
-processes year by year with shocks. Traps: `docs/HIDDEN-ASSUMPTIONS.md` #155 to #169.
+processes year by year with shocks. Traps: `docs/HIDDEN-ASSUMPTIONS.md` #155 to #169. Model document:
+`docs/models/path-engine.md` (records A-057 to A-059).
 
 **Files.** `process.rs` (the model file: `PathsSpec`, `ParamSpec`, `ProcessSpec`, `--pset`),
 `paths.rs` (`PathEngine`: compile, validate, `simulate`, `deterministic`, `attribution`,
