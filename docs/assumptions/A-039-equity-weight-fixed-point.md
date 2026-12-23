@@ -73,6 +73,10 @@ against the branch (the same store and list). Refused by reason: the same on bot
 | 2023-10-20 | 418 / 85 | 382 / 121 (no fixed point 20) | 35 -> 0 | 3.69% (401) -> 3.69% (401) |
 | 2026-11-20 | 418 / 85 | 418 / 85 (no fixed point 13) | 45 -> 3 | 3.19% (430) -> 3.19% (430) |
 
+**Note, 2026-12-23.** The column "Screen" of the three past dates was made before PR 654. The program then used company facts that were filed after the date. With the
+public facts only (Head of Technology, store 7834827ff, a newer engine), value / refused is 356 / 147 (2019-01-11), 371 / 132 (2020-04-17) and 384 / 119 (2023-10-20).
+The two sides of each old row used the same facts, so the comparison "main = branch" stays. The columns of `implied` always cut the facts at the date.
+
 The 2023-10-20 row (a high-yield date) has no change of the list premium and no change of a count except the
 non-monotone searches.
 

@@ -131,6 +131,7 @@ fa backtest IBM [--horizon 3] [--simulations 10000] [--seed 7] [--data-dir D]   
 fa dcf calibrate [--cache DIR] [--out FILE] [--no-bands]   # AR(1) parameters of growth and margins from the company cache, band coverage, no network
 fa dcf auto IBM [--cache DIR] [--price P] [--explain] [--write FILE]   # automatic path model of a ticker from the cache and the parameter table: a screen, not a reviewed valuation; no network
 fa dcf screen --tickers-file rust/mapcheck/universe/sp500.txt [--cache DIR] [--out FILE] [--jobs N] [--prices FILE]   # one row for each ticker (value range, refusals), parallel over tickers
+fa dcf fund IVV [--as-of D] [--cache DIR] [--out FILE] [--nav X --nav-date D2]   # look-through value of an ETF from its N-PORT holdings (fa fund holdings IVV first): a screen; no network
 fa dcf pit [--cache DIR] [--cut YEAR] [--rules K=V,..] [--out FILE]   # point-in-time test of the automatic model: real revenue and free cash flow against the bands
 fa dcf pit --template utility --cut YEAR [--cache DIR] [--paths N] [--seed S]   # point-in-time test of the utility model: real ROE and growth of the common equity at T+1 to T+3 against the bands
 fa dcf utility [TICKER ... | --tickers-file F] [--cache DIR] [--as-of D] [--class-only]   # the excess-return value of the regulated utilities (template utility) and their class numbers; no network

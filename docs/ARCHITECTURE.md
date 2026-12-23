@@ -1073,6 +1073,14 @@ and `fa dcf auto`) gives each input of the template `bank` either the data of a 
 the date, or the reason why it is not in the set (`Refusal::BankSet`; its key is the key of the old template refusal). A value of a
 bank is in `AutoModel::utility` with `summary.size` = `bank`. `fa dcf pit --template bank` is the point-in-time test.
 
+## The look-through value of an ETF (`dcf/fund_value.rs`, `fa dcf fund`, 2026-12-23)
+
+Ticket `T-20261119-evaluator-etf-fund`. Model document: `docs/models/fund-lookthrough.md`. Record: A-054. It reads the N-PORT
+files of `market/fund_holdings.rs` (only a report filed on or before `--as-of`), gives each equity line a ticker (ISIN file,
+else the name in `_sec/company_tickers.json`, both checked against the price of the report date), runs `map_inputs_pit` and
+`screen_rows` of `auto_cli.rs` for the tickers, and adds the values with the weights. No network. Traps:
+`docs/traps/2026-12-23-fund-*.md` and `2026-12-23-sum-of-p50-is-not-the-p50-of-a-sum.md`.
+
 ## Check list for a new data set
 
 A new data set (a new outside source with its own command) changes these places:
