@@ -36,3 +36,8 @@ Part 1 has a use only when part 2 or the state command (E7.S3) reads its output.
 | The 7 driver values (growth, inflation, policy rate, real yield, dollar, credit spread, energy) | Not in the command: they overlap with the driver test Q1 of the heads of `merlan1996`. The dollar (H.10) and uranium (IMF) are read at run time and never go into the store | `merlan1996`, then Economics (part B) |
 | 3. The part with the key (GLD, URA, the weekly premium) | After the run-time read of closes (`T-20261222-price-source-stop`) | Head of Technology |
 | 4. Readers from the original publisher | PAYEMS, CPIAUCNS, TB3MS, DFII10 in work on `claude/official-series` | Head of Technology |
+
+2026-12-23 (Head of Technology). Part 1: `fa macro state` runs each Saturday in the daily update of the store (first run 2026-12-26; an old or absent
+input gives no file and a red run). Part 3: the point of 2026-12-18 with run-time closes is in the store, and `tools/premium_point.sh` of the store does
+the next points (one script: run, checks, commit, push). The workflow `weekly-premium` has no schedule, because it would use the old closes. The state
+command refuses a premium older than 14 days, so the task with the key must run each week and not each month: asked of the Head of Staff.
