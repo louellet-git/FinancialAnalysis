@@ -19,10 +19,16 @@ pub mod auto_implied;
 pub mod auto_price;
 pub mod auto_bank;
 pub mod auto_bank_cli;
+pub mod auto_insurer;
+pub mod auto_insurer_cli;
 pub mod auto_utility;
 pub mod auto_utility_cli;
+pub mod auto_reit;
+pub mod auto_reit_cli;
 pub mod auto_pit;
 pub mod auto_roll;
+pub mod outside_check;
+pub mod outside_owners;
 pub mod auto_roll_score;
 pub mod auto_premium;
 pub mod assumptions;
@@ -71,6 +77,10 @@ mod ziggurat_tables;
 mod auto_utility_tests;
 #[cfg(test)]
 mod auto_bank_tests;
+#[cfg(test)]
+mod auto_insurer_tests;
+#[cfg(test)]
+mod auto_reit_tests;
 #[cfg(test)]
 mod paths_tests;
 #[cfg(test)]
