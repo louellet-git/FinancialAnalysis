@@ -1,0 +1,39 @@
+company                             yrs     rev      ni  assets    debt  shares     ocf   capex   fcf
+JPMORGAN CHASE & CO                   8       2       8       7       3       6       6       0     0
+AMERICAN INTERNATIONAL GROUP INC      8       0       1       2       2       0       0       0     0
+GENERAL ELECTRIC CO                   8       2       0       1       0       0       2       2     2
+EXXON MOBIL CORP                      8       2       6       8       8       0       8       8     8
+MICROSOFT CORP                        8       8       6       6       0       0       8       8     8
+BEAR STEARNS COMPANIES INC            7       2       6       2       6       5       3       6     3
+MERRILL LYNCH & CO INC                8       2       4       3       3       2       2       0     0
+AMBAC FINANCIAL GROUP INC             8       2       6       2       4       8       2       0     0
+PEOPLESOFT INC                        3       2       2       0       0       0       2       2     2
+WYETH                                 8       7       7       6       7       0       7       3     3
+INDYMAC BANCORP INC                   7       2       2       6       0       2       3       0     0
+MOVIE GALLERY INC                     7       3       3       1       1       0       0       1     0
+FLEMING COMPANIES INC /OK/            1       0       0       0       0       0       0       0     0
+TWEETER HOME ENTERTAINMENT GROUP      6       2       5       5       5       3       0       0     0
+
+company-years (2001 to 2008 with a 10-K): 95
+variable               accepted  changed      one conflict  no unit  columns     none   cover
+revenue                      36       43       11        0        0        0        5   37.9%
+net_income                   56       22       13        0        0        0        4   58.9%
+total_assets                 49       25       18        1        0        0        2   51.6%
+long_term_debt               39       10       10        8        0        0       28   41.1%
+shares_diluted               26        5       13        0       13        0       38   27.4%
+operating_cash_flow          43       33       11        0        6        0        2   45.3%
+capex                        30        6        9        0        6        0       44   31.6%
+
+T1 error: 6 of 41 compared values differ by more than 1% (14.6%); limit 2% and at least 50 compared
+   EX-27: 3 of 16
+   XBRL: 3 of 25
+T2 cover of revenue, net income, total assets: 141 of 285 = 49.5% (limit 70%)
+T3 cover of FCF: 26 of 95 = 27.4% (limit 50%)
+
+values that differ from the truth:
+  JPMORGAN CHASE & CO operating_cash_flow FY2008: table 23098000000, XBRL 23930000000
+  AMERICAN INTERNATIONAL GROUP INC long_term_debt FY1999: table 22896000000, EX-27 23554000000
+  GENERAL ELECTRIC CO revenue FY2007: table 172488000000, XBRL 169964000000
+  GENERAL ELECTRIC CO revenue FY2008: table 182515000000, XBRL 179769000000
+  INDYMAC BANCORP INC revenue FY1999: table 150529000, EX-27 166975000
+  TWEETER HOME ENTERTAINMENT GROUP INC long_term_debt FY2000: table 14000, EX-27 13638
