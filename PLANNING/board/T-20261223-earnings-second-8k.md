@@ -2,7 +2,7 @@
 id: T-20261223-earnings-second-8k
 title: "The calculated earnings date does not take a second 8-K of a quarter as a report, and it does not jump a quarter"
 area: importer
-status: in-progress
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: technology
@@ -46,3 +46,12 @@ Known limit (from filing dates before 2024 only): in 665 pairs at most 45 days a
 - Change: when `filings.recent` starts less than 2 years ago, get the older pages `filings.files[].name` (`pre2009::older_pages`) and add their 8-K item 2.02 rows. The older pages have the columns at the top level.
 - Requests: now 1 for each ticker. Then 1 more for each older page. The page count of BAC, BLK, C, GS, JPM, MS and WFC: no data (the store does not keep the list).
 - XOM needs the old CIK 34088 also: 1 more request, plus its older pages.
+
+## Result (2026-12-23)
+
+- **Points 1 and 2: the pass condition failed.** Rules in commit `f7c2a3c9`, then one run. "More than 3 days earlier" before 2024: 6.6 / 6.9 / 7.2 / 7.8% at 60 / 30 / 14 / 7 days (old: 5.7 / 5.9 / 6.8 / 10.2). The p90 stayed 7. The old rule of `estimate_next` is back. No second rule. The range constants do not change.
+- **Point 3: not built.**
+- **Point 4: done.** `fa report` uses `resolve_next` and says when the date is calculated.
+- Numbers: `docs/research/earnings-date-error-2026-12-23.md`, last section.
+- Open: points 1, 2 and 3.
+

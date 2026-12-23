@@ -222,34 +222,14 @@ pub fn next_date_of(date: &str, r: &CalendarRow) -> NextDate {
     NextDate { date: date.to_string(), time: r.time.clone(), fiscal_quarter: r.fiscal_quarter.clone(), eps_forecast: r.eps_forecast, estimates: r.estimates, source: "nasdaq calendar".into() }
 }
 
-/// Half a fiscal quarter of 91 days. Two reports of two quarters are farther apart than this.
-pub const HALF_QUARTER_DAYS: i64 = 45;
-
 /// The calendar of the vendor reaches about 8 weeks ahead, so most companies have no date there yet. The estimate of
-/// the next report date uses the past report dates, one report for each fiscal quarter:
-/// 1. A release with a later release at most `HALF_QUARTER_DAYS` after it is not the report of the quarter.
-/// 2. Each report gives an expected date: its date plus 364 days (the same weekday one year later).
-/// 3. The report of an expected date is out when a release is at most `SAME_EVENT_DAYS` before it, or later.
-/// 4. The result is the first expected date whose report is not out. A date before `today` is overdue: the result is
-///    `today`, for at most `HALF_QUARTER_DAYS`; after that the next expected date counts.
-///
-/// It is `None` when the date is more than 100 days away (the past dates then miss the quarter). The estimate is a
-/// guess: its `source` says so.
+/// the next report date: the report date of each past quarter plus 364 days (the same weekday one year later); the
+/// first one that is not before `today`. It is `None` when that date is more than 100 days away (the past dates then
+/// miss the quarter). The estimate is a guess: its `source` says so.
 pub fn estimate_next(past: &[String], today: &str) -> Option<NextDate> {
     let now = parse_date(today)?;
-    let days: Vec<i64> = past.iter().filter_map(|d| parse_date(d)).filter(|d| *d <= now).collect();
-    let last = *days.iter().max()?;
-    let expected = days
-        .iter()
-        .filter(|r| !days.iter().any(|later| later > *r && later - **r <= HALF_QUARTER_DAYS))
-        .map(|r| r + 364)
-        .filter(|e| *e > last + SAME_EVENT_DAYS && *e >= now - HALF_QUARTER_DAYS)
-        .min()?;
-    let date = expected.max(now);
-    if date - now > 100 {
-        return None;
-    }
-    Some(NextDate { date: mapcheck::dates::format(date), time: "-".into(), fiscal_quarter: String::new(), eps_forecast: None, estimates: None, source: ESTIMATE_SOURCE.into() })
+    let best = past.iter().filter_map(|d| parse_date(d)).map(|d| d + 364).filter(|d| *d >= now && *d - now <= 100).min()?;
+    Some(NextDate { date: mapcheck::dates::format(best), time: "-".into(), fiscal_quarter: String::new(), eps_forecast: None, estimates: None, source: ESTIMATE_SOURCE.into() })
 }
 
 pub const ESTIMATE_SOURCE: &str = "estimate: report date of a year ago + 364 days";
@@ -260,19 +240,14 @@ pub const ESTIMATE_SOURCE: &str = "estimate: report date of a year ago + 364 day
 pub const ESTIMATE_RANGE: [(i64, i64, i64); 4] = [(7, -8, 7), (14, -5, 7), (30, -5, 10), (60, -4, 12)];
 
 /// The words for a date of `estimate_next`: it is calculated, and its 90% range. The range is that of the lead time
-/// in `ESTIMATE_RANGE` that is nearest to the days from `today` to `date`; it does not start before `today`. A date
-/// that is not after `today` is due or overdue: no range.
+/// in `ESTIMATE_RANGE` that is nearest to the days from `today` to `date`; it does not start before `today`.
 pub fn calculated_note(date: &str, today: &str) -> String {
     let range = parse_date(date).zip(parse_date(today)).and_then(|(d, now)| {
-        if d <= now {
-            return None;
-        }
         let (_, lo, hi) = ESTIMATE_RANGE.iter().min_by_key(|(lead, _, _)| (lead - (d - now)).abs())?;
         Some(format!("{} to {}", mapcheck::dates::format((d + lo).max(now)), mapcheck::dates::format((d + hi).max(now))))
     });
     match range {
         Some(r) => format!("calculated, not announced; 90% range {r}"),
-        None if parse_date(date).zip(parse_date(today)).is_some_and(|(d, now)| d <= now) => "calculated, not announced; due now or overdue".to_string(),
         None => "calculated, not announced".to_string(),
     }
 }
@@ -414,8 +389,8 @@ pub mod date_error {
     //! **Walk forward.** For each event E and each lead L of 60, 30, 14, 7 days, today = E - L, and a method gets
     //! only the 8-K (and the 10-Q and 10-K) with a filing date before today.
     //!
-    //! **Methods.** `plus364`: `estimate_next` on all the filing dates (or event dates) before today, not cleaned by
-    //! this module: as the program runs (`estimate_next` has its own rules; the first run had none). `year-lag`: end of the quarter to report + the lag (report - quarter end) of the same
+    //! **Methods.** `plus364`: `estimate_next` on all the filing dates (or event dates) before today, not cleaned: as
+    //! the program runs now. `year-lag`: end of the quarter to report + the lag (report - quarter end) of the same
     //! fiscal quarter one year before. `last-lag`: the same with the lag of the latest reported quarter. For the two
     //! lag methods: the end of a quarter that is not known yet is the end one year before + 1 year (the same month
     //! end when the last 4 ends are month ends, else + 364 days); a weekend goes to the nearest weekday; a date up to
@@ -1017,9 +992,10 @@ pub mod date_error {
             assert_eq!(at(today, 1).as_deref(), Some("2024-07-26"));
             // last-lag: + 30 days (2024-04-30 - 2024-03-31) = 2024-07-30.
             assert_eq!(at(today, 2).as_deref(), Some("2024-07-30"));
-            // overdue by less than 30 days: all methods give today.
+            // overdue by less than 30 days: the lag methods give today; plus364 jumps to the next quarter
+            // (2023-10-25 + 364 = 2024-10-23).
             let late = day("2024-08-05");
-            assert_eq!(calculate(&c, Kind::Filed, late, 0), Some(late));
+            assert_eq!(at(late, 0).as_deref(), Some("2024-10-23"));
             assert_eq!(calculate(&c, Kind::Filed, late, 1), Some(late));
             assert_eq!(calculate(&c, Kind::Filed, late, 2), Some(late));
         }
@@ -1197,7 +1173,7 @@ mod tests {
         assert!(e.source.starts_with("estimate"));
         // A date that is more than 100 days away is not given (the past misses the quarter), nor is a date in the past.
         assert!(estimate_next(&past[..1], "2026-11-19").is_none());
-        assert!(estimate_next(&past, "2027-03-20").is_some_and(|n| n.date == "2027-04-28"));
+        assert!(estimate_next(&past, "2027-02-01").is_some_and(|n| n.date == "2027-04-28"));
         assert!(estimate_next(&[], "2026-11-19").is_none());
         // resolve_next: a calendar date wins over the estimate.
         let cache = dir("resolve");
@@ -1208,26 +1184,6 @@ mod tests {
         let n = resolve_next(&cache, "MSFT", "2026-11-19").unwrap();
         assert_eq!((n.date.as_str(), n.source.as_str()), ("2026-12-02", "nasdaq calendar"));
         let _ = std::fs::remove_dir_all(&cache);
-    }
-
-    #[test]
-    fn a_second_release_of_a_quarter_and_an_overdue_report() {
-        // A company with a second release early in each quarter (the dates of ABBV, 2022 and 2023).
-        let mut past: Vec<String> = ["2022-10-05", "2022-10-28", "2023-01-06", "2023-02-09", "2023-04-05", "2023-04-27", "2023-07-06", "2023-07-27", "2023-10-04", "2023-10-27"].iter().map(|s| s.to_string()).collect();
-        let at = |past: &[String], today: &str| estimate_next(past, today).map(|n| n.date);
-        // Not 2024-01-05 (the second release of a year ago + 364 days).
-        assert_eq!(at(&past, "2023-11-15").as_deref(), Some("2024-02-08"));
-        // The second release of this quarter is out: the report is not.
-        past.push("2024-01-05".into());
-        assert_eq!(at(&past, "2024-01-10").as_deref(), Some("2024-02-08"));
-        // Overdue: today, for at most 45 days; then the next quarter.
-        assert_eq!(at(&past, "2024-02-12").as_deref(), Some("2024-02-12"));
-        assert_eq!(at(&past, "2024-03-24").as_deref(), Some("2024-03-24"));
-        assert_eq!(at(&past, "2024-03-25").as_deref(), Some("2024-04-25"));
-        // A release 10 days before the expected date is its report.
-        past.push("2024-01-29".into());
-        assert_eq!(at(&past, "2024-01-30").as_deref(), Some("2024-04-25"));
-        assert_eq!(calculated_note("2024-02-12", "2024-02-12"), "calculated, not announced; due now or overdue");
     }
 
     #[test]

@@ -2004,6 +2004,7 @@ with item 2.02 early in the quarter (ABBV, TSLA, FANG and others) gets a date ab
 a year before + 364 days gets the date of the next quarter when the old date has passed. (c) A change of the fiscal year moves the real date by
 weeks (FDX, FERG in 2026). Measured on reports from 2024: the real date is more than 3 days earlier than the calculated date for 5% to 8%.
 The output says "calculated, not announced" and gives a 90% range; the range is from the events before 2024.
+New rules for (a) and (b) failed their test on 2026-12-23 (more early reports at 60, 30 and 14 days), so the behaviour stays. `fa report` shows the same calculated date.
 *Evidence:* `docs/research/earnings-date-error-2026-12-23.md`; `fa earnings date-error`; test `three_methods_at_one_day`.
 
 **301. The 8-K list of the earnings dates holds only the recent part of the SEC filing list.** `mapcheck::sec::earnings_filings` reads
