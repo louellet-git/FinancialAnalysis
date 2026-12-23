@@ -26,3 +26,4 @@
 | 23 | 2026-12-22 | The live record of nine funds against SPY, the idea of the offers to buy back shares (not worth an entry) | two web agents 79,164; own tokens not measured | the Head of Staff: stop the search, or not |
 | 24 | 2026-12-22 | `fa algo gate` with the record of the verdicts, the class-share refusal (branch claude/quant-targets-batch); the two limits in the research pages | no agent; own tokens not measured | the PR after PR 562 |
 | 25 | 2026-12-23 | The design page of the base sleeve; the live record of the risk control index against a fixed mix | one web agent 34,516; own tokens not measured | the gate of Quality; L from the owner |
+| 26 | 2026-12-23 | The gate conditions in the base sleeve page (PR 614 merged); two arbitrage tickets closed; four agents started | see row 27 | the PRs of the agents |

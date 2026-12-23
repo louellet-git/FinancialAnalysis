@@ -2,9 +2,10 @@
 id: T-20261121-arb-invariants
 title: A register of no-arbitrage relations and an automatic daily check of all of them
 area: engine
-status: backlog
+status: in-progress
 owner: louellet-git
 head: quant
+branch: claude/quant-arb-daily
 story: E4.S2
 order: 0.9
 created: 2026-11-21

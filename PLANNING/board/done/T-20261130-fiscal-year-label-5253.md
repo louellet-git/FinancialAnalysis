@@ -2,7 +2,8 @@
 id: T-20261130-fiscal-year-label-5253
 title: Two annual rows get the same fiscal-year label for a 52/53-week filer (JNJ 2023-01-01 and 2023-12-31)
 area: engine
-status: review
+status: done
+merged: https://github.com/louellet-git/FinancialAnalysis/pull/587
 owner: louellet-git
 requested_by: louellet-git
 head: technology
