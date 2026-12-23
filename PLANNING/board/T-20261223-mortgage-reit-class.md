@@ -8,7 +8,7 @@ requested_by: louellet-git
 head: fundamental
 order: 3
 story: E3.S1
-branch: claude/f-mortgage-reit-1223
+branch: claude/debt-market-value
 created: 2026-12-23
 acceptance: "`fa dcf auto` gives no value for STWD and RITM, with a reason. A rule from the facts decides, not a list of names. The page names each ticker of the three lists that changes, before and after."
 ---
