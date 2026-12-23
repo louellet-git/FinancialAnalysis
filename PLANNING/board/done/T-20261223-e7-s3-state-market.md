@@ -51,3 +51,18 @@ Entry form (row A1): not a hypothesis run. This is a measurement for a date; no 
   started last is taken (the rule of the ticket, "the newest Friday overall", was not point in time). An HQM month is used from its
   publication day (record A-203). The base label of the premium comes from the command line of the run record (`meta.json`).
 - Limit: point in time means selection by the data date. The store holds the version of today of each file.
+
+**After the code review of Technology (2026-12-23, four points, all taken).**
+- The run of a Friday: the latest run that started on or before the Friday plus 7 days (or on or before the date, if it is later); if
+  none, the earliest run. The start day of the run is in the source text. So a later rerun does not change the output of a past date.
+  This replaces the rule above ("the folder whose run started last").
+- An empty value is named and gives exit code 65 without `--allow-late`.
+- `--out` makes its folder and writes by a temporary file and a rename.
+- The tests have literal expected values for each family. Nine tests now. Mutants of the agent: no run window (two tests fail); empty
+  values not counted (one test fails).
+- Seen by the head on the merged branch: `rust/` 2212 + 17 + 5 + 4 + 1 + 1 passed, mapcheck 202 passed, 0 failed. Real runs: 2026-12-04
+  and 2026-12-08 give the run that started 2026-12-05; 2026-12-22 gives the run that started 2026-12-19.
+- Limit: two dates can have runs of two engine versions (for example 2.995% from engine f89d5c62eebe and 3.544% from 079b22470980). A
+  series of state files must not join them as one series (rule G2); each row names its engine.
+- In the same pull request, two follow-ups of the gate of pull request 629: `fa rates nyfed --from` writes its source note before the
+  data file; one line in the inventory of the FRED files.
