@@ -5,9 +5,9 @@
 //! measurement of a fixed rule, not a strategy test: it has no trial and no option price. It sends no order.
 //! The band, the cost, the check day and the list of w are frozen by the design (condition A).
 
-use super::calendar::{civil_from_days, days_from_civil, iso, Date};
-use super::data::read_series;
-use crate::portfolio::french::{newest_zip, parse_monthly, unzip_first};
+use super::calendar::{civil_from_days, days_from_civil, iso, parse_iso, Date};
+use crate::dcf::wf_v6::list_is_committed;
+use crate::portfolio::french::{newest_zip, parse_daily, parse_monthly, unzip_first};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -24,6 +24,14 @@ const EPS: f64 = 1e-12;
 /// The French months of the registered run (`YYYYMM`).
 const FRENCH_FIRST: i64 = 196_307;
 const FRENCH_LAST: i64 = 202_609;
+/// Series 2: the month of point 0 (its last day) and the first and last day with a return.
+const DAILY_BASE: i64 = 199_301;
+const DAILY_FIRST_DAY: (i32, u32, u32) = (1993, 2, 1);
+const DAILY_LAST_DAY: (i32, u32, u32) = (2026, 9, 30);
+/// The fewest days of a month of series 2 (2001-09 has 15).
+const DAILY_MIN_DAYS: usize = 15;
+/// The committed file with L, from the root of the repository.
+pub const LIMIT_FILE: &str = "trading/sleeves/base-sleeve.toml";
 /// The stress line.
 const STRESS_FIRST: i64 = 192_601;
 const STRESS_LAST: i64 = 196_212;
@@ -32,18 +40,26 @@ const TB3MS_FIRST: i64 = 193_401;
 
 const FRENCH_PREFIX: &str = "F-F_Research_Data_5_Factors_2x3_CSV";
 const FRENCH_COLUMNS: [&str; 6] = ["Mkt-RF", "SMB", "HML", "RMW", "CMA", "RF"];
+const DAILY_PREFIX: &str = "F-F_Research_Data_Factors_daily_CSV";
+const DAILY_COLUMNS: [&str; 4] = ["Mkt-RF", "SMB", "HML", "RF"];
 
 pub const USAGE: &str = "\
 fa trade base-sleeve - the table of the base sleeve (a fixed share in the market, the rest in bills)
 
 USAGE:
-  fa trade base-sleeve --max-fall L [--cache DIR]
+  fa trade base-sleeve [--cache DIR]
 
-  --max-fall L  necessary: the largest fall from the peak that the owner accepts, in percent (35 is 35%).
-                The command reads no data without it.
-  --cache DIR   the data folder with macro/french, macro/shiller, macro/fred and trading (default data/raw)
+  --cache DIR   the data folder with macro/french, macro/shiller and macro/fred (default data/raw)
 
-The rule is in trading/research/2026-12-23-base-sleeve-design.md. No order is sent.";
+L, the largest fall from the peak that the owner accepts, comes from trading/sleeves/base-sleeve.toml only. The
+file must be committed and unchanged. The command reads no data without it. Example, with placeholders:
+
+  max_fall = <percent, from 1 to below 100>
+  date = \"<YYYY-MM-DD>\"
+  by_whom = \"<GitHub login>\"
+  words = \"<the words of the owner>\"
+
+Exit code 1: no share meets L. The rule is in trading/research/2026-12-23-base-sleeve-design.md. No order is sent.";
 
 /// How a series counts time.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -151,7 +167,10 @@ pub struct Stats {
     pub trades: usize,
 }
 
-pub fn stats(s: &Series, w: f64) -> Stats {
+pub fn stats(s: &Series, w: f64) -> Result<Stats, String> {
+    if s.market.len() < 2 {
+        return Err(format!("a series needs 2 returns or more, not {}", s.market.len()));
+    }
     let (v, trades) = simulate(s, w);
     let rets: Vec<f64> = v.windows(2).map(|p| p[1] / p[0] - 1.0).collect();
     let mean = rets.iter().sum::<f64>() / rets.len() as f64;
@@ -175,7 +194,7 @@ pub fn stats(s: &Series, w: f64) -> Stats {
     let recovered = (fall > 0.0).then(|| (trough + 1..v.len()).find(|&i| v[i] >= v[peak])).flatten();
     let k = s.freq.window();
     let worst_12m = (k..v.len()).map(|i| v[i] / v[i - k] - 1.0).min_by(f64::total_cmp);
-    Stats {
+    Ok(Stats {
         annual: v[last].powf(1.0 / s.years()) - 1.0,
         vol: var.sqrt() * s.freq.per_year().sqrt(),
         fall,
@@ -186,7 +205,7 @@ pub fn stats(s: &Series, w: f64) -> Stats {
         longest_open,
         worst_12m,
         trades,
-    }
+    })
 }
 
 /// The largest share whose largest fall is not larger than `l` on BOTH series. The falls are in the order of `SHARES`.
@@ -238,12 +257,18 @@ fn read_text(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Series 1 and the bill returns of each month of the French file (series 2 uses them).
-pub fn load_french(cache: &Path) -> Result<(Series, BTreeMap<i64, f64>), String> {
-    let path = newest_zip(&cache.join("macro/french"), FRENCH_PREFIX)?;
+fn french_zip(cache: &Path, prefix: &str) -> Result<(PathBuf, String), String> {
+    let path = newest_zip(&cache.join("macro/french"), prefix)?;
     let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let (_, csv) = unzip_first(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-    let rows = parse_monthly(&String::from_utf8_lossy(&csv), &FRENCH_COLUMNS).map_err(|e| format!("{}: {e}", path.display()))?;
+    let text = String::from_utf8_lossy(&csv).into_owned();
+    Ok((path, text))
+}
+
+/// Series 1: the monthly market and bill returns.
+pub fn load_french(cache: &Path) -> Result<Series, String> {
+    let (path, text) = french_zip(cache, FRENCH_PREFIX)?;
+    let rows = parse_monthly(&text, &FRENCH_COLUMNS).map_err(|e| format!("{}: {e}", path.display()))?;
     let table: BTreeMap<i64, (f64, f64)> = rows.iter().map(|(m, v)| (*m, (v[0] + v[5], v[5]))).collect();
     let (mut market, mut bill) = (Vec::new(), Vec::new());
     for m in months(FRENCH_FIRST, FRENCH_LAST) {
@@ -251,48 +276,55 @@ pub fn load_french(cache: &Path) -> Result<(Series, BTreeMap<i64, f64>), String>
         market.push(*r);
         bill.push(*rf);
     }
-    let rf = table.into_iter().map(|(m, v)| (m, v.1)).collect();
-    Ok((Series { freq: Freq::Monthly, dates: month_ends(FRENCH_FIRST, FRENCH_LAST), market, bill }, rf))
+    Ok(Series { freq: Freq::Monthly, dates: month_ends(FRENCH_FIRST, FRENCH_LAST), market, bill })
 }
 
-/// The bill return from the close of `from` to the close of `to`: each calendar day gets its part of the monthly
-/// rate of its month, so a full month compounds to the rate of the month. After the last month of `rf`, the last value.
-pub fn bill_between(rf: &BTreeMap<i64, f64>, from: Date, to: Date) -> Result<f64, String> {
-    let (&last, &last_rate) = rf.iter().next_back().ok_or("no bill rate")?;
-    let mut growth = 1.0;
-    for d in from + 1..=to {
-        let m = month_of(d);
-        let rate = if m > last { last_rate } else { *rf.get(&m).ok_or_else(|| format!("no bill rate for the month {}", month_text(m)))? };
-        let days = first_day(next_month(m)) - first_day(m);
-        growth *= (1.0 + rate).powf(1.0 / f64::from(days));
-    }
-    Ok(growth - 1.0)
-}
-
-/// Series 2: the daily closes of SPY (price only, no dividends).
-pub fn load_spy(cache: &Path, rf: &BTreeMap<i64, f64>) -> Result<Series, String> {
-    let path = cache.join("trading/SPY_1d.csv");
-    let file = read_series(&path)?;
-    let (dates, close) = (file.date, file.px.close);
-    if dates.len() < 3 {
-        return Err(format!("{}: fewer than 3 closes", path.display()));
-    }
-    if let Some(i) = close.iter().position(|c| !(c.is_finite() && *c > 0.0)) {
-        return Err(format!("{}: no good close on {}", path.display(), iso(dates[i])));
-    }
-    let (mut market, mut bill) = (Vec::new(), Vec::new());
-    for i in 1..dates.len() {
-        let (a, b) = (dates[i - 1], dates[i]);
-        if b <= a {
-            return Err(format!("{}: the dates are not in order at {}", path.display(), iso(b)));
+/// Series 2: the daily market and bill returns, from the close of the last day of 1993-01 to the last day of the last
+/// month of series 1. The dividends are in the market return.
+pub fn load_daily(cache: &Path) -> Result<Series, String> {
+    let (path, text) = french_zip(cache, DAILY_PREFIX)?;
+    let fail = |what: String| format!("{}: {what}", path.display());
+    let rows = parse_daily(&text, &DAILY_COLUMNS).map_err(fail)?;
+    let (mut base, mut days) = (None, Vec::new());
+    let mut before: Option<Date> = None;
+    for (n, v) in rows {
+        let (y, m, d) = ((n / 10_000) as i32, (n / 100 % 100) as u32, (n % 100) as u32);
+        let date = days_from_civil(y, m, d);
+        if civil_from_days(date) != (y, m, d) || before.is_some_and(|b| date <= b) {
+            return Err(fail(format!("the day {n} is not a date or not in order")));
         }
-        if month_of(b) != month_of(a) && month_of(b) != next_month(month_of(a)) {
-            return Err(format!("{}: a month is missing between {} and {}", path.display(), iso(a), iso(b)));
+        before = Some(date);
+        let month = n / 100;
+        if month == DAILY_BASE {
+            base = Some(date);
+        } else if month > DAILY_BASE && month <= FRENCH_LAST {
+            days.push((date, v[0] + v[3], v[3]));
         }
-        market.push(close[i] / close[i - 1] - 1.0);
-        bill.push(bill_between(rf, a, b)?);
     }
-    Ok(Series { freq: Freq::Daily, dates, market, bill })
+    let base = base.ok_or_else(|| fail(format!("no day in {}: series 2 starts after 1993-02-01", month_text(DAILY_BASE))))?;
+    let (y, m, d) = DAILY_FIRST_DAY;
+    if days.first().map(|x| x.0) != Some(days_from_civil(y, m, d)) {
+        return Err(fail("series 2 starts after 1993-02-01".into()));
+    }
+    let (y, m, d) = DAILY_LAST_DAY;
+    let end = days_from_civil(y, m, d);
+    if days.last().is_none_or(|x| x.0 < end) {
+        return Err(fail(format!("series 2 ends before {}, the last day of the last month of series 1", iso(end))));
+    }
+    let mut count: BTreeMap<i64, usize> = BTreeMap::new();
+    days.iter().for_each(|x| *count.entry(month_of(x.0)).or_default() += 1);
+    for month in months(next_month(DAILY_BASE), FRENCH_LAST) {
+        let n = count.get(&month).copied().unwrap_or(0);
+        if n < DAILY_MIN_DAYS {
+            return Err(fail(format!("the month {} has {n} days, fewer than {DAILY_MIN_DAYS}", month_text(month))));
+        }
+    }
+    Ok(Series {
+        freq: Freq::Daily,
+        dates: std::iter::once(base).chain(days.iter().map(|x| x.0)).collect(),
+        market: days.iter().map(|x| x.1).collect(),
+        bill: days.iter().map(|x| x.2).collect(),
+    })
 }
 
 /// Series 3, the stress line: the Shiller monthly mean price plus one twelfth of the annual dividend rate; bills
@@ -306,7 +338,7 @@ pub fn load_stress(cache: &Path) -> Result<Series, String> {
     for line in read_text(&tb_path)?.lines().skip(1) {
         let bad = || format!("{}: bad line '{line}'", tb_path.display());
         let (date, value) = line.split_once(',').ok_or_else(bad)?;
-        let d = super::calendar::parse_iso(date).ok_or_else(bad)?;
+        let d = parse_iso(date).ok_or_else(bad)?;
         tb.insert(month_of(d), value.trim().parse::<f64>().map_err(|_| bad())?);
     }
     let row = |m: i64| shiller.get(&m).ok_or_else(|| format!("shiller_monthly.csv: the month {} is missing", month_text(m)));
@@ -326,12 +358,12 @@ fn pct(x: f64) -> String {
 
 const NAMES: [&str; 3] = [
     "Series 1: French US market (Mkt-RF + RF) and RF, monthly",
-    "Series 2: SPY daily closes, price only (no dividends, so the fall is a little too large); bills: the French monthly RF of the month spread over its calendar days, the last value after the last RF month",
+    "Series 2: French US market (Mkt-RF + RF) and RF, daily; the dividends are in it",
     "Series 3, stress line: Shiller monthly mean price and dividend (monthly means show falls that are too small); bills: FRED TB3MS / 12 from 1934-01, 0% for 1926 to 1933 (no bill rate in the store)",
 ];
 
-/// The page: one table for each series, then the choice. `l` is a part (0.35 is 35%).
-pub fn report(series: &[Series; 3], l: f64) -> String {
+/// The page: one table for each series, then the choice. `l` is a part (0.35 is 35%). The second value is the chosen w.
+pub fn report(series: &[Series; 3], l: f64) -> Result<(String, Option<u32>), String> {
     let mut out = String::new();
     let _ = writeln!(out, "Base sleeve table. Measurement of a fixed mix, no options, no order. L = {}.", pct(l));
     let _ = writeln!(
@@ -341,12 +373,15 @@ pub fn report(series: &[Series; 3], l: f64) -> String {
         100.0 * COST
     );
     let _ = writeln!(out, "Cost vs 100%: the return a year at 100% minus the return at w. Trades include the start allocation.");
-    let all: Vec<Vec<Stats>> = series.iter().map(|s| SHARES.iter().map(|w| stats(s, f64::from(*w) / 100.0)).collect()).collect();
+    let all: Vec<Vec<Stats>> = series.iter().map(|s| SHARES.iter().map(|w| stats(s, f64::from(*w) / 100.0)).collect()).collect::<Result<_, _>>()?;
     for ((name, s), rows) in NAMES.iter().zip(series).zip(&all) {
         let last = s.dates.len() - 1;
         // a monthly series starts at the month end before its first return
-        let first = if s.freq == Freq::Monthly { iso(s.dates[0] + 1)[..7].to_string() } else { s.label(0) };
-        let _ = writeln!(out, "\n{name}\n{first} to {}, {} returns", s.label(last), last);
+        let span = match s.freq {
+            Freq::Monthly => format!("{} to {}", &iso(s.dates[0] + 1)[..7], s.label(last)),
+            Freq::Daily => format!("start {}, first return {}, last {}", s.label(0), s.label(1), s.label(last)),
+        };
+        let _ = writeln!(out, "\n{name}\n{span}, {last} returns");
         let _ = writeln!(out, "| w | return a year | volatility | largest fall | peak | trough | back at peak | longest below peak, months | worst 12 months | trades | cost vs 100% |");
         let _ = writeln!(out, "|---|---|---|---|---|---|---|---|---|---|---|");
         for (w, r) in SHARES.iter().zip(rows) {
@@ -370,7 +405,8 @@ pub fn report(series: &[Series; 3], l: f64) -> String {
     }
     let falls = |k: usize| all[k].iter().map(|r| r.fall).collect::<Vec<_>>();
     out.push('\n');
-    match choose(l, &falls(0), &falls(1)) {
+    let chosen = choose(l, &falls(0), &falls(1));
+    match chosen {
         Some(w) => {
             let i = SHARES.iter().position(|x| *x == w).unwrap_or(0);
             let _ = writeln!(out, "Chosen w = {w}%: the largest w whose largest fall is not larger than L = {} on both series 1 and series 2.", pct(l));
@@ -381,46 +417,82 @@ pub fn report(series: &[Series; 3], l: f64) -> String {
         }
         None => {
             let _ = writeln!(out, "No w from 40% to 100% meets L = {} on both series 1 and series 2. No share is chosen.", pct(l));
+            let low = SHARES.len() - 1;
+            let _ = writeln!(out, "Stress line (does not choose w): largest fall {} at w = {}%, L = {}: the past gives no upper limit.", pct(all[2][low].fall), SHARES[low], pct(l));
         }
     }
-    out
+    Ok((out, chosen))
 }
 
-/// L as a part and the data folder. A value below 1 is refused, so that 0.35 is not read as 0.35%.
-fn parse_args(repo: &Path, args: &[String]) -> Result<(f64, PathBuf), String> {
-    let (mut l, mut cache) = (None, repo.join("data/raw"));
+/// The word of the owner on L.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Limit {
+    /// L as a part (0.35 is 35%).
+    pub max_fall: f64,
+    pub date: String,
+    pub by_whom: String,
+    pub words: String,
+}
+
+/// L from `LIMIT_FILE`. The file must be there, tracked by git and unchanged against HEAD, with each field.
+pub fn read_limit(repo: &Path) -> Result<Limit, String> {
+    let path = repo.join(LIMIT_FILE);
+    let fail = |what: &str| format!("{LIMIT_FILE}: {what}");
+    if !path.is_file() {
+        return Err(fail("the file is not there. The owner gives L before the run (design, condition D)"));
+    }
+    if !list_is_committed(&path) {
+        return Err(fail("the file is not committed (not tracked by git, or changed against HEAD)"));
+    }
+    let table: toml::Table = read_text(&path)?.parse().map_err(|e| fail(&format!("not TOML: {e}")))?;
+    let text = |key: &str| -> Result<String, String> {
+        let v = table.get(key).ok_or_else(|| fail(&format!("the field '{key}' is missing")))?;
+        let v = v.as_str().ok_or_else(|| fail(&format!("the field '{key}' is not a text in quotes")))?.trim();
+        if v.is_empty() {
+            return Err(fail(&format!("the field '{key}' is empty")));
+        }
+        Ok(v.to_string())
+    };
+    let value = table.get("max_fall").ok_or_else(|| fail("the field 'max_fall' is missing"))?;
+    let percent = value.as_float().or_else(|| value.as_integer().map(|x| x as f64)).ok_or_else(|| fail("the field 'max_fall' is not a number"))?;
+    if !(1.0..100.0).contains(&percent) {
+        return Err(fail("max_fall is in percent, from 1 to below 100 (35 is 35%)"));
+    }
+    let date = text("date")?;
+    if date.len() != 10 || parse_iso(&date).is_none() {
+        return Err(fail("the field 'date' is not YYYY-MM-DD"));
+    }
+    Ok(Limit { max_fall: percent / 100.0, date, by_whom: text("by_whom")?, words: text("words")? })
+}
+
+fn parse_args(repo: &Path, args: &[String]) -> Result<PathBuf, String> {
+    let mut cache = repo.join("data/raw");
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--max-fall" => {
-                let v = it.next().ok_or("--max-fall needs a value")?;
-                let x: f64 = v.parse().map_err(|_| format!("bad number for --max-fall: '{v}'"))?;
-                if !(1.0..100.0).contains(&x) {
-                    return Err(format!("--max-fall is in percent, from 1 to below 100 (35 is 35%), not '{v}'"));
-                }
-                l = Some(x / 100.0);
-            }
             "--cache" => cache = PathBuf::from(it.next().ok_or("--cache needs a folder")?),
             other => return Err(format!("unknown option '{other}'")),
         }
     }
-    let l = l.ok_or("--max-fall L is necessary: the owner gives L before the run (design, condition D)")?;
-    Ok((l, cache))
+    Ok(cache)
 }
 
 fn load(cache: &Path) -> Result<[Series; 3], String> {
-    let (french, rf) = load_french(cache)?;
-    Ok([french, load_spy(cache, &rf)?, load_stress(cache)?])
+    Ok([load_french(cache)?, load_daily(cache)?, load_stress(cache)?])
 }
 
+/// Exit code 0: a share is chosen. 1: no share meets L.
 pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
     if args.iter().any(|a| a == "--help" || a == "-h") {
         println!("{USAGE}");
         return Ok(0);
     }
-    let (l, cache) = parse_args(repo, args)?;
-    print!("{}", report(&load(&cache)?, l));
-    Ok(0)
+    let cache = parse_args(repo, args)?;
+    let limit = read_limit(repo)?;
+    let (page, chosen) = report(&load(&cache)?, limit.max_fall)?;
+    println!("L from {LIMIT_FILE}: {} by {}: \"{}\"", limit.date, limit.by_whom, limit.words);
+    print!("{page}");
+    Ok(i32::from(chosen.is_none()))
 }
 
 #[cfg(test)]

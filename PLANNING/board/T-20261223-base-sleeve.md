@@ -14,5 +14,5 @@ acceptance: The design page passes the gate of Quality and Risk. The owner gives
 ---
 Order of the Head of Staff, 2026-12-23. Page: `trading/research/2026-12-23-base-sleeve-design.md`. The run waits for the gate and for L.
 
-2026-12-23: `fa trade base-sleeve --max-fall L` is built (`docs/models/base-sleeve.md`). It was not run on the real data. The run waits for L in a committed file with the word of the owner (condition D). After
+2026-12-23: `fa trade base-sleeve` is built (`docs/models/base-sleeve.md`). It was not run on the real data. The run waits for L in the committed file `trading/sleeves/base-sleeve.toml` with the words of the owner (condition D); the command refuses without it. The daily series is the daily French file (gate of PR 621). After
 the run, a second calculation with different code checks the table.

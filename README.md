@@ -519,7 +519,7 @@ rust/target/release/fa vol fit heston --symbol SPX --date 2026-11-20  # fit Hest
 rust/target/release/fa trade backtest                 # all bots, leaderboard (Rust, 1 second)
 rust/target/release/fa trade backtest --bot s14b_spy_trend_calls -v
 rust/target/release/fa trade backtest --max-risk 250  # larger risk for each trade
-rust/target/release/fa trade base-sleeve --max-fall 35 --cache data/raw   # base sleeve table; 35 is an example, L comes from the owner (docs/models/base-sleeve.md)
+rust/target/release/fa trade base-sleeve --cache data/raw   # base sleeve table; L comes from the committed file trading/sleeves/base-sleeve.toml (docs/models/base-sleeve.md)
 rust/target/release/fa trade paper                    # one paper-trade step for each bot
 rust/target/release/fa trade insurer --bars            # the option insurer: one SPY put credit spread at a time (6f), model prices and Alpaca bars; a measurement, no order (first `--fetch`)
 rust/target/release/fa trade insurer blind --cut       # step one of insurer-put-spread-hedged-v1: the error of the model credit at entry (first `--fetch`); `--noise --cut-se USD` is step two, one time only after its gate

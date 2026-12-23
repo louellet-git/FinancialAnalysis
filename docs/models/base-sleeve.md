@@ -11,9 +11,9 @@ share w of the market whose largest fall is not larger than the limit L of the o
 ## Inputs
 | Input | Source | Note |
 |---|---|---|
-| L | `--max-fall`, in percent | Necessary. Without it, the command reads no data |
+| L | `trading/sleeves/base-sleeve.toml`: `max_fall` (percent), `date`, `by_whom`, `words` | Committed and unchanged. Else the command reads no data |
 | Series 1 | `macro/french` 5-factor file | Mkt-RF + RF and RF, 1963-07 to 2026-09 |
-| Series 2 | `trading/SPY_1d.csv` | Daily closes, no dividends |
+| Series 2 | `macro/french/F-F_Research_Data_Factors_daily_CSV_<date>.zip` | Mkt-RF + RF and RF, daily, 1993-02-01 to 2026-09-30; dividends are in it |
 | Series 3 (stress) | `macro/shiller/shiller_monthly.csv`, `macro/fred/TB3MS.csv` | 1926 to 1962 |
 
 ## Method (short)
@@ -23,14 +23,16 @@ share w of the market whose largest fall is not larger than the limit L of the o
 4. For each w from 100% to 40%, measure each series.
 5. Choose the largest w whose largest fall is not larger than L on series 1 and on series 2.
 
-Bills of series 2: each calendar day gets its part of the French RF of its month. After the last RF month, the last value.
+Series 2 is refused if it starts after 1993-02-01, ends before 2026-09-30, or has a month with fewer than 15 days.
 Stress line: the return is (mean price + dividend / 12) / previous mean price - 1. The bill return is TB3MS / 12 from
-1934-01 and 0% before (the store has no bill rate for 1926 to 1933). TB3MS is a discount rate, a little below the yield.
+1934-01 and 0% before (the store has no bill rate for 1926 to 1933).
+The 0% bills of 1926 to 1933 cannot change w, because the stress line does not choose. TB3MS is a discount rate, a little below the yield.
 
 ## Outputs
 Text only. For each series and w: return a year, volatility, largest fall with the peak, trough and recovery dates,
-longest time below a peak in months, worst 12 months (series 2: 252 closes), trades (the start is one), and the return
-at 100% minus the return at w. Then the chosen w, or the statement that no w meets L.
+longest time below a peak in months, worst 12 months (series 2: 252 days), trades (the start is one), and the return
+at 100% minus the return at w. Then the chosen w, or the statement that no w meets L, with the fall of
+the stress line at 40% and exit code 1.
 
 ## Assumptions
 The band, the cost, the check day and the list of w are frozen by the design (condition A). They have no record in
@@ -46,7 +48,7 @@ The band, the cost, the check day and the list of w are frozen by the design (co
 | What | Path or command |
 |---|---|
 | Code | `rust/src/trading/base_sleeve.rs` |
-| Command | `fa trade base-sleeve --max-fall L --cache data/raw` |
+| Command | `fa trade base-sleeve --cache data/raw` |
 | Tests | `rust/src/trading/base_sleeve_tests.rs` |
 
 ## Review status

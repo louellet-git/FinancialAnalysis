@@ -63,11 +63,11 @@ fn the_start_allocation_costs() {
 fn the_largest_fall_has_its_dates_and_the_time_below_the_peak() {
     // values: 0.999, 1.0989, 0.54945, 0.65934, 1.31868, 1.186812
     let s = monthly(&[0.1, -0.5, 0.2, 1.0, -0.1]);
-    let r = stats(&s, 1.0);
+    let r = stats(&s, 1.0).unwrap();
     close(r.fall, 0.5);
     assert_eq!((s.label(r.peak), s.label(r.trough), r.recovered.map(|i| s.label(i))), ("2000-01".into(), "2000-02".into(), Some("2000-04".into())));
     assert_eq!((r.longest_months, r.longest_open, r.trades, r.worst_12m), (3.0, false, 1, None));
-    let r = stats(&monthly(&[0.1, -0.5, 0.0, 0.0, 0.0]), 1.0);
+    let r = stats(&monthly(&[0.1, -0.5, 0.0, 0.0, 0.0]), 1.0).unwrap();
     assert_eq!((r.recovered, r.longest_months, r.longest_open), (None, 4.0, true));
 }
 
@@ -75,12 +75,12 @@ fn the_largest_fall_has_its_dates_and_the_time_below_the_peak() {
 fn return_volatility_and_worst_12_months() {
     let mut m = vec![0.0; 24];
     m[0] = 0.21;
-    close(stats(&monthly(&m), 1.0).annual, (0.999_f64 * 1.21).sqrt() - 1.0);
+    close(stats(&monthly(&m), 1.0).unwrap().annual, (0.999_f64 * 1.21).sqrt() - 1.0);
     // returns +10% and -10%: sample standard deviation sqrt(0.02)
-    close(stats(&monthly(&[0.1, -0.1]), 1.0).vol, 0.02_f64.sqrt() * 12_f64.sqrt());
+    close(stats(&monthly(&[0.1, -0.1]), 1.0).unwrap().vol, 0.02_f64.sqrt() * 12_f64.sqrt());
     let mut m = vec![0.0; 13];
     (m[0], m[12]) = (-0.2, -0.1);
-    close(stats(&monthly(&m), 1.0).worst_12m.unwrap(), -0.2);
+    close(stats(&monthly(&m), 1.0).unwrap().worst_12m.unwrap(), -0.2);
 }
 
 #[test]
@@ -98,31 +98,103 @@ fn the_choice_needs_both_series_and_a_tie_at_l_passes() {
 fn the_stress_line_does_not_choose_and_is_printed_next_to_l() {
     let calm = monthly(&[0.0, -0.1, 0.0]);
     let crash = monthly(&[0.0, -0.8, 0.0]);
-    let text = report(&[calm.clone(), calm.clone(), crash.clone()], 0.35);
-    assert!(text.contains("Chosen w = 100%"), "{text}");
+    let (text, w) = report(&[calm.clone(), calm.clone(), crash.clone()], 0.35).unwrap();
+    assert_eq!(w, Some(100));
     assert!(text.contains("largest fall 80.0% at w = 100%, L = 35.0%: the past gives no upper limit."), "{text}");
-    let text = report(&[crash, calm.clone(), calm], 0.20);
-    assert!(!text.contains("Chosen w") && text.contains("No share is chosen"), "{text}");
+    let (text, w) = report(&[crash.clone(), calm, crash], 0.20).unwrap();
+    assert_eq!(w, None);
+    // at 40%: 0.9996 to 0.3998 * 0.2 + 0.5998 bills, a fall of 32.0%
+    assert!(text.contains("No share is chosen") && text.contains("largest fall 32.0% at w = 40%, L = 20.0%"), "{text}");
 }
 
 #[test]
-fn the_command_refuses_without_max_fall_and_reads_no_data() {
-    let run = |a: &[&str]| command(Path::new("/nonexistent"), &a.iter().map(|x| x.to_string()).collect::<Vec<_>>());
-    assert!(run(&["--cache", "/nonexistent"]).unwrap_err().contains("--max-fall L is necessary"));
-    for bad in ["0.35", "100", "-35", "nan", "x"] {
-        assert!(run(&["--max-fall", bad]).unwrap_err().contains("--max-fall"), "{bad}");
+fn a_series_with_fewer_than_2_returns_is_refused() {
+    assert_eq!(stats(&monthly(&[0.1]), 1.0).unwrap_err(), "a series needs 2 returns or more, not 1");
+    let one = monthly(&[0.1]);
+    assert!(report(&[one.clone(), one.clone(), one], 0.35).is_err());
+}
+
+const GOOD: &str = "max_fall = 35\ndate = \"2000-01-02\"\nby_whom = \"someone\"\nwords = \"test words\"\n";
+
+fn git(dir: &Path, args: &[&str]) {
+    let ok = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"])
+        .args(args)
+        .output()
+        .unwrap()
+        .status
+        .success();
+    assert!(ok, "git {args:?}");
+}
+
+/// A new git repository with the limit file committed with `text`.
+fn repo_with(name: &str, text: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("fa_base_sleeve_repo_{}_{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("trading/sleeves")).unwrap();
+    git(&dir, &["init", "-q"]);
+    std::fs::write(dir.join(LIMIT_FILE), text).unwrap();
+    git(&dir, &["add", LIMIT_FILE]);
+    git(&dir, &["commit", "-qm", "limit"]);
+    dir
+}
+
+#[test]
+fn a_committed_limit_file_is_read() {
+    let dir = repo_with("good", GOOD);
+    let want = Limit { max_fall: 0.35, date: "2000-01-02".into(), by_whom: "someone".into(), words: "test words".into() };
+    assert_eq!(read_limit(&dir).unwrap(), want);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_limit_file_that_is_not_there_or_not_committed_is_refused_before_the_data() {
+    let refused = |dir: &Path, want: &str| {
+        let e = command(dir, &["--cache".to_string(), "/nonexistent".to_string()]).unwrap_err();
+        assert!(e.starts_with(LIMIT_FILE) && e.contains(want), "{e}");
+    };
+    refused(Path::new("/nonexistent"), "the file is not there");
+    let dir = repo_with("changed", GOOD);
+    std::fs::write(dir.join(LIMIT_FILE), GOOD.replace("35", "60")).unwrap();
+    refused(&dir, "not committed");
+    git(&dir, &["add", LIMIT_FILE]);
+    refused(&dir, "not committed");
+    git(&dir, &["rm", "-q", "--cached", "-f", LIMIT_FILE]);
+    refused(&dir, "not committed");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_missing_empty_or_bad_field_is_refused() {
+    for (name, text, want) in [
+        ("m1", GOOD.replace("max_fall = 35\n", ""), "'max_fall' is missing"),
+        ("m2", GOOD.replace("date = \"2000-01-02\"\n", ""), "'date' is missing"),
+        ("m3", GOOD.replace("by_whom = \"someone\"\n", ""), "'by_whom' is missing"),
+        ("m4", GOOD.replace("words = \"test words\"\n", ""), "'words' is missing"),
+        ("e1", GOOD.replace("2000-01-02", ""), "'date' is empty"),
+        ("e2", GOOD.replace("someone", "  "), "'by_whom' is empty"),
+        ("e3", GOOD.replace("test words", ""), "'words' is empty"),
+        ("b1", GOOD.replace("35", "0.35"), "in percent"),
+        ("b2", GOOD.replace("35", "100"), "in percent"),
+        ("b3", GOOD.replace("35", "-35"), "in percent"),
+        ("b4", GOOD.replace("35", "nan"), "in percent"),
+        ("b5", GOOD.replace("35", "\"35\""), "not a number"),
+        ("b6", GOOD.replace("2000-01-02", "2000-13-02"), "not YYYY-MM-DD"),
+        ("b7", GOOD.replace("max_fall = 35", "max_fall ="), "not TOML"),
+    ] {
+        let dir = repo_with(name, &text);
+        let e = read_limit(&dir).unwrap_err();
+        assert!(e.contains(want), "{name}: {e}");
+        std::fs::remove_dir_all(dir).unwrap();
     }
-    close(parse_args(Path::new("r"), &["--max-fall".into(), "35".into()]).unwrap().0, 0.35);
 }
 
 #[test]
-fn a_full_month_of_daily_bills_is_the_monthly_rate() {
-    let rf: BTreeMap<i64, f64> = [(200_101, 0.01), (200_102, 0.02)].into();
-    let d = |y, m, day| days_from_civil(y, m, day);
-    close(bill_between(&rf, d(2000, 12, 31), d(2001, 1, 31)).unwrap(), 0.01);
-    // after the last month: the last value
-    close(bill_between(&rf, d(2001, 2, 28), d(2001, 3, 31)).unwrap(), 0.02);
-    assert!(bill_between(&rf, d(2000, 11, 30), d(2000, 12, 31)).is_err());
+fn the_command_takes_no_max_fall_option() {
+    let e = command(Path::new("/nonexistent"), &["--max-fall".to_string(), "35".to_string()]).unwrap_err();
+    assert_eq!(e, "unknown option '--max-fall'");
 }
 
 /// A zip with one stored entry.
@@ -135,10 +207,15 @@ fn zip(text: &str) -> Vec<u8> {
     b
 }
 
-/// A synthetic cache with one month left out of one of the four files (0: none).
-fn cache(name: &str, skip_french: i64, skip_spy: i64, skip_shiller: i64, skip_tb: i64) -> PathBuf {
+/// Days of a synthetic daily file: each Monday to Friday from 1993-01-04 to 2026-10-09.
+fn weekdays() -> impl Iterator<Item = Date> {
+    (days_from_civil(1993, 1, 4)..=days_from_civil(2026, 10, 9)).filter(|d| super::super::calendar::weekday(*d) < 5)
+}
+
+/// A synthetic cache. `keep` leaves days out of the daily file; a month is left out of one of the other files (0: none).
+fn cache(name: &str, keep: &dyn Fn(Date) -> bool, skip_french: i64, skip_shiller: i64, skip_tb: i64) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("fa_base_sleeve_{}_{name}", std::process::id()));
-    for sub in ["macro/french", "macro/shiller", "macro/fred", "trading"] {
+    for sub in ["macro/french", "macro/shiller", "macro/fred"] {
         std::fs::create_dir_all(dir.join(sub)).unwrap();
     }
     let mut french = String::from("text\n\n,Mkt-RF,SMB,HML,RMW,CMA,RF\n");
@@ -146,11 +223,12 @@ fn cache(name: &str, skip_french: i64, skip_spy: i64, skip_shiller: i64, skip_tb
         french += &format!("{m}, 0.50, 0.00, 0.00, 0.00, 0.00, 0.25\n");
     }
     std::fs::write(dir.join(format!("macro/french/{FRENCH_PREFIX}_2000-01-01.zip")), zip(&french)).unwrap();
-    let mut spy = String::from("Date,open,high,low,close,volume\n");
-    for m in months(199_301, 199_306).filter(|m| *m != skip_spy) {
-        spy += &format!("{}-15 00:00:00-05:00,1,1,1,100,1\n", month_text(m));
+    let mut daily = String::from("text\n\n,Mkt-RF,SMB,HML,RF\n");
+    for d in weekdays().filter(|d| keep(*d)) {
+        daily += &format!("{}, 0.05, 0.00, 0.00, 0.01\n", iso(d).replace('-', ""));
     }
-    std::fs::write(dir.join("trading/SPY_1d.csv"), spy).unwrap();
+    daily += "\nCopyright\n";
+    std::fs::write(dir.join(format!("macro/french/{DAILY_PREFIX}_2000-01-01.zip")), zip(&daily)).unwrap();
     let mut shiller = String::from("month,price,dividend,earnings,cpi,gs10,estimate\n");
     for m in months(192_512, STRESS_LAST).filter(|m| *m != skip_shiller) {
         shiller += &format!("{},100,6,1,1,1,false\n", month_text(m));
@@ -166,13 +244,17 @@ fn cache(name: &str, skip_french: i64, skip_spy: i64, skip_shiller: i64, skip_tb
 
 #[test]
 fn the_loaders_read_a_synthetic_cache() {
-    let dir = cache("good", 0, 0, 0, 0);
-    let [french, spy, stress] = load(&dir).unwrap();
+    let dir = cache("good", &|_| true, 0, 0, 0);
+    let [french, daily, stress] = load(&dir).unwrap();
     // 1963-07 to 2026-09 is 759 months; the month after it in the file is not used
     assert_eq!((french.market.len(), french.label(0), french.label(759)), (759, "1963-06".into(), "2026-09".into()));
     close(french.market[0], 0.0075);
     close(french.bill[0], 0.0025);
-    assert_eq!((spy.market.len(), spy.market[0]), (5, 0.0));
+    let n = daily.market.len();
+    assert_eq!((daily.label(0), daily.label(1), daily.label(n)), ("1993-01-29".into(), "1993-02-01".into(), "2026-09-30".into()));
+    close(daily.market[0], 0.0006);
+    close(daily.bill[n - 1], 0.0001);
+    assert!(report(&[french, daily, stress.clone()], 0.35).unwrap().0.contains("start 1993-01-29, first return 1993-02-01, last 2026-09-30"));
     assert_eq!(stress.market.len(), 444);
     close(stress.market[0], 0.005);
     assert_eq!(stress.bill[95], 0.0); // 1933-12
@@ -181,15 +263,34 @@ fn the_loaders_read_a_synthetic_cache() {
 }
 
 #[test]
+fn a_bad_series_2_is_refused() {
+    let d = days_from_civil;
+    let refused = |name: &str, keep: &dyn Fn(Date) -> bool, want: &str| {
+        let dir = cache(name, keep, 0, 0, 0);
+        let e = load_daily(&dir).unwrap_err();
+        assert!(e.ends_with(want), "{name}: {e}");
+        std::fs::remove_dir_all(dir).unwrap();
+    };
+    refused("start", &|x| x != d(1993, 2, 1), "series 2 starts after 1993-02-01");
+    refused("base", &|x| x >= d(1993, 2, 1), "no day in 1993-01: series 2 starts after 1993-02-01");
+    refused("end", &|x| x != d(2026, 9, 30) && x < d(2026, 10, 1), "series 2 ends before 2026-09-30, the last day of the last month of series 1");
+    refused("empty", &|x| month_of(x) != 200_003, "the month 2000-03 has 0 days, fewer than 15");
+    // 2000-03 has 23 weekdays: without the days 1 to 13 it has 14, without 1 to 10 it has 15
+    refused("short", &|x| !(d(2000, 3, 1)..=d(2000, 3, 13)).contains(&x), "the month 2000-03 has 14 days, fewer than 15");
+    let dir = cache("fifteen", &|x| !(d(2000, 3, 1)..=d(2000, 3, 10)).contains(&x), 0, 0, 0);
+    assert!(load_daily(&dir).is_ok());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn a_missing_month_is_refused() {
-    for (name, f, s, sh, tb, want) in [
-        ("f", 200_003, 0, 0, 0, "2000-03 is missing"),
-        ("l", FRENCH_LAST, 0, 0, 0, "2026-09 is missing"),
-        ("s", 0, 199_303, 0, 0, "a month is missing"),
-        ("h", 0, 0, 194_005, 0, "months are not consecutive"),
-        ("t", 0, 0, 0, 194_005, "TB3MS: the month 1940-05"),
+    for (name, f, sh, tb, want) in [
+        ("f", 200_003, 0, 0, "2000-03 is missing"),
+        ("l", FRENCH_LAST, 0, 0, "2026-09 is missing"),
+        ("h", 0, 194_005, 0, "months are not consecutive"),
+        ("t", 0, 0, 194_005, "TB3MS: the month 1940-05"),
     ] {
-        let dir = cache(name, f, s, sh, tb);
+        let dir = cache(name, &|_| true, f, sh, tb);
         let e = load(&dir).unwrap_err();
         assert!(e.contains(want), "{name}: {e}");
         std::fs::remove_dir_all(dir).unwrap();
@@ -203,6 +304,6 @@ fn a_missing_month_is_refused() {
 fn real_files_parse() {
     let dir = PathBuf::from(std::env::var("BASE_SLEEVE_REAL_CACHE").expect("BASE_SLEEVE_REAL_CACHE"));
     for (i, s) in load(&dir).unwrap().iter().enumerate() {
-        println!("series {}: {} returns, points {} to {}", i + 1, s.market.len(), iso(s.dates[0]), iso(s.dates[s.dates.len() - 1]));
+        println!("series {}: {} returns, point 0 {}, first return {}, last {}", i + 1, s.market.len(), iso(s.dates[0]), iso(s.dates[1]), iso(s.dates[s.dates.len() - 1]));
     }
 }

@@ -98,7 +98,7 @@ USAGE:
   fa trade paper [BOT]... [--no-refresh] [--no-live]   forward paper trading (signals on the Alpaca indicative chain) (fa trade paper --help)
   fa trade pricecheck --from D --to D [--fetch]   gap between the model price and the Alpaca historical bar close (fa trade pricecheck --help)
   fa trade insurer [--bars]   backtest of one SPY put credit spread at a time, model and Alpaca bars (fa trade insurer --help)
-  fa trade base-sleeve --max-fall L [--cache DIR]   the table of the base sleeve: a fixed share in the market, the rest in bills (fa trade base-sleeve --help)
+  fa trade base-sleeve [--cache DIR]   the table of the base sleeve: a fixed share in the market, the rest in bills; L from trading/sleeves/base-sleeve.toml (fa trade base-sleeve --help)
   fa trade premium [--horizon N] [--lag N]   implied against realised variance of SPY (VIX 21 days, VIX1D 1 day)
   fa algo run|replay --strategy demo [--date D] [--poll-secs N] [--max-pos N] [--max-loss USD] ...   algo engine, own paper simulator, no order (fa algo --help)
   fa sync [TICKER...] [--tickers-file F] [--only A,B] [--skip A,B] [--force] [--dry-run] [--max-minutes N]
