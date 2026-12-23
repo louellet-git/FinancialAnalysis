@@ -2,7 +2,8 @@
 id: T-20261223-yahoo-stock-prices
 title: "Yahoo leaves the source order of the daily stock prices"
 area: importer
-status: review
+status: done
+merged: pull request 654
 owner: louellet-git
 requested_by: louellet-git
 head: technology

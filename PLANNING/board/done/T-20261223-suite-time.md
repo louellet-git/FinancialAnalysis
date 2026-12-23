@@ -2,7 +2,8 @@
 id: T-20261223-suite-time
 title: "The full test suite takes half of its processor time or less, with the same protection"
 area: importer
-status: review
+status: done
+merged: pull request 654
 owner: louellet-git
 requested_by: louellet-git
 head: technology

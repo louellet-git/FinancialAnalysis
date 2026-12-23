@@ -2,7 +2,7 @@
 id: T-20261223-yahoo-fund-distributions
 title: "The distributions of URA come from a source with clear terms, not from Yahoo"
 area: importer
-status: review
+status: backlog
 owner: louellet-git
 requested_by: louellet-git
 head: technology
@@ -31,3 +31,4 @@ Code: `rust/src/market/fund_distributions.rs`, `fund_attribution.rs`. The total-
    known.
 3. **SEC filings:** the N-CSR financial highlights give the distributions per share for each fiscal year (to 31 October), with no ex-date. The
    repo used them as the cross-check of 2021 to 2025. They can confirm a sum. They cannot give the ex-dates of the acceptance line.
+- 2026-12-23: the Yahoo loader is out (pull request 654). The acceptance is not met: no permitted source with the ex-dates is known. The ticket waits for the read of the terms of a source.

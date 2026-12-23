@@ -2,7 +2,8 @@
 id: T-20261223-alpaca-rows-not-in-files
 title: "No command writes an Alpaca price row into a clone of the store"
 area: importer
-status: review
+status: done
+merged: pull request 654
 owner: louellet-git
 requested_by: louellet-git
 head: technology

@@ -2,7 +2,8 @@
 id: T-20261222-session-cost
 title: "Cost of the heads: the cost by class for each session and day, the scheduled tasks, and a kept build"
 area: planning
-status: review
+status: done
+merged: pull request 654
 owner: louellet-git
 requested_by: louellet-git
 head: technology

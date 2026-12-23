@@ -2,7 +2,8 @@
 id: T-20261223-yahoo-futures
 title: "The futures values come from a source with clear terms, not from Yahoo, or the command stops"
 area: importer
-status: review
+status: done
+merged: pull request 654
 owner: louellet-git
 requested_by: louellet-git
 head: technology
