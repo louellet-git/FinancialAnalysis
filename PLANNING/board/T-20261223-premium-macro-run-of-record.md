@@ -2,7 +2,7 @@
 id: T-20261223-premium-macro-run-of-record
 title: "The premium-macro test: the run of record on the one-engine series of the new base"
 area: research
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 head: economics
