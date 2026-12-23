@@ -105,7 +105,7 @@ fn cash_and_liabilities_count_at_the_market_value() {
     let v = value(&l);
     close(v.covered, 0.8);
     close(v.ratio, 1.0 + 0.8 * -0.05);
-    assert_eq!(refusal(&l, 0.0), None);
+    assert_eq!(refusal(&l, 0.0, 0.0), None);
 }
 
 #[test]
@@ -137,13 +137,13 @@ fn refusals() {
         l.push(line("X", k, w, None));
         l
     };
-    assert!(refusal(&with(Kind::Short, -0.06), 0.0).unwrap().contains("short"));
-    assert!(refusal(&three(), 0.06).unwrap().contains("derivatives"));
-    assert_eq!(refusal(&three(), 0.05), None);
-    assert!(refusal(&with(Kind::Other, 0.11), 0.0).unwrap().contains("bond, loan"));
-    assert!(refusal(&with(Kind::Other, 0.06), 0.0).unwrap().contains("leveraged"));
+    assert!(refusal(&with(Kind::Short, -0.06), 0.0, 0.0).unwrap().contains("short"));
+    assert!(refusal(&three(), 0.06, 0.0).unwrap().contains("derivatives"));
+    assert_eq!(refusal(&three(), 0.05, 0.0), None);
+    assert!(refusal(&with(Kind::Other, 0.11), 0.0, 0.0).unwrap().contains("bond, loan"));
+    assert!(refusal(&with(Kind::Other, 0.06), 0.0, 0.0).unwrap().contains("leveraged"));
     let half: Vec<Line> = three().into_iter().map(|x| Line { weight: x.weight * 0.4, ..x }).collect();
-    assert!(refusal(&half, 0.0).unwrap().contains("not an equity fund"));
+    assert!(refusal(&half, 0.0, 0.0).unwrap().contains("not an equity fund"));
 }
 
 #[test]
@@ -225,4 +225,119 @@ fn the_premium_needs_a_dated_net_asset_value_and_the_close_of_that_date() {
     assert!(premium(None, None, "2026-12-23", Some(&s)).unwrap_err().contains("share count"));
     assert!(premium(Some(100.0), Some("2026-12-02"), "2026-12-23", Some(&s)).unwrap_err().contains("no close"));
     assert!(premium(Some(100.0), Some("2026-12-01"), "2026-11-30", Some(&s)).unwrap_err().contains("after"));
+}
+
+#[test]
+fn the_isin_file_gives_a_ticker_that_the_name_does_not_give() {
+    let names = HashMap::new();
+    let isin: HashMap<String, String> = [("CA0000000001".to_string(), "ZZZ".to_string())].into();
+    let series = |t: &str| (t == "ZZZ").then(|| vec![("2026-06-30".to_string(), 10.0), ("2026-12-01".to_string(), 12.0)]);
+    let m = Mapping { isin: &isin, names: &names, splits: &[], series: &series };
+    let mut h = holding("Foreign Name", "EC", 1000.0, 100.0);
+    h.isin = "CA0000000001".into();
+    let (l, now) = map_line(&h, 10_000.0, "2026-06-30", "2026-12-01", &m);
+    assert_eq!((l.ticker.as_deref(), now), (Some("ZZZ"), Some(12.0)));
+}
+
+#[test]
+fn an_old_close_or_no_price_file_gives_no_model() {
+    let names = name_index(r#"{"0":{"cik_str":1,"ticker":"AAA","title":"Alpha Corp"},"1":{"cik_str":2,"ticker":"BBB","title":"Beta Corp"}}"#).unwrap();
+    let isin = HashMap::new();
+    let series = |t: &str| (t == "AAA").then(|| vec![("2026-06-30".to_string(), 10.0), ("2026-11-20".to_string(), 12.0)]);
+    let m = Mapping { isin: &isin, names: &names, splits: &[], series: &series };
+    let map = |name: &str, report: &str, as_of: &str| map_line(&holding(name, "EC", 1000.0, 100.0), 10_000.0, report, as_of, &m).0;
+    // 10 days after the last close: used; 11 days: not used
+    assert!(map("Alpha Corp", "2026-06-30", "2026-11-30").rel.is_some());
+    let l = map("Alpha Corp", "2026-06-30", "2026-12-01");
+    assert_eq!((l.rel, l.reason.as_str()), (None, "no close on the as-of date"));
+    assert_eq!(map("Alpha Corp", "2026-07-11", "2026-11-30").reason, "no price file or no close at the report date");
+    let l = map("Beta Corp", "2026-06-30", "2026-11-30");
+    assert_eq!((l.ticker, l.reason.as_str()), (None, "no price file or no close at the report date"));
+}
+
+#[test]
+fn two_share_classes_of_one_company_each_take_their_ticker() {
+    let names = name_index(r#"{"0":{"cik_str":7,"ticker":"AAA","title":"Alpha Corp"},"1":{"cik_str":7,"ticker":"AAB","title":"Alpha Corp"}}"#).unwrap();
+    let isin = HashMap::new();
+    let series = |t: &str| Some(vec![("2026-06-30".to_string(), if t == "AAB" { 10.0 } else { 100.0 })]);
+    let m = Mapping { isin: &isin, names: &names, splits: &[], series: &series };
+    let map = |val: f64| map_line(&holding("Alpha Corp Class A", "EC", val, 100.0), 10_000.0, "2026-06-30", "2026-06-30", &m).0;
+    let (a, b) = (map(10_000.0), map(1_000.0));
+    assert_eq!((a.ticker.as_deref(), b.ticker.as_deref()), (Some("AAA"), Some("AAB")));
+    assert_eq!((a.company.as_str(), b.company.as_str()), ("7", "7"));
+}
+
+/// A cache with one report of two stocks (60% and 40%), the ticker file and the closes; `extra` is added to the lines.
+fn made_cache(name: &str, extra: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("fa_fund_value_{name}_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let put = |p: &str, text: &str| {
+        let p = dir.join(p);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    };
+    let stock = |n: &str, v: u32| format!("<invstOrSec><name>{n}</name><balance>{}</balance><units>NS</units><valUSD>{v}</valUSD><pctVal>0</pctVal><payoffProfile>Long</payoffProfile><assetCat>EC</assetCat></invstOrSec>", v / 10);
+    let xml = format!("<submissionType>NPORT-P</submissionType><genInfo><seriesId>S</seriesId></genInfo><repPdDate>2026-06-30</repPdDate><fundInfo><netAssets>1000</netAssets></fundInfo>{}{}{extra}", stock("Alpha Corp", 600), stock("Beta Corp", 400));
+    put("FND/nport/0000000001-26-000001.xml", &xml);
+    put("FND/nport/0000000001-26-000001.meta.json", r#"{"filed":"2026-08-27"}"#);
+    put("_sec/company_tickers.json", r#"{"0":{"cik_str":1,"ticker":"AAA","title":"Alpha Corp"},"1":{"cik_str":2,"ticker":"BBB","title":"Beta Corp"}}"#);
+    for t in ["AAA", "BBB"] {
+        put(&format!("{t}/prices.json"), r#"[{"date":"2026-06-30","close":10.0},{"date":"2026-09-01","close":10.0}]"#);
+    }
+    dir
+}
+
+fn full_run(dir: &std::path::Path, p50: &[(&str, f64)]) -> (u8, String) {
+    let out = dir.join("out.csv");
+    let args: Vec<String> = ["FND", "--as-of", "2026-09-01", "--cache", dir.to_str().unwrap(), "--out", out.to_str().unwrap()].iter().map(|s| s.to_string()).collect();
+    let rows = |_: &[String], _: &HashMap<String, f64>| {
+        Ok(p50
+            .iter()
+            .map(|&(t, x)| ScreenRow {
+                ticker: t.into(),
+                name: t.into(),
+                status: "OK".into(),
+                template: "standard".into(),
+                outcome: Ok(crate::dcf::auto_cli::ScreenValue { p10: x, p50: x, p90: x, mean: x, ..Default::default() }),
+            })
+            .collect())
+    };
+    let code = run_with(std::path::Path::new("."), &args, Some(&rows)).unwrap();
+    (code, std::fs::read_to_string(out).unwrap_or_default())
+}
+
+#[test]
+fn a_full_run_gives_its_exit_code_and_marks_a_past_date() {
+    let dir = made_cache("run", "");
+    let (code, csv) = full_run(&dir, &[("AAA", 12.0), ("BBB", 8.0)]);
+    assert_eq!(code, 0);
+    assert!(csv.starts_with("# not point in time: the ticker map is of "), "{csv}");
+    assert!(csv.contains("Alpha Corp,Equity,AAA,0.60000000,0.60000000,1.000000,12.0000"), "{csv}");
+    // one model of 40% of net assets: not a fund value
+    assert_eq!(full_run(&dir, &[("BBB", 8.0)]).0, 3);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_covered_call_fund_is_refused() {
+    // a written call with a value of 1.5% of net assets and no notional amount: far below the derivative limit of 5%
+    let call = "<invstOrSec><name>call on an index</name><balance>-1</balance><units>NC</units><valUSD>-15</valUSD><pctVal>-1.5</pctVal><assetCat>DE</assetCat><derivativeInfo><optionSwaptionWarrantDeriv derivCat=\"OPT\"><putOrCall>Call</putOrCall><writtenOrPur>Written</writtenOrPur><shareNo>100</shareNo><exercisePrice>11</exercisePrice></optionSwaptionWarrantDeriv></derivativeInfo></invstOrSec>";
+    let dir = made_cache("call", call);
+    let xml = std::fs::read_to_string(dir.join("FND/nport/0000000001-26-000001.xml")).unwrap();
+    close(written_options(&xml), 15.0);
+    close(derivative_exposure(&xml), 15.0);
+    let (code, csv) = full_run(&dir, &[("AAA", 12.0), ("BBB", 8.0)]);
+    assert_eq!((code, csv.as_str()), (3, ""));
+    assert!(refusal(&three(), 0.015, 0.015).unwrap().contains("written options"));
+    assert_eq!(refusal(&three(), 0.015, 0.0), None);
+    // a bought option is not a written one
+    let bought = xml.replace(">Written<", ">Purchased<").replace("<valUSD>-15</valUSD>", "<valUSD>15</valUSD>");
+    close(written_options(&bought), 0.0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn only_a_date_before_today_has_the_note() {
+    assert_eq!(not_point_in_time("2026-12-23", "2026-12-23", "2026-12-22"), None);
+    assert!(not_point_in_time("2026-12-22", "2026-12-23", "2026-12-20").unwrap().contains("ticker map is of 2026-12-20"));
 }

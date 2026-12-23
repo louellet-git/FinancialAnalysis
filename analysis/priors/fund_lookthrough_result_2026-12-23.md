@@ -7,6 +7,9 @@ the price of a fund. A screen, not a reviewed valuation. Not audited.
 Does one command give the look-through value of a real S&P 500 ETF, and does it agree with the S&P 500 models of
 `fa dcf screen`?
 
+This is a screen. The limits of record A-054 were not registered in git before the run (design page, "Order of the
+work").
+
 **Answer:** yes for IVV. Value / net asset value 0.651 with a covered share of 85.8%. Each holding has the same model
 value as in the screen; the difference of the totals is from the weights and from the part with no model. URA has no
 fund value.
@@ -15,7 +18,8 @@ fund value.
 Store `fa-data` commit 385e6c48e (read only). IVV N-PORT: `fa fund holdings IVV --cache CACHE` (5 SEC requests,
 2 seconds between them, 2026-12-23). CACHE is a scratch folder of links to the store, with the IVV reports.
 SPY is not in the SEC fund ticker file, so IVV is used. Seed 7, 4,000 paths. SHA-256 of `fa`:
-`529b0a80a2837d16c69b76405b6c8349a64bd4acae042a892a64828c0e18c711`.
+`e649aeb9acdcc615b881e28e473609ff8927f41e307bc3de19d24567104010b1` (commit `2fddabc1` with the changes after the
+review; all runs of the four commands below and of `fa dcf drivers IBM` again on 2026-12-23).
 
 ```bash
 fa dcf fund IVV --as-of 2026-12-23 --cache CACHE --out ivv.csv
@@ -26,7 +30,8 @@ fa dcf screen --tickers-file rust/mapcheck/universe/sp500.txt --cache CACHE --as
 
 ## IVV (as of 2026-12-23)
 Report date 2026-09-30, filed 2026-11-27, 84 days old; net assets $881.269 bn. 503 equity lines, 416 with a model.
-Weights of the report date (7 lines have no close at both dates).
+Weights of the report date, not of 2026-12-23: 7 lines with 0.8% of net assets have no close at both dates, and the
+move needs all lines.
 
 | Measure | Value |
 |---|---|
@@ -53,6 +58,9 @@ The screen gives 420 of 503 tickers a value. Sum of (P50 x shares) over sum of (
 | 4. `fa dcf fund` covered part | 0.594 | no model value differs by more than 0.001 |
 | 5. `fa dcf fund` value / net asset value | 0.651 | the 14.2% with no model counts at 1 |
 
+Step 4 against step 1 to 3 uses the same screen code and the same model values. It checks the arithmetic and the
+weights only; it is not an independent check of a value.
+
 The step 5 is the large one. It is an assumption (ratio 1), not a result of a model. The low ratio of the covered part
 is the known level of the automatic model against the market (`docs/models/auto-path-model.md`, limits); it is not
 evidence that the fund is expensive.
@@ -70,6 +78,8 @@ with no revenue 6.1% (Oklo), no us-gaap data 3.1%, cash 3.4%.
 ## Checks
 - Poison test on URA: a report filed 2026-12-02 does not change the output of 2026-12-01 (the two outputs are equal).
   The same file with the filing date 2026-11-30 is read. Unit test: `a_report_that_is_not_public_on_the_date_is_not_read`.
+- The poison test on URA and the run of 2026-09-28 below were made with the program before the review
+  (SHA-256 `529b0a80…`); the report selection did not change.
 - `--as-of 2026-09-28` reads the report of 2026-04-30, not that of 2026-07-31 (filed 2026-09-29).
 - `fa dcf drivers IBM`: $83.84 / $151.84 / $258.03 (no change).
 
@@ -77,6 +87,10 @@ with no revenue 6.1% (Oklo), no us-gaap data 3.1%, cash 3.4%.
 The first run of IVV (covered 85.6%, ratio 0.652) showed two faults. (1) The independence band was around the sum of
 the P50 (0.604 to 0.788) and did not have the sum of the means in it: the centre is now the sum of the means. (2) 12
 lines found no ticker because of name forms of the SEC ("HORTON D R INC", "US BANCORP \DE\"): 4 stay. No limit changed.
+
+## Changes after the review
+Written options above 0.1% of net assets are refused; a past date prints "not point in time"; the output says what a
+low ratio is and why the weights are old. No number of IVV or URA moved. 20 unit tests (`--lib fund_value`).
 
 ## Limits
 - Survivorship and names: the ticker file and the S&P 500 list are those of today. Only D = today was run for IVV.

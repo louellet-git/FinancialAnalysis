@@ -19,6 +19,9 @@ pub const COVERED_MIN: f64 = 0.75;
 pub const LEVERAGE_MAX: f64 = 1.05;
 /// Derivative notional plus short lines above this share of net assets: refused (A-054).
 pub const DERIVATIVE_MAX: f64 = 0.05;
+/// Written options with a market value above this share of net assets: refused (A-054). The value is the measure because an
+/// option line gives no notional amount.
+pub const WRITTEN_OPTION_MAX: f64 = 0.001;
 /// Long lines that are not equity, cash or derivative above this share: a bond, loan, private or commodity fund (A-054).
 pub const OTHER_MAX: f64 = 0.10;
 /// Equity lines below this share of net assets: not an equity fund (A-054).
@@ -85,6 +88,27 @@ pub fn derivative_exposure(xml: &str) -> f64 {
         .sum()
 }
 
+/// The market value (size) of the written options in US dollars: a derivative line with `writtenOrPur` = Written, or an
+/// option line with a negative value.
+pub fn written_options(xml: &str) -> f64 {
+    let Ok(rep) = crate::market::fund_holdings::parse_report(xml) else { return 0.0 };
+    xml.split("<invstOrSec>")
+        .skip(1)
+        .zip(&rep.holdings)
+        .filter(|(part, h)| {
+            let item = part.split("</invstOrSec>").next().unwrap_or(part);
+            let written = item.split("<writtenOrPur>").nth(1).is_some_and(|x| x.trim_start().starts_with("Written"));
+            kind(h) == Kind::Derivative && (written || (item.contains("<optionSwaptionWarrantDeriv") && h.val_usd < 0.0))
+        })
+        .map(|(_, h)| h.val_usd.abs())
+        .sum()
+}
+
+/// The note of an as-of date before today: the two ticker maps are not those of that date.
+pub fn not_point_in_time(as_of: &str, today: &str, ticker_file_date: &str) -> Option<String> {
+    (as_of < today).then(|| format!("not point in time: the ticker map is of {ticker_file_date} (file date of _sec/company_tickers.json; the ISIN map is that of the program)"))
+}
+
 /// The newest report (by report date) with a filing date on or before `as_of`. A report with no filing date is not read.
 pub fn newest_public(all: Vec<Loaded>, as_of: &str) -> Option<Loaded> {
     let public = all.into_iter().filter(|l| !l.filed.is_empty() && l.filed.as_str() <= as_of && l.report.report_date.as_str() <= as_of).collect();
@@ -147,12 +171,15 @@ impl FundValue {
     }
 }
 
-/// The reason to refuse the fund, from the lines at the report date. `derivatives`: the exposure over net assets.
-pub fn refusal(lines: &[Line], derivatives: f64) -> Option<String> {
+/// The reason to refuse the fund, from the lines at the report date. `derivatives`: the exposure over net assets;
+/// `written`: the value of the written options over net assets.
+pub fn refusal(lines: &[Line], derivatives: f64, written: f64) -> Option<String> {
     let sum = |k: Kind| lines.iter().filter(|l| l.kind == k).map(|l| l.weight.abs()).sum::<f64>();
     let (equity, other, short) = (sum(Kind::Equity), sum(Kind::Other), sum(Kind::Short));
     let pc = |x: f64| format!("{:.1}%", x * 100.0);
-    if derivatives + short > DERIVATIVE_MAX {
+    if written > WRITTEN_OPTION_MAX {
+        Some(format!("written options have a value of {:.2}% of net assets (limit {}): the upside of the holdings is sold", written * 100.0, pc(WRITTEN_OPTION_MAX)))
+    } else if derivatives + short > DERIVATIVE_MAX {
         Some(format!("derivatives (notional {}) and short positions ({}) are above {} of net assets", pc(derivatives), pc(short), pc(DERIVATIVE_MAX)))
     } else if other > OTHER_MAX {
         Some(format!("{} of net assets is not equity and not cash (limit {}): a bond, loan, private or commodity fund", pc(other), pc(OTHER_MAX)))
@@ -355,7 +382,15 @@ pub fn run(repo: &Path, args: &[String]) -> u8 {
     }
 }
 
+/// The screen rows of the tickers, with their closes on the as-of date.
+type Models<'a> = dyn Fn(&[String], &HashMap<String, f64>) -> R<Vec<ScreenRow>> + 'a;
+
 fn run_inner(repo: &Path, args: &[String]) -> R<u8> {
+    run_with(repo, args, None)
+}
+
+/// `run_inner` with the models of a test in place of the automatic model.
+fn run_with(repo: &Path, args: &[String], models: Option<&Models>) -> R<u8> {
     if args.is_empty() || args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{USAGE}");
         return Ok(0);
@@ -381,7 +416,17 @@ fn run_inner(repo: &Path, args: &[String]) -> R<u8> {
     let jobs = jobs_of(&o)?;
 
     let series_id = std::fs::read_to_string(cache.join("_sec").join("company_tickers_mf.json")).ok().and_then(|t| series_of(&t, &ticker).ok()).map(|s| s.series_id);
+    let names_path = cache.join("_sec").join("company_tickers.json");
+    let file_date = std::fs::metadata(&names_path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+    let file_date = file_date.map_or_else(|| "an unknown date".to_string(), |d| {
+        let (y, m, day) = crate::curve::civil_from_days((d.as_secs() / 86_400) as i64);
+        format!("{y:04}-{m:02}-{day:02}")
+    });
+    let note = not_point_in_time(&as_of, &crate::market::today_iso(), &file_date);
     let Some(loaded) = newest_public(read_cached_reports(&cache, &ticker, series_id.as_deref()), &as_of) else {
+        if let Some(n) = &note {
+            println!("{n}");
+        }
         println!("{ticker}: no value. No N-PORT report that was public on {as_of} in {}/{ticker}/nport (fa fund holdings {ticker}; a commodity trust files none).", cache.display());
         return Ok(3);
     };
@@ -393,11 +438,14 @@ fn run_inner(repo: &Path, args: &[String]) -> R<u8> {
     let path = cache.join(&ticker).join("nport").join(format!("{}.xml", loaded.accession));
     let xml = std::fs::read_to_string(&path).map_err(|x| DcfError(format!("{}: {x}", path.display())))?;
     let derivatives = derivative_exposure(&xml) / net;
+    let written = written_options(&xml) / net;
     let age = as_of_day - mapcheck::dates::parse(&report.report_date).ok_or_else(|| DcfError("bad report date".into()))?;
     println!("{ticker}  LOOK-THROUGH VALUE as of {as_of}. A screen, not a reviewed valuation.");
+    if let Some(n) = &note {
+        println!("{n}");
+    }
     println!("report: {} (report date {}, {age} days old; filed {}); {} lines; net assets ${:.3} bn", loaded.accession, report.report_date, loaded.filed, report.holdings.len(), net / 1e9);
 
-    let names_path = cache.join("_sec").join("company_tickers.json");
     let names = name_index(&std::fs::read_to_string(&names_path).map_err(|x| DcfError(format!("{}: {x}", names_path.display())))?).map_err(DcfError)?;
     let isin = parse_map(include_str!("../market/fund_ticker_map.csv"));
     let splits = super::share_basis::load_or_warn(&cache);
@@ -415,17 +463,22 @@ fn run_inner(repo: &Path, args: &[String]) -> R<u8> {
             line
         })
         .collect();
-    if let Some(why) = refusal(&lines, derivatives) {
+    if let Some(why) = refusal(&lines, derivatives, written) {
         println!("REFUSED: {why}. No look-through value.");
         return Ok(3);
     }
 
-    let (table, fade) = load_table(&table_path(repo, &o))?;
     let mut tickers: Vec<String> = closes.keys().cloned().collect();
     tickers.sort();
-    let (inputs, _) = map_inputs_pit(&cache, &tickers, &as_of, as_of_day, jobs)?;
-    let cfg = ScreenConfig { table: &table, fade: &fade, rules: Default::default(), sims, seed, implied_rate: false };
-    let (rows, _) = screen_rows(&inputs, &cache, &as_of, &closes, &cfg, jobs)?;
+    let rows = match models {
+        Some(f) => f(&tickers, &closes)?,
+        None => {
+            let (table, fade) = load_table(&table_path(repo, &o))?;
+            let (inputs, _) = map_inputs_pit(&cache, &tickers, &as_of, as_of_day, jobs)?;
+            let cfg = ScreenConfig { table: &table, fade: &fade, rules: Default::default(), sims, seed, implied_rate: false };
+            screen_rows(&inputs, &cache, &as_of, &closes, &cfg, jobs)?.0
+        }
+    };
     attach(&mut lines, &rows, &closes);
     let v = value(&lines);
 
@@ -435,7 +488,13 @@ fn run_inner(repo: &Path, args: &[String]) -> R<u8> {
     if v.moved {
         println!("weights: moved to {as_of} with the closes of all equity lines (net assets x {:.4})", v.nav_factor);
     } else {
-        println!("weights: those of the report date {} ({} equity lines have no close at both dates)", report.report_date, count(&|l| l.kind == Kind::Equity && l.rel.is_none()));
+        let stuck: f64 = lines.iter().filter(|l| l.kind == Kind::Equity && l.rel.is_none()).map(|l| l.weight).sum();
+        println!(
+            "weights: those of the report date {}, not of {as_of} ({} equity lines, {} of net assets, have no close at both dates; the move needs all lines)",
+            report.report_date,
+            count(&|l| l.kind == Kind::Equity && l.rel.is_none()),
+            pc(stuck)
+        );
     }
     println!("lines: {} equity, {} of them with a model; covered share {} of net assets (equity {})", count(&|l| l.kind == Kind::Equity), count(&|l| l.model.is_some()), pc(v.covered), pc(v.equity));
     if derivatives > 0.0 {
@@ -465,6 +524,10 @@ fn run_inner(repo: &Path, args: &[String]) -> R<u8> {
     let t: Vec<String> = templates.iter().map(|(k, (n, w))| format!("{k} {} ({n})", pc(*w))).collect();
     println!("  of this, in templates that are not standard: {}", if t.is_empty() { "none".into() } else { t.join(", ") });
 
+    if lines.iter().any(|l| l.kind == Kind::Cash) {
+        println!("  cash lines can hold the collateral of securities lending; the fund owes it back (a liability), so it adds nothing to the value");
+    }
+
     let mut order: Vec<usize> = (0..lines.len()).collect();
     order.sort_by(|&a, &b| v.weights[b].total_cmp(&v.weights[a]));
     println!("\nLARGEST LINES\n  {:<34} {:<7} {:>7} {:>9}", "name", "ticker", "weight", "P50/price");
@@ -486,6 +549,9 @@ fn run_inner(repo: &Path, args: &[String]) -> R<u8> {
     } else {
         println!("  not a fund value: the covered share {} is below {} (A-054)", pc(v.covered), pc(COVERED_MIN));
     }
+    if v.covered_ratio.is_some() {
+        println!("  a low ratio is the known level of the automatic model against the market; it is not evidence that the fund is expensive");
+    }
     if v.floored > 0 {
         println!("  {} models have a P50 below 0 and count as 0", v.floored);
     }
@@ -495,7 +561,8 @@ fn run_inner(repo: &Path, args: &[String]) -> R<u8> {
     }
 
     if let Some(out) = o.get("--out") {
-        let mut text = String::from("name,kind,ticker,weight_report,weight,rel,p10,p50,p90,mean,price,template,reason\n");
+        let mut text = note.as_ref().map_or_else(String::new, |n| format!("# {n}\n"));
+        text.push_str("name,kind,ticker,weight_report,weight,rel,p10,p50,p90,mean,price,template,reason\n");
         for (l, w) in lines.iter().zip(&v.weights) {
             let m = l.model.map_or(",,,,".to_string(), |m| format!("{:.4},{:.4},{:.4},{:.4},{:.4}", m.p10, m.p50, m.p90, m.mean, m.price));
             text.push_str(&format!(

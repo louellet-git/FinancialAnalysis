@@ -1,7 +1,18 @@
 # Design: the look-through value of an ETF (`fa dcf fund`)
 
-Ticket `T-20261119-evaluator-etf-fund`. Written 2026-12-23, before the code and before the first run.
-No rule below is set from the price of a fund, and no limit is chosen from a result.
+Ticket `T-20261119-evaluator-etf-fund`. No rule below is set from the price of a fund.
+
+**Order of the work.** The agent that wrote this page wrote its first text on 2026-12-23 before the code and before the
+first run. git does not show this order: one commit (`5b3dc599`) holds the design, the code and the result, and the
+commit before it (`90b0dd22`) changes only the board ticket. **The limits were not registered in git before the run.**
+The page was changed after the first run (items 3 and 7) and after a review (items 4, 6 and the refusal of written
+options). This is a screen, not a test.
+
+**The 75% of item 8.** It was chosen in the first text, before the IVV report was fetched and before any run, so no IVV
+number was known. It was not chosen blind to the kind of fund: the writer expected that an S&P 500 fund has about 75%
+to 80% covered, because banks, insurers and REITs have no model (general knowledge of their size, not measured). 80%
+was also considered. The reasons against 50% and 90% in record A-054 were written after the first IVV run (covered
+85.6%): read the reason against 90% as made with that result known.
 
 ## Question
 
@@ -22,6 +33,9 @@ What is an ETF worth if each holding is worth its model value, and how much of t
 4. **Weights.** w = valUSD / net assets. If each equity line has a ticker with a close at the report date and at D,
    the value of each equity line moves with its close, and the net assets move by the sum of the changes. Else the
    weights are those of the report date, and the output says it. A close is the last one in the 10 days to the date.
+   One line with no ticker is enough to keep the old weights, so a real fund nearly always has them (IVV: yes). The
+   other choice, to move the matched lines and hold the others at 1, is not used: it mixes two dates, it takes a price
+   change of zero for the lines with no ticker (in URA most of the fund), and it needs one more limit.
 5. **Model.** `fa dcf screen` for the tickers, with the company facts filed on or before D, 4,000 paths, seed 7,
    default rules. a = P50 / close(D). A negative model value is 0 (the owner of a share has limited liability).
 6. **Fund ratio.** R = value / net asset value = 1 + sum over the modelled lines of w (a - 1). So each other line, the
@@ -51,11 +65,15 @@ What is an ETF worth if each holding is worth its model value, and how much of t
 |---|---|
 | No report public on D | no N-PORT of the series (a commodity trust files none) |
 | Leveraged fund | long lines that are not cash and not derivative above 105% |
+| Fund that writes options | market value of the written options above 0.1% (added after a review) |
 | Derivatives and short positions | notional of the derivatives (else their value) plus the short lines above 5% |
 | Bond, loan, private or commodity fund | long lines that are not equity, cash or derivative above 10% |
 | Not an equity fund | equity lines below 50% |
 
-The limits 105%, 5%, 10% and 50% are judgements (record A-054). An index fund that holds futures for its cash is far
+The limits 0.1%, 105%, 5%, 10% and 50% are judgements (record A-054).
+An option line gives no notional amount, so the 5% limit does not see a covered-call fund. The market value is used and
+not contracts x multiplier x strike: no option report is in the cache, so the meaning of the fields for the size of a
+contract is not verified. An index fund that holds futures for its cash is far
 below 5%.
 
 ## Test of acceptance

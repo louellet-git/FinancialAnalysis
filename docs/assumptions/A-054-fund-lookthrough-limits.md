@@ -1,12 +1,14 @@
 # A-054: limits and dependence of the look-through value of an ETF
 
-Updated: 2026-12-23. Commit: 90b0dd22 (the code of this change is not in it).
+Updated: 2026-12-23. Commit: 5b3dc599, and the changes after its review (not committed when this was written).
+The limits were not registered in git before the run: one commit holds design, code and result.
 
 ## Choice
 | Name | Value |
 |---|---|
 | Smallest covered share for a fund value (`COVERED_MIN`) | 75% of net assets |
 | Range | two limits: full dependence, and independence (central limit, centred on the sum of the means) |
+| Written options, market value (`WRITTEN_OPTION_MAX`, added after the review) | 0.1% of net assets |
 | Derivative notional plus short lines (`DERIVATIVE_MAX`) | 5% of net assets |
 | Long lines that are not equity, cash or derivative (`OTHER_MAX`) | 10% |
 | Long investments that are not cash (`LEVERAGE_MAX`) | 105% |
@@ -21,13 +23,17 @@ Updated: 2026-12-23. Commit: 90b0dd22 (the code of this change is not in it).
 ## Alternatives considered
 | Alternative | Why not chosen |
 |---|---|
-| Covered share limit 50% or 90% | At 50% half of the answer is the market value. At 90% no fund with banks, insurers and REITs can pass. |
+| Covered share limit 50% or 90% | At 50% half of the answer is the market value. At 90% no fund with banks, insurers and REITs at their weight in the S&P 500 can pass. Written after the first IVV run. |
+| Written options: contracts x multiplier x strike | The field for the size of a contract is not verified on a real report. The market value needs only the sign or the word "Written". |
 | One range: the sum of P10 and P90 | It is the P10 to P90 only when all holdings move together. |
 | Independence band around the sum of the P50 (first text of the design) | With many independent holdings the sum goes to the sum of the means. The band was wrong. |
 | A correlation matrix of the holdings | No estimate that does not use prices, and more than a first version needs. |
 
 ## Why this choice
-Judgements. No limit is set from the price of a fund. The covered share: a part (1 - c) counts at the market value;
+Judgements. No limit is set from the price of a fund. The 75% was chosen before the IVV report was fetched and before
+any run, with an expectation of 75% to 80% for an S&P 500 fund from general knowledge; 80% was also considered (design
+page, "Order of the work"). The 0.1% was chosen after the review: a one-month call on a whole portfolio is worth far
+more than that at its start (general knowledge, not measured). The covered share: a part (1 - c) counts at the market value;
 if its true ratio differs from the covered ratio by d, the error is (1 - c) d. The two limits of the range are not a
 forecast: the true dependence is between them for positive correlation. Model errors that are common to all holdings
 (one discount rate method, one growth fade) are a reason to read the full-dependence limit.
