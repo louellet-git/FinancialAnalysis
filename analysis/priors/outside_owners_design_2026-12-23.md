@@ -68,3 +68,34 @@ The frozen rule v1 and its forward test do not change.
 - **New check in the program:** `outside owners` is a data check of each value. It compares the outside part of the profit with the part that the value takes out. A difference of 0.10 or more gives a warning in `fa dcf auto`, in the screen and in the target list of the sleeve.
 - **New test:** a company with a part of 0.60 and the correction off must give the warning; with the correction on, it must not.
 - **A second check for each list of names:** the share of the names with each label, in the list and in the universe. For the 20 names, 35% had the fault, against 4% in the S&P 500 list by the count of Quant. Such a difference is a sign that the list selects a fault.
+
+## 8. Corrections after the early read of Quality and Risk (2026-12-23, before a run). This section wins.
+**The outside profit N (section 3).** The second source, `net_income_incl_nci - net_income`, is permitted only when `net_income` comes from its own tag. From a formula, N would be 0 or would hold the preferred dividends.
+A candidate uses the years that exist, two at least (candidate (a): one). A company with a noncontrolling interest on the balance sheet and no N gets h = 0 and the label `outside part not known`. Its book part is
+`noncontrolling_interest / (equity + noncontrolling_interest)`. The book part is a label only. At 0.10 or more, the lists of names leave the company out.
+**A claim that is still not in the value:** the tax receivable agreement of a partnership structure (payments of the listed company to the old owners). The page and the record name it.
+
+**The share count (replaces section 4).** No yes/no check and no exception for a small h. One continuous cut:
+`h_eff = max(0, 1 - (1 - h) x S / B)`. S is the share count of the model. B is S less the dilution of the latest fiscal year (`shares_diluted - shares_basic`, not below 0). So the value for each share is (1 - h) x equity value / B.
+- HESM 2025 with h = 0.48: h_eff = 0.11. RYAN with 0.70 and S / B = 1.09: 0.67. VIRT with 0.49: 0.49. A loss year has S = B, so the full cut stays.
+- **Limit:** S / B also has the dilution of options. For a company with h above 0 this gives a value that is too high by that dilution (2.7% for DVA in 2025). The page gives S / B for each name. No separation in this version.
+- With no basic count: h_eff = h, with a label.
+
+**Test O1 (replaces the years and the pass rules of section 5).**
+- Choice: cut years 2012 to 2015. Proof: cut years 2018 to 2022. No fiscal year is a truth in both periods. Years 2016 and 2017 are not used.
+- Before a run, a count mode prints for each period and band: company-years, companies, the number left out because the company has no 3 later years, and the number left out because the later sum of A is 0 or less. No error is printed. The head commits these counts first.
+- Bands of h: 0.05 to 0.15; 0.15 to 0.35; above 0.35. The independent number is the number of companies, and each interval samples companies.
+- **Pass for each band, on the proof years, all three:**
+  1. The error of the listed part, |(1 - h) / (1 - truth) - 1|, has a median of 0.10 or less.
+  2. The mean of (h - truth) is between -25% and +25% of the mean truth of the band, and its 95% interval is inside -50% to +50%.
+  3. The mean absolute error is not larger than that of candidate (a), and at least 40% below that of h = 0.
+- **Strength.** From the counts and the spread in the choice years, the page gives the expected half-width of the interval of rule 2 before the proof. If it is above 25% of the mean truth, the band cannot pass, and the page says so before the run.
+- The rule is on only in the bands that pass. In another band the value keeps the label `outside owners, value too high`, and the lists leave the name out.
+- For information: the same errors with the left-out company-years at the worst case (truth 0 or 0.95, the one that is farther from h).
+
+**What was seen before the test.** The Head of Fundamental Research saw the parts of the ten names of the note for 2021 to 2025, and the count of the S&P 500 list for the last five years. These years are inside the proof period. The candidates came from this look: the sums exist because MGM has one extreme year. The proof is not blind for these names. The page also gives the result without the ten names.
+
+**The families and the frozen rules (section 6 and 7).** The new selection of 2026-12-08 and the new S3b run are two variants of the `dcf-sleeve` family. They are counted in `trading/hypotheses/QUEUE.md` before the run.
+The harness sets `outside_owners = 0` for each registered id that uses the value: `value-rank-sp500-v1` and `v2`, `a009-weekly-hold-v1`, `trade-walkforward-v1`, `dcf-sleeve-paper-v1` and the premium series. A corrected version of a rule is a new id.
+
+**Point in time (O3).** The poison test changes N, A and the two share counts. Two limits: the store keeps the value that was filed last for a period end (trap 4), and the companies with a list are mostly the ones that lived.
