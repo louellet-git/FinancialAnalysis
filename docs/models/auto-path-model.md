@@ -27,7 +27,7 @@ valuation. Do not use it alone for a trade (`CLAUDE.md`, "Review of a valuation 
 
 ## Method (short)
 1. Map the company facts. Refuse a ticker with mapping status FAIL, fewer than 3
-   fiscal years, or a template other than `standard` (bank, insurer, REIT, fund, foreign).
+   fiscal years, or a template other than `standard` (bank, insurer, REIT, fund, lender (A-055), foreign).
    The years of the history then end at the quarter of the last 10-Q: fiscal year + year to date - the same period one year
    before (A-047). When this is not possible, the fiscal years stay, with a warning.
 2. Growth: an AR(1) around a company mean that is shrunk to the cell mean. The mean fades
@@ -108,7 +108,7 @@ Other models: `docs/models/process-calibration.md`, `implied-and-attribute.md`, 
   The screen CSV (last column `mean`), `fa dcf pit` and `fa dcf returns` leave a path with a value that is not finite out of the mean with no count; `fa dcf auto` prints the count.
 - A company that lends to its own customers has two businesses, and one cash-flow model of the total does not fit it. The program gives no warning: two
   rules to find these companies failed their tests. `docs/research/captive-finance-label-2026-12.md` has 18 such names, confirmed in the 10-K text (for example DE, CAT, F, GM).
-- No bank, insurer, REIT or fund. No pension, lease or minority item in the net debt.
+- No bank, insurer, REIT, fund or lender. No pension, lease or minority item in the net debt.
 - The two defaults of 2026-11-20 (A-001, A-002) change every value. Data of 2026-11-19
   (data store commit 41116d0), `fa dcf screen` of `sp500.txt`, 4,000 paths, seed 7, 430
   tickers with a price; old = `--rules long_run=off,acq_w=0`. Median P50 / price 0.4895 to
