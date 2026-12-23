@@ -1991,6 +1991,11 @@ Number these in the next free numbers when the branch merges (the last number on
 
 **298. The filing list of a big filer is long.** JPMorgan has 26,603 recent filings and 72 older pages (73 requests); a normal company needs 1 to 5. Use the quarterly index for a full run. *Evidence:* `requests.log` of the sample run.
 
+## Outside owners (added 2026-12-23)
+
+**299. The value of `fa dcf auto` contains the part of the outside owners.** Some listed companies own only a part of their operating company (RYAN, VIRT, KNTK, VNOM) or of large subsidiaries (DVA). The model values the whole company and divides by the listed
+shares, so the value for each share is too high. In the S&P 500 list, 22 names have an outside part of 10% or more of the profit. The memo line "noncontrolling_interest" gives only the book value and is too small. *Evidence:* `T-20261223-outside-owners`, `fa dcf auto RYAN --explain`.
+
 ## Could not verify
 
 - (none of the named traps failed verification — all located in current code/docs; the

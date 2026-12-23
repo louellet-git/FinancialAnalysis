@@ -57,3 +57,8 @@ Source of the table: an inventory of the quant notes, tickets and commits (2026-
 Then rows 18, 20a (with the register), 21, and the rest by value.
 
 Board update 2026-12-05 (Head of Staff): back to `backlog`. A part is merged (PR 196) and its branch is gone; the open parts are in the text above. The head sets `in-progress` with a new branch when work starts again.
+
+2026-12-23:
+- Rows 3 and 4 are built: `fa recon rich-cheap --dates D1,D2,... --bills-by-bucket` and `fa forwards check --stats --from-store`. They give the numbers of the notes (one standard deviation: 2.2, the note
+  has 2.3 from rounding).
+- Row 2 is closed with no build: its question has its answer (the Treasury 1Y is the 52-week bill, +0.7 bp), row 4 gives GSW minus Treasury at 1Y, and no program uses the rest.
