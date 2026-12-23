@@ -164,6 +164,8 @@ registration give no price at all.
 12. Filing lists with older pages (the "short" rows, 214 of the 1,440 draws) are left out. If large long-lived filers leave
     less often, the shares are too high; the direction was not measured.
 13. The exit classes use the window of the last 10-K plus 3 years. An item 2.01 or 1.03 later than that is not counted.
+14. The 60 filings of 2026-12-23 have one reader and no second reading. The item rule (3.01, 3.03 or 5.01) was found in the same sample.
+15. "Listed" uses facts after the date t (see the section of 2026-12-23).
 
 ## 2026-12-23: the count on all filers, cut years 2009 to 2013, and the takeover count
 
@@ -181,6 +183,15 @@ rest (6,283 company-years) is estimated from 632 of them: the sample rows of thi
 year (Python `random.Random(20261223)`). The store lists are mostly of companies that lived to file XBRL facts,
 so almost all early exits are in the estimated part (all of the 1-year exits of 2009). Intervals are 95%: Wilson for counts, bootstrap (200 draws) for shares. The same
 company is in several years, so the pooled intervals are too narrow. "Listed" is the listed sign of Table 2.
+
+**The row file.** `gone-return-hole_company_years.csv.gz` has the 35,487 rows of this count: one for each filer and cut year that was read (public SEC filing data, no price). `part` is `counted` (weight 1) or `sample` (weight = filers of
+the year with no list in the store / sampled filers). A sum of the weights of the rows with class `float` gives Tables 5 and 6 again: 36,967 and 9,654 (26.1%). Store commit: `385e6c48e`.
+
+**Steps.** (1) For each year 2009 to 2013: take the four files `edgar/full-index/YEAR/QTRn/form.idx`. Keep each CIK with a 10-K (not 10-KSB) and a 10-Q (not 10-QSB) of that year, amendments included. (2) CIKs with a list in the store: read
+`submissions.json.gz` and its older pages. (3) The other CIKs: the rows of `gone-return-hole_rows.csv` of that year, and 100 more a year. For these 100, sort the other CIKs upward and take `random.Random(20261223).sample(list, 100)`, year after
+year with the same generator. (4) Apply "Rule" to each list. (5) `listed_sign` is 1 for a ticker on Nasdaq, NYSE or CBOE in the SEC ticker file of 2026-12-22, or a form 8-A12B, 25, 25-NSE or 15-12B at any date.
+
+**"Listed" is not point in time.** The sign uses a ticker of today and forms after the exit. A company with a Form 25 is "listed" because it left. So 17.1% is not the share that a person could calculate at the date t.
 
 ### Table 5: company-years with no float at the end of the window
 
@@ -215,6 +226,10 @@ A Form 25 puts a company in the listed group, so the "Delisted" row is the same 
 **The 60 filings of the seeded sample are read** (2026-12-23, seed 20261223, one SEC request each, no refusal). One reader, no second
 reading. The payment that I read in each filing is in `gone-return-hole_filing_sample.csv`.
 
+**The draw.** The pool: each company with "left" at 1 or 3 years in the row file, one time, with its first such cut year. One draw for each reason, in the order of the table, with one generator `random.Random(20261223)`, no company two times.
+The group sizes (20, 14, 12, 8, 6) were chosen by hand to see the cases. They are not in proportion to the exits, so a share of all 60 filings has no meaning. The filing: for 2.01, 1.03 and the deal documents, the last such form in the 1,096 days; for
+Form 25 and Form 15, the 8-K nearest to the form (90 days at most), else the form. The group of deal documents contains companies of both "bought" classes. "REVOKED" and "None found" have no exit filing, so no filing was drawn (25% of the 3-year exits).
+
 | Group | Filings | Purchase of the company | Payment for each share in the filing | Cash only |
 |---|---|---|---|---|
 | Bought: 8-K item 2.01 | 20 | 14 | 14 | 9 |
@@ -225,10 +240,11 @@ reading. The payment that I read in each filing is in `gone-return-hole_filing_s
 
 - **When the company was bought, the filing gives the payment: 29 of 29.** For 17 of them it is cash only, so no other price is necessary.
   The other 12 need the price of the buyer, or the value of a later payment. One of the 13 deal documents gives only an estimate (LVB).
-- **The class "Bought: 8-K 2.01" is too large.** 14 of 20 are a purchase of the company (70%, 95% interval 48% to 85%). One is a new parent company, and
+- **The class "Bought: 8-K 2.01" is too large.** 14 of 20 are a purchase of the company (70%, 95% interval 48% to 85%); 6 are not. One is a new parent company, and
   the holders stay. In three the company is the buyer, one sold its property, and one used the wrong item. So Table 6 gives an upper limit for this class.
 - **A possible correction, found in this sample and not tested on other filings:** the 15 filings with a purchase or a new parent also have an item 3.01,
   3.03 or 5.01. The other 5 have none of these. The two purchases in the class "Delisted" also have items 3.01 and 5.01, but no 2.01.
+  **But the items alone are not a purchase:** four other filings of the sample have item 3.01 or 3.03 and are no purchase: Powerwave (CIK 1023362), ALCO Stores (30302), Eastern Light Capital (1021422) and a Nuveen fund (1522699).
 - **Failed companies:** two of 12 say that the shares are cancelled with no payment, and one expects very little or no value. The other nine are about the start of
   the case or a plan, and give no word on the shares. Zero is an assumption for them, not a fact of the filing.
 - **Deregistered companies give no price** (0 of 6). This is 29% of the 3-year exits of all filers, and 10% of the listed ones.
@@ -236,7 +252,7 @@ reading. The payment that I read in each filing is in `gone-return-hole_filing_s
 
 **Can a program read the price?** One simple rule, written one time (the text after "converted into the right to receive", then the offer price): it
 gives the correct price in 11 of the 17 cash cases, no price in 6, and a wrong number in 3 of the 60 filings (one par value or issue price, one condition of a contract,
-one other amount in a deal in shares). A wrong number is worse than none, so a person or a second rule must check each price before use.
+one other amount in a deal in shares). The result for each filing is in the column `program_rule`. A wrong number is worse than none, so a person or a second rule must check each price before use.
 
 **What this means for the return hole.** For listed companies and 3 years, the two "bought" classes are 66% of the exits. If the sample is correct for them,
 about half of the exits can get a payment from a filing. The rest needs a market price or a bound. The free Alpaca bars start in 2016-01, so they do not cover the exits
