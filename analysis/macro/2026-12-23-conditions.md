@@ -12,7 +12,7 @@ Background: the [last brief](2026-11-21-conditions-and-the-oct-nov-drawdown.md) 
 4. Headline inflation is almost the same. The 12-month core CPI rate rose, mostly because of a low base one year before.
 5. The November payrolls and unemployment rate were not read. This brief cannot say if the labor market changed.
 
-**Correction, 2026-12-23, after the first version of this page.** The first version gave the implied market premium of 12-18 as 3.54%. That value used closes to 12-15. The Head of Technology then calculated the point of Friday 12-18 with the closes of that day: 3.23% (416 of 503 names; store `series/premium/d704b4994a13/2026-12-18`, store commit `70091cf9e`). Thus the premium fell by 0.21 pp from 11-20 to 12-18 (3.446 to 3.233). The first version said that it rose by 0.10 pp. The rows and the reading with the word "corrected" have the new values. No other number of the page changed.
+**Note on the premium, 2026-12-23 (third version of this page).** The premium row shows the last point that was made with stored closes: 3.54% at the anchor 12-15. A later point, for the closes of 12-18, exists. It is not shown on this page: it was made with closes from a source whose terms of use are under review (hold of 2026-12-23). The second version of this page (05:28 UTC) showed that point and a change that came from it; both were taken off in this version. So this page says nothing about the premium after 12-15.
 
 ## Conditions
 
@@ -38,7 +38,7 @@ Background: the [last brief](2026-11-21-conditions-and-the-oct-nov-drawdown.md) 
 | Median of FOMC participants, end 2026 / end 2027, % | 4.1 / 4.6 [12-09] | 4.1 / 4.1 [09-16] | not read | Fed projections |
 | NY Fed recession probability, 12 months ahead, % | 15.7 [for Nov 2027] | 12.4 [for Oct 2027] | not read | NY Fed chart |
 | Sahm rule, pp (trigger 0.50) | 0.00 [Oct] | 0.00 [Oct] | not available | calculated from the unemployment rate |
-| Implied market premium, old base (fiscal year), % | 3.23 [12-18] (corrected; the first version had 3.54, the value at the anchor 12-15) | 3.45 [11-20] | not in the series used | store `series/premium`, engine `d704b4994a13` for 12-18 (closes of that day, read at run time), engine `079b22470980` for 11-20 |
+| Implied market premium, old base (fiscal year), % | 3.54 [anchor 12-15] | 3.45 [11-20] | not in the series used | store `series/premium`, engine `079b22470980` |
 
 Some rows were not in the last brief. For them, the middle column gives the data for that time from the store or the publisher, not a printed value. The path and the premium are prices of the market seen through a model. The participant median is their projection. None of these is a forecast of this repo. The GDP, labor, PCE and retail values are latest values, not real-time.
 
@@ -57,9 +57,9 @@ Some rows were not in the last brief. For them, the middle column gives the data
 | CPI 12-month, % (Sep, then Nov) | 3.74 | 3.68 | -0.06 pp |
 | Core CPI 12-month, % (Sep, then Nov) | 2.56 | 2.89 | +0.33 pp |
 | NY Fed probability, % | 12.4 | 15.7 | +3.3 pp |
-| Implied premium, % | 3.45 | 3.23 | -0.21 pp (corrected; the first version had +0.10 pp) |
+| Implied premium, % (11-20, then the anchor 12-15) | 3.45 | 3.54 | +0.10 pp |
 
-The premium change uses the unrounded values (3.446 and 3.233). From 11-20 to 12-21 the 10Y yield was between 4.84% (12-15) and 5.08% (12-03).
+The premium change uses the unrounded values (3.446 and 3.544). From 11-20 to 12-21 the 10Y yield was between 4.84% (12-15) and 5.08% (12-03).
 
 ## Readings
 
@@ -79,9 +79,9 @@ The premium change uses the unrounded values (3.446 and 3.233). From 11-20 to 12
 - Consistent with: no recession signal now. The Sahm value is 0.00 (October data).
 - Against: retail sales are nominal. The NY Fed probability rose as its spread input fell from 0.98 to 0.75 pp. The labor values are old.
 
-**Credit and premium.** The HQM spread has no new month. The premium fell by 0.21 pp from 11-20 to 12-18 (corrected). Between these dates it was 3.33% on 12-11 and 3.57% at the anchor of 12-15.
-- Consistent with: a price of risk that moved in the month and was lower on 12-18. One week does not show a direction.
-- Against: the HQM spread covers only high-grade bonds, as a monthly mean. There is no current high-yield measure. The two premium points use different curve sources (fitted zero, then par) and two versions of the program; the versions give the same value for 12-11 (check of the Head of Technology), but the points are not one series.
+**Credit and premium.** The HQM spread has no new month. The premium rose by 0.10 pp from 11-20 to the anchor 12-15. It was 3.33% on 12-11.
+- Consistent with: no clear change in the price of risk to 12-15.
+- Against: the HQM spread covers only high-grade bonds, as a monthly mean. There is no current high-yield measure. The two premium points use different curve sources (fitted zero, then par).
 
 ## Limits
 
@@ -94,7 +94,7 @@ The premium change uses the unrounded values (3.446 and 3.233). From 11-20 to 12
 | NFCI is not in the store; the value was not in the Chicago Fed page | No financial conditions index | Economics | next brief |
 | BEA releases of 12-23 (GDP third estimate, November PCE) come after this run | These values can change today | Economics | next brief |
 | No ALFRED vintages | Revised series are not real-time | Economics | next brief |
-| Stock closes in the store end 12-16 | The premium point of 12-18 uses closes that the program read from Alpaca at run time; they are not in the store (its row has `live_closes` = yes). So the point cannot be reproduced from the store alone. The first version of this page used the point of the anchor 12-15 | Head of Technology | 2026-12-23 |
+| Stock closes in the store end 12-16 | The last premium point from stored closes is the anchor 12-15. A new calculation by Economics on the repaired store (2026-12-22, same engine) gave 3.57%, not 3.54%. A later point is not shown (the note above) | Head of Technology | 2026-12-23 |
 | The premium is on the old base (fiscal year) | The new version of the series (the last four quarters) is in work; its level differs by some tenths of a point | Economics | when the run ends |
 
 Values read outside the store on 2026-12-23, 00:43 to 00:46 UTC:

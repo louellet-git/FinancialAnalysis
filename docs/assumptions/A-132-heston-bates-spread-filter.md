@@ -26,7 +26,7 @@ The study was not read for this record; the number comes from the ticket.
 The minimum of 5 quotes: author choice, no study.
 
 ## Effect on the result
-It sets the number of quotes. IBM 2026-11-19: 40 of 1700 quotes stay, and only 4 LEAPS series (393 to 757 days), so the short end is absent (`docs/models/heston-bates.md`, Limits).
+It sets the number of quotes. IBM 2026-11-19: only a few quotes stay, all of long-dated (LEAPS) series, so the short end is absent (`docs/models/heston-bates.md`, Limits).
 The fit says nothing about the expiries that the filter removes. No run with another limit is recorded.
 
 ## Who decided and when
