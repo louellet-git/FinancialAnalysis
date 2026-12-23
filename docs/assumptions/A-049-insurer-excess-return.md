@@ -1,7 +1,7 @@
 # A-049: The value of an insurer is an excess return on common equity without AOCI
 
 Updated: 2026-12-23. Commit: the pull request of `T-20261119-evaluator-insurer`.
-Status: the point-in-time test has no result. The model is off by default (A-050).
+Status: the model failed its point-in-time test (2026-12-23, `analysis/priors/insurer_value_model_result_2026-12-23.md`). It is off by default (A-050).
 
 ## Choice
 The model of `docs/models/insurer-value.md` (10 explicit years). Values of the rules:
@@ -43,4 +43,4 @@ Not known as a sensitivity table.
 The Head of Fundamental Research, 2026-12-23 (design sections 10, 11 and 12).
 
 ## When to examine it again
-After the score, or when a version 2 has a design.
+When a version 2 has a design.

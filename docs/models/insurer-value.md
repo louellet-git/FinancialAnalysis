@@ -4,7 +4,7 @@ Updated: 2026-12-23. Commit: the pull request of `T-20261119-evaluator-insurer`.
 
 ## Purpose
 It values an insurer from its common equity without accumulated other comprehensive income (AOCI) and the return on it above the
-cost of equity. The free-cash-flow model gives an insurer no value. **The point-in-time test has no result: a screen, not for a
+cost of equity. The free-cash-flow model gives an insurer no value. **It FAILED its point-in-time test: a screen, not for a
 decision. The model is off by default (`--rules insurer_model=1`). No page, list, premium or sleeve uses it.**
 Design: `analysis/priors/insurer_value_model_design_2026-12-23.md` (sections 10 to 12 win).
 
@@ -53,7 +53,8 @@ The base years 2012 to 2015 are blind years of the repo. The class of the first 
 | Strength of the test (reads no value of a test year) | `fa dcf pit --template insurer --simulate --out FILE` |
 | Score | `fa dcf pit --template insurer --score --simulation FILE` |
 
-The score has no run. The table of the parts of AOCI (currency, pension) comes from a one-time script, not from the program.
+**Result, one run on 2026-12-23: FAIL** (`analysis/priors/insurer_value_model_result_2026-12-23.md`). P1, P2 and P3 fail, P4 passes: 71% to 75% of the real values are inside the band,
+and 15% to 18% are above P90. C5 passes for 1 year and fails for 3 years. The table of the parts of AOCI (currency, pension) comes from a one-time script, not from the program.
 
 ## Limits
 - The base has no AOCI: it does not show the loss from a rise of the interest rates. This is the largest risk of an insurer.
@@ -76,4 +77,4 @@ The score has no run. The table of the parts of AOCI (currency, pension) comes f
 | Tests | `excess_return.rs` (C1), `auto_insurer_tests.rs` (C2 to C4, the test of the model) |
 
 ## Review status
-Design: read by Quality and Risk, 2026-12-23. Code: not reviewed.
+Design: read by Quality and Risk, 2026-12-23. Record of the simulation: PASS by Quality and Risk, before the score. Code: at the gate.

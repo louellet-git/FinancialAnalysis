@@ -112,7 +112,7 @@ pub struct Rules {
     pub ew_fixed_point: bool,
     /// Value the banks of the set (`auto_bank.rs`, record A-046). Default off: the model failed its tests B3 and B4 (2026-12-22). Off: each company of the template `bank` has no model.
     pub bank_model: bool,
-    /// Value the insurers of the set (`auto_insurer.rs`, record A-050). Default off: the point-in-time test has no result.
+    /// Value the insurers of the set (`auto_insurer.rs`, record A-050). Default off: the model failed its point-in-time test.
     pub insurer_model: bool,
     /// The mean terminal growth is the 10-year zero yield (the long-run growth of the implied ERP of Damodaran).
     pub terminal_rf: bool,

@@ -28,7 +28,7 @@ pub const INSURER_ROE_LIMITS: (f64, f64) = (-1.0, 1.0);
 /// The three lists of the class (survivorship: the names of today).
 pub const INSURER_UNIVERSE: [&str; 3] = [include_str!("../../mapcheck/universe/sp500.txt"), include_str!("../../mapcheck/universe/next500.txt"), include_str!("../../mapcheck/universe/next1000.txt")];
 /// The label of the output while the point-in-time test is not run.
-pub const BANNER_INSURER: &str = "The point-in-time test of the insurer model has no result: a screen, not for a decision. The price is for comparison only.";
+pub const BANNER_INSURER: &str = "The insurer model FAILED its point-in-time test: a screen, not for a decision. The price is for comparison only.";
 
 /// The tickers of the three lists, no double.
 pub fn insurer_tickers() -> Vec<String> {

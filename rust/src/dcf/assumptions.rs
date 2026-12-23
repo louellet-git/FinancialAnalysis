@@ -35,7 +35,7 @@ pub const DECIDED_2026_11_21: &str = "decided 2026-11-21";
 pub const OPEN_2026_11_21: &str = "measured 2026-11-21; off, the pairing at L is open";
 /// The bank model: off, because it failed the tests B3 and B4 of its design (A-046).
 pub const FAILED_2026_12_22: &str = "failed B3 and B4 2026-12-22, off";
-/// The insurer model: off, its point-in-time test has no result (A-050).
+/// The insurer model: off, it failed its point-in-time test (A-050).
 pub const NOT_SCORED_2026_12_23: &str = "no score yet 2026-12-23, off";
 /// A record that the model-change gate of 2026-12-22 decided (A-047).
 pub const DECIDED_2026_12_22: &str = "decided 2026-12-22";

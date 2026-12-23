@@ -1,7 +1,7 @@
 # A-050: The set of the insurer model and its base without AOCI
 
 Updated: 2026-12-23. Commit: the pull request of `T-20261119-evaluator-insurer`.
-Status: the point-in-time test has no result. The model is off by default.
+Status: the model failed its point-in-time test (2026-12-23). It is off by default.
 
 ## Choice
 `insurer_model` off (`--rules insurer_model=0`): no company of the template `insurer` has a value. `--rules insurer_model=1` gives the
@@ -42,7 +42,7 @@ Store `385e6c48e`, latest year: 62 companies of the three lists (test `c2_the_se
 The Head of Fundamental Research, 2026-12-23.
 
 ## When to examine it again
-After the score, or when a filer of the set changes how it reports.
+When a filer of the set changes how it reports.
 
 Limits: the SIC code is the code of today. The class is the names of today (survivor bias). The base does not show the loss from a
 rise of the interest rates.
