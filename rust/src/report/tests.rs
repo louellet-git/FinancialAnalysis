@@ -413,7 +413,11 @@ fn iso_weeks_and_expiry_labels_equal_python() {
     }
     assert_eq!(expiry_label("2026-11-19"), "19 Nov 26");
     assert_eq!(expiry_label("2027-01-05"), "05 Jan 27");
-    assert_eq!(add_days("2026-03-01", -1), "2026-02-28");
+    assert_eq!(mapcheck::dates::add_days("2026-03-01", -1).as_deref(), Some("2026-02-28"));
+    // a price row with a bad date stops the figure with its name; it is not read as 1970
+    let bad = crate::market::prices::PricePoint { date: "2026-13-01".into(), open: 1.0, high: 1.0, low: 1.0, close: 1.0, volume: 1 };
+    let Err(error) = valuation_zoom_figure(&[bad], &[], &Vec::new()) else { panic!("a refusal") };
+    assert_eq!(error, "the date '2026-13-01' of the price history is not a date (YYYY-MM-DD)");
     assert_eq!(days_between("2026-11-19", "2026-11-21"), 2);
 }
 

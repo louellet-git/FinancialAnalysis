@@ -132,10 +132,8 @@ pub fn tiingo_key(repo: &Path) -> Option<String> {
 
 // ---------------------------------------------------------------- symbols and dates
 
-/// The text of the day `n` days after the date text (`n` can be negative).
-pub fn add_days(date: &str, n: i64) -> Option<String> {
-    Some(mapcheck::dates::format(parse_date(date)? + n))
-}
+/// The text of the day `n` days after the date text: the one copy (`None` for a bad date).
+pub use mapcheck::dates::add_days;
 
 fn us_date(text: &str) -> Option<String> {
     // MM/DD/YYYY

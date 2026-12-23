@@ -349,7 +349,7 @@ pub fn pit_report(cache: &Path, cut: i32, paths: usize, seed: u64, rules: &Rules
     // a member: the template of its last fiscal year with a label year up to the cut is `utility`
     let members: Vec<(String, Vec<YearData>)> = loaded
         .into_iter()
-        .filter(|(_, ys)| ys.iter().rfind(|(_, y)| super::backtest::add_days(&y.end, -182).get(..4).and_then(|x| x.parse::<i32>().ok()).is_some_and(|l| l <= cut)).is_some_and(|(tpl, _)| tpl == "utility"))
+        .filter(|(_, ys)| ys.iter().rfind(|(_, y)| super::panel::label_year(&y.end).is_some_and(|l| l <= cut)).is_some_and(|(tpl, _)| tpl == "utility"))
         .map(|(t, ys)| (t, ys.into_iter().map(|(_, y)| y).collect()))
         .collect();
     let set: Vec<(String, Vec<RoeYear>)> = members.iter().map(|(t, y)| (t.clone(), roe_years(y))).collect();

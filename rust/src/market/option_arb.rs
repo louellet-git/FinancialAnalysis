@@ -25,6 +25,7 @@
 use super::option_history::occ_root;
 use super::option_iv::{forward_from_parity, forward_from_parity_blind, implied_vol};
 use super::options::OptionChainSnapshot;
+use crate::dcf::stats::median;
 use crate::trading::calendar::parse_iso;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -216,16 +217,6 @@ fn kind(call: bool) -> &'static str {
     }
 }
 
-fn median(v: &mut [f64]) -> f64 {
-    v.sort_by(f64::total_cmp);
-    let n = v.len();
-    if n % 2 == 1 {
-        v[n / 2]
-    } else {
-        0.5 * (v[n / 2 - 1] + v[n / 2])
-    }
-}
-
 /// The symbols of the quotes of one side (one type) whose implied volatility is far from the median of their neighbours:
 /// up to 2 neighbours below and 2 above in the strike order, among the quotes that have an implied volatility. At least
 /// 2 neighbours are needed. A quote without a bid has no mid and no volatility.
@@ -235,7 +226,7 @@ fn marked_quotes(side: &[&Used], call: bool, forward: f64, t: f64, df: f64, thre
     for (pos, (q, iv)) in ivs.iter().enumerate() {
         let mut nb: Vec<f64> = ivs[pos.saturating_sub(2)..pos].iter().map(|x| x.1).collect();
         nb.extend(ivs[pos + 1..(pos + 3).min(ivs.len())].iter().map(|x| x.1));
-        if nb.len() >= 2 && (iv - median(&mut nb)).abs() > threshold {
+        if nb.len() >= 2 && median(&nb).is_some_and(|m| (iv - m).abs() > threshold) {
             out.push(q.symbol.clone());
         }
     }
