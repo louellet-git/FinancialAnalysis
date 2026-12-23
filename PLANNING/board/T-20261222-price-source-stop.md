@@ -2,7 +2,7 @@
 id: T-20261222-price-source-stop
 title: "The daily closes of the store stopped on 2026-12-16: Nasdaq refuses our client; a new source for the new rows"
 area: importer
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 head: technology

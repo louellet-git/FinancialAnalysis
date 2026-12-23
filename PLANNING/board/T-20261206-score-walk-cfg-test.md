@@ -2,7 +2,7 @@
 id: T-20261206-score-walk-cfg-test
 title: "The score-key guard walk reads the code after a test-only item; then the list of the 37 files out of the walk"
 area: engine
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 head: technology
