@@ -69,7 +69,7 @@ cargo run --release --bin fa -- analyze IBM
 
 # 2. Get the price history, then the value range and the verdict (without --price: the last close of the cache)
 cargo build --release --manifest-path rust/Cargo.toml   # one time: the `fa` program
-rust/target/release/fa prices get IBM                   # daily prices into data/raw/IBM/prices.json (Tiingo, Yahoo, Nasdaq, Alpaca; Alpaca last)
+rust/target/release/fa prices get IBM                   # daily prices into data/raw/IBM/prices.json (Tiingo, Nasdaq, Alpaca; Alpaca last)
 rust/target/release/fa verdict IBM [--price 228.53]
 
 # 3. Make the one-page HTML report. Output: data/processed/IBM_dcf.html
@@ -146,10 +146,10 @@ fa portfolio walkforward --trades FILE --out FILE [--placebo-trades FILE] [--min
 fa dcf screen ... --implied [--rules K=V,..]      # also the cost of capital that gives the price; --rules: an alternative rule (list: fa dcf auto --help)
 fa dcf implied [--tickers-file FILE | TICKER ...] [--cache DIR] [--as-of D] [--groups FILE] [--prices FILE] [--rules K=V,..] [--out FILE] [--jobs N]   # what the price implies: cost of capital, growth, margin; medians by size, sector, industry; the premium of the whole list; no random part
 fa dcf attribute [--tickers-file FILE | TICKER ...] --from D1 --to D2 [--cache DIR] [--rules K=V,..] [--out FILE] [--jobs N]   # where the price went between two dates: facts, rates, premium (or growth), rest; no random part. fa dcf implied also has --price-date D
-fa prices get IBM MSFT [--tickers-file rust/mapcheck/universe/sp500.txt] [--source tiingo|yahoo|nasdaq] [--full]   # price history into data/raw (network)
+fa prices get IBM MSFT [--tickers-file rust/mapcheck/universe/sp500.txt] [--source tiingo|nasdaq|alpaca] [--full]   # price history into data/raw (network)
 fa prices show IBM [--from D] [--to D]            # rows of the cache
 fa prices last IBM JNJ                            # last close, date, source; warns when older than 5 weekdays
-fa prices check MSFT --sources yahoo,nasdaq       # compare two sources on the common dates (network)
+fa prices check MSFT --sources tiingo,nasdaq       # compare two sources on the common dates (network)
 fa estimates get IBM MSFT [--tickers-file F] [--endpoints forecast,surprise,targets,momentum] [--momentum] [--refresh]   # consensus EPS, price targets, surprises into data/raw (Nasdaq site, no key; network)
 fa commodity get gold [--cache DIR]   # World Bank Pink Sheet monthly file into data/raw/commodity/worldbank (2 requests; CC BY 4.0; network)
 fa commodity show uranium [--from YYYY-MM]   # IMF PCPS uranium, USD per pound, read at each run from api.imf.org (1 request, no copy kept; log line in data/raw/commodity/imf/reads.log; network)
@@ -186,9 +186,8 @@ passes: `analysis/ANT/COMMANDS.md`, `analysis/JNJ/COMMANDS.md`; for IBM:
 
 Remote data has a disk cache in `data/raw/TICKER/`. Option chains are saved as dated
 snapshots, because the source gives only current data. A run on the same day reads the
-disk; `fa analyze --refresh` gets new data. Prices come from the Yahoo chart endpoint. Yahoo
-often answers HTTP 429 (too many requests) to a cloud container: then the program says so and
-keeps the cache file. The forward consensus (EPS, price targets, ratings), the surprises and the earnings dates come from the Nasdaq site API (no key): `fa estimates get` and `fa earnings calendar` write the cache, `fa analyze` reads it (see `docs/HIDDEN-ASSUMPTIONS.md`, #215 to #229). Revenue estimates need `FMP_API_KEY`.
+disk; `fa analyze --refresh` gets new data. Prices come from the cached price file
+(`fa prices get`). No program asks Yahoo since 2026-12-23 (its terms; `docs/DATA-SOURCES.md`). The forward consensus (EPS, price targets, ratings), the surprises and the earnings dates come from the Nasdaq site API (no key): `fa estimates get` and `fa earnings calendar` write the cache, `fa analyze` reads it (see `docs/HIDDEN-ASSUMPTIONS.md`, #215 to #229). Revenue estimates need `FMP_API_KEY`.
 
 ### Golden cases (`fa selftest golden`)
 
@@ -365,7 +364,7 @@ cargo run --bin fa -- forwards --date 2026-11-13   # GSW zero-coupon yields and 
 cargo run --bin fa -- forwards check               # GSW against Treasury par yields, exit 1 on mismatch
 cargo run --bin fa -- forwards check --stats --from-store   # GSW minus Treasury par by tenor, stored files only
 cargo run --bin fa -- futures roots                 # contract facts of each root
-cargo run --bin fa -- futures quote ESZ26            # last daily value and last trade (Yahoo); VXZ26 uses Cboe
+cargo run --bin fa -- futures quote ESZ26            # CME contracts: stored files only (no source since 2026-12-23); VXZ26 uses Cboe
 cargo run --bin fa -- futures history ZQX26 --start 2026-11-01   # daily values of one contract
 cargo run --bin fa -- futures curve SR3              # all listed contracts; implied rate = 100 - price
 cargo run --bin fa -- futures curve VX --date 2026-11-17         # Cboe settlement of one date
@@ -504,14 +503,13 @@ tables and texts show, and each chart shows a note.
 The random numbers are the numpy numbers, with the same seeds and the same order of
 draws as the old script. The driver model is the file `analysis/<TICKER>/driver_model.toml`.
 Without `--price`, the report uses the last close of the price history (the cache file
-`data/raw/<TICKER>/prices.json`; the program asks the Yahoo chart endpoint if there is no
-cache file).
+`data/raw/<TICKER>/prices.json`; get the file first with `fa prices get`).
 
 ## Options trading research
 
 ```bash
 cargo build --release --manifest-path rust/Cargo.toml # one time
-rust/target/release/fa trade fetch                    # download the bars (Yahoo) into data/raw/trading/
+rust/target/release/fa trade fetch                    # stopped since 2026-12-23 (terms of Yahoo): it says so; the stored bars stay
 rust/target/release/fa prices intraday SPY --interval 5m --from 2020-01-01   # 5-minute bars since a date (Alpaca, free key)
 rust/target/release/fa options history SPY --from 2024-03-01 --to 2024-03-29 # option surface of past dates from daily closes (Alpaca)
 rust/target/release/fa options check SPX --date 2026-11-20 [--rate R] [--time HHMM] [--min-size USD] [--iv-mark POINTS] [--compare D2] [--otm | --all-strikes] [--detail]      # no-arbitrage checks of a stored chain at executable prices (bid and ask); upper parity bound only; without --rate the Treasury curve can be downloaded (one file), give --rate R for no network
@@ -537,9 +535,9 @@ options (`--no-refresh`, `--no-live`, `--start D`, `--max-risk N`).
 The code is in `rust/src/trading/`. It has 22 bots. Each bot has a research note in
 `trading/research/`. The results are in `trading/research/LEADERBOARD.md`.
 
-Data sources (free, no key, no login). `fa trade fetch` gets the bars from the Yahoo
-chart endpoint. It waits 2 seconds between two requests. If Yahoo answers HTTP 429, the
-command waits, tries one more time, and then stops; the cache files stay as they are.
+Data sources (free, no key, no login). The bars came from the Yahoo
+chart endpoint until 2026-12-23. Its terms forbid automated access, so `fa trade fetch` now stops with a
+message; the stored files stay as they are.
 `fa trade paper` prices the new signals on the option chain of the Alpaca `indicative` feed (modified quotes; needs the two Alpaca keys; GET requests only).
 `--no-live` prices with the model (add `--no-refresh` to make no request at all). Yahoo is not a source of option chains: it refuses a program that has no browser
 identity (HTTP 429 at the crumb request).
@@ -569,7 +567,7 @@ option-chain metrics for a ticker (implied move, skew, put/call ratios, in the x
 | Balance Sheet | The balance-sheet standard variables, and RPO rows (`statement=disclosure`) |
 | Cash Flow | Operating cash flow, capex, free cash flow, buybacks, dividends, debt flows |
 | Raw | All us-gaap USD tags that have no standard variable |
-| Prices | Daily prices from the Yahoo chart endpoint (full history, adjusted for splits and dividends) |
+| Prices | Daily prices from the cached price file (`fa prices get`) |
 | Estimates | Past earnings surprises (FMP, or the cache file of an earlier run), and FMP estimates if the key exists |
 | Estimates Fwd | Dated snapshot of consensus revenue/EPS estimates and analyst price targets |
 | Options | The full option chain, one row for each contract |
@@ -585,7 +583,7 @@ The table of all data sets with their sources, keys and commands is `docs/DATA-S
 | Data | Source | Key |
 |------|--------|-----|
 | Financial statements | SEC EDGAR companyfacts XBRL API | None |
-| Daily prices | Tiingo (key), Yahoo chart endpoint, Nasdaq site API, Alpaca (free keys; last: IEX close, history from 2020-07-27) | `TIINGO_API_KEY`; `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` (none for Yahoo and Nasdaq) |
+| Daily prices | Tiingo (key), Nasdaq site API, Alpaca (free keys; last: IEX close, history from 2020-07-27) | `TIINGO_API_KEY`; `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` (none for Nasdaq) |
 | Intraday bars (1 and 5 minutes), option chain snapshots, option closes of past dates | Alpaca Market Data API (free plan) | `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` |
 | Option chains | Alpaca indicative feed (Cboe delayed quotes are not read) | Alpaca keys |
 | Analyst estimates and earnings surprises | Financial Modeling Prep | `FMP_API_KEY` in `.env` or the environment |

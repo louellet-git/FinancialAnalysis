@@ -145,15 +145,12 @@ pub fn keys_of(set: DataSet, ctx: &Ctx, cfg: &SyncConfig, tickers: &[String], in
     }
 }
 
-/// The items of the futures data set: the VIX futures curve, the policy path, and the CFTC positions and the Yahoo
-/// series of each root.
+/// The items of the futures data set: the VIX futures curve, the policy path, and the CFTC positions of each root.
+/// The Yahoo series of each root are not here since 2026-12-23: the stored files stay, and no program asks for new ones.
 pub fn futures_keys() -> Vec<String> {
     let mut out = vec!["vx".to_string(), "policy-path".to_string()];
     for r in crate::futures::facts::ROOTS.iter() {
         out.push(format!("cftc:{}", r.root));
-    }
-    for r in crate::futures::facts::ROOTS.iter().filter(|r| !r.yahoo_suffix.is_empty()) {
-        out.push(format!("yahoo:{}", r.root));
     }
     out
 }
@@ -222,8 +219,6 @@ fn cache_date(set: DataSet, ctx: &Ctx, key: &str) -> Option<String> {
             } else if let Some(root) = key.strip_prefix("cftc:") {
                 let code = crate::futures::facts::root(root)?.cftc_code;
                 file_date(&dir.join(format!("cftc_{code}_{}.json", FUTURES_CFTC_WEEKS)))
-            } else if let Some(root) = key.strip_prefix("yahoo:") {
-                file_date(&dir.join(format!("yahoo_{root}_F.json")))
             } else {
                 None
             }
