@@ -13,8 +13,10 @@ use std::path::Path;
 
 type R<T> = Result<T, DcfError>;
 
-/// A ratio pinned / present outside this band (both ends are inside) stops the list.
-pub const RATIO_LIMITS: (f64, f64) = (0.5, 2.0);
+/// A ratio pinned / present outside this band (both ends are inside) stops the list. The band finds a split on one side
+/// only: 2-for-1 gives 2.0 or 0.5, 3-for-2 gives 1.5 or 0.667. The largest true difference of the run of 2026-12-23 was
+/// 0.964 (717 candidates).
+pub const RATIO_LIMITS: (f64, f64) = (0.8, 1.25);
 
 /// `(ticker, shares)` of each candidate of a screen CSV: the rows of the standard template with a share count (a row with
 /// no value has none).
@@ -103,14 +105,14 @@ mod tests {
     }
 
     #[test]
-    fn share_check_stops_above_2_below_half_and_with_no_present_count() {
-        let pinned: Vec<(String, f64)> = [("AT2", 200.0), ("ATH", 50.0), ("UP", 201.0), ("DOWN", 49.0), ("COP", 1.0), ("GONE", 100.0)].iter().map(|(t, n)| (t.to_string(), *n)).collect();
-        let present: HashMap<String, f64> = [("AT2", 100.0), ("ATH", 100.0), ("UP", 100.0), ("DOWN", 100.0), ("COP", 1000.0)].iter().map(|(t, n)| (t.to_string(), *n)).collect();
+    fn share_check_stops_a_split_on_one_side_and_a_name_with_no_present_count() {
+        let pinned: Vec<(String, f64)> = [("HIGHEND", 125.0), ("LOWEND", 80.0), ("AT2", 200.0), ("ATH", 50.0), ("UP", 126.0), ("DOWN", 79.0), ("COP", 1.0), ("GONE", 100.0)].iter().map(|(t, n)| (t.to_string(), *n)).collect();
+        let present: HashMap<String, f64> = [("HIGHEND", 100.0), ("LOWEND", 100.0), ("AT2", 100.0), ("ATH", 100.0), ("UP", 100.0), ("DOWN", 100.0), ("COP", 1000.0)].iter().map(|(t, n)| (t.to_string(), *n)).collect();
         let (text, stops) = table(&pinned, &present);
-        assert_eq!(stops, 4);
+        assert_eq!(stops, 6);
         assert_eq!(
             text,
-            "ticker,shares_pinned,shares_present,ratio,verdict\nAT2,200,100,2.0000,ok\nATH,50,100,0.5000,ok\nUP,201,100,2.0100,STOP\nDOWN,49,100,0.4900,STOP\nCOP,1,1000,0.0010,STOP\nGONE,100,,,STOP: no present count\n"
+            "ticker,shares_pinned,shares_present,ratio,verdict\nHIGHEND,125,100,1.2500,ok\nLOWEND,80,100,0.8000,ok\nAT2,200,100,2.0000,STOP\nATH,50,100,0.5000,STOP\nUP,126,100,1.2600,STOP\nDOWN,79,100,0.7900,STOP\nCOP,1,1000,0.0010,STOP\nGONE,100,,,STOP: no present count\n"
         );
         assert_eq!(table(&pinned[..2], &present).1, 0);
     }

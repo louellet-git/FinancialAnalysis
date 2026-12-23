@@ -10,7 +10,7 @@ order: 2
 story: E5.S1
 branch: claude/f-share-1223
 created: 2026-12-22
-acceptance: "(1) Before the targets file of March 2027 is built, a table compares the share count that the fixed engine of the sleeve uses with the count of the present mapping for each of its candidates, and a difference above 2 times stops the list until a person decides. (2) `fa dcf returns` names and leaves out a row with a dividend yield above a fixed limit, with a test."
+acceptance: "(1) Before the targets file of March 2027 is built, a table compares the share count that the fixed engine of the sleeve uses with the count of the present mapping for each of its candidates, and a ratio below 0.8 or above 1.25 stops the list until a person decides (changed from "above 2 times" on 2026-12-23: a 2-for-1 split on one side gives exactly 2). (2) `fa dcf returns` names and leaves out a row with a dividend yield above a fixed limit, with a test."
 ---
 Cause: COP tagged its diluted shares 1,000 times too small for 2017 to 2019. The model gave US$39,733 a share on 196 past dates (2019-02-22 to 2022-02-11).
 

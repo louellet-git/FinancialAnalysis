@@ -304,7 +304,7 @@ compares the share counts of the pinned engine with the counts of the present ma
 PINNED.csv is the file of `fa dcf screen --out` of the build of the pinned commit (run it with the universe of the rule,\n\
 --as-of the data cut and --sims 1: the counts do not depend on the paths). Make it on the day of the build: `screen` does\n\
 not cut the facts at the date, so a filing after the data cut can be in its counts. A candidate is a row of the standard template with\n\
-a count. exit 0: all ratios (pinned / present) are from 0.5 to 2; exit 3: STOP, a ratio is outside or a candidate has no\n\
+a count. exit 0: all ratios (pinned / present) are from 0.8 to 1.25; exit 3: STOP, a ratio is outside or a candidate has no\n\
 present count, and a person decides before the targets file; exit 2: an error";
 
 /// The fixed place of the log of the data check (rule 7), from the repository root.
