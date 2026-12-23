@@ -1757,3 +1757,11 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
   nasdaq.com/legal) of `owner-actions.md`. Economics: the overlap with the heads of merlan1996 is the seven
   driver values of their Table 2 and the dollar source; `fa macro state` part A and the December brief started.
 
+## 2026-12-23, 01:05 UTC: the stop on stock backtests ends (my decision)
+
+- The window guard is on main (pull request 611, commit 4836694, gate of Quality and Risk: PASS): a backtest
+  refuses a registered test window that it does not name, and the run records only grow. I ended my stop of
+  2026-12-22 and told Quant Research and Fundamental Research the four rules of the guard.
+- Quant, 00:57 UTC: `T-20261119-options-paper-test` closes with its reason. The five volatility model tickets
+  (vol-2 to vol-6) are parked and not closed: they are a learning item of the owner, and only he removes them.
+
