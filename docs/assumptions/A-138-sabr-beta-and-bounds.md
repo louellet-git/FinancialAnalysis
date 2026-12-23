@@ -25,7 +25,7 @@ The bound values: author choice, no study. A parameter within 0.1% of its range 
 The scaling of alpha with F^(1-beta): from the form of the formula (Obloj 2008, arXiv:0708.0998, Table 1).
 
 ## Effect on the result
-SPX, 2026-11-20, `--rate 0.04`, 28 days: beta 1 gives rms 0.382 vol points, beta 0.5 gives 0.316. No other comparison is recorded.
+SPX, 2026-11-20, `--rate 0.04`, 28 days: beta 0.5 gives a lower rms than beta 1 (values removed 2026-12-23). No other comparison is recorded.
 Rho and nu are comparable only for the same beta.
 
 ## Who decided and when

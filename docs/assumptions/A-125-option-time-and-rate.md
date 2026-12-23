@@ -26,7 +26,7 @@ Convention. Day count 365 and the par yield as a continuous rate: author choice,
 
 ## Effect on the result
 It moves `df` and so the forward, the implied volatility and the parity bound. The snapshot has no clock time, so for a short series the error in `t` is large.
-The implied dividend of the 1-day IBM series of 2026-11-19 is -55%, so the output is not usable for a series that short.
+The implied dividend of the 1-day IBM series of 2026-11-19 is not plausible, so the output is not usable for a series that short.
 No sensitivity number to `r` is recorded.
 
 ## Who decided and when

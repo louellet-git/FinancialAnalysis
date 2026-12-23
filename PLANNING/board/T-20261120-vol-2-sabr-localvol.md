@@ -27,7 +27,7 @@ Heston makes the smile of all expiries from five numbers, and it fails on the te
 fit is exact enough and takes microseconds. The owner learns how the three parameters move the smile, and what the price of the freedom is (no dynamics between expiries). Local volatility is the opposite: it
 reproduces the whole surface exactly by construction, but the dynamics are wrong (the future smile flattens: the skew moves the wrong way against the spot). The owner learns the difference between
 "fits today's prices" and "has the right dynamics", which motivates the stochastic volatility models of the next steps. The interpolation of the surface without arbitrage (SVI, or the finite-difference
-method of Andreasen and Huge) is the practical part: the live chain has 4.7% butterfly noise beyond the spread (study, A.3), so the raw surface cannot be inverted.
+method of Andreasen and Huge) is the practical part: the live chain has butterfly noise beyond the spread (study, A.3), so the raw surface cannot be inverted.
 
 ## Method
 
