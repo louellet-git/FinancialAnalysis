@@ -8,11 +8,11 @@ use super::share_basis::Basis;
 use crate::market::splits::Split;
 use mapcheck::mapper::PeriodData;
 use mapcheck::registry::Registry;
-use mapcheck::units::{LISTED_SHARES, OUTSIDE_UNITS, OUTSIDE_UNITS_MEAN, UNIT_DILUTION};
+use mapcheck::units::{LISTED_SHARES, OUTSIDE_UNITS, OUTSIDE_UNITS_MEAN, UNITS_IN_DILUTION, UNIT_DILUTION};
 use std::path::Path;
 
-/// The dilution of the year holds the units when it is this share of the mean units or more (a judgement: a mean over the time
-/// of the year against a mean of two dates).
+/// With no line that shows units in the diluted count, a dilution of this share of the mean units or more can hold them (a
+/// judgement). It changes no value.
 pub const HELD_LIMIT: f64 = 0.9;
 /// A balance date and a fiscal year end this near are one year.
 const NEAR_DAYS: i64 = 14;
@@ -30,17 +30,20 @@ pub struct UnitCounts {
     pub units_mean: f64,
     /// d.
     pub dilution: f64,
+    /// U: the units that a line of the earnings per share shows in the diluted count.
+    pub in_dilution: f64,
     pub source: String,
 }
 
 impl UnitCounts {
-    /// U: the units that the dilution already holds.
+    /// U: the units that the dilution already holds, never more than d.
     pub fn held(&self) -> f64 {
-        if self.units_mean > 0.0 && self.dilution >= HELD_LIMIT * self.units_mean {
-            self.units_mean
-        } else {
-            0.0
-        }
+        self.in_dilution.min(self.dilution).max(0.0)
+    }
+
+    /// No line shows units in the diluted count, but the dilution is large enough to hold them.
+    pub fn can_hold_units(&self) -> bool {
+        self.held() == 0.0 && self.units_mean > 0.0 && self.dilution >= HELD_LIMIT * self.units_mean
     }
 
     /// A + B + d - U.
@@ -64,6 +67,7 @@ impl UnitCounts {
             units: get(OUTSIDE_UNITS)?,
             units_mean: get(OUTSIDE_UNITS_MEAN)?,
             dilution: get(UNIT_DILUTION)?,
+            in_dilution: get(UNITS_IN_DILUTION)?,
             source: p.source(registry, OUTSIDE_UNITS).to_string(),
             filed,
         };
@@ -96,6 +100,19 @@ pub fn other_owners(years: &[YearData], u: &UnitCounts) -> Option<String> {
     let last = cut_part(raw_part(&profits(years), Candidate::LastYear)?);
     let rest = last - u.part();
     (rest >= CHECK_LIMIT - 1e-12).then(|| format!("the outside owners had {last:.2} of the profit of the last year and the units are {:.2} of the shares and units: other outside owners have a claim that the value does not take out", u.part()))
+}
+
+/// The warning of a company whose counts the model uses. `old`: the warning of A-053, which stays when the diluted count can hold
+/// units.
+pub fn warning(years: &[YearData], u: &UnitCounts, old: Option<String>) -> Option<String> {
+    if u.can_hold_units() {
+        let text = "the diluted count can hold units (no line of the earnings per share shows it): the value for each share can be too low";
+        return Some(match old {
+            Some(old) => format!("{text}; {old}"),
+            None => text.to_string(),
+        });
+    }
+    other_owners(years, u)
 }
 
 /// The row of `--explain`.

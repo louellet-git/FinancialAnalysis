@@ -8,7 +8,11 @@ use std::fs;
 
 /// ACME of `auto_tests`: 6 fiscal years to 2025-12-31, 100M shares.
 fn counts(units_mean: f64, dilution: f64) -> UnitCounts {
-    UnitCounts { end: "2025-12-31".into(), filed: "2026-02-20".into(), listed: 100e6, units: 50e6, units_mean, dilution, source: "made".into() }
+    held_counts(units_mean, dilution, 0.0)
+}
+
+fn held_counts(units_mean: f64, dilution: f64, in_dilution: f64) -> UnitCounts {
+    UnitCounts { end: "2025-12-31".into(), filed: "2026-02-20".into(), listed: 100e6, units: 50e6, units_mean, dilution, in_dilution, source: "made".into() }
 }
 
 fn on() -> Rules {
@@ -16,15 +20,28 @@ fn on() -> Rules {
 }
 
 #[test]
-fn the_count_is_a_plus_b_plus_d_less_the_units_in_d() {
-    // d 5M < 0.9 x 60M: the units are not in d: 100 + 50 + 5 = 155M
-    assert_eq!((counts(60e6, 5e6).held(), counts(60e6, 5e6).count()), (0.0, 155e6));
-    // d 62M holds the mean units of 60M: 100 + 50 + 62 - 60 = 152M
-    assert_eq!((counts(60e6, 62e6).held(), counts(60e6, 62e6).count()), (60e6, 152e6));
-    // at the limit 54M = 0.9 x 60M the units are in d; just below, they are not
-    assert_eq!(counts(60e6, 54e6).held(), 60e6);
-    assert_eq!(counts(60e6, 53.9e6).held(), 0.0);
+fn the_count_is_a_plus_b_plus_d_less_the_units_that_a_line_shows() {
+    // no line: U = 0, also with a large d: 100 + 50 + 62 = 212M
+    assert_eq!((counts(60e6, 62e6).held(), counts(60e6, 62e6).count()), (0.0, 212e6));
+    // a line of 60M of the units in d 62M: 100 + 50 + 62 - 60 = 152M
+    assert_eq!((held_counts(60e6, 62e6, 60e6).held(), held_counts(60e6, 62e6, 60e6).count()), (60e6, 152e6));
+    // never more than d
+    assert_eq!(held_counts(60e6, 5e6, 60e6).count(), 150e6);
+    // "can hold units" from 0.9 x 60M = 54M, and not when a line shows them
+    assert!(counts(60e6, 54e6).can_hold_units() && !counts(60e6, 53.9e6).can_hold_units() && !held_counts(60e6, 62e6, 60e6).can_hold_units());
     assert!((counts(60e6, 0.0).part() - 1.0 / 3.0).abs() < 1e-12);
+}
+
+#[test]
+fn a_diluted_count_that_can_hold_units_keeps_the_warning() {
+    let mut i = AutoInputs { outside_units: Some(counts(50e6, 50e6)), ..inputs() };
+    let last = i.years.len() - 1;
+    i.years[last].outside_profit = Some(40.0);
+    i.years[last].net_income = Some(60.0);
+    let text = check_lines([&i], &on());
+    assert!(text[0].contains("can hold units"), "{text:?}");
+    i.outside_units = Some(held_counts(50e6, 50e6, 50e6));
+    assert!(check_lines([&i], &on()).is_empty());
 }
 
 #[test]
@@ -79,7 +96,7 @@ fn instance(units: f64) -> String {
     };
     let fact = |name: &str, c: &str, v: f64| format!(r#"<us-gaap:{name} contextRef="{c}" unitRef="u">{v}</us-gaap:{name}>"#);
     format!(
-        r#"<xbrl xmlns="http://www.xbrl.org/2003/instance" xmlns:xbrldi="http://xbrl.org/2006/xbrldi" xmlns:us-gaap="g" xmlns:dei="d">{}{}{}{}<dei:DocumentPeriodEndDate contextRef="d">2025-12-31</dei:DocumentPeriodEndDate><dei:TradingSymbol contextRef="da">MADE</dei:TradingSymbol><us-gaap:EquityTextBlock contextRef="d">Holders of Units, together with an equal number of shares of Class B common stock, can exchange them for Class A common stock on a one-for-one basis.</us-gaap:EquityTextBlock>{}{}{}{}{}</xbrl>"#,
+        r#"<xbrl xmlns="http://www.xbrl.org/2003/instance" xmlns:xbrldi="http://xbrl.org/2006/xbrldi" xmlns:us-gaap="g" xmlns:dei="d"><unit id="u"><measure>xbrli:shares</measure></unit>{}{}{}{}<dei:DocumentPeriodEndDate contextRef="d">2025-12-31</dei:DocumentPeriodEndDate><dei:TradingSymbol contextRef="da">MADE</dei:TradingSymbol><us-gaap:EquityTextBlock contextRef="d">Holders of Units, together with an equal number of shares of Class B common stock, can exchange them for Class A common stock on a one-for-one basis.</us-gaap:EquityTextBlock>{}{}{}{}{}</xbrl>"#,
         context("d", true, ""),
         context("ia", false, "CommonClassAMember"),
         context("ib", false, "CommonClassBMember"),

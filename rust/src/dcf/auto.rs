@@ -1709,8 +1709,9 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
             &format!("listed_shares_balance, outside_units, outside_units_mean, unit_dilution_shares: {}", u.source),
             "the outside units can become listed shares one for one, so they are in the share count",
         );
-        if let Some(rest) = super::outside_units::other_owners(&inputs.years, u) {
-            row("outside owners", rest, "net_income_noncontrolling and net_income of the last fiscal year", "not taken out of the value (A-053)");
+        let old = u.can_hold_units().then(|| super::outside_owners::assess(&inputs.years, &balance, shares).warning()).flatten();
+        if let Some(text) = super::outside_units::warning(&inputs.years, u, old) {
+            row("outside owners", text, "net_income_noncontrolling, net_income, units_in_diluted_count", "not taken out of the value (A-053)");
         }
     }
     if let Some(a) = opts.valuation.then(|| super::outside_owners::assess(&inputs.years, &balance, shares)).filter(|a| units.is_none() && !a.labels().is_empty()) {

@@ -1130,6 +1130,16 @@ note = "The diluted less the basic weighted share count of the same year. Only r
 tags = []
 
 [[variable]]
+name = "units_in_diluted_count"
+statement = "disclosure"
+unit = "shares"
+memo = true
+no_period_date = true
+of_filing_units = true
+note = "The units that a line of the earnings per share shows in the diluted count (0: no line). Only rust/mapcheck/src/units.rs gives the value (no company-facts tag)."
+tags = []
+
+[[variable]]
 name = "retained_earnings"
 statement = "balance_sheet"
 memo = true

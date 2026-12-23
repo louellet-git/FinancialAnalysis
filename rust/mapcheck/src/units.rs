@@ -19,6 +19,7 @@ pub const OUTSIDE_UNITS: &str = "outside_units";
 pub const OUTSIDE_UNITS_MEAN: &str = "outside_units_mean";
 pub const LISTED_SHARES: &str = "listed_shares_balance";
 pub const UNIT_DILUTION: &str = "unit_dilution_shares";
+pub const UNITS_IN_DILUTION: &str = "units_in_diluted_count";
 
 const CLASS_AXIS: &str = "StatementClassOfStockAxis";
 const EQUITY_AXIS: &str = "StatementEquityComponentsAxis";
@@ -41,6 +42,20 @@ const WEIGHTED_TAGS: [(&str, &str); 2] = [
     ("WeightedAverageLimitedPartnershipUnitsOutstanding", "WeightedAverageLimitedPartnershipUnitsOutstandingDiluted"),
 ];
 
+/// A line of the earnings per share under the concept of share-based payment shows the units only at this share of B or more.
+const HELD_LIMIT: f64 = 0.9;
+/// Counts of units: a count within this of A is that of the parent.
+const PARENT_NEAR: f64 = 0.01;
+/// Counts within this are one value.
+const SAME_VALUE: f64 = 0.005;
+/// The two sources of B can differ by this much of B / (A + B).
+const SOURCES_DIFFER: f64 = 0.01;
+/// Words of a concept or a member that is not a count of units of an owner.
+const NOT_OWNER_UNITS: [&str; 22] = [
+    "ShareBased", "Award", "Option", "Restricted", "Grant", "Vest", "Performance", "Incentive", "Deferred", "Preferred", "Authorized", "Weighted", "Phantom",
+    "Warrant", "Reserved", "Exchanged", "Redeemed", "Repurchase", "PerUnit", "Antidilutive", "Incremental", "RSU",
+];
+
 /// The numbers of one balance date.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Counts {
@@ -52,6 +67,8 @@ pub struct Counts {
     pub units_mean: f64,
     /// d: the diluted less the basic weighted count of the year, 0 or more.
     pub dilution: f64,
+    /// U: the units that a line of the earnings per share shows in the diluted count (0: no such line).
+    pub in_dilution: f64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -63,6 +80,10 @@ pub struct Reading {
     pub counts: Option<Counts>,
     pub reason: String,
     pub source: String,
+    /// The facts of units of the operating company that gave B (`None`: B is from vote-only shares, or no number).
+    pub unit_fact: Option<String>,
+    /// The line that shows units in the diluted count.
+    pub dilution_line: Option<String>,
     /// The sentence that gives the change one for one.
     pub sentence: Option<String>,
 }
@@ -96,6 +117,8 @@ impl Context {
 struct Fact<'a> {
     name: &'a str,
     value: f64,
+    /// The unit of the fact is shares or units.
+    countable: bool,
     context: &'a Context,
 }
 
@@ -180,6 +203,91 @@ pub fn one_for_one(sentence: &str) -> bool {
     verb.is_match(&rest) && unit.is_match(&rest) && ratio.is_match(&rest)
 }
 
+/// The count of the units of the outside owners and the fact that gave it.
+struct UnitFact<'a> {
+    value: f64,
+    name: &'a str,
+    members: Vec<(String, String)>,
+    text: String,
+}
+
+fn fact_text(f: &Fact) -> String {
+    let members: Vec<String> = f.context.members.iter().map(|(a, m)| format!("{}={}", a.strip_suffix("Axis").unwrap_or(a), short(m))).collect();
+    format!("{}[{}] {:.0}", f.name, members.join(" "), f.value)
+}
+
+/// The count of the units of the outside owners at the balance date (design, section 12), with `listed` = A. The second part is the
+/// reason when unit facts are there and no number comes from them.
+fn unit_count<'a>(facts: &[Fact<'a>], end: &str, listed: f64) -> (Option<UnitFact<'a>>, &'static str) {
+    let unit_word = |s: &str| (s.contains("Unit") && !s.contains("United")) || s.contains("Interest");
+    let at_date: Vec<&Fact<'a>> = facts
+        .iter()
+        .filter(|f| f.countable && f.value > 0.0 && f.context.start.is_none() && f.context.end == end)
+        .filter(|f| unit_word(f.name) || (COUNT_TAGS.contains(&f.name) && f.context.members.iter().any(|(_, m)| unit_word(m))))
+        .filter(|f| !NOT_OWNER_UNITS.iter().any(|w| f.name.contains(w) || f.context.members.iter().any(|(_, m)| m.contains(w))))
+        .collect();
+    let owner_axis = |a: &str| ["ClassOfStock", "Ownership", "LegalEntity", "Partner", "CapitalAccountByClass", "RelatedParty"].iter().any(|w| a.contains(w));
+    let owned: Vec<&Fact<'a>> = at_date.iter().copied().filter(|f| f.context.members.iter().any(|(a, _)| owner_axis(a))).collect();
+    if owned.is_empty() {
+        return (None, "");
+    }
+    let near = |a: f64, b: f64, share: f64| (a - b).abs() <= share * b.abs();
+    let parent = |f: &Fact| near(f.value, listed, PARENT_NEAR) || f.context.members.iter().any(|(_, m)| m == "ParentCompanyMember");
+    // a total is A plus another count
+    let total = |v: f64| owned.iter().any(|w| !parent(w) && near(v, listed + w.value, PARENT_NEAR));
+    let rest: Vec<&Fact<'a>> = owned.iter().copied().filter(|f| !parent(f) && !total(f.value)).collect();
+    let Some(&first) = rest.first() else { return (None, "the unit counts are those of the parent or totals") };
+    if rest.iter().any(|f| !near(f.value, first.value, SAME_VALUE)) {
+        return (None, "more than one count of units can be that of the outside owners");
+    }
+    let shown = at_date.iter().any(|f| parent(f) || near(f.value, listed + first.value, PARENT_NEAR)) || rest.iter().any(|f| f.context.members.iter().any(|(_, m)| m.contains("Noncontrolling")));
+    if !shown {
+        return (None, "one count of units with no count of the parent and no total: it can be the total");
+    }
+    (Some(UnitFact { value: first.value, name: first.name, members: first.context.members.clone(), text: fact_text(first) }), "")
+}
+
+/// The units that a line of the earnings per share of the year shows in the diluted count, with the line. `vote` is the vote-only
+/// classes, `units_mean` the mean of B.
+fn units_line(facts: &[Fact], end: &str, vote: &[&str], units_mean: f64) -> Option<(f64, String)> {
+    let line = |f: &&Fact| {
+        let name = f.name;
+        let is_line = name.starts_with("IncrementalCommonShares") || name.contains("DilutedSharesOutstandingAdjustment") || name.starts_with("DilutiveSecurities");
+        let no_words = ["Restricted", "Performance", "Incentive", "Option", "RSU", "PSU", "Award", "Grant", "Warrant", "Preferred", "Deferred", "Purchase"];
+        let units = |s: &str| s.contains("Unit") || s.contains("Exchang") || s.contains("Noncontrolling");
+        let named = units(name) || f.context.members.iter().any(|(_, m)| units(m) || vote.contains(&short(m)));
+        f.countable
+            && f.value > 0.0
+            && f.context.end == end
+            && f.context.days().is_some_and(|d| (80..=380).contains(&d))
+            && is_line
+            && named
+            && !name.contains("Antidilutive")
+            && !no_words.iter().any(|w| name.contains(w) || f.context.members.iter().any(|(_, m)| m.contains(w)))
+            && (!name.contains("ShareBased") || f.value >= HELD_LIMIT * units_mean)
+    };
+    // for each concept: the value with no member, else the sum of its members; the largest concept
+    let mut by: BTreeMap<&str, Vec<&Fact>> = BTreeMap::new();
+    for f in facts.iter().filter(line) {
+        by.entry(f.name).or_default().push(f);
+    }
+    by.values()
+        .filter_map(|list| {
+            let longest = list.iter().filter_map(|f| f.context.days()).max()?;
+            let mut seen: Vec<&Fact> = Vec::new();
+            for &f in list.iter().filter(|f| f.context.days() == Some(longest)) {
+                if !seen.iter().any(|g| g.context.members == f.context.members) {
+                    seen.push(f);
+                }
+            }
+            if let Some(whole) = seen.iter().find(|f| f.context.members.is_empty()) {
+                return Some((whole.value, fact_text(whole)));
+            }
+            Some((seen.iter().map(|f| f.value).sum(), seen.iter().map(|f| fact_text(f)).collect::<Vec<_>>().join(" + ")))
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+}
+
 /// Read one instance document.
 pub fn read(xml: &str) -> Result<Reading, String> {
     let options = roxmltree::ParsingOptions { allow_dtd: true, ..Default::default() };
@@ -198,6 +306,16 @@ pub fn read(xml: &str) -> Result<Reading, String> {
         contexts.insert(id, Context { start: text("startDate"), end, members });
     }
 
+    // the units of measure that count shares or units (a ratio such as USD per share is not one)
+    let countable: BTreeSet<&str> = root
+        .children()
+        .filter(|n| n.is_element() && n.tag_name().name() == "unit" && !n.children().any(|c| c.tag_name().name() == "divide"))
+        .filter(|n| n.descendants().filter(|c| c.tag_name().name() == "measure").filter_map(|c| c.text()).any(|m| {
+            let m = local(m).to_lowercase();
+            m.contains("share") || m.contains("unit")
+        }))
+        .filter_map(|n| n.attribute("id"))
+        .collect();
     let mut facts: Vec<Fact> = Vec::new();
     let mut symbols: BTreeSet<&str> = BTreeSet::new();
     let mut texts: Vec<&str> = Vec::new();
@@ -208,9 +326,9 @@ pub fn read(xml: &str) -> Result<Reading, String> {
         let Some(context) = node.attribute("contextRef").and_then(|r| contexts.get(r)) else { continue };
         let name = node.tag_name().name();
         let Some(text) = node.text().map(str::trim).filter(|t| !t.is_empty()) else { continue };
-        if node.attribute("unitRef").is_some() {
+        if let Some(unit) = node.attribute("unitRef") {
             if let Ok(value) = text.parse::<f64>() {
-                facts.push(Fact { name, value, context });
+                facts.push(Fact { name, value, context, countable: countable.contains(unit) });
             }
         } else if name == "DocumentPeriodEndDate" && context.members.is_empty() {
             period_end = dates::parse(text).map(|_| text);
@@ -276,42 +394,73 @@ pub fn read(xml: &str) -> Result<Reading, String> {
     out.sentence = all.iter().find(|s| one_for_one(s)).cloned();
 
     let no = |out: Reading, reason: &str| Ok(Reading { reason: reason.to_string(), ..out });
-    if out.unit_classes.is_empty() {
-        return no(out, "no class without an economic right has a count at the balance date");
-    }
     if !nci {
         return no(out, "no noncontrolling interest at the balance date");
+    }
+    // the second source: a vote-only class counts only when its shares go with units (one share of the class for one unit)
+    let vote_only_any = !out.unit_classes.is_empty();
+    out.unit_classes.retain(|(name, _)| class_pattern(name).is_some_and(|p| all.iter().any(|s| pairs_with_units(s, &p))));
+    // A, the listed shares: the classes with an economic right, else the one count with no class member
+    let mut listed: f64 = out.listed_classes.iter().map(|(_, v)| v).sum();
+    let mut hidden = false;
+    if out.listed_classes.is_empty() {
+        let undimensioned = COUNT_TAGS.iter().find_map(|tag| facts.iter().find(|f| f.name == *tag && f.context.start.is_none() && f.context.end == end && f.context.members.is_empty()));
+        if let Some(f) = undimensioned.filter(|f| f.value > 0.0) {
+            // with no identified listed class, the listed class would look like units
+            hidden = out.unit_classes.iter().any(|(c, x)| c == "CommonClassA" || c == "CommonUnits" || *x == f.value);
+            listed = f.value;
+            out.listed_classes.push(("(no class)".to_string(), f.value));
+        }
+    }
+    let shares: Option<f64> = (!out.unit_classes.is_empty() && !hidden).then(|| out.unit_classes.iter().map(|(_, v)| v).sum());
+    // the first source: the count of the units of the outside owners
+    let (found, why) = if listed > 0.0 && !hidden { unit_count(&facts, &end, listed) } else { (None, "") };
+
+    if shares.is_none() && found.is_none() {
+        let reason = if listed <= 0.0 {
+            "no count of the listed shares at the balance date"
+        } else if hidden {
+            "the listed class is not identified"
+        } else if vote_only_any && out.sentence.is_none() {
+            "no sentence gives the change of units into shares one for one"
+        } else if !why.is_empty() {
+            why
+        } else if vote_only_any {
+            "no sentence pairs the vote-only class with units"
+        } else {
+            "no class without an economic right has a count at the balance date"
+        };
+        return no(out, reason);
     }
     if out.sentence.is_none() {
         return no(out, "no sentence gives the change of units into shares one for one");
     }
-    // a vote-only class counts only when its shares go with units (one share of the class for one unit)
-    out.unit_classes.retain(|(name, _)| class_pattern(name).is_some_and(|p| all.iter().any(|s| pairs_with_units(s, &p))));
-    if out.unit_classes.is_empty() {
-        return no(out, "no sentence pairs the vote-only class with units");
-    }
-    let listed: f64 = if out.listed_classes.is_empty() {
-        // one listed class with no class member
-        let undimensioned = COUNT_TAGS.iter().find_map(|tag| facts.iter().find(|f| f.name == *tag && f.context.start.is_none() && f.context.end == end && f.context.members.is_empty()));
-        // with no identified listed class, the listed class would look like units
-        let hidden = |v: f64| out.unit_classes.iter().any(|(c, x)| c == "CommonClassA" || c == "CommonUnits" || *x == v);
-        match undimensioned {
-            Some(f) if f.value > 0.0 && hidden(f.value) => return no(out, "the listed class is not identified"),
-            Some(f) if f.value > 0.0 => {
-                out.listed_classes.push(("(no class)".to_string(), f.value));
-                f.value
-            }
-            _ => return no(out, "no count of the listed shares at the balance date"),
+    let part = |b: f64| b / (listed + b);
+    if let (Some(v), Some(u)) = (shares, &found) {
+        if (part(v) - part(u.value)).abs() > SOURCES_DIFFER {
+            let reason = format!("the unit counts give {:.3} and the vote-only shares give {:.3}: the two differ", part(u.value), part(v));
+            out.unit_fact = Some(u.text.clone());
+            return no(out, &reason);
         }
-    } else {
-        out.listed_classes.iter().map(|(_, v)| v).sum()
-    };
-    let units: f64 = out.unit_classes.iter().map(|(_, v)| v).sum();
+    }
 
     // B at the start of the year
-    let before = counts_at(&|d| dates::parse(d).is_some_and(|d| (350..=380).contains(&(end_day - d))));
-    let start: Vec<f64> = out.unit_classes.iter().filter_map(|(name, _)| before.iter().find(|(c, _)| short(c) == name).map(|(_, v)| v.0)).collect();
-    let units_mean = if start.len() == out.unit_classes.len() { (start.iter().sum::<f64>() + units) / 2.0 } else { units };
+    let (units, units_mean) = match &found {
+        Some(u) => {
+            out.unit_fact = Some(u.text.clone());
+            let prior = facts
+                .iter()
+                .find(|f| f.name == u.name && f.context.members == u.members && f.context.start.is_none() && dates::parse(&f.context.end).is_some_and(|d| (350..=380).contains(&(end_day - d))))
+                .map(|f| f.value);
+            (u.value, prior.map_or(u.value, |p| (p + u.value) / 2.0))
+        }
+        None => {
+            let units: f64 = shares.unwrap_or_default();
+            let before = counts_at(&|d| dates::parse(d).is_some_and(|d| (350..=380).contains(&(end_day - d))));
+            let start: Vec<f64> = out.unit_classes.iter().filter_map(|(name, _)| before.iter().find(|(c, _)| short(c) == name).map(|(_, v)| v.0)).collect();
+            (units, if start.len() == out.unit_classes.len() { (start.iter().sum::<f64>() + units) / 2.0 } else { units })
+        }
+    };
 
     // d: with no class member, else the sum of the listed classes
     let annual = |f: &Fact| f.context.end == end && f.context.days().is_some_and(|d| (80..=380).contains(&d));
@@ -334,9 +483,16 @@ pub fn read(xml: &str) -> Result<Reading, String> {
     });
     let Some(dilution) = dilution.map(|d| d.max(0.0)) else { return no(out, "no basic and diluted count of the year") };
 
+    // U: only what a line of the earnings per share shows, never more than d
+    let vote: Vec<&str> = out.unit_classes.iter().map(|(c, _)| c.as_str()).collect();
+    let held = units_line(&facts, &end, &vote, units_mean);
+    let in_dilution = held.as_ref().map_or(0.0, |(v, _)| v.min(dilution));
+    out.dilution_line = held.map(|(_, t)| t);
+
     let classes = |list: &[(String, f64)]| list.iter().map(|(c, _)| format!("{c} ({})", now.iter().find(|(m, _)| short(m) == c).map_or("CommonStockSharesOutstanding", |x| x.1 .1))).collect::<Vec<_>>().join(" + ");
-    out.source = format!("balance {end}: listed = {}; units = {}", classes(&out.listed_classes), classes(&out.unit_classes));
-    out.counts = Some(Counts { listed, units, units_mean, dilution });
+    let from = out.unit_fact.clone().unwrap_or_else(|| classes(&out.unit_classes));
+    out.source = format!("balance {end}: listed = {}; units = {from}; in the diluted count = {}", classes(&out.listed_classes), out.dilution_line.as_deref().unwrap_or("no line shows units"));
+    out.counts = Some(Counts { listed, units, units_mean, dilution, in_dilution });
     Ok(out)
 }
 
@@ -374,7 +530,7 @@ pub fn to_period(registry: &Registry, reading: &Reading, accession: &str, filed:
     let mut p = PeriodData { end: reading.end.clone(), forms: Forms::Annual, filed: Some(filed.to_string()), filed_of: vec![None; n], values: vec![None; n], sources: vec![None; n], raw_extras: BTreeMap::new(), form: None };
     let sentence: String = reading.sentence.as_deref().unwrap_or("").chars().take(200).collect();
     let source = format!("filing 10-K {accession} units: {}; one for one: \"{sentence}\"", reading.source);
-    for (name, value) in [(LISTED_SHARES, c.listed), (OUTSIDE_UNITS, c.units), (OUTSIDE_UNITS_MEAN, c.units_mean), (UNIT_DILUTION, c.dilution)] {
+    for (name, value) in [(LISTED_SHARES, c.listed), (OUTSIDE_UNITS, c.units), (OUTSIDE_UNITS_MEAN, c.units_mean), (UNIT_DILUTION, c.dilution), (UNITS_IN_DILUTION, c.in_dilution)] {
         let i = registry.try_var(name)?;
         p.values[i] = Some(value);
         p.sources[i] = Some(source.clone());
@@ -402,7 +558,7 @@ pub fn period(registry: &Registry, cache: &Path, ticker: &str, date: &str) -> Op
 
 /// The text of `mapcheck units`: one block for each ticker. No value for each share.
 pub fn report(root: &Path, tickers: &[String]) -> String {
-    let mut out = String::from("ticker,balance_date,listed_A,units_B,part_B_of_A_plus_B,units_mean,dilution_d,reason\n");
+    let mut out = String::from("ticker,balance_date,listed_A,units_B,part_B_of_A_plus_B,units_mean,dilution_d,units_in_d,source_of_B,reason\n");
     let mut details = String::new();
     for t in tickers {
         let reading = match filing_folders(root, t).first() {
@@ -412,16 +568,20 @@ pub fn report(root: &Path, tickers: &[String]) -> String {
         let r = match reading {
             Ok(r) => r,
             Err(e) => {
-                out.push_str(&format!("{t},,,,,,,{}\n", e.replace(',', ";")));
+                out.push_str(&format!("{t},,,,,,,,,{}\n", e.replace(',', ";")));
                 continue;
             }
         };
         match &r.counts {
-            Some(c) => out.push_str(&format!("{t},{},{:.0},{:.0},{:.4},{:.0},{:.0},\n", r.end, c.listed, c.units, c.units / (c.listed + c.units), c.units_mean, c.dilution)),
-            None => out.push_str(&format!("{t},{},,,,,,{}\n", r.end, r.reason)),
+            Some(c) => {
+                let from = if r.unit_fact.is_some() { "unit counts" } else { "vote-only shares" };
+                let note = if c.in_dilution == 0.0 && c.dilution >= HELD_LIMIT * c.units_mean { "the diluted count can hold units" } else { "" };
+                out.push_str(&format!("{t},{},{:.0},{:.0},{:.4},{:.0},{:.0},{:.0},{from},{note}\n", r.end, c.listed, c.units, c.units / (c.listed + c.units), c.units_mean, c.dilution, c.in_dilution));
+            }
+            None => out.push_str(&format!("{t},{},,,,,,,,{}\n", r.end, r.reason)),
         }
         let list = |l: &[(String, f64)]| l.iter().map(|(c, v)| format!("{c} {v:.0}")).collect::<Vec<_>>().join("; ");
-        details.push_str(&format!("{t}\n  listed classes: {}\n  unit classes: {}\n  source: {}\n  one for one: {}\n", list(&r.listed_classes), list(&r.unit_classes), r.source, r.sentence.as_deref().map(|s| s.chars().take(240).collect::<String>()).unwrap_or_else(|| "not found".into())));
+        details.push_str(&format!("{t}\n  listed classes: {}\n  unit classes: {}\n  source: {}\n  unit fact: {}\n  one for one: {}\n", list(&r.listed_classes), list(&r.unit_classes), r.source, r.unit_fact.as_deref().unwrap_or("none"), r.sentence.as_deref().map(|s| s.chars().take(240).collect::<String>()).unwrap_or_else(|| "not found".into())));
     }
     out + "\n" + &details
 }

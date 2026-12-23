@@ -219,9 +219,9 @@ pub fn check_lines<'a>(inputs: impl IntoIterator<Item = &'a AutoInputs>, rules: 
     inputs
         .into_iter()
         .filter_map(|i| {
-            // with the units in the share count, only other outside owners give a warning
+            // with the units in the share count, only a count that can hold them or other outside owners give a warning
             let text = match super::outside_units::applied(i, rules) {
-                Some(u) => super::outside_units::other_owners(&i.years, u),
+                Some(u) => super::outside_units::warning(&i.years, u, assess_inputs(i, rules).and_then(|a| a.warning())),
                 None => assess_inputs(i, rules)?.warning(),
             };
             Some(format!("data check outside owners: {}: {}", i.ticker, text?))

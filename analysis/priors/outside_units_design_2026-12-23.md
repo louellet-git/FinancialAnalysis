@@ -213,3 +213,66 @@ rust/mapcheck/target/release/mapcheck units --filings <DIR> LB BROS BWIN EE CWEN
 ```
 
 The companies of section 9.3 are added to the same command, in that order, only when fewer than 15 have units and a stated part.
+
+## 12. The last try on the build set: the unit counts (plan written 2026-12-23 10:12 UTC, before its code)
+
+This plan and its code go into one commit. So the history does not show the order; this time does.
+**Seen before the plan:** the stated parts of section 10, and some unit facts of the build set from the first search (for example of LGN, ARES, HESM, KRP).
+
+**A unit fact.** A numeric fact of the instance document with all of these:
+- an instant at the balance date, in a unit of shares or units;
+- a concept with `Unit` or `Interest` in its name, or a share-count concept with a member that has one of these words;
+- no word of a share award, preferred, authorized or weighted in the concept and in the members;
+- a member on a class, ownership, legal-entity or partner axis. A fact with no member is not a unit fact of an owner.
+
+**Which count is that of the outside owners.** A is the listed shares. The parent holds units equal to A.
+- A count within 1% of A is that of the parent. A count within 1% of A plus another count is a total. Both are removed.
+- The structure must be shown: the facts have the count of the parent or a total, or the member says `Noncontrolling`. A count alone can be the total.
+- Exactly one different value must stay (values within 0.5% are one value). Zero or two or more: no number.
+- The conditions of section 3 stay: the one-for-one sentence and the noncontrolling interest.
+- The stated ownership percentage is not read.
+
+**Order of the sources.** Units first. Vote-only shares (with their pairing sentence) second. When both give a number and the two parts differ by more than 1 point: no number.
+
+**U, the units in the diluted count.** U is above 0 only when a line of the 10-K for the year shows units in the diluted count: an incremental or adjustment count of the earnings per share
+(not an antidilutive count), with units, exchange, noncontrolling or the vote-only class in its concept or member, and no share-award word. A line under the concept of share-based payment counts only when it is 0.9 x Bm or more.
+U is the smaller of that line and d. With no such line U = 0; when d is then 0.9 x Bm or more, the output says that the diluted count can hold units, and the warning of A-053 stays.
+
+**Stop rule (of the head).** After this try: coverage below 80% of the companies with a stated part, or more than 1 in 10 numbers more than 3 points off, or a control with units, is a FAIL of the method on its build set. Then nothing more changes.
+
+## 13. Result of the last try: FAIL of the method on its build set (2026-12-23 10:27 UTC)
+
+**The coverage is 13 of 17 (76%). The limit is 80%. The method fails on its build set.** There is no proof run, and no new document is necessary.
+The rule `outside_units` stays off. The warning of A-053 stays. Nothing more changes.
+
+| Rule | Build set | Result |
+|---|---|---|
+| 15 companies with units, a stated part and a number | 13 | not met |
+| A number for 80% of the companies with a stated part | 13 of 17 | **not met** |
+| Median difference 1.0 point or less | 0.0 | met |
+| Not more than 1 in 10 above 3 points | 0 of 13 | met |
+| No false units | 0 of 11 | met |
+
+**The fact that was taken** (the parts are the same as in section 10; the stated parts are there):
+
+| Company | Part, % | Source of B | Fact |
+|---|---|---|---|
+| LGN | 39.4 | unit counts | `CommonUnitOutstanding`, class LGN B units, entity Legence Parent, 41,479,954 |
+| KRP | 13.4 | unit counts | `LimitedPartnersCapitalAccountUnitsOutstanding`, class B common units, 14,492,000 |
+| FPS, HESM, HLNE, PLNT, RPRX, RYAN, SEI, SYM, VNOM, WBI, WHD, YOU, HGTY, TKO | as in section 10 | vote-only shares | the count of the vote-only class at the balance date |
+| ANDG, ARES, MC, PJT, WTTR | none | | section 10; MC: one count of units with no count of the parent and no total |
+
+**The unit counts added no company.** Two companies have their number from a unit count, and both had a number before. ARES and PJT have no count with a unit word and an owner. MC has no count that the structure shows as that of the outside owners.
+**PAGP** (two kinds of outside owners): no number, "no count of the listed shares". Its counts are on the partner axis, which the step for the listed shares does not read. So this run does not test how the reader handles two kinds.
+
+**U, the units in the diluted count.** A line shows the units for 2 companies (HLNE, RPRX). The filings do not permit the step for all others:
+
+| Company | d, M | Mean B, M | Count with U = 0, M | Count if d holds the units, M | Value per share with U = 0, if it does |
+|---|---|---|---|---|---|
+| HGTY | 252.6 | 246.3 | 594.8 | 348.5 | 41% too low |
+| TKO | 113.2 | 102.9 | 307.1 | 204.2 | 34% too low |
+| KRP | 30.5 | 14.5 | 138.4 | 123.9 | 10% too low |
+| MC | no number | | | | under the rule of 0.9 of section 4: about 5% off the count, direction not known |
+
+So a second reason not to turn the rule on: U = 0 with a warning still changes the value, and for HGTY and TKO the value is then far too low.
+A later method must give no number when the diluted count can hold units and no line shows them.
