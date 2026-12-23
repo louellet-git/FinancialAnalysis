@@ -27,6 +27,8 @@
 #              assets of 0 or less, or none, counts as unknown: no share test. The
 #              share is for a year; a quarter uses a quarter of it. Range 0 to 1.
 #   core       true: a core DCF input
+#   keep_raw   true: the tags of the variable also stay in raw_extras, as before the variable. For a variable that
+#              no model value reads, when a rule reads its tags from raw_extras (the bank template rule).
 #   memo       true: an "of which" number (a note detail, a part of one line, or a
 #              per-share number). The amount is already inside a line variable of
 #              its statement. Never add a memo variable to line variables: this
@@ -643,6 +645,21 @@ tags = [
 ]
 
 [[variable]]
+name = "finance_receivables"
+statement = "balance_sheet"
+memo = true
+keep_raw = true
+note = "Loans and leases that the company gave to its customers (the balance). Only the captive finance label reads it (record A-048). The first tag with a fact gives the value; the tags are not added. No value of a model reads it."
+tags = [
+    "us-gaap/NotesReceivableNet",
+    "us-gaap/FinancingReceivableExcludingAccruedInterestAfterAllowanceForCreditLoss",
+    "us-gaap/NotesReceivableGross",
+    "us-gaap/FinancingReceivableExcludingAccruedInterestBeforeAllowanceForCreditLoss",
+    "us-gaap/FinancingReceivableBeforeAllowanceForCreditLossAndFee",
+    "us-gaap/SalesTypeAndDirectFinancingLeasesLeaseReceivable",
+]
+
+[[variable]]
 name = "total_current_assets"
 statement = "balance_sheet"
 tags = [
@@ -1216,6 +1233,18 @@ tags = [
     "us-gaap/ProceedsFromMaturitiesPrepaymentsAndCallsOfAvailableForSaleSecurities",
     "us-gaap/ProceedsFromSaleMaturityAndCollectionsOfInvestments",
     "us-gaap/ProceedsFromSaleAndMaturityOfMarketableSecurities",
+]
+
+[[variable]]
+name = "purchases_of_finance_receivables"
+statement = "cash_flow"
+sign_flip = true
+memo = true
+keep_raw = true
+note = "Cash paid in the period for new finance receivables. Only the captive finance label reads it (record A-048): some filers give the balance only by segment. No value of a model reads it."
+tags = [
+    "us-gaap/PaymentsToAcquireFinanceReceivables",
+    "us-gaap/PaymentsToAcquireLoansAndLeasesHeldForInvestment",
 ]
 
 [[variable]]

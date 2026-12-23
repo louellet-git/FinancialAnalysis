@@ -46,6 +46,8 @@ struct RawVariable {
     #[serde(default)]
     memo: bool,
     #[serde(default)]
+    keep_raw: bool,
+    #[serde(default)]
     unclassified_only: Vec<String>,
     #[serde(default)]
     scoped_min_assets_share: f64,
@@ -149,7 +151,7 @@ pub struct Registry {
     /// (part, total): the part must not be larger than the total.
     pub within: Vec<(usize, usize)>,
     pub excluded: Vec<(Regex, String)>,
-    /// Full names of all tags that have a variable.
+    /// The tags that leave `raw_extras`: the tags of each variable without `keep_raw`.
     pub canonical: HashSet<String>,
 }
 
@@ -223,7 +225,9 @@ impl Registry {
                 if let Some(other) = owner_of_tag.insert(full.clone(), v.name.clone()) {
                     return Err(format!("tag '{full}' is in '{other}' and in '{}'", v.name));
                 }
-                canonical.insert(full.clone());
+                if !v.keep_raw {
+                    canonical.insert(full.clone());
+                }
                 tags.push(tag(full)?);
             }
             if let Some(bad) = v.unclassified_only.iter().find(|t| !v.tags.contains(t)) {

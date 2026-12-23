@@ -50,6 +50,8 @@ pub struct TwoValues {
     pub paths: usize,
     /// The model warns "large acquirer" (V2): the low end of the free cash flow range is too high in a year with a large deal.
     pub large_acquirer: bool,
+    /// The label of the company (`AutoInputs::captive_finance`).
+    pub captive_finance: Option<CaptiveFinance>,
 }
 
 /// Where the price is between the two values.
@@ -110,7 +112,7 @@ pub fn two_values(ticker: &str, inputs: &[AutoInputs], market_of: &(dyn Fn(&str)
         .and_then(|s| PathEngine::new(&s).ok())
         .and_then(|eng| eng.simulate_one_thread(paths, seed, &Mods::default(), false).ok())
         .map(|sim| sim.quantiles());
-    Ok(TwoValues { ticker: ticker.to_string(), sector, price, internal: point.value, premium_model: cfg.rules.erp.0, mtm, premium_list: mp.found, n_list: mp.n, sector_median, n_sector, band, paths, large_acquirer })
+    Ok(TwoValues { ticker: ticker.to_string(), sector, price, internal: point.value, premium_model: cfg.rules.erp.0, mtm, premium_list: mp.found, n_list: mp.n, sector_median, n_sector, band, paths, large_acquirer, captive_finance: target.inp.captive_finance() })
 }
 
 /// The facts and the versions that the page names.
@@ -234,6 +236,9 @@ pub fn page_text(v: &TwoValues, m: &PageMeta) -> String {
         m.list
     ));
     s.push_str(&format!("{answer}\n\n"));
+    if let Some(c) = v.captive_finance {
+        s.push_str(&format!("**Warning:** {}.\n\n", c.text()));
+    }
     s.push_str(&format!("**Table 1: The two values and the price (a share).**\nSee: {see}.\n\n| | Premium | Value |\n|---|---:|---:|\n"));
     s.push_str(&format!("| Internal value | {:.2}% (ours) | {} |\n", v.premium_model * 100.0, usd(v.internal)));
     s.push_str(&format!("| Mark-to-market value | {}{:.2}% (the list, {} stocks) | {mtm} |\n", v.premium_list.sign(), v.premium_list.x * 100.0, v.n_list));

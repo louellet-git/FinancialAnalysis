@@ -51,6 +51,7 @@
    "finance_lease_liabilities": null,
    "finance_lease_liabilities_current": null,
    "finance_lease_liabilities_noncurrent": null,
+   "finance_receivables": null,
    "finite_lived_intangibles_net": 13603000000.0,
    "form": "10-Q",
    "fx_effect_on_cash": 2000000.0,
@@ -125,6 +126,7 @@
    "proceeds_short_term_debt": null,
    "proceeds_stock_issuance": 144000000.0,
    "purchases_investments": -1898000000.0,
+   "purchases_of_finance_receivables": null,
    "purchases_of_intangibles": null,
    "raw_extras": {
     "us-gaap/AccumulatedOtherComprehensiveIncomeLossNetOfTax": -14985000000.0,
@@ -298,6 +300,7 @@
    "finance_lease_liabilities": 1153000000.0,
    "finance_lease_liabilities_current": 279000000.0,
    "finance_lease_liabilities_noncurrent": 874000000.0,
+   "finance_receivables": null,
    "finite_lived_intangibles_net": 11391000000.0,
    "form": "10-K",
    "fx_effect_on_cash": 418000000.0,
@@ -372,6 +375,7 @@
    "proceeds_short_term_debt": null,
    "proceeds_stock_issuance": 710000000.0,
    "purchases_investments": -10095000000.0,
+   "purchases_of_finance_receivables": null,
    "purchases_of_intangibles": null,
    "raw_extras": {
     "us-gaap/AccrualForEnvironmentalLossContingencies": 250000000.0,

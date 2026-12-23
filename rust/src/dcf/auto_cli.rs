@@ -88,7 +88,9 @@ fa dcf screen [--tickers-file FILE | TICKER ...] [OPTIONS]
   --table FILE    parameter table             --as-of DATE
   --rules K=V,..  change a rule of the builder (the list: fa dcf auto --help)
   --implied       also search the cost of capital of year 1 that gives the price (columns model_rate, implied_rate;
-                  \"<x\": the price needs a rate below x, where the rate of some paths is not positive)";
+                  \"<x\": the price needs a rate below x, where the rate of some paths is not positive)
+  The last column `flags` has `captive-finance` for a company with a captive finance arm (record A-048; a label, no
+  value changes; empty: no label, which does not say that the company has no finance arm).";
 
 #[derive(Debug, Clone, Default)]
 pub(super) struct Opts {
@@ -293,6 +295,8 @@ pub struct ScreenRow {
     pub name: String,
     pub status: String,
     pub template: String,
+    /// The label of the company (`AutoInputs::captive_finance`), with a value or not.
+    pub captive_finance: bool,
     /// The value, or the key and the text of the refusal.
     pub outcome: Result<ScreenValue, (String, String)>,
 }
@@ -343,7 +347,7 @@ pub fn screen_models(inputs: &[AutoInputs], market_of: &(dyn Fn(&str) -> Market 
                     Ok((m, Some(spec), market)) => simulate_row(m, spec, market, cfg).map_err(|x| ("engine error".to_string(), x.to_string())),
                     Ok((m, None, market)) => utility_row(m, market, cfg).map_err(|x| ("engine error".to_string(), x.to_string())),
                 };
-                ScreenRow { ticker: inp.ticker.clone(), name: inp.name.clone(), status: inp.status.clone(), template: inp.template.clone(), outcome }
+                ScreenRow { ticker: inp.ticker.clone(), name: inp.name.clone(), status: inp.status.clone(), template: inp.template.clone(), captive_finance: inp.captive_finance().is_some(), outcome }
             })
             .collect();
         Ok((rows, ScreenTiming { model_s, sim_s: t1.elapsed().as_secs_f64() }))
@@ -441,7 +445,7 @@ fn simulate_row(m: &AutoModel, spec: &PathsSpec, market: &Market, cfg: &ScreenCo
     })
 }
 
-pub const CSV_HEADER: &str = "ticker,status,template,size,base_revenue,growth_start,growth_long_run,margin_start,margin_target,p10,p50,p90,price,p50_over_price,share_below_price,implied_long_run_growth,ev_over_revenue,warnings,growth_values,refusal,model_rate,implied_rate,sbc_ratio,net_debt,shares,beta,equity_weight,tv_share,acq_ratio,mean";
+pub const CSV_HEADER: &str = "ticker,status,template,size,base_revenue,growth_start,growth_long_run,margin_start,margin_target,p10,p50,p90,price,p50_over_price,share_below_price,implied_long_run_growth,ev_over_revenue,warnings,growth_values,refusal,model_rate,implied_rate,sbc_ratio,net_debt,shares,beta,equity_weight,tv_share,acq_ratio,mean,flags";
 
 /// The cost of capital of year 1 at the means of the model (the 10-year zero yield as the risk-free rate).
 pub fn model_rate_of(sm: &Summary) -> f64 {
@@ -489,7 +493,8 @@ pub(super) fn num(x: f64, d: usize) -> String {
 
 /// One CSV line of a row.
 pub fn csv_line(r: &ScreenRow) -> String {
-    match &r.outcome {
+    let flags = if r.captive_finance { CAPTIVE_FINANCE_FLAG } else { "" };
+    let line = match &r.outcome {
         Ok(v) => format!(
             "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},",
             r.ticker,
@@ -525,7 +530,8 @@ pub fn csv_line(r: &ScreenRow) -> String {
             num(v.mean, 2)
         ),
         Err((key, _)) => format!("{},{},{},,,,,,,,,,,,,,,,,{},,,,,,,,,,", r.ticker, r.status, r.template, key.replace(',', ";")),
-    }
+    };
+    line + "," + flags
 }
 
 pub fn read_prices(path: &str) -> R<HashMap<String, f64>> {

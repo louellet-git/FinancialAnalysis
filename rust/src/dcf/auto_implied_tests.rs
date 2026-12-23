@@ -198,6 +198,7 @@ fn row(ticker: &str, size: &str, sector: &str, industry: &str, price: f64, value
         ticker: ticker.into(),
         sector: sector.into(),
         industry: industry.into(),
+        captive_finance: false,
         outcome: Ok(ImpliedValue {
             size: size.into(),
             price: Some(price),
@@ -557,4 +558,20 @@ fn the_members_with_no_fixed_point_at_a_premium_are_counted_by_cause() {
     let list = vec![(&g, 10.0), (&b, 10.0)];
     assert_eq!(no_fixed_point_at(&list, &cfg, 0.0441).unwrap(), (1, 0), "one member with a non-positive equity, none with no convergence");
     assert_eq!(no_fixed_point_at(&list[..1], &cfg, 0.0441).unwrap(), (0, 0));
+}
+
+/// The captive finance label is in the column `flags`, before the flags of the searches, also in a row with no value.
+#[test]
+fn the_implied_line_has_the_captive_finance_flag() {
+    let flags = |r: &ImpliedRow| csv_line(r).split(',').nth(18).unwrap().to_string();
+    let mut r = row("ACME", "large", "BusEq", "x", 100.0, 90.0, 0.0, 0.0, 0.0, 1.0);
+    assert_eq!(flags(&r), "");
+    r.captive_finance = true;
+    assert_eq!(flags(&r), "captive-finance");
+    if let Ok(v) = &mut r.outcome {
+        v.notes.push("x:y".into());
+    }
+    assert_eq!(flags(&r), "captive-finance x:y");
+    r.outcome = Err(("refused".into(), String::new()));
+    assert_eq!((flags(&r).as_str(), csv_line(&r).split(',').count()), ("captive-finance", CSV_HEADER.split(',').count()));
 }

@@ -567,7 +567,7 @@ mod tests {
     }
 
     fn row(ticker: &str, p50: f64, price: Option<f64>) -> ScreenRow {
-        ScreenRow { ticker: ticker.into(), name: String::new(), status: String::new(), template: "standard".into(), outcome: Ok(ScreenValue { p50, price, ..Default::default() }) }
+        ScreenRow { ticker: ticker.into(), name: String::new(), status: String::new(), template: "standard".into(), captive_finance: false, outcome: Ok(ScreenValue { p50, price, ..Default::default() }) }
     }
 
     #[test]

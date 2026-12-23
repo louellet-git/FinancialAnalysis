@@ -686,10 +686,34 @@ fn the_screen_gives_the_same_rows_on_one_and_on_four_threads() {
     // a CSV line for a row with a value and for a refusal
     let line = csv_line(&a[0]);
     assert_eq!(line.split(',').count(), CSV_HEADER.split(',').count(), "{line}");
-    // the column `mean` is the last one (the order of the other columns did not change) and holds the mean of the paths
-    assert!(CSV_HEADER.ends_with(",acq_ratio,mean"));
+    // the last two columns are `mean` and `flags` (the order of the older columns did not change); `mean` is the mean of the paths
+    assert!(CSV_HEADER.ends_with(",acq_ratio,mean,flags"));
     let v0 = a[0].outcome.as_ref().unwrap();
-    assert_eq!(line.rsplit(',').next().unwrap(), format!("{:.2}", v0.mean));
+    assert_eq!(line.rsplit(',').nth(1).unwrap(), format!("{:.2}", v0.mean));
+    assert_eq!(line.rsplit(',').next().unwrap(), "");
+    // the captive finance label: in the row with a value and in the row of a refusal; the other fields are equal
+    let mut labelled = inputs.clone();
+    for i in &mut labelled[..] {
+        let y = i.years.last_mut().unwrap();
+        (y.total_assets, y.finance_receivables) = (Some(1000.0), Some(500.0));
+    }
+    let (l, _) = screen_models(&labelled, &market_of, &cfg, Some(2)).unwrap();
+    for (plain, with) in a.iter().zip(&l) {
+        let (p, w) = (csv_line(plain), csv_line(with));
+        assert_eq!(w.split(',').count(), CSV_HEADER.split(',').count(), "{w}");
+        if with.template != "standard" {
+            assert_eq!(p, w);
+            continue;
+        }
+        assert!(w.ends_with(",captive-finance"), "{w}");
+        // the column `warnings` (index 17) counts the label of a company with a value
+        let (mut pf, wf): (Vec<String>, Vec<String>) = (p.split(',').map(String::from).collect(), w.split(',').map(String::from).collect());
+        pf[30] = "captive-finance".into();
+        if with.outcome.is_ok() {
+            pf[17] = (pf[17].parse::<usize>().unwrap() + 1).to_string();
+        }
+        assert_eq!(pf, wf);
+    }
     assert!(v0.mean.is_finite() && v0.mean > 0.0);
     let bank = a.iter().find(|r| r.ticker == "T03").unwrap();
     assert_eq!(csv_line(bank).split(',').count(), CSV_HEADER.split(',').count());
@@ -1888,4 +1912,110 @@ fn a_dual_class_filer_with_no_count_at_the_date_is_refused_by_name() {
     }
     // the count of 2026 is in the facts of all filings only: `fa dcf auto --as-of` reads these (no date cut)
     assert_eq!(all_filings.balance.and_then(|b| b.shares), Some(1_044_469_000.0));
+}
+
+// ---------------------------------------------------------------------------------------------
+// The captive finance label (design captive_finance_detection_design_2026-12-22.md, tests C1 and C2)
+// ---------------------------------------------------------------------------------------------
+
+/// C1: each part of the rule, with a total of assets of 1,000.
+#[test]
+fn c1_the_captive_finance_rule() {
+    let rule = |t: &str, a: Option<f64>, b: Option<f64>, f: Option<f64>| captive_finance(t, a, b, f);
+    let total = Some(1000.0);
+    let label = |balance, flow| Some(CaptiveFinance { balance, flow });
+    // the balance only, and the flow only
+    assert_eq!(rule("standard", total, Some(250.0), None), label(Some(0.25), None));
+    assert_eq!(rule("standard", total, None, Some(300.0)), label(None, Some(0.3)));
+    // one of the two is enough
+    assert_eq!(rule("standard", total, Some(20.0), Some(300.0)), label(Some(0.02), Some(0.3)));
+    // both below 10%, and both missing (a missing value is not a zero)
+    assert_eq!(rule("standard", total, Some(99.9), Some(99.9)), None);
+    assert_eq!(rule("standard", total, None, None), None);
+    // a different template
+    for t in ["bank", "insurer", "reit", "fund", "utility", "foreign", ""] {
+        assert_eq!(rule(t, total, Some(500.0), Some(500.0)), None, "{t}");
+    }
+    // exactly 10%
+    assert_eq!(rule("standard", total, Some(100.0), None), label(Some(0.1), None));
+    assert_eq!(rule("standard", total, None, Some(100.0)), label(None, Some(0.1)));
+    // no total of assets, or not above 0
+    for a in [None, Some(0.0), Some(-1000.0)] {
+        assert_eq!(rule("standard", a, Some(500.0), Some(500.0)), None, "{a:?}");
+    }
+    assert_eq!(
+        label(Some(0.25), None).unwrap().text(),
+        "captive finance arm: one cash-flow model of the total does not fit this company (finance receivables 25.0% of total assets; new finance receivables paid in the year no value of total assets; label at 10% or more in one of the two)"
+    );
+}
+
+/// The label is a warning of the model and changes no other part of it. It reads the last fiscal year only.
+#[test]
+fn the_captive_finance_label_changes_no_value() {
+    let plain = inputs();
+    let mut with = plain.clone();
+    let last = with.years.last_mut().unwrap();
+    last.total_assets = Some(1000.0);
+    last.finance_receivables = Some(400.0);
+    let of = |i: &AutoInputs| build(i, &table(), &[], &market(), &plain_rules(), BuildOptions::default()).unwrap();
+    let (a, b) = (of(&plain), of(&with));
+    assert_eq!((&a.toml, &a.rows, &a.summary), (&b.toml, &b.rows, &b.summary));
+    let added: Vec<&String> = b.warnings.iter().filter(|w| !a.warnings.contains(w)).collect();
+    assert_eq!(added, [&with.captive_finance().unwrap().text()]);
+    assert_eq!(b.warnings.len(), a.warnings.len() + 1);
+    // an older year with a large balance gives no label
+    let mut old = plain.clone();
+    old.years[0].total_assets = Some(1000.0);
+    old.years[0].finance_receivables = Some(400.0);
+    assert_eq!(old.captive_finance(), None);
+}
+
+/// C2: point in time. The FY2025 10-K (filed 2026-02-15) is the first one with a large balance and a large flow: a date
+/// before its filing has no label. The made-up facts also show the mapping of the two variables (a payment is positive).
+#[test]
+fn c2_a_filing_after_the_date_does_not_change_the_captive_finance_label() {
+    let rows = |start: bool| -> String {
+        (0..6)
+            .map(|k| {
+                let (y, v) = (2020 + k, if k == 5 { 6e8 } else { 1e7 });
+                let from = if start { format!(r#""start":"{y}-01-01","#) } else { String::new() };
+                format!(r#"{{{from}"end":"{y}-12-31","val":{v},"form":"10-K","filed":"{}-02-15","fy":{y},"fp":"FY"}}"#, y + 1)
+            })
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    // total assets are 2e9 in each year: 6e8 is 30%, 1e7 is 0.5%
+    let facts = live_facts_text().replacen(
+        r#""us-gaap":{"#,
+        &format!(r#""us-gaap":{{"NotesReceivableNet":{{"units":{{"USD":[{}]}}}},"PaymentsToAcquireFinanceReceivables":{{"units":{{"USD":[{}]}}}},"#, rows(false), rows(true)),
+        1,
+    );
+    let cache = std::env::temp_dir().join(format!("fa_captive_{}", std::process::id()));
+    std::fs::create_dir_all(cache.join("LIVE")).unwrap();
+    std::fs::write(cache.join("LIVE/company_facts.json"), facts).unwrap();
+    let at = |d: &str| {
+        let day = mapcheck::dates::parse(d).unwrap();
+        super::super::auto_cli::map_inputs_pit(&cache, &["LIVE".to_string()], d, day, Some(1)).unwrap().0.remove(0)
+    };
+    let (before, after) = (at("2026-02-14"), at("2026-02-15"));
+    std::fs::remove_dir_all(&cache).unwrap();
+    assert_eq!(before.template, "standard");
+    let y = before.years.last().unwrap();
+    assert_eq!((y.end.as_str(), y.total_assets, y.finance_receivables, y.finance_purchases), ("2024-12-31", Some(2e9), Some(1e7), Some(1e7)));
+    assert_eq!(before.captive_finance(), None);
+    assert_eq!(after.captive_finance(), Some(CaptiveFinance { balance: Some(0.3), flow: Some(0.3) }));
+}
+
+/// The two variables of the label take no tag from `raw_extras`: the template rules read the loan tags there, so a lender
+/// keeps the template `bank`.
+#[test]
+fn the_tags_of_the_captive_finance_variables_stay_in_raw_extras() {
+    let registry = Registry::embedded().unwrap();
+    for name in ["finance_receivables", "purchases_of_finance_receivables"] {
+        let v = &registry.variables[registry.var(name)];
+        assert!(v.memo && !v.tags.is_empty(), "{name}");
+        for t in &v.tags {
+            assert!(!registry.canonical.contains(&t.full), "{}", t.full);
+        }
+    }
 }

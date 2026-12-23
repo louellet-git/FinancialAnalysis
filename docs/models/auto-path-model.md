@@ -68,6 +68,7 @@ value, 3 no value, 2 an error. `fa dcf screen` gives one CSV row for each ticker
 | A-026 | SBC | A cost of the model | IBM review F5 |
 | A-011 | Cost of debt spread | 1.50% | Judgment; no source. Equity weight limited to 0.2 to 1.0 |
 | A-039 | Equity weight | the fixed point of the model's own equity value at the means (`--rules ew_fixed_point=0`: the close x the shares) | The close of the stock does not set its own value; no positive model equity at the fixed point: no value (a refusal). Study `analysis/priors/equity_weight_study_2026-11-30.md` |
+| A-048 | Captive finance label | finance receivables, or new ones paid in the year, 10% of total assets or more | A label only: no value changes. Template `standard`, last fiscal year. A missing variable is not a zero |
 | A-047 | Base of the model | the four quarters to the last 10-Q (`--rules base_roll=0`: the last fiscal year) | Limits: 10 days, 1.0% of the revenue, 2 years. Score: `analysis/priors/base_four_quarters_score_2026-12-22.txt` |
 | A-012 | Age of a price | 10 days (curve flag: 3 days) | Conventions |
 | A-013 | Design of the process table | 60% jump, buckets, 150 obs | `docs/models/process-calibration.md` |
@@ -76,6 +77,11 @@ value, 3 no value, 2 an error. `fa dcf screen` gives one CSV row for each ticker
 The register of the code is `fa dcf assumptions` (`rust/src/dcf/assumptions.rs`): it lists each row with its default, its code place, its record and its state. The procedure of a study: skill `assumption-study`.
 Other models: `docs/models/process-calibration.md`, `implied-and-attribute.md`, `pit-and-returns-tests.md`,
 `share-basis.md` (A-016, A-017), `driver-and-classic-engines.md`.
+
+**Captive finance label** (A-048). A company that lends to its own customers has two businesses, and one cash-flow model of the
+total does not fit it. `fa dcf auto` gives a warning with the two shares, `fa dcf screen` and `fa dcf implied` have
+`captive-finance` in the column `flags`, and the page of `fa dcf price` has the same sentence. The variables are
+`finance_receivables` and `purchases_of_finance_receivables`. No value changes.
 
 ## Limits
 - The low end of the free cash flow range is too high (V2, `T-20261130-fcf-low-side`). Point-in-time test, free cash
@@ -105,7 +111,7 @@ Other models: `docs/models/process-calibration.md`, `implied-and-attribute.md`, 
 - The output gives the mean of the simulated value for each share, its standard error and the share of the sum that the
   largest 1% of the paths hold. The mean is a measurement of the distribution, not a better estimate than the P50 (the
   headline stays the P50). It is unstable when one tail holds a large share, and it is not tested against later returns.
-  The screen CSV (last column `mean`), `fa dcf pit` and `fa dcf returns` leave a path with a value that is not finite out of the mean with no count; `fa dcf auto` prints the count.
+  The screen CSV (column `mean`), `fa dcf pit` and `fa dcf returns` leave a path with a value that is not finite out of the mean with no count; `fa dcf auto` prints the count.
 - No bank, insurer, REIT or fund. No pension, lease or minority item in the net debt.
 - The two defaults of 2026-11-20 (A-001, A-002) change every value. Data of 2026-11-19
   (data store commit 41116d0), `fa dcf screen` of `sp500.txt`, 4,000 paths, seed 7, 430

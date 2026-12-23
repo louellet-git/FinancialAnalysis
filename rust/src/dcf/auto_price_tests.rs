@@ -102,6 +102,7 @@ fn two(internal: f64, mtm: Option<f64>, price: f64) -> TwoValues {
         band: Some([60.0, 90.0, 120.0, 150.0, 200.0]),
         paths: 2000,
         large_acquirer: false,
+        captive_finance: None,
     }
 }
 
@@ -174,4 +175,15 @@ fn the_page_names_the_base_and_the_state_of_the_rule() {
     let off = Rules { base_roll: false, ..Rules::default() };
     assert_eq!(base_text(None, &on), "the last fiscal year (rule base_roll on; it applies to the standard model only)");
     assert_eq!(base_text(None, &off), "the last fiscal year (rule base_roll off)");
+}
+
+#[test]
+fn the_page_has_the_captive_finance_sentence_only_with_the_label() {
+    let v = two(187.24, Some(227.38), 243.47);
+    let m = PageMeta::default();
+    assert!(!page_text(&v, &m).contains("captive"));
+    let label = super::super::auto::CaptiveFinance { balance: Some(0.4), flow: Some(0.2) };
+    let page = page_text(&TwoValues { captive_finance: Some(label), ..v }, &m);
+    assert!(page.contains(&format!("**Warning:** {}.\n", label.text())), "{page}");
+    assert!(page.contains("captive finance arm: one cash-flow model of the total does not fit this company (finance receivables 40.0%"));
 }

@@ -97,6 +97,9 @@ fn auto_inner(repo: &Path, args: &[String]) -> R<u8> {
         Ok(m) => m,
         Err(r) => {
             println!("NO VALUE: {r}");
+            if let Some(c) = inputs.captive_finance() {
+                println!("  warning: {}", c.text());
+            }
             if matches!(&r, Refusal::Template(t) if ["bank", "insurer", "reit", "fund"].contains(&t.as_str())) {
                 println!("  next step: a bank, an insurer, a reit and a fund need other models (excess return, dividends, FFO); see the ticket T-20261119-dcf-auto-model.");
             }

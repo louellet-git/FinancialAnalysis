@@ -45,7 +45,8 @@ fa dcf implied [--tickers-file FILE | TICKER ...] [OPTIONS]
   No solution in the range gives the bound and a flag in the column `flags` (`<`: the price needs a lower number than the
   bound, `>`: a higher number; `nm`: the value is not monotone in the number on the ends of the range; such a row has
   no number for that search and is not in the quartiles of that measure). A `<` can also be the floor of the rate at 0%
-  (the engine gives no value for a cost of capital that is not positive), not the low end of the range.
+  (the engine gives no value for a cost of capital that is not positive), not the low end of the range. The column
+  `flags` has also `captive-finance` for a company with a captive finance arm (record A-048; a label, no value changes).
   Then the premium that the whole list implies (the median of value / price is 1) and, for each group, the median of the
   value at that premium over the price. Without a ticker: all tickers of the cache.
   --cache DIR     as for `fa dcf auto`
@@ -314,6 +315,8 @@ pub struct ImpliedRow {
     pub ticker: String,
     pub sector: String,
     pub industry: String,
+    /// The label of the company (`AutoInputs::captive_finance`), with a value or not.
+    pub captive_finance: bool,
     /// The value, or the key and the text of the refusal.
     pub outcome: Result<ImpliedValue, (String, String)>,
 }
@@ -467,7 +470,7 @@ pub fn implied_models(
                     Err(Failure::Engine(m)) => Err(("engine error".to_string(), m.clone())),
                     Ok((p, sm)) => Ok(searches(b, p, sm, cfg)),
                 };
-                ImpliedRow { ticker: b.inp.ticker.clone(), sector, industry, outcome }
+                ImpliedRow { ticker: b.inp.ticker.clone(), sector, industry, captive_finance: b.inp.captive_finance().is_some(), outcome }
             })
             .collect();
         let search_s = t1.elapsed().as_secs_f64();
@@ -730,6 +733,7 @@ fn found_x(f: &Option<Found>, d: usize) -> String {
 
 /// One CSV line of a row.
 pub fn csv_line(r: &ImpliedRow) -> String {
+    let label = if r.captive_finance { CAPTIVE_FINANCE_FLAG } else { "" };
     match &r.outcome {
         Ok(v) => [
             r.ticker.clone(),
@@ -750,7 +754,7 @@ pub fn csv_line(r: &ImpliedRow) -> String {
             opt(v.margin.filter(|f| f.x.is_finite()).map(|_| v.implied_margin), 4),
             found_x(&v.margin, 4),
             opt(v.at_market, 3),
-            cell(&v.flags()),
+            cell(&[label, &v.flags()].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join(" ")),
             String::new(),
         ]
         .join(","),
@@ -759,6 +763,7 @@ pub fn csv_line(r: &ImpliedRow) -> String {
             f[0] = r.ticker.clone();
             f[2] = cell(&r.sector);
             f[3] = cell(&r.industry);
+            f[18] = label.to_string();
             f[19] = cell(key);
             f.join(",")
         }

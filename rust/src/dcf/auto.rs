@@ -322,6 +322,11 @@ pub struct YearData {
     pub equity_common: Option<f64>,
     pub buybacks: Option<f64>,
     pub stock_issuance: Option<f64>,
+    /// The captive finance label (`captive_finance`): `total_assets`, `finance_receivables` (a balance) and
+    /// `purchases_of_finance_receivables` (positive). No value of a model reads them.
+    pub total_assets: Option<f64>,
+    pub finance_receivables: Option<f64>,
+    pub finance_purchases: Option<f64>,
 }
 
 impl YearData {
@@ -380,6 +385,9 @@ impl YearData {
             equity_common: p.get(registry, "equity").map(|e| e - p.get(registry, "preferred_equity").unwrap_or(0.0).abs()),
             buybacks: p.get(registry, "repurchases_common_stock").map(f64::abs),
             stock_issuance: p.get(registry, "proceeds_stock_issuance"),
+            total_assets: p.get(registry, "total_assets"),
+            finance_receivables: p.get(registry, "finance_receivables"),
+            finance_purchases: p.get(registry, "purchases_of_finance_receivables").map(f64::abs),
         }
     }
 
@@ -478,6 +486,61 @@ pub struct AutoInputs {
     /// The bank step of the template `bank` (`auto_bank::attach_bank`): the data of a member of the set, or the reason why the
     /// company is not in it. `None` for any other template, and for a bank before the attach step.
     pub bank: Option<Box<super::auto_bank::BankAttach>>,
+}
+
+// ---------------------------------------------------------------------------------------------
+// The captive finance label (design analysis/priors/captive_finance_detection_design_2026-12-22.md, record A-048)
+// ---------------------------------------------------------------------------------------------
+
+/// The least share of the total assets, in the balance or in the flow, for the label. A convention (A-048).
+pub const CAPTIVE_FINANCE_SHARE: f64 = 0.10;
+
+/// The sentence of the label.
+pub const CAPTIVE_FINANCE_SENTENCE: &str = "captive finance arm: one cash-flow model of the total does not fit this company";
+
+/// The token of the label in the `flags` column of the screen and of the implied file.
+pub const CAPTIVE_FINANCE_FLAG: &str = "captive-finance";
+
+/// The two shares of a company with the label (`None`: the variable has no value).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CaptiveFinance {
+    /// Finance receivables / total assets.
+    pub balance: Option<f64>,
+    /// Cash paid in the year for new finance receivables / total assets.
+    pub flow: Option<f64>,
+}
+
+impl CaptiveFinance {
+    /// The sentence of the label with the two shares.
+    pub fn text(&self) -> String {
+        let share = |x: Option<f64>| x.map_or("no value".to_string(), |x| format!("{:.1}%", x * 100.0));
+        format!(
+            "{CAPTIVE_FINANCE_SENTENCE} (finance receivables {} of total assets; new finance receivables paid in the year {} of total assets; label at {:.0}% or more in one of the two)",
+            share(self.balance),
+            share(self.flow),
+            CAPTIVE_FINANCE_SHARE * 100.0
+        )
+    }
+}
+
+/// The rule: a company of the template `standard` with total assets above 0 has a captive finance arm when the finance
+/// receivables or the cash paid for new finance receivables are `CAPTIVE_FINANCE_SHARE` of the total assets or more. A
+/// variable with no value is not a zero; with both missing there is no label. It changes no value.
+pub fn captive_finance(template: &str, total_assets: Option<f64>, receivables: Option<f64>, purchases: Option<f64>) -> Option<CaptiveFinance> {
+    if template != "standard" {
+        return None;
+    }
+    let total = total_assets.filter(|t| *t > 0.0)?;
+    let c = CaptiveFinance { balance: receivables.map(|x| x / total), flow: purchases.map(|x| x / total) };
+    [c.balance, c.flow].iter().flatten().any(|x| *x >= CAPTIVE_FINANCE_SHARE).then_some(c)
+}
+
+impl AutoInputs {
+    /// The label from the last fiscal year of the inputs (not from a rolled base). The inputs set the point in time.
+    pub fn captive_finance(&self) -> Option<CaptiveFinance> {
+        let y = self.years.last()?;
+        captive_finance(&self.template, y.total_assets, y.finance_receivables, y.finance_purchases)
+    }
 }
 
 /// True for dollars: an empty currency (an input made by hand or by a test) or `USD`.
@@ -1856,6 +1919,9 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
                 warnings.push(format!("mapping WARN {}: {}", x.code, x.detail));
             }
         }
+    }
+    if opts.valuation {
+        warnings.extend(inputs.captive_finance().map(|c| c.text()));
     }
     Ok(AutoModel { toml: t, rows, warnings, summary, utility: None })
 }
