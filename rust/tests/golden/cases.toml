@@ -13,15 +13,15 @@ sha256 = "9c2c140d89df446424980896b579b35dd77357cdb3c75b4e5d7e40f4a9d14276"
 
 [[case]]
 name = "options_check_spx"
-args = ["options", "check", "SPX", "--date", "2026-11-20", "--rate", "0.04", "--top", "0"]
-store = "2a0d1f22b7741be47d035e46817715e29a86cb46"
-sha256 = "3631a2f5927d23f49be91731d8ad72c4599c1de9d323511263803fafa54e5538"
-reason = "options check: --top 0 (counts only, no raw quote lines may be committed); the check is the same"
-updated = "2026-11-21"
+args = ["options", "check", "SPX", "--date", "2030-01-02", "--rate", "0.04", "--top", "5", "--cache", "rust/tests/fixtures/madeup_chain"]
+sha256 = "2e9e5d09770377c92d86c43a0b14a7c40b88b34f97d6c615b0fd0da3c03398e7"
+note = "made-up chain (the note of the fixture states the model and its parameters); it does not need the data store"
+reason = "made-up chain replaces the snapshot of a real data source (ruling of Quality and Risk, 2026-12-23: no price from that source in the repo); the fixture states its model and parameters"
+updated = "2026-12-23"
 
 [[case.inputs]]
-path = "data/raw/SPX/options/2026-11-20.json"
-sha256 = "be087a66749ec746a5c8dc9bf7f80ed6ce84a6e43bf6ff653aa3bca482e21bc3"
+path = "rust/tests/fixtures/madeup_chain/SPX/options/2030-01-02.json"
+sha256 = "cfb706e0bd907b6fe975f054e04fab2c68255dc2eaf2d05b8683abcfb7253eb7"
 
 [[case]]
 name = "trade_backtest"
@@ -101,19 +101,19 @@ sha256 = "c864fc60b90529d8039e9208bfbeb4dae1b9752b02bb813328f665a7a94029de"
 
 [[case]]
 name = "vol_fit_heston_spx"
-args = ["vol", "fit", "heston", "--symbol", "SPX", "--date", "2026-11-20", "--rate", "0.04", "--seed", "7"]
-store = "2a0d1f22b7741be47d035e46817715e29a86cb46"
-sha256 = "cd566f5296c74b5a5081f085d5910663e8ce36fff6519dba82e8dac391fc93e7"
-reason = "vol fit: the fit counts are on their own line, only the time line is masked"
-updated = "2026-11-21"
+args = ["vol", "fit", "heston", "--symbol", "SPX", "--date", "2030-01-02", "--rate", "0.04", "--seed", "7", "--cache", "rust/tests/fixtures/madeup_chain"]
+sha256 = "1055ae805ecaa212a885bdde6d4a1236fc765344d479769ea9a85ee874150760"
+note = "made-up chain (the note of the fixture states the model and its parameters); it does not need the data store"
+reason = "made-up chain replaces the snapshot of a real data source (ruling of Quality and Risk, 2026-12-23: no price from that source in the repo); the fixture states its model and parameters"
+updated = "2026-12-23"
 
 [[case.mask]]
 prefix = "time:"
 timing = true
 
 [[case.inputs]]
-path = "data/raw/SPX/options/2026-11-20.json"
-sha256 = "be087a66749ec746a5c8dc9bf7f80ed6ce84a6e43bf6ff653aa3bca482e21bc3"
+path = "rust/tests/fixtures/madeup_chain/SPX/options/2030-01-02.json"
+sha256 = "cfb706e0bd907b6fe975f054e04fab2c68255dc2eaf2d05b8683abcfb7253eb7"
 
 [[case]]
 name = "dcf_attribute_panel32"

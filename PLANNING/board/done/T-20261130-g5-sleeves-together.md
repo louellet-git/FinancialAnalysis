@@ -15,4 +15,4 @@ acceptance: Two sleeves (spy-a and spy-opt-b) run in firings at the same time on
 ---
 Chain row G5 (Head of Staff, 2026-11-30), before S3 and S4. The temporary slot of the option sleeve (09:35 to 09:50, PR 371) ends with it.
 The first real order of the option sleeve waits for G5: no option order with a person as the only control of 6e.
-If nobody closes the call and it is in the money at the expiry, it is exercised and the paper account then holds 100 SPY shares (about 73,000 USD), far above each limit. The largest loss is the debit only when the call is closed or expires out of the money.
+If nobody closes the call and it is in the money at the expiry, it is exercised and the paper account then holds 100 SPY shares (value removed 2026-12-23: market data terms), far above each limit. The largest loss is the debit only when the call is closed or expires out of the money.

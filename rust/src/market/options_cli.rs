@@ -14,7 +14,7 @@ use super::{today_iso, ticker_dir};
 use crate::trading::calendar::{iso, parse_iso, weekday};
 use crate::trading::chain::parse_option;
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub const USAGE: &str = "\
 fa options - option chain snapshots and the option surface of past dates (data/raw/<TICKER>/options/<date>.json)
@@ -28,7 +28,7 @@ USAGE:
                               European options). The roots of the chain: for SPX and VIX the monthly and the weekly root
                               (SPX,SPXW and VIX,VIXW); for another symbol the symbol. --roots A,B sets them.
                               --rate R is one flat rate (decimal) for the index volatility; default: the Treasury curve.
-  fa options check SYMBOL --date D [--time HHMM] [--rate R] [--top N] [--min-size USD] [--iv-mark POINTS] [--compare D2] [--otm | --all-strikes]
+  fa options check SYMBOL --date D [--time HHMM] [--rate R] [--top N] [--min-size USD] [--iv-mark POINTS] [--compare D2] [--otm | --all-strikes] [--cache DIR]
                               no-arbitrage checks of a stored chain at executable prices (buy at the ask, sell at the bid):
                               intrinsic value, monotony, slope, butterfly, calendar, upper parity bound only (the lower bound needs the
                               dividends). Without --rate the Treasury curve can be downloaded (one file); give --rate R for no network.
@@ -57,7 +57,7 @@ USAGE:
                               A stopped run continues when you run it again (a month with its snapshot files is skipped).";
 
 pub const CHECK_USAGE: &str = "\
-fa options check SYMBOL --date D [--time HHMM] [--rate R] [--top N] [--min-size USD] [--iv-mark POINTS] [--compare D2] [--otm | --all-strikes] [--detail]
+fa options check SYMBOL --date D [--time HHMM] [--rate R] [--top N] [--min-size USD] [--iv-mark POINTS] [--compare D2] [--otm | --all-strikes] [--detail] [--cache DIR]
 
   Reads the last file of the date D in data/raw/SYMBOL/options/ (<D>.json, or <D>T<hhmm>.json of a live snapshot with a time;
   --time HHMM, UTC, takes the file of that minute) and finds the quotes that break a no-arbitrage rule at executable prices
@@ -65,6 +65,7 @@ fa options check SYMBOL --date D [--time HHMM] [--rate R] [--top N] [--min-size 
   Checks: intrinsic value (ask below it; American options), monotony, slope, butterfly, calendar (American),
   upper parity bound only (American; the lower bound needs the dividends). A quote with an ask below the intrinsic
   value leaves the other checks.
+  --cache DIR: another cache folder than data/raw (the files are DIR/SYMBOL/options/).
   --rate R: one flat rate (decimal). Without it the Treasury curve is used and can be downloaded (one file);
   give --rate R for no network.
   --top N: the number of breaks to list (default 10).
@@ -409,12 +410,12 @@ fn history(repo: &Path, rest: &[String]) -> Result<i32, String> {
 
 /// `fa options check T --date D [--rate R]`: the no-arbitrage checks of a stored chain at executable prices (`option_arb`).
 fn check(repo: &Path, rest: &[String]) -> Result<i32, String> {
-    let a = Args::parse(rest, &["--date", "--time", "--rate", "--top", "--min-size", "--iv-mark", "--compare"], &["--otm", "--all-strikes", "--detail"])?;
+    let a = Args::parse(rest, &["--date", "--time", "--rate", "--top", "--min-size", "--iv-mark", "--compare", "--cache"], &["--otm", "--all-strikes", "--detail"])?;
     let ticker = a.symbol.clone().ok_or("give a symbol: fa options check IBM --date 2026-11-19")?;
     let date = a.flag("--date").ok_or("give --date D (a stored snapshot)")?;
     let flat = a.flag("--rate").map(parse_rate).transpose()?;
     let top = a.flag("--top").map(|n| n.parse::<usize>().map_err(|_| format!("bad --top '{n}'"))).transpose()?.unwrap_or(10);
-    let cache = super::price_cli::cache_dir(repo);
+    let cache = a.flag("--cache").map(PathBuf::from).unwrap_or_else(|| super::price_cli::cache_dir(repo));
     let snap = options::load_snapshot_at(&cache, &ticker, Some(date), a.flag("--time"))?;
     println!("file {}", options::stem_of(&cache, &ticker, date, a.flag("--time"))?);
     let american = !super::option_arb::is_european(&ticker);

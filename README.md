@@ -222,7 +222,7 @@ fa portfolio backtest --strategy value-rank --panel FILE --start D --live-closes
 ### Golden cases (`fa selftest golden`)
 
 `rust/tests/golden/cases.toml` lists commands with the SHA-256 of their expected output. The author and the reviewer
-of a change to the engine run it (not in CI: the store is private).
+of a change to the engine run it (not in CI: the store is private, and most cases read it).
 
 ```bash
 rust/target/release/fa selftest golden                       # run all cases; exit 1 on a difference (first 20 lines)
@@ -238,7 +238,7 @@ misses can only make the case FAIL (the output changes), never pass: then add th
 are skipped says "0 of N cases ran" and exits 0. The `store` commit is information only. A mask hides only lines that vary (timing lines); any other mask needs a `why`. The command never downloads:
 it runs only commands of an allow list that read the cache, and a case whose command asks for the network FAILS and names the request. `--update` needs a reason; it rewrites the input hashes and the expected text together, and the reason and the date go
 into the case file, and the expected text goes into `rust/tests/golden/NAME.txt`, so the pull request shows the change.
-A case that runs longer than the deadline (default 30 minutes, `--timeout-mins N`) is killed and FAILS. The expected texts are public: a case must not print raw option quotes (the options case uses `--top 0`).
+A case that runs longer than the deadline (default 30 minutes, `--timeout-mins N`) is killed and FAILS. The expected texts are public: a case must not print a raw option quote or a price from a data source. The two option cases (`options_check_spx`, `vol_fit_heston_spx`) read a made-up chain in `rust/tests/fixtures/madeup_chain/` (option `--cache DIR`), so they need no data store.
 `fa selftest golden --help` has the details.
 
 ## Standard input variables
@@ -542,12 +542,12 @@ cargo build --release --manifest-path rust/Cargo.toml # one time
 rust/target/release/fa trade fetch                    # stopped since 2026-12-23 (terms of Yahoo): it says so; the stored bars stay
 rust/target/release/fa prices intraday SPY --interval 5m --from 2020-01-01   # 5-minute bars since a date (Alpaca, free key)
 rust/target/release/fa options history SPY --from 2024-03-01 --to 2024-03-29 # option surface of past dates from daily closes (Alpaca)
-rust/target/release/fa options check SPX --date 2026-11-20 [--rate R] [--time HHMM] [--min-size USD] [--iv-mark POINTS] [--compare D2] [--otm | --all-strikes] [--detail]      # no-arbitrage checks of a stored chain at executable prices (bid and ask); upper parity bound only; without --rate the Treasury curve can be downloaded (one file), give --rate R for no network
+rust/target/release/fa options check SPX --date 2026-11-20 [--rate R] [--time HHMM] [--min-size USD] [--iv-mark POINTS] [--compare D2] [--otm | --all-strikes] [--detail] [--cache DIR]      # no-arbitrage checks of a stored chain at executable prices (bid and ask); upper parity bound only; without --rate the Treasury curve can be downloaded (one file), give --rate R for no network
 rust/target/release/fa arb run --symbol SPX --date 2026-11-20 --rate 0.04 [--time HHMM] [--out PATH]      # the register checks (arbitrage/register/) on one stored snapshot: one table (id, class, status, tested, pass, break, not tested, dropped legs) and a JSON file; cache only, never downloads; exit 0 with breaks
 rust/target/release/fa arb run --symbol SPX --from 2026-11-20 --to 2026-12-21 [--out PATH]                   # the same checks on each stored date: breaks on each date and breaks on 2 or more dates in a row (counts and contracts, no quote)
 rust/target/release/fa options snapshot SPY --source alpaca                  # option chain of today (Alpaca, free key); SPX and VIX too (both roots; level and volatility from put-call parity)
 rust/target/release/fa options archive [SPX SPY VIX] [--keep-days N] [--min-share X] [--force]    # copy the live Alpaca chains with the time (fa options snapshot --source alpaca skips when a live Alpaca file of today exists unless --refresh; file <date>T<hhmm>.json and a gzip copy), refuse a half chain (below 80% of the last Alpaca file; --force or --min-share X to take a real shrink), and fetch the Cboe VX settlement file; readers take --date D (last file of the date) and --time HHMM
-rust/target/release/fa vol fit heston --symbol SPX --date 2026-11-20  # fit Heston (or bates) to a stored snapshot with bid and ask; error by expiry in vol points
+rust/target/release/fa vol fit heston --symbol SPX --date 2026-11-20  # fit Heston (or bates) to a stored snapshot with bid and ask; error by expiry in vol points; --cache DIR: another cache folder
 rust/target/release/fa trade backtest                 # all bots, leaderboard (Rust, 1 second)
 rust/target/release/fa trade backtest --bot s14b_spy_trend_calls -v
 rust/target/release/fa trade backtest --max-risk 250  # larger risk for each trade
