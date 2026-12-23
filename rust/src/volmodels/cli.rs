@@ -1,4 +1,4 @@
-//! `fa vol fit heston|bates|sabr --symbol T --date D [--time HHMM] [--rate R] [--expiry-max DAYS] [--max-spread V] [--starts N] [--seed S] [--beta B]`
+//! `fa vol fit heston|bates|sabr --symbol T --date D [--time HHMM] [--rate R] [--expiry-max DAYS] [--max-spread V] [--starts N] [--seed S] [--beta B] [--cache DIR]`
 
 use super::base::{iv_errors, CharModel, QuoteSet};
 use super::calib::{at_bound, fit, FitOptions, FitResult, LmStatus};
@@ -8,19 +8,19 @@ use crate::market::option_history::index_info;
 use crate::market::options::load_snapshot_at;
 use crate::market::options_cli::rate_fn;
 use crate::market::price_cli::cache_dir;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 pub const USAGE: &str = "\
 fa vol - volatility models (Fourier pricing, calibration)
 
 USAGE:
-  fa vol fit sabr --symbol T --date D [--time HHMM] [--rate R] [--beta B] [--expiry-max DAYS] [--max-spread V]
+  fa vol fit sabr --symbol T --date D [--time HHMM] [--rate R] [--beta B] [--expiry-max DAYS] [--max-spread V] [--cache DIR]
                           fit SABR (Hagan et al. 2002 with the Obloj 2008 correction) to each series: alpha, rho, nu with beta fixed
                           (default 1). Loss (model vol - mid vol) / spread in vol. Prints, for each series, days, forward, the
                           parameters, the fit status, the number of quotes, the error in vol points, and the time. One smile for
                           each expiry: SABR has no dynamics between expiries. The parameters are calibrated values, not measurements.
-  fa vol fit heston|bates --symbol T --date D [--time HHMM] [--rate R] [--expiry-max DAYS] [--max-spread V] [--starts N] [--seed S]
+  fa vol fit heston|bates --symbol T --date D [--time HHMM] [--rate R] [--expiry-max DAYS] [--max-spread V] [--starts N] [--seed S] [--cache DIR]
                           fit the model to the last stored snapshot of the date (data/raw/<T>/options/<D>.json or <D>T<hhmm>.json;
                           real bid and ask). --time HHMM (UTC) takes the file of that minute.
                           Series = root and expiry; forward from put-call parity; out-of-the-money quotes with
@@ -28,6 +28,7 @@ USAGE:
                           Prints the parameters, the Feller ratio, the error by expiry in vol points, and the time.
                           --rate R is one flat rate (decimal); default: the Treasury par curve of the date.
                           --max-spread V is the largest spread in volatility (0.01 = 1 vol point).
+                          --cache DIR: another cache folder than data/raw (the files are DIR/<T>/options/).
                           Stock and ETF options are American: the fit is an approximation for them.
                           --rate R missing: the Treasury par curve of the date is read from the cache, and can be downloaded (network).
                           The fitted parameters are calibrated values of option prices. They are not measurements of the company.
@@ -40,7 +41,7 @@ fn parse_args(rest: &[String]) -> Result<(String, Vec<(String, String)>), String
     let mut i = 1;
     while i < rest.len() {
         let k = &rest[i];
-        if !["--symbol", "--date", "--time", "--rate", "--expiry-max", "--max-spread", "--starts", "--seed", "--beta"].contains(&k.as_str()) {
+        if !["--symbol", "--date", "--time", "--rate", "--expiry-max", "--max-spread", "--starts", "--seed", "--beta", "--cache"].contains(&k.as_str()) {
             return Err(format!("unknown argument {k}; see fa vol --help"));
         }
         let v = rest.get(i + 1).filter(|v| !v.starts_with("--")).ok_or_else(|| format!("{k} needs a value"))?;
@@ -100,10 +101,11 @@ pub fn run(repo: &Path, rest: &[String]) -> Result<i32, String> {
     if let Some(s) = num::<u64>(&flags, "--seed")? {
         opts.seed = s;
     }
-    let snap = load_snapshot_at(&cache_dir(repo), &symbol, Some(&date), get("--time").as_deref())?;
+    let cache = get("--cache").map(PathBuf::from).unwrap_or_else(|| cache_dir(repo));
+    let snap = load_snapshot_at(&cache, &symbol, Some(&date), get("--time").as_deref())?;
     let mut rate = rate_fn(repo, flat);
     let (set, counts) = build(&snap, &mut rate, &filters)?;
-    println!("file {}", crate::market::options::stem_of(&cache_dir(repo), &symbol, &date, get("--time").as_deref())?);
+    println!("file {}", crate::market::options::stem_of(&cache, &symbol, &date, get("--time").as_deref())?);
     println!("fa vol fit {model} {symbol} {date}: snapshot of {} quotes, quote kind {}", snap.quotes.len(), snap.quote_kind.as_deref().unwrap_or("bid and ask"));
     print_counts(&counts, &filters);
     if index_info(&symbol).is_none() {

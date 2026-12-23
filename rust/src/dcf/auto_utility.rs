@@ -51,7 +51,8 @@ pub struct RoeYear {
     pub end: String,
     /// The filing date of the year (`YearData::filed`).
     pub filed: String,
-    /// The calendar year of the middle of the fiscal year (the label of the panel).
+    /// The calendar year of the middle of the fiscal year (the label of the panel). 0: `end` is not a date; the row then has no
+    /// ROE and no payout.
     pub year: i32,
     /// Net income to common over the common equity of the year before; `None`: no year before in sequence, a value missing,
     /// or the ROE is outside `ROE_LIMITS`.
@@ -93,7 +94,10 @@ pub fn roe_years_in(years: &[YearData], limits: (f64, f64)) -> Vec<RoeYear> {
             }
             _ => (None, None),
         };
-        out.push(RoeYear { end: y.end.clone(), filed: y.filed.clone(), year: super::backtest::add_days(&y.end, -182).get(..4).and_then(|x| x.parse().ok()).unwrap_or(0), roe, payout, net_payout, equity: y.equity_common, shares: y.shares });
+        // An end that is not a date: the row has no label (year 0) and gives no ROE and no payout, so no statistic reads it.
+        let year = super::panel::label_year(&y.end);
+        let (roe, payout, net_payout) = if year.is_some() { (roe, payout, net_payout) } else { (None, None, None) };
+        out.push(RoeYear { end: y.end.clone(), filed: y.filed.clone(), year: year.unwrap_or(0), roe, payout, net_payout, equity: y.equity_common, shares: y.shares });
     }
     out
 }
@@ -247,6 +251,10 @@ pub struct UtilityModel {
     pub revenue: f64,
     pub end: String,
     pub balance_end: String,
+    /// The pool of shock pairs of the yield form (`ex.payout_yield`); empty for a utility and a bank.
+    pub pool: Vec<(f64, f64)>,
+    /// The AOCI at the date of the balance sheet (insurer only).
+    pub aoci: Option<f64>,
 }
 
 /// The parts of the value of a model for each share, with the paths and the two shifts of `k`.
@@ -295,7 +303,7 @@ impl UtilityModel {
     /// The value for each share, the paths, and the shifts of `k` by one point.
     pub fn evaluate(&self, paths: usize, seed: u64) -> Result<UtilityValue, ExcessError> {
         let m = self.at_means()?;
-        let sim: Sim = self.ex.simulate(paths, seed)?;
+        let sim: Sim = if self.ex.payout_yield.is_some() { self.ex.simulate_pool(&self.pool, paths, seed)? } else { self.ex.simulate(paths, seed)? };
         let s = self.shares;
         let shifted = |dk: f64| Excess { k: self.ex.k + dk, ..self.ex }.at_means().map(|p| p.value / s).map_err(|x| x.to_string());
         Ok(UtilityValue {
@@ -375,6 +383,9 @@ pub struct ExcessSpec<'a> {
     pub weight_cap: Option<f64>,
     /// The standard deviation of the shock `x` of the class (0: no shock).
     pub sigma_x: f64,
+    /// The yield form of the insurer (`auto_insurer.rs`): the shrink target is the class mean, the payout is a yield on the
+    /// equity, the shocks are pairs of a pool. `None`: utility and bank.
+    pub yields: Option<&'a super::auto_insurer::InsurerClass>,
     pub model_text: &'a str,
     pub model_doc: &'a str,
     pub formula: &'a str,
@@ -394,6 +405,7 @@ pub fn build_utility(inputs: &AutoInputs, market: &Market, rules: &Rules) -> Res
         roe_limits: ROE_LIMITS,
         weight_cap: None,
         sigma_x: 0.0,
+        yields: None,
         model_text: "excess return on common equity (template utility)",
         model_doc: "docs/models/utility-excess-return.md",
         formula: "V = B0 + sum (r(t) - k) B(t-1) / (1 + k)^t + TV / (1 + k)^N; TV = B(N) (mu - k) / (k - g)",
@@ -439,12 +451,16 @@ pub fn build_excess(inputs: &AutoInputs, market: &Market, rules: &Rules, spec: &
     let shares = share_count(balance, rules.shares_latest, &mut warnings);
 
     // the ROE process: the own mean shrunk to the class median, the first step from the last ROE; the payout
-    let OwnFit { roe_n, roe_mean, weight: w, mu, r0, payout_own, payout } = own_fit_capped(&series, class, spec.weight_cap);
+    let OwnFit { mut roe_n, mut roe_mean, weight: mut w, mut mu, r0, payout_own, payout } = own_fit_capped(&series, class, spec.weight_cap);
+    let yields = spec.yields.map(|c| (c, super::auto_insurer::own_numbers(&inputs.years, c)));
+    if let Some((_, o)) = &yields {
+        (roe_n, roe_mean, w, mu) = (o.roe_n, o.roe_mean, o.weight, o.mu);
+    }
     let r0 = r0.unwrap_or(mu);
     if roe_n < 3 {
         warnings.push(format!("the ROE history has {roe_n} values: the long-run ROE is mostly the class median"));
     }
-    if payout_own.is_none() {
+    if yields.as_ref().map_or(payout_own.is_none(), |(_, o)| o.d_own.is_none()) {
         warnings.push("no payout value in the last 5 years: the payout is the class median".into());
     }
     // the cost of equity (the rule of the path model: the 10-year zero yield + beta x the premium) and the growth cap L (A-001)
@@ -462,10 +478,10 @@ pub fn build_excess(inputs: &AutoInputs, market: &Market, rules: &Rules, spec: &
     };
     let k = rf + beta * rules.erp.0;
     let g_cap = terminal_mean_growth(rules, rf_long);
-    let ex = Excess { b0, r0, mu, phi: class.phi, sigma: class.sigma, sigma_x: spec.sigma_x, payout, k, g_cap, years: rules.years };
+    let ex = Excess { b0, r0, mu, phi: class.phi, sigma: class.sigma, sigma_x: spec.sigma_x, payout, payout_yield: yields.as_ref().map(|(_, o)| o.d), k, g_cap, years: rules.years };
     let last = series.last().expect("the history is not empty");
     let revenue = inputs.years.iter().rev().find(|y| y.end == last.end).and_then(|y| y.revenue).unwrap_or(0.0);
-    let model = UtilityModel { ex, shares, class: class.clone(), roe_n, roe_mean, weight: w, payout_own, beta, rf, erp: rules.erp.0, revenue, end: last.end.clone(), balance_end: balance.end.clone() };
+    let model = UtilityModel { ex, shares, class: class.clone(), roe_n, roe_mean, weight: w, payout_own, beta, rf, erp: rules.erp.0, revenue, end: last.end.clone(), balance_end: balance.end.clone(), pool: yields.as_ref().map_or_else(Vec::new, |(c, _)| c.pool.clone()), aoci: None };
     let means = model.at_means().map_err(|x| Refusal::Excess(x.to_string()))?;
     if means.value <= 0.0 {
         warnings.push("the value at the means is not above 0".into());
@@ -475,11 +491,11 @@ pub fn build_excess(inputs: &AutoInputs, market: &Market, rules: &Rules, spec: &
     let mut rows: Vec<ExplainRow> = Vec::new();
     let mut row = |input: &str, value: String, source: &str, rule: &str| rows.push(ExplainRow { input: input.into(), value, source: source.into(), rule: rule.into() });
     row("model", spec.model_text.into(), spec.model_doc, spec.formula);
-    row("class numbers", class.text(), spec.class_source, "computed by the code on the date (no number of the study is copied)");
+    row("class numbers", yields.as_ref().map_or_else(|| class.text(), |(c, _)| c.text()), spec.class_source, "computed by the code on the date (no number of the study is copied)");
     row(
         "common equity B0",
         format!("${:.2}B at {}", b0 / 1e9, balance.end),
-        "equity less preferred_equity of the latest 10-K or 10-Q",
+        if yields.is_some() { "equity less preferred_equity less AOCI of the latest 10-K or 10-Q" } else { "equity less preferred_equity of the latest 10-K or 10-Q" },
         "book value of common equity, without preferred stock; noncontrolling interests are not in `equity`",
     );
     row("shares", format!("{:.1}M", shares / 1e6), "shares_diluted (the rule of the path model)", "the same count rule as the path model");
@@ -489,21 +505,22 @@ pub fn build_excess(inputs: &AutoInputs, market: &Market, rules: &Rules, spec: &
         "net_income_to_common over the equity of the year before, fiscal years filed on or before the date",
         &format!("a value outside {:+.0}% to {:+.0}% is not used", spec.roe_limits.0 * 100.0, spec.roe_limits.1 * 100.0),
     );
-    row("ROE: long run mu", pct(mu), "own mean and class median", &format!("{} = {w:.3}; mu = w own mean + (1 - w) class median", spec.weight_rule));
-    row("ROE: process", format!("phi {:.3}, sigma {}, first value {}", class.phi, pct(class.sigma), pct(phi_first(&ex))), "class numbers", "r(t) = mu + phi (r(t-1) - mu) + e, e ~ N(0, sigma^2)");
-    row(
-        "payout",
-        format!("{:.3} (own median {}; class P10 {:.3}, P90 {:.3})", payout, payout_own.map_or("none".into(), |x| format!("{x:.3}")), class.payout_p10, class.payout_p90),
-        spec.payout_source,
-        "the own median, cut to the class P10 and P90",
-    );
+    let target = if yields.is_some() { "class mean" } else { "class median" };
+    row("ROE: long run mu", pct(mu), &format!("own mean and {target}"), &format!("{} = {w:.3}; mu = w own mean + (1 - w) {target}", spec.weight_rule));
+    let shock = if yields.is_some() { "r(t) = mu + phi (r(t-1) - mu) + e; (e, u) is one past pair of the class" } else { "r(t) = mu + phi (r(t-1) - mu) + e, e ~ N(0, sigma^2)" };
+    row("ROE: process", format!("phi {:.3}, sigma {}, first value {}", class.phi, pct(class.sigma), pct(phi_first(&ex))), "class numbers", shock);
+    let (name, text) = match &yields {
+        Some((c, o)) => ("payout yield d", format!("{} (own median {}; class P10 {}, P90 {})", pct(o.d), o.d_own.map_or("none".into(), pct), pct(c.d_p10), pct(c.d_p90))),
+        None => ("payout", format!("{:.3} (own median {}; class P10 {:.3}, P90 {:.3})", payout, payout_own.map_or("none".into(), |x| format!("{x:.3}")), class.payout_p10, class.payout_p90)),
+    };
+    row(name, text, spec.payout_source, "the own median, cut to the class P10 and P90");
     row(
         "cost of equity k",
         format!("{} = {} + {:.3} x {}", pct(k), pct(rf), beta, pct(rules.erp.0)),
         if market.curve.is_some() { "GSW curve of the cache; beta 2/3 raw + 1/3 of 1 (weekly returns against SPY)" } else { "default rate" },
         "the rule of the path model (10-year zero yield + beta x ERP); no floor on the beta",
     );
-    row("growth after year N", format!("{} (cap L {})", pct(g), pct(g_cap)), "record A-001 (L = the lower of the 10-year zero yield and the growth of the economy); retention", "g = min(L, mu (1 - pi)); a model with k - g below 1 point has no value");
+    row("growth after year N", format!("{} (cap L {})", pct(g), pct(g_cap)), "record A-001 (L = the lower of the 10-year zero yield and the growth of the economy); retention", if yields.is_some() { "g = min(L, mu - d); a model with k - g below 1 point has no value" } else { "g = min(L, mu (1 - pi)); a model with k - g below 1 point has no value" });
     row("k - g", pct(k - g), "model", "refusal below 1 point; flag below 2 points");
     let summary = Summary {
         base_revenue: revenue,

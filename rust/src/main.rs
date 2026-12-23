@@ -31,9 +31,9 @@ USAGE:
   fa forwards check [--days N]                    GSW par yields against Treasury (exit 1 on mismatch)
   fa forwards check --stats --from-store [--from D] [--to D]   GSW minus Treasury par by tenor, stored files only
   fa futures roots                                contract facts of each root
-  fa futures quote SYMBOL [--date D]              last daily value; SYMBOL is a root (ES) or a contract (ESZ26)
-  fa futures history SYMBOL --start D [--end D]   daily values of a contract or of the Yahoo series of a root
-  fa futures curve ROOT [--date D]                all listed contracts of one root; rate futures give the implied rate
+  fa futures quote SYMBOL [--date D]              last daily value of a VX contract (other roots: stopped)
+  fa futures history SYMBOL --start D [--end D]   daily values of a VX contract (other roots: stopped)
+  fa futures curve ROOT [--date D]                all VX contracts of one date (other roots: stopped)
   fa futures positions ROOT [--weeks N]           CFTC Commitments of Traders (financial futures)
   fa futures policy-path [--date D]               policy-rate path from SOFR options (Atlanta Fed)
   fa futures check [--date D]                     cross-checks of two sources (exit 1 on mismatch)
@@ -81,7 +81,7 @@ USAGE:
   fa macro hqm-spread [--cache DIR] [--from YYYY-MM]    monthly HQM 10Y less UST 10Y spread (percentage points)
   fa macro dollar [--from YYYY-MM]                      H.10 broad dollar index at each month end (Federal Reserve Board; no copy)
   fa macro option-bars [GLD URA] [--from YYYY-MM] [--to YYYY-MM] [--cache DIR]  Alpaca option bars at each month end (session cache)
-  fa macro state --date D [--cache DIR] [--out FILE] [--allow-late]  market prices of a date: curve, forwards, real yields, HQM spread, premium
+  fa macro state --date D [--cache DIR] [--out FILE] [--allow-late] [--no-premium]  market prices of a date: curve, forwards, real yields, HQM spread, premium
   fa macro signal-b [--cache DIR]                  E7 signal B: long or flat on GLD and URA against buy and hold (registered test)
   fa recon bonds [--date D] [--out FILE]          bond values from our rates vs market prices (see: fa recon help)
   fa recon bills [--date D]                       tests of each cause of the bill difference of recon bonds
@@ -98,7 +98,7 @@ USAGE:
                                                   the trade simulator: each rule of a grid on the panel, entry at the next open, target, stop, time (fa portfolio --help)
   fa portfolio walkforward --trades F --out F [--placebo-trades F] [--hypothesis F] [--cache DIR]
                                                   the walk-forward choice of the rule and the page P1 to P5 of the trade-level backtest (fa portfolio --help)
-  fa trade fetch [--symbol S]... [--interval I]...  download the bars of the option bots (Yahoo) into the CSV cache
+  fa trade fetch                                  stopped: the option bots read the stored bars
   fa trade backtest [--bot ID]... [--max-risk N] [--out FILE] [-v]   backtest the option bots (fa trade backtest --help)
   fa trade paper [BOT]... [--no-refresh] [--no-live]   forward paper trading (signals on the Alpaca indicative chain) (fa trade paper --help)
   fa trade pricecheck --from D --to D [--fetch]   gap between the model price and the Alpaca historical bar close (fa trade pricecheck --help)
@@ -216,6 +216,12 @@ fn print_json<T: Serialize>(value: &T) {
 fn usage_error(msg: &str) -> ExitCode {
     eprintln!("fa: {msg}\n\n{USAGE}");
     ExitCode::from(64)
+}
+
+/// The end of a command arm: the exit code that the command gives, or its usage error (exit 64). A new command is one line in
+/// `dispatch`: `Some("name") => done(module::command(&fa.repo, &args[1..])),`.
+fn done(result: Result<i32, String>) -> financial_analysis::Result<ExitCode> {
+    Ok(result.map_or_else(|e| usage_error(&e), |code| ExitCode::from(code as u8)))
 }
 
 fn rates(fa: &Fa, rest: &[String]) -> financial_analysis::Result<ExitCode> {
@@ -390,54 +396,18 @@ fn dispatch(fa: &Fa, args: &[String]) -> financial_analysis::Result<ExitCode> {
         Some("portfolio") => Ok(ExitCode::from(financial_analysis::portfolio::cli::run(&fa.repo, &args[1..]))),
         Some("backtest") => Ok(ExitCode::from(financial_analysis::dcf::cli::backtest(&fa.repo, &args[1..]))),
         Some("dcf") => Ok(ExitCode::from(financial_analysis::dcf::cli::run(&fa.repo, &args[1..]))),
-        Some("arb") => match financial_analysis::market::arb_run::run(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("options") => match financial_analysis::market::options_cli::run(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("prices") => match financial_analysis::market::price_cli::run(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("commodity") => match financial_analysis::market::commodity::run(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("spf") => match financial_analysis::market::spf::run(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("splits") => match financial_analysis::market::splits_cli::run(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("members") => match financial_analysis::market::members_cli::run(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("universe") => match financial_analysis::market::universe_cli::run(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("fund") => match financial_analysis::market::fund_holdings::run(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("estimates") => match financial_analysis::market::estimates_cli::run_estimates(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("earnings") => match financial_analysis::market::estimates_cli::run_earnings(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("vol") => match financial_analysis::volmodels::cli::run(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
+        Some("arb") => done(financial_analysis::market::arb_run::run(&fa.repo, &args[1..])),
+        Some("options") => done(financial_analysis::market::options_cli::run(&fa.repo, &args[1..])),
+        Some("prices") => done(financial_analysis::market::price_cli::run(&fa.repo, &args[1..])),
+        Some("commodity") => done(financial_analysis::market::commodity::run(&fa.repo, &args[1..])),
+        Some("spf") => done(financial_analysis::market::spf::run(&fa.repo, &args[1..])),
+        Some("splits") => done(financial_analysis::market::splits_cli::run(&fa.repo, &args[1..])),
+        Some("members") => done(financial_analysis::market::members_cli::run(&fa.repo, &args[1..])),
+        Some("universe") => done(financial_analysis::market::universe_cli::run(&fa.repo, &args[1..])),
+        Some("fund") => done(financial_analysis::market::fund_holdings::run(&fa.repo, &args[1..])),
+        Some("estimates") => done(financial_analysis::market::estimates_cli::run_estimates(&fa.repo, &args[1..])),
+        Some("earnings") => done(financial_analysis::market::estimates_cli::run_earnings(&fa.repo, &args[1..])),
+        Some("vol") => done(financial_analysis::volmodels::cli::run(&fa.repo, &args[1..])),
         Some("selftest") => match args.get(1).map(String::as_str) {
             Some("golden") => Ok(ExitCode::from(financial_analysis::selftest::command(&fa.repo, &args[2..]))),
             _ => Ok(usage_error("selftest needs a command: golden")),
@@ -452,64 +422,22 @@ fn dispatch(fa: &Fa, args: &[String]) -> financial_analysis::Result<ExitCode> {
         },
         Some("verdict") => verdict_cmd(fa, &args[1..]),
         Some("trade") => match args.get(1).map(String::as_str) {
-            Some("backtest") => match financial_analysis::trading::cli::backtest(&fa.repo, &args[2..]) {
-                Ok(code) => Ok(ExitCode::from(code as u8)),
-                Err(e) => Ok(usage_error(&e)),
-            },
-            Some("base-sleeve") => match financial_analysis::trading::base_sleeve::command(&fa.repo, &args[2..]) {
-                Ok(code) => Ok(ExitCode::from(code as u8)),
-                Err(e) => Ok(usage_error(&e)),
-            },
-            Some("fetch") => match financial_analysis::trading::fetch::command(financial_analysis::trading::data::Store::from_env(&fa.repo).dir(), &args[2..]) {
-                Ok(code) => Ok(ExitCode::from(code as u8)),
-                Err(e) => Ok(usage_error(&e)),
-            },
-            Some("insurer") => match financial_analysis::trading::insurer::command(&fa.repo, &args[2..]) {
-                Ok(code) => Ok(ExitCode::from(code as u8)),
-                Err(e) => Ok(usage_error(&e)),
-            },
-            Some("premium") => match financial_analysis::trading::premium::command(&fa.repo, &args[2..]) {
-                Ok(code) => Ok(ExitCode::from(code as u8)),
-                Err(e) => Ok(usage_error(&e)),
-            },
-            Some("pricecheck") => match financial_analysis::trading::pricecheck::command(&fa.repo, &args[2..]) {
-                Ok(code) => Ok(ExitCode::from(code as u8)),
-                Err(e) => Ok(usage_error(&e)),
-            },
-            Some("paper") => match financial_analysis::trading::paper::command(&fa.repo, &args[2..]) {
-                Ok(code) => Ok(ExitCode::from(code as u8)),
-                Err(e) => Ok(usage_error(&e)),
-            },
+            Some("backtest") => done(financial_analysis::trading::cli::backtest(&fa.repo, &args[2..])),
+            Some("base-sleeve") => done(financial_analysis::trading::base_sleeve::command(&fa.repo, &args[2..])),
+            Some("fetch") => Ok(ExitCode::from(financial_analysis::trading::fetch::command(&args[2..]) as u8)),
+            Some("insurer") => done(financial_analysis::trading::insurer::command(&fa.repo, &args[2..])),
+            Some("premium") => done(financial_analysis::trading::premium::command(&fa.repo, &args[2..])),
+            Some("pricecheck") => done(financial_analysis::trading::pricecheck::command(&fa.repo, &args[2..])),
+            Some("paper") => done(financial_analysis::trading::paper::command(&fa.repo, &args[2..])),
             _ => Ok(usage_error("trade needs a command: backtest, base-sleeve, fetch, insurer, paper, premium or pricecheck")),
         },
-        Some("usage") => match financial_analysis::usage::command(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("board") => match financial_analysis::board_check::command(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("algo") => match financial_analysis::trading::algo::cli::command(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("sync") => match financial_analysis::sync::command(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("import") => match financial_analysis::company::import_command(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("analyze") => match financial_analysis::analyze::command(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
-        Some("report") => match financial_analysis::report::command(&fa.repo, &args[1..]) {
-            Ok(code) => Ok(ExitCode::from(code as u8)),
-            Err(e) => Ok(usage_error(&e)),
-        },
+        Some("usage") => done(financial_analysis::usage::command(&fa.repo, &args[1..])),
+        Some("board") => done(financial_analysis::board_check::command(&fa.repo, &args[1..])),
+        Some("algo") => done(financial_analysis::trading::algo::cli::command(&fa.repo, &args[1..])),
+        Some("sync") => done(financial_analysis::sync::command(&fa.repo, &args[1..])),
+        Some("import") => done(financial_analysis::company::import_command(&fa.repo, &args[1..])),
+        Some("analyze") => done(financial_analysis::analyze::command(&fa.repo, &args[1..])),
+        Some("report") => done(financial_analysis::report::command(&fa.repo, &args[1..])),
         Some("serve") => {
             if args[1..].iter().any(|a| a == "-h" || a == "--help") {
                 println!("{}", serve::USAGE);

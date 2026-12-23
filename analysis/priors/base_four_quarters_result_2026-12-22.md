@@ -52,6 +52,9 @@ How to read it:
 MU: the growth of the four quarters is +333%. That is a jump above 60%, so the rule of the calibration table removes it from the history and the
 growth of year 1 falls. The base has the new level.
 
+**Note, 2026-12-23.** The MU row used a 10-Q that was filed on 2026-12-18, after the date 2026-12-15. With the public facts only (PR 654, store 7834827ff), the P50 of MU
+on that date is 118 and not 228. The programs now cut the facts at the date. The score of the base (`fa dcf pit`) always did this, so it does not change.
+
 **The S&P 500 list (503 lines):** 330 companies roll. 63 of the standard model keep the fiscal year: 35 have no later 10-Q (the
 10-K is the last report), 16 miss a flow, 8 have two scopes, 4 have too short a history. 110 have no row: a different template, no value, or the utility model.
 - Base revenue of the companies that roll and have a value with both bases (327): +6.0% (median), +1.0% (P10), +19.9% (P90).

@@ -5,14 +5,9 @@
 pub type Date = i32;
 
 /// Days since 1970-01-01 for a civil date (proleptic Gregorian).
+/// The one copy of the arithmetic is `mapcheck::dates::days_from_civil`.
 pub fn days_from_civil(y: i32, m: u32, d: u32) -> Date {
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let mp = (m as i32 + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + d as i32 - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
+    mapcheck::dates::days_from_civil(i64::from(y), i64::from(m), i64::from(d)) as Date
 }
 
 /// (year, month, day) for a number of days since 1970-01-01.
@@ -285,6 +280,23 @@ pub fn iso_week(d: Date) -> u32 {
 mod tests {
     use super::*;
 
+    /// The body of `days_from_civil` in this file before the helper rules (T-20261206): equal output on all valid months.
+    #[test]
+    fn the_day_number_is_that_of_the_old_copy_for_all_valid_months() {
+        for y in -1200..=3200_i32 {
+            for m in 1..=12_u32 {
+                for d in 0..=33_u32 {
+                    let shifted = if m <= 2 { y - 1 } else { y };
+                    let era = shifted.div_euclid(400);
+                    let yoe = shifted - era * 400;
+                    let doy = (153 * ((m as i32 + 9) % 12) + 2) / 5 + d as i32 - 1;
+                    let old = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
+                    assert_eq!(days_from_civil(y, m, d), old, "{y}-{m}-{d}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn civil_round_trip_and_weekday() {
         let d = days_from_civil(2026, 11, 19);
@@ -373,7 +385,7 @@ mod tests {
 
     #[test]
     fn holidays_match_the_spy_bar_dates() {
-        // Needs the cache of `fa trade fetch`; skipped without it. SPY trades on every session, so on 2005-2026
+        // Needs the stored bar files; skipped without them. SPY trades on every session, so on 2005-2026
         // a day with an SPY bar is a session and a weekday with no bar is a holiday.
         let dir = std::env::var_os("TRADING_DATA_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data/raw/trading"));
         let Ok(text) = std::fs::read_to_string(dir.join("SPY_1d.csv")) else {

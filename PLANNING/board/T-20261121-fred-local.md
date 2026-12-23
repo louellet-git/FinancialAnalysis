@@ -98,3 +98,5 @@ terms can be read and a real read is good (the BLS refused on 2026-12-23).
 
 Open: (1) the workflow line of the data store; (2) `fa macro signal-b` changes to `macro/official/TB3MS.csv` when the
 FRED file leaves the store; (3) the H.15 reader must change before 2027-03-31; (4) the BLS terms.
+
+2026-12-23, later: `macro/official/` is in the store (commit ba2e0dd73), with the SHA-256 of the equality record, and the daily update has the line. Point (1) is done.

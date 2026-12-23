@@ -178,6 +178,59 @@ consolidated value, the same as the base). A line whose name or label starts wit
 without the filing (`main.rs`, `cmd_crosscheck`); its filing side uses the rule above, thus its capex agreement (98% on `batch50.txt`) shows how close the company facts are to the filing lines, not the new values. The warning `filled_from_filing` is gone for CI, COP, PSX, TKO, TPL and URI,
 because their value is now a replaced value, not a gap fill.
 
+## Depreciation lines of the 10-K
+
+For each fiscal year of the cash-flow statement of the latest 10-K (three), the lines give `da_total`, also when the company
+facts have a value. The company-facts value (a tag or a formula) stays in `da_total_companyfacts`. The source text is
+`10-K lines <accession>:` and the tags of the lines. An older year does not change. Only annual periods change: a 10-Q period
+uses the company facts.
+`da_total` includes the depreciation of a discontinued business; `capex` takes the continuing operations only.
+
+The rule (`filing::depreciation_lines_in`): go down from the operating total. A line with the variable `da_total`,
+`depreciation` or `opex_amortization` counts. A line with a different variable does not. A line with no variable counts if
+its name or label says depreciation or depletion. A line that says only amortization counts if it names an intangible asset,
+software or an acquired asset, or if it is the bare amortization line. Amortization of leases (not if the same line names
+intangible assets), incentives, commissions, contract costs, content, financing costs, premiums and deferred charges does not
+count. The parts of a counted line are not counted again.
+
+The company-facts value stays (the source text says why) if the statement has no line, if a line has a value for a segment
+member only, if the sum is negative, or if no line says depreciation or depletion. No line is not a value of 0.
+
+Known errors (check of 2026-12-23 on tickers that were not used to make the rule; not corrected):
+
+- An amortization line with the bare tag `AdjustmentForAmortization` counts, also when its label says rate case amortization
+  (ED: 0.258B too high).
+- An intangible amortization line with a "deferred charges" tag is left out (RYAN: 0.274B too low).
+
+## Debt lines of the 10-K (a check for a person only)
+
+`total_debt` does not use the 10-K: it is the company-facts value. `mapcheck filing` and `mapcheck crosscheck` show the debt
+lines of the balance sheet, thus a person can compare them.
+
+The rule (`filing::debt_lines_in`): go down from the total of liabilities and equity (or of liabilities). The equity accounts
+are not examined. A line with a debt variable counts. A line with a different variable does not. A line with no variable
+counts if its name or label says debt, borrowing, notes, bonds, commercial paper, line of credit, debenture or loan. A line
+whose name says Equity is not a debt line: its parts are examined. "Other than" and "excluding" leave a line out only when
+"debt" follows them. A "less long-term debt" line is out. A finance lease on its own line does not count.
+
+Why `total_debt` does not use it: on 2026-12-23 the rule as first built was correct in only 10 of the 20 differences on the
+check tickers, and the agreement was 79% against a target of 90%. Three errors were then corrected (the "Equity", "other
+than" and "less long-term debt" rules above). The check tickers were used for these corrections, thus **they are no longer a
+blind check of the debt rule**.
+
+Known errors: a current part of debt inside another liability line is not counted (LHX, LYFT; UBER 2024); a loan repurchase
+liability counts (RITM). Repurchase agreements are not counted (AGNC, NLY), and floor-plan notes (ABG) and the debt of
+consolidated trusts (FMCC) are counted: these are questions of the definition of debt.
+
+### The condition for the next try
+
+`total_debt` takes the value of the filing lines only after this test:
+
+1. The filings are the new 10-K filings of February and March 2027, which no person has read.
+2. The test has at least 40 companies.
+3. A person reads each difference.
+4. The pass mark is 90%.
+
 ## Scale errors of the filer
 
 `src/scale.rs` judges the facts before the period selection (WAT: 98,204,000,000 diluted shares; BWXT: an operating
@@ -257,7 +310,7 @@ line, its value, and one of: `[variable]` (the standard variable of the tag),
 Capex is equipment and software (rule R2 in `PLANNING/RULES.md`); purchased intangibles
 are shown on a separate line.
 
-`mapcheck crosscheck` compares the standard variable with the value from the filing
+`mapcheck crosscheck` compares the company-facts value with the value from the filing
 lines for capex, depreciation and amortization, and total debt. The two values come
 from different methods (tag names, and the structure of the statements of the filer),
 and the filing is the source of truth. It uses no outside data source.
@@ -268,7 +321,8 @@ A line for property, plant and equipment together with intangible assets (URI) c
 equipment. `crosscheck` maps the company facts only (no filing values): its filing side applies
 the exclusions of the rule above, and it shows how good the company-facts value is. Facts with two or more segment members are not
 used. The standard variables use the filing lines for capex and capitalized software
-(see "Capex lines of the 10-K") and the filing values for a critical input that has
+(see "Capex lines of the 10-K") and for depreciation (see "Depreciation
+lines of the 10-K"), and the filing values for a critical input that has
 no value (see "Values from the 10-K").
 
 ## Results (2026-11-20; the S&P 500 row 2026-11-21, after the capex lines of the 10-K)
@@ -346,6 +400,20 @@ run before the changes of the S&P 500 work):
 | total_debt | 38 | 8 | 2 | 2 | 83% |
 | da_total | 33 | 15 | 1 | 1 | 69% |
 
+Company-facts value against the filing lines, before and after the new depreciation and debt rules (2026-12-23, store
+385e6c4). The 50 tickers of `batch50.txt` were used to make the rules. The check tickers are the other tickers with a 10-K in
+the store. "Differ" is a difference of more than 2%. The debt rows with three corrections are not a blind check.
+
+| Set | Input | Old rule: agree / differ | New rule, blind: agree / differ | With the three corrections |
+|---|---|---|---|---|
+| `batch50.txt` (48 read) | depreciation and amortization | 31 / 15 (67%) | 39 / 7 (85%) | - |
+| `batch50.txt` | total debt | 38 / 7 (84%) | 39 / 6 (87%) | 39 / 6 (87%) |
+| check (168 read) | depreciation and amortization | 86 / 38 (69%) | 114 / 10 (92%) | - |
+| check | total debt | 79 / 20 (80%) | 77 / 20 (79%) | 83 / 14 (86%) |
+
+All depreciation differences of `batch50.txt` (7) were read: the filing lines are correct in each. In the check set the
+filing lines are correct in 8 of 10 depreciation differences.
+
 Records of two comparisons that no longer run (the Python code for them is deleted):
 
 - Rust mapper against the old Python importer, before the Python importer was removed:
@@ -367,8 +435,8 @@ Records of two comparisons that no longer run (the Python code for them is delet
 ## Limits
 
 - The standard variables use the companyfacts source: no segment data and no
-  company-specific tags. The 10-K gives a value only for revenue, capex and the share
-  count, and only when the company facts have no value.
+  company-specific tags. The 10-K replaces capex, capitalized software and
+  depreciation. For revenue and the share count it gives a value only when the company facts have none.
 - One 10-K has three fiscal years. A company that gets capex from the 10-K has capex
   for three years only; the classic engine needs four (`short_history`).
 - A capex value from the 10-K is a sum of lines that are found by words. It can be

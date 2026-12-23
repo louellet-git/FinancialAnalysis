@@ -6,12 +6,12 @@ use crate::run::{Status, TickerReport};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-fn median(values: &mut Vec<f64>) -> Option<f64> {
-    if values.is_empty() {
-        return None;
-    }
-    values.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    Some(values[values.len() / 2])
+/// The median: the middle value, for an even count the mean of the two middle values (the rule of `stats::median` of `fa`,
+/// which `mapcheck` cannot call).
+fn median(values: &mut [f64]) -> Option<f64> {
+    values.sort_by(f64::total_cmp);
+    let n = values.len();
+    (n > 0).then(|| if n % 2 == 1 { values[n / 2] } else { values[n / 2] - (values[n / 2] - values[n / 2 - 1]) * 0.5 })
 }
 
 pub fn summary(registry: &Registry, reports: &[TickerReport], seconds: f64, threads: usize, top: usize) -> String {
@@ -239,4 +239,16 @@ pub fn values_listing(registry: &Registry, r: &TickerReport) -> String {
         let _ = writeln!(out, "  {:4} {:36} {}", f.severity.label(), f.code, f.detail);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::median;
+
+    #[test]
+    fn the_median_of_an_even_count_is_the_mean_of_the_two_middle_values() {
+        assert_eq!(median(&mut [4.0, 1.0, 3.0, 2.0]), Some(2.5));
+        assert_eq!(median(&mut [3.0, 1.0, 2.0]), Some(2.0));
+        assert_eq!(median(&mut []), None);
+    }
 }

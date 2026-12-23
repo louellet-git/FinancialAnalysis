@@ -12,8 +12,8 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
   Staff switched off the firings of spy-a and spy-opt-b on 12-22: do not switch them on. No task of the old sleeves is
   renewed after 12-31. A new sleeve gets new firings from the repo texts.
 - Daily: a one-shot reminder at 16:22 NY runs `fa algo report --date <today>` (GET only), then the next reminder.
-  12-22: PASS, dcf-stocks 4.78% under its peak. A STOP NOT CHECKABLE day: no message, a row in the journal
-  `stop-not-checkable-journal.md` (branch claude/quant-snc-journal). A different BREACH: the exact line to Quality.
+  12-22: PASS. A STOP NOT CHECKABLE day: no message, a row in the journal
+  `stop-not-checkable-journal.md` (branch claude/quant-snc-journal). The row: date, exact line with no price, the names, the SHA-256 of the broker answer. A different BREACH: the exact line to Quality.
 
 ## Next (orders of the Head of Staff, 2026-12-22 and 12-23)
 0. `T-20261223-base-sleeve`: the design passed (PR 614). The command is on main (PR 621). No run before the owner gives L
@@ -23,13 +23,13 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
    (b) branch claude/quant-targets-batch; (c) claude/quant-orders-journal-403; (d) claude/quant-paper-split (paper.rs is a folder
    of 43 files; `fa algo report`, `gate` and `admit` print the same text as before). Then tell Technology that my files are free.
 2. The option insurer (SPY put spreads) is stopped (Head of Staff, 12-22): the one test is a FAIL, -23.9 USD a spread against
-   44.7. The credit cut decides it (without it +67.6; from bars of 2024 to 2026). PR 585 is closed; its branch stays, with
+   44.7. The credit cut decides it (from bars of 2024 to 2026; no page gives the result without it). PR 585 is closed; its branch stays, with
    five open changes in `done/T-20261222-insurer-order-code`. Next idea: `trading/research/2026-12-22-queue-candidates.md`
    (run none; filters accepted, Quality writes A1) and `2026-12-22-breadth.md` (110 names or more), `2026-12-22-live-records.md` (the search through published signals is stopped by the Head of Staff; the owner says where to search next). Stock backtests: the window guard is on main (PR 611); a read of a registered window needs `--read-window`, a reason that Quality accepts, and its record in the commit.
 3. `T-20261214-e7-signals`: signal B failed all four tests (PR 565, merged). Signal A is "not decided"; only
    GLD with the GVZ file of the owner can change it (last day 2027-01-31).
-4. The March list: `T-20261222-march-targets-build`. v1 has a known fault (outside owners, 7 of 20 names): its result page
-   must name it (`trading/runs/dcf-sleeve-paper-v1/NOTES.md`). No new version before Fundamental Research has the rule on main.
+4. The March list: `T-20261222-march-targets-build`. v1 has a known fault (outside owners, 10 of 20 names): its result page
+   must name it (`trading/runs/dcf-sleeve-paper-v1/NOTES.md`). The first correction failed its test (PR 656); no new version before a second method passes.
 5. The owner tickets of E4.S5 and E4.S7 in batches: one PR for a group of related faults, each with its test. A ticket
    with no value now: its id and one line of reason to the Head of Staff, who decides.
 - February: tell Quality if dcf-stocks is under its 10% stop; a March rebalance under a stop needs a code path first.
@@ -44,7 +44,7 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
 - Run the real command myself before I pass an agent report on; check a defect report of a head against the data. No push to an open code PR except to correct it.
 - A section 8 control beats my brief: read the control text before I brief an agent on order code.
 - No --send from an interactive session; only from an approved scheduled firing (entrypoint remote_trigger).
-- No automatic Cboe read. Alpaca: no raw quote or option bar in git or the store. Paper orders only.
+- No automatic Cboe read. Alpaca: no raw quote or option bar in git or the store. Paper orders only. Numbers from Alpaca data (Quality, 2026-12-23): a price or the value of one position: never in the repo or the store; totals of our account or a sleeve: permitted; a market statistic: not on a page, not in the store.
 - Messages: one per validated result or blocker to the Head of Staff; no status reports. At 85% account use,
   start no new build or long run.
 
@@ -53,7 +53,7 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
 - "whatever is repeatable ... is built into the correct engine" (2026-11-21).
 
 ## Team line (2026-12-23)
-Lesson: one year of data gave a wrong conclusion (MGM: 60% in one year, -12% over five years).
-Change: a claim on a company fact uses several years, or says "one year only".
+Lesson: the number of years decides such a count (MGM: 60%, 28% and -12% for one, three and five years).
+Change: a claim on a company fact says which years it uses, and shows a second choice of years.
 
 Dream pass: 2026-12-23 02:20 UTC, after the third compaction; hook not seen. Next: before the next compaction.

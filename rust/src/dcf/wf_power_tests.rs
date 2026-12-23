@@ -473,11 +473,17 @@ fn small_match() -> MatchCfg {
 }
 
 /// The matching of a synthetic "real" panel with known inputs (the same size as the search panels, seed 500, not among the seeds 1 to 5 of the search; one panel, so its statistics carry the sampling noise of one panel).
+/// Made once for the two tests that read it (the matching is a fixed calculation: no clock and no free seed).
 fn recovered() -> (Calibration, RealStats) {
-    let (pts, cuts) = synth_panel(&truth(), 500);
-    let real = real_stats(&pts, &cuts);
-    let base = SynthSpec { rho_p: 0.7, ..SynthSpec::test_default(0, 0) };
-    (match_inputs(&real, &base, &small_match()), real)
+    static RECOVERED: std::sync::OnceLock<(Calibration, RealStats)> = std::sync::OnceLock::new();
+    RECOVERED
+        .get_or_init(|| {
+            let (pts, cuts) = synth_panel(&truth(), 500);
+            let real = real_stats(&pts, &cuts);
+            let base = SynthSpec { rho_p: 0.7, ..SynthSpec::test_default(0, 0) };
+            (match_inputs(&real, &base, &small_match()), real)
+        })
+        .clone()
 }
 
 #[test]

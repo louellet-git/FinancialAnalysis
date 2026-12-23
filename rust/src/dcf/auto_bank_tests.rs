@@ -177,7 +177,7 @@ fn the_class_numbers_of_x_are_the_values_of_a_known_set() {
 /// 1.817558299040; the value is 105.521262002743.
 #[test]
 fn the_full_fade_is_the_hand_calculation() {
-    let ex = Excess { b0: 100.0, r0: 0.14, mu: 0.10, phi: 0.5, sigma: 0.03, sigma_x: 0.05, payout: 0.5, k: 0.08, g_cap: 0.03, years: 3 };
+    let ex = Excess { b0: 100.0, r0: 0.14, mu: 0.10, phi: 0.5, sigma: 0.03, sigma_x: 0.05, payout: 0.5, payout_yield: None, k: 0.08, g_cap: 0.03, years: 3 };
     near(full_fade(&ex), 105.521262002743);
 }
 

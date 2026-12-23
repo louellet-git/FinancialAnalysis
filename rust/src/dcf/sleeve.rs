@@ -307,6 +307,13 @@ not cut the facts at the date, so a filing after the data cut can be in its coun
 a count. exit 0: all ratios (pinned / present) are from 0.8 to 1.25; exit 3: STOP, a ratio is outside or a candidate has no\n\
 present count, and a person decides before the targets file; exit 2: an error";
 
+/// The rules of the screen of the sleeve. The forward test keeps the base of its start, the last fiscal year, until a new version of
+/// the rule names base_roll=1 (A-047), and the book value of the debt (A-048). The lender rule is off, because the rule of the
+/// sleeve does not name it (A-055).
+pub(super) fn screen_rules() -> Rules {
+    Rules { base_roll: false, debt_market: false, lender_refusal: false, ..Rules::default() }
+}
+
 /// The fixed place of the log of the data check (rule 7), from the repository root.
 pub const LOG: &str = "trading/runs/dcf-sleeve-paper-v1/data_checks.csv";
 pub const LOG_HEADER: &str = "rebalance_date,data_cut,ticker,rank,check,detail,action";
@@ -395,8 +402,7 @@ pub(crate) fn run(repo: &Path, args: &[String]) -> R<bool> {
         points.insert(t.clone(), pts);
     }
     let prices: HashMap<String, f64> = closes.iter().filter_map(|(t, (c, _))| c.map(|c| (t.clone(), c))).collect();
-    // the forward test keeps the base of its start, the last fiscal year, until a new version of the rule names base_roll=1 (A-047)
-    let cfg = ScreenConfig { table: &table, fade: &fade, rules: Rules { base_roll: false, ..Rules::default() }, sims: r.params.paths, seed: r.params.seed, implied_rate: false };
+    let cfg = ScreenConfig { table: &table, fade: &fade, rules: screen_rules(), sims: r.params.paths, seed: r.params.seed, implied_rate: false };
     let (rows, _) = screen_rows(&inputs, &cache, &cut, &prices, &cfg, None)?;
     let cands: Vec<Candidate> = rows
         .iter()
@@ -414,6 +420,11 @@ pub(crate) fn run(repo: &Path, args: &[String]) -> R<bool> {
     let check_one = |t: &str| check_ticker(read_facts(&cache, t).as_ref(), points.get(t).map(Vec::as_slice).unwrap_or(&[]), &cut);
     let (sel, notes) = select_with_notes(&cands, &check_one);
     rows_log.extend(log_rows(&date, &cut, &sel, &notes));
+    // the data check of the outside owners, for the names of the target list: a warning only, on stderr (A-053). It does not
+    // change the list, the log file or the exit code.
+    for line in super::outside_owners::check_lines(inputs.iter().filter(|i| sel.picks.iter().any(|p| p.ticker == i.ticker)), &cfg.rules) {
+        eprintln!("fa: {line}");
+    }
     let eligible = cands.iter().filter(|c| eligible_values(c).is_some()).count();
     eprintln!("# {RULE_ID}: rebalance {date}, data cut {cut}; {} tickers, {} with a standard-template value, {eligible} eligible; {} picks; skipped by the data check: {}; manual: {}; log: {}", tickers.len(), cands.iter().filter(|c| c.p50.is_some()).count(), sel.picks.len(), if sel.skipped.is_empty() { "none".to_string() } else { sel.skipped.iter().map(|s| s.0.as_str()).collect::<Vec<_>>().join(",") }, if exclude.is_empty() { "none".to_string() } else { exclude.join(",") }, log.display());
     if let Some(dir) = log.parent() {

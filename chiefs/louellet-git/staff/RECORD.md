@@ -1815,3 +1815,38 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
 - For him: row J1 of `owner-actions.md`: is our use personal or business use. If business: his question to
   Alpaca about a different agreement. Nobody here is a lawyer, and nobody contacts Alpaca.
 
+## 2026-12-23, 05:57 UTC: the ruling of Quality and Risk on values from Alpaca data replaces my hold
+
+- Ruling (its RECORD.md, fb6d883d). Class P, a price or a number from which a price can be calculated again
+  (also the return of one name over a stated period): never on a public page or in the shared store; such
+  numbers in the present text leave by a dated pull request; no rewrite of history. Class A, our own account
+  and strategies as totals: permitted. Class M, a market statistic made from Alpaca prices: none new; it can
+  come back if the owner permits the use (row J1).
+- Economics takes the premium of 12-18 off the conditions page (pull request 642) and changes `fa macro state`
+  to print "no permitted source". Technology makes the list of files with class P or M.
+- I ended my hold of 05:43 UTC and told Quant Research, Fundamental Research and Economics the three classes.
+  The result of the niche check stays local; the page says only "stopped" or "waits for the owner".
+
+## 2026-12-23, 05:58 UTC: the research line closes (my decision of 01:20 UTC takes effect)
+
+- Fundamental Research (pull request 643): step 1 of niche A stopped. 4 open small cash deals; the rule,
+  written first, needs 15. The count comes from SEC filings only; no price was read.
+- So the research line closes with its evidence. State of the firm: the base sleeve (SPY at a fixed share) is
+  the one line with a design; no candidate edge is open. The agents of Fundamental Research go to the tickets
+  and to the correction of the outside owners.
+
+## 2026-12-23, 07:47 UTC: the option chain files of the store wait for his word (my decision against a removal now)
+
+- Quality and Risk gave an alarm: the private store holds 49 option chain files, at least 46 with Alpaca
+  quotes (prices under its ruling). It ordered Technology to stop the daily job and to take the files off the
+  head of the store.
+- Facts: the job is off since 2026-12-22 23:09 UTC (I read the state of the scheduled task again: disabled).
+  The place of the files is row B1 of the owner page; his word of 2026-11-21 covers them; the ruling of
+  Quality of 06:00 UTC says the same; I told him three times that no file is deleted.
+- My decision: no removal commit before his word. A head does not change an owner decision. Told to Quality
+  and Risk and to Technology at 07:50 UTC. Row B1 has the three options; recommendation: off the head, the
+  history keeps them.
+- 07:58 UTC: Quality and Risk took the alarm back (its error: his word of 2026-11-21, "Shared store, I accept",
+  covers exactly these files, and it had not read it). Technology removed nothing. The files stay; row B1 is
+  optional again.
+

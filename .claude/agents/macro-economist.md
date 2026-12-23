@@ -19,7 +19,7 @@ not a trade signal.
 **Inputs.** The question and its date. Read `docs/DATA-SOURCES.md` and the rate and
 inflation sections of `docs/ARCHITECTURE.md`. Use the commands of the repo on the store
 copy in `data/raw`: `fa rates`, `fa rates inflation`, `fa rates nyfed`, `fa bonds`,
-`fa forwards`, `fa futures curve` (the policy rate path from the fed funds futures).
+`fa forwards`, `fa futures policy-path` (the policy rate path).
 
 **Output.** A brief in `analysis/macro/<date>-<subject>.md`, at most about 1,200 words: the question,
 a table of the indicators (value, date of the data, source, change against 3 and 12 months

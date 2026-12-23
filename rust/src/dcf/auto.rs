@@ -91,6 +91,11 @@ pub struct Rules {
     /// Start from the four quarters that end at the last 10-Q (`auto_roll.rs`), not from the last fiscal year.
     /// Default on (A-047, 2026-12-22); off: `--rules base_roll=0`.
     pub base_roll: bool,
+    /// The debt of the bridge at market value (`debt_market.rs`): a company with a reported fair value of its debt and a
+    /// maturity ladder gets `R x book` with `R = F + M(d) - M(e)`. Default off (A-048: test D3 cannot be judged); on: `--rules debt_market=1`.
+    pub debt_market: bool,
+    /// No value for a lender (`AutoInputs::lender`, record A-055). Default on; off in the sleeve and the premium series.
+    pub lender_refusal: bool,
     pub roll_limits: super::auto_roll::RollLimits,
     /// The growth history keeps a jump that has no cash for businesses behind it (organic: NVDA 2024); a jump with
     /// cash for businesses, or a jump that reverses, is left out. Off: every jump is left out (the rule of the table).
@@ -112,6 +117,10 @@ pub struct Rules {
     pub ew_fixed_point: bool,
     /// Value the banks of the set (`auto_bank.rs`, record A-046). Default off: the model failed its tests B3 and B4 (2026-12-22). Off: each company of the template `bank` has no model.
     pub bank_model: bool,
+    /// Value the insurers of the set (`auto_insurer.rs`, record A-050). Default off: the model failed its point-in-time test.
+    pub insurer_model: bool,
+    /// Value the equity REITs of the set (`auto_reit.rs`, records A-051 and A-052). Default off: the model failed its point-in-time test. Read by `fa dcf auto` only.
+    pub reit_model: bool,
     /// The mean terminal growth is the 10-year zero yield (the long-run growth of the implied ERP of Damodaran).
     pub terminal_rf: bool,
     /// The level that the company growth fades to. `None`: the 10-year zero yield.
@@ -238,6 +247,8 @@ impl Default for Rules {
             band_q: true,
             min_years: 3,
             base_roll: true,
+            debt_market: false,
+            lender_refusal: true,
             roll_limits: super::auto_roll::RollLimits::default(),
             history_organic: true,
             margin_pool_se: 0.08,
@@ -246,6 +257,8 @@ impl Default for Rules {
             ew_value: None,
             ew_fixed_point: true,
             bank_model: false,
+            insurer_model: false,
+            reit_model: false,
             terminal_rf: false,
             long_cap: None,
             long_run: Some(LONG_RUN_GROWTH),
@@ -322,6 +335,11 @@ pub struct YearData {
     pub equity_common: Option<f64>,
     pub buybacks: Option<f64>,
     pub stock_issuance: Option<f64>,
+    /// Outside owners (`outside_owners.rs`): `net_income`, the outside profit N of the year, and `shares_diluted` (`shares` can
+    /// hold the count at the end of the period in its place).
+    pub net_income: Option<f64>,
+    pub outside_profit: Option<f64>,
+    pub shares_diluted: Option<f64>,
 }
 
 impl YearData {
@@ -380,6 +398,9 @@ impl YearData {
             equity_common: p.get(registry, "equity").map(|e| e - p.get(registry, "preferred_equity").unwrap_or(0.0).abs()),
             buybacks: p.get(registry, "repurchases_common_stock").map(f64::abs),
             stock_issuance: p.get(registry, "proceeds_stock_issuance"),
+            net_income: p.get(registry, "net_income"),
+            outside_profit: super::outside_owners::outside_profit(registry, p),
+            shares_diluted: p.get(registry, "shares_diluted").map(|v| v * f_diluted),
         }
     }
 
@@ -407,6 +428,8 @@ pub struct BalanceData {
     pub shares_basic: Option<f64>,
     /// Common equity of the period (`YearData::equity_common`): the book equity of the utility evaluator.
     pub equity_common: Option<f64>,
+    /// `equity` (of the shareholders of the parent): the book part of the outside owners (`outside_owners.rs`).
+    pub equity: Option<f64>,
 }
 
 impl BalanceData {
@@ -425,6 +448,7 @@ impl BalanceData {
             shares_outstanding: y.shares_outstanding,
             shares_basic: y.shares_basic,
             equity_common: y.equity_common,
+            equity: p.get(registry, "equity"),
         }
     }
 
@@ -461,8 +485,11 @@ pub struct AutoInputs {
     pub name: String,
     /// The reporting currency of the values (empty or `USD`: dollars). Any other value: the model refuses (no conversion exists).
     pub currency: String,
-    /// `standard`, `bank`, `insurer`, `reit`, `fund`, `foreign`, `new`, `non-usd`, `no-revenue`.
+    /// `standard`, `bank`, `insurer`, `reit`, `fund`, `utility`, `foreign`, `new`, `non-usd`, `no-revenue`.
     pub template: String,
+    /// The lender rule (`mapcheck::checks::is_lender`, A-055) on the last fiscal year of the facts of a mapping report. False
+    /// for inputs that are not made from a report (`fa dcf pit`, `fa dcf returns`, value-rank).
+    pub lender: bool,
     /// `PASS`, `WARN`, `FAIL`, `N/A` or `ERROR` (`mapcheck`).
     pub status: String,
     pub error: Option<String>,
@@ -472,12 +499,18 @@ pub struct AutoInputs {
     pub balance: Option<BalanceData>,
     /// The year to date after each fiscal year, newest first (`auto_roll::roll`; empty: no 10-Q after the last fiscal year).
     pub ytd: Vec<Option<super::auto_roll::YtdYear>>,
+    /// The debt values of the last 10-K (`debt_market.rs`), and the GSW curve of its date (`debt_market::attach`).
+    pub debt_note: Option<super::debt_market::DebtNote>,
+    pub debt_curve: Option<CurveNumbers>,
     /// The class numbers of the template `utility` on the date of the model (`auto_utility::attach_class`). `None` for any
     /// other template, and for a utility before the attach step.
     pub utility_class: Option<super::auto_utility::UtilityClass>,
     /// The bank step of the template `bank` (`auto_bank::attach_bank`): the data of a member of the set, or the reason why the
     /// company is not in it. `None` for any other template, and for a bank before the attach step.
     pub bank: Option<Box<super::auto_bank::BankAttach>>,
+    /// The insurer step of the template `insurer` (`auto_insurer::attach_insurer`, only with `insurer_model` on). `None` for
+    /// any other template, and for an insurer before the attach step.
+    pub insurer: Option<Box<super::auto_insurer::InsurerAttach>>,
 }
 
 /// True for dollars: an empty currency (an input made by hand or by a test) or `USD`.
@@ -528,6 +561,8 @@ pub fn inputs_from_report(registry: &Registry, r: &mapcheck::run::TickerReport, 
         }
         out.balance = balance;
         out.ytd = ytd_years(registry, &c.ytd, &basis);
+        out.debt_note = last_year.map(|y| super::debt_market::DebtNote::from_periods(registry, y, c.annual.iter().rev().nth(1)));
+        out.lender = last_year.is_some_and(|y| mapcheck::checks::is_lender(registry, y));
     }
     out
 }
@@ -891,6 +926,10 @@ pub enum Refusal {
     Excess(String),
     /// A company of the template `bank` that is not in the set of the bank model (`auto_bank::set_rule`), with the reason.
     BankSet(String),
+    /// A company of the template `insurer` that is not in the set of the insurer model (`auto_insurer::set_rule`).
+    InsurerSet(String),
+    /// A company of the template `standard` that the lender rule finds, with `Rules::lender_refusal` on (A-055).
+    Lender,
 }
 
 impl Refusal {
@@ -907,6 +946,8 @@ impl Refusal {
             Refusal::NoEquityWeight(_) => "no fixed point of the equity weight".to_string(),
             Refusal::Excess(_) => "excess-return model: no value".to_string(),
             Refusal::BankSet(_) => "template bank: no model".to_string(),
+            Refusal::InsurerSet(_) => "template insurer: no model".to_string(),
+            Refusal::Lender => "lender: no model".to_string(),
         }
     }
 }
@@ -925,6 +966,8 @@ impl fmt::Display for Refusal {
             Refusal::NoEquityWeight(c) => write!(f, "no fixed point of the equity weight with a positive model equity: {c}"),
             Refusal::Excess(m) => write!(f, "the excess-return model has no value: {m}"),
             Refusal::BankSet(m) => write!(f, "no model for this bank: {m}"),
+            Refusal::InsurerSet(m) => write!(f, "no model for this insurer: {m}"),
+            Refusal::Lender => write!(f, "no model for a lender: 25% or more of the total assets are loans, securities or servicing rights, and the interest expense is 15% or more of revenue. Debt is the raw material of a lender, so a free-cash-flow value has no clear meaning (rule lender_refusal, record A-055)"),
         }
     }
 }
@@ -1224,6 +1267,10 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
     if opts.valuation && inputs.template == "bank" && inputs.bank.is_some() && rules.bank_model {
         return super::auto_bank::build_bank(inputs, market, rules);
     }
+    // an insurer after the insurer step (`auto_insurer.rs`): the excess-return model, or the reason why it is not in the set
+    if opts.valuation && inputs.template == "insurer" && inputs.insurer.is_some() && rules.insurer_model {
+        return super::auto_insurer::build_insurer(inputs, market, rules);
+    }
     if !(rules.ew_fixed_point && opts.valuation) {
         return build_once(inputs, table, fade, market, rules, opts);
     }
@@ -1245,7 +1292,8 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
 /// The model equity (US$) at the equity weight `w`: the deterministic value per share times the shares (`None`: the engine has no value).
 /// The one function of the fixed point and of its diagnostic.
 fn equity_at_weight(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], market: &Market, rules: &Rules, opts: BuildOptions, w: f64) -> Option<f64> {
-    let at = Rules { ew_fixed_point: false, ew_value: Some(w), ..rules.clone() };
+    // debt_market off: the weight keeps the book value of the debt, so the discount rate does not move with A-048
+    let at = Rules { ew_fixed_point: false, ew_value: Some(w), debt_market: false, ..rules.clone() };
     let m = build_once(inputs, table, fade, market, &at, opts).ok()?;
     let v = super::process::PathsSpec::from_toml(&m.toml).ok().and_then(|s| super::auto_implied::deterministic_value(&s).ok()).map(|v| v.0)?;
     Some(v * m.summary.shares).filter(|e| e.is_finite())
@@ -1341,6 +1389,10 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
         }
         if inputs.template != "standard" {
             return Err(Refusal::Template(if inputs.template.is_empty() { "unknown".into() } else { inputs.template.clone() }));
+        }
+        // after the template: a bank, an insurer, a fund, a utility or a REIT keeps its own reason
+        if rules.lender_refusal && inputs.lender {
+            return Err(Refusal::Lender);
         }
         if inputs.status == "FAIL" {
             let fails: Vec<String> = inputs.findings.iter().filter(|x| x.severity == "FAIL").map(|x| format!("{} ({})", x.code, x.detail)).collect();
@@ -1548,7 +1600,10 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
     let lti = if rules.bridge_lti { balance.long_term_investments.unwrap_or(0.0).max(0.0) } else { 0.0 };
     let leases = if rules.bridge_leases { balance.operating_leases.unwrap_or(0.0).max(0.0) } else { 0.0 };
     let cash = balance.cash.unwrap_or(0.0) + lti;
-    let net_debt = debt + leases - cash;
+    // the debt at market value (A-048): only the debt of the bridge changes; the equity weight keeps the book value
+    let debt_case = (rules.debt_market && opts.valuation).then(|| super::debt_market::evaluate(inputs.debt_note.as_ref(), inputs.debt_curve.as_ref(), market.curve.as_ref(), &market.as_of, rules.kd_spread));
+    let debt_correction = debt_case.map_or(0.0, |c| c.correction(debt));
+    let net_debt = debt + leases - cash + debt_correction;
     let shares = share_count(&balance, rules.shares_latest && opts.valuation, &mut warnings);
     let weighted = balance.shares.unwrap_or(1.0);
     // the timing of the discount: from the date of the model to the end of year 1; the part of year 1 before the
@@ -1652,16 +1707,42 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
     row("tax rate", pct(tax), "income_tax_expense, income_before_tax", &tax_rule);
     row(
         "net debt",
-        format!("{} = debt {} + leases {} - cash and investments {} (of which long-term investments {})", money(net_debt), money(debt), money(leases), money(cash), money(lti)),
+        format!("{} = debt {} + leases {}{} - cash and investments {} (of which long-term investments {})", money(net_debt), money(debt), money(leases), if debt_correction != 0.0 { format!(" + debt at market value {}", money(debt_correction)) } else { String::new() }, money(cash), money(lti)),
         &format!("total_debt (+ operating_lease_liabilities if bridge_leases) less cash_and_short_term_investments (cash_and_equivalents + short_term_investments) and long_term_investments (if bridge_lti), balance sheet {} ({})", balance.end, balance.form),
         "stock-and-flow rule (IBM review F15): a stock is in the bridge only if its flow is not in the margin. Left out: pension and retiree liabilities, operating leases (their cost is in the operating cash flow), minority interests, litigation reserves, and equity-method stakes (their dividends are in the operating cash flow)",
     );
+    if let Some(c) = debt_case {
+        use super::debt_market::Outcome;
+        let value = match c {
+            Outcome::Market { f, md, me, r, book } => {
+                let principal = inputs.debt_note.as_ref().and_then(|n| n.book_in_f()).is_some_and(|(case, _)| case == super::debt_market::BookCase::Principal);
+                let case = if principal { "; F uses the book value of the note less the issue discount" } else { "" };
+                format!("reported fair value with ladder: F {f:.4}, M(d) {md:.4}, M(e) {me:.4}, R {r:.4}; correction {} on a book value of {}{case}", money(debt_correction), money(book.min(debt.max(0.0))))
+            }
+            Outcome::Book(why) => format!("book value, R 1, correction {} ({why})", money(0.0)),
+        };
+        let value = format!("{value}; an option that is not adopted (test D3 not judged)");
+        row(
+            "debt at market value",
+            value,
+            "debt_fair_value, the book value and the maturity ladder of the last 10-K; the GSW curve of its date and the curve of the model",
+            "R = F + M(d) - M(e); correction = (R - 1) x min(book value in F, total_debt) (A-048). The interest, the discount rate and the equity weight do not change",
+        );
+    }
     let memo: Vec<String> = [("pension_liabilities_noncurrent", balance.pension), ("noncontrolling_interest", balance.minority), ("operating_lease_liabilities", balance.operating_leases)]
         .iter()
         .filter_map(|(n, v)| v.filter(|v| v.abs() > 0.0).map(|v| format!("{n} {} ({:+.2} a share)", money(v), -v / shares)))
         .collect();
     if !memo.is_empty() && opts.valuation {
         row("memo: not in the bridge", memo.join("; "), "balance sheet variables", "the value per share would change by the amount shown if the item were a claim in the bridge");
+    }
+    if let Some(a) = opts.valuation.then(|| super::outside_owners::assess(&inputs.years, &balance, shares)).filter(|a| !a.labels().is_empty()) {
+        row(
+            "outside owners",
+            format!("part of the profit {:.3} ({}); S / B {}; after the share count {:.3}; label: {}", a.part, super::outside_owners::METHOD.name(), a.s_over_b.map_or("not known".into(), |x| format!("{x:.3}")), a.h_eff, a.labels().join("; ")),
+            "net_income_noncontrolling (else net_income_incl_nci - net_income) and net_income of the fiscal years; shares_diluted and shares_basic of the latest one",
+            "not taken out of the value (test O1 failed, A-053); after the share count = max(0, 1 - (1 - h) S / B), B = S less the dilution of the year",
+        );
     }
     let shares_source = if (shares - weighted).abs() > 0.5 {
         format!("shares_outstanding at the end of the period plus the dilution (shares_diluted - shares_basic), period {} ({})", balance.end, balance.form)
