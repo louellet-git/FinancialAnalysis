@@ -577,7 +577,7 @@ mod tests {
 
     #[test]
     fn an_option_value_is_printed_as_a_number_or_none() {
-        assert_eq!(show_opt(Some(706.8)), "706.8");
+        assert_eq!(show_opt(Some(700.5)), "700.5");
         assert_eq!(show_opt(None), "none");
     }
 
