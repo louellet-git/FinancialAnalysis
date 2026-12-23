@@ -2,7 +2,7 @@
 id: T-20261206-score-walk-cfg-test
 title: "The score-key guard walk reads the code after a test-only item; then the list of the 37 files out of the walk"
 area: engine
-status: review
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: technology
@@ -10,6 +10,7 @@ order: 6
 story: E6.S6
 branch: claude/live-closes
 created: 2026-12-06
+merged: pull request 636
 acceptance: "Part 1: `reached()` in rust/src/portfolio/panel.rs stops reading a file only at a `#[cfg(test)]` that a module follows; a mutant test shows that production code after an early `#[cfg(test)] fn` is reached; the guard test passes on main with the same exclude list. Part 2 (after part 1): the 37 files that the walk does not reach go into rust/score_key_exclude.txt, with the proof of stage 2b and a full-text walk run; Quality and Risk gates it."
 ---
 Decision of the Head of Staff (2026-12-06): starts after the reset of 2026-12-09, after the paper host; the fix comes first,
