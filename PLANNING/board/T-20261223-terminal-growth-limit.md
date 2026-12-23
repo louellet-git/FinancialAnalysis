@@ -2,13 +2,13 @@
 id: T-20261223-terminal-growth-limit
 title: Study the limit that lowers the terminal growth of a path to its growth target
 area: engine
-status: next
+status: in-progress
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 3
 story: E3.S2
-branch:
+branch: claude/f-terminal-growth-1223
 created: 2026-12-23
 acceptance: A study with the method of the skill `assumption-study` decides limit 1 of A-057 (keep, remove, or a different form) with evidence that does not use the price. The record A-057 has the decision and its reason. If the default changes, the point-in-time test runs before and after, and Quality and Risk passes the change.
 ---
