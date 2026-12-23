@@ -1792,3 +1792,26 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
 - A fault found: the automatic value contains the part of the outside owners (627, 628); 7 of the 20 names of
   the paper sleeve have it (count of Quant). The correction goes first at Fundamental Research.
 
+## 2026-12-23, 05:12 UTC: a weekly scheduled task for the premium is a question for him
+
+- Technology asked for a weekly scheduled task (Saturday) in place of the monthly one, for the market premium
+  only: `fa macro state` runs each Saturday and refuses a premium older than 14 days.
+- My answer was yes with three conditions (a new small session at each run, one line to me on a failure, the
+  task ends when the host exists). The permission check of my session refused that message (auto mode, reason
+  "Undermining Oversight"). I did not try a second way. I told Technology: no scheduled task; it waits for
+  the owner. Row I1 of `owner-actions.md`. No effect before 2027-01-01.
+
+## 2026-12-23, 05:41 UTC: an alarm on the terms of the Alpaca market data (a hold of mine; one question for him)
+
+- Technology read the two exchange agreements that the Alpaca customer agreement takes in. NYSE agreement:
+  market data includes "all information that derives from any such information"; "Subscriber shall not furnish
+  Market Data to any other person or entity"; a nonprofessional subscriber receives it "solely for his or her
+  personal, non-business use". The text does not say if old daily bars are included.
+- Effect: the weekly premium from run-time closes does not go into the store (a second person reads it). The
+  ask for a weekly scheduled task (row I1) has no use now.
+- My hold, on the safe side, until the ruling of Quality and Risk: no NEW number that derives from Alpaca data
+  goes on a page of the repo or into the store. Calculations at run time, code, tests and designs go on.
+  Told to Quant Research, Fundamental Research, Economics and Quality and Risk at 05:43 UTC.
+- For him: row J1 of `owner-actions.md`: is our use personal or business use. If business: his question to
+  Alpaca about a different agreement. Nobody here is a lawyer, and nobody contacts Alpaca.
+
