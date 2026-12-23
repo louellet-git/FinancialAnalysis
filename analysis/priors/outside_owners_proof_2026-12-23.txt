@@ -1,0 +1,72 @@
+RECORD command: fa dcf outside-check proof --cache /home/user/fa-data
+RECORD code commit: 42cae9ee7a471e18aa104a8feac6a8aef3ace3e8
+RECORD SHA-256 of the program: 82b7d2b973c726ecdce1dac2b70086533f9b89b469ecffe4ecaba112527bda12
+RECORD store commit: 385e6c48ea6bf8d02b82fc83a07c3a863a831261
+RECORD start: 2026-12-23 06:12:42 UTC
+
+TEST O1, PROOF, cut years 2018 to 2022, method sum of 3 years: 535 company-years, 190 companies; bootstrap by company, 10000 samples, seed 20261223
+Each band is printed two times, with and without the ten names that were seen. A band passes only when both pass.
+
+BAND 0.05 to 0.15 (rule 1 passes almost by default in this band: the pass rests on rule 3)
+  with the ten names: 209 company-years, 96 companies
+    1. median of |(1 - h) / (1 - truth) - 1|: 0.0448 (limit 0.1): pass
+    2. mean (h - truth) / mean truth: +0.021 (limit 0.25); 95% interval -0.120 to +0.205 (limit 0.5): pass
+    3. mean absolute error 0.0550; candidate (a) 0.0597; h = 0 0.0821 (limit 0.0493): FAIL
+    strength (cut years 2016 and 2017): half-width 0.199: can pass
+  without the ten names: 207 company-years, 95 companies
+    1. median of |(1 - h) / (1 - truth) - 1|: 0.0444 (limit 0.1): pass
+    2. mean (h - truth) / mean truth: +0.010 (limit 0.25); 95% interval -0.129 to +0.191 (limit 0.5): pass
+    3. mean absolute error 0.0547; candidate (a) 0.0590; h = 0 0.0829 (limit 0.0498): FAIL
+    strength (cut years 2016 and 2017): half-width 0.204: can pass
+  BAND 0.05 to 0.15: FAIL
+
+BAND 0.15 to 0.35
+  with the ten names: 145 company-years, 68 companies
+    1. median of |(1 - h) / (1 - truth) - 1|: 0.1192 (limit 0.1): FAIL
+    2. mean (h - truth) / mean truth: +0.332 (limit 0.25); 95% interval +0.114 to +0.643 (limit 0.5): FAIL
+    3. mean absolute error 0.1169; candidate (a) 0.1201; h = 0 0.1686 (limit 0.1012): FAIL
+    strength (cut years 2016 and 2017): half-width 0.155: can pass
+  without the ten names: 136 company-years, 66 companies
+    1. median of |(1 - h) / (1 - truth) - 1|: 0.1283 (limit 0.1): FAIL
+    2. mean (h - truth) / mean truth: +0.354 (limit 0.25); 95% interval +0.121 to +0.703 (limit 0.5): FAIL
+    3. mean absolute error 0.1213; candidate (a) 0.1222; h = 0 0.1651 (limit 0.0991): FAIL
+    strength (cut years 2016 and 2017): half-width 0.161: can pass
+  BAND 0.15 to 0.35: FAIL
+
+BAND above 0.35
+  with the ten names: 113 company-years, 53 companies
+    1. median of |(1 - h) / (1 - truth) - 1|: 0.3134 (limit 0.1): FAIL
+    2. mean (h - truth) / mean truth: +0.521 (limit 0.25); 95% interval +0.334 to +0.822 (limit 0.5): FAIL
+    3. mean absolute error 0.2581; candidate (a) 0.2001; h = 0 0.3924 (limit 0.2355): FAIL
+    strength (cut years 2016 and 2017): half-width 0.210: can pass
+  without the ten names: 106 company-years, 50 companies
+    1. median of |(1 - h) / (1 - truth) - 1|: 0.3273 (limit 0.1): FAIL
+    2. mean (h - truth) / mean truth: +0.537 (limit 0.25); 95% interval +0.338 to +0.865 (limit 0.5): FAIL
+    3. mean absolute error 0.2646; candidate (a) 0.2021; h = 0 0.3878 (limit 0.2327): FAIL
+    strength (cut years 2016 and 2017): half-width 0.217: can pass
+  BAND above 0.35: FAIL
+
+RESULT: band switch BANDS_ON = [false, false, false]
+
+FOR INFORMATION, rule 2 without the later years that have a profit and no N (a missing N can be a gap of the data; no effect on the pass):
+  band 0.05 to 0.15: 207 company-years; mean (h - truth) / mean truth +0.008; 95% interval -0.132 to +0.185
+  band 0.15 to 0.35: 144 company-years; mean (h - truth) / mean truth +0.315; 95% interval +0.103 to +0.613
+  band above 0.35: 111 company-years; mean (h - truth) / mean truth +0.479; 95% interval +0.303 to +0.748
+
+FOR INFORMATION, left-out company-years at the worst case:
+  band 0.05 to 0.15: 227 company-years, 107 companies
+    1. median of |(1 - h) / (1 - truth) - 1|: 0.0494 (limit 0.1): pass
+    2. mean (h - truth) / mean truth: -0.440 (limit 0.25); 95% interval -0.558 to -0.274 (limit 0.5): FAIL
+    3. mean absolute error 0.1187; candidate (a) 0.1206; h = 0 0.1510 (limit 0.0906): FAIL
+  band 0.15 to 0.35: 168 company-years, 76 companies
+    1. median of |(1 - h) / (1 - truth) - 1|: 0.1345 (limit 0.1): FAIL
+    2. mean (h - truth) / mean truth: -0.185 (limit 0.25); 95% interval -0.341 to +0.037 (limit 0.5): pass
+    3. mean absolute error 0.2001; candidate (a) 0.1945; h = 0 0.2756 (limit 0.1654): FAIL
+  band above 0.35: 124 company-years, 59 companies
+    1. median of |(1 - h) / (1 - truth) - 1|: 0.3641 (limit 0.1): FAIL
+    2. mean (h - truth) / mean truth: +0.588 (limit 0.25); 95% interval +0.390 to +0.889 (limit 0.5): FAIL
+    3. mean absolute error 0.2997; candidate (a) 0.2265; h = 0 0.3806 (limit 0.2284): FAIL
+
+Limits: the store has the value that was filed last for a period end (trap 4); the companies of the store are mostly the ones that lived.
+
+RECORD end: 2026-12-23 06:14:02 UTC, exit 0

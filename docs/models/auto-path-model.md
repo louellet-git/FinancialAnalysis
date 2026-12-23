@@ -69,6 +69,7 @@ value, 3 no value, 2 an error. `fa dcf screen` gives one CSV row for each ticker
 | A-011 | Cost of debt spread | 1.50% | Judgment; no source. Equity weight limited to 0.2 to 1.0 |
 | A-039 | Equity weight | the fixed point of the model's own equity value at the means (`--rules ew_fixed_point=0`: the close x the shares) | The close of the stock does not set its own value; no positive model equity at the fixed point: no value (a refusal). Study `analysis/priors/equity_weight_study_2026-11-30.md` |
 | A-047 | Base of the model | the four quarters to the last 10-Q (`--rules base_roll=0`: the last fiscal year) | Limits: 10 days, 1.0% of the revenue, 2 years. Score: `analysis/priors/base_four_quarters_score_2026-12-22.txt` |
+| A-053 | Outside owners of a part of the company | not in the value: test O1 failed (2026-12-23) | The value for each share is too high for such a company. `fa dcf auto`, `fa dcf screen` and the sleeve give a warning from a part of 0.10; `--explain` gives a row |
 | A-012 | Age of a price | 10 days (curve flag: 3 days) | Conventions |
 | A-013 | Design of the process table | 60% jump, buckets, 150 obs | `docs/models/process-calibration.md` |
 | A-020 | Smaller builder conventions | `min_years` 3, `own_sigma_nu` 4, others | One record for many rows |

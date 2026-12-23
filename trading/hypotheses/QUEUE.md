@@ -4,7 +4,8 @@ The rules are in `README.md`, section "The entry of the idea queue (row A1)". On
 expected value for each unit of cost: `prior_real × value_if_real × power_value / cost_usd`, the best value first. A row
 stays after its verdict.
 
-Total trials of all ideas (the variants of all families, also of the ideas that failed): 6 since 2026-12-22.
+Total trials of all ideas (the variants of all families, also of the ideas that failed): 8 since 2026-12-22.
+Two of the 8 are information runs of the family `dcf-sleeve` on 2026-12-23 (the past list with and without the companies with outside owners, `analysis/priors/outside_owners_design_2026-12-23.md`, section 11). They test no idea and give no verdict.
 
 | Order | Idea (hypothesis id) | Head | Entry date | power_value | Value per USD | Status | Verdict |
 |---|---|---|---|---|---|---|---|

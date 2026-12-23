@@ -328,6 +328,11 @@ pub struct YearData {
     pub equity_common: Option<f64>,
     pub buybacks: Option<f64>,
     pub stock_issuance: Option<f64>,
+    /// Outside owners (`outside_owners.rs`): `net_income`, the outside profit N of the year, and `shares_diluted` (`shares` can
+    /// hold the count at the end of the period in its place).
+    pub net_income: Option<f64>,
+    pub outside_profit: Option<f64>,
+    pub shares_diluted: Option<f64>,
 }
 
 impl YearData {
@@ -386,6 +391,9 @@ impl YearData {
             equity_common: p.get(registry, "equity").map(|e| e - p.get(registry, "preferred_equity").unwrap_or(0.0).abs()),
             buybacks: p.get(registry, "repurchases_common_stock").map(f64::abs),
             stock_issuance: p.get(registry, "proceeds_stock_issuance"),
+            net_income: p.get(registry, "net_income"),
+            outside_profit: super::outside_owners::outside_profit(registry, p),
+            shares_diluted: p.get(registry, "shares_diluted").map(|v| v * f_diluted),
         }
     }
 
@@ -413,6 +421,8 @@ pub struct BalanceData {
     pub shares_basic: Option<f64>,
     /// Common equity of the period (`YearData::equity_common`): the book equity of the utility evaluator.
     pub equity_common: Option<f64>,
+    /// `equity` (of the shareholders of the parent): the book part of the outside owners (`outside_owners.rs`).
+    pub equity: Option<f64>,
 }
 
 impl BalanceData {
@@ -431,6 +441,7 @@ impl BalanceData {
             shares_outstanding: y.shares_outstanding,
             shares_basic: y.shares_basic,
             equity_common: y.equity_common,
+            equity: p.get(registry, "equity"),
         }
     }
 
@@ -1679,6 +1690,14 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
         .collect();
     if !memo.is_empty() && opts.valuation {
         row("memo: not in the bridge", memo.join("; "), "balance sheet variables", "the value per share would change by the amount shown if the item were a claim in the bridge");
+    }
+    if let Some(a) = opts.valuation.then(|| super::outside_owners::assess(&inputs.years, &balance, shares)).filter(|a| !a.labels().is_empty()) {
+        row(
+            "outside owners",
+            format!("part of the profit {:.3} ({}); S / B {}; after the share count {:.3}; label: {}", a.part, super::outside_owners::METHOD.name(), a.s_over_b.map_or("not known".into(), |x| format!("{x:.3}")), a.h_eff, a.labels().join("; ")),
+            "net_income_noncontrolling (else net_income_incl_nci - net_income) and net_income of the fiscal years; shares_diluted and shares_basic of the latest one",
+            "not taken out of the value (test O1 failed, A-053); after the share count = max(0, 1 - (1 - h) S / B), B = S less the dilution of the year",
+        );
     }
     let shares_source = if (shares - weighted).abs() > 0.5 {
         format!("shares_outstanding at the end of the period plus the dilution (shares_diluted - shares_basic), period {} ({})", balance.end, balance.form)
