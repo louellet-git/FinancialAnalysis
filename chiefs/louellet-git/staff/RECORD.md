@@ -1746,3 +1746,14 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
 - Technology: the window guard is at the gate (pull request 611, two changes built); the run-time read of
   closes follows it. The overlap with the heads of merlan1996 is three changes of their frozen page R1 only.
 
+## 2026-12-23, 00:52 UTC: sources of estimates; the Yahoo terms (my decisions; two asks for him)
+
+- Technology (page `docs/research/estimates-source-2026-12-23.md`): estimates and report dates have two free
+  sources with conditions; price targets have none. BEA and BLS keys: not now.
+- The Yahoo terms, read at the source by Technology, forbid automated access without permission. My decision:
+  no new use; each Yahoo loader gets a ticket and a replacement (Alpaca at run time, or a source with clear
+  terms); Quality and Risk rules on the present use, the stored files and the past results.
+- For him: rows H1 (a free account at Business Quant and one written question to them) and H2 (a person reads
+  nasdaq.com/legal) of `owner-actions.md`. Economics: the overlap with the heads of merlan1996 is the seven
+  driver values of their Table 2 and the dollar source; `fa macro state` part A and the December brief started.
+
