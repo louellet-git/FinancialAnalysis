@@ -122,6 +122,11 @@ does not take this out; each reader must do it. The CSV of `fa members coverage 
 
 ## 4. Prices for the companies that do not exist now: answer
 
+**Correction, 2026-12-23 (Head of Fundamental Research).** The answer below is old for the years from 2016. The Alpaca feed `sip` (free plan, data older than 15 minutes) gives
+bars of companies that left, from 2016-01: 196 of 200 random inactive symbols of NYSE, Nasdaq and AMEX. For 100 takeovers with a link by name, the last bar is within days of the Form 25 in 97.
+The asset list of Alpaca does not have each old symbol, so the link from a company to its symbol is open. The feed `iex` starts in 2020. The rule of 2026-12-22 stays: read at run time,
+no stored copy (`docs/DATA-SOURCES.md`). Details: `trading/research/2026-12-23-niches.md`, section 4. No source is known for the years before 2016.
+
 No source that this repo uses, and whose terms the repo has read and allows, gives the daily prices of delisted companies.
 - Nasdaq site, Alpaca: live names only (Alpaca from 2020).
 - Yahoo: a delisted ticker is mostly empty; the host answers HTTP 429 to this client; terms not read.

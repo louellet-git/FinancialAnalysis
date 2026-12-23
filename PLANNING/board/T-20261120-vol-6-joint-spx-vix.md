@@ -6,7 +6,7 @@ status: backlog
 owner: louellet-git
 head: quant
 story: E4.S3
-order: 8
+order: 95
 branch:
 created: 2026-11-20
 acceptance: `fa vol joint --model rbergomi|bergomi2f|quintic --date D` fits the SPX smile, the VIX futures and the VIX options of one live day with one parameter set, and `fa vol compare` prints one table of the models with the error in vol points for each instrument.
@@ -60,3 +60,5 @@ and no arbitrage test on closes of different times.
 `fa vol joint --model M --date D`, `fa vol compare [--dates D1,D2,...]`, `fa vol check joint`.
 
 Needed by (2026-11-21): none; the model-free VIX relations of the register (VIX-REPLICATION, VX against the variance swap) do not need a model. No check or strategy of the owner needs this model now, so it goes after the work that serves a decision of the owner (Head of Staff, 2026-11-21).
+
+**Parked, 2026-12-23** (Head of Staff): no strategy, check or decision uses the result. It starts on the word of the owner.

@@ -345,6 +345,9 @@ fa recon rich-cheap [--date YYYY-MM-DD] [--out FILE]
   Fits a curve to the notes and bonds of the date and lists rich and cheap candidates.
   See: fa recon rich-cheap --help
 
+fa recon rich-cheap --dates D1,D2,... --bills-by-bucket
+  Bill residuals against the fitted curve by maturity bucket. Stored price files only, no request.
+
 fa recon history [--from D] [--to D] [--out FILE]
   The difference from the fitted curve over the cached dates; persistence and half-life.
   See: fa recon history --help
