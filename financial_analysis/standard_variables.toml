@@ -328,10 +328,10 @@ statement = "income_statement"
 unit = "USD/shares"
 memo = true
 no_period_date = true
-note = "Dividends on one common share in the period: declared, else paid. On the share basis of the filing (share_basis puts it on the basis of today). Read by the REIT model only (record A-051): no formula, no rollup."
+note = "Dividends on one common share in the period: paid, else declared (some filers give a near-zero value in the declared tag). On the share basis of the filing (share_basis puts it on the basis of today). Read by the REIT model only (record A-051): no formula, no rollup."
 tags = [
-    "us-gaap/CommonStockDividendsPerShareDeclared",
     "us-gaap/CommonStockDividendsPerShareCashPaid",
+    "us-gaap/CommonStockDividendsPerShareDeclared",
 ]
 
 [[variable]]

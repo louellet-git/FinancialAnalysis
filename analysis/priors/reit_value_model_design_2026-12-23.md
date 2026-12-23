@@ -183,9 +183,11 @@ This section wins over all sections above. Points 3 and 4 of section 7 are out.
 | `real_estate_impairment` | `ImpairmentOfRealEstate` |
 | `long_lived_impairment_held` | `ImpairmentOfLongLivedAssetsHeldForUse` |
 | `long_lived_impairment_to_dispose` | `ImpairmentOfLongLivedAssetsToBeDisposedOf` |
-| `dividend_per_share` (USD for each share) | `CommonStockDividendsPerShareDeclared`, `CommonStockDividendsPerShareCashPaid` |
+| `dividend_per_share` (USD for each share) | `CommonStockDividendsPerShareCashPaid`, `CommonStockDividendsPerShareDeclared` |
 | `proceeds_sale_real_estate` | `ProceedsFromSaleOfRealEstateHeldforinvestment`, `ProceedsFromSaleOfRealEstate`, `ProceedsFromSaleOfPropertyHeldForSale` |
 | `secured_debt` | `SecuredDebt` |
 | `unsecured_debt` | `UnsecuredDebt` |
+
+**Change of the dividend tag order (during the build, before the simulation and before any score).** Section 4 says "declared, else paid". PLD gives 0.00 to 0.03 USD in the declared tag and 3.16 to 4.04 USD in the paid tag. In the 88 members, 251 company-years have both tags; 25 differ by more than 40%; in 24 of the 25 the paid tag is nearer to the total dividends for each diluted share. Thus the order is paid, else declared.
 
 The model also reads variables of the registry: `net_income_to_common`, `net_income`, `net_income_incl_nci`, `preferred_dividends`, `equity`, `preferred_equity`, `noncontrolling_interest`, `da_total`, `depreciation`, `asset_impairment`, `dividends_paid`, `shares_diluted`, `proceeds_sale_ppe`, `total_assets`, `total_debt`, `cash_and_equivalents`, `interest_expense`, `income_tax_expense`, `revenue`.

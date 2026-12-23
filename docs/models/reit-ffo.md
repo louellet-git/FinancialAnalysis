@@ -36,6 +36,7 @@ the model has no adjusted FFO. It values the dividend.
 | `k` | 10-year zero yield + beta x 4.41% |
 | `gT` | The lower of `mu` and the long-run growth of A-001 |
 
+The dividend of one share is the paid tag, else the declared tag, else the common total for each diluted share.
 A year with sale proceeds above 1% of total assets and no gain tag has no FFO.
 No value: `f` of the last year not above 0; fewer than 3 years of `f` and dividend; `k - gT` below 1 point.
 
@@ -50,6 +51,13 @@ A warning shows when `f` of the last year is more than 50% from the median of th
 ## Test
 The pass rules are in section 8 of the design. First, `--simulate` shows if the test can separate a
 correct model from four wrong ones. `--score` reads the limits from that record.
+
+The simulation ran one time on 2026-12-23: `analysis/priors/reit_value_model_simulation_2026-12-23.txt`.
+At the design limits, a correct model passes in 95.1% of the simulations and each wrong model in 0.7% or
+less. These numbers are too good, for these reasons:
+- The true model has 7 common shocks (2009 to 2015). A path takes them in turn, thus nearly each
+  simulation has all 7, and the common part moves little between simulations.
+- The true model and the tested model have the same numbers, and the dividend is `p f`.
 
 ## Limits
 - The FFO is made here. No reported FFO can check it. It omits joint ventures.
