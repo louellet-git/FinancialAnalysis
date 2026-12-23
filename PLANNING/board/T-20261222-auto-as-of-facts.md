@@ -2,13 +2,13 @@
 id: T-20261222-auto-as-of-facts
 title: "fa dcf auto --as-of and screen --as-of use facts that were filed after the date"
 area: engine
-status: backlog
-owner:
+status: in-progress
+owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 3
 story: E5.S1
-branch:
+branch: claude/as-of-facts
 created: 2026-12-22
 acceptance: "With a past `--as-of`, `fa dcf auto` and `fa dcf screen` use only the facts that were filed on or before the date (as `fa dcf implied --as-of` does), or they refuse; without `--as-of` each output is byte-identical; a test with a later filing shows it."
 ---
