@@ -8,10 +8,7 @@ the value at the means does not change. 2026-11-30, A-039 (the equity weight, th
 moves by a median +0.05% (P10 -9.7%, P90 +14.3%), 28 companies with no positive model equity get no value (for
 example AMZN and NEE), and the close of a stock no longer enters its own value. 2026-12-22, A-047 (the base, `base_roll`): the model
 starts from the four quarters to the last 10-Q; the effect is in `analysis/priors/base_four_quarters_result_2026-12-22.md`.
-2026-12-23, A-048 (`debt_market`): the debt of a company with a reported fair value and a maturity ladder is at market value; the effect is in
-`analysis/priors/debt_market_value_result_2026-12-23.md`. Backtest: none applies, because the rule was tested against reported fair values
-(`fa dcf debt-check`), and no backtest of a stock strategy is permitted until the window guard is on main. The book value in `F`
-follows three cases (the note, the note less the issue discount, or no correction): record A-048.
+2026-12-23, A-048 (`debt_market`): an option that puts the debt at market value; it is off, so no number moves.
 
 Backtest: `fa dcf pit` (the point-in-time test of the projections, T1 of `T-20261121-blind-projection-test`) and `fa portfolio backtest --strategy value-rank` (pull request 136: no evidence of an edge on split-corrected prices).
 
@@ -74,7 +71,7 @@ value, 3 no value, 2 an error. `fa dcf screen` gives one CSV row for each ticker
 | A-011 | Cost of debt spread | 1.50% | Judgment; no source. Equity weight limited to 0.2 to 1.0 |
 | A-039 | Equity weight | the fixed point of the model's own equity value at the means (`--rules ew_fixed_point=0`: the close x the shares) | The close of the stock does not set its own value; no positive model equity at the fixed point: no value (a refusal). Study `analysis/priors/equity_weight_study_2026-11-30.md` |
 | A-047 | Base of the model | the four quarters to the last 10-Q (`--rules base_roll=0`: the last fiscal year) | Limits: 10 days, 1.0% of the revenue, 2 years. Score: `analysis/priors/base_four_quarters_score_2026-12-22.txt` |
-| A-048 | Debt of the bridge | at market value: `R = F + M(d) - M(e)` (`--rules debt_market=0`: book value) | A reported fair value of the same scope and a maturity ladder are necessary. A note more than 1% above the balance sheet must be explained by the issue discount. Debt in other currencies moves with the US curve. Test D2: `fa dcf debt-check` |
+| A-048 | Debt of the bridge | book value (the option `--rules debt_market=1`: market value, `R = F + M(d) - M(e)`; D2 passed, D3 not judged) | A reported fair value of the same scope and a maturity ladder are necessary. A note more than 1% above the balance sheet must be explained by the issue discount. Debt in other currencies moves with the US curve. Test D2: `fa dcf debt-check` |
 | A-012 | Age of a price | 10 days (curve flag: 3 days) | Conventions |
 | A-013 | Design of the process table | 60% jump, buckets, 150 obs | `docs/models/process-calibration.md` |
 | A-020 | Smaller builder conventions | `min_years` 3, `own_sigma_nu` 4, others | One record for many rows |

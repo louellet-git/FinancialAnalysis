@@ -163,9 +163,9 @@ fn the_price_is_not_an_input_of_the_correction() {
 }
 
 #[test]
-fn the_rule_is_on_by_default_and_the_text_turns_it_off() {
-    assert!(Rules::default().debt_market);
-    assert!(!parse_rules("debt_market=0").unwrap().debt_market);
+fn the_rule_is_off_by_default_and_the_text_turns_it_on() {
+    assert!(!Rules::default().debt_market);
+    assert!(parse_rules("debt_market=1").unwrap().debt_market);
     assert!(!parse_rules("debt_market=off").unwrap().debt_market);
 }
 
@@ -319,13 +319,13 @@ fn the_paper_sleeve_has_the_debt_at_book_value() {
     assert!(!super::sleeve::screen_rules().debt_market);
 }
 
-/// `fa dcf pit`, `fa dcf returns` and the strategy value-rank make their inputs with no 10-K note: the default rules give the
-/// values of `debt_market=0`.
+/// `fa dcf pit`, `fa dcf returns` and the strategy value-rank make their inputs with no 10-K note: `debt_market=1` gives the
+/// values of the default rules.
 #[test]
 fn the_point_in_time_paths_have_no_note_and_a_correction_of_zero() {
     let years = inputs().years;
-    let (on, off) = (Rules::default(), Rules { debt_market: false, ..Rules::default() });
-    assert!(on.debt_market);
+    let (on, off) = (Rules { debt_market: true, ..Rules::default() }, Rules::default());
+    assert!(!off.debt_market);
     let b = years.len() - 1;
     let pit = |rules: &Rules| super::auto_pit::model_at("ACME", &years, b, &table(), &[], rules).unwrap();
     assert_eq!((pit(&on).toml, pit(&on).summary), (pit(&off).toml, pit(&off).summary));

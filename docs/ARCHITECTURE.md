@@ -579,7 +579,7 @@ data, run it, and test it. No hand input and no network. An automatic model is a
 | File (`rust/src/dcf/`) | Function |
 |---|---|
 | `auto.rs` | The builder `build`. Input: the standard variables of the company (`AutoInputs`, `YearData`), the parameter table with its fade cells, the market (`Market`: GSW curve, price, beta). Output: the model file (TOML, `engine = "paths"`), one row for each number with source and rule (`ExplainRow`), the warnings. It refuses (`Refusal`) with a reason. The helpers (`ar1_fit`, `own_sigma`, `tax_rate`, `regression_beta`, `load_curve`) are public and tested with a hand calculation. |
-| `debt_market.rs` | The debt of the bridge at market value (A-048): the facts of the last 10-K (`DebtNote`), the three cases of the book value in `F` (`DebtNote::book_in_f`), the GSW curve of its date (`attach`), `M`, `R` and the correction in dollars. |
+| `debt_market.rs` | An option, off by default: the debt of the bridge at market value (A-048): the facts of the last 10-K (`DebtNote`), the three cases of the book value in `F` (`DebtNote::book_in_f`), the GSW curve of its date (`attach`), `M`, `R` and the correction in dollars. |
 | `debt_check.rs` | `fa dcf debt-check`: the test of A-048 against the reported fair values. It uses the pairs of the registry, the facts filed up to the first 10-K of each year, `DebtNote` and `evaluate`; `--as-of` gives the case of each company on a date. |
 | `auto_cli.rs` | `fa dcf auto TICKER` (map from the cache, build, print, run with `paths_cli::run`, price-implied values) and `fa dcf screen` (one row for each ticker; rayon over tickers). |
 | `auto_pit.rs` | `fa dcf pit`: the point-in-time test. `model_at` makes the model from the fiscal years up to the base year only. |

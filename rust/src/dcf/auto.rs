@@ -92,7 +92,7 @@ pub struct Rules {
     /// Default on (A-047, 2026-12-22); off: `--rules base_roll=0`.
     pub base_roll: bool,
     /// The debt of the bridge at market value (`debt_market.rs`): a company with a reported fair value of its debt and a
-    /// maturity ladder gets `R x book` with `R = F + M(d) - M(e)`. Default on (A-048, 2026-12-23); off: `--rules debt_market=0`.
+    /// maturity ladder gets `R x book` with `R = F + M(d) - M(e)`. Default off (A-048: test D3 cannot be judged); on: `--rules debt_market=1`.
     pub debt_market: bool,
     pub roll_limits: super::auto_roll::RollLimits,
     /// The growth history keeps a jump that has no cash for businesses behind it (organic: NVDA 2024); a jump with
@@ -245,7 +245,7 @@ impl Default for Rules {
             band_q: true,
             min_years: 3,
             base_roll: true,
-            debt_market: true,
+            debt_market: false,
             roll_limits: super::auto_roll::RollLimits::default(),
             history_organic: true,
             margin_pool_se: 0.08,
@@ -1695,6 +1695,7 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
             }
             Outcome::Book(why) => format!("book value, R 1, correction {} ({why})", money(0.0)),
         };
+        let value = format!("{value}; an option that is not adopted (test D3 not judged)");
         row(
             "debt at market value",
             value,

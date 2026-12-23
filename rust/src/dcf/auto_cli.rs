@@ -48,8 +48,8 @@ fa dcf auto TICKER [OPTIONS]
                   set have a value in `auto` and `screen`, from a model with no point-in-time result: a screen)
                   base: base_roll (default 1: the four quarters to the last 10-Q; 0: the last fiscal year), roll_days, roll_scope,
                   roll_shorter (the limits of the roll, A-047)
-                  debt: debt_market (default 1: a company with a reported fair value of its debt and a maturity ladder has the
-                  debt of the bridge at market value, A-048; 0: the book value)
+                  debt: debt_market (default 0: the book value; 1: a company with a reported fair value of its debt and a maturity
+                  ladder has the debt of the bridge at market value, A-048: an option, test D3 of its design is not judged)
                   growth and fade: history_organic, own_sigma_nu, level_kappa, fade_to_cap, long_cap (the level of the
                   fade; else L), long_run (default 0.040: one number L for the fade level and the mean terminal
                   growth, the lower of the 10-year zero yield and this number, the growth of the economy of the FOMC

@@ -5,8 +5,9 @@ There are two runs. The **first run** used its own selection of tags. The gate o
 **This run** measures the rule of the model, which the section "Correction after the gate" of the design fixed before the code (commit 59182cc4).
 
 **Result.** The model can move the fair value that a company reports with the yield curve (D2 passes with the fixed rule). It cannot make a fair value for a company that reports none
-(D1 fails, so D1 stays out). `debt_market` stays on by default. **One point is open:** D3 cannot be judged for D2 as the design wrote it, because no year now has 50 rows (see below).
-On 2026-12-15, 36 of 420 values of the list change (P50).
+(D1 fails, so D1 stays out). **But `debt_market` is off by default:** D3 cannot be judged for D2, because no year now has 50 rows, and
+the design says that a part goes on only if it passes its rows in all tests (ruling of Quality and Risk, 2026-12-23). No value of the model changes. The option is `--rules debt_market=1`.
+With the option, 36 of 420 values of the list change on 2026-12-15 (P50).
 
 | Test | First run | This run | Pass rule | Result of this run |
 |---|---|---|---|---|
@@ -30,7 +31,7 @@ that the pass rule of D2 does not change, but it names a "median error". The mea
 ## D3 for D2
 The design counts the years with 50 rows or more. The fixed rule keeps only pairs of one scope, so D2 has at most 48 rows in a year and D3 has no year to count.
 With years of 30 rows or more, the estimate is better than both simple rules in 10 of 14 years (71%). The limit of 30 is **not** in the design; it was used after the first run for the split by scope.
-The gate decides if this is sufficient.
+So this number is information and decides nothing. To turn the option on, a new design with a D3 for the pairs of one scope and a fresh test are necessary, not these rows again.
 
 ## How strong is the pass of D2?
 - **It is moderate.** The rows of one year move together, so the evidence is the years, and not 588 rows. The mean yearly gain over "no change" has a t value of 2.04 (14 years with 30 rows or more; 2.05 for all 16 years).
@@ -136,7 +137,7 @@ R = F + M(d) - M(e) for a company with F and M; else R = 1. Two points that the 
 - Data: store 385e6c48e; curve `rates/gsw_feds200628.csv`. No price is an input of the test.
 
 ## Effect on the values
-2026-12-23. The rule on against `--rules debt_market=0`, the same program as the run. List `rust/mapcheck/universe/sp500.txt` (503 tickers). No backtest of a stock strategy was run.
+2026-12-23. The option on against off, the same program as the run (in that program the option was on by default). List `rust/mapcheck/universe/sp500.txt` (503 tickers). No backtest of a stock strategy was run.
 The command is `fa dcf implied --price-date D`, which reads only facts filed up to D. The number that changes is the value at the means. For the last date, `fa dcf screen --as-of 2026-12-15 --seed 7` gives the P50.
 (`screen --as-of` does not remove later filings, so it is not used for a past date.)
 
