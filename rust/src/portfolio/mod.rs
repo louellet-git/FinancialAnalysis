@@ -16,6 +16,7 @@ pub mod french;
 pub mod harness;
 pub mod panel;
 pub mod risk;
+pub mod run_records;
 pub mod sleeve_report;
 pub mod strategies;
 pub mod trades;
