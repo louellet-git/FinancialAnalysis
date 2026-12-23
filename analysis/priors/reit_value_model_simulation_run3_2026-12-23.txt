@@ -1,0 +1,83 @@
+REIT MODEL: SIMULATION OF THE STRENGTH OF THE TEST (design sections 8 and 9), run 2. NO SCORE: no value of a test year is used.
+RECORD command: fa dcf pit --template reit --simulate --cache /home/user/fa-data
+RECORD store commit: 385e6c48ea6bf8d02b82fc83a07c3a863a831261
+RECORD seed: 7
+RECORD simulations: 1000; paths of the band: 200000
+RECORD code commit: 101eec37b92d0212f2ae872f6a8d3e3f28a0a3c6 (the program was built from this commit in a new target folder before the run)
+RECORD SHA-256 of the program: 99318c428144e82c304010b33f58bb7fd6ff66b0b6119af7c93955999042f736
+RECORD candidates (the lists of today, a property tag of the template): 171 of 2113 tickers
+RECORD years: cuts 2016 to 2024 (T+1) and to 2022 (T+3); true model up to 2015, 73 members
+NO VALUE: CCI, SLG, DHC, GNL, NHP. Their tax base over 3 years (net income + depreciation + tax) is small or negative, thus the written tax rule takes them out of the set. This is not a fail of the model.
+
+SET AT EACH CUT (cut: members, base years, FFO a share not above 0): 2016: 72, 51, 1; 2017: 78, 53, 0; 2018: 85, 61, 0; 2019: 88, 67, 0; 2020: 84, 65, 5; 2021: 84, 67, 2; 2022: 86, 70, 1; 2023: 89, 75, 2; 2024: 90, 79, 1
+MEMBERS WITH NO BASE YEAR, all cuts: fewer than 5 FFO years in sequence: 81; no FFO in the year of the cut: 52; no fiscal year of the cut in the facts of the date: 5; no payout (3 years of FFO above 0 and dividend): 18
+
+BASE YEARS IN THE PASS CELLS (cell: total; by cut)
+COUNT P1 (f(T+h)/f(T) at T+1): 580 base years of 90 companies; 2016: 50, 2017: 50, 2018: 61, 2019: 67, 2020: 64, 2021: 67, 2022: 68, 2023: 75, 2024: 78
+COUNT P2 (dividend(T+h)/f(T) at T+1): 580 base years of 90 companies; 2016: 50, 2017: 50, 2018: 61, 2019: 67, 2020: 64, 2021: 67, 2022: 68, 2023: 75, 2024: 78
+COUNT P3 (f(T+h)/f(T) at T+3): 426 base years of 84 companies; 2016: 50, 2017: 52, 2018: 59, 2019: 67, 2020: 63, 2021: 66, 2022: 69
+COUNT P4 (dividend(T+h)/f(T) at T+3): 426 base years of 84 companies; 2016: 50, 2017: 52, 2018: 59, 2019: 67, 2020: 63, 2021: 66, 2022: 69
+
+BASE YEARS WITH NO REAL VALUE, by reason (share of the base years of the cuts of the horizon; above 10% the cell is not representative)
+  P1: 8 of 588 (1.4%, representative); no diluted share count: 1 (0.2%); no net income: 1 (0.2%); the gain rule (sale proceeds and no gain tag): 6 (1.0%)
+  P2: 8 of 588 (1.4%, representative); no diluted share count: 1 (0.2%); no net income: 1 (0.2%); the gain rule (sale proceeds and no gain tag): 6 (1.0%)
+  P3: 8 of 434 (1.8%, representative); no depreciation tag: 2 (0.5%); no diluted share count: 1 (0.2%); the gain rule (sale proceeds and no gain tag): 5 (1.2%)
+  P4: 8 of 434 (1.8%, representative); no depreciation tag: 2 (0.5%); no diluted share count: 1 (0.2%); the gain rule (sale proceeds and no gain tag): 5 (1.2%)
+
+THE TRUE MODEL (fiscal years up to 2015): 66 companies, 374 growth values; mu 6.34%; common shocks c (year: %): 2009: -15.54, 2010: -9.72, 2011: +4.77, 2012: +1.51, 2013: +2.62, 2014: +2.28, 2015: +1.63; 366 residuals; payout class P10 0.226, P90 1.051 (426 values)
+  The common shocks are of the label years [2009, 2010, 2011, 2012, 2013, 2014, 2015].
+  RULE OF THE TRUE WORLD (design section 9, run 2): blocks of 3 consecutive years; each block has a new start, uniform from the 5 starts 2009 to 2013; no block goes past 2015. The band of the model is that of design section 3.
+
+CENTRAL 90% RANGE OF THE CORRECT MODEL, c as estimated, percent (cell: inside | below P10 | above P90 | below P50)
+  P1: 76.0 to 82.8 | 7.4 to 11.7 | 7.8 to 14.8 | 39.5 to 54.3
+  P2: 76.0 to 82.8 | 7.4 to 11.7 | 7.8 to 14.8 | 39.5 to 54.3
+  P3: 75.8 to 84.0 | 3.5 to 14.1 | 6.1 to 17.8 | 35.0 to 58.0
+  P4: 75.8 to 84.0 | 3.5 to 14.1 | 6.1 to 17.8 | 35.0 to 58.0
+MEAN COVERAGE OF THE CORRECT MODEL, c as estimated, percent (cell: inside | below P10 | above P90 | below P50)
+  P1: 79.4 | 9.3 | 11.3 | 46.4
+  P2: 79.4 | 9.3 | 11.3 | 46.4
+  P3: 80.1 | 7.9 | 12.0 | 45.2
+  P4: 80.1 | 7.9 | 12.0 | 45.2
+
+CENTRAL 90% RANGE OF THE CORRECT MODEL, c x 0.5, percent (cell: inside | below P10 | above P90 | below P50)
+  P1: 76.2 to 82.2 | 7.8 to 11.9 | 8.1 to 14.0 | 42.6 to 53.3
+  P2: 76.2 to 82.2 | 7.8 to 11.9 | 8.1 to 14.0 | 42.6 to 53.3
+  P3: 75.8 to 84.0 | 5.4 to 13.1 | 7.3 to 15.3 | 39.9 to 55.4
+  P4: 75.8 to 84.0 | 5.4 to 13.1 | 7.3 to 15.3 | 39.9 to 55.4
+MEAN COVERAGE OF THE CORRECT MODEL, c x 0.5, percent (cell: inside | below P10 | above P90 | below P50)
+  P1: 79.2 | 9.8 | 11.0 | 47.8
+  P2: 79.2 | 9.8 | 11.0 | 47.8
+  P3: 79.9 | 8.9 | 11.2 | 47.5
+  P4: 79.9 | 8.9 | 11.2 | 47.5
+
+CENTRAL 90% RANGE OF THE CORRECT MODEL, c x 2, percent (cell: inside | below P10 | above P90 | below P50)
+  P1: 77.8 to 83.1 | 4.8 to 12.6 | 7.6 to 15.3 | 35.3 to 56.2
+  P2: 77.8 to 83.1 | 4.8 to 12.6 | 7.6 to 15.3 | 35.3 to 56.2
+  P3: 74.9 to 85.4 | 0.9 to 16.4 | 4.0 to 21.8 | 24.9 to 63.4
+  P4: 74.9 to 85.4 | 0.9 to 16.4 | 4.0 to 21.8 | 24.9 to 63.4
+MEAN COVERAGE OF THE CORRECT MODEL, c x 2, percent (cell: inside | below P10 | above P90 | below P50)
+  P1: 80.5 | 8.0 | 11.5 | 44.7
+  P2: 80.5 | 8.0 | 11.5 | 44.7
+  P3: 80.2 | 6.4 | 13.4 | 40.9
+  P4: 80.2 | 6.4 | 13.4 | 40.9
+
+CHANCE TO PASS THE FOUR COVERAGE CELLS TOGETHER, percent of 1000 simulations
+  model | design limits, c | fixed limits, c (sets the decision) | cap limits, c | design, c x 0.5 | fixed, c x 0.5 | design, c x 2 | fixed, c x 2
+  correct model | 55.5 | 55.5 | 92.9 | 83.0 | 83.0 | 29.2 | 29.2
+  band 1.5 times too wide | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0
+  band 1.5 times too narrow | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0
+  median 0.3 sd too high | 3.4 | 3.4 | 51.9 | 0.0 | 0.0 | 6.3 | 6.3
+  median 0.3 sd too low | 1.7 | 1.7 | 20.8 | 0.3 | 0.3 | 4.2 | 4.2
+
+THE LIMITS: the design limits
+LIMIT P1 inside 75.00 85.00 below 5.00 15.00 above 5.00 15.00 below50 40.00 60.00
+LIMIT P2 inside 75.00 85.00 below 5.00 15.00 above 5.00 15.00 below50 40.00 60.00
+LIMIT P3 inside 75.00 85.00 below 5.00 15.00 above 5.00 15.00 below50 40.00 60.00
+LIMIT P4 inside 75.00 85.00 below 5.00 15.00 above 5.00 15.00 below50 40.00 60.00
+DECIDES yes (yes: a correct model passes 50% or more and each wrong model 20% or less at the fixed limits; no: the model is a labelled screen with any score)
+
+READ WITH THE NUMBERS
+  - In the true model the real dividend is p f. Thus P2 is the same draw as P1, and P4 as P3, for the base years that both have. The simulation does not show the chance that a real dividend leaves p f.
+  - The true model has the common shocks of the years up to 2015 only. They hold the crash of 2009 and 2010 and no crash after 2010. If the test years are worse, the test looks stronger here than it is.
+  - The true model and the model of each cut have the same numbers: the error of the estimates at a cut is not in the simulation.
+  - P1 and P2 have one common draw for each year. P3 and P4 use windows of 3 years that overlap: about 3 independent periods. The lists hold the names of today. A pass is weak evidence.

@@ -41,8 +41,11 @@ fa dcf auto TICKER [OPTIONS]
   --table FILE    parameter table (default analysis/priors/process_priors_2026-11-19.toml)
   --as-of DATE    date of the model and of the yield curve (default today)
   --rules K=V,..  change a rule of the builder (a flag is 0 or 1):
+                  REITs: reit_model (default 0; 1: fa dcf auto gives a value for an equity REIT of the set, a screen, record A-051)
                   banks: bank_model (default 0: no company of the template bank has a model; 1: the banks of the set have a value,
                   from a model that failed its tests B3 and B4: a screen, not for a decision)
+                  insurers: insurer_model (default 0: no company of the template insurer has a model; 1: the insurers of the
+                  set have a value in `auto` and `screen`, from a model with no point-in-time result: a screen)
                   base: base_roll (default 1: the four quarters to the last 10-Q; 0: the last fiscal year), roll_days, roll_scope,
                   roll_shorter (the limits of the roll, A-047)
                   growth and fade: history_organic, own_sigma_nu, level_kappa, fade_to_cap, long_cap (the level of the
@@ -674,7 +677,10 @@ fn screen_inner(repo: &Path, args: &[String]) -> R<()> {
         None => HashMap::new(),
     };
     let rules = super::auto_pit::parse_rules(o.get("--rules").unwrap_or(""))?;
-    let (inputs, map_s) = map_inputs(&cache, &tickers, as_of_day, jobs)?;
+    let (mut inputs, map_s) = map_inputs(&cache, &tickers, as_of_day, jobs)?;
+    if rules.insurer_model {
+        super::auto_insurer::attach_insurer(&mut inputs, &cache, as_of_day, jobs);
+    }
     let cfg = ScreenConfig { table: &table, fade: &fade, rules: rules.clone(), sims, seed, implied_rate: o.flag("--implied") };
     let (rows, timing) = screen_rows(&inputs, &cache, &as_of, &prices, &cfg, jobs)?;
     if let Some(path) = o.get("--out") {
@@ -710,9 +716,11 @@ fn screen_inner(repo: &Path, args: &[String]) -> R<()> {
     println!("\nTIME by stage ({} threads): mapping {map_s:.2} s | models {:.3} s | simulation {:.2} s | total {:.2} s", jobs.unwrap_or_else(rayon::current_num_threads), timing.model_s, timing.sim_s, map_s + timing.model_s + timing.sim_s);
     // a utility (excess-return model) has no growth, margin or enterprise value: it is in the lines of the value for each share only
     let banks = values.iter().filter(|v| v.size == "bank").count();
+    let insurers = values.iter().filter(|v| v.size == "insurer").count();
     let banks_text = if banks > 0 { format!(", {banks} banks") } else { String::new() };
+    let banks_text = if insurers > 0 { format!("{banks_text}, {insurers} insurers") } else { banks_text };
     println!("\nSANITY (tickers with a value; the growth, margin and EV lines have the path-model tickers only; {} utilities{banks_text} with the excess-return model)", values.iter().filter(|v| v.size == "utility").count());
-    let values_paths: Vec<&ScreenValue> = values.iter().copied().filter(|v| v.size != "utility" && v.size != "bank").collect();
+    let values_paths: Vec<&ScreenValue> = values.iter().copied().filter(|v| v.size != "utility" && v.size != "bank" && v.size != "insurer").collect();
     println!("  EV at the P50 over base revenue: {}", quantile_text(values_paths.iter().map(|v| v.ev_revenue).collect(), 2));
     println!("  P50 value per share: {}", quantile_text(values.iter().map(|v| v.p50).collect(), 2));
     println!("  P90 / P10 of the value: {}", quantile_text(values.iter().filter(|v| v.p10 > 0.0).map(|v| v.p90 / v.p10).collect(), 2));

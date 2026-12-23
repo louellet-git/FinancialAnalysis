@@ -1,0 +1,132 @@
+INSURER MODEL: POINT-IN-TIME SCORE (design sections 10 and 11). Store commit 385e6c48ea6bf8d02b82fc83a07c3a863a831261, seed 7, 2000 paths.
+
+SET AT EACH CUT (cut: members, base years): 2016: 43, 39; 2017: 43, 39; 2018: 44, 39; 2019: 46, 42; 2020: 47, 42; 2021: 50, 44; 2022: 53, 45; 2023: 55, 47; 2024: 59, 52
+
+COMPANY-YEARS OF THE PASS CELLS (cell: total; by cut)
+COUNT P1 (ROE at T+1): 388 company-years of 53 companies; 2016: 39, 2017: 39, 2018: 39, 2019: 42, 2020: 42, 2021: 44, 2022: 45, 2023: 46, 2024: 52
+COUNT P2 (B*(T+h)/B(T) at T+1): 388 company-years of 53 companies; 2016: 39, 2017: 39, 2018: 39, 2019: 42, 2020: 42, 2021: 44, 2022: 45, 2023: 46, 2024: 52
+COUNT P3 (ROE at T+3): 289 company-years of 45 companies; 2016: 39, 2017: 39, 2018: 39, 2019: 42, 2020: 42, 2021: 43, 2022: 45
+COUNT P4 (B*(T+h)/B(T) at T+3): 288 company-years of 44 companies; 2016: 39, 2017: 39, 2018: 39, 2019: 42, 2020: 42, 2021: 43, 2022: 44
+
+BASE YEARS WITH NO OUTCOME, by reason (share of the base years of the cuts of the horizon)
+  T+1: 1 of 389 (0.3%); a later year has no equity or AOCI: 1 (0.3%)
+  T+3: 2 of 290 (0.7%); a later year has no equity or AOCI: 2 (0.7%)
+
+PASS CELLS (limits of the simulation record)
+quantity | company-years | below P10 % | inside P10-P90 % | above P90 % | below P50 % | verdict
+P1 ROE T+1, cuts 2016 to 2024 | 388 | 12.1 | 71.1 | 16.8 | 44.8 | FAIL
+P2 B*(T+h)/B(T) T+1, cuts 2016 to 2024 | 388 | 12.4 | 70.9 | 16.8 | 48.7 | FAIL
+P2 the same with all of AOCI in the equity (information only) | 388 | 22.7 | 46.9 | 30.4 | 42.0 | none
+P3 ROE T+3, cuts 2016 to 2022 | 289 | 10.0 | 72.3 | 17.6 | 40.1 | FAIL
+P4 B*(T+h)/B(T) T+3, cuts 2016 to 2022 | 288 | 10.4 | 75.0 | 14.6 | 44.4 | pass
+P4 the same with all of AOCI in the equity (information only) | 288 | 27.8 | 48.6 | 23.6 | 52.1 | none
+  P2 and P4 use the base without AOCI: they CANNOT show the loss from a rise of the interest rates, which is the largest risk of an insurer.
+
+C5 (mean absolute error of the ROE, points) | company-years | median of the model | last ROE | class median | verdict
+C5 in P1 | 388 | 6.85 | 7.67 | 7.60 | pass
+C5 in P3 | 289 | 7.53 | 9.30 | 7.39 | FAIL
+
+RESULT: coverage FAIL; C5 FAIL; the simulation says that the test can decide. The model is a labelled screen, not for a decision, off by default.
+
+INFORMATION ROWS, no pass rule
+quantity | company-years | below P10 % | inside P10-P90 % | above P90 % | below P50 % | verdict
+all cuts, T+1, ROE | 388 | 12.1 | 71.1 | 16.8 | 44.8 | none
+all cuts, T+1, B* | 388 | 12.4 | 70.9 | 16.8 | 48.7 | none
+all cuts, T+2, ROE | 336 | 11.0 | 71.7 | 17.3 | 42.0 | none
+all cuts, T+2, B* | 335 | 11.0 | 73.1 | 15.8 | 48.1 | none
+all cuts, T+3, ROE | 289 | 10.0 | 72.3 | 17.6 | 40.1 | none
+all cuts, T+3, B* | 288 | 10.4 | 75.0 | 14.6 | 44.4 | none
+R2: cut 2017, T+1 to T+3, ROE | 117 | 13.7 | 69.2 | 17.1 | 53.8 | none
+R2: cut 2017, T+1 to T+3, B* | 117 | 12.8 | 68.4 | 18.8 | 53.0 | none
+R3: cut 2020, T+1 to T+3, ROE | 126 | 14.3 | 68.3 | 17.5 | 40.5 | none
+R3: cut 2020, T+1 to T+3, B* | 126 | 11.1 | 74.6 | 14.3 | 40.5 | none
+cut 2016, T+1, ROE | 39 | 15.4 | 51.3 | 33.3 | 48.7 | none
+cut 2016, T+1, B* | 39 | 10.3 | 59.0 | 30.8 | 41.0 | none
+cut 2017, T+1, ROE | 39 | 20.5 | 66.7 | 12.8 | 61.5 | none
+cut 2017, T+1, B* | 39 | 17.9 | 64.1 | 17.9 | 61.5 | none
+cut 2018, T+1, ROE | 39 | 5.1 | 64.1 | 30.8 | 23.1 | none
+cut 2018, T+1, B* | 39 | 7.7 | 59.0 | 33.3 | 25.6 | none
+cut 2019, T+1, ROE | 42 | 14.3 | 85.7 | 0.0 | 81.0 | none
+cut 2019, T+1, B* | 42 | 11.9 | 88.1 | 0.0 | 66.7 | none
+cut 2020, T+1, ROE | 42 | 9.5 | 64.3 | 26.2 | 19.0 | none
+cut 2020, T+1, B* | 42 | 9.5 | 69.0 | 21.4 | 33.3 | none
+cut 2021, T+1, ROE | 44 | 27.3 | 63.6 | 9.1 | 65.9 | none
+cut 2021, T+1, B* | 44 | 29.5 | 63.6 | 6.8 | 70.5 | none
+cut 2022, T+1, ROE | 45 | 8.9 | 73.3 | 17.8 | 46.7 | none
+cut 2022, T+1, B* | 45 | 4.4 | 75.6 | 20.0 | 48.9 | none
+cut 2023, T+1, ROE | 46 | 2.2 | 87.0 | 10.9 | 26.1 | none
+cut 2023, T+1, B* | 46 | 6.5 | 78.3 | 15.2 | 41.3 | none
+cut 2024, T+1, ROE | 52 | 7.7 | 78.8 | 13.5 | 34.6 | none
+cut 2024, T+1, B* | 52 | 13.5 | 76.9 | 9.6 | 48.1 | none
+property, T+1 (the cuts of P1), ROE | 193 | 12.4 | 67.9 | 19.7 | 41.5 | none
+property, T+1 (the cuts of P1), B* | 193 | 14.0 | 65.8 | 20.2 | 45.1 | none
+property, T+3 (the cuts of P3), ROE | 143 | 11.9 | 65.0 | 23.1 | 35.0 | none
+property, T+3 (the cuts of P3), B* | 142 | 11.3 | 70.4 | 18.3 | 42.3 | none
+life, T+1 (the cuts of P1), ROE | 110 | 14.5 | 72.7 | 12.7 | 50.0 | none
+life, T+1 (the cuts of P1), B* | 110 | 12.7 | 74.5 | 12.7 | 54.5 | none
+life, T+3 (the cuts of P3), ROE | 83 | 9.6 | 85.5 | 4.8 | 53.0 | none
+life, T+3 (the cuts of P3), B* | 83 | 12.0 | 81.9 | 6.0 | 50.6 | none
+mortgage, T+1 (the cuts of P1), ROE | 46 | 0.0 | 84.8 | 15.2 | 45.7 | none
+mortgage, T+1 (the cuts of P1), B* | 46 | 2.2 | 82.6 | 15.2 | 45.7 | none
+mortgage, T+3 (the cuts of P3), ROE | 35 | 2.9 | 71.4 | 25.7 | 22.9 | none
+mortgage, T+3 (the cuts of P3), B* | 35 | 2.9 | 71.4 | 25.7 | 37.1 | none
+reinsurers, T+1 (the cuts of P1), ROE | 19 | 26.3 | 47.4 | 26.3 | 47.4 | none
+reinsurers, T+1 (the cuts of P1), B* | 19 | 21.1 | 52.6 | 26.3 | 63.2 | none
+reinsurers, T+3 (the cuts of P3), ROE | 14 | 14.3 | 57.1 | 28.6 | 42.9 | none
+reinsurers, T+3 (the cuts of P3), B* | 14 | 14.3 | 71.4 | 14.3 | 42.9 | none
+other, T+1 (the cuts of P1), ROE | 20 | 10.0 | 85.0 | 5.0 | 45.0 | none
+other, T+1 (the cuts of P1), B* | 20 | 10.0 | 90.0 | 0.0 | 45.0 | none
+other, T+3 (the cuts of P3), ROE | 14 | 7.1 | 85.7 | 7.1 | 57.1 | none
+other, T+3 (the cuts of P3), B* | 14 | 7.1 | 92.9 | 0.0 | 50.0 | none
+
+CHANGE OF BASIS OF 2023 (long-duration contracts): P4 of the cuts 2020 to 2022, whose outcomes reach 2023 to 2025 (information only)
+quantity | company-years | below P10 % | inside P10-P90 % | above P90 % | below P50 % | verdict
+cuts 2020 to 2022, T+3, ROE | 130 | 4.6 | 80.8 | 14.6 | 33.1 | none
+cuts 2020 to 2022, T+3, B* | 129 | 8.5 | 79.8 | 11.6 | 44.2 | none
+
+CHANGE OF THE EQUITY IN A YEAR, median over the companies (percent of the equity at the start; information only; 2022 is the year of the rate rise)
+year | companies | equity with AOCI | B (without AOCI)
+2007 | 0 | NaN | NaN
+2008 | 0 | NaN | NaN
+2009 | 13 | 37.5 | 9.3
+2010 | 31 | 9.2 | 4.9
+2011 | 37 | 4.9 | 0.3
+2012 | 39 | 7.4 | 3.1
+2013 | 44 | 0.6 | 7.1
+2014 | 44 | 7.1 | 5.6
+2015 | 44 | -3.0 | 3.7
+2016 | 46 | 7.0 | 4.3
+2017 | 47 | 6.1 | 3.4
+2018 | 48 | -4.5 | 6.5
+2019 | 49 | 20.3 | 6.9
+2020 | 49 | 11.4 | 5.5
+2021 | 53 | 0.8 | 6.9
+2022 (rate rise) | 56 | -19.6 | 2.0
+2023 | 57 | 13.7 | 4.7
+2024 | 57 | 9.5 | 6.2
+2025 | 58 | 15.1 | 5.8
+
+CHANGE OF BASIS OF 2023: B at the end of 2022 as first filed (10-K of 2022) and as filed again (10-K of 2023)
+ticker | first filed, billions | filed again, billions | change %
+AIG | 61.61 | 63.10 | 2.4
+GL | 6.31 | 6.74 | 6.8
+MET | 54.12 | 52.50 | -3.0
+PFG | 17.20 | 16.86 | -2.0
+PRU | 36.08 | 34.40 | -4.7
+RGA | 9.75 | 8.95 | -8.2
+CRBG | 24.16 | 26.24 | 8.6
+FNF | 8.48 | 8.99 | 6.0
+VOYA | 6.26 | 6.40 | 2.3
+JXN | 13.90 | 12.02 | -13.5
+LNC | 11.77 | 11.45 | -2.7
+CNO | 3.49 | 3.73 | 6.6
+GNW | 12.20 | 10.24 | -16.1
+FG | 4.62 | 5.22 | 13.1
+BHF | 11.40 | 11.64 | 2.1
+HMN | 1.50 | 1.55 | 2.9
+16 of 56 companies changed by more than 2%.
+
+LIMITS
+  - The lists hold the names of today (survivor bias); the SIC code is the code of today; the template is that of the date of the cut.
+  - P1 and P2 have one common draw for each year. P3 and P4 use windows of 3 years that overlap: about 3 independent periods.
+  - A pass is weak evidence for these reasons.
