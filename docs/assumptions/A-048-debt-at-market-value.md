@@ -11,6 +11,7 @@ The correction in dollars is `(R - 1) x min(book value in F, total_debt)`. In al
 | Limit | Value | When the limit is broken |
 |---|---|---|
 | Scope of `F` | three tag pairs, one filing and one date (`[[pair]]` in `standard_variables.toml`) | `R = 1` |
+| Book value in `F` | the smaller of the book value of the note and "long-term debt + short-term borrowings" of the balance sheet of the same filing | - |
 | `F` | 0.6 to 1.4 | `R = 1` |
 | `M` | kept in 0.6 to 1.4 | the limit value |
 | Coupon | 0.5% to 15% | `R = 1` |
@@ -32,6 +33,8 @@ The utility and bank models do not use it.
 | Alternative | Why not chosen |
 |---|---|
 | Book value (the default before 2026-12-23) | A rise of the yields lowers the value of old debt, and the model did not see it |
+| The book value of the note alone | It can be the principal before the issue discount (UNP 2025: 33.49 against 31.81 billion US$). The model takes the smaller amount off, so the value was too high |
+| The long-term debt of the balance sheet alone | A note can also hold the commercial paper (MDLZ 2019: 18.43 against 15.88 billion US$). `F` was then too high |
 | `M(d)` with no reported fair value | Test D1 failed: error 0.083 against 0.081 for the book value |
 | Each tag of a fair value with each tag of a book value | A mixed pair can compare two scopes: `F` is 0.04 to 0.07 too high for some pairs |
 | `R = F`, with no change for the curve | Test D2 passed: error 0.038 against 0.054 |

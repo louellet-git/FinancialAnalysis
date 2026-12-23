@@ -1998,7 +1998,7 @@ shares, so the value for each share is too high. In the S&P 500 list, 22 names h
 
 ## Debt at market value (added 2026-12-23)
 
-**300. The fair value and the book value of the debt can have two scopes.** A filer gives `LongTermDebtFairValue` for all long-term debt and can have `LongTermDebtNoncurrent` as the only near book tag. The ratio is then 0.04 to 0.07 too high. `F` counts only for the pairs of `[[pair]]` in `standard_variables.toml` (A-048). A note can also give the principal before the issue discount (UNP: 33.49 against 31.81 billion US$ on the balance sheet); the rule takes the smaller one. *Evidence:* `fa dcf debt-check`, the table "level of F".
+**300. The fair value and the book value of the debt can have two scopes.** A filer gives `LongTermDebtFairValue` for all long-term debt and can have `LongTermDebtNoncurrent` as the only near book tag. The ratio is then 0.04 to 0.07 too high. `F` counts only for the pairs of `[[pair]]` in `standard_variables.toml` (A-048). A note can also give the principal before the issue discount (UNP: 33.49 against 31.81 billion US$ on the balance sheet); the rule takes the smaller one. The balance sheet amount has the short-term borrowings in it, because a note can also hold the commercial paper (MDLZ 2019). *Evidence:* `fa dcf debt-check`, the table "level of F".
 
 ## Could not verify
 

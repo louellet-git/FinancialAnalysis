@@ -192,6 +192,9 @@ fn only_a_pair_of_the_same_scope_from_one_filing_gives_f() {
     // a smaller book value in the note stays, and a balance sheet amount of a different filing does not count
     let n = from_facts(&[("DebtInstrumentFairValue", 95.0, "A"), ("DebtInstrumentCarryingAmount", 98.0, "A"), ("LongTermDebt", 100.0, "A")]);
     assert_eq!(n.pair_book, Some(98.0));
+    // the note holds the commercial paper also (MDLZ): 115 against 100 + 16 stays; with 10 of short-term debt it is 110
+    let with_short = |short: f64| from_facts(&[("DebtInstrumentFairValue", 120.0, "A"), ("DebtInstrumentCarryingAmount", 115.0, "A"), ("LongTermDebt", 100.0, "A"), ("ShortTermBorrowings", short, "A")]).pair_book;
+    assert_eq!((with_short(16.0), with_short(10.0)), (Some(115.0), Some(110.0)));
     let n = from_facts(&[("DebtInstrumentFairValue", 95.0, "B"), ("DebtInstrumentCarryingAmount", 101.0, "B"), ("LongTermDebt", 100.0, "A")]);
     assert_eq!(n.pair_book, Some(101.0));
     // mixed pairs: a fair value and no book value of its scope
