@@ -2,7 +2,7 @@
 id: T-20261223-brief-premium-correction
 title: Macro brief of 2026-12-23 - a dated correction of the premium row (the point of Friday 12-18 with the closes of that day is 3.23%, not 3.54%)
 area: docs
-status: in-progress
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: economics
