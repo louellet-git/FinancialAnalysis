@@ -258,6 +258,10 @@ pub fn update_with(cache: &Path, ticker: &str, mut order: Vec<&dyn PriceSource>,
     }
     if !opt.full && !opt.forced {
         if let Some((_, m)) = &existing {
+            // A stored Yahoo file is frozen (ruling of 2026-12-23): no new rows, and no replacement that nobody asked for.
+            if m.source == "yahoo" && !order.iter().any(|s| s.name() == "yahoo") {
+                return Status::Failed(format!("the stored prices end at {} and came from Yahoo: {}. To replace the file, name a source with --source", m.last_date, mapcheck::http::YAHOO_STOP));
+            }
             order.sort_by_key(|s| s.name() != m.source);
         }
     }
@@ -549,6 +553,22 @@ mod tests {
         let h = history(&d, "TST").unwrap();
         assert_eq!(valid_meta(&d, "TST", &h).unwrap().adjusted, ADJUSTED_SPLITS);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_stored_yahoo_file_gets_no_new_row_and_no_replacement_unless_a_source_is_named() {
+        let d = dir("frozen");
+        let (y, _) = fake("yahoo", true, series(30));
+        update_ticker(&d, "TST", &[y], &opt("2024-02-20"), &mut Run::default());
+        let before = std::fs::read(prices_path(&d, "TST")).unwrap();
+        let (n, rig) = fake("nasdaq", false, series(60));
+        let Status::Failed(why) = update_ticker(&d, "TST", &[n], &opt("2024-04-10"), &mut Run::default()) else { panic!("the file must stay") };
+        assert!(why.contains("came from Yahoo") && why.contains("--source"), "{why}");
+        assert!(rig.calls.borrow().is_empty(), "no request");
+        assert_eq!(std::fs::read(prices_path(&d, "TST")).unwrap(), before);
+        let (n2, _) = fake("nasdaq", false, series(60));
+        let named = Options { forced: true, ..opt("2024-04-10") };
+        assert!(matches!(update_ticker(&d, "TST", &[n2], &named, &mut Run::default()), Status::Updated { .. }));
     }
 
     #[test]

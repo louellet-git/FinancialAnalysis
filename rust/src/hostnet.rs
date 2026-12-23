@@ -249,6 +249,10 @@ pub fn paced<R>(group: &str, pause: f64, url_for_errors: &str, f: impl FnOnce(&m
     if crate::cache_only() {
         return Err(mapcheck::http::cache_only_refusal(url_for_errors));
     }
+    // Before the slot: a refused host costs no pause and is not counted as a request.
+    if let Some(why) = mapcheck::http::refused_host(url_for_errors) {
+        return Err(why);
+    }
     let s = slot(group);
     let mut st = lock(&s);
     if STOP.load(Ordering::SeqCst) {
@@ -323,6 +327,13 @@ fn check_block_page(group: &str, url: &str, body: Vec<u8>) -> Result<Vec<u8>, St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn yahoo_gets_no_request_and_no_count() {
+        let e = get("https://query1.finance.yahoo.com/v8/finance/chart/SPY", &[], 0.0).unwrap_err();
+        assert!(e.contains("the terms of Yahoo"), "{e}");
+        assert_eq!(stats().get("yahoo").map_or(0, |s| s.requests), 0);
+    }
 
     #[test]
     fn hosts_have_groups() {

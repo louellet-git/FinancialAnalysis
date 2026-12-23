@@ -303,13 +303,10 @@ impl RealRunner {
                 }
             }
         }
-        match crate::trading::fetch::refresh_file(dir, s, crate::trading::data::Interval::FiveMinute) {
-            Ok(m) => self.done(item, if m.added > 0 { Status::Updated } else { Status::Current }, format!("yahoo +{} rows (60 days at most)", m.added), 1),
-            Err(e) => {
-                errors.push(format!("yahoo: {e}"));
-                self.fail(item, &errors.join("; "))
-            }
+        if errors.is_empty() {
+            errors.push("the Alpaca keys are not set; the 5-minute bars have no other source (no Yahoo since 2026-12-23)".into());
         }
+        self.fail(item, &errors.join("; "))
     }
 
     // ------------------------------------------------------------ estimates and earnings
@@ -464,8 +461,6 @@ impl RealRunner {
                 Some(r) => crate::futures::cftc::positions(repo, r, super::fresh::FUTURES_CFTC_WEEKS).map(|_| "CFTC positions".to_string()),
                 None => Err(format!("unknown root {root}")),
             }
-        } else if let Some(root) = k.strip_prefix("yahoo:") {
-            crate::futures::quote(repo, root, None).map(|s| format!("{} ({} days)", s.symbol, s.observations.len()))
         } else {
             Err(format!("unknown futures item {k}"))
         };

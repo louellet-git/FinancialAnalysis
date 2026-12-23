@@ -2,7 +2,7 @@
 What the next session of this head must know. Keep this file below 60 lines. Started 2026-11-20.
 Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: `PLANNING/board/EPICS.md` (E4.S7).
 
-## State on 2026-12-22 21:40 UTC
+## State on 2026-12-23 02:20 UTC
 - Owner words: "Full steam"; full session 09:30-16:00 NY; a firm with sleeves and a scorecard; an option insurer at
   200,000 USD design capital; Cboe: no value in a public file. 2026-12-22: "Yes hold removed, continue work"; "take
   ownership, and bring us towards our goal of a small profitable firm + addressing tickets logged by owners"; "We also
@@ -16,19 +16,20 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
   `stop-not-checkable-journal.md` (branch claude/quant-snc-journal). A different BREACH: the exact line to Quality.
 
 ## Next (orders of the Head of Staff, 2026-12-22 and 12-23)
-0. `T-20261223-base-sleeve`: the design page is at the gate; no run before the gate and before L (the largest fall that the owner accepts).
-1. `T-20261222-sleeve-start-safe` (A-119): PR 562, PASS of Quality. The merge waits for the owner's word: do not merge it.
-   After it: Quality clears the dates; tell the Head of Staff which programs read a store close as a current price (only
-   the selection, `fa dcf sleeve`; the report and the paper runs read Alpaca).
+0. `T-20261223-base-sleeve`: the design passed (PR 614). The command is on main (PR 621). No run before the owner gives L
+   (the largest fall); L goes in `trading/sleeves/base-sleeve.toml`; only Quality merges that file, and only from a message that the owner typed. Then a second calculation with different code.
+1. Order code, one PR after the other: (a) PR 562 (A-119, PASS of Quality) waits for the owner's word: do not merge it. After it,
+   Quality clears the dates, and I tell the Head of Staff which programs read a store close as a current price (only `fa dcf sleeve`).
+   (b) branch claude/quant-targets-batch; (c) claude/quant-orders-journal-403; (d) claude/quant-paper-split (paper.rs is a folder
+   of 43 files; `fa algo report`, `gate` and `admit` print the same text as before). Then tell Technology that my files are free.
 2. The option insurer (SPY put spreads) is stopped (Head of Staff, 12-22): the one test is a FAIL, -23.9 USD a spread against
    44.7. The credit cut decides it (without it +67.6; from bars of 2024 to 2026). PR 585 is closed; its branch stays, with
    five open changes in `done/T-20261222-insurer-order-code`. Next idea: `trading/research/2026-12-22-queue-candidates.md`
-   (run none; filters accepted, Quality writes A1) and `2026-12-22-breadth.md` (110 names or more), `2026-12-22-live-records.md` (the search through published signals is stopped by the Head of Staff; the owner says where to search next). No backtest of a stock strategy before the window guard.
+   (run none; filters accepted, Quality writes A1) and `2026-12-22-breadth.md` (110 names or more), `2026-12-22-live-records.md` (the search through published signals is stopped by the Head of Staff; the owner says where to search next). Stock backtests: the window guard is on main (PR 611); a read of a registered window needs `--read-window`, a reason that Quality accepts, and its record in the commit.
 3. `T-20261214-e7-signals`: signal B failed all four tests (PR 565, merged). Signal A is "not decided"; only
    GLD with the GVZ file of the owner can change it (last day 2027-01-31).
-4. One order-code PR after 562: branch claude/quant-targets-batch (gross check, six targets-run tickets, firing texts with
-   a test, rates fix, Quality's NITs and its condition on a buy ahead of an unsold name). Before the March targets file:
-   the steps in `T-20261222-march-targets-build`. `fa algo gate` (replay test, rehearsal) and the class-share refusal are on the branch too.
+4. The March list: `T-20261222-march-targets-build`. v1 has a known fault (outside owners, 7 of 20 names): its result page
+   must name it (`trading/runs/dcf-sleeve-paper-v1/NOTES.md`). No new version before Fundamental Research has the rule on main.
 5. The owner tickets of E4.S5 and E4.S7 in batches: one PR for a group of related faults, each with its test. A ticket
    with no value now: its id and one line of reason to the Head of Staff, who decides.
 - February: tell Quality if dcf-stocks is under its 10% stop; a March rebalance under a stop needs a code path first.
@@ -48,12 +49,11 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
   start no new build or long run.
 
 ## Standing words of the person
-- "You don't need me to tell you to continue unless I tell you to stop": report, then take the next ticket.
-- "Before asking me anything, please look into it": research first; a question carries a recommendation.
+- "You don't need me to tell you to continue unless I tell you to stop": take the next ticket. "Before asking me anything, please look into it": research first; recommend.
 - "whatever is repeatable ... is built into the correct engine" (2026-11-21).
 
-## Team line (2026-12-22)
-Lesson: a model price needs its error measured before a test uses it (the insurer). A live index can answer before a run does.
-Change: a new entry names the price error and the live record.
+## Team line (2026-12-23)
+Lesson: one year of data gave a wrong conclusion (MGM: 60% in one year, -12% over five years).
+Change: a claim on a company fact uses several years, or says "one year only".
 
-Dream pass: 2026-12-22 20:55 UTC, after the second compaction; hook not seen. Next: before the next compaction.
+Dream pass: 2026-12-23 02:20 UTC, after the third compaction; hook not seen. Next: before the next compaction.

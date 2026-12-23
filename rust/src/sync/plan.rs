@@ -100,7 +100,7 @@ pub struct PlanInput<'a> {
     pub option_symbols: Vec<String>,
 }
 
-/// The sources of the prices of a ticker, in the order of the existing code: Tiingo (with a key), Yahoo, Nasdaq, Alpaca (with keys; last). A
+/// The sources of the prices of a ticker, in the order of the existing code: Tiingo (with a key), Nasdaq, Alpaca (with keys; last). A
 /// cache of one source keeps that source: the cache is not mixed, and a block of its host does not make the sync replace the
 /// cache with the data of another source. Only when the key of the cache source is gone, the other sources are tried.
 pub fn price_hosts(ctx: &Ctx, ticker: &str, keys: &KeyInfo) -> Vec<String> {
@@ -108,7 +108,7 @@ pub fn price_hosts(ctx: &Ctx, ticker: &str, keys: &KeyInfo) -> Vec<String> {
     if keys.tiingo {
         available.push("tiingo");
     }
-    available.extend(["yahoo", "nasdaq"]);
+    available.push("nasdaq");
     if keys.alpaca {
         // Last: the IEX close is not the official close and the history is short (2020-07-27); see `price_source::sources`.
         available.push("alpaca");
@@ -247,7 +247,8 @@ pub fn make_plan(inp: &PlanInput) -> Plan {
                         DataSet::Estimates => (vec!["nasdaq".into()], 3),
                         DataSet::Intraday => {
                             let alpaca = inp.keys.alpaca;
-                            (if alpaca { vec!["alpaca".into(), "yahoo".into()] } else { vec!["yahoo".into()] }, intraday_requests(inp.ctx, key, alpaca))
+                            // Alpaca only (no Yahoo since 2026-12-23). No keys: the job fails with a message.
+                            (vec!["alpaca".into()], intraday_requests(inp.ctx, key, alpaca))
                         }
                         DataSet::Options => {
                             // Alpaca only (the Cboe delayed quotes are not read: T-20261121-cboe-off). No keys: the job fails with a message.
@@ -270,10 +271,8 @@ pub fn make_plan(inp: &PlanInput) -> Plan {
                                 "cboe"
                             } else if key == "policy-path" {
                                 "atlantafed"
-                            } else if key.starts_with("cftc:") {
-                                "cftc"
                             } else {
-                                "yahoo"
+                                "cftc"
                             };
                             (vec![host.into()], 1)
                         }
@@ -436,9 +435,9 @@ pub(crate) mod tests {
         let ctx = ctx_at(&repo, "2026-11-19");
         let none = KeyInfo::default();
         assert_eq!(price_hosts(&ctx, "IBM", &none), ["nasdaq"], "the cache of Nasdaq stays with Nasdaq");
-        assert_eq!(price_hosts(&ctx, "NEW", &none), ["yahoo", "nasdaq"], "no cache: the order of the existing code");
+        assert_eq!(price_hosts(&ctx, "NEW", &none), ["nasdaq"], "no cache: the order of the existing code");
         let all = KeyInfo { tiingo: true, alpaca: true, fred: false, fmp: false };
-        assert_eq!(price_hosts(&ctx, "NEW", &all), ["tiingo", "yahoo", "nasdaq", "alpaca"]);
+        assert_eq!(price_hosts(&ctx, "NEW", &all), ["tiingo", "nasdaq", "alpaca"]);
         assert_eq!(price_hosts(&ctx, "IBM", &all), ["nasdaq"]);
         let _ = std::fs::remove_dir_all(&repo);
     }
