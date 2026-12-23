@@ -35,7 +35,7 @@ the check, the option history and the volatility fit use. It answers: which quot
 A table for each series (root, expiry): cells breaks/tests for each check, distinct quotes in breaks, marked quotes,
 clean breaks, largest break in USD for one share, the rate, and the implied dividend `q = r - ln(F/S)/t`.
 Then the breaks in size bands, the largest breaks with no marked leg, with a marked leg, and the intrinsic and bound breaks.
-Example: `fa options check IBM --date 2026-11-19 --rate 0.04` (Cboe file, 2026-11-19): 470 breaks, 61 with no marked leg, none above 10 USD among those.
+Example: `fa options check IBM --date 2026-11-19 --rate 0.04` (Cboe file, 2026-11-19). The results of this run are not on this page (Cboe data, 2026-12-23).
 
 ## Assumptions
 Each choice has one record in `docs/assumptions/`.
@@ -106,7 +106,7 @@ Rules of the runner:
 - The VIX checks are untested: VIX options settle on a VIX future, not on the index (`option_arb.rs`).
 - Black-76 is a European model. The volatility of a deep in-the-money American quote is not right.
 - The implied dividend is an approximation. Early exercise and borrow are inside it.
-- For a 1-day series the implied dividend is not usable (IBM 2026-11-20 series: -55%).
+- For a 1-day series the implied dividend is not usable.
 - Backtest: none applies, because the command is a check of one chain. It is not a forecast.
 - A fixed-answer test plants each break. No test shows that a break on real quotes is tradable.
 

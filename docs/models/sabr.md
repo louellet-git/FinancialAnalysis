@@ -43,10 +43,10 @@ Ticket: `PLANNING/board/T-20261120-vol-2-sabr-localvol.md`, part 1.
 ## Limits of use
 - Calibrated values, not measurements. A fit that is "NOT converged" or has a parameter "at bound" is not a result.
 - On Alpaca indicative quotes (`quote_kind: indicative`) a difference between the model and a quote is a measurement, not a tradable price.
-- Expiries under about 10 days fit badly (SPX 2026-11-20, `--rate 0.04`, SPXW 3 to 7 days: rms 1.4 to 2.5 vol points, largest error 6 to 12.4, nu 4.7 to 7.9), and the status is still "converged".
+- Expiries under about 10 days fit badly (SPX 2026-11-20, `--rate 0.04`), and the status is still "converged".
   The command prints "converged, poor fit" when the largest error is more than 5 times the median spread of the series.
-  The factor 5 is an author choice, no study (A-139). It marks 7 of 53 series (SPX 2026-11-20).
-- Fits of 28 days and more have rms 0.14 to 0.41 vol points (same run). Some are above the 0.2 of the ticket.
+  The factor 5 is an author choice, no study (A-139). It marks some series of the SPX chain.
+- Fits of 28 days and more are much better (same run). Some are above the 0.2 of the ticket. (Values removed 2026-12-23.)
 - No dynamics between expiries: each expiry has its own alpha, rho, nu. Do not read them as one model of the surface.
 - The Hagan formula is an asymptotic expansion in T. It can give a negative density at low strikes and long expiries.
 - Alpha depends on beta (alpha is about the ATM volatility times `F^(1-beta)`). Compare rho and nu only for the same beta.
