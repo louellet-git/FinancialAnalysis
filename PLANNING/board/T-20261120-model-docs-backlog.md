@@ -2,12 +2,12 @@
 id: T-20261120-model-docs-backlog
 title: Write the model documents and the assumption records of the other models
 area: docs
-status: in-progress
+status: backlog
 owner: louellet-git
-head: fundamental
+head: quant
 order: 2
 story: E6.S1
-branch: claude/f-model-docs-1223
+branch:
 created: 2026-11-20
 acceptance: Each model of the list has a model document (at most 120 lines) and each assumption of it has a record (at most 60 lines), and the table of the model document names each record.
 ---
@@ -67,3 +67,6 @@ Choices that stay without a record (no review of these files):
 
 No source, with a large effect: the terminal limit by the growth target (A-057), the independence of the draws
 (A-060, the P10), the derived margin of the classic engine (A-062, not measured).
+
+**2026-12-23: parts 1 to 4 are done** (pull requests 660 and 662; Quality and Risk passed both). The ticket goes to Quantitative Research for parts 5 to 7:
+that head decides if the three documents above are complete. The choices without a record in the list above are no work of this ticket.
