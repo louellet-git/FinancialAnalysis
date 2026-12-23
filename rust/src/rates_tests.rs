@@ -808,7 +808,7 @@ fn nyfed_answer(kind: &str, days: &[(&str, f64)]) -> String {
     format!(r#"{{"refRates":[{}]}}"#, rows.join(","))
 }
 
-fn nyfed_file_run(name: &str, sofr_fails: bool) -> (Res<Vec<crate::rates_nyfed::NyfedSeries>>, PathBuf, Vec<String>) {
+fn nyfed_file_run(name: &str, sofr_fails: bool, out_is_a_folder: bool) -> (Res<Vec<crate::rates_nyfed::NyfedSeries>>, PathBuf, Vec<String>) {
     let urls = Rc::new(RefCell::new(Vec::new()));
     let seen = urls.clone();
     let net = FnNet(
@@ -827,6 +827,9 @@ fn nyfed_file_run(name: &str, sofr_fails: bool) -> (Res<Vec<crate::rates_nyfed::
     let dir = tmp(name);
     let mut r = Rates::with_net(dir.clone(), Box::new(net), day(TODAY).unwrap());
     let out = dir.join("rates").join("nyfed_effr_sofr.csv");
+    if out_is_a_folder {
+        std::fs::create_dir_all(&out).unwrap();
+    }
     let res = r.write_nyfed(&crate::rates_nyfed::DEFAULT_RATES, day("2026-01-05").unwrap(), day("2026-01-07").unwrap(), &out);
     let urls = urls.borrow().clone();
     (res, out, urls)
@@ -834,7 +837,7 @@ fn nyfed_file_run(name: &str, sofr_fails: bool) -> (Res<Vec<crate::rates_nyfed::
 
 #[test]
 fn nyfed_file_makes_one_request_for_each_rate_and_holds_only_the_published_days_of_the_range() {
-    let (res, out, urls) = nyfed_file_run("nyfed-file", false);
+    let (res, out, urls) = nyfed_file_run("nyfed-file", false, false);
     let counts = res.unwrap();
     assert_eq!(urls.len(), 2);
     assert!(urls[0].contains("/unsecured/effr/") && urls[0].ends_with("startDate=2026-01-05&endDate=2026-01-07"), "{urls:?}");
@@ -848,7 +851,15 @@ fn nyfed_file_makes_one_request_for_each_rate_and_holds_only_the_published_days_
 
 #[test]
 fn nyfed_file_is_not_written_when_one_rate_fails() {
-    let (res, out, _) = nyfed_file_run("nyfed-file-fail", true);
+    let (res, out, _) = nyfed_file_run("nyfed-file-fail", true, false);
     assert!(res.unwrap_err().contains("403"));
     assert!(!out.exists() && !crate::rates_nyfed::note_path(&out).exists());
+}
+
+#[test]
+fn nyfed_file_leaves_no_note_when_the_data_file_cannot_be_written() {
+    // The path of the data file is a folder, so the data write fails after the note was written.
+    let (res, out, _) = nyfed_file_run("nyfed-file-no-data", false, true);
+    assert!(res.is_err());
+    assert!(out.is_dir() && !crate::rates_nyfed::note_path(&out).exists());
 }
