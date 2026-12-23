@@ -2,11 +2,11 @@
 id: T-20261223-terminal-growth-limit
 title: Study the limit that lowers the terminal growth of a path to its growth target
 area: engine
-status: in-progress
+status: done
+merged: pull request 667 (9cba284f), 2026-12-23
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
-order: 3
 story: E3.S2
 branch: claude/f-terminal-growth-1223
 created: 2026-12-23
@@ -42,3 +42,5 @@ says ("growth after the horizon does not pass the long-run growth of the revenue
 **Result (2026-12-23): not decided by data.** The standard error of the weight `w` for years 7 to 9 is 0.28. The limit of the design
 is 0.18. So step 2 did not run, and no estimate was read. The default stays: limit 1 uses the target of the path, and `tg_cap_fade`
 is off. Section 11 of the design page has the counts, the tests, the choices and the SHA-256 of the program. The record is A-057.
+
+**Closed 2026-12-23.** Not decided by data. The default stays. The switch `tg_cap_fade` is on main and off.
