@@ -2,13 +2,13 @@
 id: T-20261206-score-walk-cfg-test
 title: "The score-key guard walk reads the code after a test-only item; then the list of the 37 files out of the walk"
 area: engine
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 6
 story: E6.S6
-branch: claude/score-walk-cfg-test
+branch: claude/live-closes
 created: 2026-12-06
 acceptance: "Part 1: `reached()` in rust/src/portfolio/panel.rs stops reading a file only at a `#[cfg(test)]` that a module follows; a mutant test shows that production code after an early `#[cfg(test)] fn` is reached; the guard test passes on main with the same exclude list. Part 2 (after part 1): the 37 files that the walk does not reach go into rust/score_key_exclude.txt, with the proof of stage 2b and a full-text walk run; Quality and Risk gates it."
 ---
@@ -27,3 +27,7 @@ avoided). PR 493 also moved `print_rows`, so `dcf/assumptions.rs` left the walk 
 Part 1 tested on 2026-12-22 with main merged in (4f1d644): `cargo test --locked` for `rust/` 2,049 passed, 0 failed, 5 ignored; `rust/mapcheck`
 182 passed. The diff has one new test and removes none. The walk reaches 62 files with the old rule and with the new rule.
 Part 2 comes on a new branch after the merge of part 1 (condition of Quality and Risk).
+
+Part 2 measured again on 2026-12-22, in one key change with the run-time read (branch claude/live-closes, `T-20261222-price-source-stop`):
+59 files, not 37, one line each in `rust/score_key_exclude.txt`. The walk reaches 66 files. `src/lib.rs` stays in the key.
+

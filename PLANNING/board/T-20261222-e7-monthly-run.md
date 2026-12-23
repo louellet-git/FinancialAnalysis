@@ -24,3 +24,15 @@ A key in the Actions secrets or on the always-on host is a decision of the owner
 | 4. Readers from an original source for payrolls, TB3MS and the long CPI; the GVZ index | the order of the Head of Economics | open |
 
 Part 1 has a use only when part 2 or the state command (E7.S3) reads its output. So part 2 decides the start.
+
+2026-12-23 (Head of Economics of louellet-git; order of the Head of Staff of 00:42 UTC). State of the parts after `fa macro state`
+(ticket `T-20261223-e7-s3-state-market`, part A of E7.S3):
+
+| Part | State now | Who has the next step |
+|---|---|---|
+| The one command | `fa macro state --date D --cache STORE --out FILE` reads files only (no key, no request) and writes one row for each measure with its data date and its source. A late or absent input gives exit code 65 and names the series; so the run is red | Done in the code (Economics) |
+| 1. The workflow of the store | Add one step after the daily update: `fa macro state --date <day of the run> --cache <store> --out <store>/series/macro-state/<day>.csv`. The file holds Treasury, Board GSW and Treasury HQM values and the premium of the store: no Alpaca, IMF or H.10 value | Head of Technology (Economics has read access to the store only) |
+| 2. The live month of `fa macro ranges` | Blocked: the word of the Head of Economics of `merlan1996` (`T-20261222-e7-split-s3-s4`) | `merlan1996` |
+| The 7 driver values (growth, inflation, policy rate, real yield, dollar, credit spread, energy) | Not in the command: they overlap with the driver test Q1 of the heads of `merlan1996`. The dollar (H.10) and uranium (IMF) are read at run time and never go into the store | `merlan1996`, then Economics (part B) |
+| 3. The part with the key (GLD, URA, the weekly premium) | After the run-time read of closes (`T-20261222-price-source-stop`) | Head of Technology |
+| 4. Readers from the original publisher | PAYEMS, CPIAUCNS, TB3MS, DFII10 in work on `claude/official-series` | Head of Technology |

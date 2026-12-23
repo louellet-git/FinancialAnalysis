@@ -2,13 +2,13 @@
 id: T-20261222-price-source-stop
 title: "The daily closes of the store stopped on 2026-12-16: Nasdaq refuses our client; a new source for the new rows"
 area: importer
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 1
 story: E5.S1
-branch: claude/price-source-stop
+branch: claude/live-closes
 created: 2026-12-22
 acceptance: "Each sp500 ticker and SPY has the close of the last market day in the store; or a run-time read gives it to each program that needs it, from a source whose terms permit that use; the rows to 2026-12-16 are unchanged; a run that adds few rows is red and a person hears of it on the same day."
 ---
@@ -51,6 +51,11 @@ Affected: each signal after 2026-12-15 and the targets file of March; the price 
 
 Parts: (1) the rule, the clauses, the trap and the source table: this branch, documents only. (2) The code of the run-time read
 and point 6: a next pull request, with the key change.
+
+Found at the build of part 2 (2026-12-22):
+- The targets of March come from `fa dcf sleeve`, and the rule `dcf-sleeve-paper-v1` runs only in a build of commit b6109ad. Each
+  later build refuses the rule. So `--live-closes` cannot give these targets. The Head of Quant Research needs a decision.
+- The store is not all at 2026-12-16: `BF-B` had a Yahoo update to 2026-12-21 (store 2b3d5f1b2).
 
 ## The weekly market premium (Head of Economics, 2026-12-22)
 - The stored point `series/premium/079b22470980/2026-12-18` has the anchor 2026-12-15: it is a value of 12-15. Do not use it as a point of

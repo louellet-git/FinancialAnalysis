@@ -12,7 +12,7 @@ record of such an index, a fixed mix with the same risk had the same return and 
 | Item | Definition |
 |---|---|
 | Holding | The share w in SPY, 1 - w in cash (paper) or a Treasury bill fund (real money) |
-| Choice of w | The largest of 100%, 90%, ... 40% whose largest fall is not larger than L on both series of section 4: the month ends from 1963 and the daily closes from 1993 |
+| Choice of w | The largest of 100%, 90%, ... 40% whose largest fall is not larger than L on both series of section 4: the month ends from 1963 and the daily returns from 1993 of the daily French file (changed before the run, 2026-12-23 (Quality): the daily French file in place of the SPY closes of Yahoo; dividends are in it) |
 | Trade | On the first trading day of a month: if the share of SPY is more than 5 points away from w, trade back to w. If not, no order |
 | In a fall | No sale. The rule buys when the share is too low |
 | Change of w | Only with a new L from the owner, not after a fall or a rise |
@@ -54,7 +54,7 @@ even chance. So row A1 refuses a test, and the simple rule stays.
 | Edge and who pays | No edge. The holder of stocks gets a premium for the risk of a fall |
 | Evidence class | (b), a live record, for the choice between the two rules |
 | Power | Not applicable: the run is a measurement and it has no test, so no trial is added |
-| Data | French monthly market and bill returns, 1963-07 to 2026-09 (store) [2]. Daily closes of SPY from 1993 (store) [5], because month ends hide a part of a fall (condition B). They have no dividends, so this fall is a little too large; this is on the safe side. A stress line from 1926 to 1962 with the Shiller file: monthly means, so it shows falls that are too small |
+| Data | French monthly market and bill returns, 1963-07 to 2026-09 (store) [2]. Daily French market and bill returns from 1993 (store) [2], because month ends hide a part of a fall (condition B); changed before the run, 2026-12-23 (Quality): the daily French file in place of the SPY closes of Yahoo; dividends are in it. A stress line from 1926 to 1962 with the Shiller file: monthly means, so it shows falls that are too small |
 | Output | For each w from 40% to 100%: return, volatility, largest fall, months below the peak, worst 12 months, number of trades. Cost 0.10% of each trade |
 | Choice after the run | None. L is written before the run, and w follows from the table |
 | Cost | About 15 USD of tokens, one small Rust command |

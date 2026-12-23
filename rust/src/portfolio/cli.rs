@@ -30,6 +30,9 @@ fa portfolio backtest --strategy NAME --start D [--end D] [OPTIONS]
                      dcf-sleeve (the report of the rule dcf-sleeve-paper-v1 on a signal panel with --rebalance sleeve: 20 names, the data
                        check of rule 7, the benchmark of all eligible names; its own options: see below; not a hypothesis run)
   --cache DIR        company facts and prices (default <repo>/data/raw). The command only reads it.
+  --live-closes      add the closes after the last store row from Alpaca (feed sip, one day late at most), in memory only; keys
+                     APCA_API_KEY_ID and APCA_API_SECRET_KEY. Not with --hypothesis or dcf-sleeve. The files of --out, --trades and
+                     --holdings then stay local (not in the data cache or a git work tree). Off: the store closes only.
   --start D          first day, YYYY-MM-DD
   --end D            last day (default: the last SPY day)
   --rebalance R      monthly (default) or quarterly: the first trading day of the month or the quarter; weekly: the Friday
@@ -221,7 +224,8 @@ pub(super) struct Inputs {
     pub(super) bars: BTreeMap<String, Vec<super::panel::Bar>>,
 }
 
-pub(super) fn load_inputs(args: &[String], cache: &Path) -> Result<Inputs, String> {
+/// The text of `--tickers-file` and the tickers of the run (without SPY): those of the file, else each ticker of the cache.
+fn universe_of(args: &[String], cache: &Path) -> Result<(Option<String>, Vec<String>), String> {
     let universe_text = match opt(args, "--tickers-file") {
         Some(f) => Some(std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))?),
         None => None,
@@ -231,6 +235,18 @@ pub(super) fn load_inputs(args: &[String], cache: &Path) -> Result<Inputs, Strin
         None => crate::dcf::panel::cache_tickers(cache)?,
     };
     tickers.retain(|t| t != "SPY");
+    Ok((universe_text, tickers))
+}
+
+/// `--live-closes`: one read of the closes after the store for the tickers of the run and SPY, before `load_inputs`.
+pub(super) fn read_live(repo: &Path, args: &[String], cache: &Path) -> Result<crate::market::live_closes::Summary, String> {
+    let mut names = universe_of(args, cache)?.1;
+    names.push("SPY".into());
+    crate::market::live_closes::read(repo, cache, &names)
+}
+
+pub(super) fn load_inputs(args: &[String], cache: &Path) -> Result<Inputs, String> {
+    let (universe_text, mut tickers) = universe_of(args, cache)?;
     let mut names = tickers.clone();
     names.push("SPY".into());
     type Loaded = (String, Vec<(String, f64)>, Vec<super::panel::Bar>);
@@ -379,8 +395,19 @@ struct Body {
     gate: String,
 }
 
-pub(super) fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
+pub(super) fn backtest(repo: &Path, given: &[String]) -> Result<(), String> {
+    // `--live-closes` has no value: it goes out before the check of the options. The command line of the logs is `given`.
+    let (without, live_on) = crate::market::live_closes::take_flag(given);
+    let args_in: &[String] = &without;
     check_options(args_in, &KNOWN)?;
+    if live_on {
+        if let Some(x) = ["--hypothesis", "--rule"].iter().find(|x| opt(args_in, x).is_some()) {
+            return Err(format!("--live-closes is not for a run with {x}: a run of record is from the store closes, so it can be made again"));
+        }
+        if opt(args_in, "--strategy") == Some("dcf-sleeve") {
+            return Err("--live-closes is not for --strategy dcf-sleeve (the report of a registered rule is from the store closes)".into());
+        }
+    }
     refuse_existing(args_in, &["--trades", "--out", "--holdings", "--checks-out", "--names-out", "--page"])?;
     if opt(args_in, "--strategy") == Some("dcf-sleeve") {
         return super::sleeve_report::run(repo, args_in);
@@ -494,6 +521,11 @@ pub(super) fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
         None => Some(harness::guard_windows(repo, &harness::window_strategies(strategy), start, asked_end.map_or(LastDay::Open, LastDay::Asked), args)?),
     };
 
+    // `--live-closes`: the files of the run are checked before the record, and the run-time read comes after the guard and the record.
+    if live_on {
+        let files: Vec<&str> = ["--trades", "--out", "--holdings"].iter().filter_map(|x| opt(args, x)).collect();
+        crate::market::live_closes::refuse_tracked_output(&cache, &files)?;
+    }
     // Each registered window that this run reads gets a record BEFORE the first price is read (also a run that fails leaves it).
     let explore_reads: Vec<harness::ExploreRead> = permit.as_ref().map(|p| p.reads.clone()).unwrap_or_default();
     let mut explore_files: Vec<String> = Vec::new();
@@ -505,12 +537,14 @@ pub(super) fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
             "code": { "commit": code, "dirty": dirty },
             "run": { "start": mapcheck::dates::format(start), "end": permit.known_end(asked_end).map(mapcheck::dates::format) },
             "strategy": strategy,
-            "command": harness::log_args(repo, args_in),
+            "command": harness::log_args(repo, given),
             "store": "<store>",
             "history_incomplete": explore_incomplete,
         });
         explore_files = harness::record_window_reads(repo, permit, &harness::utc_stamp(harness::now_secs()), &run)?;
     }
+    let live = if live_on { Some(read_live(repo, args, &cache)?) } else { None };
+    let live_text = live.as_ref().map(|s| s.text()).unwrap_or_default();
 
     let t0 = std::time::Instant::now();
     let Inputs { tickers, raw, prices, universe_text, .. } = load_inputs(args, &cache)?;
@@ -543,7 +577,7 @@ pub(super) fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
         None => None,
         Some(f) => {
             let tickers_sha = harness::sha256_hex(universe_text.as_deref().ok_or("--panel needs --tickers-file (the panel is tied to its hash)")?.as_bytes());
-            let now = super::panel::Provenance::current(&cache);
+            let now = super::panel::Provenance::current(&cache).with_live_closes(live_on);
             let want = super::panel::Want {
                 tickers_sha256: tickers_sha,
                 table_sha256: std::fs::read(&table_file).map(|b| harness::sha256_hex(&b)).unwrap_or_else(|_| "none".into()),
@@ -611,7 +645,7 @@ pub(super) fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
             },
             "table": table_json,
             "config": {
-                "command": harness::log_args(repo, args_in), "effective_arguments": harness::log_args(repo, args), "store": "<store>",
+                "command": harness::log_args(repo, given), "effective_arguments": harness::log_args(repo, args), "store": "<store>",
                 "start": mapcheck::dates::format(start), "end": mapcheck::dates::format(end), "rebalance": format!("{rebalance:?}"),
                 "cost_bp": cost_bp, "hold": hold, "paths": paths, "seed": seed, "n_tickers": tickers.len(), "panel_sha256": panel.as_ref().map(|p| p.sha256.clone()), "signal": signal.name(), "shuffle": shuffle,
                 "poison_check_days": poisons.iter().map(|p| p.0.clone()).collect::<Vec<_>>(),
@@ -664,7 +698,7 @@ pub(super) fn backtest(repo: &Path, args_in: &[String]) -> Result<(), String> {
         let benches = Benches { matched: ew_matched.as_ref(), scored: ew_scored.as_ref(), whole: &ew };
         let placebo = shuffle.map_or(String::new(), |sd| format!("PLACEBO (shuffle {sd}): the score values are permuted across the scored tickers on each rebalance day; the rank has no information, so this result is noise, not a strategy.\n"));
         let cut = cut_note.as_ref().map_or(String::new(), |l| format!("{l}\n"));
-        let mut out = headed(&format!("{cut}{placebo}{}{beta_note}{}", vr.as_ref().map_or("", |p| p.split_note.as_str()), render(&report, &benches, &cfg, args_in, &info)));
+        let mut out = headed(&format!("{live_text}{cut}{placebo}{}{beta_note}{}", vr.as_ref().map_or("", |p| p.split_note.as_str()), render(&report, &benches, &cfg, given, &info)));
 
         let (zero, two) = harness::cost_levels(&prices, &universe, &report, &cfg, hold)?;
         let mut h = String::new();
