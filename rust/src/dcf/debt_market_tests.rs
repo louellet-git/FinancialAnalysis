@@ -168,7 +168,7 @@ fn the_rule_is_on_by_default_and_the_text_turns_it_off() {
 
 /// The note of a 10-K with these balances (tag, value, accession).
 fn from_facts(tags: &[(&str, f64, &str)]) -> DebtNote {
-    let fact = |val: f64, accn: &str, start: Option<&str>| serde_json::json!({"units": {"USD": [{"start": start, "end": "2025-12-31", "val": val, "form": "10-K", "filed": "2026-02-15", "accn": accn}]}});
+    let fact = |val: f64, accn: &str, start: Option<&str>| serde_json::json!({"units": {"USD": [{"start": start, "end": "2025-12-31", "val": val, "form": "10-K", "filed": if accn == "A" { "2026-02-15" } else { "2026-03-20" }, "accn": accn}]}});
     let mut gaap = serde_json::Map::new();
     gaap.insert("Revenues".into(), fact(1000.0, "A", Some("2025-01-01")));
     for &(tag, val, accn) in tags {
