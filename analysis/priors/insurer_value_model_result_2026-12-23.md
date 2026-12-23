@@ -34,8 +34,16 @@ Full output: `insurer_value_model_score_2026-12-23.txt`.
 ## 3. What the numbers show (a description, not a test)
 
 - **The band is too narrow, mostly at the high side.** More real values are above P90 than the model expects. The low side is inside the limits in each cell.
-- **The miss is larger than section 1 permits as chance.** In P1, P2 and P3 the inside share is below the central 90% range of a correct model (76.5, 76.3 and 74.4%). So chance alone is not a good
-  explanation at the estimated common part. A larger common part could explain more of it.
+- **Is it chance? (Written after the score.)** At the estimated common part of a year (0.1157), P1, P2 and P3 are below the central 90% range of a correct model (lower ends 76.5, 76.3 and 74.4%). The record does not print this range
+  for 2 times the common part. A one-time script outside the repo made it (4,000 simulations, seed 7, normal shocks, the counts of each cut):
+
+  | Inside share | Lower end, program, 1x | Lower end, script, 1x | Lower end, script, 2x | Score | Below the range at 2x? |
+  |---|---|---|---|---|---|
+  | ROE, 1 year (P1) | 76.5% | 75.8% | 74.2% | 71.1% | yes, by 3.1 points |
+  | ROE, 3 years (P3) | 74.4% | 75.1% | 73.0% | 72.3% | not clear: the difference of 0.7 is as large as the error of the script |
+
+  The script does not simulate the book value cells. P2 (70.9%) has the same company-years as P1 and almost the same range at 1x.
+  So chance is not a good explanation of the 1-year miss, also at 2 times the common part. For 3 years, this is true at the estimated common part only.
 - **The years move together.** The share below P50 in one year goes from 19.0% (cut 2020) to 81.0% (cut 2019).
 - Property insurers have 67.9% inside for 1 year and life insurers 72.7%. These groups were read after the run.
 - **The rate risk is not in the band.** With all of AOCI in the equity, only 46.9% (1 year) and 48.6% (3 years) are inside. In 2022, the median equity with AOCI fell 19.6%, and the base of the model rose 2.0%.
