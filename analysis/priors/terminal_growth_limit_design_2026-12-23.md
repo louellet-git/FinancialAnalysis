@@ -1,0 +1,142 @@
+# Design: the limit of the terminal growth by the growth target (limit 1 of A-057)
+
+Ticket `T-20261223-terminal-growth-limit`. Written on 2026-12-23, before the first measurement. No growth result of the panel is
+in this page, and no code changed. **Rule of the ticket:** no price, no value-to-price ratio and no later return decides.
+
+**Question.** Is the default "the terminal growth of a path is not above the drawn growth target of the path" correct?
+
+## 1. What the code does now
+
+- The target of a path is one draw for each company: `N(mu, sd)`, clamped to the growth limits (`auto.rs:1828`, `paths.rs:767`, `:780`).
+- `mu` is the **company mean**, not L. `sd = sqrt((1 - w) tau^2)`, then times the `band_q` ratio (`auto.rs:1032`, `:1494`).
+  The ticket says that the target has the mean L for most companies. The code does not agree: only the fade level uses `min(mu, L)`.
+- The terminal growth is a draw `N(L, 0.75%)` with no bounds (`auto.rs:1895`). It is independent of the target.
+- Then `tg = min(tg, target)`, then `min(tg, rf(10))`, then `min(tg, k - 2%)` (`paths.rs:968-983`).
+- The fade for `mu > L` is a fixed `drift` from 0 to `L - mu` (`auto.rs:1509`, `:1518`; `paths.rs:857`). The limit does not add the drift.
+  So the long-run level of such a path is `target + drift`, and the limit compares `target`. A path can have year-10 growth
+  below its terminal growth. `HIDDEN-ASSUMPTIONS.md` #161 gives the aim "not above the long-run growth"; this is not that.
+
+**Permanent or not.** The model treats the company mean as a **permanent** property: the path never draws it again. Its spread is
+**estimation error**. So the limit changes estimation error into a lower mean: a low draw stays forever, a high draw does not.
+This is correct only if two statements are true. The company mean stays for ever. A true mean above L fades to L.
+
+**Hand calculation** (limit 1 only; `X ~ N(L, sx)`, `Y ~ N(mu, sy)`, independent; `s = sqrt(sx^2 + sy^2)`; `z = (mu - L) / s`):
+`E[min(X, Y)] = L F(z) + mu F(-z) - s f(z)` (F: normal distribution function, f: density). At `mu = L` it is `L - 0.399 s`.
+
+| L = 4.0%, sx = 0.75%, sy = 3.5% (assumed) | mu = 3.3% | mu = 4.0% | mu = 8.0% |
+|---|---|---|---|
+| Mean terminal growth, limit 1 only | 2.2% | 2.6% | 3.8% |
+
+`sy = 3.5%` comes from `tau = 6.8%`, ratio 0.775 (cell standard, 30B to 100B, table of 2026-11-19) and `w = 0.553` (IBM, study of
+2026-11-20). With these values, the 57.5% cut share of IBM (A-057) gives `mu` near 3.3%. This is an inference, not a run.
+
+## 2. Alternatives
+
+`D` = the terminal draw. `Y` = the target draw. `m` = the company mean (not drawn). The limits by rf and by `k - 2%` stay in all.
+
+| Id | Terminal growth before the two other limits | Agrees with A-001 |
+|---|---|---|
+| (a) now | `min(D, Y)` | Low company: yes in part (mean below `m`). Company at or above L: no, mean below L |
+| (b) no limit | `D` | Mean L: yes. A low company goes from `m` in year 10 to L in year 11: the step that A-001 removed |
+| (c) year 10 | `min(D, x10)`, `x10` = growth of year 10 with drift and yearly shock | No. It makes the shock of one year permanent. `s` is then above 10%, the cut about 4 points |
+| (d) weight w | `D + w min(0, m - L)` | High: yes. Low: between `m` and L. `w = 0` is (b); `w = 1` keeps the company mean |
+| (e) long-run level | `min(D, Y + drift10)` | Low: as (a). Above L: mean `L - 0.399 s`, below L. It does what #161 says |
+
+(d) uses `m` and not the draw `Y`. The measurement of section 3 gives the expected growth for a given `m`. A minimum over draws adds
+a second cut that the measurement does not contain. (e) is in the list because (a) omits the drift (section 1). It lowers values.
+(c) is reported, but the rule cannot select it (logic, no data needed).
+
+## 3. Evidence that decides: the weight w
+
+**Predictor.** `m(i,T)`: the company mean of the builder at base year T, from the same function (`ar1_fit_w`, 4 growth values, the
+floor of A-003), with facts of fiscal years up to T. `d = m - 4.0%`.
+**Outcome.** Mean revenue growth of company i in three blocks after T: years 1-3 (B1), 4-6 (B2), 7-9 (B3).
+**Estimate.** `outcome = base-year effect + w_low min(d, 0) + w_high max(d, 0) + error`, for each block. The base-year effect takes
+out inflation, the economy and the average of the sample. Standard errors: cluster by company and by two-digit SIC code.
+`w_low` of B3 is the **primary number**. Also report: all blocks, `w_high`, and the level (group growth less nominal GDP growth).
+**Data.** The annual panel (`build_panel`, template `standard`) on two folders of the store: the ticker folders and `_cik`. `_cik` has the
+10-K filers of 2010 to 2016 that have no ticker folder. Together they reduce the survivor bias. Frame: a 10-K filer of 2010 to 2016.
+Primary sample: revenue at T of US$1B or more, nominal. A scratch program calls the panel code. It reads no price file.
+**Base years.** 2016 and later. B1: 2016, 2019, 2022 (no overlap). B2: 2016, 2019. B3: 2016 only (fiscal years 2023 to 2025).
+**Blind years.** `blind.rs` refuses scored base years 2012 to 2015. This measurement is a base rate, but it scores the company mean of
+the builder. So base years 2012 to 2015 are **out**. Base year 2016 uses their revenue as history; that is not a score.
+Base year 2011 (3 growth values, the 2009 recession in the history, years to 14) is a report only. It does not decide.
+
+**Counts** (2026-12-23; a script of revenue tags on 10-K facts, not the `mapcheck` mapping, all templates; no growth computed).
+Base year 2016 with 5 revenue years and US$1B or more: 1,250 companies. With revenue at year 3: 1,072. At year 6: 975. At year 9: 877.
+Of the 500 companies from `_cik`, 136 (27%) have revenue at year 9. Of the 750 from the ticker folders, 741 have it.
+
+**Companies that disappear.** 30% have no revenue at year 9: acquired, private, failed, or a tag that the script does not read. The
+primary estimate weights each survivor by the inverse of its chance to survive (from `d` and size). Three more forms must agree:
+survivors only; a gone company keeps its last excess growth; a gone company grows as the group at L after it leaves.
+**Other forms, all reported:** without jumps that an acquisition made (`growth_organic`); without companies with acquisitions above 5%
+of revenue in a year; without SIC 13 and 29 (the oil fall of 2015 and the rise of 2021 to 2022 can show a false reversion).
+
+**Limits of the data.** B3 is one window of one cohort. The largest horizon is 9 years. The restated values of the latest filing are in
+the panel. The table of `tau` and `sigma` was estimated in 2026 with these years. Spin-offs and sales look like low growth.
+**After year 10 the data say nothing directly.** The terminal value weights years far after year 10: with growth 4% and cost 9%, the
+mean weight is about 20 years after year 10. The study fits `w(h) = A rho^h` to B1, B2 and B3 (h = 2, 5, 8), with a bootstrap interval,
+and shows `w` for years 11 to 30. Three points from one cohort make this a picture, not a test. It does not select the alternative.
+
+## 4. Published evidence
+
+| Source | What it says | Status |
+|---|---|---|
+| Chan, Karceski, Lakonishok, "The Level and Persistence of Growth Rates", NBER w8282 (May 2001), `https://www.nber.org/papers/w8282`, read 2026-12-23 | "There is scant persistence in growth beyond chance". Limited ability to find firms with high future long-term growth | Abstract only; the PDF gave HTTP 403. It speaks mostly of high growth and of earnings. Secondary |
+| Koller, Goedhart, Wessels, *Valuation*, 5th ed., ch. 9 and 10 | The forecast must end when growth is at most that of the economy | From the study of 2026-11-20 (read then). It gives a ceiling, and no rule for a low company |
+| Damodaran, slides "the terminal value implodes" | Stable growth at most the growth of the economy | As above |
+
+Also tried on 2026-12-23: the LSV copy of the paper (connection reset) and a Damodaran growth page (nothing on persistence). No source
+that was read gives `w` for low-growth companies. A low `w` from Chan et al. would favor (b) or (d), so the abstract does not decide.
+
+## 5. Decision rule (fixed now)
+
+**Step 1, strength gate.** First print only the standard error `se` of `w_low` in B3 (bootstrap). Do not print the estimate.
+If `se > 0.18`, **the data cannot decide**. At 0.18 the test sees a difference of 0.5 between two values of w with 80% power
+(two sides, 5%). No other sample, block or horizon replaces the primary number after this step.
+My expectation, from assumed spreads (residual 9%, spread of `min(d, 0)` 3%, about 330 low companies): `se` 0.15 to 0.30. So a fail is likely.
+
+**Step 2.** `I = w_low ± 1.96 se` (B3, primary estimate).
+
+| Result | Selects |
+|---|---|
+| `I` contains 1, or `w_low > 1` | Keep (a). The data support that a low mean stays |
+| `I` contains 0 and not 1, or `w_low < 0` | (b) |
+| `I` excludes 0 and 1, `0 < w_low < 1` | (d) with `w` = `w_low` of B3 |
+
+A change from (a) also needs the same row from each form for gone companies and from the form without SIC 13 and 29. If not, keep (a).
+In (d), B3 is the value of `w` also for the years after 10. If `w` falls with the horizon, this overstates persistence: a low value, not a high one.
+The first row does not prove (a) against (d) with `w = 1`. They differ in the fade of a true mean above L, and 9 years cannot test that.
+
+**If the data cannot decide,** the default stays (a), and the record says "not decided by data". The open question then is logic only:
+(a) against (e), because (a) omits the drift. The Head of Fundamental Research decides it, with the gate of Quality and Risk.
+The reason must be the engine's own definition of long-run growth (section 1), written before an effect run. Logic alone does not select
+(b) or (d): each of them needs a value of `w`, and (b) raises values.
+
+## 6. Checks after a decision
+
+- **No point-in-time test of the terminal growth exists here.** `fa dcf pit` tests revenue and free cash flow, not the terminal value.
+  In its place: the B3 estimate (a predictor at T against growth 7 to 9 years later); a poison test (a changed fact after T does not
+  change `m(i,T)`); and fixed-answer engine tests of the chosen form (the formula of section 1, or a closed case).
+- If the default changes: `fa dcf pit` before and after (scored years outside 2012 to 2015, with `--cut`); A-057, the register, the model
+  documents; the engine option in one implementation; `fa dcf drivers IBM` (seed 7) stays $83.84 / $151.84 / $258.03.
+- **Effect on lists, after the decision, does not decide.** `sp500.txt` and `dcf_sleeve_universe.txt`, one as-of date, one store commit,
+  4,000 paths, seed 7, each alternative alone: median P50, width P10 to P90, share of the terminal value, share of paths cut.
+- **Effect on rank, also after the decision, does not decide** (condition of Quality and Risk). For each alternative against (a): the rank
+  correlation of value / price, the number of names that enter and that leave the top fifth, and the change of the top 20 of the sleeve list.
+- **The paper sleeve `dcf-sleeve-paper-v1` keeps its rules** and its pinned engine, whatever the study finds. A change for the sleeve is a
+  version 2 with its own entry (condition of Quality and Risk).
+
+## 7. What must not occur
+
+- No score with base years 2012 to 2015. The program calls `guard_scored_years` for its base years before it reads the store.
+- No read of a price, a value-to-price ratio or a return before the decision is written.
+- No change of the sample, the blocks, the threshold 0.18 or the rule after the first estimate. A change is a new design with its own date.
+
+## 8. Known results that can bias this design
+
+The automatic values are low against the market (median about 0.59 to 0.71 of the price). The author knows that (b) raises the P50 of IBM
+from US$131.11 to 175.54 and of JNJ from US$183.47 to 218.87 (A-057). So each form that raises values looks attractive.
+**Protection:** the rule and the numbers are fixed now; the measurement has no price; the strength gate comes before the estimate; an
+unclear result keeps (a); the list includes (e), which lowers values; effects come after the decision. The protection is not complete:
+the same author knows the direction of each form, and `_cik` and these companies are not new data for this repository.
