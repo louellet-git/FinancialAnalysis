@@ -156,3 +156,40 @@ revenue of 2012 to 2015 is history of the base year 2016 only; the register of t
 - **A switch.** The correction is a rule key of the builder (`tg_cap_fade`), so that a run of before can be repeated. The effect table has the two states, and also the form with
   `drift10`, for information.
 - The sleeve `dcf-sleeve-paper-v1` does not change.
+- **Decision of Quality and Risk (2026-12-23), after it read this section:** `tg_cap_fade` is off by default in each command, because
+  #161 and A-001 are two written aims that disagree; this replaces "the correction comes first" above, the study measures both forms, and if it cannot decide, the default stays.
+
+## 10. The effect of the switch `tg_cap_fade` (2026-12-23)
+
+Information for the study. It decides nothing. It was measured after the code and its tests were complete, and before the measurement of `w`.
+As of 2026-12-15, store 385e6c48e, seed 7,
+US$ for each share. Off is the default. On is `tg_cap_fade=1`; "last year" is `tg_cap_fade=2`.
+Tickers: `fa dcf auto T --rules tg_cap_fade=1 --write`, then `fa dcf drivers T --model FILE --no-attribution`, 10,000 paths.
+The four fast companies, named before the run: the largest base revenue of `sp500.txt` with a company mean above 8%
+(one row for one company).
+| Ticker | Drift | Off: P10 / P50 / P90, cut | On: P10 / P50 / P90, cut | Last year: P50, cut |
+|---|---|---|---|---|
+| IBM | none | 13.74 / 131.69 / 406.91, 57.5% | the same | 131.69, 57.5% |
+| JNJ | -0.2% | 61.72 / 185.45 / 446.23, 47.3% | 60.66 / 181.99 / 445.06, 49.5% | 182.59, 49.0% |
+| GOOG | -7.5% | -0.52 / 89.61 / 223.70, 2.2% | 4.20 / 79.99 / 213.41, 49.4% | 83.53, 35.4% |
+| UNH | -4.5% | 225.63 / 936.17 / 2141.79, 7.5% | 194.43 / 786.97 / 2005.72, 49.5% | 829.81, 38.9% |
+| MCK | -6.2% | -2578.13 / 2511.40 / 9383.25, 2.5% | -2039.85 / 1964.92 / 8509.63, 49.6% | 2132.97, 35.6% |
+| NVDA | -5.5% | 9.97 / 51.77 / 212.96, 22.7% | 9.50 / 48.90 / 204.44, 49.8% | 49.46, 44.6% |
+
+List: `fa dcf screen --tickers-file rust/mapcheck/universe/sp500.txt --as-of 2026-12-15 --sims 4000 --seed 7`, on against off.
+| Measure | Result |
+|---|---|
+| Companies with a value; values that change | 420; 284 (280 go down, 4 go up) |
+| P50 on / P50 off, 416 companies with both above 0: P25 / median / P75 | 0.890 / 0.948 / 1.000 (range 0.534 to 1.210) |
+| The same, the 280 of them that change | 0.871 / 0.911 / 0.949 |
+| Median P50, off and on | 99.93 and 96.20 |
+| Width P10 to P90, on / off: P25 / median / P75 | 0.967 / 0.991 / 1.000 |
+| Median share of the terminal value, off and on | 66.3% and 65.0% |
+| Rank correlation of value / price, off against on (418 with a price) | 0.995 |
+| Top fifth (83 names): enter; leave | ADBE, BMY, ED, GPC; FDS, KDP, PAYX, ROP |
+
+`fa dcf pit --cut 2016 --paths 200` gives equal numbers before the change, after it, and with the switch on: it does not test
+the terminal value. The list of the sleeve was not run.
+
+Known limits of the switch: `fa dcf implied` with the switch on also moves the terminal limit when it searches the end of the fade, and the half-life search can then find no value. For a company mean above 150%,
+the drift uses the cut mean and the target does not. The study must examine both before the form of #161 becomes the default. The reason why 4 values go up was not examined.

@@ -98,6 +98,10 @@ The third change after a seen result. Only H and the critical values changed (de
   no option lets them pass.
 - Rule for the blind read of record (Quality and Risk, 2026-12-02): the log is a file in the checkout. Make the read from a checkout of
   main that holds every earlier line of the log. Put the new line on main in the same pull request as the page of the read.
+- A use of the blind years that is not a blind read gets one row here. It does not get a row in the read log.
+  - 2026-12-23, permitted by Quality and Risk, not yet run: the study of `T-20261223-terminal-growth-limit` reads the
+    revenue of 2012 to 2015 as history of the base year 2016 only. No score of a base year 2012 to 2015. No price, return
+    or model value of any year. The shared guard runs before the store read. It can use the `_cik` folder of the store.
 - The page prints the design merge commit (the merge of PR 394, e954025) and the file commit, the rows of run 1 and of the version 4 run, and "Variants of the
   family: 3". The placebo runs reuse the computed points: no model run (about 40 s for the sp500 list). `--placebo-seeds N` changes the
   number of runs (default 500; a smaller number is for a quick check); `--placebo-csv FILE` writes one row a seed and a placebo.
