@@ -2,6 +2,9 @@
 
 Updated: 2026-12-23. Commit: the pull request of `T-20261119-evaluator-reit`.
 Status: the point-in-time test has no score. The model is off by default.
+The simulation of the strength (run 2, 2026-12-23) says that the test can decide: a correct model passes in
+55.5%. Its true world holds the crash of 2009 and 2010 and no crash after 2010.
+The dividend of one share is the paid tag, else the declared tag (design section 9).
 
 ## Choice
 `reit_model` off (`--rules reit_model=0`). With `--rules reit_model=1`, `fa dcf auto` gives the value of

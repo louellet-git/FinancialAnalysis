@@ -27,7 +27,10 @@ passes the rules gets a value from `fa dcf auto` too.
 A REIT pays little corporate tax. No reason uses the price.
 
 ## Effect on the result
-The class numbers of the model come from the members. The design saw 93 members.
+The class numbers of the model come from the members. The set has 88 members on 2026-12-23. The study of the
+design saw 93. The written rule also takes out CCI, SLG, DHC, GNL and NHP: their tax base over 3 years is
+small or negative. These names get "no value". This is not a fail of the model. The rule stays (design
+section 9).
 
 ## Who decided and when
 The Head of Fundamental Research, 2026-12-23 (design section 2). The 10% limit came after a view of the data.

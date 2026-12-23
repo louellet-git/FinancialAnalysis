@@ -362,6 +362,58 @@ fn of_later(dir: &Path, tickers: &[String]) -> ReitModel {
     model_of(dir, tickers, &ticker(3), "2025-06-30", &market(1.0, None))
 }
 
+/// A paid dividend that a 10-K filed after the date restates (and the paid dividend of a later year) does not change the
+/// payout of the date. `t6` above changes the declared tag only; this test is for the paid tag.
+#[test]
+fn t6_a_paid_dividend_filed_after_the_date_of_the_cut_does_not_change_the_payout() {
+    let (clean, tickers) = store("paid-clean", &|_, _| 1.0);
+    let (poison, _) = store("paid-poison", &|_, _| 1.0);
+    let paid = |dir: &Path, restate: bool| {
+        let mut made = facts(3, REIT, &|_| 1.0);
+        let mut tag = made["facts"]["us-gaap"].as_object_mut().unwrap().remove("CommonStockDividendsPerShareDeclared").unwrap();
+        if restate {
+            let list = tag["units"]["USD/shares"].as_array_mut().unwrap();
+            for year in 2021..=2023 {
+                list.push(json!({"start": format!("{year}-01-01"), "end": format!("{year}-12-31"), "val": 999.0, "form": "10-K", "filed": "2025-02-20", "fy": 2024, "fp": "FY", "accn": "later"}));
+            }
+        }
+        made["facts"]["us-gaap"]["CommonStockDividendsPerShareCashPaid"] = tag;
+        write_company(dir, &ticker(3), &made);
+    };
+    paid(&clean.0, false);
+    paid(&poison.0, true);
+    let of = |dir: &Path, date: &str| model_of(dir, &tickers, &ticker(3), date, &market(1.0, None)).form.payout;
+    // the date of the cut 2023
+    let date = cut_date(2023);
+    near(of(&clean.0, &date), 0.7);
+    near(of(&poison.0, &date), 0.7);
+    let registry = Registry::embedded().unwrap();
+    let cands = load(&poison.0, &[ticker(3)]);
+    // the restatement is real: a later date reads it (the payout itself is cut to the class limits, thus read the years)
+    let dps_2023 = |date: &str| view(&registry, &cands[0], &poison.0, &Splits::default(), date).unwrap().years.iter().find(|y| y.year == 2023).unwrap().dps.unwrap();
+    assert!(dps_2023(&date) < 10.0);
+    near(dps_2023("2025-06-30"), 999.0);
+    // and the real dividend of a year comes from the first 10-K of that year
+    let o = outcomes(&registry, &cands[0], &poison.0, &Splits::default());
+    near(o[&2023].dps.unwrap() / o[&2023].ffo_ps.unwrap(), 0.7);
+}
+
+/// Blocks of 3 consecutive values, starts 0 to 4 of 7 values, no wrap. Picks 4, 0, 2 give the years 5-7, 1-3, 3-4 (cut at 8).
+#[test]
+fn the_block_draw_has_fixed_answers() {
+    let c: Vec<(i32, f64)> = (0..7).map(|i| (2009 + i, (i + 1) as f64)).collect();
+    let mut picks = [4usize, 0, 2].into_iter();
+    let mut asked = Vec::new();
+    let got = block_shocks(&c, 8, |n| {
+        asked.push(n);
+        picks.next().unwrap()
+    });
+    assert_eq!(got, [5.0, 6.0, 7.0, 1.0, 2.0, 3.0, 3.0, 4.0]);
+    assert_eq!(asked, [5, 5, 5]);
+    // three values: one start only
+    assert_eq!(block_shocks(&c[..3], 4, |n| n - 1), [1.0, 2.0, 3.0, 1.0]);
+}
+
 // ---------------------------------------------------------------------------------------------
 // The simulation and the score (made-up data only)
 // ---------------------------------------------------------------------------------------------

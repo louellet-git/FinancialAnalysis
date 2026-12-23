@@ -49,15 +49,26 @@ P10, P50, P90, the value at the means, the value at `k` - 1 and `k` + 1 point, a
 A warning shows when `f` of the last year is more than 50% from the median of the last 3 years.
 
 ## Test
-The pass rules are in section 8 of the design. First, `--simulate` shows if the test can separate a
+The pass rules are in sections 8 and 9 of the design. First, `--simulate` shows if the test can separate a
 correct model from four wrong ones. `--score` reads the limits from that record.
 
-The simulation ran one time on 2026-12-23: `analysis/priors/reit_value_model_simulation_2026-12-23.txt`.
-At the design limits, a correct model passes in 95.1% of the simulations and each wrong model in 0.7% or
-less. These numbers are too good, for these reasons:
-- The true model has 7 common shocks (2009 to 2015). A path takes them in turn, thus nearly each
-  simulation has all 7, and the common part moves little between simulations.
-- The true model and the tested model have the same numbers, and the dividend is `p f`.
+The simulation ran two times on 2026-12-23. Run 2 decides.
+
+| Run | True world: common shocks | Correct model passes | Highest wrong model | Record |
+|---|---|---|---|---|
+| 1 | 2009 to 2015 in sequence, circular | 95.1% | 0.7% | `analysis/priors/reit_value_model_simulation_2026-12-23.txt` |
+| 2 | Blocks of 3 years, starts 2009 to 2013 | 55.5% | 3.4% | `analysis/priors/reit_value_model_simulation_run2_2026-12-23.txt` |
+
+Run 1 was too good: each simulation had all 7 shocks. In run 2 the limits are the design limits and the
+test can decide. The result is near the 50% line. With the common shocks 2 times their size, a correct
+model passes in 29.2%. The years before the first cut hold the crash of 2009 (-15.5%) and 2010 (-9.7%),
+and no crash after 2010. In the simulation the true model and the tested model have the same numbers,
+and the dividend is `p f`.
+
+## No value
+The written tax rule of the set takes out CCI, SLG, DHC, GNL and NHP: their tax base over 3 years (net
+income + depreciation + tax) is small or negative. These names get "no value". This is not a fail of the
+model. The set has 88 names on 2026-12-23.
 
 ## Limits
 - The FFO is made here. No reported FFO can check it. It omits joint ventures.

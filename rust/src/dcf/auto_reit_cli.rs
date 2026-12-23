@@ -39,6 +39,12 @@ pub const SIMULATIONS: usize = 1000;
 /// The paths of the band of the simulation, and of the band of the score.
 pub const BAND_PATHS: usize = 200_000;
 pub const SCORE_PATHS: usize = 2000;
+/// The common shocks of the true world come in blocks of this many consecutive years (design section 9).
+pub const BLOCK_YEARS: usize = 3;
+/// The number of the run of the simulation that this program makes (run 1 took the shocks in sequence).
+pub const RUN: u32 = 2;
+/// The names with no value by the written tax rule (design section 9). The page lists them.
+pub const NO_VALUE_NAMES: &str = "NO VALUE: CCI, SLG, DHC, GNL, NHP. Their tax base over 3 years (net income + depreciation + tax) is small or negative, thus the written tax rule takes them out of the set. This is not a fail of the model.";
 /// The share of the base years with no real value above which a cell is not representative (section 8).
 pub const OUT_LIMIT: f64 = 10.0;
 
@@ -270,9 +276,22 @@ fn shares(c: &Cell) -> [f64; 4] {
 /// `[model][cell][measure]` of one simulation.
 pub type Draw = [[[f64; 4]; 4]; 5];
 
+/// The common shocks of `years` years of the true world (design section 9): blocks of `BLOCK_YEARS` consecutive values of
+/// `c`. `pick(n)` gives the start of a block, from 0 to n - 1; a block does not go past the last value.
+pub fn block_shocks(c: &[(i32, f64)], years: usize, mut pick: impl FnMut(usize) -> usize) -> Vec<f64> {
+    let starts = c.len() + 1 - BLOCK_YEARS;
+    let mut out = Vec::with_capacity(years + BLOCK_YEARS);
+    while out.len() < years {
+        let start = pick(starts);
+        out.extend(c[start..start + BLOCK_YEARS].iter().map(|x| x.1));
+    }
+    out.truncate(years);
+    out
+}
+
 /// The simulation of the four cells with the model as the truth. It gets the numbers of the class and the counts; it gets
-/// no value of a company. In one simulation all companies of one calendar year have the same common shock (the `c` of
-/// consecutive years from one random start), each company-year has its own residual, and the real dividend is `p f` (the
+/// no value of a company. In one simulation all companies of one calendar year have the same common shock (`block_shocks`),
+/// each company-year has its own residual, and the real dividend is `p f` (the
 /// model), so that the dividend cell has the same ratio as the FFO cell.
 pub fn simulate_power(class: &ReitClass, counts: &Counts, sims: usize, band_paths: usize, seed: u64) -> Vec<Draw> {
     let bands = model_bands(class, band_paths, seed);
@@ -282,8 +301,8 @@ pub fn simulate_power(class: &ReitClass, counts: &Counts, sims: usize, band_path
     let pick = |rng: &mut Pcg64, n: usize| rng.bounded(n as u64 - 1).expect("fewer than 2^32 values") as usize;
     (0..sims)
         .map(|_| {
-            let start = pick(&mut rng, class.c.len());
-            let growth: Vec<f64> = (0..counts.companies * years).map(|i| (class.mu + class.c[(start + i % years) % class.c.len()].1 + class.e[pick(&mut rng, class.e.len())]).max(-1.0)).collect();
+            let common = block_shocks(&class.c, years, |n| pick(&mut rng, n));
+            let growth: Vec<f64> = (0..counts.companies * years).map(|i| (class.mu + common[i % years] + class.e[pick(&mut rng, class.e.len())]).max(-1.0)).collect();
             let mut cells = [[Cell::default(); 4]; 5];
             for base in &counts.bases {
                 let first = (base.cut + 1 - first_year) as usize;
@@ -409,7 +428,15 @@ pub fn simulation_text(class: &ReitClass, counts: &Counts, sims: usize, band_pat
     let others: Vec<Vec<Draw>> = [0.5, 2.0].iter().map(|&x| simulate_power(&scaled(class, x), counts, sims, band_paths, seed)).collect();
     let mut s = String::new();
     let _ = writeln!(s, "\nTHE TRUE MODEL (fiscal years up to {TRUTH_YEAR}): {}", class.text());
-    let _ = writeln!(s, "  The common shocks are of the label years {:?}. A path and the true world take consecutive years, circular.", class.c.iter().map(|x| x.0).collect::<Vec<_>>());
+    let _ = writeln!(s, "  The common shocks are of the label years {:?}.", class.c.iter().map(|x| x.0).collect::<Vec<_>>());
+    let _ = writeln!(
+        s,
+        "  RULE OF THE TRUE WORLD (design section 9, run {RUN}): blocks of {BLOCK_YEARS} consecutive years; each block has a new start, uniform from the {} starts {} to {}; no block goes past {}. The band of the model is that of design section 3.",
+        class.c.len() + 1 - BLOCK_YEARS,
+        class.c[0].0,
+        class.c[class.c.len() - BLOCK_YEARS].0,
+        class.c[class.c.len() - 1].0
+    );
     for (name, d) in [("c as estimated", &draws), ("c x 0.5", &others[0]), ("c x 2", &others[1])] {
         let range = ranges(d);
         let _ = writeln!(s, "\nCENTRAL 90% RANGE OF THE CORRECT MODEL, {name}, percent (cell: inside | below P10 | above P90 | below P50)");
@@ -417,7 +444,10 @@ pub fn simulation_text(class: &ReitClass, counts: &Counts, sims: usize, band_pat
             let _ = writeln!(s, "  {}: {}", cell.0, range[c].iter().map(|(a, b)| format!("{a:.1} to {b:.1}")).collect::<Vec<_>>().join(" | "));
         }
         let mean = |c: usize, x: usize, m: usize| d.iter().map(|v| v[m][c][x]).sum::<f64>() / d.len().max(1) as f64;
-        let _ = writeln!(s, "  mean of the correct model: {}", [0, 2].iter().map(|&c| format!("{} {}", CELLS[c].0, (0..4).map(|x| format!("{:.1}", mean(c, x, 0))).collect::<Vec<_>>().join(" / "))).collect::<Vec<_>>().join("; "));
+        let _ = writeln!(s, "MEAN COVERAGE OF THE CORRECT MODEL, {name}, percent (cell: inside | below P10 | above P90 | below P50)");
+        for (c, cell) in CELLS.iter().enumerate() {
+            let _ = writeln!(s, "  {}: {}", cell.0, (0..4).map(|x| format!("{:.1}", mean(c, x, 0))).collect::<Vec<_>>().join(" | "));
+        }
     }
     let _ = writeln!(s, "\nCHANCE TO PASS THE FOUR COVERAGE CELLS TOGETHER, percent of {sims} simulations");
     let _ = writeln!(s, "  model | design limits, c | fixed limits, c (sets the decision) | cap limits, c | design, c x 0.5 | fixed, c x 0.5 | design, c x 2 | fixed, c x 2");
@@ -441,7 +471,7 @@ pub fn simulation_text(class: &ReitClass, counts: &Counts, sims: usize, band_pat
     let _ = writeln!(s, "DECIDES {} (yes: a correct model passes 50% or more and each wrong model 20% or less at the fixed limits; no: the model is a labelled screen with any score)", if can { "yes" } else { "no" });
     let _ = writeln!(s, "\nREAD WITH THE NUMBERS");
     let _ = writeln!(s, "  - In the true model the real dividend is p f. Thus P2 is the same draw as P1, and P4 as P3, for the base years that both have. The simulation does not show the chance that a real dividend leaves p f.");
-    let _ = writeln!(s, "  - The true model has the common shocks of the years up to {TRUTH_YEAR} only. If the test years are worse, the test looks stronger here than it is.");
+    let _ = writeln!(s, "  - The true model has the common shocks of the years up to {TRUTH_YEAR} only. They hold the crash of 2009 and 2010 and no crash after 2010. If the test years are worse, the test looks stronger here than it is.");
     let _ = writeln!(s, "  - The true model and the model of each cut have the same numbers: the error of the estimates at a cut is not in the simulation.");
     let _ = writeln!(s, "  - P1 and P2 have one common draw for each year. P3 and P4 use windows of 3 years that overlap: about 3 independent periods. The lists hold the names of today. A pass is weak evidence.");
     s
@@ -455,9 +485,12 @@ pub fn simulate_report(cache: &Path, tickers: &[String], sims: usize, band_paths
     let sets: Vec<CutSet> = CUTS_T1.map(|cut| cut_set(&registry, &cands, cache, &splits, cut)).collect();
     let truth_members = members(&registry, &cands, cache, &splits, &cut_date(TRUTH_YEAR));
     let class = class_of(&truth_members, TRUTH_YEAR).ok_or_else(|| DcfError(format!("no class numbers from the fiscal years up to {TRUTH_YEAR}")))?;
+    if class.c.len() < BLOCK_YEARS || class.c.windows(2).any(|w| w[1].0 != w[0].0 + 1) {
+        return Err(DcfError(format!("the blocks need {BLOCK_YEARS} or more common shocks of consecutive years")));
+    }
     let counts = cell_counts(cands.len(), &sets, &all_outcomes(&registry, &cands, cache, &splits, &sets));
     let mut s = String::new();
-    let _ = writeln!(s, "REIT MODEL: SIMULATION OF THE STRENGTH OF THE TEST (design section 8). NO SCORE: no value of a test year is used.");
+    let _ = writeln!(s, "REIT MODEL: SIMULATION OF THE STRENGTH OF THE TEST (design sections 8 and 9), run {RUN}. NO SCORE: no value of a test year is used.");
     let _ = writeln!(s, "RECORD command: fa dcf pit --template reit --simulate --cache {}", cache.display());
     let _ = writeln!(s, "RECORD store commit: {}", store_commit(cache));
     let _ = writeln!(s, "RECORD seed: {seed}");
@@ -466,6 +499,7 @@ pub fn simulate_report(cache: &Path, tickers: &[String], sims: usize, band_paths
     let _ = writeln!(s, "RECORD SHA-256 of the program: {}", program_sha256());
     let _ = writeln!(s, "RECORD candidates (the lists of today, a property tag of the template): {} of {} tickers", cands.len(), tickers.len());
     let _ = writeln!(s, "RECORD years: cuts {FIRST_CUT} to {} (T+1) and to {} (T+3); true model up to {TRUTH_YEAR}, {} members", CUTS_T1.end(), CUTS_T3.end(), truth_members.len());
+    let _ = writeln!(s, "{NO_VALUE_NAMES}");
     counts_text(&mut s, &sets, &counts);
     s.push_str(&simulation_text(&class, &counts, sims, band_paths, seed));
     Ok(s)
@@ -664,6 +698,7 @@ pub fn score_report(cache: &Path, tickers: &[String], limits: &Limits, can: bool
     let mut s = String::new();
     let _ = writeln!(s, "REIT MODEL: POINT-IN-TIME SCORE (design sections 7 and 8). Store commit {}, seed {seed}, {paths} paths.", store_commit(cache));
     let _ = writeln!(s, "RECORD SHA-256 of the program: {}", program_sha256());
+    let _ = writeln!(s, "{NO_VALUE_NAMES}");
     for set in &sets {
         let Some(class) = &set.class else {
             let _ = writeln!(s, "cut {}: no class numbers, no observation", set.cut);
