@@ -131,3 +131,10 @@ Only a company that satisfies section 3 changes. IBM has no units: its numbers (
 4. **One run.** The program reads the proof set one time. A fail is a fail: no change of the rule and a second run on the same set.
 5. **No value before the pass.** No person prints the value for each share with the new count before the proof passes. The effect on the lists comes after it.
 6. **The variables** come from `rust/mapcheck` (the outside units, the listed shares at the same date, and their source text). The engine reads the variables only.
+
+**Additions of Quality and Risk (2026-12-23, before the proof run; no limit changes):**
+- Each step is a pushed commit, in this order: the program (then it is fixed), the download, the table of the other agent with its SHA-256, the one run.
+- The agent that writes the table gets the 10-K documents and the definitions of the columns only: not this page and not the program.
+- Rule 3 of section 6 is the median of the absolute differences, in points of the ownership part.
+- The result page gives the number of SEC requests. The documents stay in the scratch folder, not in the store and not in the repo.
+- A run that stops before a result is not the one run. A second stop ends the try, and Quality and Risk gets a message.
