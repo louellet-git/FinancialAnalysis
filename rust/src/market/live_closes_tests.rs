@@ -215,14 +215,53 @@ fn with_the_option_off_the_arguments_and_the_files_read_the_same() {
 
 #[test]
 fn the_closes_column_of_the_premium_values_is_empty_and_the_header_says_why() {
-    use crate::dcf::auto_premium::{TickerRow, ValueRow, VALUES_HEADER, VALUES_HEADER_LIVE};
+    use crate::dcf::auto_premium::{ValueRow, HEADER, HEADER_LIVE, VALUES_HEADER, VALUES_HEADER_LIVE};
     let v = ValueRow { ticker: "AAA".into(), close: 123.45, value_ours: 150.0, value_s1: Some(120.0), sector: "Other".into() };
     assert_eq!(v.csv_line("2026-12-25", "2026-12-24"), "2026-12-25,2026-12-24,AAA,123.45,150,120,Other");
     assert_eq!(v.without_close().csv_line("2026-12-25", "2026-12-24"), "2026-12-25,2026-12-24,AAA,,150,120,Other");
     assert_eq!(VALUES_HEADER_LIVE.split(',').count(), VALUES_HEADER.split(',').count());
     assert!(VALUES_HEADER_LIVE.split(',').nth(3).unwrap().contains("empty_no_stored_alpaca_close"));
-    let t = TickerRow { ticker: "AAA".into(), weight: 0.5, change: 0.02, parts: [0.0; 7] };
-    assert!(t.without_change().csv_line("f", "a").starts_with("f,a,AAA,0.5,,0,"));
+    assert_eq!(HEADER_LIVE, format!("{HEADER},live_closes"), "the columns of the store series keep their places");
+}
+
+/// The price moves of single tickers must not go into a file, and no output of the run can land in the store or in git. Both
+/// refusals come before the read: the test has no key and makes no request, and the error is not the error of the key.
+#[test]
+fn the_premium_series_refuses_a_file_of_ticker_moves_and_a_tracked_output_before_the_read() {
+    let root = temp("premium-out");
+    let (cache, repo) = (root.join("cache"), root.join("repo"));
+    std::fs::create_dir_all(&cache).unwrap();
+    std::fs::create_dir_all(&repo).unwrap();
+    assert!(std::process::Command::new("git").arg("-C").arg(&repo).args(["init", "-q"]).status().unwrap().success());
+    std::fs::write(root.join("t.txt"), "AAA\n").unwrap();
+    let text = |p: PathBuf| p.to_string_lossy().into_owned();
+    let run = |extra: &[(&str, PathBuf)], bridge: bool| {
+        let mut a = names(&["--start", "2026-12-18", "--end", "2026-12-18", "--live-closes"]);
+        a.extend(["--cache".into(), text(cache.clone()), "--tickers-file".into(), text(root.join("t.txt"))]);
+        if !extra.iter().any(|x| x.0 == "--out") {
+            a.extend(["--out".into(), text(root.join("out.csv"))]);
+        }
+        for (k, v) in extra {
+            a.extend([k.to_string(), text(v.clone())]);
+        }
+        if bridge {
+            a.push("--bridge".into());
+        }
+        crate::dcf::auto_premium::command_inner(Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap(), &a).unwrap_err().to_string()
+    };
+    let e = run(&[("--per-ticker", root.join("pt.csv"))], true);
+    assert!(e.contains("give its price move"), "{e}");
+    for key in ["--out", "--windows-out", "--values-out", "--less-out", "--solution-out"] {
+        assert!(run(&[(key, repo.join("x.csv"))], false).contains("git work tree"), "{key}");
+        assert!(run(&[(key, cache.join("x.csv"))], false).contains("data cache"), "{key}");
+    }
+    assert!(!root.join("out.csv").exists() && !root.join("pt.csv").exists(), "no file");
+    // the panel: a given --out is checked before the read too
+    let mut a = names(&["--start", "2026-01-02", "--live-closes", "--cache"]);
+    a.extend([text(cache.clone()), "--tickers-file".into(), text(root.join("t.txt")), "--out".into(), text(cache.join("p.csv"))]);
+    let e = crate::portfolio::panel::command(Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap(), &a).unwrap_err();
+    assert!(e.contains("data cache"), "{e}");
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]

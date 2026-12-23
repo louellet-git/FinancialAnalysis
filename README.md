@@ -200,7 +200,7 @@ The option is off by default: without it, the output is from the store only.
 fa verdict IBM --live-closes
 fa report IBM --live-closes                       # the page has Alpaca closes: keep it on your machine
 fa dcf implied --tickers-file rust/mapcheck/universe/sp500.txt --live-closes
-fa dcf premium-series --tickers-file F --start D1 --end D2 --out FILE --values-out FILE --live-closes   # the close column is empty
+fa dcf premium-series --tickers-file F --start D1 --end D2 --out FILE --values-out FILE --live-closes   # the close column is empty; no --per-ticker
 fa portfolio panel --tickers-file F --start D --live-closes          # the panel stays on your machine
 fa portfolio backtest --strategy value-rank --panel FILE --start D --live-closes
 ```

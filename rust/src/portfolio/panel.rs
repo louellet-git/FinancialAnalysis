@@ -470,6 +470,15 @@ pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
         return Err("--tickers-file is needed (the panel of a whole cache is not a default)".into());
     }
     let t0 = std::time::Instant::now();
+    // a given --out is checked before the run-time read (a default path is checked below, when its dates are known)
+    if let Some(p) = opt(args, "--out") {
+        if live_on {
+            crate::market::live_closes::refuse_tracked_output(&cache, &[p])?;
+        }
+        if Path::new(p).exists() {
+            return Err(format!("{p}: the file exists; the command does not replace a file"));
+        }
+    }
     let live = if live_on { Some(read_live(repo, args, &cache)?) } else { None };
     let Inputs { tickers, raw, prices, universe_text, bars } = load_inputs(args, &cache)?;
     let tickers_sha = sha256_hex(universe_text.unwrap_or_default().as_bytes());
