@@ -2,13 +2,13 @@
 id: T-20261223-yahoo-futures
 title: "The futures values come from a source with clear terms, not from Yahoo, or the command stops"
 area: importer
-status: backlog
-owner:
+status: in-progress
+owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 0.94
 story: E5.S2
-branch:
+branch: claude/no-yahoo-loaders
 created: 2026-12-23
 acceptance: "`fa futures quote`, `history` and `curve` make no request to Yahoo; each root has a source with its terms read, or the command stops with a plain message; the ticket lists what stops and which test or page used it."
 ---

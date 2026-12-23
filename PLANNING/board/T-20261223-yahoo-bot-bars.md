@@ -2,13 +2,13 @@
 id: T-20261223-yahoo-bot-bars
 title: "The bars of the option bots come from a source with clear terms, not from Yahoo"
 area: importer
-status: backlog
-owner:
+status: in-progress
+owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 0.9
 story: E5.S2
-branch:
+branch: claude/no-yahoo-loaders
 created: 2026-12-23
 acceptance: "`fa trade fetch` makes no request to Yahoo and says in one plain message what stops (the hourly and 5-minute bars, VIX, VXN, VIX1D, IRX); SPY daily gets its days after the stored history from the run-time read of Alpaca, with the overlap check; the stored files and the leaderboard on them do not change."
 ---

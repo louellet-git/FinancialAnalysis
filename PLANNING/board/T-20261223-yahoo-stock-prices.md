@@ -2,13 +2,13 @@
 id: T-20261223-yahoo-stock-prices
 title: "Yahoo leaves the source order of the daily stock prices"
 area: importer
-status: backlog
-owner:
+status: in-progress
+owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 0.96
 story: E5.S2
-branch:
+branch: claude/no-yahoo-loaders
 created: 2026-12-23
 acceptance: "The order of `fa prices` and `fa sync` has no Yahoo source; Tiingo stays first and Alpaca is a run-time read only; `fa analyze` and `fa report` name the source of each price; no request goes to Yahoo in the tests of the order."
 ---

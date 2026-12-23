@@ -2,13 +2,13 @@
 id: T-20261223-yahoo-fund-distributions
 title: "The distributions of URA come from a source with clear terms, not from Yahoo"
 area: importer
-status: backlog
-owner:
+status: in-progress
+owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 0.92
 story: E5.S2
-branch:
+branch: claude/no-yahoo-loaders
 created: 2026-12-23
 acceptance: "`fa` gets the ex-dates and the cash per share of URA from Alpaca corporate actions, the issuer or the SEC (terms read), equal to the 20 stored ex-dates (2010-12-29 to 2025-12-30) or with each difference named; no request to Yahoo."
 ---
