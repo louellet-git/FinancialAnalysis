@@ -2,13 +2,13 @@
 id: T-20261223-row-logs-append-only
 title: "The two logs that get a row at each write are append-only: blind_read_log.tsv and data_checks.csv"
 area: trading
-status: backlog
-owner:
+status: review
+owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 0.8
 story: E4.S1
-branch:
+branch: claude/row-logs
 created: 2026-12-23
 acceptance: "`cargo test` fails when the text of `analysis/priors/blind_read_log.tsv` or `trading/runs/dcf-sleeve-paper-v1/data_checks.csv` on main is not a prefix of the text here (only rows at the end are new), with fixed tests for a removed, a changed and an added row; the base is found as in `rust/tests/run_records.rs`."
 ---

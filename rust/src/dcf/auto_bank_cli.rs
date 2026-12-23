@@ -164,7 +164,7 @@ pub fn company_scores(years: &[BankYear], class: &BankClass, cut: i32, paths: us
         }
         let fit = own_fit_capped(&window(years, o.b), &class.base, Some(class.slope));
         // the cost of equity and the growth cap are not read: the paths of the ROE and of the book equity do not depend on them
-        let ex = Excess { b0: o.b0, r0: o.r0, mu: fit.mu, phi: class.base.phi, sigma: class.base.sigma, sigma_x: class.sigma_x, payout: fit.payout, k: 0.08, g_cap: 0.03, years: rules.years.max(PIT_H) };
+        let ex = Excess { b0: o.b0, r0: o.r0, mu: fit.mu, phi: class.base.phi, sigma: class.base.sigma, sigma_x: class.sigma_x, payout: fit.payout, payout_yield: None, k: 0.08, g_cap: 0.03, years: rules.years.max(PIT_H) };
         let sim = ex.shocked_paths(paths, seed);
         let band = |f: &dyn Fn(&RoeEquity) -> f64| {
             let v = sorted_copy(&sim.iter().map(f).collect::<Vec<_>>());

@@ -2,7 +2,8 @@
 id: T-20261119-evaluator-insurer
 title: Build the value model for insurers
 area: engine
-status: in-progress
+status: done
+merged: PR 651
 owner: louellet-git
 head: fundamental
 order: 4
@@ -30,3 +31,10 @@ income (40 insurers in the panel). Data to check first: losses and expenses that
 the combined ratio; life insurers and property insurers need different drivers.
 
 Test: fixed answers with all shocks off; the point-in-time test for the 40 insurers.
+
+Result 2026-12-23: the code is ready and the point-in-time test ran one time: coverage FAIL (3 of 4 cells) and C5 FAIL
+(`analysis/priors/insurer_value_model_result_2026-12-23.md`). The model is a labelled screen, off by default, with no second try on the
+same years. One part of the acceptance is not met: the model has no underwriting and investment drivers, because the facts give no one
+definition of the combined ratio (`docs/models/insurer-value.md`, Limits).
+
+**Checks, 2026-12-23 (insurer and REIT in one branch, 01a3ef9f):** `fa` 2,312 tests pass, 0 fail, 9 ignored; `mapcheck` 203 pass. The store test `c2_the_set_of_the_store` ran one time on store 385e6c48e: pass (62 tickers, no BLK, no AMP).

@@ -8,6 +8,7 @@ head: quant
 story: E4.S4
 order: 0.85
 branch: claude/quant-recon-rows
+merged: pull request 631
 created: 2026-11-21
 requested_by: louellet-git
 acceptance: Each row of the table below is a command with fixed-answer tests (a point-in-time test where history is used, the model document and records where a model moves), or a request to the head that owns it, or closed with a reason. One build ticket for each group of rows.

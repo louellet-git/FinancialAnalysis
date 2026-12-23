@@ -18,7 +18,7 @@ change of the implied premium, and so whether a macro layer B is worth building.
 | Weekly series (S1, zero10, ret_w, the S2 parts) | CSV of `fa dcf premium-series` (branch `claude/premium-series` of Fundamental Research, not yet on main), option `--series` | The header is fixed (`HEADER` in `data.rs`). Decimals. An empty field is missing. |
 | VIX close | `data/raw/vix/VIX_History.csv` (store, option `--cache`) | Cboe file. Private store. |
 | SPY close | `data/raw/SPY/prices.json` (store) | Description only (SPY check). Not a regressor. |
-| DFII10, T10YIE | FRED CSV, options `--dfii10`, `--t10yie` (optional) | Description only. Without them the block prints "not run". |
+| DFII10, T10YIE | CSV in the FRED form, options `--dfii10`, `--t10yie` (optional). `fa rates derived --out DIR` makes both from the Treasury curves | Description only. Without them the block prints "not run". |
 
 The command reads files only. It starts no download. The repo commits results only, never the weekly
 T10YIE series (design rule 4).

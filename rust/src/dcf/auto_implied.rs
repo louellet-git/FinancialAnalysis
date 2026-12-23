@@ -521,7 +521,7 @@ fn searches(b: &Base, p: &Point, sm: &Summary, cfg: &ImpliedConfig) -> ImpliedVa
         notes: Vec::new(),
     };
     let Some(price) = b.market.price else { return v };
-    let utility = sm.size == "utility" || sm.size == "bank";
+    let utility = sm.size == "utility" || sm.size == "bank" || sm.size == "insurer";
     // 1. the premium (a higher premium gives a lower value)
     let erp_search = solve(|x| Ok(point_at_premium(b.inp, cfg, &b.market, x)?.map_or(NO_VALUE, |p| p.value)), ERP_RANGE.0, ERP_RANGE.1, price, false, Some((sm.erp, p.value)));
     match erp_search {

@@ -46,7 +46,7 @@ the error by expiry in vol points (root mean square and largest), and the run ti
 
 A bound hit means that the quotes do not identify the parameter: do not read the parameters. A fit that is not "converged"
 is not a result. Bates on a thin chain is not unique, and only a comparison of runs with other seeds shows it (one run does not
-check it; only the best start goes to the end). A new seed gives other parameters, and the final loss changes by about 11% (IBM, 40 quotes, final losses for seeds 1 to 5: 2.238, 2.141, 2.141, 2.141, 2.141; seed 7: 1.996; all "NOT converged: iteration cap", 2026-11-21, `--rate 0.04`). Heston and Bates are one-factor models and
+check it; only the best start goes to the end). A new seed gives other parameters and another final loss (IBM, 2026-11-21, `--rate 0.04`; all runs "NOT converged: iteration cap"; losses removed 2026-12-23). Heston and Bates are one-factor models and
 the jump parameters of Bates are weak on a short or thin chain.
 
 ## Assumptions
@@ -78,16 +78,16 @@ Each choice has one record in `docs/assumptions/`.
 - Backtest: none applies, because the fit calibrates a surface of one snapshot. It moves no value with history and it does not forecast.
 - The snapshot has no clock time. Short expiries (1 to 2 days) have a large error in `t`.
 - A model with one volatility factor fits one expiry well and the term structure badly.
-- The filter of 1 vol point leaves few quotes on a stock chain (IBM, 2026-11-19: 40 of 1700).
+- The filter of 1 vol point leaves few quotes on a stock chain (IBM, 2026-11-19).
 - Alpaca closes have no bid and ask: do not fit them with this loss.
 - Speed. The acceptance of 5 s is for Heston only. Machine: 4 cores, load average 1.4 to 2.9 (`uptime`) during the runs below,
   a machine that others also use. One expiry of 101 strikes takes 0.8 to 1.3 ms on one thread. Each refined start costs time:
   3 refined starts cost 3 warm-ups. SPX, 2026-11-20 (8141 quotes, 53 series, `--rate 0.04`):
   Heston with a warm-up of 5 iterations: 20 LM iterations, 3.9 s wall, 13.7 s CPU. With a warm-up of 3 iterations: 16 iterations,
-  3.3 s wall, 12.2 s CPU, the same final loss 145232.630. Bates (3 iterations): 66 iterations, 18.1 s wall, 70 s CPU, loss 114998.
+  3.3 s wall, 12.2 s CPU, the same final loss. Bates (3 iterations): 66 iterations, 18.1 s wall, 70 s CPU (losses removed 2026-12-23).
   The synthetic surface of 40 expiries and 11,000 quotes took 7.7 to 8.6 s for Heston under a load of 6 to 8 (before the warm-up
   change; not measured again).
-- IBM, 2026-11-19: the 1 vol point filter keeps LEAPS only (4 series, 393 to 757 days). The short end is absent. The fit says
+- IBM, 2026-11-19: the 1 vol point filter keeps LEAPS only. The short end is absent. The fit says
   nothing about it. The bias of the European model for early exercise is not sized.
 
 ## Code and command

@@ -51,6 +51,8 @@ struct RawVariable {
     scoped_min_assets_share: f64,
     #[serde(default)]
     companyfacts_of: Option<String>,
+    #[serde(default)]
+    no_period_date: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -124,6 +126,9 @@ pub struct Variable {
     /// A copy of the company-facts value of the named variable, made before the 10-K lines
     /// replace it (the variable has no tag and no formula).
     pub companyfacts_of: Option<String>,
+    /// The filing date of this variable does not count for the filing date of the period (`PeriodData::filed`), so that
+    /// a variable that one model reads does not move the date of a period for the other models.
+    pub no_period_date: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -261,6 +266,7 @@ impl Registry {
                 unclassified_only: v.unclassified_only.clone(),
                 scoped_min_assets_share: v.scoped_min_assets_share,
                 companyfacts_of: v.companyfacts_of.clone(),
+                no_period_date: v.no_period_date,
             });
         }
 

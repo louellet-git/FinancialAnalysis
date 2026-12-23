@@ -52,7 +52,7 @@ Both are alternatives to the rough models of step 4 that need no roughness.
 
 - PDV: out-of-sample R-squared and the error in VIX points: fit 1990 to 2015, test 2016 to 2026; and by sub-period (2008, 2020, 2022, 2025). Report the fit of the SPX smile of the live chain with the PDV model (short expiries).
 - Quintic: the error by expiry in vol points on the SPX live chain and the VIX futures error; stability of the 6 parameters over days; out of sample D to D + 1.
-- Compare with ticket 4: the roughness of the fitted PDV volatility measured by the `fa vol hurst` estimator on its own simulated paths (does a smooth path-dependent model give an estimate near 0.15, as in study B.3?).
+- Compare with ticket 4: the roughness of the fitted PDV volatility measured by the `fa vol hurst` estimator on its own simulated paths (does a smooth path-dependent model give an estimate near that of the bars, as in study B.3?).
 
 ## Commands
 
