@@ -77,4 +77,6 @@ State on 2026-12-23: questions 1 and 4 have an answer (below each question). Que
   run of the long history.
 - Question 4, Quality and Risk (gate of pull request 616, 2026-12-23): a store copy of a series of a U.S. government agency
   that came through FRED is accepted, with the publisher named and the words "through FRED". No series of a third party
-  through FRED goes on a page. So the 15 files can stay in the private store until the new readers are on `main`.
+  through FRED goes on a page. So the 15 files can stay in the private store until the new readers are on `main`. This
+  answer covers the series of a U.S. government agency only (all 15 files are of this type). A series of a third party
+  follows its own terms class in the table above, not this answer.
