@@ -31,3 +31,6 @@ Steps before the build:
   selected names, with the counts of the pinned engine. Open choice for a later rule: 28 of 277 eligible names have no cover count in the SEC facts; the check refuses them, and that is a change
   of the universe. The better choice is "kept, not checked", as in rule 7.
 - A check by hand of the 20 names of 2026-12-08 found no scale fault. It found a different fault: `trading/research/2026-12-23-dcf-outside-owners.md`.
+
+2026-12-23, Quality and Risk: the condition on `base_roll` is closed. The check by hand of the 20 names is accepted for March. For a later rule: a name with no cover count is "not checked"; each list
+prints the count of such names, and the build stops if they are more than a quarter of the selected names. The result page of v1 has a condition: `trading/runs/dcf-sleeve-paper-v1/NOTES.md`, 2026-12-23.

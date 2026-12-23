@@ -5,12 +5,14 @@ Dream pass: 2026-12-09 19:15 UTC (before a compaction). Hook: hook not seen (com
 Team line (2026-12-09): lesson: I sent the HoS a reach count from a simulation (63, real 62) and a gain with no base
 (the HoS read 4, real 12); change: tested rule below (a number of record comes from the real tree, with its base).
 
-## Order now (Head of Staff, 2026-12-22, 21:30 and 22:22 UTC; owner 16:21 UTC: work goes on)
-1. `T-20261222-window-guard` with the append-only records. Until it is on main: no backtest of a stock strategy, by anyone.
-2. `T-20261222-price-source-stop` (branch claude/live-closes, with part 2 of the score-key list): full suites, PR, QA gate, then the weekly premium run where the key is.
-3. `T-20261222-session-cost`, then the owner tickets (fred-local, missing-price-files, filing-values 2 and 3, m3-pre2009, gone-return-hole),
-   the 15 split rows, the estimates source, D3, D5, D6, M1, M3, RF stages 3 and 4.
-4. Protected: the store runs. The daily option save is off since 2026-12-22 23:09 UTC (day 16 of 20; delete nothing; I move the files when the owner makes a private repo). `T-20261222-e7-monthly-run` waits for merlan1996.
+## Order now (Head of Staff, 2026-12-23, 00:42 and 01:07 UTC; owner 00:40 UTC: parallelize, refactor, finish tickets)
+1. Four agents at the same time until the reset (2026-12-23 16:00 UTC), each in its own worktree, builds through the shared queue.
+2. `T-20261223-yahoo-stop` (this change), then `T-20261222-price-source-stop` (branch claude/live-closes), then the weekly premium run where the key is.
+3. RF stage 3a (test files), stage 4 with the helper rules; 3b (split of `paper.rs`) after the word of Quant.
+4. `T-20261222-session-cost`, `T-20261223-next-earnings-date-error`, the four official series, the four Yahoo replacement tickets, the 15 split rows, `T-20261206-missing-price-files`, D3, D5, D6, M1, M3.
+5. Moved: Economics has economics-data, fred-local, e7-monthly-run, premium-series-new-base. Fundamental Research has filing-values, share-fault-follow-up, gone-return-hole, m3-pre2009. I review their code.
+6. Protected: the store runs (no price and no estimate since 2026-12-23). The daily option save is off (day 16 of 20; delete nothing).
+Done 2026-12-23: PR 611 (window guard, append-only records).
 Done 2026-12-22: PRs 571, 575, 576, 583 (B3 part 1), 587 (scale errors).
 Done: M6 (v6 blind read, PR 444, TOTAL FAIL); RF stage 1 (PR 488, 8 of 131 key changes avoided); RF stage 2
 (PRs 490-492; 4 findings in T-20261206-helper-rule-differences) and 2b (PR 493: walk 128 -> 62 files, 13 of 131 avoided).

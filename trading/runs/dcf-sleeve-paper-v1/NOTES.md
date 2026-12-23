@@ -10,3 +10,8 @@ proposes no change to the rule, the list or the dates of the sleeve; any change 
 A test backtest of the option `--live-closes` (value-rank, 9 tickers, 2026-11-02 to 2026-12-21) read this window (`window-read-20261222T212114Z.json`). It held no position
 and printed no number. Quality and Risk: the ruling on the first read holds for this read too. The agent then tried to delete the record; the permission system
 stopped it, not a control of this repo (incident in the record of Quality and Risk). See `T-20261222-window-guard`.
+
+## 2026-12-23: a known fault of the value, found after the first orders (quant)
+The model gives the part of outside owners to the listed shares (`trading/research/2026-12-23-dcf-outside-owners.md`, ticket `T-20261223-outside-owners`). Seven of the 20 names of `targets-2026-12-08.csv`
+have it: RYAN, KNTK, VIRT, VNOM, DVA, PR and CF. Ruling of Quality and Risk, 2026-12-23: v1 goes on as registered. Its result page must name this fault and the seven names, and say that v1 was not
+changed after the fact. A corrected model is a new version with its own entry.

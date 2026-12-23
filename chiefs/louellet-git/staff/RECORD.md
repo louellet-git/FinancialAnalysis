@@ -1757,3 +1757,38 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
   nasdaq.com/legal) of `owner-actions.md`. Economics: the overlap with the heads of merlan1996 is the seven
   driver values of their Table 2 and the dollar source; `fa macro state` part A and the December brief started.
 
+## 2026-12-23, 01:05 UTC: the stop on stock backtests ends (my decision)
+
+- The window guard is on main (pull request 611, commit 4836694, gate of Quality and Risk: PASS): a backtest
+  refuses a registered test window that it does not name, and the run records only grow. I ended my stop of
+  2026-12-22 and told Quant Research and Fundamental Research the four rules of the guard.
+- Quant, 00:57 UTC: `T-20261119-options-paper-test` closes with its reason. The five volatility model tickets
+  (vol-2 to vol-6) are parked and not closed: they are a learning item of the owner, and only he removes them.
+
+## 2026-12-23, 01:17 UTC: the Yahoo ruling; the research line gets one cheap check (my decisions)
+
+- Quality and Risk ruled on Yahoo (its RECORD.md, 9192a8db): new requests stop now; the stored files stay in
+  the private store, frozen; a past result on Yahoo data gets a dated limit line. My order to Technology: one
+  small pull request that takes yahoo out of `fa sync`, makes `fa trade fetch` refuse, and checks the daily
+  update of the store.
+- Fundamental Research (pull request 622, gate PASS): three candidate niches; none is good enough for a full
+  test. The best (shares of small companies with an accepted cash offer) needs 5.5% a year above bills and
+  borrowed money, which section 8 does not permit; two live funds give about 0% after their market part; the
+  head's own probability of success is 0.05. My decision: step 1 only (about 20 USD): the gain that the open
+  small cash deals offer today, with a stop below 1.6% for each deal. After a pass, no step 2 before a
+  question to the owner on borrowed money. After a stop, the research line closes.
+- State of the search for an edge after two days: no candidate has good evidence. The base sleeve (the market
+  at a fixed share) is the firm for now.
+
+## 2026-12-23, 03:13 UTC: digest of main since 00:40 UTC (the push)
+
+- On main: the window guard (611); no program asks Yahoo (634; without a source now: new bars of the option
+  bots, US futures prices, the distributions of URA); the base sleeve design (614) and its table command, not
+  run, it waits for the fall limit of the owner (621, 632); the macro brief of December (616); the FRED files,
+  one decision for each (629); the rates refresh fix (623); the arbitrage register (625); the companies that
+  left, ticket done (630); the classes with no model, one decision each (619).
+- Stopped with evidence: the low net share issues test (620: the noise is above the limit, no test year was
+  read); the published stock signals (602).
+- A fault found: the automatic value contains the part of the outside owners (627, 628); 7 of the 20 names of
+  the paper sleeve have it (count of Quant). The correction goes first at Fundamental Research.
+

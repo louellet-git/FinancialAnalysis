@@ -16,6 +16,7 @@ USAGE:
   fa rates curve [--real] [--date D]              one full Treasury curve
   fa rates history --tenor 10Y --start D [--end D] [--real]
   fa rates nyfed --rate SOFR|EFFR|OBFR|TGCR|BGCR [--date D]
+  fa rates nyfed --from D [--to D] --out FILE [--rate R]  history in one file (default EFFR and SOFR)
   fa rates inflation [--date D]                   breakevens, 5y5y forward, CPI (BLS)
   fa rates fred --series ID [--start D] [--raw]   any FRED series
   fa rates derived --out DIR [--from-year Y] [--to-year Y]  T10Y3M, DFII10, T10YIE from the Treasury curves, FRED form
@@ -54,6 +55,7 @@ USAGE:
   fa prices get TICKER... [--tickers-file F] [--source S] [--full]   daily price history into data/raw (fa prices --help)
   fa prices intraday SYMBOL [--interval 1m|5m] --from D [--to D]   1- and 5-minute bars of Alpaca (free key) into data/raw/trading
   fa arb run --symbol T --date D [--time HHMM] [--rate R] [--out PATH]   # register checks on one stored snapshot (cache only)
+  fa arb run --symbol T --from D --to D [--rate R] [--out PATH]         # the same on each stored date; breaks that stay
   fa options snapshot SYMBOL [--source alpaca] | history SYMBOL --date D | --from D --to D
                                                   option chain of today, or the surface of past dates from daily closes (fa options --help)
   fa prices show TICKER [--from D] [--to D] | last TICKER... | check TICKER... [--sources A,B]
@@ -99,6 +101,7 @@ USAGE:
   fa trade paper [BOT]... [--no-refresh] [--no-live]   forward paper trading (signals on the Alpaca indicative chain) (fa trade paper --help)
   fa trade pricecheck --from D --to D [--fetch]   gap between the model price and the Alpaca historical bar close (fa trade pricecheck --help)
   fa trade insurer [--bars]   backtest of one SPY put credit spread at a time, model and Alpaca bars (fa trade insurer --help)
+  fa trade base-sleeve [--cache DIR]   the table of the base sleeve: a fixed share in the market, the rest in bills; L from trading/sleeves/base-sleeve.toml (fa trade base-sleeve --help)
   fa trade premium [--horizon N] [--lag N]   implied against realised variance of SPY (VIX 21 days, VIX1D 1 day)
   fa algo run|replay --strategy demo [--date D] [--poll-secs N] [--max-pos N] [--max-loss USD] ...   algo engine, own paper simulator, no order (fa algo --help)
   fa sync [TICKER...] [--tickers-file F] [--only A,B] [--skip A,B] [--force] [--dry-run] [--max-minutes N]
@@ -221,6 +224,17 @@ fn rates(fa: &Fa, rest: &[String]) -> financial_analysis::Result<ExitCode> {
     match sub.as_str() {
         "snapshot" => print_json(&fa.snapshot(date)?),
         "yield" => print_json(&fa.treasury_yield(&flag(&args, "--tenor").unwrap_or_else(|| "10Y".into()), date, real)?),
+        "nyfed" if has(&args, "--from") || has(&args, "--to") || has(&args, "--out") => {
+            let (Some(from), Some(out), None) = (flag(&args, "--from"), flag(&args, "--out"), date) else {
+                return Ok(usage_error("rates nyfed history needs --from D and --out FILE, and takes no --date"));
+            };
+            if has(&args, "--to") && flag(&args, "--to").is_none() {
+                return Ok(usage_error("--to needs a date"));
+            }
+            let one = flag(&args, "--rate");
+            let names: Vec<&str> = one.as_deref().map_or(financial_analysis::rates_nyfed::DEFAULT_RATES.to_vec(), |r| vec![r]);
+            print_json(&fa.nyfed_file(&names, &from, flag(&args, "--to").as_deref(), std::path::Path::new(&out))?)
+        }
         "nyfed" => print_json(&fa.nyfed(&flag(&args, "--rate").unwrap_or_else(|| "SOFR".into()), date)?),
         "curve" => print_json(&fa.curve(date, real)?),
         "history" => {
@@ -422,6 +436,10 @@ fn dispatch(fa: &Fa, args: &[String]) -> financial_analysis::Result<ExitCode> {
                 Ok(code) => Ok(ExitCode::from(code as u8)),
                 Err(e) => Ok(usage_error(&e)),
             },
+            Some("base-sleeve") => match financial_analysis::trading::base_sleeve::command(&fa.repo, &args[2..]) {
+                Ok(code) => Ok(ExitCode::from(code as u8)),
+                Err(e) => Ok(usage_error(&e)),
+            },
             Some("fetch") => match financial_analysis::trading::fetch::command(financial_analysis::trading::data::Store::from_env(&fa.repo).dir(), &args[2..]) {
                 Ok(code) => Ok(ExitCode::from(code as u8)),
                 Err(e) => Ok(usage_error(&e)),
@@ -442,7 +460,7 @@ fn dispatch(fa: &Fa, args: &[String]) -> financial_analysis::Result<ExitCode> {
                 Ok(code) => Ok(ExitCode::from(code as u8)),
                 Err(e) => Ok(usage_error(&e)),
             },
-            _ => Ok(usage_error("trade needs a command: backtest, fetch, insurer, paper, premium or pricecheck")),
+            _ => Ok(usage_error("trade needs a command: backtest, base-sleeve, fetch, insurer, paper, premium or pricecheck")),
         },
         Some("usage") => match financial_analysis::usage::command(&fa.repo, &args[1..]) {
             Ok(code) => Ok(ExitCode::from(code as u8)),
