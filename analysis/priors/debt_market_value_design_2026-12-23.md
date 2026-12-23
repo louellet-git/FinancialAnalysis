@@ -45,3 +45,14 @@ All facts are those of the filing for e or earlier filings. There is one run and
 - The page gives the change of the value for the list on the four dates (2019-01-11, 2020-04-17, 2023-10-20, 2026-12-15): median, quartiles, the ten largest, and the premium of the list.
 - The sleeve `dcf-sleeve-paper-v1` and `fa dcf premium-series` keep the old rule.
 - Gate: `model-validator` and `code-reviewer`, run by Quality and Risk.
+
+## Readings fixed before the run (2026-12-23)
+Seen: the counts only. 1,885 fiscal years have a fair value and a book value; 149 have F outside 0.6 to 1.4; 1,736 count (216 companies). The first count (1,612) asked for a ladder also.
+1. **Filing.** For each year end, the first 10-K that gives the book value. Fair value, book value, ladder and interest come from that one filing.
+2. **Fair value**, the first tag with a value: `LongTermDebtFairValue`, `DebtInstrumentFairValue`, `DebtLongtermAndShorttermCombinedAmountFairValue`.
+3. **Book value**, the first tag with a value: `LongTermDebt`, `DebtLongtermAndShorttermCombinedAmount`, `DebtInstrumentCarryingAmount`, `LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities`,
+   `DebtAndCapitalLeaseObligations`, `LongTermDebtNoncurrent`, `LongTermDebtAndCapitalLeaseObligations`.
+4. **Interest**: `InterestExpense`, `InterestExpenseNonoperating`, `InterestExpenseDebt`, `InterestAndDebtExpense`, `InterestPaidNet`, `InterestPaid` (a period of 350 to 380 days).
+5. **Test D2** uses the ladder and the coupon of the 10-K of the year before for M(e) and for M(e-1): this is what the model knows on the date e. Its rows need F(e-1) in 0.6 to 1.4 and 3 or more ladder amounts.
+6. **Test D1** uses the ladder and the coupon of the filing for e.
+7. A row of D1 or D2 is out when M has no value. The page gives the counts. Banks and insurers stay in the test, although the model gives them no value.
