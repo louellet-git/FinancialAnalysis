@@ -8,6 +8,7 @@ head: quant
 order: 2
 story: E6.S1
 branch: claude/quant-model-docs
+merged: pull request 665
 created: 2026-11-20
 acceptance: Each model of the list has a model document (at most 120 lines) and each assumption of it has a record (at most 60 lines), and the table of the model document names each record.
 ---
