@@ -1,0 +1,19 @@
+PREMIUM SERIES 2020-01-10 to 2020-05-01: 17 Fridays, 503 tickers, with the bridge. No random part. A market-implied value is a measurement, not an input. The list is a list of today's names (survivorship).
+  2020-01-10 anchor 2020-01-10 curve gsw 2020-01-10 s1 0.0456 (354/503 with a value) ret - (n 0) | 38.8 s
+  2020-01-17 anchor 2020-01-17 curve gsw 2020-01-17 s1 0.0438 (354/503 with a value) ret 0.0243 (n 478) s2 premium 0.0159 rates -0.0008 change 0.0194 | 75.3 s
+  2020-01-24 anchor 2020-01-24 curve gsw 2020-01-24 s1 0.0456 (355/503 with a value) ret -0.0073 (n 478) s2 premium -0.0230 rates 0.0141 change -0.0087 | 78.0 s
+  2020-01-31 anchor 2020-01-31 curve gsw 2020-01-31 s1 0.0478 (356/503 with a value) ret -0.0229 (n 478) s2 premium -0.0432 rates 0.0170 change -0.0191 | 77.6 s
+  2020-02-07 anchor 2020-02-07 curve gsw 2020-02-07 s1 0.0462 (357/503 with a value) ret 0.0266 (n 478) s2 premium 0.0246 rates -0.0065 change 0.0325 | 78.8 s
+  2020-02-14 anchor 2020-02-14 curve gsw 2020-02-14 s1 0.0454 (358/503 with a value) ret 0.0193 (n 478) s2 premium 0.0077 rates -0.0006 change 0.0172 | 80.4 s
+  2020-02-21 anchor 2020-02-21 curve gsw 2020-02-21 s1 0.0478 (357/503 with a value) ret -0.0094 (n 478) s2 premium -0.0311 rates 0.0125 change -0.0122 | 75.9 s
+  2020-02-28 anchor 2020-02-28 curve gsw 2020-02-28 s1 0.0565 (363/503 with a value) ret -0.1164 (n 478) s2 premium -0.1181 rates 0.0279 change -0.1148 | 76.4 s
+  2020-03-06 anchor 2020-03-06 curve gsw 2020-03-06 s1 0.0577 (364/503 with a value) ret -0.0001 (n 478) s2 premium -0.0126 rates 0.0248 change 0.0078 | 76.2 s
+  2020-03-13 anchor 2020-03-13 curve gsw 2020-03-13 s1 0.0629 (363/503 with a value) ret -0.1105 (n 478) s2 premium -0.0548 rates -0.0151 change -0.0883 | 87.3 s
+  2020-03-20 anchor 2020-03-20 curve gsw 2020-03-20 s1 0.0740 (362/503 with a value) ret -0.1668 (n 478) s2 premium -0.1126 rates -0.0006 change -0.1463 | 75.8 s
+  2020-03-27 anchor 2020-03-27 curve gsw 2020-03-27 s1 0.0650 (362/503 with a value) ret 0.1305 (n 480) s2 premium 0.0635 rates 0.0151 change 0.1027 | 77.5 s
+  2020-04-03 anchor 2020-04-03 curve gsw 2020-04-03 s1 0.0680 (362/503 with a value) ret -0.0425 (n 480) s2 premium -0.0135 rates 0.0053 change -0.0197 | 75.4 s
+  2020-04-10 anchor 2020-04-09 curve gsw 2020-04-09 s1 0.0578 (362/503 with a value) ret 0.1517 (n 480) s2 premium 0.0936 rates -0.0059 change 0.1195 | 77.7 s
+  2020-04-17 anchor 2020-04-17 curve gsw 2020-04-17 s1 0.0568 (362/503 with a value) ret 0.0105 (n 480) s2 premium 0.0301 rates 0.0054 change 0.0363 | 76.4 s
+  2020-04-24 anchor 2020-04-24 curve gsw 2020-04-24 s1 0.0583 (362/503 with a value) ret -0.0178 (n 480) s2 premium -0.0154 rates 0.0035 change -0.0132 | 77.2 s
+  2020-05-01 anchor 2020-05-01 curve gsw 2020-05-01 s1 0.0589 (363/503 with a value) ret 0.0036 (n 480) s2 premium -0.0066 rates -0.0016 change -0.0033 | 75.0 s
+DONE 17 weeks in 1279.9 s (75.3 s each); switch week: none; file /home/user/run-out/seg-2020-01-10.csv
