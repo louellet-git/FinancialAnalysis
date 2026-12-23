@@ -362,6 +362,7 @@ cargo run --bin fa -- verdict IBM --price 231.09 --rf-date today --rating A-
 cargo run --bin fa -- bonds over10y --rating A-
 cargo run --bin fa -- forwards --date 2026-11-13   # GSW zero-coupon yields and forward rates (Rust only)
 cargo run --bin fa -- forwards check               # GSW against Treasury par yields, exit 1 on mismatch
+cargo run --bin fa -- forwards check --stats --from-store   # GSW minus Treasury par by tenor, stored files only
 cargo run --bin fa -- futures roots                 # contract facts of each root
 cargo run --bin fa -- futures quote ESZ26            # last daily value and last trade (Yahoo); VXZ26 uses Cboe
 cargo run --bin fa -- futures history ZQX26 --start 2026-11-01   # daily values of one contract
@@ -381,6 +382,7 @@ cargo run --bin fa -- report IBM                   # one-page HTML report -> dat
 cargo run --release --bin fa -- recon bonds --date 2026-11-17   # bond values from our rates vs market prices
 cargo run --release --bin fa -- recon bills --date 2026-11-17   # test each cause of the bill difference
 cargo run --release --bin fa -- recon rich-cheap --date 2026-11-17   # fitted curve, rich and cheap candidates after cost
+cargo run --release --bin fa -- recon rich-cheap --dates 2026-10-15,2026-11-18 --bills-by-bucket   # bill residuals by maturity bucket, stored files only
 cargo run --release --bin fa -- recon history                   # the difference over the cached dates: persistence, half-life
 cargo run --release --bin fa -- recon explain --date 2026-11-18   # regression of the difference on SOMA share, stripping, age, size, futures; the old 30-year bonds
 cargo run --release --bin fa -- serve             # local viewer in the browser
