@@ -56,3 +56,17 @@ Seen: the counts only. 1,885 fiscal years have a fair value and a book value; 14
 5. **Test D2** uses the ladder and the coupon of the 10-K of the year before for M(e) and for M(e-1): this is what the model knows on the date e. Its rows need F(e-1) in 0.6 to 1.4 and 3 or more ladder amounts.
 6. **Test D1** uses the ladder and the coupon of the filing for e.
 7. A row of D1 or D2 is out when M has no value. The page gives the counts. Banks and insurers stay in the test, although the model gives them no value.
+
+## Correction after the gate of Quality and Risk (2026-12-23, written before the code and before the second run)
+Quality and Risk found that the rule in the model was not the rule that D2 measured, and that `min(note, long-term debt + short-term borrowings)` can bring back a pair of two scopes (TMO). This section replaces the book value rule.
+
+**The book value in F.** NB is the book value of the note (the registry pair). B is long-term debt + short-term borrowings of the balance sheet of the same filing. D is the issue discount and cost of the same filing
+(`DebtInstrumentUnamortizedDiscountPremiumAndDebtIssuanceCostsNet`, else `DebtInstrumentUnamortizedDiscountPremiumNet`).
+1. NB is not more than 1% above B, or the filing has no B: F uses NB. This is the pair of one scope, with no change.
+2. NB is more than 1% above B, D is above 0, and NB - D is within 1% of B or of the long-term debt alone: the note gives the principal, and F uses NB - D (UNP: 33.49 - 1.68 = 31.81).
+3. In each other case the note and the balance sheet have two scopes that the facts do not explain: R = 1, so the debt stays at its book value.
+
+The 1% is a judgement: about one point of F moves the value of a company with normal debt by less than its P50 noise. It was not fitted on a value.
+
+**One code path.** `fa dcf debt-check` uses the registry pairs, the note and the functions of the model. D1 and D2 run one time more with this rule. The pass rule of D2 does not change (median error at least 20% below the better simple rule).
+The page gives the first run and this run next to each other, also for the split "same scope" and "same scope without 2022". **If D2 fails with this rule, `debt_market` is off by default.**
