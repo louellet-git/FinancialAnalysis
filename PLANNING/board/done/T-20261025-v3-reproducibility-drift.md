@@ -3,7 +3,7 @@ id: T-20261025-v3-reproducibility-drift
 title: Resolve IBM v3 reproducibility drift
 area: ticker:IBM
 status: done
-merged: PR 499
+merged: with the Rust version of `fa dcf scenarios` (on main before PR 499)
 owner: louellet-git
 head: fundamental
 order: 12
