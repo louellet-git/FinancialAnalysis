@@ -2,12 +2,12 @@
 id: T-20261119-evaluator-reit
 title: Build the value model for REITs
 area: engine
-status: backlog
+status: in-progress
 owner: louellet-git
 head: fundamental
 order: 5
 story: E3.S1
-branch:
+branch: claude/f-reit-1223
 created: 2026-11-19
 acceptance: `fa dcf auto` gives a value range for a company of the template `reit` from a model of funds from operations, with a net-asset-value check, and a point-in-time test on the REITs in the panel reports the coverage of its bands.
 ---

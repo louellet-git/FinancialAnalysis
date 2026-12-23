@@ -1,0 +1,15 @@
+---
+id: T-20261223-base-sleeve
+title: The base sleeve, the market with one risk control rule: the design page, then one measurement
+area: trading
+status: review
+owner: louellet-git
+head: quant
+story: E4.S7
+order: 1
+branch: claude/quant-base-sleeve
+created: 2026-12-23
+requested_by: louellet-git
+acceptance: The design page passes the gate of Quality and Risk. The owner gives L. One run prints the table of the page for each share, and the share follows from L.
+---
+Order of the Head of Staff, 2026-12-23. Page: `trading/research/2026-12-23-base-sleeve-design.md`. The run waits for the gate and for L.

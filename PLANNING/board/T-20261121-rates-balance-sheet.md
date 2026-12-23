@@ -2,13 +2,13 @@
 id: T-20261121-rates-balance-sheet
 title: The effect of a change of the yield curve on the assets and liabilities of a company (debt, investments, pensions), next to the effect on the discount rate
 area: engine
-status: backlog
+status: in-progress
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 0.007
 story: E2.S2
-branch: claude/premium-series
+branch: claude/debt-market-value
 created: 2026-11-21
 acceptance: (1) This design is committed before any measurement; (2) a measurement for the S&P 100 (no model change): for each company, the change of the market value of its debt, of its interest-bearing investments and of its pension obligation for the curve change of the week to 2026-11-20, from SEC facts, as points of its equity value, next to the rates part of `fa dcf attribute`; (3) a decision on a model change, with its own written test (a backtest) before it changes any value.
 ---
