@@ -45,5 +45,44 @@ segment), CMI, CVNA, PII and CSCO (6%). CNH has the template `bank`. No other na
   run without a new date and a reason in this file. If more than 1 label in 5 is wrong, the label does not go on main.
 
 ## Limits
-- A company that tags neither variable has no label. IBM is a known case.
+- A company that tags neither variable has no label. (Correction of 2026-12-23: IBM is not such a case. It tags its lease receivable, 2.5% of total assets.)
 - Part (2), the value of the two businesses, waits: it needs a value for the lender, and the bank model failed its tests.
+
+## Result of version 1 (2026-12-23): C4 FAIL
+One run on 1,003 names, prices of 2026-12-15, code 99e3739c, data store 385e6c48e. C1, C2 and C3 pass. 16 names have the label. I read the last 10-K of
+each name. **4 of 16 labels are wrong (25%; the limit is 20%).** Version 1 does not go on main.
+
+| Names | What the 10-K says | Label |
+|---|---|---|
+| CAT, DE, F, GM, PCAR, SNA, DELL, HPE, KMX | A finance business that lends to the buyers of the products of the company | right |
+| XYZ, MELI | Loans to its own sellers and consumers, paid in part with loan facilities or securitizations | right |
+| SHOP | Loans to its own merchants, 10.7% of total assets; it reports no debt | right, with a doubt |
+| KKR | Mortgages and other loans that its insurance business holds as investments | wrong |
+| LPLA | Loans to financial advisors when they join; many are not paid back in cash | wrong |
+| CHYM | Pay advances that a bank makes and CHYM buys; they are paid back in days, so the flow is 252% of assets and the balance is 4% | wrong |
+| RPRX | Bought drug royalties, which the accounting rules treat as loans | wrong |
+
+I made the decision on CHYM: with CHYM as right, the result is 3 of 16 (19%), a pass. A doubt counts against the label.
+
+| Names with a share of 5% to 10%, no label | What the 10-K says |
+|---|---|
+| CSCO (6.4%) | Cisco Capital lends to customers: a finance arm below the limit |
+| VZ (7.7%) | Phones that customers pay in parts: no separate finance business |
+| FNF (7.2%), GLXY (5.7%) | An insurer and a digital-asset broker: no finance arm |
+
+## Version 2, written on 2026-12-23 before its run
+**Reason.** Three of the four wrong names are finance companies. A captive finance arm is a lender inside a company whose main business is not finance.
+
+**One change.** A company of the sector `Money` (the Fama-French 12 sector of its SIC code, as in `fa dcf implied`) has no label. A company with no SIC code
+is not in `Money`. All other parts of the rule stay, also the 10%. On the 1,003 names, version 2 gives 13 labels, and 1 is wrong (RPRX). This
+number is not a test, because I made the change after I saw these names.
+
+**The test (C5), on names that I did not see.** One run on `rust/mapcheck/universe/next1000.txt`, prices of 2026-12-15. HOG and PII do not count, because
+I saw their tags before version 1. I read the last 10-K of each name with a label.
+- A label is right when the 10-K says that the company lends to its own customers, or finances what they buy from it, and holds these loans. A doubt is a wrong label.
+- Pass: 5 labels or more, and not more than 1 in 5 wrong. In all other cases the label does not go on main.
+- There is no version 3 on these names.
+
+C1 gets one more case (the sector `Money`), and C3 runs again.
+
+**Limit.** The SIC code is the code of today, not the code on a past date (trap #170 of `docs/HIDDEN-ASSUMPTIONS.md`).
