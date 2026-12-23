@@ -21,6 +21,8 @@ small style point is a note. It does not block.
 
 **Records are append-only** (2026-12-22). No person and no agent removes or changes a record of a read, of a run or of an error, also when a
 test made it. Report the error; do not clean it. A test in `rust/tests/` fails when a run or read record of `trading/runs/` is removed or changed.
+The same test compares two logs with main and permits only new rows at the end: `analysis/priors/blind_read_log.tsv` and
+`trading/runs/dcf-sleeve-paper-v1/data_checks.csv`.
 
 ## 2. Independence
 
