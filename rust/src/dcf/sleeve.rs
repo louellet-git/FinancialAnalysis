@@ -298,7 +298,14 @@ struct RuleParams {
 }
 
 const USAGE: &str = "usage: fa dcf sleeve --rule trading/hypotheses/dcf-sleeve-paper-v1.toml --date YYYY-MM-DD [--cache DIR] [--out FILE] [--log FILE] [--exclude T1,T2]\n\
-exit 0: the list; exit 3: REFUSE (no trade on this date; the reason is on stderr and in the log); exit 2: an error";
+exit 0: the list; exit 3: REFUSE (no trade on this date; the reason is on stderr and in the log); exit 2: an error\n\
+   or: fa dcf sleeve --share-check PINNED.csv --date YYYY-MM-DD [--cache DIR]\n\
+compares the share counts of the pinned engine with the counts of the present mapping at the data cut of --date; no list, no log.\n\
+PINNED.csv is the file of `fa dcf screen --out` of the build of the pinned commit (run it with the universe of the rule,\n\
+--as-of the data cut and --sims 1: the counts do not depend on the paths). Make it on the day of the build: `screen` does\n\
+not cut the facts at the date, so a filing after the data cut can be in its counts. A candidate is a row of the standard template with\n\
+a count. exit 0: all ratios (pinned / present) are from 0.5 to 2; exit 3: STOP, a ratio is outside or a candidate has no\n\
+present count, and a person decides before the targets file; exit 2: an error";
 
 /// The fixed place of the log of the data check (rule 7), from the repository root.
 pub const LOG: &str = "trading/runs/dcf-sleeve-paper-v1/data_checks.csv";
@@ -331,6 +338,7 @@ pub(crate) fn csv_field(s: &str) -> String {
 /// `Ok(true)`: the list; `Ok(false)`: REFUSE.
 pub(crate) fn run(repo: &Path, args: &[String]) -> R<bool> {
     let (mut rule, mut date, mut cache, mut out, mut log, mut exclude) = (None, None, repo.join("data").join("raw"), None, repo.join(LOG), Vec::<String>::new());
+    let mut share_check = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let mut val = || it.next().cloned().ok_or_else(|| DcfError(format!("{a} needs a value")));
@@ -340,9 +348,17 @@ pub(crate) fn run(repo: &Path, args: &[String]) -> R<bool> {
             "--cache" => cache = val()?.into(),
             "--out" => out = Some(val()?),
             "--log" => log = val()?.into(),
+            "--share-check" => share_check = Some(val()?),
             "--exclude" => exclude = val()?.split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect(),
             other => return e(format!("unknown option {other}")),
         }
+    }
+    if let Some(pinned) = share_check {
+        if rule.is_some() || out.is_some() || !exclude.is_empty() {
+            return e("--share-check takes --date and --cache only");
+        }
+        let Some(date) = date.filter(|d| crate::curve::parse_iso(d).is_some()) else { return e("--share-check needs --date YYYY-MM-DD") };
+        return super::share_check::run(&cache, &pinned, &date);
     }
     let (Some(rule), Some(date)) = (rule, date) else { return e("--rule and --date are necessary") };
     if crate::curve::parse_iso(&date).is_none() {
