@@ -359,3 +359,31 @@ The code reads Yahoo in `fa sync` (prices, intraday and futures, as one of the h
    permitted source until the replacement exists. A decision needs the result again on the replacement data."
 4. Quality and Risk is not a lawyer. This ruling is the safe side of the terms as Technology read them; the owner can
    change it.
+
+## Ruling: values derived from Alpaca market data (2026-12-23, 06:00 UTC)
+
+Source: the read of the Head of Technology (2026-12-23) of the NYSE Market Data Display Services Agreement (2013-03-04) and the
+NASDAQ OMX Global Subscriber Agreement (2013.1), which the Alpaca customer agreement takes in "if I am provided access to such data".
+NYSE paragraph 1: Market Data includes "all information that derives from any such information"; paragraph 5: no furnishing to
+another person; paragraph 11: a nonprofessional subscriber, "personal, non-business use". NASDAQ section 12: a processed element is
+Information only if it can be "identified, recalculated or re-engineered" or used "as a substitute". The strict reading applies until
+a better source says otherwise. This ruling ends the hold of the Head of Staff of 05:43 UTC and replaces it.
+
+Three classes of a number:
+- **Class P (a price):** a quote, a close, a bar, an option price, or a number from which one of them can be calculated again: a return
+  of one name or one contract over a stated period, a price relative, a value of one position with its count. Never on a page of the
+  repo and never in the store (the rule of PR 559 stays). Only the session cache of the key holder holds it.
+- **Class A (our own account and our own strategies):** equity, P&L, fall from the peak, the return or excess return of a sleeve or a
+  strategy, counts of trades, PASS or BREACH. This is information of our own account at the broker, not a market-data product.
+  Permitted on a page of the repo, as a total of a sleeve, a strategy or the account; never with the price, the count and the name of
+  one position together.
+- **Class M (a market statistic made from Alpaca prices):** for example the implied premium of a list from run-time closes, a statistic
+  of many names. Not class P, so NASDAQ section 12 does not cover it, but NYSE paragraph 1 can. Not on a page of the repo and not in the
+  store from now, until the owner answers row J1 or a source with terms that permit it gives the same number.
+
+Numbers already in the repo: history is not rewritten. In the present text, a class P number is removed by a dated pull request; a
+class A number stays; a class M number is taken off the page with a dated note (PR 642 does this for the premium of 12-18). The store
+folder `series/premium/d704b4994a13/2026-12-18` (class M, written once) stays until the owner answers J1; no new class M point.
+
+What the owner's answer to J1 changes: only class M and the store. If his answer permits the use, class M can come back with its
+label. If it does not, the 12-18 folder leaves the store by a new commit. Class P and class A do not change with his answer.
