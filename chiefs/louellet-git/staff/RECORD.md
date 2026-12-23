@@ -1780,3 +1780,15 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
 - State of the search for an edge after two days: no candidate has good evidence. The base sleeve (the market
   at a fixed share) is the firm for now.
 
+## 2026-12-23, 03:13 UTC: digest of main since 00:40 UTC (the push)
+
+- On main: the window guard (611); no program asks Yahoo (634; without a source now: new bars of the option
+  bots, US futures prices, the distributions of URA); the base sleeve design (614) and its table command, not
+  run, it waits for the fall limit of the owner (621, 632); the macro brief of December (616); the FRED files,
+  one decision for each (629); the rates refresh fix (623); the arbitrage register (625); the companies that
+  left, ticket done (630); the classes with no model, one decision each (619).
+- Stopped with evidence: the low net share issues test (620: the noise is above the limit, no test year was
+  read); the published stock signals (602).
+- A fault found: the automatic value contains the part of the outside owners (627, 628); 7 of the 20 names of
+  the paper sleeve have it (count of Quant). The correction goes first at Fundamental Research.
+
