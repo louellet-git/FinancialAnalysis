@@ -1699,3 +1699,61 @@ What I did (23:07 to 23:20 UTC):
   ticket with a date for the look in March 2027. A second commodity starts only on his word.
 - Cost: about 30 USD of session cost of Economics for the cobalt work (its number), against the limit of 300.
 
+## 2026-12-23, 00:16 UTC: a second message of Claude Duet with the Allow of the owner
+
+The text, exact: "Send the decisions of Claude Duet to the heads and go full speed. Merge pull requests 562 and 577."
+It came from the coordinator session with his Allow at 00:16:33 UTC, not as his own line in my session.
+
+- The system note on the message is the same as at 23:06 UTC: the Allow gives no new permission and answers no
+  permission request, and I message no session that I did not start for the text. So I did not send it to the
+  heads and I did not try the two merges again (the permission check of my session refused them at 23:10 UTC).
+- My answer to Claude Duet: the owner can do both himself. Way 1: he opens my session and types the line there.
+  Way 2: one click on "Merge" for each pull request on GitHub, and Claude Duet sends the decisions to each head
+  session on a card with his Allow. I gave it the text for the heads.
+
+## 2026-12-23, 00:39 and 00:40 UTC: his own words in my session
+
+- 00:39 UTC, exact: "Why did you stop work?"
+- 00:40 UTC, exact: "Ignore duet, please keep working. Parallelize, parallelize, parallelize. Refactor and finish tickets."
+- My answer: I did not stop the heads; I held only the two things that the message of the coordinator asked for
+  and that its system note did not let me do (messages to the heads for it, and the two merges that the
+  permission check refused). That hold cost about 90 minutes of extra direction, and it was too narrow: his
+  words of 2026-12-22 ("continue work", "Please take ownership") already let me direct the heads.
+- What I did (00:39 to 00:42 UTC): two orders to each of the five heads. Full speed until the reset of 16:00 UTC;
+  four agents at the same time for each head, each in its own worktree; open tickets and the refactoring first
+  (stage 3 now, on files that the open pull requests of Quant do not hold); the six tickets in review go to
+  main first; the window guard stays first for Technology. To make more parallel work, eight tickets of
+  Technology (26 open) move for this push: four to Economics (3 open), four to Fundamental Research.
+- "Ignore duet": the decisions that came through the coordinator have no weight of their own. By my own
+  decision the daily option save stays off (no program needs the quotes; no file is deleted) and the route
+  stays (the market return with risk control as the base, one research line). Not decided by him: the test of
+  the compaction window, and the merges of pull requests 562 and 577.
+- Board at 00:40 UTC: 72 open tickets (Technology 26, Quant 25, Fundamental 10, the owner 4, Economics 3,
+  Quality 3, Staff 1); 48 of them were logged by him.
+
+## 2026-12-23, 00:43 UTC: first results of the push, and one ask for him
+
+- Quant (pull request 614, at the gate): the design page of the base sleeve. Its result: a fixed share of the
+  market is the risk control; no volatility target (over 117 months the live S&P 500 risk control index and a
+  fixed mix of the same volatility both gave 7.7% a year above cash; number of Quant, not checked by me).
+  Ask for him: the largest fall from the peak that he accepts (row G1 of `owner-actions.md`).
+- Quant: the replay test, the rehearsal, the firing texts, the exposure check and the class-share refusal are
+  built on one branch. They go as one pull request when pull request 562 is on main. So 562 holds eight owner
+  tickets and this batch.
+- Quality: the verdict on the two reads of registered windows is on main (the forward test of the stock sleeve
+  stays valid; the value-rank window 2023 to 2026 is not clean). At most two builds at the same time on its
+  machine. First gates of the week: 4 of 23 pull requests failed, 3 of 9 design reads failed.
+- Technology: the window guard is at the gate (pull request 611, two changes built); the run-time read of
+  closes follows it. The overlap with the heads of merlan1996 is three changes of their frozen page R1 only.
+
+## 2026-12-23, 00:52 UTC: sources of estimates; the Yahoo terms (my decisions; two asks for him)
+
+- Technology (page `docs/research/estimates-source-2026-12-23.md`): estimates and report dates have two free
+  sources with conditions; price targets have none. BEA and BLS keys: not now.
+- The Yahoo terms, read at the source by Technology, forbid automated access without permission. My decision:
+  no new use; each Yahoo loader gets a ticket and a replacement (Alpaca at run time, or a source with clear
+  terms); Quality and Risk rules on the present use, the stored files and the past results.
+- For him: rows H1 (a free account at Business Quant and one written question to them) and H2 (a person reads
+  nasdaq.com/legal) of `owner-actions.md`. Economics: the overlap with the heads of merlan1996 is the seven
+  driver values of their Table 2 and the dollar source; `fa macro state` part A and the December brief started.
+

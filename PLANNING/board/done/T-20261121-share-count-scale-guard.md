@@ -2,7 +2,8 @@
 id: T-20261121-share-count-scale-guard
 title: Flag a share count that is about 1000 times its neighbors in the mapping
 area: importer
-status: review
+status: done
+merged: https://github.com/louellet-git/FinancialAnalysis/pull/587
 owner: louellet-git
 requested_by: louellet-git
 head: technology
@@ -99,3 +100,5 @@ uses the cover count of the same filing. A row with "no data" in (a) rests on (b
 | 3 | STAA | diluted | 2011-12-30 | 10-K, 2013-03-12 | 3.688e04 | 3.688e07 | 3.688e07 | 3.37e07 | 3.655e07 | scale error |
 | 3 | TER | outstanding | 2019-12-31 | 10-Q, 2020-08-03 | 1.664e05 | 1.664e08 | 1.664e08 | no data | 1.707e08 | scale error |
 | 3 | TS | basic | 2021-12-31 | 20-F, 2022-03-31 | 1.181e06 | 1.181e09 | 1.181e09 | no data | 1.181e09 | scale error |
+
+The effect table above was measured before A-047 (the base revenue of four quarters, pull request 588) came to main.

@@ -2,7 +2,8 @@
 id: T-20261120-arb-4-futures-basis
 title: Compare futures with their spot and carry, and the VIX options with the VX futures
 area: trading
-status: backlog
+status: done
+merged: closed with no build, 2026-12-23
 owner: louellet-git
 requested_by: louellet-git
 head: quant
@@ -33,3 +34,6 @@ step: a missing VX history file returns "HTTP 403 ... (no history file)" in `cbo
 and name the skipped contracts in the output, so that "N VX compared" shows the coverage.
 
 State (2026-11-21): step 1 merged in pull request 100 (the old branch `claude/upbeat-cori-a4ykf5` is gone). Steps 2 and 3 wait for the VIX chain copies and the NY Fed rates. The relations go into the register (`T-20261121-arb-invariants`).
+
+**Closed with no build, 2026-12-23** (order of the Head of Staff: close a ticket with its reason if its test cannot decide). Step 1 (the tests of `fa futures check`) is on main (PR 100). Step 2 needs the VX settlement files and a VIX chain of the same minute; the automatic reads of
+Cboe are stopped. Step 3 (ZQ and SR3 against EFFR and SOFR) has no user today. Open step 3 again when a rates strategy needs it.
