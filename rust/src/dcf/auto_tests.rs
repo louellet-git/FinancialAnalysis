@@ -1886,6 +1886,6 @@ fn a_dual_class_filer_with_no_count_at_the_date_is_refused_by_name() {
         Err(Refusal::Missing(v)) => assert_eq!(v, ["shares_diluted"]),
         other => panic!("{:?}", other.err()),
     }
-    // the count of 2026 is in the facts of all filings only: `fa dcf auto --as-of` reads these (no date cut)
+    // the count of 2026 is in the facts of all filings only: `fa dcf auto` with no `--as-of` reads these
     assert_eq!(all_filings.balance.and_then(|b| b.shares), Some(1_044_469_000.0));
 }

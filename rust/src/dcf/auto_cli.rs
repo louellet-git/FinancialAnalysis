@@ -39,7 +39,10 @@ fa dcf auto TICKER [OPTIONS]
   --explain       print each number of the model with its source and rule
   --write FILE    write the model as a TOML file (`fa dcf drivers TICKER --model FILE` runs it)
   --table FILE    parameter table (default analysis/priors/process_priors_2026-11-19.toml)
-  --as-of DATE    date of the model and of the yield curve (default today)
+  --as-of DATE    date of the model (default today). With a date, the company facts are the facts that were filed on or
+                  before it, the price (with no --price) is the last close on or before it (10 days at most), and the yield
+                  curve and the beta are those of it. The parameter table, the default rules, the split table, the SIC
+                  codes and the member lists of the utility and bank classes stay as they are today (one line on stderr)
   --rules K=V,..  change a rule of the builder (a flag is 0 or 1):
                   banks: bank_model (default 0: no company of the template bank has a model; 1: the banks of the set have a value,
                   from a model that failed its tests B3 and B4: a screen, not for a decision)
@@ -85,7 +88,9 @@ fa dcf screen [--tickers-file FILE | TICKER ...] [OPTIONS]
   --jobs N        threads (default: all)
   --prices FILE   CSV `ticker,price` (a header line is allowed); else the last close of the price cache (fa prices get)
   --sims N (4000) paths for each ticker       --seed S (7)
-  --table FILE    parameter table             --as-of DATE
+  --table FILE    parameter table
+  --as-of DATE    date of the model (default today). With a date, the facts, the price close (with no price in --prices),
+                  the yield curve and the beta are those of the date, as for `fa dcf auto` (see its help)
   --rules K=V,..  change a rule of the builder (the list: fa dcf auto --help)
   --implied       also search the cost of capital of year 1 that gives the price (columns model_rate, implied_rate;
                   \"<x\": the price needs a rate below x, where the rate of some paths is not positive)";
@@ -151,6 +156,15 @@ pub(super) fn as_of_of(o: &Opts) -> R<(String, i64)> {
         },
         None => Ok((crate::market::today_iso(), mapcheck::dates::today())),
     }
+}
+
+/// The one line of `fa dcf auto` and `screen` with `--as-of`: what is cut at the date, and the inputs that have no
+/// version of the date (they stay as they are today).
+pub(super) fn as_of_note(as_of: &str, table: &Path) -> String {
+    format!(
+        "fa: --as-of {as_of}: the facts filed after this date and the later closes of the cache are not read. Not cut (as they are today): the parameter table {}, the default rules (equity risk premium, long-run growth), the split table, the SIC codes, the ticker list and the member lists of the utility and bank classes.",
+        table.display()
+    )
 }
 
 /// P50 of a spec.
@@ -588,7 +602,8 @@ pub fn map_inputs(cache: &Path, tickers: &[String], as_of_day: i64, jobs: Option
 
 /// Like `map_inputs`, but the company facts are the facts that were public on `as_of` (`mapcheck::run::check_ticker_filed`:
 /// a fact is kept when its filing date is `as_of` or earlier). The 10-K of the cache fills a missing input only if its filing
-/// date (from the facts that carry its accession) is `as_of` or earlier. `fa dcf auto --as-of` and `fa dcf screen --as-of` do not filter the facts: they use `map_inputs`.
+/// date (from the facts that carry its accession) is `as_of` or earlier. `fa dcf screen --as-of` uses it (`fa dcf auto --as-of` calls
+/// `check_ticker_filed` with the same cut).
 pub fn map_inputs_pit(cache: &Path, tickers: &[String], as_of: &str, as_of_day: i64, jobs: Option<usize>) -> R<(Vec<AutoInputs>, f64)> {
     map_inputs_with(cache, tickers, as_of_day, Some(as_of), MAP_PERIODS, jobs)
 }
@@ -634,10 +649,16 @@ pub(super) fn map_inputs_raw(cache: &Path, tickers: &[String], as_of_day: i64, f
 /// Stages 2 and 3 of the screen for mapped inputs: the market inputs from the cache (yield curve, beta, price), the
 /// models and the paths. `prices` replaces the price of the cache for a ticker.
 pub fn screen_rows(inputs: &[AutoInputs], cache: &Path, as_of: &str, prices: &HashMap<String, f64>, cfg: &ScreenConfig, jobs: Option<usize>) -> R<(Vec<ScreenRow>, ScreenTiming)> {
+    screen_rows_at(inputs, cache, as_of, prices, None, cfg, jobs)
+}
+
+/// `screen_rows` with a price date (`market_at`): `Some(D)` takes the last close on or before `D` for a ticker that
+/// `prices` does not have; `None`: the last close of the cache.
+fn screen_rows_at(inputs: &[AutoInputs], cache: &Path, as_of: &str, prices: &HashMap<String, f64>, price_on: Option<&str>, cfg: &ScreenConfig, jobs: Option<usize>) -> R<(Vec<ScreenRow>, ScreenTiming)> {
     let (curve, index) = curve_and_index(cache, as_of);
     let market_of = |t: &str| -> Market {
         let price = prices.get(t).copied();
-        market_from_cache(cache, t, as_of, price, &cfg.rules, curve.as_ref(), index.as_deref())
+        market_at(cache, t, as_of, price, price_on, &cfg.rules, curve.as_ref(), index.as_deref())
     };
     screen_models(inputs, &market_of, cfg, jobs)
 }
@@ -674,9 +695,17 @@ fn screen_inner(repo: &Path, args: &[String]) -> R<()> {
         None => HashMap::new(),
     };
     let rules = super::auto_pit::parse_rules(o.get("--rules").unwrap_or(""))?;
-    let (inputs, map_s) = map_inputs(&cache, &tickers, as_of_day, jobs)?;
+    // with --as-of, the facts and the price close are those of the date (as for `fa dcf implied`)
+    let cut = o.get("--as-of");
+    if cut.is_some() {
+        eprintln!("{}", as_of_note(&as_of, &table_path(repo, &o)));
+    }
+    let (inputs, map_s) = match cut {
+        Some(d) => map_inputs_pit(&cache, &tickers, d, as_of_day, jobs)?,
+        None => map_inputs(&cache, &tickers, as_of_day, jobs)?,
+    };
     let cfg = ScreenConfig { table: &table, fade: &fade, rules: rules.clone(), sims, seed, implied_rate: o.flag("--implied") };
-    let (rows, timing) = screen_rows(&inputs, &cache, &as_of, &prices, &cfg, jobs)?;
+    let (rows, timing) = screen_rows_at(&inputs, &cache, &as_of, &prices, cut, &cfg, jobs)?;
     if let Some(path) = o.get("--out") {
         let mut text = String::from(CSV_HEADER);
         text.push('\n');
