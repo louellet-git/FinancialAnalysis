@@ -90,7 +90,8 @@ fn a_model_with_no_bridge_fails() {
     assert!(!check(&r.0, "MSFT").passes());
 }
 
-/// Specimen of rule R3: a bridge that does not add up. The tolerance is 0.5% of 12.0B, that is 0.060B.
+/// Specimen of rule R3: a bridge that does not add up. The tolerance is 0.5% of the sum of the absolute
+/// amounts: 0.05975B for 11.95B (difference 0.05B: pass), and 0.05965B for 11.93B (difference 0.07B: fail).
 #[test]
 fn lines_that_do_not_add_up_fail() {
     let r = Repo::new("sum");
@@ -104,6 +105,11 @@ fn a_net_debt_that_is_not_that_of_the_model_fails() {
     let r = Repo::new("model");
     r.write("analysis/ACME/driver_model_paths.toml", "net_debt = 9000000000\n");
     assert_eq!(r.failures(GOOD), ["the net debt of the file is 8.000B and that of driver_model_paths.toml is 9.000B"]);
+    // the tolerance is 0.060B: 0.5% of 12.0B
+    r.write("analysis/ACME/driver_model_paths.toml", "net_debt = 8.059e9\n");
+    assert_eq!(r.failures(GOOD), Vec::<String>::new());
+    r.write("analysis/ACME/driver_model_paths.toml", "net_debt = 8.061e9\n");
+    assert_eq!(r.failures(GOOD).len(), 1);
     r.write("analysis/ACME/driver_model_paths.toml", "shares = 1\n");
     assert_eq!(r.failures(GOOD), ["driver_model_paths.toml: the file has no net_debt"]);
     // the override of a ticker counts too
@@ -125,6 +131,10 @@ fn each_missing_part_of_a_bridge_fails() {
     assert_eq!(one(with("reason = \"the rent is in the margin\"", "reason = \"\"")), "item left out 'operating leases' has no reason");
     assert_eq!(one(with("review = \"reviewed\"", "review = \"not reviewed\"")), "not reviewed");
     assert_eq!(one(with("ACME/REVIEW.md", "ACME/NONE.md")), "the review record 'analysis/ACME/NONE.md' does not exist");
+    // a record outside the repo does not count, also when the file exists
+    let outside = r.0.join("analysis/ACME/REVIEW.md").display().to_string();
+    assert!(one(with("analysis/ACME/REVIEW.md", &outside)).ends_with("is not a relative path inside the repo"));
+    assert!(one(with("analysis/ACME/REVIEW.md", "analysis/../analysis/ACME/REVIEW.md")).ends_with("is not a relative path inside the repo"));
     assert_eq!(one(with("review_record = \"analysis/ACME/REVIEW.md\"\n", "")), "the review record '' does not exist");
     assert_eq!(one(with("balance_date = \"2025-12-31\"\n", "")), "no date of the balance sheet");
     assert_eq!(one(with("net_debt = 8.0e9\n", "net_debt = 8.0e9\nmissing = [\"the cash\"]\n")), "missing from the repo: the cash");
@@ -178,4 +188,11 @@ fn each_output_that_names_ant_has_the_disclosure() {
     assert_eq!(warning(&repo, "ANT").unwrap().lines().count(), 1);
     assert!(render(&[check(&repo, "ANT")]).contains(line));
     assert!(!render(&[check(&repo, "IBM")]).contains(line));
+    // also when the bridge of ANT passes
+    let r = Repo::new("ant");
+    std::fs::create_dir_all(r.0.join("analysis/ANT")).unwrap();
+    r.write("analysis/ANT/driver_model.toml", "net_debt = 8.0e9\n");
+    r.write("analysis/ANT/bridge.toml", GOOD);
+    assert!(check(&r.0, "ANT").passes());
+    assert!(warning(&r.0, "ANT").unwrap().starts_with("ANT: Claude models"));
 }

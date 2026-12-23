@@ -7,7 +7,7 @@
 use super::scenarios::{capital_override, CAPITAL_OVERRIDES};
 use serde::Deserialize;
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Component, Path};
 
 /// The lines add up to the net debt, and the net debt is that of the model, inside this share of the
 /// sum of the absolute amounts.
@@ -198,6 +198,8 @@ pub fn check(repo: &Path, ticker: &str) -> Check {
     let record = bridge.review_record.trim();
     if bridge.review == Review::NotReviewed {
         c.failures.push("not reviewed".into());
+    } else if !Path::new(record).components().all(|p| matches!(p, Component::Normal(_))) {
+        c.failures.push(format!("the review record '{record}' is not a relative path inside the repo"));
     } else if record.is_empty() || !repo.join(record).is_file() {
         c.failures.push(format!("the review record '{record}' does not exist"));
     }
@@ -229,10 +231,13 @@ pub fn render(checks: &[Check]) -> String {
 }
 
 /// The one line that a command with a value shows for a ticker that fails. `None` when it passes, and for a ticker with no
-/// hand model (the rule is for hand models).
+/// hand model (the rule is for hand models). ANT shows its disclosure also when it passes.
 pub fn warning(repo: &Path, ticker: &str) -> Option<String> {
     let c = check(repo, ticker);
-    if c.passes() || !basket(repo).contains(&c.ticker) {
+    if c.passes() {
+        return disclosure(&c.ticker).map(str::to_string);
+    }
+    if !basket(repo).contains(&c.ticker) {
         return None;
     }
     let t = &c.ticker;

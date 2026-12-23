@@ -41,7 +41,7 @@ pub const DECIDED_2026_12_22: &str = "decided 2026-12-22";
 pub const NOT_JUDGED_2026_12_23: &str = "D2 passed, D3 not judged 2026-12-23, off";
 /// The lender rule (A-055): on in the live commands, off in the registered runs; the model-change gate decides.
 pub const PROPOSED_2026_12_23: &str = "proposed 2026-12-23, on in the live commands";
-/// The drift in the limit of the terminal growth (A-057): measured, off until the study (gate of Quality and Risk).
+/// The drift in the limit of the terminal growth (A-057): measured, off. The study could not decide (2026-12-23).
 pub const MEASURED_NOT_ADOPTED_2026_12_23: &str = "measured 2026-12-23, not adopted";
 /// A record of an option that is measured and not adopted (A-010).
 pub const MEASURED_NOT_ADOPTED: &str = "measured 2026-11-21, not adopted";

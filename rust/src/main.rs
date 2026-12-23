@@ -445,14 +445,18 @@ fn dispatch(fa: &Fa, args: &[String]) -> financial_analysis::Result<ExitCode> {
         Some("sync") => done(financial_analysis::sync::command(&fa.repo, &args[1..])),
         Some("import") => done(financial_analysis::company::import_command(&fa.repo, &args[1..])),
         Some("analyze") => {
-            let code = done(financial_analysis::analyze::command(&fa.repo, &args[1..]));
-            warn_bridge(&fa.repo, &args[1..]);
-            code
+            let result = financial_analysis::analyze::command(&fa.repo, &args[1..]);
+            if result == Ok(0) {
+                warn_bridge(&fa.repo, &args[1..]);
+            }
+            done(result)
         }
         Some("report") => {
-            let code = done(financial_analysis::report::command(&fa.repo, &args[1..]));
-            warn_bridge(&fa.repo, &args[1..]);
-            code
+            let result = financial_analysis::report::command(&fa.repo, &args[1..]);
+            if result == Ok(0) {
+                warn_bridge(&fa.repo, &args[1..]);
+            }
+            done(result)
         }
         Some("serve") => {
             if args[1..].iter().any(|a| a == "-h" || a == "--help") {

@@ -99,7 +99,7 @@ pub struct Rules {
     /// The limit of the terminal growth by the growth process uses the long-run level of the process: the target plus the
     /// drift of the fade (`terminal.cap_fade`, record A-057). 1: the end of the ramp. 2: the value of the last projected
     /// year (for information only). 0: the target alone. Default 0 (off): the form of `HIDDEN-ASSUMPTIONS.md` #161 and
-    /// the record A-001 disagree, and the study of A-057 decides.
+    /// the record A-001 disagree, and the study of A-057 (2026-12-23) could not decide, so the default stays off.
     pub tg_cap_fade: u8,
     pub roll_limits: super::auto_roll::RollLimits,
     /// The growth history keeps a jump that has no cash for businesses behind it (organic: NVDA 2024); a jump with
