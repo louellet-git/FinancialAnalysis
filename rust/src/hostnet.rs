@@ -244,7 +244,8 @@ pub(crate) fn api_answer(url: &str, headers: &[(&str, &str)], status: u16, body:
     }
     let message = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v["message"].as_str().map(String::from));
     match message {
-        Some(mut m) if status == 403 => {
+        // `forbidden.` with no other word is a refusal of the keys, not of one request: it stays a block, so a bulk run stops.
+        Some(mut m) if status == 403 && !m.trim_end_matches('.').eq_ignore_ascii_case("forbidden") => {
             for (_, secret) in headers.iter().filter(|(_, v)| !v.is_empty()) {
                 m = m.replace(secret, "***");
             }
@@ -382,7 +383,7 @@ mod tests {
         let api = answer(403, r#"{"message":"OPRA agreement is not signed SECRET1234"}"#).unwrap_err();
         assert_eq!(api, "HTTP 403: API refusal for https://x/y: OPRA agreement is not signed ***");
         assert_eq!((block_code(&api), is_connection_error(&api), reason(&api)), (None, false, "HTTP 403".to_string()));
-        for body in ["<html>Access Denied</html>", "", "[1]", "{\"code\":1}"] {
+        for body in ["<html>Access Denied</html>", "", "[1]", "{\"code\":1}", r#"{"message":"forbidden."}"#] {
             assert_eq!(block_code(&answer(403, body).unwrap_err()), Some(403), "{body}");
         }
         assert_eq!(answer(429, r#"{"message":"too many requests"}"#).unwrap_err(), "HTTP 429 for https://x/y");
