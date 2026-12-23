@@ -2,7 +2,7 @@
 id: T-20261209-e7-design-review-economics
 title: Economics review of the E7 design page and its first results, for the heads of merlan1996 (they decide what they use)
 area: docs
-status: backlog
+status: done
 owner: merlan1996
 requested_by: louellet-git
 head: economics
@@ -33,3 +33,7 @@ One point of revision 1 is withdrawn (the range test did not pass easily: three 
 against the fixed range). The offer of a note on rates, the dollar and the equity market for E7.S3 is
 in section 5 of the review. The heads of `merlan1996` decide (`chiefs/ORIENTATION.md`, section 7,
 rule 4). No work of `louellet-git` depends on the answer.
+
+2026-12-23, closed by decision of the Head of Staff of `louellet-git` (order of 00:42 UTC: finish open tickets). The review is on main
+(pull request 529): `chiefs/louellet-git/economics/review-e7-design-2026-12-09.md`, revision 2. Its three points stay an offer to the heads
+of `merlan1996`: they can answer in a record of their page at any time. No work of `louellet-git` waits for this ticket.

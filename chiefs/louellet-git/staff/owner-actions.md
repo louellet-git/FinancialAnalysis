@@ -1,6 +1,6 @@
 # Actions that only the owner can do (FinancialAnalysis)
 
-Kept by the Head of Staff of `louellet-git`. State: 2026-12-23, 00:45 UTC. Owner word, 2026-12-22 21:31 UTC:
+Kept by the Head of Staff of `louellet-git`. State: 2026-12-23, 00:52 UTC. Owner word, 2026-12-22 21:31 UTC:
 "If you need stuff done by me, ask Claude duet to do it on my behalf." This page is the list for that assistant. His word of 2026-12-23 00:40 UTC: "Ignore duet". So only his own word or his own click closes a row.
 An assistant does only what its own rules and the approvals of the owner permit. It puts the rest in front of
 the owner. This page has no secret, no account number and no amount of the owner.
@@ -18,5 +18,8 @@ the owner. This page has no secret, no account number and no amount of the owner
 | D1 | One message to the second person of the repo (`merlan1996`) | The owner | Low: our heads do not wait (decision of the Head of Staff, 2026-12-23); they do the parts that do not overlap | Their heads need their own Alpaca key for closes after 2026-12-16; tickets `T-20261222-e7-split-s3-s4` and `T-20261214-e7-loaders`; the agent files now use Opus for 13 roles |
 | E1 | Optional: his own copy of the GVZ index history, attached in the Quant Research session and in the Quality and Risk session | The owner by hand (Cboe terms: a personal copy, no automatic read) | Low: one test with 50% power | With no file by 2027-01-31, signal A of E7 closes as "not decided" |
 | E2 | Later: the EDINET key, the tag `sleeve-v1-eligible-515ad21`, the R floor of the insurer (at row I5) | The owner | Low now | - |
+| G1 | One number: the largest fall of the base sleeve from its peak that he accepts | The owner (his risk limit) | High: it sets the share of the market in the base sleeve of the firm | Design page of Quant Research (pull request 614, at the gate). For size: SPY fell 56% from 2007-10 to 2009-03. A limit of 30% to 35% gives about 60% SPY and 40% cash, at a cost of about 5 points of return a year in a decade like the last one (numbers of Quant; the run after the gate gives the table). Recommendation of Quant: 30% to 35% |
+| H1 | Optional: a free account at Business Quant (consensus estimates and report dates; 300 calls a day), and one written question to them: does the free plan permit a regular read for about 500 companies | The owner (an account, and an outside message) | Medium: the store has no new estimate since 2026-12-17. Price targets have no free source | Its terms call the free plan an evaluation and forbid a store that other persons read: each person has an own account, and the data stays on the own machine. Page of Technology: `docs/research/estimates-source-2026-12-23.md` |
+| H2 | Read the page nasdaq.com/legal (5 minutes) and say if it forbids an automated read | A person (the site refuses our program) | Low: it decides what our old Nasdaq files may be used for; no new read happens | A search result says that the terms forbid any automated read (not read at the source) |
 
 When an action is done, the Head of Staff removes its row and writes the result in `RECORD.md`.

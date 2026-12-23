@@ -36,5 +36,8 @@ date, the `mapcheck` panel counts before and after, the suite counts, and open p
 
 **Never.** Never commit, push, or open a pull request: the orchestrator does this. Never commit `data/`.
 
+**Records.** A record of a read (`trading/runs/`), of a run or of an error is never removed or changed, also when a test made
+it. Report the error in your final message; do not clean it. Do not start a backtest over a registered window (`trading/hypotheses/`).
+
 **Stop and ask** when the terms forbid the use, a source needs payment or a key that
 the owner has not given, or a registry change moves a reviewed number.
