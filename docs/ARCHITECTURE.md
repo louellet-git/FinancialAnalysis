@@ -1089,6 +1089,21 @@ A new data set (a new outside source with its own command) changes these places:
 
 Also add the command to `README.md`.
 
+## The insurer value model (`auto_insurer.rs`, `auto_insurer_cli.rs`)
+
+Ticket `T-20261119-evaluator-insurer`. Model document: `docs/models/insurer-value.md`. Records: A-049, A-050. It uses the same form
+and the same evaluator: `Excess` with `payout_yield` (the payout is a yield on the equity; the shocks are pairs of a pool) and
+`auto_utility::build_excess`. With `insurer_model=1` only, `attach_insurer` gives each input of the template `insurer` the data of a
+member of the set or the reason why it is not in it. `fa dcf pit --template insurer` has separate steps: `--counts-only`,
+`--simulate` and `--score --simulation FILE`.
+
+## The REIT value model (`auto_reit.rs`, `auto_reit_cli.rs`)
+
+Ticket `T-20261119-evaluator-reit`. Model document: `docs/models/reit-ffo.md`. Records: A-051, A-052. It is a small evaluator of
+its own: a dividend from funds from operations for each share. It is off by default (`--rules reit_model=1`). `fa dcf auto` is its
+only reader; the screen, the lists and the premium do not use it. `fa dcf pit --template reit` is the test in separate steps:
+`--counts-only`, `--simulate` (no value of a test year is used) and `--score`.
+
 ## Tests
 
 `cargo test --manifest-path rust/Cargo.toml --locked`: the tests of the `fa` crate (the command prints the counts; no document names them, so that each change does not edit the same line).

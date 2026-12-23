@@ -2,7 +2,8 @@
 id: T-20261119-evaluator-reit
 title: Build the value model for REITs
 area: engine
-status: in-progress
+status: done
+merged: PR 651
 owner: louellet-git
 head: fundamental
 order: 5
@@ -31,3 +32,9 @@ Data in the repo now: investment property, lease income, depreciation, debt, div
 are a different business: they have status FAIL now; decide if they go with the banks.
 
 Test: fixed answers with all shocks off; the point-in-time test for the 40 REITs.
+
+Result 2026-12-23: the code is ready and the point-in-time test ran one time: the four coverage cells pass, and T4 fails for 1 year (median error
+0.1049 against 0.1016 for "FFO stays"). `analysis/priors/reit_value_model_result_2026-12-23.md`. The model is a labelled screen, off by default,
+with no second try on the same years. The net-asset-value check is a table at four rates (5% to 8%), with no chosen rate.
+
+**Checks, 2026-12-23 (insurer and REIT in one branch, 01a3ef9f):** `fa` 2,312 tests pass, 0 fail, 9 ignored; `mapcheck` 203 pass. The store test `t2_the_set_of_the_store` ran one time on store 385e6c48e: pass.

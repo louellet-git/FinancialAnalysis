@@ -544,7 +544,8 @@ pub fn resolve_period_with(registry: &Registry, facts: &CompanyFacts, end: &str,
 
     // The revenue fact (most companies have it as contract revenue).
     let revenue_filed = ["revenue", "revenue_from_contracts", "revenue_total_pre2018"].iter().find_map(|name| registry.try_var(name).and_then(|i| filed_dates[i].clone()));
-    let filed = revenue_filed.or_else(|| filed_dates.iter().flatten().max().cloned());
+    let dated = registry.variables.iter().zip(&filed_dates).filter(|(v, _)| !v.no_period_date);
+    let filed = revenue_filed.or_else(|| dated.filter_map(|(_, d)| d.as_ref()).max().cloned());
 
     let mut raw_extras = BTreeMap::new();
     // (not for a year-to-date period: no reader uses them there)

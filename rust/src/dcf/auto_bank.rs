@@ -47,7 +47,7 @@ pub struct BankYear {
 
 /// The dividends to common: `dividends_paid`, less `preferred_dividends` when the value comes from the tag of all classes
 /// (`PaymentsOfDividends`; the other tags of the variable are common only).
-fn dividends_to_common(registry: &Registry, p: &PeriodData) -> Option<f64> {
+pub(super) fn dividends_to_common(registry: &Registry, p: &PeriodData) -> Option<f64> {
     let total = p.get(registry, "dividends_paid")?.abs();
     let source = p.source(registry, "dividends_paid");
     let all_classes = source == "us-gaap/PaymentsOfDividends" || source.starts_with("us-gaap/PaymentsOfDividends (");
@@ -338,7 +338,7 @@ pub fn full_fade(ex: &Excess) -> f64 {
         let r = first + (ex.k - first) * share;
         disc *= 1.0 + ex.k;
         value += (r - ex.k) * equity / disc;
-        equity *= 1.0 + r * (1.0 - ex.payout);
+        equity *= ex.payout_yield.map_or_else(|| 1.0 + r * (1.0 - ex.payout), |d| 1.0 + r - d);
     }
     value
 }
@@ -370,6 +370,7 @@ pub fn build_bank(inputs: &AutoInputs, market: &Market, rules: &Rules) -> Result
         roe_limits: BANK_ROE_LIMITS,
         weight_cap: class.map(|c| c.slope),
         sigma_x: class.map_or(0.0, |c| c.sigma_x),
+        yields: None,
         model_text: "excess return on common equity (bank: deposit and custody banks)",
         model_doc: "docs/models/bank-excess-return.md",
         formula: "V = B0 + sum (r(t) + x(t) - k) B(t-1) / (1 + k)^t + TV / (1 + k)^N; TV = B(N) (mu - k) / (k - g); x = 0 at the means",
