@@ -224,7 +224,7 @@ mod tests {
     #[test]
     fn no_bar_goes_into_a_clone_of_the_store() {
         let d = dir("git-clone");
-        assert!(std::process::Command::new("git").arg("-C").arg(&d).args(["init", "-q"]).status().unwrap().success());
+        assert!(std::process::Command::new("git").args(["init", "-q"]).arg(&d).status().unwrap().success());
         let (calls, seen) = (Rc::new(Cell::new(0)), Rc::new(RefCell::new(vec![])));
         let client = Client::new(keys(), server(None, calls.clone(), seen));
         let now = parse_rfc3339("2026-11-19T12:00:00Z").unwrap();

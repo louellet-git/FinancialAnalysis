@@ -21,6 +21,7 @@ Agents: read `CLAUDE.md` first. Open work: `PLANNING/board/`. The agent teams: `
 ```bash
 cargo build --release --manifest-path rust/mapcheck/Cargo.toml   # the Rust program that makes the standard variables (necessary)
 cargo build --release --manifest-path rust/Cargo.toml            # the `fa` program
+# or with no build: `tools/get_fa.sh FOLDER` of the data store gets the program that the daily store run built from main (2 seconds; set FA_REPO to your checkout)
 cargo test --manifest-path rust/mapcheck/Cargo.toml    # all mapcheck tests, no network (it prints the counts)
 cargo test --manifest-path rust/Cargo.toml --locked    # all fa tests, no network (it prints the counts) (`fa` crate: DCF, backtest, report, rates, bonds, company data, market data, xlsx file, models, futures, option trading, bond research, data sync)
 ```

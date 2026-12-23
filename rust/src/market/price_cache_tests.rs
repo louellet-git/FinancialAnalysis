@@ -195,7 +195,7 @@ fn a_stored_yahoo_file_gets_no_new_row_and_no_replacement_unless_a_source_is_nam
 #[test]
 fn an_alpaca_row_does_not_go_into_a_clone_of_the_store() {
     let d = dir("alpaca-git");
-    assert!(std::process::Command::new("git").arg("-C").arg(&d).args(["init", "-q"]).status().unwrap().success());
+    assert!(std::process::Command::new("git").args(["init", "-q"]).arg(&d).status().unwrap().success());
     let sources = |rows: Vec<Row>| vec![fake("nasdaq", false, vec![]).0, fake("alpaca", false, rows).0];
     let status = update_ticker(&d, "AAA", &sources(series(30)), &opt("2026-11-20"), &mut Run::default());
     assert!(matches!(&status, Status::Failed(e) if e.contains("must not go into the store")), "{status:?}");

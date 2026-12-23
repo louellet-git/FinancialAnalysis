@@ -23,4 +23,7 @@ from 2026-12-16 16:00 UTC): 169 USD at list price in 1,335 calls; 89% of it is c
 225,000 tokens (agents). Cache write of the agents is the largest part (77 USD): each new agent reads the same files again.
 **Point 2:** the daily option save is off since 2026-12-22 23:09 UTC (Head of Staff), so it has no wake cost now. Four wakes of 16 to 21 December cost about 1 USD each in this session.
 Measure a small new session only if the save starts again.
-**Point 3:** open (the proposal with the measured time and disk of a kept build).
+**Point 3, 2026-12-23: a kept build, but not in the setup script.** Measured: a release build takes 379 s on 4 processors with other jobs, 376 MB of disk; the program is
+33 MB (11 MB compressed). A setup script would do this in each new session of each project of the environment, and the program is old after the next merge.
+The daily store run builds the same program each market day already. So it now keeps the program for 4 days, and `tools/get_fa.sh FOLDER` of the store gets it in
+some seconds (same system: Ubuntu 24.04). No change of the environment and no question for the owner. A head builds only when its own branch changes the program.
