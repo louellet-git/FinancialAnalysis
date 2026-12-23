@@ -2,7 +2,8 @@
 id: T-20261223-small-deals-step1
 title: "Small purchase offers, step 1: the mean gain that open small cash deals offer today, with a stop at 1.6%"
 area: trading
-status: review
+status: done
+merged: PR 643
 owner: louellet-git
 head: fundamental
 story: E4.S7

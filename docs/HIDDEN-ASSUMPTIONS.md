@@ -1024,8 +1024,8 @@ trader said "live chain" in that case. The adjusted options (root `B1SPY`) are n
 **93. Yahoo gives no option chain to the honest client.** The option endpoint needs a cookie and
 a crumb. The crumb request answered HTTP 429 to the program with its plain User-Agent
 (2026-11-19). The program does not imitate a browser. Thus the chain of Cboe could not be
-compared with a chain of Yahoo. The comparison that was possible: the underlying price (Cboe
-737.92 and Yahoo `fulldayPrice` 737.919 for SPY before the open) and the last close (both 730.2).
+compared with a chain of Yahoo. The comparison that was possible: the underlying price
+of SPY before the open and the last close: both were the same at Cboe and Yahoo (values removed 2026-12-23).
 *Evidence:* `curl` of `fc.yahoo.com` and `v1/test/getcrumb` with the User-Agent of `fa`.
 
 **94. The cache has no bar that has not ended.** The earlier Python download wrote the partial bar
@@ -1660,7 +1660,7 @@ paper account (a key of a live account is refused there; since 2026-11-30 the ho
 
 **232. The free Alpaca plan gives the IEX exchange only.** The daily close of a stock is the last IEX trade, not the consolidated close, so it can differ from the official close by some cents. The volume
 is the IEX volume (a small part of the market volume). A minute or 5-minute bar exists only if a trade happened on IEX in that interval. For the volume of the whole market, the SIP feed needs a paid plan.
-The documentation names two history depths: "Since 2016" (docs) and "7+ years" (pricing page). The program asks from 2016-01-01. MEASURED 2026-11-20: the free plan gives the daily history from 2020-07-27 only (1,589 rows), and the intraday history from about the same date (a week of 2016: 0 bars; a week of August 2020: 390 bars). The close is the IEX close: MSFT on 2026-11-18 is 508.505 at Alpaca and 508.29 at Nasdaq (the official close). For this reason Alpaca is the last source of the daily prices (#284). The paper account can call the data API (confirmed); a funded account
+The documentation names two history depths: "Since 2016" (docs) and "7+ years" (pricing page). The program asks from 2016-01-01. MEASURED 2026-11-20: the free plan gives the daily history from 2020-07-27 only (1,589 rows), and the intraday history from about the same date (a week of 2016: 0 bars; a week of August 2020: 390 bars). The close is the IEX close and not the official close (checked for MSFT on 2026-11-18: a small difference). For this reason Alpaca is the last source of the daily prices (#284). The paper account can call the data API (confirmed); a funded account
 is not named as a condition (not stated either way).
 *Evidence:* `https://docs.alpaca.markets/docs/about-market-data-api`, `https://alpaca.markets/data`.
 
@@ -1798,9 +1798,8 @@ always. A missing cache gives no warning (the command says that itself). The war
 **280. An index has no price and no implied volatility at Alpaca.** The chain of SPX or VIX has bid, ask and last trade, but no implied volatility, and no level of the index. The program takes the forward of each
 expiry from put-call parity of the mids (`forward_from_parity_blind`: the strike where call and put have the same price is near the forward; the median of three strikes gives the forward) and sets the implied volatility with
 Black-76 (right for European options). The level of the snapshot is the forward of the nearest expiry (1 to 10 days), so it is about 0.05% above the index and not the index. The VIX options are on the VIX future of their
-expiry: the "level" of a VIX snapshot is a future (12.95 on 2024-06-07 for an expiry 5 days away; the index was 12.22). The bid and ask of the indicative feed are modified quotes and wide for deep in-the-money options
-(SPX 400 call: bid 6,669, ask 6,788, last 6,948); the volatility is set for out-of-the-money and near-the-money quotes only. Check 2024-06-07: SPX at-the-money volatility 10.0 to 10.4% (expiries 2024-06-24 to 06-28), SPY 10.7 to 11.4%,
-VIX index 12.22 (a 30-day measure of the whole smile, so it is higher than the at-the-money value). The history of an index uses the SPY close times 10 as a level to pick the strike range: it is 0.1% to 0.3% from the index
+expiry: the "level" of a VIX snapshot is a future and not the index. The bid and ask of the indicative feed are modified quotes and wide for deep in-the-money options; the volatility is set for out-of-the-money and near-the-money quotes only. Check 2024-06-07: the SPX and SPY
+at-the-money volatilities agree, and the VIX index is higher (a 30-day measure of the whole smile). The history of an index uses the SPY close times 10 as a level to pick the strike range: it is 0.1% to 0.3% from the index
 and the ratio changes with the dividends of SPY. The VIX level of the history is the Cboe file (`fa sync --only vix` first). A missing level is an error text. NDX and RUT have no proxy in the code (`--level SYMBOL:RATIO`; not tested).
 Each series (one root and one expiry) has its own forward. On a third Friday, SPX (AM settlement) and SPXW (PM settlement) of the same date are two series (corrected 2026-11-20; before, the second root replaced the first in the parity pairs). The time to expiry is in whole days for the two roots: the 6.5 hours between the two settlements are not in the model. When two series at the same distance have a forward, the level comes from the first root in alphabetical order (SPX). With no spot, the `in_the_money` flag of each quote uses that one level, so an SPXW quote within about 10 points of the money can have the flag of the SPX level; the volatility does not use the flag.
 *Evidence:* `option_history.rs` (`fill_from_mids`, `day_snapshot`, `level_for`, tests), `option_iv.rs` (`forward_from_parity_blind`).
