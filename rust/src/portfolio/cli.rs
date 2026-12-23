@@ -293,8 +293,7 @@ pub(super) fn table_file_of(repo: &Path, args: &[String]) -> PathBuf {
 pub(super) fn load_vr_parts(repo: &Path, args: &[String], cache: &Path, tickers: &[String]) -> Result<VrParts, String> {
     let (table, fade) = load_table(&table_file_of(repo, args)).map_err(|e| e.0)?;
     let registry = Registry::embedded()?;
-    // value-rank-sp500-v1 and v2, a009-weekly-hold-v1 and trade-walkforward-v1 are registered with no cut for outside owners (A-053)
-    let rules = parse_rules(crate::dcf::outside_owners::FROZEN_RULES).map_err(|e| e.0)?;
+    let rules = parse_rules("").map_err(|e| e.0)?;
     let curves = std::fs::read_to_string(cache.join("rates").join("gsw_feds200628.csv")).ok().and_then(|t| crate::forwards::parse_gsw(&t).ok());
     let splits = crate::market::splits::load_splits(cache)?;
     let split_note = crate::dcf::share_basis::check_report(&splits, tickers);

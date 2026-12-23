@@ -86,7 +86,7 @@ fn a_later_filing_does_not_change_the_part_at_the_date() {
         std::fs::write(dir.join("ACME").join("company_facts.json"), facts_json(l)).unwrap();
         let day = mapcheck::dates::parse("2016-12-31").unwrap();
         let (inputs, _) = super::super::auto_cli::map_inputs_pit(&dir, &["ACME".to_string()], "2016-12-31", day, Some(1)).unwrap();
-        let rules = super::super::auto::Rules { outside_owners: true, ..Default::default() };
+        let rules = super::super::auto::Rules::default();
         super::super::outside_owners::assess_inputs(&inputs[0], &rules).unwrap()
     };
     let a = run(&clean);

@@ -283,11 +283,6 @@ pub fn csv(date: &str, picks: &[Pick]) -> String {
     s
 }
 
-/// The model rules of `dcf-sleeve-paper-v1`: the defaults of its start. A new default does not move them.
-pub fn rules_of_v1() -> Rules {
-    Rules { base_roll: false, outside_owners: false, ..Rules::default() }
-}
-
 #[derive(serde::Deserialize)]
 struct RuleFile {
     id: String,
@@ -400,21 +395,14 @@ pub(crate) fn run(repo: &Path, args: &[String]) -> R<bool> {
         points.insert(t.clone(), pts);
     }
     let prices: HashMap<String, f64> = closes.iter().filter_map(|(t, (c, _))| c.map(|c| (t.clone(), c))).collect();
-    // the forward test keeps the base of its start, the last fiscal year, until a new version of the rule names base_roll=1 (A-047),
-    // and no cut for outside owners (A-053)
-    let cfg = ScreenConfig { table: &table, fade: &fade, rules: rules_of_v1(), sims: r.params.paths, seed: r.params.seed, implied_rate: false };
+    // the forward test keeps the base of its start, the last fiscal year, until a new version of the rule names base_roll=1 (A-047)
+    let cfg = ScreenConfig { table: &table, fade: &fade, rules: Rules { base_roll: false, ..Rules::default() }, sims: r.params.paths, seed: r.params.seed, implied_rate: false };
     let (rows, _) = screen_rows(&inputs, &cache, &cut, &prices, &cfg, None)?;
-    // a name that the lists leave out has no value here (never with the rules of v1: the rule is off)
-    let left_out: Vec<&str> = inputs
-        .iter()
-        .filter(|i| super::outside_owners::assess_inputs(i, &cfg.rules).is_some_and(|a| a.lists_leave_out(cfg.rules.outside_owners, &super::outside_owners::BANDS_ON)))
-        .map(|i| i.ticker.as_str())
-        .collect();
     let cands: Vec<Candidate> = rows
         .iter()
         .map(|row| {
             let (close, dollar_volume) = closes.get(&row.ticker).copied().unwrap_or((None, None));
-            let v = row.outcome.as_ref().ok().filter(|_| row.template == "standard" && !left_out.contains(&row.ticker.as_str()));
+            let v = row.outcome.as_ref().ok().filter(|_| row.template == "standard");
             Candidate { ticker: row.ticker.clone(), p50: v.map(|v| v.p50), base_revenue: v.map_or(f64::INFINITY, |v| v.base_revenue), close, dollar_volume }
         })
         .collect();

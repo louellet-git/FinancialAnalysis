@@ -1,9 +1,10 @@
 //! Outside owners of a part of the company (noncontrolling interests, partnership units): the part of the profit that belongs to
-//! them, the cut for the units that the share count already holds, the labels and the data check (design
+//! them, the units that the share count already holds, the labels and the data check (design
 //! `analysis/priors/outside_owners_design_2026-12-23.md`, section 8 first; record A-053). Pure functions; no file, no price.
 //!
-//! Value for each share = equity value x (1 - h_eff) / S, with `h_eff = max(0, 1 - (1 - h) S / B)`: `h` is the outside part of
-//! the profit, `S` the share count of the model and `B` is `S` less the dilution of the latest fiscal year.
+//! No value changes: test O1 failed in each band (2026-12-23), so the claim is not taken out of the value. A person gets a warning and
+//! a row of `--explain`. `h_eff = max(0, 1 - (1 - h) S / B)`: `h` is the outside part of the profit, `S` the share count of the model
+//! and `B` is `S` less the dilution of the latest fiscal year.
 
 use super::auto::{share_count, AutoInputs, BalanceData, Rules, YearData};
 use mapcheck::mapper::PeriodData;
@@ -15,26 +16,21 @@ use mapcheck::registry::Registry;
 
 /// The cut of the outside part (0 is the low end).
 pub const PART_MAX: f64 = 0.95;
-/// A part below this is 0: the value does not change.
+/// A part below this is 0: no label.
 pub const PART_FLOOR: f64 = 0.02;
 /// The bands of h (section 8): `[BAND_LOW, BAND_MID)`, `[BAND_MID, BAND_HIGH]`, above `BAND_HIGH`.
 pub const BAND_LOW: f64 = 0.05;
 pub const BAND_MID: f64 = 0.15;
 pub const BAND_HIGH: f64 = 0.35;
 pub const BAND_NAMES: [&str; 3] = ["0.05 to 0.15", "0.15 to 0.35", "above 0.35"];
-/// The band switch: the rule is on only in the bands that pass test O1. The head sets it after the test.
-pub const BANDS_ON: [bool; 3] = [true, true, true];
-/// `outside part not known` with a book part at or above this: the lists of names leave the company out.
+/// `outside part not known` with a book part at or above this gives a warning.
 pub const BOOK_PART_LIMIT: f64 = 0.10;
-/// The data check warns when the outside part less the part that the value takes out is at or above this.
+/// The data check warns when the outside part after the share count is at or above this.
 pub const CHECK_LIMIT: f64 = 0.10;
-
-/// The rule text that the harness sets for each registered id that uses the value (section 8).
-pub const FROZEN_RULES: &str = "outside_owners=0";
 
 /// The label of a company with a noncontrolling interest and no outside profit to measure.
 pub const NOT_KNOWN: &str = "outside part not known";
-/// The label of a company whose band failed the test (the rule does not act there).
+/// The label of a company with an outside part that is not in the share count.
 pub const TOO_HIGH: &str = "outside owners, value too high";
 /// The label of a company with no basic share count: the units in the count are not seen.
 pub const NO_BASIC: &str = "no basic share count: the units in the share count are not seen";
@@ -147,11 +143,6 @@ pub fn band(h: f64) -> Option<usize> {
     }
 }
 
-/// The band switch of a part. A part from `PART_FLOOR` to `BAND_LOW` is in no tested band: it follows the lowest band (design, section 10).
-pub fn band_allowed(h: f64, on: &[bool; 3]) -> bool {
-    on[band(h).unwrap_or(0)]
-}
-
 /// The outside owners of one company at the date of its data.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Assessment {
@@ -169,24 +160,11 @@ pub struct Assessment {
 }
 
 impl Assessment {
-    /// The part that the value takes out: `h_eff` with the rule on and the band on, else 0.
-    pub fn applied(&self, rules: &Rules) -> f64 {
-        self.applied_with(rules.outside_owners, &BANDS_ON)
-    }
-
-    pub fn applied_with(&self, rule_on: bool, bands: &[bool; 3]) -> f64 {
-        if rule_on && band_allowed(self.part, bands) {
-            self.h_eff
-        } else {
-            0.0
-        }
-    }
-
     fn not_known(&self) -> bool {
         !self.known && self.has_nci
     }
 
-    pub fn labels(&self, bands: &[bool; 3]) -> Vec<&'static str> {
+    pub fn labels(&self) -> Vec<&'static str> {
         let mut out = Vec::new();
         if self.not_known() {
             out.push(NOT_KNOWN);
@@ -194,27 +172,20 @@ impl Assessment {
         if self.part > 0.0 && self.s_over_b.is_none() {
             out.push(NO_BASIC);
         }
-        if self.h_eff > 0.0 && !band_allowed(self.part, bands) {
+        if self.h_eff > 0.0 {
             out.push(TOO_HIGH);
         }
         out
     }
 
-    /// True when the lists of names leave the company out. Only with the rule on: the lists of the frozen rules do not change.
-    pub fn lists_leave_out(&self, rule_on: bool, bands: &[bool; 3]) -> bool {
-        let book = self.not_known() && self.book_part.is_some_and(|b| b >= BOOK_PART_LIMIT);
-        rule_on && (book || (self.h_eff > 0.0 && !band_allowed(self.part, bands)))
-    }
-
-    /// The data check `outside owners`: the outside part that is not in the share count against the part that the value takes out.
-    pub fn warning(&self, rules: &Rules) -> Option<String> {
+    /// The data check `outside owners`: the outside part that is not in the share count.
+    pub fn warning(&self) -> Option<String> {
         if self.not_known() {
             let book = self.book_part.filter(|b| *b >= BOOK_PART_LIMIT)?;
             return Some(format!("{NOT_KNOWN}: the noncontrolling interest is {book:.2} of the book equity (limit {BOOK_PART_LIMIT:.2}); the value can be too high"));
         }
-        let taken = self.applied(rules);
-        (self.h_eff - taken >= CHECK_LIMIT - 1e-12).then(|| {
-            format!("the outside owners have {:.2} of the profit ({:.2} after the share count); the value takes out {taken:.2}: the value for each share is too high", self.part, self.h_eff)
+        (self.h_eff >= CHECK_LIMIT - 1e-12).then(|| {
+            format!("the outside owners have {:.2} of the profit ({:.2} after the share count) and the value does not take it out: the value for each share is too high", self.part, self.h_eff)
         })
     }
 }
@@ -247,11 +218,7 @@ pub fn assess_inputs(inputs: &AutoInputs, rules: &Rules) -> Option<Assessment> {
 pub fn check_lines<'a>(inputs: impl IntoIterator<Item = &'a AutoInputs>, rules: &Rules) -> Vec<String> {
     inputs
         .into_iter()
-        .filter_map(|i| {
-            let a = assess_inputs(i, rules)?;
-            let out = if a.lists_leave_out(rules.outside_owners, &BANDS_ON) { "; the lists leave the name out" } else { "" };
-            Some(format!("data check outside owners: {}: {}{out}", i.ticker, a.warning(rules)?))
-        })
+        .filter_map(|i| Some(format!("data check outside owners: {}: {}", i.ticker, assess_inputs(i, rules)?.warning()?)))
         .collect()
 }
 

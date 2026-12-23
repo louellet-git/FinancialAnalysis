@@ -37,8 +37,6 @@ pub const OPEN_2026_11_21: &str = "measured 2026-11-21; off, the pairing at L is
 pub const FAILED_2026_12_22: &str = "failed B3 and B4 2026-12-22, off";
 /// A record that the model-change gate of 2026-12-22 decided (A-047).
 pub const DECIDED_2026_12_22: &str = "decided 2026-12-22";
-/// A record with no test result yet: the default is off (A-053).
-pub const PROPOSED_2026_12_23: &str = "proposed 2026-12-23, off";
 /// A record of an option that is measured and not adopted (A-010).
 pub const MEASURED_NOT_ADOPTED: &str = "measured 2026-11-21, not adopted";
 pub const CONVENTION: &str = "convention, not studied";
@@ -102,7 +100,6 @@ pub static TABLE: &[Assumption] = &[
     row!("A-046", "banks of the set have a value (off: no company of the template bank has a model)", "bank_model", |r| flag_text("bank_model", r.bank_model), "bank_model", Record::File("A-046-bank-set.md"), FAILED_2026_12_22, &["the set"]),
     row!("A-047", "base: the four quarters to the last 10-Q (off: the last fiscal year)", "base_roll", |r| flag_text("base_roll", r.base_roll), "base_roll", Record::File("A-047-base-four-quarters.md"), DECIDED_2026_12_22, &["base revenue"]),
     row!("A-047", "base: limits of the roll", "roll_days", |r| format!("{} days, {} of the revenue, {} years", r.roll_limits.days, pct1(r.roll_limits.scope), r.roll_limits.shorter), "roll_limits", Record::File("A-047-base-four-quarters.md"), DECIDED_2026_12_22, &[]),
-    row!("A-053", "outside owners: their claim is out of the value for each share (off until test O1 and the gate)", "outside_owners", |r| flag_text("outside_owners", r.outside_owners), "outside_owners", Record::File("A-053-outside-owners.md"), PROPOSED_2026_12_23, &["outside owners"]),
     row!("none", "statutory tax rate (when the effective rate is not stable)", "none", |r| pct2(r.statutory_tax), "statutory_tax", Record::None, CONVENTION, &[]),
     row!("none", "least number of fiscal years in the chain", "none", |r| format!("{} years", r.min_years), "min_years", Record::None, CONVENTION, &[]),
     row!("none", "slow-fade half-life when the table has no fade cells", "none", |r| format!("{} years", r.default_slow_half_life), "default_slow_half_life", Record::None, CONVENTION, &[]),
@@ -471,7 +468,7 @@ mod tests {
             assert!(block.contains(&format!("{}:", a.field)), "the field '{}' is not set in the block `impl Default for Rules` of {}", a.field, a.file);
             assert_eq!(a.id == "none", !matches!(a.record, Record::File(_)));
             if a.id != "none" {
-                assert!([DECIDED_2026_11_20, DECIDED_2026_11_21, DECIDED_2026_11_30, OPEN_2026_11_21, DECIDED_2026_12_22, FAILED_2026_12_22, MEASURED_NOT_ADOPTED, PROPOSED_2026_12_23].contains(&a.state), "{}", a.state);
+                assert!([DECIDED_2026_11_20, DECIDED_2026_11_21, DECIDED_2026_11_30, OPEN_2026_11_21, DECIDED_2026_12_22, FAILED_2026_12_22, MEASURED_NOT_ADOPTED].contains(&a.state), "{}", a.state);
             }
         }
     }

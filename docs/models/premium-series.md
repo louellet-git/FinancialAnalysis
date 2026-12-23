@@ -60,7 +60,6 @@ of the model. The value is the value at the means, not the expected value.
 | A-015 | Search range of the premium | -4% to 20% | S1 search |
 | A-012 | Age of a price and of a curve row | 10 days (price); 3 days (GSW row) | Past close; the curve rule |
 | A-047 | Base of the revenue | `base_roll=0` in this command: the last fiscal year | The series is on the old base; `fa dcf implied` and `fa dcf price` use the last four quarters |
-| A-053 | Outside owners | `outside_owners=0` in this command | The series has no cut for outside owners; a change needs a new version |
 
 ## Limits
 - **The base of the series (label, 2026-12-22): old base (fiscal year).** Each stored row of this series (the store folders

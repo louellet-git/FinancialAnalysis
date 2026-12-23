@@ -110,9 +110,6 @@ pub struct Rules {
     /// The equity weight is the fixed point of the model's own equity value at the means: w = E(w) / (E(w) + debt), cut
     /// to 0.2 to 1.0; a model equity at or below 0 gives 0.2. Default on (A-039); off: the close x the shares (`--rules ew_fixed_point=0`).
     pub ew_fixed_point: bool,
-    /// Take the claim of the outside owners (noncontrolling interests, partnership units) out of the value for each share
-    /// (`outside_owners.rs`, record A-053). Default off until test O1 and the gate; on: `--rules outside_owners=1`.
-    pub outside_owners: bool,
     /// Value the banks of the set (`auto_bank.rs`, record A-046). Default off: the model failed its tests B3 and B4 (2026-12-22). Off: each company of the template `bank` has no model.
     pub bank_model: bool,
     /// The mean terminal growth is the 10-year zero yield (the long-run growth of the implied ERP of Damodaran).
@@ -248,7 +245,6 @@ impl Default for Rules {
             equity_weight_one: false,
             ew_value: None,
             ew_fixed_point: true,
-            outside_owners: false,
             bank_model: false,
             terminal_rf: false,
             long_cap: None,
@@ -858,8 +854,6 @@ pub struct Summary {
     /// The gross debt of the equity weight (`total_debt` of the balance sheet).
     pub debt: f64,
     pub shares: f64,
-    /// The part of the equity that the value takes out for the outside owners (`h_eff`; 0 with the rule off).
-    pub outside_h: f64,
     pub beta: f64,
     pub equity_weight: f64,
     pub tax: f64,
@@ -1265,8 +1259,7 @@ fn equity_at_weight(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell]
     let at = Rules { ew_fixed_point: false, ew_value: Some(w), ..rules.clone() };
     let m = build_once(inputs, table, fade, market, &at, opts).ok()?;
     let v = super::process::PathsSpec::from_toml(&m.toml).ok().and_then(|s| super::auto_implied::deterministic_value(&s).ok()).map(|v| v.0)?;
-    // the equity of all owners: the value for each share is on the count `shares / (1 - h)`
-    Some(v * (m.summary.shares / (1.0 - m.summary.outside_h))).filter(|e| e.is_finite())
+    Some(v * m.summary.shares).filter(|e| e.is_finite())
 }
 
 /// The inputs of a refused equity-weight fixed point (the model equity is not positive), for a reviewer: what the iteration used.
@@ -1569,11 +1562,6 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
     let net_debt = debt + leases - cash;
     let shares = share_count(&balance, rules.shares_latest && opts.valuation, &mut warnings);
     let weighted = balance.shares.unwrap_or(1.0);
-    // the outside owners (A-053): the value for each share is (1 - h_eff) x equity / shares, which is equity / (shares / (1 - h_eff)).
-    // With h_eff = 0 the count is the same number to the last bit.
-    let outside = (rules.outside_owners && opts.valuation).then(|| super::outside_owners::assess(&inputs.years, &balance, shares));
-    let outside_h = outside.map_or(0.0, |a| a.applied(rules));
-    let shares_all_owners = shares / (1.0 - outside_h);
     // the timing of the discount: from the date of the model to the end of year 1; the part of year 1 before the
     // balance sheet date is in the bridge
     let timing = if rules.stub && opts.valuation { stub_and_share(&last.end, &balance.end, &market.as_of) } else { None };
@@ -1592,7 +1580,7 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
         _ if rules.equity_weight_one => 1.0,
         _ if rules.ew_value.is_some() => rules.ew_value.unwrap_or(1.0).clamp(0.2, 1.0),
         Some(p) if opts.valuation && p > 0.0 => {
-            let e = p * shares_all_owners;
+            let e = p * shares;
             (e / (e + debt.max(0.0))).clamp(0.2, 1.0)
         }
         _ => {
@@ -1684,26 +1672,15 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
         .filter_map(|(n, v)| v.filter(|v| v.abs() > 0.0).map(|v| format!("{n} {} ({:+.2} a share)", money(v), -v / shares)))
         .collect();
     if !memo.is_empty() && opts.valuation {
-        let taken = if outside_h > 0.0 { "; the claim of the noncontrolling interest is already out of the value (row outside owners): do not subtract it again" } else { "" };
-        row("memo: not in the bridge", memo.join("; "), "balance sheet variables", &format!("the value per share would change by the amount shown if the item were a claim in the bridge{taken}"));
+        row("memo: not in the bridge", memo.join("; "), "balance sheet variables", "the value per share would change by the amount shown if the item were a claim in the bridge");
     }
-    if let Some(a) = outside {
-        let labels = a.labels(&super::outside_owners::BANDS_ON);
-        if outside_h > 0.0 || !labels.is_empty() {
-            row(
-                "outside owners",
-                format!(
-                    "profit part h {:.3} ({}); S / B {}; part taken out {:.3}{}",
-                    a.part,
-                    super::outside_owners::METHOD.name(),
-                    a.s_over_b.map_or("not known".into(), |x| format!("{x:.3}")),
-                    outside_h,
-                    if labels.is_empty() { String::new() } else { format!("; label: {}", labels.join("; ")) }
-                ),
-                "net_income_noncontrolling (else net_income_incl_nci - net_income) and net_income of the fiscal years; shares_diluted and shares_basic of the latest one",
-                "value per share = (1 - taken) x equity value / shares; taken = max(0, 1 - (1 - h) S / B), B = S less the dilution of the year; the model file holds the count S / (1 - taken); the equity weight uses the same count",
-            );
-        }
+    if let Some(a) = opts.valuation.then(|| super::outside_owners::assess(&inputs.years, &balance, shares)).filter(|a| !a.labels().is_empty()) {
+        row(
+            "outside owners",
+            format!("part of the profit {:.3} ({}); S / B {}; after the share count {:.3}; label: {}", a.part, super::outside_owners::METHOD.name(), a.s_over_b.map_or("not known".into(), |x| format!("{x:.3}")), a.h_eff, a.labels().join("; ")),
+            "net_income_noncontrolling (else net_income_incl_nci - net_income) and net_income of the fiscal years; shares_diluted and shares_basic of the latest one",
+            "not taken out of the value (test O1 failed, A-053); after the share count = max(0, 1 - (1 - h) S / B), B = S less the dilution of the year",
+        );
     }
     let shares_source = if (shares - weighted).abs() > 0.5 {
         format!("shares_outstanding at the end of the period plus the dilution (shares_diluted - shares_basic), period {} ({})", balance.end, balance.form)
@@ -1775,7 +1752,7 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
         ))
     );
     let _ = writeln!(tw, "net_debt = {}", f(net_debt));
-    let _ = writeln!(tw, "shares = {}", f(shares_all_owners));
+    let _ = writeln!(tw, "shares = {}", f(shares));
     let _ = writeln!(tw, "projection_years = {}\n", rules.years);
     let _ = writeln!(tw, "[[segments]]\nname = \"Total\"\nbase_revenue = {}\nprocess = \"growth\"\n", f(base_revenue));
     let floored = last_growth.zip(rules.last_floor).is_some_and(|(g, f)| g < f);
@@ -1879,7 +1856,6 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
         net_debt,
         debt,
         shares,
-        outside_h,
         beta,
         equity_weight: weight,
         tax,

@@ -45,8 +45,6 @@ fa dcf auto TICKER [OPTIONS]
                   from a model that failed its tests B3 and B4: a screen, not for a decision)
                   base: base_roll (default 1: the four quarters to the last 10-Q; 0: the last fiscal year), roll_days, roll_scope,
                   roll_shorter (the limits of the roll, A-047)
-                  outside owners: outside_owners (default 0; 1: their claim is out of the value for each share; the outside
-                  part is the sum of 3 years), A-053
                   growth and fade: history_organic, own_sigma_nu, level_kappa, fade_to_cap, long_cap (the level of the
                   fade; else L), long_run (default 0.040: one number L for the fade level and the mean terminal
                   growth, the lower of the 10-year zero yield and this number, the growth of the economy of the FOMC
@@ -427,7 +425,7 @@ fn simulate_row(m: &AutoModel, spec: &PathsSpec, market: &Market, cfg: &ScreenCo
         price: market.price,
         share_below: share,
         implied_g: implied,
-        ev_revenue: (p50 * (sm.shares / (1.0 - sm.outside_h)) + sm.net_debt) / sm.base_revenue,
+        ev_revenue: (p50 * sm.shares + sm.net_debt) / sm.base_revenue,
         sbc_ratio: sm.sbc_ratio,
         net_debt: sm.net_debt,
         shares: sm.shares,
