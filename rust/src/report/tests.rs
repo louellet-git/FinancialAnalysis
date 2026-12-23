@@ -78,6 +78,11 @@ impl Repo {
         write(&self.raw(ticker).join("prices.json"), &format!("[{}]", rows.join(",")));
     }
 
+    /// `earnings_dates.json` with the given fields.
+    fn earnings(&self, ticker: &str, fields: &str) {
+        write(&self.raw(ticker).join("earnings_dates.json"), &format!("{{\"ticker\":\"{ticker}\",\"updated\":\"2026-11-19\",{fields}}}"));
+    }
+
     fn options(&self, ticker: &str, date: &str, text: &str) {
         write(&self.raw(ticker).join("options").join(format!("{date}.json")), text);
     }
@@ -103,7 +108,8 @@ fn setup(case: &str) -> (Repo, String, f64, String) {
             let r = Repo::new(case, &ticker, &ticker);
             r.prices(&ticker, &format!("{case}.prices.csv.gz"));
             r.options(&ticker, "2026-11-19", &read_gz(&format!("{case}.options.json.gz")));
-            write(&r.raw(&ticker).join("yf_earnings.json"), &read_text(&format!("{case}.earnings.json")));
+            let next = if case == "IBM" { "2027-01-27" } else { "2027-01-26" };
+            r.earnings(&ticker, &format!("\"next\":{{\"date\":\"{next}\",\"time\":\"-\",\"fiscal_quarter\":\"\",\"eps_forecast\":null,\"estimates\":null,\"source\":\"nasdaq calendar\"}}"));
             r
         }
         "KO" => {
@@ -564,4 +570,16 @@ fn the_two_jnj_year_ends_in_2023_are_two_fiscal_years() {
     let mut p = clean_annuals(&company)[0].clone();
     p.fiscal_year = Some(1999);
     assert_eq!(p.fy(), 1999);
+}
+
+/// No announced date: the report takes the calculated date and says so. The old `yf_earnings.json` is not read.
+#[test]
+fn a_report_with_no_announced_date_uses_the_calculated_one() {
+    let (repo, ticker, price, as_of) = setup("IBM");
+    repo.earnings(&ticker, "\"past\":[{\"date\":\"2026-01-28\",\"fiscal_qtr_end\":\"\",\"source\":\"test\"}]");
+    write(&repo.raw(&ticker).join("yf_earnings.json"), "[{\"date\":\"2026-12-01\"}]");
+    let html = make_report(&repo.root, &ticker, Some(price), &as_of, &offline).unwrap().html();
+    assert!(html.contains("first expiry after earnings on 2027-01-27: calculated, not announced; 90% range "));
+    assert!(html.contains("Earnings 2027-01-27 (calculated)"));
+    assert!(!html.contains("2026-12-01"));
 }

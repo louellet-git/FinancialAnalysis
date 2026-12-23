@@ -31,7 +31,8 @@ The market data is attached to the in-memory company by `fa analyze` and written
 file. It is **not** in the JSON store: the store has the periods only. The cache files
 under `data/raw/TICKER/` (`options/`, `estimates/`, `prices.json`, `yf_earnings.json`) are the
 durable market-data record. Their format is the format of the earlier Python code. `fa report`
-reads them.
+reads them, but not `yf_earnings.json`: it takes the next earnings date from the earnings cache
+(announced, else calculated).
 
 ## The two DCF engines
 

@@ -24,6 +24,7 @@ use crate::dcf::driver::DriverDcfResult;
 use crate::dcf::model::ModelSpec;
 use crate::dcf::scenarios::{capital_structure_for, latest_annual, scenarios_for, CapitalStructure, Scenario};
 use crate::dcf::stats::{percentile, sorted_copy};
+use crate::market::earnings_dates;
 use crate::market::options::{compute_chain_metrics, list_snapshots, load_snapshot, ChainMetrics, ExpiryMetrics, OptionChainSnapshot};
 use crate::market::prices::{self, PricePoint};
 use figs::*;
@@ -682,19 +683,6 @@ fn backtest_section(doc: &mut Doc, company: &Company) -> String {
 // Options market
 // ---------------------------------------------------------------------------
 
-/// The next earnings date on or after `after`, from the cache file `yf_earnings.json` (a list of records with a `date`).
-fn next_earnings_date(cache: &Path, ticker: &str, after: &str) -> Option<String> {
-    let path = cache.join(ticker.to_uppercase()).join("yf_earnings.json");
-    let text = std::fs::read_to_string(path).ok()?;
-    let raw = crate::market::parse_lenient(&text).ok()?;
-    raw.as_array()?
-        .iter()
-        .filter_map(|r| r.get("date").and_then(|d| d.as_str()))
-        .filter(|d| crate::curve::parse_iso(d).is_some() && *d >= after)
-        .min()
-        .map(str::to_string)
-}
-
 fn options_chips(metrics: &ChainMetrics) -> String {
     let total_vol: i64 = metrics.expiries.iter().map(|e| e.call_volume + e.put_volume).sum();
     let total_oi: i64 = metrics.expiries.iter().map(|e| e.call_open_interest + e.put_open_interest).sum();
@@ -779,7 +767,10 @@ fn options_section(doc: &mut Doc, cache: &Path, ticker: &str, price: Option<f64>
         return none(format!("Snapshot {}", snapshot.snapshot_date), "The snapshot contains no quotes \u{2014} no listed options found.".to_string());
     }
     let metrics = compute_chain_metrics(&snapshot);
-    let next_earnings = next_earnings_date(cache, &ticker, &snapshot.snapshot_date);
+    // The announced date of the cache, else the calculated date (its words say so).
+    let next = earnings_dates::resolve_next(cache, &ticker, &snapshot.snapshot_date);
+    let calculated = next.as_ref().filter(|n| n.source.starts_with("estimate")).map(|n| earnings_dates::calculated_note(&n.date, &snapshot.snapshot_date));
+    let next_earnings = next.map(|n| n.date);
     let spot = snapshot.spot_price.or(price);
     let mut cards = format!("<div class=\"wide-chips\">{}</div>", options_chips(&metrics));
     let mut chart = |doc: &mut Doc, title: &str, sub: &str, f: Option<Fig>, missing: &str| {
@@ -793,7 +784,7 @@ fn options_section(doc: &mut Doc, cache: &Path, ticker: &str, price: Option<f64>
         doc,
         "ATM implied-volatility term structure",
         "Average of ATM call/put IV per expiry \u{2014} the near-dated bump is the earnings premium",
-        iv_term_figure(&metrics, next_earnings.as_deref()),
+        iv_term_figure(&metrics, next_earnings.as_deref(), calculated.is_some()),
         "ATM IV unavailable \u{2014} no expiry has a solvable ATM implied vol.",
     );
     chart(
@@ -825,6 +816,9 @@ fn options_section(doc: &mut Doc, cache: &Path, ticker: &str, price: Option<f64>
     if let Some(ne) = &next_earnings {
         target = expiries.iter().find(|e| **e >= ne.as_str()).copied();
         target_note = format!("first expiry after earnings on {ne}");
+        if let Some(words) = &calculated {
+            target_note = format!("{target_note}: {words}");
+        }
     }
     let target = match target {
         Some(t) => t,

@@ -134,3 +134,35 @@ rust/target/release/fa earnings date-error --cache <store> --tickers-file rust/m
 Store: `louellet-git/fa-data` at commit `2b3d5f1b24eb94675b13b3c55bdbcaff0ed62070`, read only, no request. Each command ran one time on the store, on 2026-12-23 at 01:23 UTC, with the same program (the run took 13 seconds). One earlier start of the first command failed in the shell before the program ran.
 
 Record of the two runs: program sha256 `f6f40e73e67b73d86fe193fe0bcee50613a6ebc617667d9fb34dc53ee448b729`, `earnings_dates.rs` sha256 `e0bd5b2453b668d9e91f55e5dfe082be7f8019ebe785e880b7c87bedbfc024ff`. After the runs, only the range constants, the words of the output and one test were added; the study module did not change.
+
+## 2026-12-23: a test of new rules for `estimate_next` (failed)
+
+**The new rules failed the pass condition. `estimate_next` has its old rule.** The range constants do not change.
+
+The rules and the pass condition were in commit `f7c2a3c9` before the run. The text is in the ticket `T-20261223-earnings-second-8k`. In short: the later of two 8-K at most 45 days apart is kept, and an overdue report gives today for at most 45 days.
+
+**The reports from 2024 were seen before this test** (the sections above). They are shown here and they decided nothing.
+
+Method `plus364`, date of the event. Cells: p90 of the absolute error (days) / real date more than 3 days earlier (%) / within 7 days (%).
+
+| days before | before 2024: old | before 2024: new | pass | from 2024: old | from 2024: new |
+|---|---|---|---|---|---|
+| 60 | 7 / 5.7 / 91.0 | 7 / 6.6 / 93.0 | no | 7 / 4.7 / 91.6 | 7 / 5.4 / 94.3 |
+| 30 | 7 / 5.9 / 91.6 | 7 / 6.9 / 93.7 | no | 7 / 4.9 / 92.6 | 7 / 5.6 / 94.7 |
+| 14 | 7 / 6.8 / 93.6 | 7 / 7.2 / 93.7 | no | 7 / 5.4 / 94.6 | 7 / 5.8 / 94.8 |
+| 7 | 7 / 10.2 / 94.6 | 7 / 7.8 / 97.2 | yes | 7 / 8.3 / 95.7 | 7 / 6.3 / 97.8 |
+
+- The new rules made more dates within 7 days. At 7 days before, they made fewer early reports. At 60, 30 and 14 days before, they made more early reports, and this is the dangerous side. The cause was not measured.
+- No result: 0.3% to 0.7% before 2024 with the new rules (old: 0.6% to 0.7%).
+- From 2024, ABBV, TSLA, FANG and REGN were not in the list of the 10 largest mean errors with the new rules. With the old rule they are in it.
+- No second rule was tried. A later test must say that it saw these results too.
+
+Store: `louellet-git/fa-data` at commit `81bb7ac2`. The old rule on this store gives the same p90 and shares as the first run (store `2b3d5f1`), with one report more.
+
+| program | sha256 of the program | sha256 of `earnings_dates.rs` |
+|---|---|---|
+| new rules (commit `f7c2a3c9`) | `05491dfaac551898d0cba5b9d750675d2e5f4f43decf2f3ad005cd69eab2d128` | `860bfeaed31918c21cd2000707a6f7b1c30e6337006206a547e3d1f5e94e705a` |
+| old rule | `f180ef7aa3573fde6b31b738d8d61edcba0437d75e7c795a21aee44b25745952` | `14ce7dbce2d6f31916a8e43c264d31a9663a464269d262d8abc7a60eae4d6a16` |
+
+`fa report` now uses the announced date of the cache, else the calculated date with its 90% range. It does not read `yf_earnings.json` for this date.
+
