@@ -5,8 +5,9 @@
 //! The two logs of `ROW_LOGS` get a row at each write, so a sha256 cannot protect them. Their text on the base must be the start of
 //! their text here: only rows at the end are new.
 //!
-//! The base: with `GITHUB_ACTIONS` set, the checkout is shallow, so the test runs `git fetch --depth=1 origin main` and uses
-//! `FETCH_HEAD` (a fetch that fails is a failure). Else it uses the commit where the branch left `origin/main`, so a branch that is
+//! The base: with `GITHUB_ACTIONS` set, the checkout is shallow, and its commit is the merge of main and the branch (or a commit of
+//! main). The base is the first parent of that commit: main as it was when the check started, so a merge to main during the check
+//! does not fail it. The test fetches that commit (a fetch that fails is a failure). Else it uses the commit where the branch left `origin/main`, so a branch that is
 //! older than main does not fail; a clone with no `origin/main` has no base check.
 
 use financial_analysis::portfolio::run_records::{parse_rows, record_sha, row, RECORD_LIST};
@@ -90,7 +91,10 @@ fn git(root: &Path, args: &[&str]) -> Result<String, String> {
 fn base_commit(root: &Path, on_github: bool) -> Result<Option<String>, String> {
     let id = |name: &str| git(root, &["rev-parse", "--verify", "--quiet", &format!("{name}^{{commit}}")]).map(|sha| sha.trim().to_string());
     if on_github {
-        git(root, &["fetch", "--depth=1", "origin", "main"]).map_err(|e| format!("the run records cannot be compared with main: {e}"))?;
+        // from the commit object: in a shallow clone `HEAD^1` has no answer
+        let head = git(root, &["cat-file", "commit", "HEAD"])?;
+        let parent = head.lines().take_while(|l| !l.is_empty()).find_map(|l| l.strip_prefix("parent ")).unwrap_or("main");
+        git(root, &["fetch", "--depth=1", "origin", parent]).map_err(|e| format!("the run records cannot be compared with main: {e}"))?;
         return id("FETCH_HEAD").map(Some);
     }
     if let Ok(sha) = git(root, &["merge-base", "HEAD", "origin/main"]) {
@@ -198,7 +202,7 @@ fn a_missing_file_a_changed_file_and_a_record_with_no_row_fail() {
 }
 
 #[test]
-fn on_github_the_base_is_the_fetched_main_and_a_fetch_that_fails_is_a_failure() {
+fn on_github_the_base_is_main_at_the_start_of_the_check_and_a_fetch_that_fails_is_a_failure() {
     let dir = std::env::temp_dir().join(format!("fa-run-records-base-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let (origin, clone) = (dir.join("origin"), dir.join("clone"));
@@ -214,16 +218,26 @@ fn on_github_the_base_is_the_fetched_main_and_a_fetch_that_fails_is_a_failure() 
         None => Ok::<_, String>(None),
     };
     git(&origin, &["init", "-q", "-b", "main"]).unwrap();
+    git(&origin, &["config", "uploadpack.allowAnySHA1InWant", "true"]).unwrap(); // as GitHub
     commit("# first\n");
+    commit("# main at the start\n");
+    // the merge commit that GitHub makes for a pull request: parent 1 is main, parent 2 is the branch (here it removed the rows)
+    git(&origin, &["checkout", "-q", "-b", "branch", "HEAD^"]).unwrap();
+    commit("# removed\n");
+    git(&origin, &["checkout", "-q", "-b", "merge", "main"]).unwrap();
+    git(&origin, &["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "merge", "-q", "-X", "theirs", "-m", "m", "branch"]).unwrap();
     // a shallow clone of one commit, as the checkout of GitHub; main gets a new list after it
-    git(&dir, &["clone", "-q", "--depth=1", &format!("file://{}", origin.display()), "clone"]).unwrap();
-    commit("# second\n");
-    assert_eq!(base_list(true).unwrap().as_deref(), Some("# second\n"));
+    git(&dir, &["clone", "-q", "--depth=1", "-b", "merge", &format!("file://{}", origin.display()), "clone"]).unwrap();
+    git(&origin, &["checkout", "-q", "main"]).unwrap();
+    commit("# main later\n");
+    assert_eq!(std::fs::read_to_string(clone.join(RECORD_LIST)).unwrap(), "# removed\n");
+    assert_eq!(base_list(true).unwrap().as_deref(), Some("# main at the start\n"), "not the later main, and not the branch");
+    git(&clone, &["fetch", "-q", "--depth=1", "origin", "main:refs/remotes/origin/main"]).unwrap();
     git(&clone, &["remote", "set-url", "origin", &format!("file://{}/gone", dir.display())]).unwrap();
     assert!(base_list(true).unwrap_err().starts_with("the run records cannot be compared with main:"));
     // not on GitHub: origin/main of the clone, as the last fetch left it; no request is made
     commit("# third\n");
-    assert_eq!(base_list(false).unwrap().as_deref(), Some("# second\n"));
+    assert_eq!(base_list(false).unwrap().as_deref(), Some("# main later\n"));
     git(&clone, &["update-ref", "-d", "refs/remotes/origin/main"]).unwrap();
     assert_eq!(base_list(false).unwrap(), None);
     let _ = std::fs::remove_dir_all(&dir);
