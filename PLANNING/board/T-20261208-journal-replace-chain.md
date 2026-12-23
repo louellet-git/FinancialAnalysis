@@ -2,9 +2,10 @@
 id: T-20261208-journal-replace-chain
 title: The journal side of the start day cash flow counts a fill of a replace chain once
 area: trading
-status: backlog
+status: in-progress
 owner: louellet-git
 head: quant
+branch: claude/quant-orders-journal-403
 story: E4.S7
 order: 5
 created: 2026-12-08

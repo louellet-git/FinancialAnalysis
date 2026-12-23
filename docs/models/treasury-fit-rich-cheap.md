@@ -99,7 +99,8 @@ Against the note (section 3.4): the counts and the 10 table rows agree (mean, co
 - The residual is a price gap plus model error. Fit RMSE is 1.46 to 2.50 bp (mean 1.90) over 58 days; 2.77 bp for 10Y to 20Y on 2026-11-18.
 - The residual of a security is mostly a fixed level for that security. The part that is left, after the mean of the security is removed, lasts about 1 to 3 days (note step 2, section 3.3).
 - The bonds that stay rich are the original 30-year bonds of 2036 to 2040. They can be a group effect. The cause is not tested, because `fa recon explain` was not run (the New York Fed files are not in the store).
-- Bills of 6 months and more price 4 to 12 bp rich against the note curve. The sample is 3 dates (hypothesis, not proved).
+- Bills of 6 months and more price rich against the note curve. `fa recon rich-cheap --dates D1,D2,... --bills-by-bucket` gives this table from the stored price files. Over the 58 days, the date means are negative on each date: 6 to 11 months -9.3 bp (-12.3 to -6.6), 11 months and more -7.7 bp (-15.0 to -1.6, one bill on the 3 dates of the step 2 note). The cause is not tested.
+- `fa forwards check --stats --from-store` gives GSW par minus Treasury par by tenor from the stored files. From 2026-01-02 to 2026-11-13 (218 days) the mean at 1Y is +8.5 bp (standard deviation 2.6 bp).
 - `fa recon bonds` HQM test: a flat spread does not fit the term structure. The result is a convention gap (-29 bp at 1Y to +51 bp at 30Y).
 - The data are one year (2026) and 58 days of prices. No other regime.
 - Network: `fa recon bonds` gets FedInvest prices. The step 1 note records a download by mistake (defect D5).
@@ -111,7 +112,7 @@ Against the note (section 3.4): the counts and the 10 table rows agree (mean, co
 |---|---|
 | Code | `rust/src/fit.rs`, `rust/src/curve.rs`, `rust/src/recon.rs`, `rust/src/richcheap.rs`, `rust/src/history.rs`, `rust/src/billdiag.rs` |
 | Model or parameter file | none (the values are in the code) |
-| Command | `fa recon bonds\|bills\|rich-cheap\|history\|explain [--date D] [--out FILE]`; `fa recon history --lasting [--to D] [--min-dates N] [--same-sign S] [--min-abs-bp B]` |
+| Command | `fa recon bonds\|bills\|rich-cheap\|history\|explain [--date D] [--out FILE]`; `fa recon history --lasting [--to D] [--min-dates N] [--same-sign S] [--min-abs-bp B]`; `fa recon rich-cheap --dates D1,D2,... --bills-by-bucket`; `fa forwards check --stats --from-store [--from D] [--to D]` |
 | Tests | `rust/src/fit.rs`, `rust/src/recon.rs`, `rust/src/richcheap.rs`, `rust/src/history.rs` (`cargo test --manifest-path rust/Cargo.toml --lib fit`, `recon`, `richcheap`, `history`) |
 | Notes | `analysis/priors/rates_recon_2026-11-20.md`, `analysis/priors/rates_recon_step2_2026-11-20.md` |
 

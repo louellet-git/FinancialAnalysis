@@ -309,9 +309,19 @@ fn is_too_many_requests(e: &str) -> bool {
     e.starts_with("HTTP 429 ")
 }
 
+/// Why no file of this module can get new rows now: its only source is Yahoo.
+fn refused() -> Option<String> {
+    mapcheck::http::refused_host(BASE).map(|why| {
+        format!("{why}, so SPY, QQQ, ^VIX, ^VXN, ^VIX1D and ^IRX get no new bars. The backtests read the stored bars (ticket T-20261223-yahoo-bot-bars)")
+    })
+}
+
 /// Refresh the files one after the other, with a pause between two downloads.
 pub fn refresh(dir: &Path, files: &[(String, Interval)]) -> Vec<Outcome> {
     let mut out = Vec::new();
+    if let Some(why) = refused() {
+        return files.iter().map(|(s, iv)| Outcome { symbol: s.clone(), interval: *iv, result: Err(why.clone()) }).collect();
+    }
     let mut stopped = false;
     for (k, (s, iv)) in files.iter().enumerate() {
         if stopped {
@@ -358,6 +368,9 @@ pub fn command(dir: &Path, args: &[String]) -> Result<i32, String> {
     if files.is_empty() {
         return Err("no file matches --symbol and --interval".into());
     }
+    if let Some(why) = refused() {
+        return Err(why);
+    }
     let t0 = std::time::Instant::now();
     let mut failed = 0;
     for o in refresh(dir, &files) {
@@ -378,6 +391,9 @@ fa trade fetch - download the market data of the backtester into the CSV cache
 
 USAGE:
   fa trade fetch [--symbol S]... [--interval 1d|1h|5m]...
+
+STOPPED since 2026-12-23: the terms of Yahoo forbid automated access, so this command asks for nothing and says it.
+The backtests read the stored files. The text below tells how the files were made.
 
 Source: the Yahoo chart endpoint (free; the honest client of `fa futures`, 2 s between requests). After
 an HTTP 429 the command waits 30 s and tries once more; then it stops (the cache stays as it is).
@@ -412,6 +428,17 @@ mod tests {
             "close":[1,2.5,3.125,4,5,null],"volume":[9,100,200,0,300,400]}}]}}}}],"error":null}}}}"#,
             stamps[5]
         )
+    }
+
+    #[test]
+    fn the_command_and_the_refresh_ask_for_nothing() {
+        let d = std::env::temp_dir().join(format!("fa-yahoo-stop-{}", std::process::id()));
+        let t0 = std::time::Instant::now();
+        let e = command(&d, &["--symbol".into(), "SPY".into()]).unwrap_err();
+        assert!(e.contains("the terms of Yahoo") && e.contains("no new bars"), "{e}");
+        let out = refresh(&d, &files_needed(&["SPY", "QQQ"], Interval::Hourly));
+        assert!(out.len() > 4 && out.iter().all(|o| o.result.as_ref().is_err_and(|e| e.contains("the terms of Yahoo"))));
+        assert!(t0.elapsed().as_secs() < 2 && !d.exists(), "no pause and no file");
     }
 
     #[test]
