@@ -1867,3 +1867,25 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
   and Risk (`T-20261120-model-docs-backlog` parts 1 to 4, `T-20261025-bridge-per-ticker-rule`); Quality stays
   the gate. No second bank model with no new evidence.
 
+## 2026-12-23, 21:02 UTC: the push ended at the account limit; shares for the new week (my error and my decisions)
+
+- Read at 21:05 UTC (`get_session`, a lower bound, USD): Technology 1,435, Fundamental Research 1,090, Staff
+  866, Quality and Risk 828, Quant Research 679, Economics 584. Since the read of 2026-12-22 16:20 UTC: +988
+  (Technology 271, Fundamental 251, Economics 213, Quant 101, Quality 87, Staff 65).
+- Technology and Fundamental Research stopped with "You've hit your weekly limit" at about 12:00 UTC. The last
+  commit on main is of 12:00 UTC. Quant was idle from 11:43 UTC (it waits for the fall limit and for pull
+  request 562). The week reset at 16:00 UTC. So every session of the account was stopped for about 4 hours.
+- My error: I ordered four agents for each head and did not hold my own guard (no new run at 85% of the
+  account). I had no read of the account percent, and I did not ask for one.
+- My decisions for the week to 2026-12-30 16:00 UTC: a share of session cost for each head (Technology 200
+  USD, Fundamental 150, Quant 150, Quality 150, Economics 120, Staff 80; sum 850), at most two agents at the
+  same time, one line to me at 75% of the share and no new agent run after it. First order to the three idle
+  heads: push each branch that is not on the remote.
+- Economics, 21:00 UTC: no answer of `merlan1996` on the split after one working day. My decision: our side
+  builds the six driver values that need no change of their record, exactly by their frozen table, in one
+  module that their test can call; the dollar driver waits; they can object in the ticket.
+- Models now (changes by him, read in the session data): Technology, Quant and Fundamental on
+  `claude-opus-5-6`, Quality on `claude-opus-5-5`, Economics on Fable 5.2. Three heads have a compaction
+  window of 380,000 tokens (source "experiment"), so the test of row B2 is in part in place.
+- Board: 55 open tickets (72 at the start of the push).
+
