@@ -140,3 +140,19 @@ from US$131.11 to 175.54 and of JNJ from US$183.47 to 218.87 (A-057). So each fo
 **Protection:** the rule and the numbers are fixed now; the measurement has no price; the strength gate comes before the estimate; an
 unclear result keeps (a); the list includes (e), which lowers values; effects come after the decision. The protection is not complete:
 the same author knows the direction of each form, and `_cik` and these companies are not new data for this repository.
+
+## 9. Addition of the Head of Fundamental Research (2026-12-23, before a line of code and before an effect run)
+
+Quality and Risk accepted this design and permits `_cik` with these limits: no price, no return and no model value of any year is read; the guard runs before the read; the
+revenue of 2012 to 2015 is history of the base year 2016 only; the register of the blind years gets one row.
+
+**The correction of the drift comes first**, in its own commit, and the study then measures the corrected code.
+- **Definition.** The limit becomes `min(D, Y + drift_end)`, with `drift_end = L - mu` (the end of the ramp), clamped to `lo` and `hi`. This is not `drift10` of alternative (e) in
+  section 2. The fade can last up to 60 years, so the level in year 10 can be above the final level. #161 speaks of the long-run growth, and the terminal growth is for ever. The formula of
+  section 2, "mean `L - 0.399 s`", is also the formula of the final level.
+- **A conflict that stays open.** The correction makes the companies equal: a company with a mean above L gets the same limit as a company with a mean of L. But it also moves the mean terminal
+  growth of a fast company from about 3.8% to about 2.6% (table of section 1), and A-001 decided a mean of L. So the correction agrees with #161 and moves away from A-001. The study decides
+  between the limit and A-001 (forms (b) and (d)); the correction does not.
+- **A switch.** The correction is a rule key of the builder (`tg_cap_fade`), so that a run of before can be repeated. The effect table has the two states, and also the form with
+  `drift10`, for information.
+- The sleeve `dcf-sleeve-paper-v1` does not change.
