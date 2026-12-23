@@ -922,6 +922,9 @@ fn the_new_rules_have_names_in_the_rules_text() {
 fn the_return_test_helpers_have_known_answers() {
     use super::super::auto_returns::*;
     assert_eq!(ranks(&[3.0, 1.0, 2.0, 2.0]), vec![4.0, 1.0, 2.5, 2.5]);
+    // the order is the total order: a NaN with a sign first, then -inf, then the two zeros (equal: one mean rank), a NaN last
+    let odd = [1.0, f64::NAN, -2.0, 0.0, -0.0, -f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -3.0];
+    assert_eq!(ranks(&odd), vec![7.0, 9.0, 4.0, 5.5, 5.5, 1.0, 8.0, 2.0, 3.0]);
     assert!((spearman(&[1.0, 2.0, 3.0, 4.0, 5.0], &[2.0, 4.0, 6.0, 8.0, 10.0]).unwrap() - 1.0).abs() < 1e-12);
     assert!((spearman(&[1.0, 2.0, 3.0, 4.0, 5.0], &[5.0, 4.0, 3.0, 2.0, 1.0]).unwrap() + 1.0).abs() < 1e-12);
     let (m, se) = mean_se(&[1.0, 2.0, 3.0]);
