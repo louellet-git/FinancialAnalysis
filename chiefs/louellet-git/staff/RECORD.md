@@ -1835,3 +1835,15 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
   the one line with a design; no candidate edge is open. The agents of Fundamental Research go to the tickets
   and to the correction of the outside owners.
 
+## 2026-12-23, 07:47 UTC: the option chain files of the store wait for his word (my decision against a removal now)
+
+- Quality and Risk gave an alarm: the private store holds 49 option chain files, at least 46 with Alpaca
+  quotes (prices under its ruling). It ordered Technology to stop the daily job and to take the files off the
+  head of the store.
+- Facts: the job is off since 2026-12-22 23:09 UTC (I read the state of the scheduled task again: disabled).
+  The place of the files is row B1 of the owner page; his word of 2026-11-21 covers them; the ruling of
+  Quality of 06:00 UTC says the same; I told him three times that no file is deleted.
+- My decision: no removal commit before his word. A head does not change an owner decision. Told to Quality
+  and Risk and to Technology at 07:50 UTC. Row B1 has the three options; recommendation: off the head, the
+  history keeps them.
+
