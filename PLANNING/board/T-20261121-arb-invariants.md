@@ -8,7 +8,6 @@ head: quant
 branch:
 story: E4.S2
 order: 0.9
-branch: claude/quant-arb-daily
 created: 2026-11-21
 requested_by: louellet-git
 acceptance: (1) A research note on how quant firms keep and monitor no-arbitrage relations, with sources. (2) A register (one file for each relation: statement, formula, data, tolerance at bid and ask, source, check command, status). (3) One command runs every relation on the newest stored data, writes one dated report, and marks each break; it runs each market day without a person. Each step is small and shows value before the next.

@@ -16,6 +16,8 @@ share w of the market whose largest fall is not larger than the limit L of the o
 | Series 2 | `macro/french/F-F_Research_Data_Factors_daily_CSV_<date>.zip` | Mkt-RF + RF and RF, daily, 1993-02-01 to 2026-09-30; dividends are in it |
 | Series 3 (stress) | `macro/shiller/shiller_monthly.csv`, `macro/fred/TB3MS.csv` | 1926 to 1962 |
 
+**Rule for the file of L (Quality and Risk, 2026-12-23).** Only Quality and Risk merges a change to `trading/sleeves/base-sleeve.toml`. Its pull request shows where the owner typed the value. A file that an agent writes from a relayed word is refused.
+
 ## Method (short)
 1. Start with a capital of 1. Buy the share w. The cost is 0.10% of the traded value.
 2. Check the share on the first trading day of each month, at the close of that day. A monthly series checks at each month start.
