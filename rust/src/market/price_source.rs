@@ -460,15 +460,18 @@ impl PriceSource for Nasdaq {
     }
 }
 
-/// The sources in the order of use: Tiingo (when its key exists), Yahoo, Nasdaq, Alpaca (when its keys exist; last, see below). `only` forces one.
+/// The sources in the order of use: Tiingo (when its key exists), Nasdaq, Alpaca (when its keys exist; last, see below). `only` forces one.
+/// Yahoo is not a source since 2026-12-23 (`mapcheck::http::YAHOO_STOP`); its parser stays, because stored files have its format.
 pub fn sources(repo: &Path, only: Option<&str>) -> Result<Vec<Box<dyn PriceSource>>, String> {
+    if only == Some("yahoo") {
+        return Err(format!("yahoo is not a source: {}", mapcheck::http::YAHOO_STOP));
+    }
     let mut all: Vec<Box<dyn PriceSource>> = Vec::new();
     match tiingo_key(repo) {
         Some(key) => all.push(Box::new(Tiingo::live(&key))),
         None if only == Some("tiingo") => return Err(format!("{TIINGO_KEY_ENV} is not set in the environment or in .env")),
         None => {}
     }
-    all.push(Box::new(Yahoo::live()));
     all.push(Box::new(Nasdaq::live()));
     // Alpaca is last: its free feed is IEX (the close is the IEX close, not the official close; the volume is the IEX volume;
     // the history starts 2020-07-27). It is the check source and the fallback, not the first choice (#241).
@@ -482,7 +485,7 @@ pub fn sources(repo: &Path, only: Option<&str>) -> Result<Vec<Box<dyn PriceSourc
         Some(name) => {
             let chosen: Vec<_> = all.into_iter().filter(|s| s.name() == name).collect();
             if chosen.is_empty() {
-                Err(format!("unknown source '{name}'; the sources are tiingo, alpaca, yahoo and nasdaq"))
+                Err(format!("unknown source '{name}'; the sources are tiingo, alpaca and nasdaq"))
             } else {
                 Ok(chosen)
             }
@@ -681,11 +684,12 @@ mod tests {
         let names = |only: Option<&str>| sources(&dir, only).map(|v| v.iter().map(|s| s.name()).collect::<Vec<_>>());
         assert_eq!(names(Some("nasdaq")).unwrap(), ["nasdaq"]);
         assert!(names(Some("stooq")).is_err());
+        assert!(names(Some("yahoo")).unwrap_err().contains("the terms of Yahoo"));
         std::fs::write(dir.join(".env"), "TIINGO_API_KEY=k\n").unwrap();
         if std::env::var(TIINGO_KEY_ENV).is_err() {
             // With Alpaca keys in the environment of the person, `alpaca` is in the list too.
             let all = names(None).unwrap();
-            assert_eq!(all.iter().copied().filter(|n| *n != "alpaca").collect::<Vec<_>>(), ["tiingo", "yahoo", "nasdaq"]);
+            assert_eq!(all.iter().copied().filter(|n| *n != "alpaca").collect::<Vec<_>>(), ["tiingo", "nasdaq"], "no Yahoo (2026-12-23)");
             assert!(all.iter().position(|n| *n == "alpaca").is_none_or(|i| i == all.len() - 1), "Alpaca (IEX close, short history) is last: {all:?}");
         }
         assert!(sources(&dir, Some("alpaca")).is_err() || std::env::var(super::super::alpaca::KEY_ID_ENV).is_ok());
