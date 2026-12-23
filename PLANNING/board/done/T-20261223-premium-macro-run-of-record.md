@@ -2,7 +2,7 @@
 id: T-20261223-premium-macro-run-of-record
 title: "The premium-macro test: the run of record on the one-engine series of the new base"
 area: research
-status: review
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: economics
@@ -29,3 +29,9 @@ Research. If it fails, the series is made again and this test is run again.
 on 2020-03-20, 2022-06-17 and 2025-04-04 (the date and the Friday before it, 18 columns), and each base row is equal to the row of `series.csv`. In the control
 run the row changes. The check came after the run of record, so the departure from rule 7.4 stays. Record: `analysis/priors/data/premium_series_pit_2026-12-23/result.md`,
 on the branch `claude/f-premium-pit-1223` until the next code pull request of Fundamental Research.
+
+2026-12-23, after the merge: check 7.3 PASS (Fundamental Research; 2020-03-20, 2022-06-17, 2025-04-04; the poison run and the truncation
+run are byte-identical to the base run; the control run fails as it must; record on branch `claude/f-premium-pit-1223`, d22f63fc). The
+findings page and the model document have the dated line. The series is in the store (`series/premium-full/3c688fc56283/`, Technology).
+
+merged: 664

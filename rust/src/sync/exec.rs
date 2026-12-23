@@ -385,14 +385,14 @@ pub(crate) mod tests {
         for t in ["A", "B", "C"] {
             items.push(item(DataSet::Estimates, t, "nasdaq"));
             items.push(item(DataSet::Rates, t, "treasury"));
-            items.push(item(DataSet::Fred, t, "fred"));
+            items.push(item(DataSet::Gsw, t, "federalreserve"));
         }
         let fake = Fake::new(40);
         let rep = execute(&plan_of(items), &fake, &ExecOptions::default(), &AtomicBool::new(false), &quiet);
         assert_eq!(rep.results.len(), 9);
         // 9 items of 40 ms in 3 queues: about 120 ms, not 360 ms.
         assert!(rep.elapsed < Duration::from_millis(300), "{:?}", rep.elapsed);
-        for host in ["nasdaq", "treasury", "fred"] {
+        for host in ["nasdaq", "treasury", "federalreserve"] {
             let calls = fake.calls_of(host);
             assert_eq!(calls.len(), 3);
             for pair in calls.windows(2) {
@@ -402,8 +402,8 @@ pub(crate) mod tests {
             assert_eq!(calls.iter().map(|c| c.key.as_str()).collect::<Vec<_>>(), ["A", "B", "C"]);
         }
         // The three hosts overlap in time.
-        let first_end = ["nasdaq", "treasury", "fred"].iter().map(|h| fake.calls_of(h)[0].end).min().unwrap();
-        let last_start = ["nasdaq", "treasury", "fred"].iter().map(|h| fake.calls_of(h)[0].start).max().unwrap();
+        let first_end = ["nasdaq", "treasury", "federalreserve"].iter().map(|h| fake.calls_of(h)[0].end).min().unwrap();
+        let last_start = ["nasdaq", "treasury", "federalreserve"].iter().map(|h| fake.calls_of(h)[0].start).max().unwrap();
         assert!(last_start < first_end, "the first items of the three hosts overlap");
         assert_eq!(rep.hosts["nasdaq"].items_run, 3);
         assert!(rep.stopped.is_none());
