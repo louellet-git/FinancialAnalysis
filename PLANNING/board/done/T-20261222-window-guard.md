@@ -2,7 +2,8 @@
 id: T-20261222-window-guard
 title: "A backtest that reaches a registered test window refuses to run unless the call names the window"
 area: trading
-status: review
+status: done
+merged: https://github.com/louellet-git/FinancialAnalysis/pull/611
 owner: louellet-git
 requested_by: louellet-git
 head: technology
