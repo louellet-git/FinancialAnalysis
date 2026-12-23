@@ -11016,35 +11016,35 @@ sleeve = "spy-a"
     }
 
     #[test]
-    fn the_gross_of_a_sleeve_is_its_own_positions_so_the_numbers_of_2026_12_16_pass() {
-        // 2026-12-16: dcf-stocks holds 17,467.50 USD (here 25 SPY at 698.70), the capital of spy-a is 14,768 USD (15% of 98,453.34), a buy of 689.56.
+    fn the_gross_of_a_sleeve_is_its_own_positions_and_not_those_of_another_sleeve() {
+        // Invented numbers: dcf-stocks holds 17,500 USD (25 SPY at 700), the capital of spy-a is 15,000 USD (15% of 100,000), a buy of 690.
         let w = world();
         sleeve_order(&w, "fa-2026-09-18-dcf-stocks-demo-SPY-0001", "buy", "filled");
         w.borrow_mut().orders[0].qty = 25;
         {
             let mut x = w.borrow_mut();
             x.pos = 25;
-            x.value_per_share = 698.70;
-            x.equity = 98_453.34;
+            x.value_per_share = 700.0;
+            x.equity = 100_000.0;
         }
-        let mut r = rig_on("own-gross-1216", &w, Some("spy-a"));
+        let mut r = rig_on("own-gross", &w, Some("spy-a"));
         started(&mut r).unwrap();
         assert_eq!(r.h.facts.gross, Some(0.0), "spy-a holds nothing");
         decide(&mut r.h, 0, Side::Buy, 1, &spy(T0));
         let p = posts(&r);
         assert_eq!(p.len(), 1, "{}", r.buf.text());
-        assert_eq!((r.h.facts.account_gross, r.h.facts.gross), (Some(17_467.50), Some(0.0)));
-        let buy = OrderReq { instrument: Instrument::Stock, symbol: "SPY".into(), side: Side::Buy, qty: 1, limit: 689.56 };
-        let f = Facts { capital: Some(14_768.0), gross: Some(0.0), account_gross: Some(17_467.50), account_equity: Some(98_453.34), ..good_facts() };
+        assert_eq!((r.h.facts.account_gross, r.h.facts.gross), (Some(17_500.0), Some(0.0)));
+        let buy = OrderReq { instrument: Instrument::Stock, symbol: "SPY".into(), side: Side::Buy, qty: 1, limit: 690.0 };
+        let f = Facts { capital: Some(15_000.0), gross: Some(0.0), account_gross: Some(17_500.0), account_equity: Some(100_000.0), ..good_facts() };
         assert_eq!(check_order(&buy, &f, true).0, Vec::<String>::new());
-        // The sleeve limit is exact: its own 14,078.44 plus 689.56 is 14,768.00.
-        assert!(check_order(&buy, &Facts { gross: Some(14_078.44), ..f.clone() }, true).0.is_empty());
-        let no = check_order(&buy, &Facts { gross: Some(14_078.45), ..f.clone() }, true).0;
-        assert_eq!(no, vec!["gross exposure 14078.45 USD plus 689.56 USD is over 100% of the capital".to_string()]);
-        // The account limit: 40% of the equity (15 + 5 + 20) is 39,381.34 USD, less than the equity. 38,691.77 plus 689.56 is 39,381.33.
-        assert!(check_order(&buy, &Facts { account_gross: Some(38_691.77), ..f.clone() }, true).0.is_empty());
-        let no = check_order(&buy, &Facts { account_gross: Some(38_691.79), ..f.clone() }, true).0;
-        assert_eq!(no, vec!["account gross exposure 38691.79 USD plus 689.56 USD is over 39381.34 USD, the smaller of the account equity 98453.34 USD and the capital of the sleeves that run 39381.34 USD".to_string()]);
+        // The sleeve limit is exact: its own 14,310 plus 690 is 15,000.
+        assert!(check_order(&buy, &Facts { gross: Some(14_310.0), ..f.clone() }, true).0.is_empty());
+        let no = check_order(&buy, &Facts { gross: Some(14_310.01), ..f.clone() }, true).0;
+        assert_eq!(no, vec!["gross exposure 14310.01 USD plus 690.00 USD is over 100% of the capital".to_string()]);
+        // The account limit: 40% of the equity (15 + 5 + 20) is 40,000 USD, less than the equity. 39,310 plus 690 is 40,000.
+        assert!(check_order(&buy, &Facts { account_gross: Some(39_310.0), ..f.clone() }, true).0.is_empty());
+        let no = check_order(&buy, &Facts { account_gross: Some(39_310.01), ..f.clone() }, true).0;
+        assert_eq!(no, vec!["account gross exposure 39310.01 USD plus 690.00 USD is over 40000.00 USD, the smaller of the account equity 100000.00 USD and the capital of the sleeves that run 40000.00 USD".to_string()]);
         for (unknown, word) in [(Facts { gross: None, ..f.clone() }, "the gross exposure is not known"), (Facts { account_gross: None, ..f.clone() }, "the gross exposure of the account is not known"), (Facts { account_equity: None, ..f.clone() }, "the account equity is not known")] {
             assert!(check_order(&buy, &unknown, true).0.iter().any(|m| m.contains(word)), "{word}");
         }
