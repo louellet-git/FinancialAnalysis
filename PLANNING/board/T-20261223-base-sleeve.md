@@ -13,3 +13,6 @@ requested_by: louellet-git
 acceptance: The design page passes the gate of Quality and Risk. The owner gives L. One run prints the table of the page for each share, and the share follows from L.
 ---
 Order of the Head of Staff, 2026-12-23. Page: `trading/research/2026-12-23-base-sleeve-design.md`. The run waits for the gate and for L.
+
+2026-12-23: `fa trade base-sleeve --max-fall L` is built (`docs/models/base-sleeve.md`). It was not run on the real data. The run waits for L in a committed file with the word of the owner (condition D). After
+the run, a second calculation with different code checks the table.
