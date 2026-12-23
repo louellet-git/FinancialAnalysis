@@ -40,8 +40,7 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
   with a unit test (plan_mode with entrypoint remote_trigger) before the first --send firing.
 - A firing text must print the `fa:` line first: the usage text after it is longer than a tail of 80 lines.
 - A batched request to Alpaca fails whole on one store-form name (BF-B): test with one dash name (docs/traps).
-- Run the real command myself before I pass an agent report on; check a defect report of a head against the data.
-- Do not push to an open code PR except to correct it (each push runs the paid check).
+- Run the real command myself before I pass an agent report on; check a defect report of a head against the data. No push to an open code PR except to correct it.
 - A section 8 control beats my brief: read the control text before I brief an agent on order code.
 - No --send from an interactive session; only from an approved scheduled firing (entrypoint remote_trigger).
 - No automatic Cboe read. Alpaca: no raw quote or option bar in git or the store. Paper orders only.
