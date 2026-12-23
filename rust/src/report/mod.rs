@@ -55,7 +55,7 @@ pub const SECTION_TITLES: [&str; 6] = [
 ];
 
 pub const USAGE: &str = "\
-fa report TICKER [--price P] [--out FILE]
+fa report TICKER [--price P] [--out FILE] [--live-closes]
 
 Write the single-page company report as an HTML file (default: data/processed/<TICKER>_dcf.html).
 Sections: price and valuation, fundamentals, aggregate DCF scenarios, driver-based model, backtest, options market.
@@ -65,6 +65,9 @@ data/raw/<TICKER>/ (prices, option chain, earnings dates) and analysis/<TICKER>/
   --price P   the share price of the report (without it: the last close of the price history; the program
               asks the Yahoo chart endpoint when there is no cache file)
   --out FILE  the output file
+  --live-closes  add the closes after the last store row from Alpaca (feed sip), in memory only; keys APCA_API_KEY_ID
+              and APCA_API_SECRET_KEY. The page then has Alpaca closes: keep it local (not in the data cache or a git
+              work tree; do not send it)
 
 The charts are drawn with the plotly.js library (version 4.1.1), which the page loads from
 https://cdn.plot.ly: the page needs the network when you open it.";
@@ -848,7 +851,10 @@ fn footer_html(company: &Company, base_year: i32, base: &Scenario, cache: &Path,
     let ticker = company.ticker.to_uppercase();
     let n_annual = company.periods.iter().filter(|p| ANNUAL_FORMS.contains(&p.form.as_str())).count();
     let prices_src = if prices::cache_path(cache, &ticker).is_file() {
-        format!("cached data/raw/{ticker}/prices.json")
+        match live_date(cache, &ticker) {
+            Some(d) => format!("cached data/raw/{ticker}/prices.json, then {} to {d}", crate::market::live_closes::SOURCE_SHORT),
+            None => format!("cached data/raw/{ticker}/prices.json"),
+        }
     } else {
         "Yahoo at run time".to_string()
     };
@@ -934,6 +940,11 @@ impl Built {
 // Command
 // ---------------------------------------------------------------------------
 
+/// The newest date of the rows of the run-time read (`--live-closes`) of a ticker, if the run has them.
+fn live_date(cache: &Path, ticker: &str) -> Option<String> {
+    prices::live(&prices::cache_path(cache, ticker))?.rows.iter().map(|r| r.date.clone()).max()
+}
+
 /// The report file of a ticker. `price` is the market price (`None`: the last close of the price history).
 /// `fetch` gives the bytes of a web address (the Yahoo chart endpoint when no price cache exists).
 pub fn make_report(
@@ -956,7 +967,10 @@ pub fn make_report(
         None => match history.as_deref().and_then(prices::last_close) {
             Some(p) => {
                 let from = match source {
-                    Some(prices::Source::Cache) => format!("data/raw/{ticker}/prices.json"),
+                    Some(prices::Source::Cache) => match live_date(&cache, &ticker) {
+                        Some(d) => format!("close of {d}, {}", crate::market::live_closes::SOURCE_SHORT),
+                        None => format!("data/raw/{ticker}/prices.json"),
+                    },
                     _ => "Yahoo chart".to_string(),
                 };
                 (Some(p), format!("last close ${} ({from})", fixed_c(p, 2)))
@@ -973,6 +987,7 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
         println!("{USAGE}");
         return Ok(0);
     }
+    let (args, live_on) = crate::market::live_closes::take_flag(args);
     let (mut ticker, mut price, mut out) = (None, None, None);
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -989,6 +1004,11 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
     }
     let ticker = ticker.ok_or("report needs a ticker")?;
     let out = out.unwrap_or_else(|| repo.join("data").join("processed").join(format!("{ticker}_dcf.html")));
+    if live_on {
+        let cache = cache_dir(repo);
+        crate::market::live_closes::refuse_tracked_output(&cache, &[&out.to_string_lossy()])?;
+        print!("{}", crate::market::live_closes::read(repo, &cache, std::slice::from_ref(&ticker))?.text());
+    }
     let built = match make_report(repo, &ticker, price, &crate::market::today_iso(), &crate::market::download) {
         Ok(b) => b,
         Err(e) => {

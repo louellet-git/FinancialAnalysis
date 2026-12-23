@@ -11,6 +11,7 @@ use super::exec::{JobOutcome, Runner, Status};
 use super::fresh::{earnings_sec_state, facts_gap, Ctx, SEC_GAP};
 use super::config::SyncConfig;
 use super::ledger::Ledger;
+use super::official;
 use super::plan::{last_date_of_file, KeyInfo, PlanItem, CALENDAR_DAYS, CALENDAR_KEY, DEFAULT_INTRADAY_DAYS};
 use crate::hostnet;
 use crate::market::{self, alpaca, earnings_dates, estimates_cache, intraday, nasdaq_est, options_cli, price_cache, price_source};
@@ -423,6 +424,13 @@ impl RealRunner {
         }
     }
 
+    fn job_macro(&self, item: &PlanItem) -> JobOutcome {
+        match official::run(&self.ctx.cache, self.ctx.today, |url| crate::rates::Net::get(&mut crate::rates::Live::new(), url)) {
+            Ok((status, note)) => self.done(item, status, note, 1),
+            Err(e) => self.fail(item, &e),
+        }
+    }
+
     fn job_gsw(&self, item: &PlanItem) -> JobOutcome {
         let path = crate::forwards::cache_path(&self.ctx.repo);
         let before = [modified(&path)];
@@ -539,6 +547,7 @@ impl Runner for RealRunner {
             }
             DataSet::Options => self.job_options(item),
             DataSet::Rates => self.job_rates(item),
+            DataSet::Macro => self.job_macro(item),
             DataSet::Gsw => self.job_gsw(item),
             DataSet::Fred => self.job_fred(item),
             DataSet::Futures => self.job_futures(item),

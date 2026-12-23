@@ -21,7 +21,9 @@ use crate::futures::yahoo::parse_raw;
 use crate::trading::calendar::{iso, ny_offset};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::RwLock;
 
 pub const BASE: &str = "https://query1.finance.yahoo.com/v8/finance/chart/";
 
@@ -118,12 +120,56 @@ pub fn cache_path(cache: &Path, ticker: &str) -> std::path::PathBuf {
     ticker_dir(cache, ticker).join("prices.json")
 }
 
-/// The cache file as it is in `data/raw/<T>/prices.json`.
+/// The rows of a run-time read (`--live-closes`, `live_closes.rs`) that `read_cache` adds to one price file in memory.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Live {
+    /// The factor for the prices of the store rows (1.0, or the ratio of a split after the store download). The volume is divided by it.
+    pub ratio: f64,
+    /// The rows of the run-time read. `read_cache` adds only those after the last store row.
+    pub rows: Vec<PricePoint>,
+}
+
+/// The run-time rows by price file. Empty without `--live-closes`: then `read_cache` gives the file as it is. No file is written.
+static LIVE: RwLock<BTreeMap<PathBuf, Live>> = RwLock::new(BTreeMap::new());
+
+/// Keep the run-time rows of the price file `path` in memory.
+pub fn set_live(path: PathBuf, live: Live) {
+    LIVE.write().unwrap_or_else(|e| e.into_inner()).insert(path, live);
+}
+
+/// The run-time rows of the price file `path`, if the run has them.
+pub fn live(path: &Path) -> Option<Live> {
+    LIVE.read().unwrap_or_else(|e| e.into_inner()).get(path).cloned()
+}
+
+/// A price file with run-time rows in memory is never written: a write would store the rows.
+pub fn refuse_write_of_live(path: &Path) -> Result<(), String> {
+    match live(path) {
+        Some(_) => Err(format!("{}: not written: the run has Alpaca rows of this file in memory, and an Alpaca bar is never stored", path.display())),
+        None => Ok(()),
+    }
+}
+
+fn add_live(mut store: Vec<PricePoint>, live: &Live) -> Vec<PricePoint> {
+    let Some(last) = store.iter().map(|p| p.date.clone()).max() else { return store };
+    if live.ratio != 1.0 {
+        for p in &mut store {
+            for x in [&mut p.open, &mut p.high, &mut p.low, &mut p.close] {
+                *x = super::round6(*x * live.ratio);
+            }
+            p.volume = (p.volume as f64 / live.ratio).round() as i64;
+        }
+    }
+    store.extend(live.rows.iter().filter(|p| p.date > last).cloned());
+    store
+}
+
+/// The cache file as it is in `data/raw/<T>/prices.json`. With `--live-closes` the run-time rows of the file come after it, in memory.
 pub fn read_cache(path: &Path) -> Result<Vec<PricePoint>, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let raw: Vec<CachedPrice> = serde_json::from_str(&super::lenient_json(&text)).map_err(|e| format!("{}: {e}", path.display()))?;
     let nan = f64::NAN;
-    Ok(raw
+    let rows = raw
         .into_iter()
         .map(|r| PricePoint {
             date: r.date,
@@ -133,10 +179,15 @@ pub fn read_cache(path: &Path) -> Result<Vec<PricePoint>, String> {
             close: r.close.unwrap_or(nan),
             volume: r.volume.unwrap_or(0.0) as i64,
         })
-        .collect())
+        .collect();
+    Ok(match live(path) {
+        Some(l) => add_live(rows, &l),
+        None => rows,
+    })
 }
 
 pub fn write_cache(path: &Path, prices: &[PricePoint]) -> Result<(), String> {
+    refuse_write_of_live(path)?;
     write_atomic(path, &serde_json::to_string_pretty(prices).map_err(|e| e.to_string())?)
 }
 

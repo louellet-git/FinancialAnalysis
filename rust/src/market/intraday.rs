@@ -13,12 +13,30 @@
 //! The free plan has the IEX feed only: the volume is the volume of the IEX exchange, a small part of the market volume, and a
 //! minute with no IEX trade has no bar. The prices are the prices of the IEX trades.
 
-use super::alpaca::{api_symbol, now_utc, Client, Keys, StockQuery};
+use super::alpaca::{api_symbol, now_utc, ny_day, Bar, Client, Keys, StockQuery};
 use super::{today_iso, write_atomic};
 use crate::trading::calendar::{civil_from_days, days_from_civil, iso, parse_iso};
 use crate::trading::data::{file_name, Interval, Store};
 use crate::trading::fetch::merge;
 use std::path::Path;
+
+/// Cache rows of intraday bars: the regular session only (09:30 up to, not including, 16:00 New York time),
+/// no bar that has not ended. The line is the line of `trading::fetch`.
+pub fn intraday_rows(bars: &[Bar], minutes: i64, now_utc: i64) -> Vec<crate::trading::fetch::Row> {
+    let mut out = Vec::new();
+    for b in bars {
+        let (_, secs) = ny_day(b.utc);
+        if !(9 * 3600 + 30 * 60..16 * 3600).contains(&secs) || secs % 60 != 0 || !(b.o > 0.0 && b.h > 0.0 && b.l > 0.0 && b.c > 0.0) {
+            continue;
+        }
+        let end = b.utc + (minutes * 60).min(16 * 3600 - secs);
+        if end > now_utc {
+            continue;
+        }
+        out.push(crate::trading::fetch::Row { utc: b.utc, line: crate::trading::fetch::cache_line(b.utc, b.o, b.h, b.l, b.c, b.v) });
+    }
+    out
+}
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Stats {
@@ -78,7 +96,7 @@ pub fn sync(client: &Client, file: &Path, symbol: &str, minutes: i64, from: &str
         let bars = client
             .stock_bars(&StockQuery { symbols: std::slice::from_ref(&api_symbol(symbol)), timeframe: &timeframe, start: a, to: b, today: &today, adjustment: "split", feed })
             .map_err(|e| format!("{e}. {} of {} windows are done and kept in {}; run the same command again to continue", k, windows.len(), file.display()))?;
-        let rows = bars.get(&api_symbol(symbol)).map(|v| super::alpaca::intraday_rows(v, minutes, now)).unwrap_or_default();
+        let rows = bars.get(&api_symbol(symbol)).map(|v| intraday_rows(v, minutes, now)).unwrap_or_default();
         if !rows.is_empty() {
             // Only the header depends on the interval, and it is the same text for 1-minute and 5-minute files.
             let (new_text, merged) = merge(text.as_deref(), &rows, Interval::FiveMinute)?;
@@ -178,6 +196,21 @@ mod tests {
         let d = std::env::temp_dir().join(format!("fa_intra_{}_{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d
+    }
+
+    #[test]
+    fn intraday_rows_keep_the_regular_session_and_complete_bars() {
+        let t = |s: &str| parse_rfc3339(s).unwrap();
+        let bar = |utc: i64, c: f64| Bar { utc, o: c, h: c, l: c, c, v: 10.0 };
+        // 2024-06-07: UTC-4. 13:25Z is 09:25 (before the open), 13:30Z is 09:30, 19:55Z is 15:55, 20:00Z is 16:00 (not in).
+        let bars = [bar(t("2024-06-07T13:25:00Z"), 1.0), bar(t("2024-06-07T13:30:00Z"), 2.0), bar(t("2024-06-07T19:55:00Z"), 3.0), bar(t("2024-06-07T20:00:00Z"), 4.0)];
+        let rows = intraday_rows(&bars, 5, t("2024-06-10T00:00:00Z"));
+        assert_eq!(rows.len(), 2);
+        assert!(rows[0].line.starts_with("2024-06-07 09:30:00-04:00,2.0,"), "{}", rows[0].line);
+        assert!(rows[1].line.starts_with("2024-06-07 15:55:00-04:00,3.0,"));
+        // The bar of 15:55 has not ended at 15:57.
+        let rows = intraday_rows(&bars, 5, t("2024-06-07T19:57:00Z"));
+        assert_eq!(rows.len(), 1);
     }
 
     #[test]

@@ -39,7 +39,10 @@ gives the date of each download.
 - `fa prices get` and `fa sync` do not ask Yahoo, and they do not replace a stored Yahoo file unless a person names a source.
 - **Limit of past results (note of 2026-12-23):** results that used Yahoo bars (the option bots, the premium study, the futures tests, the
   total return of URA) stay as recorded. They cannot be extended from the same source.
-Each replacement has a ticket (`T-20261223-yahoo-*`). **Nasdaq pages: no new use**; the site refuses our client since 2026-12-17. Free sources of
+Each replacement has a ticket (`T-20261223-yahoo-*`). **Nasdaq pages: no new use** (Head of Staff, 2026-12-23); the site refuses our client since 2026-12-17.
+The terms page of Nasdaq is not read yet (it is on the list of the owner). So the daily update of the store asks for no price and no estimate since
+2026-12-23: the stored prices end on 2026-12-15 or 2026-12-16, and each program with a freshness check refuses them as prices of today. That is
+correct. The newer closes come from `--live-closes`. Free sources of
 estimates and earnings dates, and the BEA and BLS keys: `docs/research/estimates-source-2026-12-23.md`.
 
 | Data set | Sources in their order | Key | API or site | History on request | Live test | Command | `fa sync` (name, maximum age) |
@@ -68,7 +71,8 @@ estimates and earnings dates, and the BEA and BLS keys: `docs/research/estimates
 | Estimates and earnings dates | Nasdaq site API (current estimates and dates). FMP with `FMP_API_KEY` (older loader). The detail is in the documents of the estimates ticket (another branch) | Nasdaq: none. FMP: `FMP_API_KEY` | Nasdaq: site; **refuses the client since 2026-12-17**. FMP: API | Present only. A past estimate exists only if a person saved it | See the estimates ticket | `fa estimates` and `fa earnings` (another branch) | `estimates`, 7 days; `earnings`, 1 market day (calendar scan of 60 days, past dates, SEC filing list) |
 | Treasury curves (par, real) | home.treasury.gov CSV archive files (`.../interest-rates/daily-treasury-rate-archives/par-yield-curve-rates-<year>.csv`, `par-real-yield-curve-rates-<year>.csv`; one file for each year from 2024, range files before). Address from the manifest `https://home.treasury.gov/api/rates/manifest.json`, which the page `.../interest-rates/TextView` reads; read 2026-12-02. The old address `daily-treasury-rates.csv/<year>/all?...` gives HTTP 404 since 2026-12-01 (trap `docs/traps/2026-12-02-treasury-csv-address-moved.md`) | none | published files | Nominal from 1990. Real from 2003 | Yes, 2026-11-19 (#130). New address: yes, 2026-12-02, `fa sync --only rates --force` in a copy of the store gave the curves of 2026-12-01 (nominal and real); the range files for 1995, 2005, 2015 and 2023 read and the real 2023 dates equal the store | `fa rates curve`, `yield`, `history` | `rates`, 1 market day |
 | Treasury HQM corporate bond spot curve (monthly average, 1 to 100 years) | home.treasury.gov, nine Excel 97 files (`hqm_84_88.xls` to `hqm_24_28.xls`, five years each; page `.../data/treasury-coupon-issues-and-corporate-bond-yield-curve/corporate-bond-yield-curve`). The par file `hqm_qh_pars.xls` has 2, 5, 10 and 30 years only, so it is not used | none | published files | From 1984-01. The last file has the months up to the last month that Treasury published | Yes, 2026-11-21: 9 files, 9 requests, 514 months and 8 maturities equal to FRED `HQMCB*YR` (largest difference 0.00). Terms: no reuse clause on the Treasury site-policy and privacy pages; US federal data. Publication: no schedule; `Last-Modified` of `hqm_24_28.xls` was 2026-11-04 for October 2026; the code uses a month from the first weekday after the 5th of the next month (A-203). E7 spread (HQM 10Y less the monthly mean of the UST 10Y), 2026-12-22: 442 months, 1990-01 to 2026-10, none missing; 5 requests for the UST files of 1990 to 2024; the UST means equal FRED `GS10` of the store within 0.005 points in all 442 months. The spread cannot start in 1984: the Treasury daily par yield files start in 1990 | `fa bonds hqm get [--force]` writes `data/raw/bonds/treasury_hqm/` with `meta.json` (address, date); `fa bonds hqm` reads it; `fa macro hqm-spread [--from YYYY-MM]` makes the monthly spread | `rates`, key `hqm`. A file that exists is kept. The last file is downloaded again when it is older than 20 days. Each run writes the check date in `meta.json` |
-| Derived series T10Y3M, DFII10, T10YIE (the same series as FRED) | Computed from the Treasury nominal and real curves (the row above) | none | no request of its own | T10Y3M from 1990 (FRED: 1982). DFII10 and T10YIE from 2003 | Yes, 2026-11-21: 2025-01-02 to 2026-11-20, 472 days each, all equal to the FRED files, largest difference 0.00 | `fa rates derived --out DIR` (FRED form: `observation_date,<ID>`, percent, 2 places) | none: it reads the Treasury files of the `rates` data set |
+| Derived series T10Y3M, DFII10, T10YIE (the same series as FRED) | Computed from the Treasury nominal and real curves (the row above) | none | no request of its own | T10Y3M from 1990 (FRED: 1982). DFII10 and T10YIE from 2003 | Yes, 2026-11-21: 2025-01-02 to 2026-11-20, 472 days each, all equal to the FRED files, largest difference 0.00 | `fa rates derived --out DIR` (FRED form: `observation_date,<ID>`, percent, 2 places) | none: it reads the Treasury files of the `rates` data set. This command is the source of DFII10 from the Treasury: `fa sync` makes no DFII10 |
+| TB3MS, GS10 from their original source (monthly averages; the same ids as FRED) | Federal Reserve Board, H.15, Data Download Program, preformatted package "Monthly Averages" (one CSV, all months; columns `H15/H15/RIFSGFSM03_N.M` and `H15/H15/RIFLGFCY10_N.M`). Terms read 2026-12-23 at `https://www.federalreserve.gov/disclaimer.htm`, "Copyright/trademark": "Unless otherwise indicated, information on Board's website is in the public domain and may be copied and distributed without permission. Please cite to the Board as the source of the information." **The Board removes the preformatted packages on 2027-03-31: the reader must change before that date** (trap `docs/traps/2026-12-23-macro-series-sources.md`) | none | published file | TB3MS from 1934-01, GS10 from 1953-04 | Yes, 2026-12-23 (one request, 115,637 bytes): to 2026-11. The reader was cut after that read; the present code makes the same two files, byte for byte, from the saved answer. Equality with FRED: section "TB3MS and GS10" below | `fa sync --only macro` writes `data/raw/macro/official/<ID>.csv` (`observation_date,<ID>`), `h15.meta.json` (address, time, bytes, SHA-256) and `revisions.log` (each old value that the Board changed) | `macro`, key `h15`. No age in days: a month is asked from day 1 of the next month, one time a day, and it is late after day 8. A late month is a failure |
 | NFCI (Chicago Fed) | Not stored. The Chicago Fed legal notice allows a reproduction of its written materials only when it is not for private or commercial gain, and the notice names no data licence | - | - | - | Terms read 2026-11-21 (`www.chicagofed.org/utilities/legal-notices`); no loader built | none | none. The FRED file stays in the private store until the users decide |
 | Federal Reserve curve (GSW) | federalreserve.gov file `feds200628.csv` | none | published file | The whole file | Not recorded in the documents | `fa forwards` | `gsw`, 1 market day |
 | New York Fed rates (SOFR, EFFR, OBFR, TGCR, BGCR) | markets.newyorkfed.org JSON | none | published API | The history of each rate | Yes, 2026-11-19 (#130). History file: yes, 2026-12-23 01:12 UTC, 2 requests, 2025-01-02 to 2026-12-21, EFFR 494 rows, SOFR 491 rows; no second source was read. Terms read 2026-12-23 (`www.newyorkfed.org/privacy/termsofuse`): "a non-exclusive license ... to use, copy, and distribute Content for your personal or business purposes"; a user may "Access the Content, manually or through an automated process" and "Download, store, and use Content in any format or media". Not public domain (the New York Fed owns the content). A copy in the private store or the public repo is permitted with the attribution "(c) [year] Federal Reserve Bank of New York. Content from the New York Fed subject to the Terms of Use at newyorkfed.org." and, for reference rate data, the notice of the section "Use Restrictions" (SOFR also has a DTCC line). The source note of the history file holds these texts | `fa rates nyfed --rate R [--date D]` (one value, asks each time). `fa rates nyfed --from D [--to D] --out FILE` (one request for each rate, default EFFR and SOFR; columns `date,rate,type`, rate in percent; note in `FILE.source.txt`); the usual file is `<cache>/rates/nyfed_effr_sofr.csv` | none: run the history command again when new values are needed |
@@ -160,6 +164,23 @@ license agreement). The VIX historical data page offers daily CSV files for VIX,
 
 A new FRED series gets a row here before it goes into the store. The store copies of the class "store" come back after the
 head check of Quality and Risk on this list.
+
+## TB3MS and GS10: the new files equal the FRED files (record of 2026-12-23)
+
+FRED files: `macro/fred/` of the data store. New files: `macro/official/`, from the real read of 2026-12-23 01:02 UTC
+(a scratch folder, not the store). The values are compared as numbers on the months that both files have.
+
+| Series | SHA-256 of the FRED file | SHA-256 of the new file | Months in both | Equal | Different | Months in one file only |
+|---|---|---|---|---|---|---|
+| TB3MS | `33fae406051a658c316580f8e8b5e461157e6663bc03b35648cc7cd3e89ee26b` | `276cea746442ecdea400333337901c0c566676a3b8e1626db2f6700ab2932f91` | 1,114 (1934-01 to 2026-10) | 1,114 | 0 | 2026-11 (new file) |
+| GS10 | `018e609eb98c52ec8d2cf0ea9f8e1450c24974c31cca455cc19717a77703af78` | `8c689104d326b3d239b5cfd4af2c6e6843aee6f8cb50d9476447a0adeaf8157a` | 883 (1953-04 to 2026-10) | 883 | 0 | 2026-11 (new file) |
+
+`fa macro signal-b` still reads `macro/fred/TB3MS.csv`. It changes to the new file when the FRED file leaves the store;
+this record is the equality check that Quality and Risk asks for.
+
+No BLS series comes from `fa sync --only macro` (PAYEMS, CPIAUCNS, UNRATE, CES0500000003). The BLS refused the
+program on 2026-12-23: HTTP 403 on `www.bls.gov` (the terms were not read) and the daily limit on `api.bls.gov`.
+Decision: no BLS series until the terms can be read and a real read is good. The CPI of `fa sync --only rates` continues.
 
 ## Alpaca paper trading (control 0 of QUALITY-STANDARDS section 8)
 
@@ -265,10 +286,25 @@ Not read: a separate agreement for market data (IEX quotes) beyond these terms; 
     prior written consent."
   - *Customer agreement*, section 30 (files.alpaca.markets, AcctAppMarginAndCustAgmt.pdf): "I agree not to reproduce, distribute, sell or
     commercially exploit the market data in any manner without written consent from Alpaca."
+  - *A cache in one session is permitted (Quality and Risk, 2026-12-22).* Only the sessions of the key holder read it, and it is
+    never pushed.
   - *Old symbols (Fundamental Research, 2026-12-23):* the free feed `sip` gives daily and monthly bars from 2016-01 also for symbols that left the exchange
     (196 of 200 random inactive symbols; read at run time, no copy). A symbol can belong to a new company later: join on the CIK and the exit date.
     *Open:* no clause was found or read for a study that reads many of them; the rule above applies (own aggregates only).
   - *Not in the documents:* a sentence on a private stored copy, or on a second reader. We take the strict reading.
+  - *The run-time read (`--live-closes`, `rust/src/market/live_closes.rs`).* `fa verdict`, `fa report`, `fa dcf implied`,
+    `fa dcf premium-series`, `fa portfolio panel` and `fa portfolio backtest` have it; it is off by default. One batch read on the
+    data host (`GET /v2/stocks/bars`, feed `sip`, `adjustment=split`, from 10 days before the last store row to the day before
+    today, 100 symbols a request, 0.4 s between requests). The one reader of the price files (`market/prices.rs`) adds the rows in
+    memory; a write of such a file is refused. Overlap days must agree with the store to 0.5%, or all differ by one split ratio.
+    No Alpaca close goes into a file for the store or the repo: the close column of `--values-out` is empty. `--per-ticker` is refused with
+    the option, because the weights and the parts of a ticker give its price move (Quality and Risk, 2026-12-23). An output file of such a
+    run is refused in the data cache and in a git work tree (not in an ignored folder), before the read.
+    Real run, 2026-12-22 (10 tickers with IBM, BRK-B and SPY, `fa dcf implied`, store 2b3d5f1b2): 1 request, newest date
+    2026-12-21, largest difference of the overlap days 0.000%. Without a key the command stops. Same day, `fa portfolio panel`
+    with `sp500.txt` and SPY: 6 requests, rows for 503 of 504 tickers, AES and TECH without the newest date (their rows end on
+    2026-12-01 and 2026-12-02).
+    Trap: `docs/traps/2026-12-22-live-closes-what-the-overlap-check-does-not-see.md`.
   - *Open:* the saved option chains (the entry above) have the same question. The Head of Staff asks the owner; his word of 2026-11-21
     stands until then, and nothing in the store changes.
 

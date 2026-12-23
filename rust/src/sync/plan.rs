@@ -264,6 +264,7 @@ pub fn make_plan(inp: &PlanInput) -> Plan {
                                 (vec!["bls".into()], 1)
                             }
                         }
+                        DataSet::Macro => (vec!["federalreserve".into()], 1),
                         DataSet::Gsw => (vec!["federalreserve".into()], 1),
                         DataSet::Fred => (vec!["fred".into()], 1),
                         DataSet::Futures => {

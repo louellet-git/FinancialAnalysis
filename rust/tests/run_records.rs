@@ -2,6 +2,9 @@
 //! record of the list is missing or changed, when a record that is in git has no row, and when a row of the list of the base
 //! (the main branch) is missing or different here.
 //!
+//! The two logs of `ROW_LOGS` get a row at each write, so a sha256 cannot protect them. Their text on the base must be the start of
+//! their text here: only rows at the end are new.
+//!
 //! The base: with `GITHUB_ACTIONS` set, the checkout is shallow, so the test runs `git fetch --depth=1 origin main` and uses
 //! `FETCH_HEAD` (a fetch that fails is a failure). Else it uses the commit where the branch left `origin/main`, so a branch that is
 //! older than main does not fail; a clone with no `origin/main` has no base check.
@@ -9,6 +12,36 @@
 use financial_analysis::portfolio::run_records::{parse_rows, record_sha, row, RECORD_LIST};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+/// The logs that get a row at each write (ticket T-20261223-row-logs-append-only).
+const ROW_LOGS: [&str; 2] = ["analysis/priors/blind_read_log.tsv", "trading/runs/dcf-sleeve-paper-v1/data_checks.csv"];
+
+/// The problem of a log against its text on the base: the first row that is missing or different here. A row that is added at the
+/// end is not a problem; a row that is added before the end is one.
+fn log_against_base(path: &str, base: &str, here: &str) -> Option<String> {
+    let mut rows = here.lines();
+    for (i, old) in base.lines().enumerate() {
+        match rows.next() {
+            Some(new) if new == old => {}
+            Some(new) => return Some(format!("row {} of {path} is \"{new}\" and \"{old}\" on the base: a new row goes at the end, and an old row is never changed", i + 1)),
+            None => return Some(format!("row {} of {path} is on the base and not here: a row is never removed", i + 1)),
+        }
+    }
+    None
+}
+
+/// The problems of the logs of the repository `root` against the commit `base`. A log that the base does not have is new.
+fn logs_against_base(root: &Path, base: &str) -> Result<Vec<String>, String> {
+    let mut problems = Vec::new();
+    for path in ROW_LOGS {
+        let Some(old) = text_at(root, base, path)? else { continue };
+        match std::fs::read_to_string(root.join(path)) {
+            Ok(here) => problems.extend(log_against_base(path, &old, &here)),
+            Err(e) => problems.push(format!("{path} is on the base and cannot be read here ({e}): a log is never removed")),
+        }
+    }
+    Ok(problems)
+}
 
 /// The problems of the list against the list of the base: a row that is missing or different. A new row is not a problem.
 fn against_base(base: &str, here: &str) -> Result<Vec<String>, String> {
@@ -53,26 +86,30 @@ fn git(root: &Path, args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&o.stdout).into_owned())
 }
 
-/// The text of the list of the base. None: no base in this clone, or the base has no list yet.
-fn base_list(root: &Path, on_github: bool) -> Result<Option<String>, String> {
-    let fork: String;
-    let base = if on_github {
-        git(root, &["fetch", "--depth=1", "origin", "main"]).map_err(|e| format!("the list of the run records cannot be compared with main: {e}"))?;
-        "FETCH_HEAD"
-    } else if let Ok(sha) = git(root, &["merge-base", "HEAD", "origin/main"]) {
-        fork = sha.trim().to_string();
-        &fork
-    } else if git(root, &["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]).is_ok() {
-        "origin/main"
-    } else {
+/// The commit of the base. None: this clone has no base.
+fn base_commit(root: &Path, on_github: bool) -> Result<Option<String>, String> {
+    let id = |name: &str| git(root, &["rev-parse", "--verify", "--quiet", &format!("{name}^{{commit}}")]).map(|sha| sha.trim().to_string());
+    if on_github {
+        git(root, &["fetch", "--depth=1", "origin", "main"]).map_err(|e| format!("the run records cannot be compared with main: {e}"))?;
+        return id("FETCH_HEAD").map(Some);
+    }
+    if let Ok(sha) = git(root, &["merge-base", "HEAD", "origin/main"]) {
+        return Ok(Some(sha.trim().to_string()));
+    }
+    let base = id("origin/main").ok();
+    if base.is_none() {
         eprintln!("run records: this clone has no origin/main: the rows are not compared with the main branch");
-        return Ok(None);
-    };
-    if git(root, &["ls-tree", "--name-only", base, "--", RECORD_LIST])?.trim().is_empty() {
-        eprintln!("run records: {base} has no {RECORD_LIST} yet");
+    }
+    Ok(base)
+}
+
+/// The text of a file at a commit. None: the commit does not have the file.
+fn text_at(root: &Path, commit: &str, path: &str) -> Result<Option<String>, String> {
+    if git(root, &["ls-tree", "--name-only", commit, "--", path])?.trim().is_empty() {
+        eprintln!("run records: {commit} has no {path} yet");
         return Ok(None);
     }
-    git(root, &["show", &format!("{base}:{RECORD_LIST}")]).map(Some)
+    git(root, &["show", &format!("{commit}:{path}")]).map(Some)
 }
 
 #[test]
@@ -81,11 +118,15 @@ fn no_run_record_is_removed_or_changed() {
     let list = std::fs::read_to_string(root.join(RECORD_LIST)).unwrap_or_else(|e| panic!("{RECORD_LIST}: {e}"));
     let tracked: Vec<String> = git(&root, &["-c", "core.quotepath=false", "ls-files", "--", "trading/runs"]).unwrap().lines().map(str::to_string).collect();
     let mut problems = against_files(&root, &list, &tracked).unwrap();
-    if let Some(base) = base_list(&root, std::env::var_os("GITHUB_ACTIONS").is_some()).unwrap() {
-        let gone = against_base(&base, &list).unwrap();
+    // one base for the list and the logs: two fetches at the same time in one clone can stop each other
+    if let Some(base) = base_commit(&root, std::env::var_os("GITHUB_ACTIONS").is_some()).unwrap() {
+        let mut gone = logs_against_base(&root, &base).unwrap();
+        if let Some(old) = text_at(&root, &base, RECORD_LIST).unwrap() {
+            gone.extend(against_base(&old, &list).unwrap());
+        }
         if !gone.is_empty() {
             problems.extend(gone);
-            problems.push("If no person removed or changed a record, your branch is older than the list of main: merge main.".to_string());
+            problems.push("If no person removed or changed a record, your branch is older than main: merge main.".to_string());
         }
     }
     assert!(problems.is_empty(), "the run records are append-only:\n{}", problems.join("\n"));
@@ -102,6 +143,40 @@ fn a_removed_row_and_a_changed_row_fail_and_an_added_row_does_not() {
     assert!(changed.len() == 1 && changed[0].contains("x/2.json has another sha256 than on the base"), "{changed:?}");
     let added = format!("{base}{}\n", row("trading/runs/x/3.json", &a));
     assert!(against_base(&base, &added).unwrap().is_empty());
+}
+
+#[test]
+fn a_log_takes_a_new_row_at_the_end_only() {
+    let check = |here: &str| log_against_base("x.csv", "date,n\n2026-12-01,1\n2026-12-02,2\n", here);
+    assert_eq!(check("date,n\n2026-12-01,1\n2026-12-02,2\n"), None);
+    assert_eq!(check("date,n\r\n2026-12-01,1\r\n2026-12-02,2\r\n2026-12-03,3\r\n"), None, "an added row, a checkout with CRLF");
+    assert!(check("date,n\n2026-12-01,1\n").unwrap().contains("row 3 of x.csv is on the base and not here"));
+    assert!(check("date,n\n2026-12-02,2\n").unwrap().contains("row 2 of x.csv is"), "a row removed in the middle");
+    assert!(check("date,n\n2026-12-01,9\n2026-12-02,2\n").unwrap().contains("an old row is never changed"));
+    assert!(check("date,n\n2026-11-30,0\n2026-12-01,1\n2026-12-02,2\n").unwrap().contains("a new row goes at the end"));
+    // a last row with no line end: the next row must not join it
+    assert_eq!(log_against_base("x.csv", "a\nb", "a\nb\nc\n"), None);
+    assert!(log_against_base("x.csv", "a\nb", "a\nbc\n").is_some());
+}
+
+/// The check of the logs with real commits: it reads the base from git and the text here from the work tree.
+#[test]
+fn a_log_of_the_repository_is_compared_with_the_commit_of_the_base() {
+    let root = std::env::temp_dir().join(format!("fa-row-logs-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let path = root.join(ROW_LOGS[1]);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, "h\n1\n").unwrap();
+    git(&root, &["init", "-q", "-b", "main"]).unwrap();
+    git(&root, &["add", "."]).unwrap();
+    git(&root, &["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "x"]).unwrap();
+    std::fs::write(&path, "h\n1\n2\n").unwrap();
+    assert!(logs_against_base(&root, "HEAD").unwrap().is_empty(), "the other log is not on the base: it is new");
+    std::fs::write(&path, "h\n2\n").unwrap();
+    assert!(logs_against_base(&root, "HEAD").unwrap()[0].contains("an old row is never changed"));
+    std::fs::remove_file(&path).unwrap();
+    assert!(logs_against_base(&root, "HEAD").unwrap()[0].contains("a log is never removed"));
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
@@ -134,18 +209,22 @@ fn on_github_the_base_is_the_fetched_main_and_a_fetch_that_fails_is_a_failure() 
             git(&origin, &[&["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"][..], args].concat()).unwrap();
         }
     };
+    let base_list = |on_github: bool| match base_commit(&clone, on_github)? {
+        Some(base) => text_at(&clone, &base, RECORD_LIST),
+        None => Ok::<_, String>(None),
+    };
     git(&origin, &["init", "-q", "-b", "main"]).unwrap();
     commit("# first\n");
     // a shallow clone of one commit, as the checkout of GitHub; main gets a new list after it
     git(&dir, &["clone", "-q", "--depth=1", &format!("file://{}", origin.display()), "clone"]).unwrap();
     commit("# second\n");
-    assert_eq!(base_list(&clone, true).unwrap().as_deref(), Some("# second\n"));
+    assert_eq!(base_list(true).unwrap().as_deref(), Some("# second\n"));
     git(&clone, &["remote", "set-url", "origin", &format!("file://{}/gone", dir.display())]).unwrap();
-    assert!(base_list(&clone, true).unwrap_err().starts_with("the list of the run records cannot be compared with main:"));
+    assert!(base_list(true).unwrap_err().starts_with("the run records cannot be compared with main:"));
     // not on GitHub: origin/main of the clone, as the last fetch left it; no request is made
     commit("# third\n");
-    assert_eq!(base_list(&clone, false).unwrap().as_deref(), Some("# second\n"));
+    assert_eq!(base_list(false).unwrap().as_deref(), Some("# second\n"));
     git(&clone, &["update-ref", "-d", "refs/remotes/origin/main"]).unwrap();
-    assert_eq!(base_list(&clone, false).unwrap(), None);
+    assert_eq!(base_list(false).unwrap(), None);
     let _ = std::fs::remove_dir_all(&dir);
 }
