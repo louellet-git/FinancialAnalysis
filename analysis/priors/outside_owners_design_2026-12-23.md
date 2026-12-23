@@ -99,3 +99,7 @@ A candidate uses the years that exist, two at least (candidate (a): one). A comp
 The harness sets `outside_owners = 0` for each registered id that uses the value: `value-rank-sp500-v1` and `v2`, `a009-weekly-hold-v1`, `trade-walkforward-v1`, `dcf-sleeve-paper-v1` and the premium series. A corrected version of a rule is a new id.
 
 **Point in time (O3).** The poison test changes N, A and the two share counts. Two limits: the store keeps the value that was filed last for a period end (trap 4), and the companies with a list are mostly the ones that lived.
+
+**Accepted by Quality and Risk (2026-12-23), with two additions.**
+- Band 0.05 to 0.15: rule 1 passes there almost by default (h = 0 against a truth of 0.10 gives an error of 0.11). So the pass of this band rests on rule 3.
+- The proof is printed with and without the ten names that were seen. If the two differ in pass or fail, the band does not pass.
