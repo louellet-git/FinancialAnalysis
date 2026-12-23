@@ -2,7 +2,7 @@
 id: T-20261202-gone-return-hole
 title: "The last return of a company that left: how many company-years of the cuts 2009 to 2013 have no later float, and what a filing gives for them"
 area: data
-status: in-progress
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: technology
@@ -20,3 +20,5 @@ size of the hole and what the filings give for it.
 Board update 2026-12-05 (Head of Staff): back to `backlog`. A part is merged (PR 427) and its branch is gone; the open parts are in the text above. The head sets `in-progress` with a new branch when work starts again.
 
 Board note 2026-12-23: Fundamental Research does this ticket for Technology (order of the Head of Staff, 2026-12-23).
+
+Done 2026-12-23 (Head of Fundamental Research, lent by Technology): `docs/research/gone-return-hole.md`, section 2026-12-23. The hole is 9.8% of the company-years at 1 year and 26.1% at 3 years (cuts 2009 to 2013). 29 of 29 purchases in a sample give the payment. Quality and Risk: PASS.
