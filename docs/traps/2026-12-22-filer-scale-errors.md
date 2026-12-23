@@ -27,3 +27,7 @@ so look at the top names of each backtest by hand.
 *Fiscal-year label:* `Period::fy()` uses the newest 9 annual filings of the facts that it gets, so the label of one period can differ between a point-in-time copy and
 the copy of today. No code joins rows of two store copies by `fiscal_year`; a join across copies uses `period_end`. (Checked 2026-12-22: `fa backtest` and the
 report page use the label, each inside one store file.)
+
+*Sample:* 40 rescaled values were read (seed 20261222; the rows are in `PLANNING/board/done/T-20261121-share-count-scale-guard.md`): 40 scale errors, no right number changed. 0 of the 30
+rows in the two weaker groups leaves a false rate of up to about 10% possible, and 18 rows rest on a reference that is partly the same input. Before a rescaled value goes into a
+published number, check that company by hand (Quality and Risk, 2026-12-22).

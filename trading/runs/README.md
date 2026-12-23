@@ -16,6 +16,75 @@ One file for each run, so two heads never write the same file.
 - A deleted file is a hidden variant. Do not delete or edit a run file. Correct an error with a new run.
 - A run log is not a decision. A result is usable for a decision only after the gate of `docs/QUALITY-STANDARDS.md`.
 
+## The records are append-only
+
+No person and no agent removes or changes a run record or a window-read record, also when a test made it. Correct an error
+with a new run or with a note in the `NOTES.md` file of the folder.
+
+`rust/run_records.txt` has one row for each `trading/runs/<id>/*.json`: the sha256 of the text (CRLF as LF), two spaces
+and the path.
+
+- The command writes the row when it writes a record. It sets the sha256 of the row again when it finishes a "started"
+  record.
+- A run that cannot open the list is refused before it reads a price. It makes no record.
+- Commit the record and the list together.
+- In a merge conflict in the list, keep the rows of the two sides.
+
+The test `rust/tests/run_records.rs` fails in these cases:
+
+- A file of the list is missing, or has another sha256.
+- A json file of `trading/runs/` that is in git has no row. The message shows the row to add.
+- A row of the list of the main branch is missing or different. The test uses the commit where the branch left `origin/main`.
+  On GitHub it gets `main` with `git fetch --depth=1`. A clone with no `origin/main` skips this check and says so.
+
+On GitHub, a pull request that is older than the list of `main` can fail the third check. Merge `main` into the branch.
+
+The list is in `rust/` because the check on GitHub starts for a change under `rust/`. A pull request that changes only
+`trading/runs/` starts no check. The next check of a code change then fails. So the author of such a pull request runs
+`cargo test --manifest-path rust/Cargo.toml --locked --test run_records` and writes the result line in the pull request. Quality
+and Risk reads that line before the gate.
+
+## The windows and an exploratory run
+
+A run with no `--hypothesis` is an exploratory run. The registered windows are the `oos_start` days of the files
+`trading/hypotheses/*.toml`. A child file uses the window of its oldest ancestor.
+
+These commands use the rule:
+
+| Command | Windows that apply | Last day of the run |
+|---|---|---|
+| `fa portfolio backtest --strategy value-rank` or `value-rank-weekly` | the signal "P50 of the model over the price": `value-rank` (v1, v2 and `dcf-sleeve-paper-v1`) and `value-rank-weekly` | `--end` |
+| `fa portfolio backtest --strategy momentum` | the hypotheses of `momentum` | `--end` |
+| `fa portfolio backtest --strategy dcf-sleeve` | the same signal | `--end` |
+| `fa portfolio calibrate` | the same signal | `--end` |
+| `fa portfolio trades` | `trade-walkforward` and the same signal | `--end` |
+| `fa portfolio walkforward` | `trade-walkforward` and the same signal | the latest signal day or exit day of the trades files |
+
+A window belongs to the signal, not to the name of a command (Quality and Risk, 2026-12-23).
+
+The rule:
+
+- A run that reaches a window is refused. The command reads no price file and writes nothing. It prints each window (id,
+  owner, start) and the option that names it.
+- `--read-window ID` names a window. Give it one time for each window that the run reaches. An ID that does not exist, or
+  that the run does not reach, is an error. With no `--end`, the run reaches the days up to today.
+- `--read-reason TEXT` is necessary with `--read-window`.
+- With no `--end`, the run ends on the day before the first window that the call does not name. The output says so in one
+  line. If that day is before the start, the command refuses the run.
+- The command refuses each exploratory run while one hypothesis file cannot be read, parsed or resolved. It names the file.
+  A strategy name that looks like a wrong spelling of a strategy of this command (at most 2 letters differ) is an error too.
+- A file with another strategy (a different command, or an idea with no code yet) does not stop a run. The command prints
+  its id in one line: its window is not checked.
+- A hypothesis run reads the window of its file. It does not take these options.
+
+A permitted read writes `trading/runs/<id>/window-read-<UTC time>.json`, one file for each window. The command writes it
+before it reads the first price. The file stays if the run fails later. It has the code commit, the window, the run dates,
+the command and the field `reason`. The run end is empty (`null`) if the call has no `--end` and names all windows. It is a
+read and not a variant. A later hypothesis run of the family says that the window is not clean. Commit the file.
+
+The other commands (`fa portfolio panel`: no column has a price after its date; `fa dcf returns`, `fa dcf walkforward`, `fa trade
+backtest`) do not use this rule.
+
 ## Content of a file
 
 The code commit and a flag for uncommitted changes in the code, the commit of the binary (build time), the commit of the data store (null if the

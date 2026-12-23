@@ -15,16 +15,17 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
   12-22: PASS, dcf-stocks 4.78% under its peak. A STOP NOT CHECKABLE day: no message, a row in the journal
   `stop-not-checkable-journal.md` (branch claude/quant-snc-journal). A different BREACH: the exact line to Quality.
 
-## Next (order of the Head of Staff, 2026-12-22)
+## Next (orders of the Head of Staff, 2026-12-22 and 12-23)
+0. `T-20261223-base-sleeve`: the design passed (PR 614), the command is in work; no run before L (the largest fall that the owner accepts).
 1. `T-20261222-sleeve-start-safe` (A-119): PR 562, PASS of Quality. The merge waits for the owner's word: do not merge it.
    After it: Quality clears the dates; tell the Head of Staff which programs read a store close as a current price (only
    the selection, `fa dcf sleeve`; the report and the paper runs read Alpaca).
 2. The option insurer (SPY put spreads) is stopped (Head of Staff, 12-22): the one test is a FAIL, -23.9 USD a spread against
    44.7. The credit cut decides it (without it +67.6; from bars of 2024 to 2026). PR 585 is closed; its branch stays, with
    five open changes in `done/T-20261222-insurer-order-code`. Next idea: `trading/research/2026-12-22-queue-candidates.md`
-   (run none; filters accepted, Quality writes A1) and `2026-12-22-breadth.md` (110 names or more), `2026-12-22-live-records.md` (the search through published signals is stopped by the Head of Staff; the owner says where to search next). No backtest of a stock strategy before the window guard.
+   (run none; filters accepted, Quality writes A1) and `2026-12-22-breadth.md` (110 names or more), `2026-12-22-live-records.md` (the search through published signals is stopped by the Head of Staff; the owner says where to search next). Stock backtests: the window guard is on main (PR 611); a read of a registered window needs `--read-window`, a reason that Quality accepts, and its record in the commit.
 3. `T-20261214-e7-signals`: signal B failed all four tests (PR 565, merged). Signal A is "not decided"; only
-   GLD with the GVZ file of the owner can change it (last day 2027-01-31). No Alpaca checks (Head of Staff).
+   GLD with the GVZ file of the owner can change it (last day 2027-01-31).
 4. One order-code PR after 562: branch claude/quant-targets-batch (gross check, six targets-run tickets, firing texts with
    a test, rates fix, Quality's NITs and its condition on a buy ahead of an unsold name). Before the March targets file:
    the steps in `T-20261222-march-targets-build`. `fa algo gate` (replay test, rehearsal) and the class-share refusal are on the branch too.
@@ -39,8 +40,7 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
   with a unit test (plan_mode with entrypoint remote_trigger) before the first --send firing.
 - A firing text must print the `fa:` line first: the usage text after it is longer than a tail of 80 lines.
 - A batched request to Alpaca fails whole on one store-form name (BF-B): test with one dash name (docs/traps).
-- Run the real command myself before I pass an agent report on; check a defect report of a head against the data.
-- Do not push to an open code PR except to correct it (each push runs the paid check).
+- Run the real command myself before I pass an agent report on; check a defect report of a head against the data. No push to an open code PR except to correct it.
 - A section 8 control beats my brief: read the control text before I brief an agent on order code.
 - No --send from an interactive session; only from an approved scheduled firing (entrypoint remote_trigger).
 - No automatic Cboe read. Alpaca: no raw quote or option bar in git or the store. Paper orders only.
