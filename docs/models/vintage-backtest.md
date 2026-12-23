@@ -1,6 +1,6 @@
 # Model: vintage backtest of revenue and FCF
 
-Updated: 2026-11-30. Commit: d2e6e9d and the note commit after it, pull request 316 (ticket `T-20261121-backtest-10ka-vintage`).
+Updated: 2026-12-22 (ticket `T-20261130-fiscal-year-label-5253`). Before: 2026-11-30, pull request 316 (ticket `T-20261121-backtest-10ka-vintage`).
 
 ## Purpose
 Question: how wrong is a mechanical projection of revenue and free cash flow (FCF) when it uses only the
@@ -14,6 +14,10 @@ check of the data and of the band width. It is not a valuation.
 | `filed_date` of each row | the same file | can be the date of a LATER filing (trap 4 in `docs/HIDDEN-ASSUMPTIONS.md`) |
 
 ## Method (short)
+0. The fiscal year of a row is `Period::fy()`: the `fiscal_year` of the store file, which `fa import` makes. It is the
+   calendar year of the period end, but an end on 1 to 10 January is of the year before (a 52/53-week year), plus the
+   naming of the filer (0 or -1, from the `fy` of its annual filings, `CompanyFacts::fiscal_year_offset`). A store file
+   with no `fiscal_year` uses the first part only.
 1. One vintage for each fiscal year end. Its date is the period end plus 90 days (`FILING_LAG_DAYS`).
 2. The vintage sees the rows with `filed_date <= as_of`. This filter comes FIRST. Then, for each fiscal year,
    the row filed last among the visible rows is kept (a 10-K/A replaces the 10-K only from its own date).
@@ -104,13 +108,33 @@ same fault). This stays until `T-20261130-fiscal-year-label-5253` is done; then 
 
 Figures 13 (revenue) and 14 (FCF) have 15 changed numbers each: name, 4 x values, 4 y values, and 6 error bar values.
 
+## Change of 2026-12-22: each annual row has its own fiscal year
+Before: the label was the calendar year of the period end. Two year ends of one calendar year gave one label, and one row
+was lost (Johnson & Johnson: 2016 and 2017, 2022 and 2023). Now the label is the fiscal year of the filer (step 0 of the
+method). No price is used. Rows that were lost are in the window again, so more vintages have the 3 years that are
+necessary, and the growth of a window is over the right number of years.
+
+### Changed reference values (JNJ report, `fa report`; run `h3 n10000 s7`)
+| Value | Before | After |
+|---|---|---|
+| Vintages with outcomes | 2022-04-02, 2024-03-30, 2025-03-29, 2026-03-28 | 2021-04-03, 2022-04-02, 2023-04-01, 2024-03-30, 2025-03-29, 2026-03-28 |
+| Vintage 2025-03-29: label of the base row (period end 2023-01-01), targets | 2023; 2024, 2025, 2026 | 2022; 2023, 2024, 2025 (same base and same P10, P50, P90; the actuals are of the right year) |
+| FY column of the fundamentals table (the period ends in January), span | 2017, 2021, 2022, 2023; FY2017 to FY2025 | 2016, 2020, 2021, 2022; FY2016 to FY2025 |
+| Traces of figures 13 and 14 | 5 | 7 |
+| Coverage of the band | 8 of 14 (57%) | 14 of 30 (47%) |
+| Bias +1y revenue / FCF | +9.5% / +0.9% (n 2) | -1.8% / -1.7% (n 5) |
+| Bias +2y revenue / FCF | +8.1% / +2.5% (n 3) | -2.7% / -4.4% (n 5) |
+| Bias +3y revenue / FCF | +2.1% / -2.3% (n 2) | -2.3% / -7.2% (n 5) |
+
 ## Limits
 - `filed_date` can come from a later filing (trap 4). A vintage can then see fewer rows than a real observer.
   It never sees more. JNJ has this to a high degree: its dates are 3 to 8 years after the period end, so most
   early vintages are skipped.
-- The year label is the calendar year of the period end. For a 52/53-week filer (JNJ), two fiscal years can get
-  one label, and a base with period end 2023-01-01 is labeled 2023. An open ticket must define the fiscal year
-  (the `fy` field of the SEC facts, or the period start).
+- A change of the fiscal calendar can give two year ends one label (L3Harris: 2019-06-28 and 2020-01-03 are both
+  2019). The later row is used.
+- The naming of the filer is one number for its whole history. It comes from the newest 9 years, from all filings
+  of the facts (it is a name, not a value: it does not change which data a vintage sees). A filer whose `fy` tags do
+  not agree with the name in its texts gets the tagged name.
 - Actuals are the figures as currently reported. Survivorship: one ticker, the sample is small.
 - Known data defect IBM FY2019 to FY2020 (recast), shown as a flag, not repaired.
 
@@ -123,6 +147,7 @@ Figures 13 (revenue) and 14 (FCF) have 15 changed numbers each: name, 4 x values
 | Fixtures | `rust/tests/fixtures/backtest/expected.json` (IBM runs: Rust values since this change), `rust/tests/fixtures/report/JNJ.*` |
 
 ## Review status
+The change of 2026-12-22 (fiscal-year labels) is not reviewed yet.
 Reviewed: gate of Quality and Risk, 2026-11-30, PASS-WITH-NOTES (a fresh model-validator; notes: the IBM fixture is
 synthetic, the JNJ horizons are shifted, this header). Not checked: figures 13 and 14 value by value; the real SEC
 history of an IBM FY2012 10-K/A.

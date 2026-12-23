@@ -41,6 +41,8 @@ fa dcf auto TICKER [OPTIONS]
   --table FILE    parameter table (default analysis/priors/process_priors_2026-11-19.toml)
   --as-of DATE    date of the model and of the yield curve (default today)
   --rules K=V,..  change a rule of the builder (a flag is 0 or 1):
+                  banks: bank_model (default 0: no company of the template bank has a model; 1: the banks of the set have a value,
+                  from a model that failed its tests B3 and B4: a screen, not for a decision)
                   base: base_roll (default 1: the four quarters to the last 10-Q; 0: the last fiscal year), roll_days, roll_scope,
                   roll_shorter (the limits of the roll, A-047)
                   growth and fade: history_organic, own_sigma_nu, level_kappa, fade_to_cap, long_cap (the level of the
@@ -601,6 +603,8 @@ fn map_inputs_with(cache: &Path, tickers: &[String], as_of_day: i64, filed_cut: 
     let (mut inputs, secs) = map_inputs_raw(cache, tickers, as_of_day, filed_cut, periods, jobs)?;
     // a utility needs the class numbers of the utilities on the date (computed from the facts filed on or before it)
     super::auto_utility::attach_class(&mut inputs, cache, as_of_day, jobs);
+    // a bank needs the set rules and the class numbers of the banks on the date
+    super::auto_bank::attach_bank(&mut inputs, cache, as_of_day, jobs);
     Ok((inputs, secs))
 }
 
@@ -705,8 +709,10 @@ fn screen_inner(repo: &Path, args: &[String]) -> R<()> {
     }
     println!("\nTIME by stage ({} threads): mapping {map_s:.2} s | models {:.3} s | simulation {:.2} s | total {:.2} s", jobs.unwrap_or_else(rayon::current_num_threads), timing.model_s, timing.sim_s, map_s + timing.model_s + timing.sim_s);
     // a utility (excess-return model) has no growth, margin or enterprise value: it is in the lines of the value for each share only
-    println!("\nSANITY (tickers with a value; the growth, margin and EV lines have the path-model tickers only; {} utilities with the excess-return model)", values.iter().filter(|v| v.size == "utility").count());
-    let values_paths: Vec<&ScreenValue> = values.iter().copied().filter(|v| v.size != "utility").collect();
+    let banks = values.iter().filter(|v| v.size == "bank").count();
+    let banks_text = if banks > 0 { format!(", {banks} banks") } else { String::new() };
+    println!("\nSANITY (tickers with a value; the growth, margin and EV lines have the path-model tickers only; {} utilities{banks_text} with the excess-return model)", values.iter().filter(|v| v.size == "utility").count());
+    let values_paths: Vec<&ScreenValue> = values.iter().copied().filter(|v| v.size != "utility" && v.size != "bank").collect();
     println!("  EV at the P50 over base revenue: {}", quantile_text(values_paths.iter().map(|v| v.ev_revenue).collect(), 2));
     println!("  P50 value per share: {}", quantile_text(values.iter().map(|v| v.p50).collect(), 2));
     println!("  P90 / P10 of the value: {}", quantile_text(values.iter().filter(|v| v.p10 > 0.0).map(|v| v.p90 / v.p10).collect(), 2));

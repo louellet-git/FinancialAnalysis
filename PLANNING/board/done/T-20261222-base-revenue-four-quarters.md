@@ -2,7 +2,8 @@
 id: T-20261222-base-revenue-four-quarters
 title: Start the automatic model from the revenue of the last four quarters
 area: engine
-status: in-progress
+status: done
+merged: PR 588
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental

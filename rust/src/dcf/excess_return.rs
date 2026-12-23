@@ -14,9 +14,14 @@
 //!   what the retained earnings pay for at the ROE `mu`.
 //! - A refusal if `k - g` is below `MIN_K_MINUS_G` (1 point): `TV` has no useful value when `g` is close to `k`.
 //!
-//! The value at the means is the path with no shocks. The paths draw the shocks `e` only (one stream of numbers from the
-//! seed, in the sequence path 1 year 1, path 1 year 2, ...); `mu`, `phi`, `sigma`, `pi`, `k` and `g` are fixed numbers. The
-//! price of the stock is not an input.
+//! The second shock `x(t)` (the bank model, `auto_bank.rs`; design `analysis/priors/bank_value_model_design_2026-12-22.md`)
+//! is other comprehensive income over the common equity at the start of the year, `x ~ N(0, sigma_x^2)`. It is in the return
+//! and in the growth of equity: `B(t) = B(t-1) (1 + r(t) (1 - pi) + x(t))` and the spread of the year is
+//! `(r(t) + x(t) - k) B(t-1)`. A utility has `sigma_x = 0`, so the form above is unchanged.
+//!
+//! The value at the means is the path with no shocks. The paths draw the shocks from one stream of numbers from the seed, in
+//! the sequence path 1 year 1, path 1 year 2, ... With `sigma_x = 0` they draw `e` only; else, for each year, `e` and then `x`.
+//! `mu`, `phi`, `sigma`, `sigma_x`, `pi`, `k` and `g` are fixed numbers. The price of the stock is not an input.
 
 use super::nprandom::Pcg64;
 use super::stats::{percentile, sorted_copy};
@@ -39,6 +44,8 @@ pub struct Excess {
     pub phi: f64,
     /// Standard deviation of the ROE shock.
     pub sigma: f64,
+    /// Standard deviation of the shock `x` (other comprehensive income over equity); 0 for a utility.
+    pub sigma_x: f64,
     /// Net payout `pi`.
     pub payout: f64,
     /// Cost of equity `k`.
@@ -111,7 +118,7 @@ impl Excess {
     }
 
     fn check(&self) -> Result<f64, ExcessError> {
-        let all = [self.b0, self.r0, self.mu, self.phi, self.sigma, self.payout, self.k, self.g_cap];
+        let all = [self.b0, self.r0, self.mu, self.phi, self.sigma, self.sigma_x, self.payout, self.k, self.g_cap];
         if self.years == 0 || all.iter().any(|x| !x.is_finite()) {
             return Err(ExcessError::Invalid("an input is not a finite number, or the number of years is 0".into()));
         }
@@ -124,6 +131,11 @@ impl Excess {
 
     /// The ROE and the book equity of the years for the shocks `shocks[0..N]`.
     pub fn roe_equity(&self, shocks: &[f64]) -> RoeEquity {
+        self.roe_equity_x(shocks, &[])
+    }
+
+    /// `roe_equity` with the shocks `x[0..N]` of the other comprehensive income (missing shocks count as 0).
+    pub fn roe_equity_x(&self, shocks: &[f64], x: &[f64]) -> RoeEquity {
         let mut roe = Vec::with_capacity(self.years);
         let mut equity = Vec::with_capacity(self.years + 1);
         equity.push(self.b0);
@@ -131,20 +143,25 @@ impl Excess {
         for t in 0..self.years {
             r = self.mu + self.phi * (r - self.mu) + shocks.get(t).copied().unwrap_or(0.0);
             roe.push(r);
-            equity.push(equity[t] * (1.0 + r * (1.0 - self.payout)));
+            equity.push(equity[t] * (1.0 + r * (1.0 - self.payout) + x.get(t).copied().unwrap_or(0.0)));
         }
         (roe, equity)
     }
 
     /// The value of one path with the given ROE shocks (missing shocks count as 0).
     pub fn path(&self, shocks: &[f64]) -> Result<Parts, ExcessError> {
+        self.path_x(shocks, &[])
+    }
+
+    /// The value of one path with the ROE shocks and the shocks `x` (missing shocks count as 0).
+    pub fn path_x(&self, shocks: &[f64], x: &[f64]) -> Result<Parts, ExcessError> {
         let g = self.check()?;
-        let (roe, equity) = self.roe_equity(shocks);
+        let (roe, equity) = self.roe_equity_x(shocks, x);
         let mut pv_spreads = 0.0;
         let mut disc = 1.0;
         for t in 0..self.years {
             disc *= 1.0 + self.k;
-            pv_spreads += (roe[t] - self.k) * equity[t] / disc;
+            pv_spreads += (roe[t] + x.get(t).copied().unwrap_or(0.0) - self.k) * equity[t] / disc;
         }
         let terminal = equity[self.years] * (self.mu - self.k) / (self.k - g);
         let pv_terminal = terminal / disc;
@@ -156,14 +173,26 @@ impl Excess {
         self.path(&[])
     }
 
+    /// The shocks `e` and `x` of one path. With `sigma_x = 0` no number is drawn for `x`, so the stream of a utility is the same as before.
+    fn draw(&self, rng: &mut Pcg64) -> (Vec<f64>, Vec<f64>) {
+        let (mut e, mut x) = (Vec::with_capacity(self.years), Vec::new());
+        for _ in 0..self.years {
+            e.push(rng.normal(0.0, self.sigma));
+            if self.sigma_x > 0.0 {
+                x.push(rng.normal(0.0, self.sigma_x));
+            }
+        }
+        (e, x)
+    }
+
     /// The ROE and equity paths of `n` shock sets (one stream from the seed; no value is needed, so `k` and `g` are not
     /// checked). Each path: `(roe, equity)`.
     pub fn shocked_paths(&self, n: usize, seed: u64) -> Vec<RoeEquity> {
         let mut rng = Pcg64::new(seed);
         (0..n)
             .map(|_| {
-                let shocks: Vec<f64> = (0..self.years).map(|_| rng.normal(0.0, self.sigma)).collect();
-                self.roe_equity(&shocks)
+                let (e, x) = self.draw(&mut rng);
+                self.roe_equity_x(&e, &x)
             })
             .collect()
     }
@@ -175,8 +204,8 @@ impl Excess {
         let mut values = Vec::with_capacity(n);
         let (mut spreads, mut terminal) = (0.0, 0.0);
         for _ in 0..n {
-            let shocks: Vec<f64> = (0..self.years).map(|_| rng.normal(0.0, self.sigma)).collect();
-            let p = self.path(&shocks)?;
+            let (e, x) = self.draw(&mut rng);
+            let p = self.path_x(&e, &x)?;
             spreads += p.pv_spreads;
             terminal += p.pv_terminal;
             values.push(p.value);
@@ -204,7 +233,7 @@ mod tests {
     use super::*;
 
     fn company() -> Excess {
-        Excess { b0: 100.0, r0: 0.14, mu: 0.10, phi: 0.5, sigma: 0.058, payout: 0.5, k: 0.08, g_cap: 0.03, years: 3 }
+        Excess { b0: 100.0, r0: 0.14, mu: 0.10, phi: 0.5, sigma: 0.058, payout: 0.5, k: 0.08, g_cap: 0.03, years: 3, sigma_x: 0.0 }
     }
 
     /// U1, fixed answer with the shocks off. A made-up company: B(0) = 100, r(0) = 14%, mu = 10%, phi = 0.5,
@@ -240,7 +269,7 @@ mod tests {
     /// V = 243.119373063549, terminal share 0.113205736749.
     #[test]
     fn u1_ten_years_with_a_constant_roe_is_the_geometric_sum() {
-        let e = Excess { b0: 200.0, r0: 0.10, mu: 0.10, phi: 0.3, sigma: 0.058, payout: 0.5, k: 0.09, g_cap: 0.04, years: 10 };
+        let e = Excess { b0: 200.0, r0: 0.10, mu: 0.10, phi: 0.3, sigma: 0.058, sigma_x: 0.0, payout: 0.5, k: 0.09, g_cap: 0.04, years: 10 };
         let p = e.at_means().unwrap();
         assert!((p.pv_spreads - 15.596865317744).abs() < 1e-9, "{}", p.pv_spreads);
         assert!((p.pv_terminal - 27.522507745804).abs() < 1e-9, "{}", p.pv_terminal);
@@ -251,7 +280,7 @@ mod tests {
     /// With a ROE equal to the cost of equity in all years and in the terminal value, the company is worth its book equity.
     #[test]
     fn a_roe_equal_to_the_cost_of_equity_gives_the_book_value() {
-        let e = Excess { b0: 55.0, r0: 0.09, mu: 0.09, phi: 0.2, sigma: 0.05, payout: 0.6, k: 0.09, g_cap: 0.03, years: 10 };
+        let e = Excess { b0: 55.0, r0: 0.09, mu: 0.09, phi: 0.2, sigma: 0.05, sigma_x: 0.0, payout: 0.6, k: 0.09, g_cap: 0.03, years: 10 };
         assert!((e.at_means().unwrap().value - 55.0).abs() < 1e-9);
     }
 
@@ -287,6 +316,59 @@ mod tests {
         }
         // B(1) = 100 x (1 + 0.15 x 0.5) = 107.5
         assert!((equity[1] - 107.5).abs() < 1e-12);
+    }
+
+    /// B1 of the bank design, hand calculation with the shocks on. B(0) = 100, r(0) = mu = 10%, phi = 0.5, pi = 0.5, k = 8%,
+    /// cap 3%, 2 years, e = (+0.02, -0.01), x = (+0.03, -0.02).
+    /// r(1) = 0.10 + 0.02 = 0.12; r(2) = 0.10 + 0.5 x 0.02 - 0.01 = 0.10.
+    /// B(1) = 100 (1 + 0.12 x 0.5 + 0.03) = 109; B(2) = 109 (1 + 0.10 x 0.5 - 0.02) = 112.27.
+    /// Spreads: (0.12 + 0.03 - 0.08) 100 / 1.08 = 7 / 1.08 = 6.481481481481; (0.10 - 0.02 - 0.08) = 0.
+    /// g = min(0.03, 0.05) = 0.03; TV = 112.27 x (0.10 - 0.08) / 0.05 = 44.908; PV = 44.908 / 1.1664 = 38.501371742112.
+    /// V = 100 + 6.481481481481 + 38.501371742112 = 144.982853223594.
+    #[test]
+    fn b1_the_shock_x_is_in_the_return_and_in_the_growth() {
+        let e = Excess { r0: 0.10, years: 2, ..company() };
+        let p = e.path_x(&[0.02, -0.01], &[0.03, -0.02]).unwrap();
+        let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-9, "{a} vs {b}");
+        near(p.roe[0], 0.12);
+        near(p.roe[1], 0.10);
+        near(p.equity[1], 109.0);
+        near(p.equity[2], 112.27);
+        near(p.pv_spreads, 6.481481481481);
+        near(p.pv_terminal, 38.501371742112);
+        near(p.value, 144.982853223594);
+    }
+
+    /// B1 of the bank design: with fixed shocks e and x for 10 years and mu = k, the value is the present value of the
+    /// dividends D(t) = pi r(t) B(t-1) and of B(10).
+    #[test]
+    fn b1_with_mu_equal_to_k_the_value_is_the_dividends_and_the_last_book_value() {
+        let e = Excess { b0: 80.0, r0: 0.13, mu: 0.09, phi: 0.3, sigma: 0.03, sigma_x: 0.02, payout: 0.6, k: 0.09, g_cap: 0.04, years: 10 };
+        let shocks = [0.02, -0.03, 0.01, 0.0, -0.05, 0.04, 0.0, 0.015, -0.01, 0.005];
+        let x = [-0.04, 0.02, 0.01, -0.01, 0.03, 0.0, -0.02, 0.005, 0.012, -0.03];
+        let p = e.path_x(&shocks, &x).unwrap();
+        let mut disc = 1.0;
+        let mut dividends = 0.0;
+        for t in 0..10 {
+            disc *= 1.09;
+            dividends += 0.6 * p.roe[t] * p.equity[t] / disc;
+        }
+        let v = dividends + p.equity[10] / disc;
+        assert!(p.pv_terminal.abs() < 1e-12);
+        assert!((p.value - v).abs() < 1e-9, "{} vs {v}", p.value);
+    }
+
+    /// With sigma_x = 0 the paths draw the numbers of before; with sigma_x above 0 the value spreads more.
+    #[test]
+    fn the_shock_x_is_drawn_only_when_its_size_is_above_zero() {
+        let e = Excess { years: 10, ..company() };
+        let mut rng = Pcg64::new(7);
+        let shocks: Vec<f64> = (0..10).map(|_| rng.normal(0.0, e.sigma)).collect();
+        assert_eq!(e.simulate(1, 7).unwrap().values[0], e.path(&shocks).unwrap().value);
+        let wide = Excess { sigma_x: 0.05, ..e };
+        let (a, b) = (e.simulate(2000, 7).unwrap(), wide.simulate(2000, 7).unwrap());
+        assert!(b.p90 - b.p10 > a.p90 - a.p10);
+        assert_eq!(wide.at_means().unwrap(), e.at_means().unwrap(), "x = 0 at the means");
     }
 
     /// With sigma = 0 each path is the path at the means, so all quantiles and the mean are the value at the means.

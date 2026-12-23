@@ -406,7 +406,7 @@ pub fn run(args: &[String]) -> Result<bool, String> {
                 match r {
                     Ok(b) => {
                         let j: Value = serde_json::from_slice(&b).map_err(|e| e.to_string())?;
-                        let facts = crate::facts::CompanyFacts { cik: j["cik"].clone(), entity_name: None, facts: serde_json::from_value(j["facts"].clone()).unwrap_or_default() };
+                        let facts = crate::facts::CompanyFacts { cik: j["cik"].clone(), entity_name: None, facts: serde_json::from_value(j["facts"].clone()).unwrap_or_default(), scale: Default::default() };
                         let registry = crate::registry::Registry::embedded()?;
                         let e = earliest_period_ends(&registry, &facts);
                         println!("{} {} [{}] XBRL file: yes; earliest {:?}", co.cik, co.name, co.kind, e);

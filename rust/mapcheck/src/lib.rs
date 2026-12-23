@@ -15,6 +15,7 @@ pub mod mapper;
 pub mod pre2009;
 pub mod registry;
 pub mod run;
+pub mod scale;
 pub mod sec;
 pub mod store;
 pub mod supplement;
