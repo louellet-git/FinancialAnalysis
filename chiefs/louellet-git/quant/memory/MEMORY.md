@@ -49,8 +49,7 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
   start no new build or long run.
 
 ## Standing words of the person
-- "You don't need me to tell you to continue unless I tell you to stop": report, then take the next ticket.
-- "Before asking me anything, please look into it": research first; a question carries a recommendation.
+- "You don't need me to tell you to continue unless I tell you to stop": take the next ticket. "Before asking me anything, please look into it": research first; recommend.
 - "whatever is repeatable ... is built into the correct engine" (2026-11-21).
 
 ## Team line (2026-12-23)
