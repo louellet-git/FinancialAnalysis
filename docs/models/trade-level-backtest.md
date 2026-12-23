@@ -45,9 +45,10 @@ of survivors, not a proof (see Limits).
    2022), P4 (200 trades or more), P5 (SURVIVOR BIAS: the total is "NOT A PASS: SURVIVOR BIAS" while the list is today's list).
 
 **The window of a run with no hypothesis file.** The last day of a walk-forward run is the latest signal day or exit
-day of the trades files. The command refuses a run that reaches a registered `trade-walkforward` window, unless the call
-names the window (`trading/runs/README.md`, "The windows and an exploratory run"). `fa portfolio trades` does not use this
-rule.
+day of the trades files. The command refuses a run that reaches a registered window of `trade-walkforward` or of the same signal
+(`value-rank`, `value-rank-weekly`: from 2018-01-01), unless the call names the window (`trading/runs/README.md`, "The windows and an
+exploratory run"). `fa portfolio trades` uses the same rule. Its last day is `--end`: no panel row and no bar after it is used, and the
+header holds it as `trades_end`. Limit: a trade with no exit by then counts as unresolved, so the last weeks have too many quick exits.
 
 ## Outputs
 - `--out` of `trades`: one row for each trade (rule, ticker, side, dates, prices, reason, days, return, equal-weight return,

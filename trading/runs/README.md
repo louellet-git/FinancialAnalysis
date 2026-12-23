@@ -34,13 +34,15 @@ The test `rust/tests/run_records.rs` fails in these cases:
 
 - A file of the list is missing, or has another sha256.
 - A json file of `trading/runs/` that is in git has no row. The message shows the row to add.
-- A row of the list of the main branch is missing or different. The test uses `origin/main`. On GitHub it gets `main` with
-  `git fetch --depth=1`. A clone with no `origin/main` skips this check and says so.
+- A row of the list of the main branch is missing or different. The test uses the commit where the branch left `origin/main`.
+  On GitHub it gets `main` with `git fetch --depth=1`. A clone with no `origin/main` skips this check and says so.
 
-A branch that is older than the list of the main branch also fails the third check. Merge `main` into the branch.
+On GitHub, a pull request that is older than the list of `main` can fail the third check. Merge `main` into the branch.
 
 The list is in `rust/` because the check on GitHub starts for a change under `rust/`. A pull request that changes only
-`trading/runs/` starts no check. The next check of a code change then fails.
+`trading/runs/` starts no check. The next check of a code change then fails. So the author of such a pull request runs
+`cargo test --manifest-path rust/Cargo.toml --locked --test run_records` and writes the result line in the pull request. Quality
+and Risk reads that line before the gate.
 
 ## The windows and an exploratory run
 
@@ -51,10 +53,14 @@ These commands use the rule:
 
 | Command | Windows that apply | Last day of the run |
 |---|---|---|
-| `fa portfolio backtest` | the hypotheses of the same strategy | `--end` |
-| `fa portfolio backtest --strategy dcf-sleeve` | the hypotheses of the family `dcf-sleeve` | `--end` |
-| `fa portfolio calibrate` | the hypotheses of `value-rank-weekly` | `--end` |
-| `fa portfolio walkforward` | the hypotheses of `trade-walkforward` | the latest signal day or exit day of the trades files |
+| `fa portfolio backtest --strategy value-rank` or `value-rank-weekly` | the signal "P50 of the model over the price": `value-rank` (v1, v2 and `dcf-sleeve-paper-v1`) and `value-rank-weekly` | `--end` |
+| `fa portfolio backtest --strategy momentum` | the hypotheses of `momentum` | `--end` |
+| `fa portfolio backtest --strategy dcf-sleeve` | the same signal | `--end` |
+| `fa portfolio calibrate` | the same signal | `--end` |
+| `fa portfolio trades` | `trade-walkforward` and the same signal | `--end` |
+| `fa portfolio walkforward` | `trade-walkforward` and the same signal | the latest signal day or exit day of the trades files |
+
+A window belongs to the signal, not to the name of a command (Quality and Risk, 2026-12-23).
 
 The rule:
 
@@ -76,7 +82,7 @@ before it reads the first price. The file stays if the run fails later. It has t
 the command and the field `reason`. The run end is empty (`null`) if the call has no `--end` and names all windows. It is a
 read and not a variant. A later hypothesis run of the family says that the window is not clean. Commit the file.
 
-The other commands (`fa portfolio panel`, `fa portfolio trades`, `fa dcf returns`, `fa dcf walkforward`, `fa trade
+The other commands (`fa portfolio panel`: no column has a price after its date; `fa dcf returns`, `fa dcf walkforward`, `fa trade
 backtest`) do not use this rule.
 
 ## Content of a file

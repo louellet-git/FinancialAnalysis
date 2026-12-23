@@ -889,13 +889,16 @@ pub fn registered_windows(repo: &Path) -> Result<Vec<ExploreRead>, String> {
         .collect()
 }
 
-/// The windows that belong to a run.
-#[derive(Debug, Clone, Copy)]
-pub enum Scope<'a> {
-    /// The hypotheses of a strategy.
-    Strategy(&'a str),
-    /// The hypotheses of a family (a command that reports one rule).
-    Family(&'a str),
+/// The strategies whose windows apply to a run that ranks or trades by the P50 of the model over the price. A window belongs to the
+/// signal, not to the name of a command (Quality and Risk, 2026-12-23): the sleeve report (its file has the strategy
+/// `value-rank`), the weekly rule with its calibration, the trades and the walk-forward of the trades use the same signal.
+pub const P50_SIGNAL: [&str; 2] = ["value-rank", "value-rank-weekly"];
+/// The windows of the trades and of their walk-forward: their own hypothesis and the signal.
+pub const TRADES_AND_SIGNAL: [&str; 3] = [WALKFORWARD, P50_SIGNAL[0], P50_SIGNAL[1]];
+
+/// The strategies whose windows apply to a backtest of `strategy`: those of its signal, else its own.
+pub fn window_strategies<'a>(strategy: &'a str) -> Vec<&'a str> {
+    if P50_SIGNAL.contains(&strategy) { P50_SIGNAL.to_vec() } else { vec![strategy] }
 }
 
 /// The last day that a run reads.
@@ -959,10 +962,10 @@ fn refusal(blocked: &[&ExploreRead], start: i64, last: LastDay) -> String {
     t
 }
 
-/// A run with no hypothesis file must not reach the out-of-sample window of a registered hypothesis of its strategy, unless the
+/// A run with no hypothesis file must not reach the out-of-sample window of a registered hypothesis of `strategies`, unless the
 /// call names that window and gives a reason. It reads only the arguments and the hypothesis files (no price, no git): call it
 /// before any data is read. `start` is the first day of the run.
-pub fn guard_windows(repo: &Path, scope: Scope, start: i64, last: LastDay, args: &[String]) -> Result<WindowPermit, String> {
+pub fn guard_windows(repo: &Path, strategies: &[&str], start: i64, last: LastDay, args: &[String]) -> Result<WindowPermit, String> {
     let mut named: Vec<&str> = args.windows(2).filter(|w| w[0] == READ_WINDOW).map(|w| w[1].as_str()).collect();
     named.sort_unstable();
     named.dedup();
@@ -977,14 +980,11 @@ pub fn guard_windows(repo: &Path, scope: Scope, start: i64, last: LastDay, args:
     if let Some(x) = named.iter().find(|x| !mine.iter().any(|w| w.id == **x)) {
         return Err(format!("{READ_WINDOW} {x}: no file in trading/hypotheses has this id"));
     }
-    let others: Vec<String> = mine.iter().filter(|w| !HARNESS_STRATEGIES.contains(&w.strategy.as_str())).map(|w| format!("{} ({})", w.id, w.strategy)).collect();
+    let others: Vec<String> = mine.iter().filter(|w| !strategies.contains(&w.strategy.as_str())).map(|w| format!("{} ({})", w.id, w.strategy)).collect();
     if !others.is_empty() {
         eprintln!("windows not checked by this command (another strategy): {}", others.join(", "));
     }
-    mine.retain(|w| match scope {
-        Scope::Strategy(s) => w.strategy == s,
-        Scope::Family(f) => w.family == f,
-    });
+    mine.retain(|w| strategies.contains(&w.strategy.as_str()));
     mine.sort_by(|a, b| (a.window_start, &a.id).cmp(&(b.window_start, &b.id)));
     let unnamed = |w: &ExploreRead| !named.contains(&w.id.as_str());
     let cap = match last {
@@ -1014,6 +1014,21 @@ pub fn guard_windows(repo: &Path, scope: Scope, start: i64, last: LastDay, args:
         return Err(format!("{READ_WINDOW} {x}: this run does not reach that window ({why})"));
     }
     Ok(WindowPermit { reads, reason, cap })
+}
+
+/// The window-read records of a command with a start and an open or asked end (`record_window_reads`). No record without a read.
+pub fn record_reads_of(repo: &Path, permit: &WindowPermit, start: i64, asked_end: Option<i64>, strategy: &str, args: &[String]) -> Result<Vec<String>, String> {
+    if permit.reads.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (code, dirty) = code_state(repo);
+    let run = json!({
+        "code": { "commit": code, "dirty": dirty },
+        "run": { "start": mapcheck::dates::format(start), "end": permit.known_end(asked_end).map(mapcheck::dates::format) },
+        "strategy": strategy, "command": log_args(repo, args), "store": "<store>",
+        "history_incomplete": history_state(repo),
+    });
+    record_window_reads(repo, permit, &utc_stamp(now_secs()), &run)
 }
 
 /// Write the window-read record of each window of the permit, BEFORE any result: a new file for each (a read, not a variant).

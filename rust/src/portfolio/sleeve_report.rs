@@ -14,7 +14,7 @@
 //! cannot run this rule, and the file is not changed.
 
 use super::cli::{check_options, day_of, load_inputs, opt, refuse_existing, write_new, Inputs};
-use super::harness::{self, sha256_hex, LastDay, Scope, UNIVERSE_LABEL};
+use super::harness::{self, sha256_hex, LastDay, UNIVERSE_LABEL};
 use super::panel::{PanelRow, Provenance, Want};
 use super::risk::{self, Risk};
 use super::{rebalance_days, Config, Prices, Rebalance, Report, Strategy, View};
@@ -32,8 +32,6 @@ use std::rc::Rc;
 pub const OPTIONS: [&str; 17] =
     ["--strategy", "--cache", "--start", "--end", "--rebalance", "--panel", "--rule", "--checks-out", "--names-out", "--page", "--out", "--shuffle", "--placebo-seeds", "--factors", "--report-out", "--read-window", "--read-reason"];
 
-/// The family of the hypothesis files whose windows apply to this report.
-const FAMILY: &str = "dcf-sleeve";
 
 /// The default rule file, from the repository root.
 pub const RULE_FILE: &str = "trading/hypotheses/dcf-sleeve-paper-v1.toml";
@@ -45,7 +43,7 @@ fa portfolio backtest --strategy dcf-sleeve --panel FILE --start D [--end D] [OP
   --panel FILE       the panel (fa portfolio panel --rebalance days of the sleeve): built with the inputs of the rule file (paths, seed,
                      table, tickers file). A panel with other inputs, or of another store or code, is refused with the name of the field.
   --start D          first day, YYYY-MM-DD (use the start of the panel)         --end D  last day (default: the last SPY day)
-  --read-window ID --read-reason TEXT   as for backtest: the windows of the family dcf-sleeve apply. The report refuses a run
+  --read-window ID --read-reason TEXT   as for backtest: the windows of value-rank and value-rank-weekly apply (the same signal). The report refuses a run
                      that reaches one and does not name it; with no --end it ends on the day before the first one.
   --rebalance sleeve the only calendar (default)
   --cache DIR        the data store (default <repo>/data/raw): the SEC facts and the prices of the data check of rule 7
@@ -814,20 +812,9 @@ pub fn run(repo: &Path, args: &[String]) -> Result<(), String> {
     let provenance = report_out.then(|| (report_form::code_of_run(Some(repo)), report_form::store_commit_of(&cache)));
     // the registered windows of the rule, before any price or model value is read
     let asked_end = day_of(args, "--end")?;
-    let permit = harness::guard_windows(repo, Scope::Family(FAMILY), start, asked_end.map_or(LastDay::Open, LastDay::Asked), args)?;
+    let permit = harness::guard_windows(repo, &harness::P50_SIGNAL, start, asked_end.map_or(LastDay::Open, LastDay::Asked), args)?;
     // the record of each window that the run reads is written BEFORE any data is read (also a run that fails leaves it)
-    let read_files = if permit.reads.is_empty() {
-        Vec::new()
-    } else {
-        let (code, dirty) = harness::code_state(repo);
-        let run = serde_json::json!({
-            "code": { "commit": code, "dirty": dirty },
-            "run": { "start": mapcheck::dates::format(start), "end": permit.known_end(asked_end).map(mapcheck::dates::format) },
-            "strategy": "dcf-sleeve", "command": harness::log_args(repo, args), "store": "<store>",
-            "history_incomplete": harness::history_state(repo),
-        });
-        harness::record_window_reads(repo, &permit, &harness::utc_stamp(harness::now_secs()), &run)?
-    };
+    let read_files = harness::record_reads_of(repo, &permit, start, asked_end, "dcf-sleeve", args)?;
     let factors = match opt(args, "--factors") {
         Some(dir) => Some(super::french::load_factors(&PathBuf::from(dir))?),
         None => None,

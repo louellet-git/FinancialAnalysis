@@ -3,7 +3,7 @@
 A hypothesis file states what a backtest must show, before the first run. The command
 `fa portfolio backtest --hypothesis trading/hypotheses/<id>.toml` reads it. Without the file, the command
 runs as an exploratory run: no run log, no variant is counted, and the result is not usable for a decision. The command
-refuses an exploratory run that reaches the out-of-sample window of a registered hypothesis of the same strategy. The call
+refuses an exploratory run that reaches the out-of-sample window of a registered hypothesis of the same signal. The call
 can name the window and give a reason (`--read-window ID --read-reason TEXT`). The full rule is in
 `trading/runs/README.md`, "The windows and an exploratory run".
 
@@ -118,3 +118,6 @@ Until point-in-time index members exist, each result carries the label "universe
 ticker. The target weights of each rebalance up to D (D included) and the trades before D must stay equal. D must be a
 rebalance day. Use two days: one in the 10-K season (Feb to Mar) and one in the second half of the year. The check samples the given days only: a leak on another rebalance day escapes it. A look-ahead of a few days is caught only close to a given day, so give days that are near the filing seasons of the test period. It does not cover the
 GSW curve, the parameter table and the tickers file.
+
+A pull request that adds a strategy to the harness (`HARNESS_STRATEGIES`) names the hypothesis files that it implements, and it goes through the gate of
+Quality and Risk (2026-12-23).
