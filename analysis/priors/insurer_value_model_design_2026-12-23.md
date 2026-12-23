@@ -157,3 +157,5 @@ This section wins over all sections above. Points 4 and 5 of section 10 are out.
 **The set (fault 5).** The template is that of the date of the cut, from facts filed by then. The SIC code is of today, and the page says so. The page prints the share of the base years with no outcome, by reason.
 
 **Dividends (fault 6).** Common dividends = `dividends_paid` - `preferred_dividends`, because the first tag of `dividends_paid` includes the preferred dividends. The reason text of the excluded pattern for AOCI in `standard_variables.toml` changes with the new variable.
+
+**Condition of Quality and Risk (2026-12-23, accepted).** Next to P2 and P4, the page prints the same two cells with equity that includes all of AOCI. This is information only. The pass rule stays on the base without AOCI.
