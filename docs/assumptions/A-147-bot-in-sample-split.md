@@ -1,6 +1,6 @@
 # A-147: in-sample and out-of-sample split of the bot backtest
 
-Updated: 2026-11-30. Commit: not yet made.
+Updated: 2026-12-23. Commit: 867d30c3 (checked).
 
 ## Choice
 The first 70% of the bars of a bot are in-sample. The last 30% are out-of-sample (OOS). The cut is by bar
@@ -13,6 +13,10 @@ with the rate of the day (`^IRX`, A-144); the output also prints the gross Sharp
 Each `fa trade backtest` run appends a line to `data/processed/trade_backtest_runs.jsonl` and prints the count of distinct variants (bot and setting) that all runs of that file have.
 The date or the fraction does not make the columns a clean test: the authors saw all bars.
 The bot s20 refits its own model every 21 sessions. That is a different thing (`rust/src/trading/bots/s20_walkforward_model.rs`).
+Other rules of the table (`metrics.rs`): Sharpe = mean of the daily excess returns / their standard deviation,
+times the square root of 252. CAGR uses calendar days / 365.25. The drawdown is on all bars, not daily.
+The leaderboard is in the order of the OOS Sharpe. `--cut-scan` moves the cut by 7 days, up to 42 each way (defaults).
+
 The OOS statistics use the equity curve from the cut bar (the first OOS bar is the start of the curve).
 
 ## Where used

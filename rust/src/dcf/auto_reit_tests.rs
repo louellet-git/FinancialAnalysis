@@ -164,6 +164,19 @@ fn period(values: &[(&str, f64, &str)]) -> mapcheck::mapper::PeriodData {
 
 const PLAIN: Basis<'static> = Basis { splits: &[], ticker: "", to: "" };
 
+/// The lines of the 10-K replace `da_total`. The model keeps the company-facts value: FFO = 100 + 50, 10 shares.
+#[test]
+fn t1_the_depreciation_is_the_company_facts_value_when_the_10k_lines_replace_da_total() {
+    let registry = Registry::embedded().unwrap();
+    let base = [
+        ("net_income_to_common", 100.0, "us-gaap/X"),
+        ("da_total", 80.0, "10-K lines 0000000001-25-000001: us-gaap/Depreciation"),
+        ("da_total_companyfacts", 50.0, "us-gaap/DepreciationDepletionAndAmortization"),
+        ("shares_diluted", 10.0, "us-gaap/X"),
+    ];
+    near(reit_year(&registry, &period(&base), &PLAIN).ffo.unwrap(), 150.0);
+}
+
 /// Income to common 100, depreciation 50, gain 20, impairment 5, common equity 900, noncontrolling 100: s = 0.9,
 /// FFO = 100 + 0.9 x (50 - 20 + 5) = 131.5; 10 shares: 13.15. Dividends of all classes 60 less preferred 10: 5 a share.
 /// E = 110 + 30 + 2 + 50 - 20 + 5 = 177; claims = 500 + 100 - 40 = 560; NAV at 5% = (3540 - 560) / 10 = 298.
@@ -174,6 +187,7 @@ fn t1_a_made_up_filing_gives_the_hand_ffo_dividend_and_net_asset_value() {
         ("net_income_to_common", 100.0, tag),
         ("net_income_incl_nci", 110.0, tag),
         ("da_total", 50.0, "us-gaap/DepreciationDepletionAndAmortization"),
+        ("da_total_companyfacts", 50.0, "us-gaap/DepreciationDepletionAndAmortization"),
         ("gain_on_real_estate_sale", 20.0, tag),
         ("real_estate_impairment", 5.0, tag),
         ("asset_impairment", 99.0, tag),
@@ -207,7 +221,7 @@ fn t1_a_made_up_filing_gives_the_hand_ffo_dividend_and_net_asset_value() {
     small.last_mut().unwrap().1 = 9.0;
     near(reit_year(&registry, &period(&small), &PLAIN).ffo.unwrap(), 100.0 + 0.9 * 55.0);
     // Schedule III before Depreciation, when the total tag gives no value
-    let other: Vec<_> = base.iter().filter(|x| x.0 != "da_total").copied().chain([("real_estate_depreciation_schedule_iii", 40.0, tag), ("depreciation", 1.0, tag)]).collect();
+    let other: Vec<_> = base.iter().filter(|x| x.0 != "da_total_companyfacts").copied().chain([("real_estate_depreciation_schedule_iii", 40.0, tag), ("depreciation", 1.0, tag)]).collect();
     near(reit_year(&registry, &period(&other), &PLAIN).ffo.unwrap(), 100.0 + 0.9 * (40.0 - 20.0 + 5.0));
 }
 

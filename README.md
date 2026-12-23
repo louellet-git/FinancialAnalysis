@@ -143,6 +143,7 @@ fa dcf pit --template reit --counts-only|--simulate|--score --simulation FILE [-
 fa dcf assumptions [--md]   # the register of the assumptions of the automatic model: id, rule key, default (read from the code), state, record, code place
 fa dcf assumptions --effect K=V[,K=V] --tickers-file F --cache DIR --as-of D [--cut Y] [--half H]   # the screen and the point-in-time test with the default rules and with the rules: one block for a record
 fa dcf returns [--cache DIR] [--rules K=V,..] [--lag DAYS] [--out FILE]   # the point-in-time model value (P50 / price) against the later 1-year and 3-year returns; a row with a dividend yield above 100% is left out and printed by name
+fa dcf debt-check --tickers-file F [--cache DIR]   # the test of the debt at market value (A-048) against the reported fair values: tables by year, coupon and scope; no price, no network
 fa dcf sleeve --share-check PINNED.csv --date D [--cache DIR]   # before the targets file of the paper sleeve: the share counts of the pinned engine (its `fa dcf screen --out` file, made with `--as-of` the data cut, the universe of the rule and `--sims 1`) against the present mapping; exit 3 (STOP) when a ratio is above 1.25 or below 0.8, or a candidate has no present count
 fa dcf float-proxy check --cache DIR --tickers-file F   # price proxy from the 10-K cover float (SEC facts), scale filter, check against the closes; also: fa dcf float-proxy show TICKER
 fa dcf walkforward --cuts Y1..Y2 --cache DIR [--tickers-file F] [--out PAGE]   # the walk-forward test of the automatic model (design M2, phase 1): the table of each cut year from the facts filed by its end, the 10-K filings of the next year (date = filing date, first-reported facts, price of the next trading day), the parts S, P, H, B, V1, V2, V3 and one page; no network, no agent; on a list of today the page says SURVIVOR BIAS and the total is FAIL
@@ -252,7 +253,7 @@ A case that runs longer than the deadline (default 30 minutes, `--timeout-mins N
 Companies use different XBRL tag names for the same line. For example, interest expense
 is `InterestExpense` for IBM, `InterestExpenseNonoperating` for Microsoft and
 `InterestExpenseDebt` for Chevron. The registry `financial_analysis/standard_variables.toml`
-gives each line one standard variable name (132 variables). The models read only these
+gives each line one standard variable name (154 variables). The models read only these
 names.
 
 The Rust program `rust/mapcheck` makes the standard variables. It is the only

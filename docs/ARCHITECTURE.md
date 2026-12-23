@@ -134,7 +134,7 @@ the market-data readers and the report are Rust code (`rust/src/dcf/`, `rust/src
 
 | File | What it is |
 |---|---|
-| `financial_analysis/standard_variables.toml` | The registry of standard variables (data, 1,385 lines): for each variable its alias tags in a fixed sequence, fallback formulas, unit, sign, core flag and memo flag; the rollups; the containment rules; the excluded tags with reasons. The Rust program `rust/mapcheck` uses it to make the variables. |
+| `financial_analysis/standard_variables.toml` | The registry of standard variables (data, 1,682 lines): for each variable its alias tags in a fixed sequence, fallback formulas, unit, sign, core flag and memo flag; the rollups; the containment rules; the pairs of a value and a book value of one scope; the excluded tags with reasons. The Rust program `rust/mapcheck` uses it to make the variables. |
 | `sec_contact.toml` (repo root) | The SEC contact (key `user_agent`): a project address, public on purpose. `mapcheck::http::sec_user_agent` reads it. The environment variable `SEC_USER_AGENT` replaces it. |
 
 ## Standard variables and `rust/mapcheck/` (2026-11-19)
@@ -478,7 +478,8 @@ in parallel. Parallel paths do not change a result.
 Ticket `T-20261119-stochastic-dcf-drivers`. A model file with `engine = "paths"` runs here. The old
 engine (`driver.rs`) and its three model files do not change. The old engine draws each driver one
 time for each path. The path engine draws the parameters one time for each path and then moves the
-processes year by year with shocks. Traps: `docs/HIDDEN-ASSUMPTIONS.md` #155 to #169.
+processes year by year with shocks. Traps: `docs/HIDDEN-ASSUMPTIONS.md` #155 to #169. Model document:
+`docs/models/path-engine.md` (records A-057 to A-059).
 
 **Files.** `process.rs` (the model file: `PathsSpec`, `ParamSpec`, `ProcessSpec`, `--pset`),
 `paths.rs` (`PathEngine`: compile, validate, `simulate`, `deterministic`, `attribution`,
@@ -585,6 +586,8 @@ data, run it, and test it. No hand input and no network. An automatic model is a
 | File (`rust/src/dcf/`) | Function |
 |---|---|
 | `auto.rs` | The builder `build`. Input: the standard variables of the company (`AutoInputs`, `YearData`), the parameter table with its fade cells, the market (`Market`: GSW curve, price, beta). Output: the model file (TOML, `engine = "paths"`), one row for each number with source and rule (`ExplainRow`), the warnings. It refuses (`Refusal`) with a reason. The helpers (`ar1_fit`, `own_sigma`, `tax_rate`, `regression_beta`, `load_curve`) are public and tested with a hand calculation. |
+| `debt_market.rs` | An option, off by default: the debt of the bridge at market value (A-048): the facts of the last 10-K (`DebtNote`), the three cases of the book value in `F` (`DebtNote::book_in_f`), the GSW curve of its date (`attach`), `M`, `R` and the correction in dollars. |
+| `debt_check.rs` | `fa dcf debt-check`: the test of A-048 against the reported fair values. It uses the pairs of the registry, the facts filed up to the first 10-K of each year, `DebtNote` and `evaluate`; `--as-of` gives the case of each company on a date. |
 | `auto_cli.rs` | `fa dcf auto TICKER` (map from the cache, build, print, run with `paths_cli::run`, price-implied values) and `fa dcf screen` (one row for each ticker; rayon over tickers). |
 | `auto_pit.rs` | `fa dcf pit`: the point-in-time test. `model_at` makes the model from the fiscal years up to the base year only. |
 | `assumptions.rs` | The register of the assumptions (`fa dcf assumptions`): one static row for each assumption, the default read from `Rules::default()`, the record, the state. `--effect` runs the screen and the point-in-time test twice (reuse of `screen_rows` and `pit_observations`). Its tests make the link to `docs/assumptions/`. |
@@ -618,7 +621,7 @@ data, run it, and test it. No hand input and no network. An automatic model is a
 | Acquisition charge | `acquisitions_net_of_cash` / `revenue`, 5 years (a year with no value is 0), `w` of the growth mean | Cost of the model: `w` x the mean ratio (`acq_w`, record A-002, 2026-11-20). It falls linearly to zero along the drift ramp when the company mean is above L (`acq_fade`); else constant. |
 | Terminal growth, horizon | one long-run growth L (record A-001) | Mean L (the same number as the fade level), standard deviation 0.75%, the caps of the engine; 10 years. `long_run=off` gives the mean 2.25% of the old model. |
 
-**Templates and data quality.** Only `standard` has a model. `bank`, `insurer`, `reit`, `fund`, `foreign`, `new`, `non-usd` and `no-revenue` give "no model for this template". A mapping
+**Templates and data quality.** Only `standard` has a model. `bank`, `insurer`, `reit`, `fund`, `foreign`, `new`, `non-usd` and `no-revenue` give "no model for this template". A lender of the template `standard` also gets no value in the live commands (rule `lender_refusal`, A-055): no current-assets total, loans, securities or servicing rights of 25% or more of total assets, and an interest expense of 15% or more of revenue (for example a mortgage REIT). The template does not change. A mapping
 status of FAIL, a necessary variable with no value, or fewer than 3 fiscal years in sequence give no value and name the reason. A mapping status of WARN runs, and the warnings that touch a model input are printed.
 
 **`fa dcf auto TICKER [--price P] [--explain] [--write FILE] [--cache DIR] [--table FILE] [--as-of D] [--seed S] [--sims N]`.** It prints the banner "Automatic model: a screen, not a reviewed valuation.",
