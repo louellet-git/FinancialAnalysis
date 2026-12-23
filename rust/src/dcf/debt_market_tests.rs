@@ -187,7 +187,13 @@ fn only_a_pair_of_the_same_scope_from_one_filing_gives_f() {
     assert_eq!((n.fair, n.pair_book, n.book), (Some(90.0), Some(100.0), Some(100.0)));
     // the second pair; the book value of the coupon keeps the sequence of the test (LongTermDebt first)
     let n = from_facts(&[("DebtInstrumentFairValue", 95.0, "A"), ("DebtInstrumentCarryingAmount", 101.0, "A"), ("LongTermDebt", 100.0, "A")]);
-    assert_eq!((n.fair, n.pair_book, n.book), (Some(95.0), Some(101.0), Some(100.0)));
+    // the note has the principal (101), the balance sheet has 100 after the issue discount: F is 95 / 100
+    assert_eq!((n.fair, n.pair_book, n.book), (Some(95.0), Some(100.0), Some(100.0)));
+    // a smaller book value in the note stays, and a balance sheet amount of a different filing does not count
+    let n = from_facts(&[("DebtInstrumentFairValue", 95.0, "A"), ("DebtInstrumentCarryingAmount", 98.0, "A"), ("LongTermDebt", 100.0, "A")]);
+    assert_eq!(n.pair_book, Some(98.0));
+    let n = from_facts(&[("DebtInstrumentFairValue", 95.0, "B"), ("DebtInstrumentCarryingAmount", 101.0, "B"), ("LongTermDebt", 100.0, "A")]);
+    assert_eq!(n.pair_book, Some(101.0));
     // mixed pairs: a fair value and no book value of its scope
     for tags in [
         [("LongTermDebtFairValue", 90.0, "A"), ("LongTermDebtNoncurrent", 100.0, "A")],

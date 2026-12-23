@@ -34,7 +34,8 @@ pub struct DebtNote {
     /// The end of the fiscal year (the date `e`) and the filing date of the fair value.
     pub end: String,
     pub filed: String,
-    /// The reported fair value, and the book value of the same scope (`[[pair]]` of the registry): `F` is their ratio.
+    /// The reported fair value, and the book value of the same scope (`[[pair]]` of the registry), not above the long-term debt of the
+    /// balance sheet of the same filing: `F` is their ratio.
     pub fair: Option<f64>,
     pub pair_book: Option<f64>,
     /// The book value of the debt of the same filing, for the coupon and the amount after year 5 (as in the test).
@@ -70,7 +71,11 @@ impl DebtNote {
             end: last.end.clone(),
             filed: fair_filed.or(last.filed.as_deref()).unwrap_or_default().to_string(),
             fair: tagged(registry, last, "debt_fair_value"),
-            pair_book: tagged(registry, last, "debt_fair_value_book").filter(|b| *b > 0.0 && same_filing("debt_fair_value_book")),
+            pair_book: tagged(registry, last, "debt_fair_value_book").filter(|b| *b > 0.0 && same_filing("debt_fair_value_book")).map(|pair| {
+                // a note can give the principal (before the issue discount, UNP): the model takes the smaller balance sheet amount off,
+                // so the fair value is compared with that amount
+                tagged(registry, last, "long_term_debt_total").filter(|b| *b > 0.0 && same_filing("long_term_debt_total")).map_or(pair, |b| pair.min(b))
+            }),
             book: BOOK_VARIABLES.iter().filter(|n| same_filing(n)).find_map(|n| tagged(registry, last, n)).filter(|b| *b > 0.0),
             book_before,
             ladder: LADDER_VARIABLES.map(|n| tagged(registry, last, n).filter(|_| same_filing(n))),
