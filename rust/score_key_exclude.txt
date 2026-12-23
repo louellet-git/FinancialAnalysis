@@ -130,3 +130,4 @@ src/viewer.html
 # New commands of the Head of Fundamental Research that the score does not read.
 src/dcf/fund_value.rs
 src/dcf/outside_check.rs
+src/dcf/debt_check.rs
