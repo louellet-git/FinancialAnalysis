@@ -29,14 +29,16 @@ Head of Fundamental Research (`louellet-git`). Ticket `T-20261222-share-fault-fo
 
 ## The effect of the one row
 
-I put the fault back in the rows of the new run: the COP row of 2019 with its value and its yield 1,000 times too large. This is a calculation
-on the output file and not a run of the old program. The quintile split of this calculation is almost the same as that of the program
-(+41.1% against +40.8% for 3 years).
+The fault goes back into the rows of the new run: the COP row of 2019 with its value and its yield 1,000 times too large. This is a
+calculation on the output file and not a run of the old program. Quality and Risk made it with the quintile rule of the program, and their
+split gives the values of the program exactly.
 
 | With dividends, Q5 less Q1 | New rows | With the COP fault | Effect of the one row |
 |---|---|---|---|
-| 1-year return | +14.4% | +16.1% | +1.7 points |
-| 3-year return | +41.1% | +47.9% | +6.8 points |
+| 1-year return | +14.4% | +16.0% | +1.7 points (1.65) |
+| 3-year return | +40.8% | +47.6% | +6.7 points (6.74) |
+
+The lines "price only" change by less than 0.2 points (1 year: -0.07; 3 years: +0.12).
 
 The fault also lifted the value of COP, so the row went into the highest group. In the old run, dividends added 8.6 points to the 3-year
 difference; now they add 2.9 points.

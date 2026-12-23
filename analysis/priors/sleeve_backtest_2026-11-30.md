@@ -193,7 +193,11 @@ starts on 2026-01-01, inside the period that starts on 2025-11-20.
 this from 2026-12-22 (pull request 587).
 - Where it can have an effect: 4 of the 36 rebalance dates (2021-03-22 to 2021-11-22), the dates that use the revenue of 2020. On the other dates in
   the period, the revenue of COP was above the 30 billion US$ cut of the rule, so the rule left COP out.
-- Largest effect, if the sleeve held COP on all four dates: about +4.0 points of the arithmetic sum of +90.7 points, or 0.4 to 0.5 points a
-  year of the excess return of +8.27%. This is an upper limit. The file of the names is not in the repo, so I did not see if COP was held.
+- Size, if the sleeve held COP on all four dates: about +4.0 points of the arithmetic sum of +90.7 points, or 0.4 to 0.5 points a year
+  (over 8.7 years) of the excess return of +8.27%. The file of the names is not in the repo, so I did not see if COP was held.
+- Method: 5% (one of 20 names) times the price return of COP in each of the four periods: +6.0%, -4.7%, +36.2% and +42.9% (rebalance dates
+  2021-03-22, 05-20, 08-20, 11-22 and 2022-03-21). The sum is +4.02 points. Less the return of SPY in the same periods, it is +3.4 points.
+- Limit: this is the part of COP only. The true effect is this part less the part of the name that would take its place. That name is not
+  known, so +4.0 is an estimate of the size and not a proven upper limit.
 - The data check of rule 7 does not find this fault: it reads the cover share count and not the diluted shares. The new check
   `fa dcf sleeve --share-check` finds it before a new list.
