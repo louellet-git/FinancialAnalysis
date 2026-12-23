@@ -31,7 +31,7 @@ fa dcf auto TICKER [OPTIONS]
   Make a path model for a ticker from the company facts of the cache, the parameter table and the yield curve,
   and run it. No network, no hand input. Output: the numbers of the model with source and rule (--explain), then
   the output of `fa dcf drivers TICKER --model FILE`, then, with a price, what the price implies.
-  A template other than `standard` (bank, insurer, reit, fund, lender) and a mapping status FAIL give no value. A regulated utility
+  A template other than `standard` (bank, insurer, reit, fund), a lender (rule lender_refusal) and a mapping status FAIL give no value. A regulated utility
   (template `utility`) has the excess-return value on common equity (`fa dcf utility`; no model file, no path engine).
   --cache DIR     company facts (default <repo>/data/raw): <TICKER>/company_facts.json[.gz], rates/gsw_feds200628.csv,
                   <TICKER>/prices.json and SPY/prices.json (else trading/SPY_1d.csv) for the beta
@@ -48,6 +48,8 @@ fa dcf auto TICKER [OPTIONS]
                   set have a value in `auto` and `screen`, from a model with no point-in-time result: a screen)
                   base: base_roll (default 1: the four quarters to the last 10-Q; 0: the last fiscal year), roll_days, roll_scope,
                   roll_shorter (the limits of the roll, A-047)
+                  lenders: lender_refusal (default 1: no value for a company of the template standard that the lender rule finds;
+                  0: the value of the free cash flow; the sleeve and the premium series have 0, record A-055)
                   debt: debt_market (default 0: the book value; 1: a company with a reported fair value of its debt and a maturity
                   ladder has the debt of the bridge at market value, A-048: an option, test D3 of its design is not judged)
                   growth and fade: history_organic, own_sigma_nu, level_kappa, fade_to_cap, long_cap (the level of the

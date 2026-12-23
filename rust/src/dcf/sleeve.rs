@@ -308,9 +308,10 @@ a count. exit 0: all ratios (pinned / present) are from 0.8 to 1.25; exit 3: STO
 present count, and a person decides before the targets file; exit 2: an error";
 
 /// The rules of the screen of the sleeve. The forward test keeps the base of its start, the last fiscal year, until a new version of
-/// the rule names base_roll=1 (A-047), and the book value of the debt (A-048).
+/// the rule names base_roll=1 (A-047), and the book value of the debt (A-048). The lender rule is off, because the rule of the
+/// sleeve does not name it (A-055).
 pub(super) fn screen_rules() -> Rules {
-    Rules { base_roll: false, debt_market: false, ..Rules::default() }
+    Rules { base_roll: false, debt_market: false, lender_refusal: false, ..Rules::default() }
 }
 
 /// The fixed place of the log of the data check (rule 7), from the repository root.

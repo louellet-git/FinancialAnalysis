@@ -47,7 +47,7 @@ pub const CRITICAL_REIT: [&str; 5] = ["revenue", "net_income", "operating_cash_f
 
 pub fn critical_for(template: &str) -> &'static [&'static str] {
     match template {
-        "bank" | "insurer" | "fund" | "utility" | "lender" => &CRITICAL_FINANCIAL,
+        "bank" | "insurer" | "fund" | "utility" => &CRITICAL_FINANCIAL,
         "reit" => &CRITICAL_REIT,
         _ => &CRITICAL,
     }
@@ -61,7 +61,7 @@ pub const INSURER_POLICY_SHARE: f64 = 0.30; // policyholder liabilities / total 
 pub const REIT_PROPERTY_SHARE: f64 = 0.30; // investment property / total assets
 pub const LENDER_LOANS_SHARE: f64 = 0.50; // loans and finance receivables / total assets (no current-assets total)
 pub const DEPOSIT_TAKER_LOANS_SHARE: f64 = 0.40; // loans / total assets, with an interest expense on deposits
-/// The two limits of the template `lender` (`is_lender`; record `docs/assumptions/A-055-lender-rule.md`).
+/// The two limits of the lender rule (`is_lender`; record `docs/assumptions/A-055-lender-rule.md`).
 pub const LENDER_CLAIMS_SHARE: f64 = 0.25; // loans, securities and servicing rights / total assets
 pub const LENDER_INTEREST_SHARE: f64 = 0.15; // interest expense / revenue
 
@@ -113,7 +113,7 @@ pub struct PeriodChecks {
     pub unmapped: Vec<(String, f64)>,
 }
 
-/// "standard", or "bank" / "insurer" / "fund" / "reit" / "utility" / "lender": a business with a different statement
+/// "standard", or "bank" / "insurer" / "fund" / "reit" / "utility": a business with a different statement
 /// structure. The decision uses the values of the fiscal year:
 /// - bank: deposits are 20% or more of total assets;
 /// - insurer: premiums are 20% or more of revenue, or the policyholder liabilities
@@ -122,8 +122,9 @@ pub struct PeriodChecks {
 /// - fund: revenue is the total investment income of an investment company, and the
 ///   balance sheet has no current-assets total;
 /// - reit: investment property is 30% or more of total assets;
-/// - utility (added 2026-11-30): `is_regulated_utility`. A bank, an insurer, a fund or a reit stays that;
-/// - lender (added 2026-12-23): `is_lender`. The last test: only a company that is `standard` without it can get it.
+/// - utility (added 2026-11-30): `is_regulated_utility`. The last test: a bank, an insurer, a fund or a reit stays that.
+///
+/// The lender rule (`is_lender`) is not a template: only the live automatic model reads it (A-055).
 ///
 /// Added 2026-11-20 (ticket `T-20261120-dcf-investigation`; banks and REITs that passed as standard):
 /// - bank: the deposits can also be `DepositsDomestic` or the interest-bearing plus the non-interest-bearing
@@ -187,10 +188,6 @@ pub fn filer_template(registry: &Registry, p: &PeriodData) -> &'static str {
     if is_regulated_utility(registry, p) {
         return "utility";
     }
-    // A mortgage REIT or another lender that no rule above finds (ticket `T-20261223-mortgage-reit-class`): see `is_lender`.
-    if is_lender(registry, p) {
-        return "lender";
-    }
     "standard"
 }
 
@@ -204,8 +201,9 @@ const LENDER_CLAIMS_TAGS: [&[&str]; 3] = [
     &["ServicingAsset", "ServicingAssetAtFairValueAmount", "ServicingAssetAtAmortizedValue"],
 ];
 
-/// The rule of the template `lender` (design `analysis/priors/lender_refusal_design_2026-12-23.md`): a company whose assets are
-/// claims that earn interest and whose raw material is debt. All of these, for one fiscal year:
+/// The lender rule (ticket `T-20261223-mortgage-reit-class`, design `analysis/priors/lender_refusal_design_2026-12-23.md`): a
+/// company whose assets are claims that earn interest and whose raw material is debt. It does not change the template: the live
+/// inputs of the automatic model carry it as a flag (`AutoInputs::lender`, record A-055). All of these, for one fiscal year:
 /// - no current-assets total;
 /// - claims (`LENDER_CLAIMS_TAGS`) are `LENDER_CLAIMS_SHARE` or more of total assets;
 /// - the interest expense (else the interest paid) is `LENDER_INTEREST_SHARE` or more of revenue. A year with no revenue above 0
@@ -958,35 +956,44 @@ mod tests {
     #[test]
     fn a_lender_has_claims_that_earn_interest_and_a_large_interest_cost() {
         let registry = Registry::embedded().unwrap();
-        let template = |extra: Vec<(&'static str, Vec<crate::facts::Fact>)>| {
+        // (the template of the year, the lender rule)
+        let of = |extra: Vec<(&'static str, Vec<crate::facts::Fact>)>| {
             let mut concepts: Vec<_> = with(vec![]).into_iter().filter(|(n, _)| !["AssetsCurrent", "InterestExpense", "InterestPaidNet"].contains(n)).collect();
             concepts.retain(|(n, _)| !extra.iter().any(|(m, _)| m == n));
             concepts.extend(extra);
-            filer_template(&registry, &resolve_period(&registry, &with_shares(company(concepts)), END, Forms::Annual))
+            let p = resolve_period(&registry, &with_shares(company(concepts)), END, Forms::Annual);
+            (filer_template(&registry, &p), is_lender(&registry, &p))
         };
         let loans = |v: f64| ("MortgageLoansOnRealEstate", balance(v));
         let interest = |v: f64| ("InterestExpense", flow(v));
+        let lender = |extra| of(extra).1;
         // loans alone (a mortgage REIT with loans), and securities with servicing rights (one with servicing)
-        assert_eq!(template(vec![loans(500.0), interest(640.0)]), "lender");
-        assert_eq!(template(vec![("AvailableForSaleSecuritiesDebtSecurities", balance(180.0)), ("ServicingAssetAtFairValueAmount", balance(290.0)), interest(380.0)]), "lender");
+        assert!(lender(vec![loans(500.0), interest(640.0)]));
+        assert!(lender(vec![("AvailableForSaleSecuritiesDebtSecurities", balance(180.0)), ("ServicingAssetAtFairValueAmount", balance(290.0)), interest(380.0)]));
+        // the template does not change: the other models and the point-in-time paths read it
+        assert_eq!(of(vec![loans(500.0), interest(640.0)]), ("standard", true));
         // exactly 25% and exactly 15%; one step below each limit
-        assert_eq!(template(vec![loans(375.0), interest(150.0)]), "lender");
-        assert_eq!(template(vec![loans(374.0), interest(150.0)]), "standard");
-        assert_eq!(template(vec![loans(375.0), interest(149.0)]), "standard");
+        assert!(lender(vec![loans(375.0), interest(150.0)]));
+        assert!(!lender(vec![loans(374.0), interest(150.0)]));
+        assert!(!lender(vec![loans(375.0), interest(149.0)]));
         // interest paid stands in for the interest expense
-        assert_eq!(template(vec![loans(375.0), ("InterestPaidNet", flow(150.0))]), "lender");
+        assert!(lender(vec![loans(375.0), ("InterestPaidNet", flow(150.0))]));
         // two tags of one group are one item: 20% and 20% is not 40%
-        assert_eq!(template(vec![loans(300.0), ("NotesReceivableNet", balance(300.0)), interest(640.0)]), "standard");
+        assert!(!lender(vec![loans(300.0), ("NotesReceivableNet", balance(300.0)), interest(640.0)]));
         // a maker with loans to its customers and a small interest cost (no current-assets total)
-        assert_eq!(template(vec![loans(600.0), interest(60.0)]), "standard");
+        assert!(!lender(vec![loans(600.0), interest(60.0)]));
         // a captive finance arm with a classified balance sheet, and a normal company with a large debt
-        assert_eq!(template(vec![loans(600.0), interest(640.0), ("AssetsCurrent", balance(900.0))]), "standard");
-        assert_eq!(template(vec![interest(640.0)]), "standard");
-        // an equity REIT with loans stays a reit
-        assert_eq!(template(vec![("RealEstateInvestmentPropertyNet", balance(900.0)), loans(400.0), interest(200.0)]), "reit");
-        // no revenue total (a filer with securities only)
-        assert_eq!(template(vec![("Revenues", vec![]), ("TradingSecuritiesDebt", balance(1400.0)), interest(10.0)]), "lender");
-        assert!(!critical_for("lender").contains(&"capex"));
+        assert!(!lender(vec![loans(600.0), interest(640.0), ("AssetsCurrent", balance(900.0))]));
+        assert!(!lender(vec![interest(640.0)]));
+        // an equity REIT with loans stays a reit (the order in the model: `build` asks the template first)
+        assert_eq!(of(vec![("RealEstateInvestmentPropertyNet", balance(900.0)), loans(400.0), interest(200.0)]).0, "reit");
+        // no revenue total (a filer with securities only): passes with an interest cost, fails without one, and fails
+        // without the claims
+        let securities = |v: f64| ("TradingSecuritiesDebt", balance(v));
+        assert!(lender(vec![("Revenues", vec![]), securities(1400.0), interest(10.0)]));
+        assert!(!lender(vec![("Revenues", vec![]), securities(1400.0)]));
+        assert!(!lender(vec![("Revenues", vec![]), securities(1400.0), interest(0.0)]));
+        assert!(!lender(vec![("Revenues", vec![]), securities(300.0), interest(10.0)]));
     }
 
     #[test]

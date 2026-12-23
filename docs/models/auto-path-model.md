@@ -28,7 +28,7 @@ valuation. Do not use it alone for a trade (`CLAUDE.md`, "Review of a valuation 
 
 ## Method (short)
 1. Map the company facts. Refuse a ticker with mapping status FAIL, fewer than 3
-   fiscal years, or a template other than `standard` (bank, insurer, REIT, fund, lender (A-055), foreign).
+   fiscal years, or a template other than `standard` (bank, insurer, REIT, fund, foreign). Refuse also a lender (rule `lender_refusal`, A-055: on in the live commands, off in the sleeve and the premium series).
    The years of the history then end at the quarter of the last 10-Q: fiscal year + year to date - the same period one year
    before (A-047). When this is not possible, the fiscal years stay, with a warning.
 2. Growth: an AR(1) around a company mean that is shrunk to the cell mean. The mean fades
@@ -37,7 +37,7 @@ valuation. Do not use it alone for a trade (`CLAUDE.md`, "Review of a valuation 
 3. Margin: free cash flow before SBC and interest, shrunk the same way. SBC is a cost.
 4. Discount rate: CAPM with the shrunk beta, the equity risk premium, and a Hull-White
    risk-free rate. Net debt and shares come from the latest balance sheet. For a company with a reported fair value of its debt and a
-   maturity ladder in the last 10-K, the debt of the bridge is at market value (A-048); the discount rate and the equity weight do not change. The model
+   maturity ladder in the last 10-K, with `--rules debt_market=1` the debt of the bridge is at market value (A-048, default off); the discount rate and the equity weight do not change. The model
    charges `w` times the expected ratio of the cash for businesses to revenue, 0.5226
    x the past 5-year mean ratio capped at 25%, through the origin: no past purchases, no charge (`acq_persist`, A-002; it applies to
    the `acq_w` charge only, not to `acq_charge`, `acq_f` or the `chain` cut). The charge falls to zero with the fade of the growth when the company mean is above L.
@@ -72,6 +72,7 @@ value, 3 no value, 2 an error. `fa dcf screen` gives one CSV row for each ticker
 | A-039 | Equity weight | the fixed point of the model's own equity value at the means (`--rules ew_fixed_point=0`: the close x the shares) | The close of the stock does not set its own value; no positive model equity at the fixed point: no value (a refusal). Study `analysis/priors/equity_weight_study_2026-11-30.md` |
 | A-047 | Base of the model | the four quarters to the last 10-Q (`--rules base_roll=0`: the last fiscal year) | Limits: 10 days, 1.0% of the revenue, 2 years. Score: `analysis/priors/base_four_quarters_score_2026-12-22.txt` |
 | A-048 | Debt of the bridge | book value (the option `--rules debt_market=1`: market value, `R = F + M(d) - M(e)`; D2 passed, D3 not judged) | A reported fair value of the same scope and a maturity ladder are necessary. A note more than 1% above the balance sheet must be explained by the issue discount. Debt in other currencies moves with the US curve. Test D2: `fa dcf debt-check` |
+| A-055 | No value for a lender | on in the live commands (`--rules lender_refusal=1`); off in the sleeve and the premium series | No current-assets total, claims of 25% of the assets or more, interest of 15% of revenue or more. The template does not change. Design: `analysis/priors/lender_refusal_design_2026-12-23.md` |
 | A-053 | Outside owners of a part of the company | not in the value: test O1 failed (2026-12-23) | The value for each share is too high for such a company. `fa dcf auto`, `fa dcf screen` and the sleeve give a warning from a part of 0.10; `--explain` gives a row |
 | A-012 | Age of a price | 10 days (curve flag: 3 days) | Conventions |
 | A-013 | Design of the process table | 60% jump, buckets, 150 obs | `docs/models/process-calibration.md` |
@@ -112,7 +113,7 @@ Other models: `docs/models/process-calibration.md`, `implied-and-attribute.md`, 
   The screen CSV (last column `mean`), `fa dcf pit` and `fa dcf returns` leave a path with a value that is not finite out of the mean with no count; `fa dcf auto` prints the count.
 - A company that lends to its own customers has two businesses, and one cash-flow model of the total does not fit it. The program gives no warning: two
   rules to find these companies failed their tests. `docs/research/captive-finance-label-2026-12.md` has 18 such names, confirmed in the 10-K text (for example DE, CAT, F, GM).
-- No bank, insurer, REIT, fund or lender. No pension, lease or minority item in the net debt.
+- No bank, insurer, REIT, fund or lender (A-055). No pension, lease or minority item in the net debt.
 - The two defaults of 2026-11-20 (A-001, A-002) change every value. Data of 2026-11-19
   (data store commit 41116d0), `fa dcf screen` of `sp500.txt`, 4,000 paths, seed 7, 430
   tickers with a price; old = `--rules long_run=off,acq_w=0`. Median P50 / price 0.4895 to

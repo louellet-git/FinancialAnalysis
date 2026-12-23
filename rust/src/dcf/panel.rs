@@ -122,7 +122,7 @@ impl PanelRow {
 pub struct CompanyPanel {
     pub ticker: String,
     pub name: String,
-    /// `standard`, `bank`, `insurer`, `reit`, `fund`, `utility` or `lender` (`mapcheck::checks::filer_template` of the latest year).
+    /// `standard`, `bank`, `insurer`, `reit`, `fund` or `utility` (`mapcheck::checks::filer_template` of the latest year).
     pub template: String,
     pub rows: Vec<PanelRow>,
 }

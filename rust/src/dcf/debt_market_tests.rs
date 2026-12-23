@@ -319,6 +319,24 @@ fn the_paper_sleeve_has_the_debt_at_book_value() {
     assert!(!super::sleeve::screen_rules().debt_market);
 }
 
+/// The lender rule (A-055) has the same paths: `fa dcf pit`, `fa dcf returns` and value-rank make their inputs with no mapping
+/// report, so the flag is false and the rule changes nothing there.
+#[test]
+fn the_point_in_time_paths_have_no_lender_flag() {
+    let years = inputs().years;
+    let (on, off) = (Rules::default(), Rules { lender_refusal: false, ..Rules::default() });
+    assert!(on.lender_refusal && !AutoInputs::default().lender);
+    let b = years.len() - 1;
+    let pit = |rules: &Rules| super::auto_pit::model_at("ACME", &years, b, &table(), &[], rules).unwrap();
+    assert_eq!((pit(&on).toml, pit(&on).summary), (pit(&off).toml, pit(&off).summary));
+    let run = |rules: &Rules| {
+        let table = table();
+        let p = super::auto_returns::RetParams { table: &table, fade: &[], rules, curves: None, index: None, lag: 0, paths: 50, seed: 7 };
+        super::auto_returns::model_dist_why("ACME", &years, "2026-03-02", 40.0, &[], &p).unwrap()
+    };
+    assert_eq!(run(&on), run(&off));
+}
+
 /// `fa dcf pit`, `fa dcf returns` and the strategy value-rank make their inputs with no 10-K note: `debt_market=1` gives the
 /// values of the default rules.
 #[test]
