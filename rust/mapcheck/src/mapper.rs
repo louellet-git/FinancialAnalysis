@@ -517,7 +517,7 @@ pub fn resolve_period_with(registry: &Registry, facts: &CompanyFacts, end: &str,
     };
     current_debt_inside_short_line(registry, facts, end, &mut tag_values, &mut tag_sources);
     // The company-facts value stays in its own variable when the 10-K lines replace it. A value
-    // from a formula (da_total, total_debt) is a company-facts value too: the formulas run first.
+    // from a formula (da_total) is a company-facts value too: the formulas run first.
     let (base_values, base_sources) = finish(registry, tag_values.clone(), tag_sources.clone(), mixed_vintage);
     for (i, variable) in registry.variables.iter().enumerate() {
         if let Some(target) = variable.companyfacts_of.as_deref().and_then(|name| registry.try_var(name)) {
@@ -1534,21 +1534,19 @@ mod tests {
     }
 
     #[test]
-    fn filing_lines_replace_debt_and_depreciation_and_keep_the_formula_value_of_the_company_facts() {
+    fn filing_lines_replace_depreciation_and_keep_the_formula_value_of_the_company_facts() {
         let registry = Registry::embedded().unwrap();
-        let facts = company(vec![("Depreciation", flow(7.0)), ("AmortizationOfIntangibleAssets", flow(3.0)), ("LongTermDebtNoncurrent", balance(60.0)), ("DebtCurrent", balance(20.0))]);
+        let facts = company(vec![("Depreciation", flow(7.0)), ("AmortizationOfIntangibleAssets", flow(3.0))]);
         let fill = |_: &str, name: &str, mode: FillMode| match (mode, name) {
             (FillMode::Lines, "da_total") => Some(Filled::Value(12.0, "10-K lines a: x".to_string())),
-            (FillMode::Lines, "total_debt") => Some(Filled::Value(95.0, "10-K lines a: y".to_string())),
             _ => None,
         };
         let p = resolve_period_with(&registry, &facts, FY.1, Forms::Annual, Some(&fill));
         assert_eq!((p.get(&registry, "da_total"), p.get(&registry, "da_total_companyfacts")), (Some(12.0), Some(10.0)));
-        assert_eq!((p.get(&registry, "total_debt"), p.get(&registry, "total_debt_companyfacts")), (Some(95.0), Some(80.0)));
         // No lines that can be used: the value stays, and its source says why.
-        let keep = |_: &str, name: &str, mode: FillMode| (mode == FillMode::Lines && name == "total_debt").then(|| Filled::Keep("10-K a not used: no line".to_string()));
+        let keep = |_: &str, name: &str, mode: FillMode| (mode == FillMode::Lines && name == "da_total").then(|| Filled::Keep("10-K a not used: no line".to_string()));
         let q = resolve_period_with(&registry, &facts, FY.1, Forms::Annual, Some(&keep));
-        assert_eq!(q.get(&registry, "total_debt"), Some(80.0));
-        assert!(q.source(&registry, "total_debt").ends_with("(10-K a not used: no line)"), "{}", q.source(&registry, "total_debt"));
+        assert_eq!(q.get(&registry, "da_total"), Some(10.0));
+        assert!(q.source(&registry, "da_total").ends_with("(10-K a not used: no line)"), "{}", q.source(&registry, "da_total"));
     }
 }

@@ -162,12 +162,10 @@ Open: a company tag with an unusual name and no
 standard variable is missed; one line of VSAT and URI holds PP&E and intangibles; DE and CNH
 lease lines are out until the owner decides; the oldest year of a 10-K is a change of definition,
 because the older years use the company facts. See `rust/mapcheck/README.md`, "Capex lines of the 10-K".)
-(Update 2026-12-23: the depreciation and debt lines also come from the calculation tree, and the filing value is now the
-standard variable `da_total` and `total_debt` for the annual periods that the latest 10-K has. A line with no standard
-variable is still classified by words. Known errors, among them a utility line "Capitalization, Long-Term Debt and Equity"
-that counts the equity as debt, and a current part of debt inside another line that is not counted: `rust/mapcheck/README.md`,
-"Depreciation and debt lines of the 10-K". A 10-Q period keeps the company facts, thus the debt of the latest balance sheet
-and the debt of the fiscal years can have two definitions.)
+(Update 2026-12-23: the depreciation and debt lines also come from the calculation tree. `da_total` takes the filing value for
+the annual periods of the latest 10-K. `total_debt` keeps the company-facts value: the debt lines are a check for a person
+only, because the rule was not correct often enough. A line with no standard variable is still classified by words. Known
+errors: `rust/mapcheck/README.md`, "Depreciation lines of the 10-K" and "Debt lines of the 10-K".)
 
 **44. A share count can have no scale.** McDonald's tags 716.4 for 716.4 million shares.
 The importer and the Rust mapper correct a factor of 1,000 or 1,000,000 when net income

@@ -236,7 +236,6 @@
     "total_current_assets": "us-gaap/AssetsCurrent",
     "total_current_liabilities": "us-gaap/LiabilitiesCurrent",
     "total_debt": "= debt_current + long_term_debt",
-    "total_debt_companyfacts": "= debt_current + long_term_debt",
     "total_equity_incl_nci": "us-gaap/StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
     "total_liabilities": "us-gaap/Liabilities",
     "total_liabilities_and_equity": "us-gaap/LiabilitiesAndStockholdersEquity"
@@ -248,7 +247,6 @@
    "total_current_assets": 31192000000.0,
    "total_current_liabilities": 36485000000.0,
    "total_debt": 70826000000.0,
-   "total_debt_companyfacts": 70826000000.0,
    "total_equity_incl_nci": 36206000000.0,
    "total_liabilities": 118805000000.0,
    "total_liabilities_and_equity": 155011000000.0
@@ -502,7 +500,6 @@
     "total_current_assets": "us-gaap/AssetsCurrent",
     "total_current_liabilities": "us-gaap/LiabilitiesCurrent",
     "total_debt": "= debt_current + long_term_debt",
-    "total_debt_companyfacts": "= debt_current + long_term_debt",
     "total_equity_incl_nci": "us-gaap/StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
     "total_liabilities": "us-gaap/Liabilities",
     "total_liabilities_and_equity": "us-gaap/LiabilitiesAndStockholdersEquity"
@@ -514,7 +511,6 @@
    "total_current_assets": 36944000000.0,
    "total_current_liabilities": 38658000000.0,
    "total_debt": 61260000000.0,
-   "total_debt_companyfacts": 61260000000.0,
    "total_equity_incl_nci": 32740000000.0,
    "total_liabilities": 119139000000.0,
    "total_liabilities_and_equity": 151880000000.0

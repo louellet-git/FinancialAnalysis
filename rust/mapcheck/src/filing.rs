@@ -95,8 +95,8 @@ fn patterns() -> &'static Patterns {
             // Interest-bearing debt, for a line with no standard variable. Lease lines are not in the list.
             debt: re("Debt|Borrowing|NotesPayable|SeniorNotes|SubordinatedNotes|SecuredNotes|ConvertibleNotes|LongTermNotes|CommercialPaper|Lines?OfCredit|CreditFacilit|Debenture|TermLoan|LoansPayable|Mortgage(Note|Loan|sPayable)|BondsPayable|SecuritizationBonds|MortgageBonds"),
             debt_label: re("\\bdebt\\b|borrowing|notes payable|senior notes|convertible notes|commercial paper|lines? of credit|credit facilit|debenture|term loan|loans payable|bonds payable|securitization bonds|mortgage bonds"),
-            not_debt: re("OtherThan|Excluding|DebtSecurities|Investments?$|RightOfUse|^Accrued|InterestPayable|AccruedInterest|Derivative|Deposits|StockholdersEquity"),
-            not_debt_label: re("other than|excluding|accrued interest|interest payable|derivative|deposits"),
+            not_debt: re("Equity|(OtherThan|Excluding)((Long|Short)Term)?Debt|LessLongTermDebt|DebtSecurities|Investments?$|RightOfUse|^Accrued|InterestPayable|AccruedInterest|Derivative|Deposits"),
+            not_debt_label: re("(other than|excluding) ((long|short)[- ]?term )?debt|less long[- ]?term debt|accrued interest|interest payable|derivative|deposits"),
         }
     })
 }
@@ -1498,4 +1498,25 @@ mod tests {
         let members: Members = [("acme_SeniorNotes".to_string(), vec![MemberFact { axis: "a".into(), member: "m".into(), value: 1.0 }])].into();
         assert_eq!(input_value(&debt_lines_in(Some(&balance), &members, &v)), Err("the line acme_SeniorNotes has no consolidated value".to_string()));
     }
+
+    #[test]
+    fn a_line_with_equity_or_less_long_term_debt_is_not_debt_and_other_than_counts_only_before_debt() {
+        let v = variable_of_tag(&Registry::embedded().unwrap());
+        let l = |tag: &str, value: f64| labelled(tag, tag, 1.0, Some(value), Vec::new());
+        let balance = statement("balance", "us-gaap_LiabilitiesAndStockholdersEquity", vec![
+            // A utility: long-term debt and equity in one subtotal. Only the debt below it counts.
+            labelled("us-gaap_CapitalizationLongtermDebtAndEquity", "Capitalization, Long-Term Debt and Equity", 1.0, Some(3100.0), vec![
+                l("us-gaap_LongTermDebtNoncurrent", 1500.0),
+                l("us-gaap_StockholdersEquity", 1600.0),
+            ]),
+            l("vsat_LongTermDebtOtherThanLongTermCommercialPaperNoncurrent", 2726.0),
+            l("cms_LongTermDebtAndLeaseObligationCurrentExcludingNotesPayable", 956.0),
+            l("us-gaap_LiabilitiesOtherThanLongtermDebtNoncurrent", 415.0),
+            l("wtrg_LiabilitiesNoncurrentLessLongTermDebt", 3007.0),
+        ]);
+        let found = debt_lines_in(Some(&balance), &HashMap::new(), &v);
+        // 1500 + 2726 + 956
+        assert_eq!(input_value(&found), Ok(5182.0));
+    }
 }
+
