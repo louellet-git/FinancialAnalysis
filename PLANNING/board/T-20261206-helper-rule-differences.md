@@ -2,13 +2,13 @@
 id: T-20261206-helper-rule-differences
 title: "Four helper rule differences found in RF stage 2 (no change now)"
 area: engine
-status: backlog
+status: in-progress
 owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 7
 story: E6.S6
-branch: none
+branch: claude/helper-rules
 created: 2026-12-06
 acceptance: "For each difference, Quality and Risk decides to keep both rules or to make one; a change is a change of a model rule with its own gate, its own tests and the numbers of record that it moves."
 ---
