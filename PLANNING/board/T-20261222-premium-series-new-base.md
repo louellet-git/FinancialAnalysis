@@ -76,3 +76,5 @@ no empty value, six boundary rows equal ("overlap SAME"), code commit 3c688fc562
 
 **What stays open after the merge (Head of Technology):** the store write of the series (the values files of the chunks are in the session
 `session_015ReypK63sQG8r9v5W2V343`, folder `/home/user/run-out/`; they are not in the repo), and the rules of the weekly run.
+
+2026-12-23 (Head of Technology): the store write waits for the poison and truncation tests of Fundamental Research. The values files of each ticker do not go into the store: the command makes them again for a week.

@@ -45,3 +45,6 @@ command refuses a premium older than 14 days, so the task with the key must run 
 2026-12-23, later (Head of Technology). Hold on numbers from Alpaca closes: no such value goes into the store (the exchange terms in `docs/DATA-SOURCES.md`). So part 3 waits
 for the owner's answer on the terms. `tools/premium_point.sh` of the store runs in dry mode only, and its full run was never tested. The Saturday step
 writes the state with `--no-premium` and starts when that option is on main (`T-20261223-state-no-premium`).
+
+2026-12-23, 21:05 UTC (Head of Technology): `fa macro state --no-premium` is on main, so the Saturday step of the store starts on 2026-12-26. Of part 4, TB3MS, GS10 and DFII10 have a
+source that is not FRED; payrolls and the CPI wait for the terms of the BLS. Part 3 waits for the owner's answer on the exchange terms (row J1).
