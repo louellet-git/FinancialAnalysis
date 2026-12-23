@@ -55,7 +55,7 @@ Some rows were not in the last brief. For them, the middle column gives the data
 | CPI 12-month, % (Sep, then Nov) | 3.74 | 3.68 | -0.06 pp |
 | Core CPI 12-month, % (Sep, then Nov) | 2.56 | 2.89 | +0.33 pp |
 | NY Fed probability, % | 12.4 | 15.7 | +3.3 pp |
-| Implied premium, % | 3.45 | 3.54 | +0.09 pp |
+| Implied premium, % | 3.45 | 3.54 | +0.10 pp |
 
 The premium change uses the unrounded values (3.446 and 3.544). From 11-20 to 12-21 the 10Y yield was between 4.84% (12-15) and 5.08% (12-03).
 
@@ -77,7 +77,7 @@ The premium change uses the unrounded values (3.446 and 3.544). From 11-20 to 12
 - Consistent with: no recession signal now. The Sahm value is 0.00 (October data).
 - Against: retail sales are nominal. The NY Fed probability rose as its spread input fell from 0.98 to 0.75 pp. The labor values are old.
 
-**Credit and premium.** The HQM spread has no new month. The premium rose by 0.09 pp.
+**Credit and premium.** The HQM spread has no new month. The premium rose by 0.10 pp.
 - Consistent with: no clear change in the price of risk.
 - Against: the HQM spread covers only high-grade bonds, as a monthly mean. There is no current high-yield measure. The two premium points use different curve sources (fitted zero, then par).
 
