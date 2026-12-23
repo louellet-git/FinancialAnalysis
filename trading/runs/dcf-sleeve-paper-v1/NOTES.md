@@ -15,3 +15,7 @@ stopped it, not a control of this repo (incident in the record of Quality and Ri
 The model gives the part of outside owners to the listed shares (`trading/research/2026-12-23-dcf-outside-owners.md`, ticket `T-20261223-outside-owners`). Seven of the 20 names of `targets-2026-12-08.csv`
 have it: RYAN, KNTK, VIRT, VNOM, DVA, PR and CF. Ruling of Quality and Risk, 2026-12-23: v1 goes on as registered. Its result page must name this fault and the seven names, and say that v1 was not
 changed after the fact. A corrected model is a new version with its own entry.
+
+## 2026-12-23, later: ten names, not seven (quant)
+The test of Fundamental Research (`analysis/priors/outside_owners_result_2026-12-23.md`) counts ten of the 20 names with outside owners: CF, DVA, FNF, HESM, KNTK, MGM, PR, RYAN, VIRT and VNOM. The result page of v1 must
+name these ten. v1 does not change. The test also shows that a cut by the past part of the profit is not a good correction, so no corrected model exists today.
