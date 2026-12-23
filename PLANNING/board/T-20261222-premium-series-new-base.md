@@ -2,10 +2,11 @@
 id: T-20261222-premium-series-new-base
 title: One new version of the premium series on the new base (the last four quarters), all weeks, run once in chunks
 area: research
-status: backlog
+status: in-progress
 owner: louellet-git
 requested_by: louellet-git
 head: technology
+branch: econ/premium-series-new-base
 order: 2
 story: E2.S3
 created: 2026-12-22
@@ -53,3 +54,17 @@ is done; then its rules are a decision of the Head of Staff with Economics and F
 **For the page of the series (Economics, after the run):** the no-fixed-point flag of each week from the solution
 file (rule G4 needs the premium with and without the members of a labelled screen on each quoted date, by
 `fa dcf implied`); G3 if Quality and Risk counts A-047 as a change of a model class (the last date three ways).
+
+**Answers of Fundamental Research (2026-12-23 00:48 UTC).** (1) Use `process_priors_cut2016.toml` with `--rules base_roll=1`; no new cut is
+necessary (the table comes from fiscal years before 2017, and the default engine also uses a fiscal-year table with the new base). Limit for
+the page: no table is estimated on rolled years; a new estimate needs a new version of the series (rule G2). (2) Point in time: yes.
+`premium-series` maps with `map_inputs_pit(anchor)`, then `mapcheck::run::check_ticker_filed`, then `CompanyFacts::filed_up_to(anchor)`.
+Tests: `the_chain_uses_only_the_filings_up_to_the_date` (rust/mapcheck/src/mapper.rs) and
+`filed_up_to_drops_the_later_filing_and_the_fact_with_no_date` (rust/mapcheck/src/facts.rs). No single test of the whole command with
+`base_roll=1` exists.
+
+**The run (2026-12-23, Head of Economics of louellet-git, by order of the Head of Staff of 00:42 UTC).** In a small new session, six chunks,
+each one command with its own files. Code: branch `econ/premium-series-new-base` (main 7dcb5b5 and this ticket file only). Store commit:
+2b3d5f1b24eb. E = 2026-12-11. Chunk dates (the end of a chunk is the start of the next): 2019-01-04, 2020-05-01, 2021-08-27, 2022-12-23,
+2024-04-19, 2025-08-15, 2026-12-11. Economics has read access to the store: the aggregate files (series, less, solution, logs, record) go on
+this branch; the values file of each ticker stays out of every public place, and the store write stays with the Head of Technology.
