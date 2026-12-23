@@ -2,13 +2,13 @@
 id: T-20261222-session-cost
 title: "Cost of the heads: the cost by class for each session and day, the scheduled tasks, and a kept build"
 area: planning
-status: backlog
-owner:
+status: in-progress
+owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 1.5
 story: E6.S5
-branch:
+branch: claude/session-cost
 created: 2026-12-22
 acceptance: "(1) `fa usage` prints for each session and day the cost by class (input, cache read, cache write, output), the number of calls and the mean context size at a call, with a test; (2) the ticket has the measured cost of the daily option save in the head session against a new small session, and the choice; (3) a proposal with the measured time and disk of a kept `fa` build in the setup script of the environment (the owner decides)."
 ---
