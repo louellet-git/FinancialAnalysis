@@ -1900,4 +1900,9 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
 - Fundamental Research has no ticket that it can start (DUOL and ORCL wait for the owner; captive finance is
   blocked). Its slots stay empty by my order. Row K1 of `owner-actions.md`: DUOL depth and the ORCL report,
   with my recommendation (screening only; no ORCL report now).
+- 22:53 UTC: Technology has no open ticket that can start (11 USD since the reset, its read). The rest of the
+  refactoring and three branches of Quant wait behind pull request 562; the BLS series wait for a person to
+  read the BLS terms (row H2); the parked tickets stay parked; `T-20261120-sync-chains` closes with its
+  reason. Technology does reviews and faults only. The board is now limited by the answers of the owner, and
+  pull request 562 is the first of them.
 
