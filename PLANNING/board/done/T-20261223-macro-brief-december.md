@@ -2,7 +2,7 @@
 id: T-20261223-macro-brief-december
 title: Macro brief - the conditions of 2026-12-23 (growth, inflation, labor, the policy rate path, the curve, credit spreads), one month after the brief of 2026-11-21
 area: docs
-status: in-progress
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: economics
