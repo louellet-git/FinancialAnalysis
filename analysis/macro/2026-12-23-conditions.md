@@ -94,7 +94,7 @@ The premium change uses the unrounded values (3.446 and 3.233). From 11-20 to 12
 | NFCI is not in the store; the value was not in the Chicago Fed page | No financial conditions index | Economics | next brief |
 | BEA releases of 12-23 (GDP third estimate, November PCE) come after this run | These values can change today | Economics | next brief |
 | No ALFRED vintages | Revised series are not real-time | Economics | next brief |
-| Stock closes in the store end 12-16 | The premium point of 12-18 uses closes that the program read at run time; they are not in the store. The first version of this page used the point of the anchor 12-15 | Head of Technology | 2026-12-23 |
+| Stock closes in the store end 12-16 | The premium point of 12-18 uses closes that the program read from Alpaca at run time; they are not in the store (its row has `live_closes` = yes). So the point cannot be reproduced from the store alone. The first version of this page used the point of the anchor 12-15 | Head of Technology | 2026-12-23 |
 | The premium is on the old base (fiscal year) | The new version of the series (the last four quarters) is in work; its level differs by some tenths of a point | Economics | when the run ends |
 
 Values read outside the store on 2026-12-23, 00:43 to 00:46 UTC:
