@@ -1,0 +1,122 @@
+POINT-IN-TIME TEST of the bank model (B3 and B4). OUT OF SAMPLE: the class numbers of a cut come from the fiscal years up to the cut only; the base years are the cut and later.
+Command: fa dcf pit --template bank --paths 2000 --seed 7
+
+=== CUT 2017 ===
+35 banks in the set: BAC C CFG FITB HBAN JPM KEY MTB NTRS PNC RF STT TFC USB WFC FCNCA EWBC FHN WTFC SSB UMBF BPOP CFR ZION ONB PB COLB BOKF CBSH VLY WAL UBSI FNB GBCI HOMB
+SIC 6021 or 6022 and not in the set at the cut: BNY (the template on the date is 'standard', not bank); COF (net interest income / total assets of the last fiscal year is 6.1% (limit 5%): a lender, not a deposit or custody bank); PNFP (no fiscal year up to 2017); ALLY (net interest income / total assets of the last fiscal year is not known: the set needs it); CBC (no fiscal year up to 2017)
+Base years (label year: companies): 2017: 35, 2018: 35, 2019: 35, 2020: 35, 2021: 35, 2022: 35; total 210
+Class numbers at the cut: 35 companies, 318 ROE values, 283 pairs; median ROE 8.90%; payout (dividends + buybacks) median 0.518, P10 0.120, P90 1.058 (net of share issues: P10 -0.129, P90 0.968); phi 0.381 (se 0.092), sigma 3.65 points, tau 2.58 points; weight of the own mean with 11 values 0.697
+  sigma_x 4.51%; slope of the mean ROE of 2013-2017 on 2008-2012, 34 banks, cut to 0 to 1: 0.242
+  class mean of x -0.20% (312 company-years); mean of the 10 year means -0.92%, t = -0.65
+
+B3 | quantity | T+h | tests | below P10 % | inside P10-P90 % | above P90 % | below P50 % | pass rule (inside 75-85, each tail 5-15)
+B3 | (a) ROE | 1 | 210 | 1.4 | 83.8 | 14.8 | 26.7 | FAIL
+B3 | (a) ROE | 2 | 210 | 1.4 | 85.2 | 13.3 | 29.0 | FAIL
+B3 | (a) ROE | 3 | 210 | 1.4 | 81.9 | 16.7 | 27.6 | FAIL
+B3 | (a) ROE | 1 to 3 | 630 | 1.4 | 83.7 | 14.9 | 27.8 | none
+B3 | (b) B*(T+h) / B(T) - 1 | 1 | 210 | 19.0 | 65.7 | 15.2 | 46.7 | FAIL
+B3 | (b) B*(T+h) / B(T) - 1 | 2 | 210 | 23.8 | 59.5 | 16.7 | 52.4 | FAIL
+B3 | (b) B*(T+h) / B(T) - 1 | 3 | 209 | 27.8 | 52.2 | 20.1 | 56.5 | FAIL
+B3 | (b) B*(T+h) / B(T) - 1 | 1 to 3 | 629 | 23.5 | 59.1 | 17.3 | 51.8 | none
+B3 | common equity as filed, B(T+h) / B(T) - 1 (no pass rule) | 1 | 210 | 14.8 | 58.6 | 26.7 | 39.5 | none
+B3 | common equity as filed, B(T+h) / B(T) - 1 (no pass rule) | 2 | 210 | 14.3 | 51.4 | 34.3 | 32.9 | none
+B3 | common equity as filed, B(T+h) / B(T) - 1 (no pass rule) | 3 | 210 | 16.7 | 41.0 | 42.4 | 33.8 | none
+B3 | common equity as filed, B(T+h) / B(T) - 1 (no pass rule) | 1 to 3 | 630 | 15.2 | 50.3 | 34.4 | 35.4 | none
+
+B4 | mean absolute error of the ROE, points | T+h | company-years | median of the model | last ROE | class median
+B4 | | 1 | 210 | 3.22 | 3.20 | 3.80
+B4 | | 2 | 210 | 3.45 | 3.56 | 3.84
+B4 | | 3 | 210 | 3.59 | 3.36 | 3.95
+B4 | | mean 1 to 3 | 630 | 3.42 | 3.37 | 3.86
+B3 at the cut 2017: each horizon of (a) and (b) passes: NO
+Information, no pass rule: B3 without FCNCA 2023
+
+B3 | quantity | T+h | tests | below P10 % | inside P10-P90 % | above P90 % | below P50 % | pass rule (inside 75-85, each tail 5-15)
+B3 | (a) ROE | 1 | 209 | 1.4 | 84.2 | 14.4 | 26.8 | none
+B3 | (a) ROE | 2 | 209 | 1.4 | 85.6 | 12.9 | 29.2 | none
+B3 | (a) ROE | 3 | 209 | 1.4 | 82.3 | 16.3 | 27.8 | none
+B3 | (a) ROE | 1 to 3 | 627 | 1.4 | 84.1 | 14.5 | 27.9 | none
+B3 | (b) B*(T+h) / B(T) - 1 | 1 | 209 | 19.1 | 66.0 | 14.8 | 46.9 | none
+B3 | (b) B*(T+h) / B(T) - 1 | 2 | 208 | 24.0 | 60.1 | 15.9 | 52.9 | none
+B3 | (b) B*(T+h) / B(T) - 1 | 3 | 206 | 28.2 | 52.9 | 18.9 | 57.3 | none
+B3 | (b) B*(T+h) / B(T) - 1 | 1 to 3 | 623 | 23.8 | 59.7 | 16.5 | 52.3 | none
+B3 | common equity as filed, B(T+h) / B(T) - 1 (no pass rule) | 1 | 209 | 14.8 | 58.9 | 26.3 | 39.7 | none
+B3 | common equity as filed, B(T+h) / B(T) - 1 (no pass rule) | 2 | 208 | 14.4 | 51.9 | 33.7 | 33.2 | none
+B3 | common equity as filed, B(T+h) / B(T) - 1 (no pass rule) | 3 | 207 | 16.9 | 41.5 | 41.5 | 34.3 | none
+B3 | common equity as filed, B(T+h) / B(T) - 1 (no pass rule) | 1 to 3 | 624 | 15.4 | 50.8 | 33.8 | 35.7 | none
+B4 at the cut 2017: the median of the model has a lower error than each of the two simple rules (mean of T+1 to T+3): NO
+
+=== CUT 2020 ===
+36 banks in the set: BAC BNY C CFG FITB HBAN JPM KEY MTB NTRS PNC RF STT TFC USB WFC FCNCA EWBC FHN WTFC SSB UMBF BPOP CFR ZION ONB PB COLB BOKF CBSH VLY WAL UBSI FNB GBCI HOMB
+SIC 6021 or 6022 and not in the set at the cut: COF (net interest income / total assets of the last fiscal year is 5.4% (limit 5%): a lender, not a deposit or custody bank); PNFP (no fiscal year up to 2020); ALLY (net interest income / total assets of the last fiscal year is not known: the set needs it); CBC (no fiscal year up to 2020)
+Base years (label year: companies): 2020: 36, 2021: 36, 2022: 36; total 108
+Class numbers at the cut: 36 companies, 436 ROE values, 400 pairs; median ROE 9.08%; payout (dividends + buybacks) median 0.581, P10 0.165, P90 1.097 (net of share issues: P10 0.009, P90 1.038); phi 0.374 (se 0.080), sigma 3.50 points, tau 2.28 points; weight of the own mean with 11 values 0.665
+  sigma_x 4.38%; slope of the mean ROE of 2014-2020 on 2008-2013, 36 banks, cut to 0 to 1: 0.204
+  class mean of x 0.33% (430 company-years); mean of the 13 year means -0.25%, t = -0.21
+
+B3 | quantity | T+h | tests | below P10 % | inside P10-P90 % | above P90 % | below P50 % | pass rule (inside 75-85, each tail 5-15)
+B3 | (a) ROE | 1 | 108 | 0.9 | 79.6 | 19.4 | 21.3 | FAIL
+B3 | (a) ROE | 2 | 108 | 1.9 | 83.3 | 14.8 | 25.9 | FAIL
+B3 | (a) ROE | 3 | 108 | 1.9 | 77.8 | 20.4 | 26.9 | FAIL
+B3 | (a) ROE | 1 to 3 | 324 | 1.5 | 80.2 | 18.2 | 24.7 | none
+B3 | (b) B*(T+h) / B(T) - 1 | 1 | 108 | 32.4 | 51.9 | 15.7 | 52.8 | FAIL
+B3 | (b) B*(T+h) / B(T) - 1 | 2 | 108 | 38.9 | 45.4 | 15.7 | 66.7 | FAIL
+B3 | (b) B*(T+h) / B(T) - 1 | 3 | 107 | 30.8 | 45.8 | 23.4 | 58.9 | FAIL
+B3 | (b) B*(T+h) / B(T) - 1 | 1 to 3 | 323 | 34.1 | 47.7 | 18.3 | 59.4 | none
+B3 | common equity as filed, B(T+h) / B(T) - 1 (no pass rule) | 1 | 108 | 23.1 | 48.1 | 28.7 | 39.8 | none
+B3 | common equity as filed, B(T+h) / B(T) - 1 (no pass rule) | 2 | 108 | 24.1 | 43.5 | 32.4 | 38.0 | none
+B3 | common equity as filed, B(T+h) / B(T) - 1 (no pass rule) | 3 | 108 | 18.5 | 38.9 | 42.6 | 35.2 | none
+B3 | common equity as filed, B(T+h) / B(T) - 1 (no pass rule) | 1 to 3 | 324 | 21.9 | 43.5 | 34.6 | 37.7 | none
+
+B4 | mean absolute error of the ROE, points | T+h | company-years | median of the model | last ROE | class median
+B4 | | 1 | 108 | 3.87 | 3.89 | 4.56
+B4 | | 2 | 108 | 4.08 | 4.37 | 4.52
+B4 | | 3 | 108 | 4.27 | 4.35 | 4.61
+B4 | | mean 1 to 3 | 324 | 4.07 | 4.20 | 4.56
+B3 at the cut 2020: each horizon of (a) and (b) passes: NO
+Information, no pass rule: B3 without FCNCA 2023
+
+B3 | quantity | T+h | tests | below P10 % | inside P10-P90 % | above P90 % | below P50 % | pass rule (inside 75-85, each tail 5-15)
+B3 | (a) ROE | 1 | 107 | 0.9 | 80.4 | 18.7 | 21.5 | none
+B3 | (a) ROE | 2 | 107 | 1.9 | 84.1 | 14.0 | 26.2 | none
+B3 | (a) ROE | 3 | 107 | 1.9 | 78.5 | 19.6 | 27.1 | none
+B3 | (a) ROE | 1 to 3 | 321 | 1.6 | 81.0 | 17.4 | 24.9 | none
+B3 | (b) B*(T+h) / B(T) - 1 | 1 | 107 | 32.7 | 52.3 | 15.0 | 53.3 | none
+B3 | (b) B*(T+h) / B(T) - 1 | 2 | 106 | 39.6 | 46.2 | 14.2 | 67.9 | none
+B3 | (b) B*(T+h) / B(T) - 1 | 3 | 104 | 31.7 | 47.1 | 21.2 | 60.6 | none
+B3 | (b) B*(T+h) / B(T) - 1 | 1 to 3 | 317 | 34.7 | 48.6 | 16.7 | 60.6 | none
+B3 | common equity as filed, B(T+h) / B(T) - 1 (no pass rule) | 1 | 107 | 23.4 | 48.6 | 28.0 | 40.2 | none
+B3 | common equity as filed, B(T+h) / B(T) - 1 (no pass rule) | 2 | 106 | 24.5 | 44.3 | 31.1 | 38.7 | none
+B3 | common equity as filed, B(T+h) / B(T) - 1 (no pass rule) | 3 | 105 | 19.0 | 40.0 | 41.0 | 36.2 | none
+B3 | common equity as filed, B(T+h) / B(T) - 1 (no pass rule) | 1 to 3 | 318 | 22.3 | 44.3 | 33.3 | 38.4 | none
+B4 at the cut 2020: the median of the model has a lower error than each of the two simple rules (mean of T+1 to T+3): yes
+
+=== ALL CUTS POOLED (a company-year of both cuts counts two times; no pass rule is on this table) ===
+
+B3 | quantity | T+h | tests | below P10 % | inside P10-P90 % | above P90 % | below P50 % | pass rule (inside 75-85, each tail 5-15)
+B3 | (a) ROE | 1 | 318 | 1.3 | 82.4 | 16.4 | 24.8 | none
+B3 | (a) ROE | 2 | 318 | 1.6 | 84.6 | 13.8 | 28.0 | none
+B3 | (a) ROE | 3 | 318 | 1.6 | 80.5 | 17.9 | 27.4 | none
+B3 | (a) ROE | 1 to 3 | 954 | 1.5 | 82.5 | 16.0 | 26.7 | none
+B3 | (b) B*(T+h) / B(T) - 1 | 1 | 318 | 23.6 | 61.0 | 15.4 | 48.7 | none
+B3 | (b) B*(T+h) / B(T) - 1 | 2 | 318 | 28.9 | 54.7 | 16.4 | 57.2 | none
+B3 | (b) B*(T+h) / B(T) - 1 | 3 | 316 | 28.8 | 50.0 | 21.2 | 57.3 | none
+B3 | (b) B*(T+h) / B(T) - 1 | 1 to 3 | 952 | 27.1 | 55.3 | 17.6 | 54.4 | none
+B3 | common equity as filed, B(T+h) / B(T) - 1 (no pass rule) | 1 | 318 | 17.6 | 55.0 | 27.4 | 39.6 | none
+B3 | common equity as filed, B(T+h) / B(T) - 1 (no pass rule) | 2 | 318 | 17.6 | 48.7 | 33.6 | 34.6 | none
+B3 | common equity as filed, B(T+h) / B(T) - 1 (no pass rule) | 3 | 318 | 17.3 | 40.3 | 42.5 | 34.3 | none
+B3 | common equity as filed, B(T+h) / B(T) - 1 (no pass rule) | 1 to 3 | 954 | 17.5 | 48.0 | 34.5 | 36.2 | none
+
+B4 | mean absolute error of the ROE, points | T+h | company-years | median of the model | last ROE | class median
+B4 | | 1 | 318 | 3.44 | 3.43 | 4.06
+B4 | | 2 | 318 | 3.66 | 3.83 | 4.07
+B4 | | 3 | 318 | 3.82 | 3.69 | 4.17
+B4 | | mean 1 to 3 | 954 | 3.64 | 3.65 | 4.10
+B3 (at BOTH cuts): FAIL
+B4 (at BOTH cuts): FAIL
+
+LIMITS
+  - The class is the names of today (survivor bias: a bank that failed or was bought is not in it); the SIC code is the code of today.
+  - The facts have restated values for earlier years (`docs/HIDDEN-ASSUMPTIONS.md` #4). The cut is by fiscal-year label, not by filing date: the fiscal year of the cut is treated as known at the cut.
+  - The company-years of one year move together (2022: the rate rise), so the number of independent observations is close to the number of years. A pass is weak evidence.
+  - B3(a) is not blind: the study of 2026-11-20 saw the ROE bands on the same banks and years.

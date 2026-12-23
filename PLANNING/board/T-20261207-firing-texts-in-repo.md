@@ -3,6 +3,7 @@ id: T-20261207-firing-texts-in-repo
 title: The firing texts of the order tasks are in the repo, and a test passes each command through the task check
 area: trading
 status: in-progress
+branch: claude/quant-targets-batch
 owner: louellet-git
 head: quant
 story: E4.S7

@@ -88,6 +88,10 @@ pub struct Rules {
     pub band_q: bool,
     /// Smallest number of fiscal years in the chain (three: two growth values).
     pub min_years: usize,
+    /// Start from the four quarters that end at the last 10-Q (`auto_roll.rs`), not from the last fiscal year.
+    /// Default on (A-047, 2026-12-22); off: `--rules base_roll=0`.
+    pub base_roll: bool,
+    pub roll_limits: super::auto_roll::RollLimits,
     /// The growth history keeps a jump that has no cash for businesses behind it (organic: NVDA 2024); a jump with
     /// cash for businesses, or a jump that reverses, is left out. Off: every jump is left out (the rule of the table).
     pub history_organic: bool,
@@ -106,6 +110,8 @@ pub struct Rules {
     /// The equity weight is the fixed point of the model's own equity value at the means: w = E(w) / (E(w) + debt), cut
     /// to 0.2 to 1.0; a model equity at or below 0 gives 0.2. Default on (A-039); off: the close x the shares (`--rules ew_fixed_point=0`).
     pub ew_fixed_point: bool,
+    /// Value the banks of the set (`auto_bank.rs`, record A-046). Default off: the model failed its tests B3 and B4 (2026-12-22). Off: each company of the template `bank` has no model.
+    pub bank_model: bool,
     /// The mean terminal growth is the 10-year zero yield (the long-run growth of the implied ERP of Damodaran).
     pub terminal_rf: bool,
     /// The level that the company growth fades to. `None`: the 10-year zero yield.
@@ -231,12 +237,15 @@ impl Default for Rules {
             level_kappa: -1.0,
             band_q: true,
             min_years: 3,
+            base_roll: true,
+            roll_limits: super::auto_roll::RollLimits::default(),
             history_organic: true,
             margin_pool_se: 0.08,
             rf_fixed: None,
             equity_weight_one: false,
             ew_value: None,
             ew_fixed_point: true,
+            bank_model: false,
             terminal_rf: false,
             long_cap: None,
             long_run: Some(LONG_RUN_GROWTH),
@@ -461,14 +470,25 @@ pub struct AutoInputs {
     /// Fiscal years, oldest first.
     pub years: Vec<YearData>,
     pub balance: Option<BalanceData>,
+    /// The year to date after each fiscal year, newest first (`auto_roll::roll`; empty: no 10-Q after the last fiscal year).
+    pub ytd: Vec<Option<super::auto_roll::YtdYear>>,
     /// The class numbers of the template `utility` on the date of the model (`auto_utility::attach_class`). `None` for any
     /// other template, and for a utility before the attach step.
     pub utility_class: Option<super::auto_utility::UtilityClass>,
+    /// The bank step of the template `bank` (`auto_bank::attach_bank`): the data of a member of the set, or the reason why the
+    /// company is not in it. `None` for any other template, and for a bank before the attach step.
+    pub bank: Option<Box<super::auto_bank::BankAttach>>,
 }
 
 /// True for dollars: an empty currency (an input made by hand or by a test) or `USD`.
 pub fn is_usd(currency: &str) -> bool {
     currency.is_empty() || currency == "USD"
+}
+
+/// The year-to-date periods of `mapcheck` in the variables of the model.
+pub(super) fn ytd_years(registry: &Registry, ytd: &[Option<mapcheck::mapper::YtdPeriod>], basis: &super::share_basis::Basis) -> Vec<Option<super::auto_roll::YtdYear>> {
+    let one = |p: &mapcheck::mapper::YtdPeriod| super::auto_roll::YtdYear { y: YearData::from_period(registry, &p.data, basis), days: p.days, scope: p.scope.clone() };
+    ytd.iter().map(|p| p.as_ref().map(one)).collect()
 }
 
 /// The inputs of a mapping report of `mapcheck`.
@@ -507,6 +527,7 @@ pub fn inputs_from_report(registry: &Registry, r: &mapcheck::run::TickerReport, 
             balance = last_year.map(|y| BalanceData::from_period(registry, y, "10-K", &basis));
         }
         out.balance = balance;
+        out.ytd = ytd_years(registry, &c.ytd, &basis);
     }
     out
 }
@@ -842,7 +863,8 @@ pub struct AutoModel {
     pub rows: Vec<ExplainRow>,
     pub warnings: Vec<String>,
     pub summary: Summary,
-    /// The excess-return model of a company with the template `utility` (then `toml` is empty: there is no path model file).
+    /// The excess-return model of a utility or of a bank of the set (`summary.size` says which; then `toml` is empty: there is
+    /// no path model file).
     pub utility: Option<Box<super::auto_utility::UtilityModel>>,
 }
 
@@ -865,8 +887,10 @@ pub enum Refusal {
     Currency(String),
     /// The equity weight has no fixed point with a positive model equity (A-039), with the cause.
     NoEquityWeight(NoFixedPoint),
-    /// The excess-return model of a utility has no value (`k - g` below 1 point, or no positive common equity).
+    /// The excess-return model of a utility or a bank has no value (`k - g` below 1 point, or no positive common equity).
     Excess(String),
+    /// A company of the template `bank` that is not in the set of the bank model (`auto_bank::set_rule`), with the reason.
+    BankSet(String),
 }
 
 impl Refusal {
@@ -882,6 +906,7 @@ impl Refusal {
             Refusal::Currency(c) => format!("reporting currency {c}"),
             Refusal::NoEquityWeight(_) => "no fixed point of the equity weight".to_string(),
             Refusal::Excess(_) => "excess-return model: no value".to_string(),
+            Refusal::BankSet(_) => "template bank: no model".to_string(),
         }
     }
 }
@@ -890,6 +915,7 @@ impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Refusal::NoData(m) => write!(f, "no data: {m}"),
+            Refusal::Template(t) if t == "bank" => write!(f, "no model for this template (bank): a free-cash-flow DCF is the wrong tool for it. The bank model failed its tests and is off; `--rules bank_model=1` gives its value for a deposit or custody bank (a screen, not for a decision)"),
             Refusal::Template(t) => write!(f, "no model for this template ({t}): a free-cash-flow DCF is the wrong tool for it"),
             Refusal::Fail(m) => write!(f, "the mapping status is FAIL: {m}"),
             Refusal::Missing(v) => write!(f, "necessary variable with no value: {}", v.join(", ")),
@@ -898,6 +924,7 @@ impl fmt::Display for Refusal {
             Refusal::Currency(c) => write!(f, "reporting currency {c}, no conversion"),
             Refusal::NoEquityWeight(c) => write!(f, "no fixed point of the equity weight with a positive model equity: {c}"),
             Refusal::Excess(m) => write!(f, "the excess-return model has no value: {m}"),
+            Refusal::BankSet(m) => write!(f, "no model for this bank: {m}"),
         }
     }
 }
@@ -1133,6 +1160,11 @@ fn chain(years: &[YearData], organic: bool, bought: f64, second: bool) ->(Vec<Ye
     (data, growth, counts)
 }
 
+/// The number of years that `chain` keeps (it does not depend on the rules of the growth).
+pub(super) fn chain_len(years: &[YearData]) -> usize {
+    chain(years, false, 0.0, false).0.len()
+}
+
 /// The share count of the model: the weighted diluted count of the period, or (`latest`) the count at the end of the period plus
 /// the dilution of the period when it is within 85% to 110% of the weighted count. One rule for the path model and the
 /// utility model.
@@ -1187,6 +1219,10 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
     // a regulated utility has its own model: the excess return on book equity (`auto_utility.rs`)
     if opts.valuation && inputs.template == "utility" {
         return super::auto_utility::build_utility(inputs, market, rules);
+    }
+    // a bank after the bank step (`auto_bank.rs`): the excess-return model, or the reason why it is not in the set
+    if opts.valuation && inputs.template == "bank" && inputs.bank.is_some() && rules.bank_model {
+        return super::auto_bank::build_bank(inputs, market, rules);
     }
     if !(rules.ew_fixed_point && opts.valuation) {
         return build_once(inputs, table, fade, market, rules, opts);
@@ -1313,7 +1349,17 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
     }
     // the history
     let acq_share = rules.acq_f.map_or(if rules.acq_charge { 1.0 } else { 0.0 }, |f| f.clamp(0.0, 1.0));
-    let (hist, growth_all, _) = chain(&inputs.years, rules.history_organic, if rules.acq_f.is_some() { (1.0 - acq_share) * rules.acq_mult } else { 0.0 }, rules.acq_second);
+    // the base: the fiscal years, or the years that end at the last quarter
+    let rolled = rules.base_roll.then(|| super::auto_roll::roll(&inputs.years, &inputs.ytd, rules.min_years, &rules.roll_limits, &chain_len));
+    let years: &[YearData] = match &rolled {
+        Some(Ok(v)) => v,
+        _ => &inputs.years,
+    };
+    let base_kind = if matches!(rolled, Some(Ok(_))) { "four quarters to" } else { "fiscal year" };
+    if let Some(Err(why)) = rolled.as_ref().filter(|r| !matches!(r, Err(super::auto_roll::NoRoll::NoLater10Q))) {
+        warnings.push(format!("the base is the last fiscal year, not the last four quarters: {}", why.text()));
+    }
+    let (hist, growth_all, _) = chain(years, rules.history_organic, if rules.acq_f.is_some() { (1.0 - acq_share) * rules.acq_mult } else { 0.0 }, rules.acq_second);
     if hist.len() < rules.min_years {
         return Err(Refusal::ShortHistory(format!("{} fiscal years in sequence with revenue; {} are needed", hist.len(), rules.min_years)));
     }
@@ -1357,7 +1403,7 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
     let (mp, mp_label) = margin_params(table, &size, "standard", rules.margin_pool_se).ok_or_else(|| Refusal::NoPriors("no cell has a free cash flow margin series".into()))?;
 
     // ---- tax
-    let (tax, tax_rule) = tax_rate(&inputs.years, rules.statutory_tax);
+    let (tax, tax_rule) = tax_rate(years, rules.statutory_tax);
 
     // ---- growth
     let growth_hist: Vec<f64> = growth_all.iter().rev().take(HIST_GROWTH).filter_map(|g| *g).rev().collect();
@@ -1535,7 +1581,11 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
     };
 
     // ---------------- explain rows
-    row("base revenue", money(base_revenue), &format!("revenue, fiscal year {}", last.end), "latest fiscal year (same as the point-in-time test; the trailing four quarters are not used)");
+    match &rolled {
+        Some(Ok(_)) => row("base revenue", money(base_revenue), &format!("revenue, four quarters to {}", last.end), "fiscal year + year to date - year to date one year before (A-047); each year of the history ends at the same quarter"),
+        Some(Err(why)) => row("base revenue", money(base_revenue), &format!("revenue, fiscal year {}", last.end), &format!("latest fiscal year ({})", why.text())),
+        None => row("base revenue", money(base_revenue), &format!("revenue, fiscal year {}", last.end), "latest fiscal year (same as the point-in-time test; the trailing four quarters are not used)"),
+    }
     row(
         "growth: history",
         format!("{} values, mean {}; last {}", growth_hist.len(), pct(gfit.mean_history), last_growth.map_or("none".into(), pct)),
@@ -1623,7 +1673,7 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
         row(
             "timing of the discount",
             format!("year 1 ends {:.2} years after the model date; {:.0}% of year 1 is after the balance sheet", stub, share * 100.0),
-            &format!("model date {}, base fiscal year {}, balance sheet {}", market.as_of, last.end, balance.end),
+            &format!("model date {}, base {} {}, balance sheet {}", market.as_of, base_kind, last.end, balance.end),
             "the discount starts on the model date; the part of year 1 before the balance sheet date is in the cash and the debt of the bridge, so it is left out of the flows",
         );
     }
@@ -1676,8 +1726,10 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
         tw,
         "notes = {}",
         q(&format!(
-            "Automatic model of {ticker} ({}). A screen, not a reviewed valuation. Made from the standard variables, the parameter table {DEFAULT_TABLE} and the yield curve; no hand input. Base: fiscal year {}.",
-            inputs.name, last.end
+            "Automatic model of {ticker} ({}). A screen, not a reviewed valuation. Made from the standard variables, the parameter table {DEFAULT_TABLE} and the yield curve; no hand input. Base: {} {}.",
+            inputs.name,
+            base_kind,
+            last.end
         ))
     );
     let _ = writeln!(tw, "net_debt = {}", f(net_debt));

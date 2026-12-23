@@ -84,8 +84,14 @@ pub fn exact_host(url: &str) -> Option<&str> {
 /// The URL of the contract list. The parsed host must equal the host of `TRADING_BASE`, exactly (the same compare as the order path); any other
 /// result is an error and no request is made.
 pub fn contracts_url(underlying: &str, status: &str, expiry_from: &str, expiry_to: &str, strike_min: f64, strike_max: f64) -> Result<String, FetchError> {
+    contracts_url_of_type(underlying, status, expiry_from, expiry_to, strike_min, strike_max, true)
+}
+
+/// `contracts_url` for the calls (`call`) or the puts.
+pub fn contracts_url_of_type(underlying: &str, status: &str, expiry_from: &str, expiry_to: &str, strike_min: f64, strike_max: f64, call: bool) -> Result<String, FetchError> {
+    let kind = if call { "call" } else { "put" };
     let url = format!(
-        "{}/v2/options/contracts?underlying_symbols={underlying}&status={status}&expiration_date_gte={expiry_from}&expiration_date_lte={expiry_to}&strike_price_gte={strike_min:.2}&strike_price_lte={strike_max:.2}&type=call&limit=10000",
+        "{}/v2/options/contracts?underlying_symbols={underlying}&status={status}&expiration_date_gte={expiry_from}&expiration_date_lte={expiry_to}&strike_price_gte={strike_min:.2}&strike_price_lte={strike_max:.2}&type={kind}&limit=10000",
         trading_base()
     );
     if exact_host(&url) != TRADING_BASE.strip_prefix("https://") {
@@ -423,7 +429,13 @@ impl Client {
     /// The contracts of an underlying with an expiry in a window and a strike in a range. `status` is `active` or
     /// `inactive` (expired). The depth of the inactive list is not in the documentation (#231).
     pub fn contracts(&self, underlying: &str, status: &str, expiry_from: &str, expiry_to: &str, strike_min: f64, strike_max: f64) -> Result<Vec<ContractInfo>, FetchError> {
-        let base = contracts_url(underlying, status, expiry_from, expiry_to, strike_min, strike_max)?;
+        self.contracts_of_type(underlying, status, expiry_from, expiry_to, strike_min, strike_max, true)
+    }
+
+    /// `contracts` for the calls (`call`) or the puts.
+    #[allow(clippy::too_many_arguments)]
+    pub fn contracts_of_type(&self, underlying: &str, status: &str, expiry_from: &str, expiry_to: &str, strike_min: f64, strike_max: f64, call: bool) -> Result<Vec<ContractInfo>, FetchError> {
+        let base = contracts_url_of_type(underlying, status, expiry_from, expiry_to, strike_min, strike_max, call)?;
         let mut all = Vec::new();
         self.paged(&base, |page| {
             all.extend(parse_contracts(page)?);
@@ -440,6 +452,8 @@ pub struct ChainItem {
     pub ask: Option<f64>,
     pub last: Option<f64>,
     pub iv: Option<f64>,
+    /// `greeks.delta` of the snapshot.
+    pub delta: Option<f64>,
     pub volume: Option<f64>,
     /// The time of the latest quote (`latestQuote.t`), UTC seconds.
     pub quote_t: Option<i64>,
@@ -463,6 +477,7 @@ pub fn parse_chain(page: &Value) -> Result<Vec<ChainItem>, String> {
             ask: pos(&s["latestQuote"]["ap"]),
             last: pos(&s["latestTrade"]["p"]),
             iv: s["impliedVolatility"].as_f64().filter(|x| x.is_finite()),
+            delta: s["greeks"]["delta"].as_f64().filter(|x| x.is_finite()),
             volume: s["dailyBar"]["v"].as_f64(),
             quote_t: s["latestQuote"]["t"].as_str().and_then(parse_rfc3339),
             open_interest: number(&s["openInterest"]).filter(|x| x.is_finite() && *x >= 0.0),

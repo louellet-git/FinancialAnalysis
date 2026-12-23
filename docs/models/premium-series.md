@@ -59,8 +59,16 @@ of the model. The value is the value at the means, not the expected value.
 | A-033 | Anchor rule | last SPY close on or before the Friday; 7 days | SPY is the calendar |
 | A-015 | Search range of the premium | -4% to 20% | S1 search |
 | A-012 | Age of a price and of a curve row | 10 days (price); 3 days (GSW row) | Past close; the curve rule |
+| A-047 | Base of the revenue | `base_roll=0` in this command: the last fiscal year | The series is on the old base; `fa dcf implied` and `fa dcf price` use the last four quarters |
 
 ## Limits
+- **The base of the series (label, 2026-12-22): old base (fiscal year).** Each stored row of this series (the store folders
+  `series/premium/<engine>/`, the runs of record of 2019, and the partial copy of Economics) starts from the last fiscal
+  year (`base_roll=0`). From PR 588 (A-047, 2026-12-22), `fa dcf implied`, `fa dcf price` and `fa dcf attribute` start from
+  the last four quarters. The two bases do not compare: the row of 2026-12-18 is 3.57% (416 names) on the old base and
+  3.78% (418 names) on the new base, and the sign of the difference changes with the date. Do not put a row of this
+  series beside a premium of those commands. One new version on the new base is ticket
+  `T-20261222-premium-series-new-base`; until it exists, each page that prints this series names the old base.
 - The list has today's names (survivorship). The premium is a residual: a growth or cash-flow error of the model
   enters it (design, rule 8).
 - S1 sets the median of value / price to 1 by design. A large part of its weekly change is mechanical.

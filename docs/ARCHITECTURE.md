@@ -989,8 +989,8 @@ Commands:
 | Module | Function |
 |---|---|
 | `fetch.rs` | The bars of SPY, QQQ, ^VIX, ^VXN, ^VIX1D (1d, 1h, 5m) and ^IRX (1d) from the Yahoo chart endpoint. It merges each reply into the CSV file of the cache (see below). It reuses the HTTP client and the reply reader of `rust/src/futures/` (`futures::download`, `yahoo::parse_raw`). |
-| `chain.rs` | The live option chain of one underlying: the container type and the option name parser. No client: `Chains::get` refuses (T-20261121-cboe-off). |
-| `paper.rs` | The paper trader. It refreshes the data, runs each bot again with entries blocked before the paper start, and prices the new signals on the live chain. State: `data/processed/trading/paper/<bot>.json`. |
+| `chain.rs` | The option chain of one underlying: the container type, the adapter from the Alpaca snapshot (`market::options_cli::fetch_alpaca`, `indicative` feed), one request set for each symbol of a run, and the option name parser. No index chain. |
+| `paper.rs` | The paper trader. It refreshes the data, runs each bot again with entries blocked before the paper start, and prices the new signals on the indicative chain. State: `data/processed/trading/paper/<bot>.json`. |
 | `data.rs` | Reads the CSV files one time. Aligns the bars of all symbols, the vol indexes (VIX, VXN, VIX1D) and the rate on one bar index. A timestamp is an integer. |
 | `calendar.rs` | Dates, business days, and the New York time offset with the daylight saving rules (checked against every date of the cache, from 1960). |
 | `pricing.rs` | The model pricer: Black-Scholes, skew, spread and the variance clock. `erf` comes from the `libm` crate. |
@@ -1060,6 +1060,15 @@ a value above any price in a search of the premium. The 34 utilities of the list
 `fa dcf pit` (standard), `fa dcf calibrate` and `fa dcf returns` do not count them. The recorded files `analysis/priors/auto_pit_*.txt` and
 the table `process_priors_2026-11-19.toml` are not changed. `fa dcf pit --template utility --cut YEAR` tests the bands of the ROE and
 of the growth of the common equity at T+1 to T+3 with the class numbers of the years up to the cut.
+
+## The bank value model (`auto_bank.rs`, `auto_bank_cli.rs`)
+
+Ticket `T-20261119-evaluator-bank`. Model document: `docs/models/bank-excess-return.md`. Records: A-045, A-046. It uses the same form
+and the same evaluator as the utility model: `auto_utility::build_excess` with an `ExcessSpec`, and `Excess` with the second shock `x`
+(other comprehensive income; `sigma_x` = 0 for a utility, so the utility values do not change). `attach_bank` (called by `map_inputs`
+and `fa dcf auto`) gives each input of the template `bank` either the data of a member of the set, from the facts filed on or before
+the date, or the reason why it is not in the set (`Refusal::BankSet`; its key is the key of the old template refusal). A value of a
+bank is in `AutoModel::utility` with `summary.size` = `bank`. `fa dcf pit --template bank` is the point-in-time test.
 
 ## Tests
 

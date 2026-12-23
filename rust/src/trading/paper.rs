@@ -7,15 +7,15 @@
 //!
 //! - the paper account: equity, open positions, trades since the start. The fills are model fills
 //!   on data that the bot did not see when it was designed, so this is a forward test;
-//! - the new signals that the bot queued on the last bar, priced on the LIVE option chain (real bid
-//!   and ask). The live chain is refused for now (ticket T-20261121-cboe-off: the Cboe page prohibits automatic
-//!   downloads and the paper trader has no Alpaca adapter); `--no-live` prices with the model.
+//! - the new signals that the bot queued on the last bar, priced on the option chain of the Alpaca `indicative`
+//!   feed (modified bid and ask, see `chain`). The line says "indicative" and gives the age of the oldest quote.
+//!   The account does not use these prices (A-149). `--no-live` prices with the model and reads no chain.
 //!
 //! State file of each bot: `data/processed/trading/paper/<bot>.json` (not in git). The format is
 //! the one of the earlier Python code: `paper_start`, and `snapshots` (the last 500).
 
 use super::bots;
-use super::calendar::{civil_from_days, days_from_civil, iso, ny_offset, offset_text, parse_iso, Date};
+use super::calendar::{civil_from_days, days_from_civil, iso, ny_offset, offset_text, parse_iso, weekday, Date};
 use super::chain::{Chain, Chains};
 use super::data::{load_market, Interval, MarketData, Store};
 use super::engine::{run_from, BacktestResult, RiskConfig, Time};
@@ -36,16 +36,18 @@ USAGE:
   BOT           the bots to step (default: all bots)
   --start D     paper start date for a bot with no saved state (default: today, New York)
   --no-refresh  use the cached data only (no download of bars)
-  --no-live     price the signals with the model (needed now: the live option chain is refused);
-                with --no-refresh too, only cached bars are read (no Yahoo download)
+  --no-live     price the signals with the model and read no option chain;
+                with --no-refresh too, no request is made at all
   --equity N    the starting equity (default 2000)
   --max-risk N  the maximum loss of one trade is N dollars; it replaces --risk
   --risk F      the maximum loss of one trade as a fraction of equity (default 0.03)
 
 Run it on a schedule during the market hours (every 5 minutes for the 5-minute bots, every hour for
 the hourly bots, after the close for the daily bots). The state of each bot is in
-data/processed/trading/paper/<bot>.json. Bars: Yahoo chart endpoint (`fa trade fetch`). Live
-option chain: refused until a source is chosen (T-20261121-cboe-off); run with --no-live.";
+data/processed/trading/paper/<bot>.json. Bars: Yahoo chart endpoint (`fa trade fetch`). Option
+chain: the Alpaca 'indicative' feed (needs APCA_API_KEY_ID and APCA_API_SECRET_KEY; GET requests only).
+Its bid and ask are modified quotes, not the market. Do not run `fa algo` or the capture at the same time:
+the request limit is for one process. Without a chain, the signal gets the model price and says so.";
 
 /// The clock of one run: the New York date and minute of the day, and the UTC second.
 #[derive(Debug, Clone, Copy)]
@@ -117,9 +119,6 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
         return Ok(0);
     }
     let a = parse_args(args)?;
-    if !a.no_live {
-        return Err(format!("{} (nothing was run)", super::chain::REFUSED));
-    }
     let known = bots::names(true);
     let names: Vec<&str> = if a.bots.is_empty() { bots::names(false) } else { a.bots.iter().map(String::as_str).collect() };
     if let Some(bad) = names.iter().find(|n| !known.contains(n)) {
@@ -137,7 +136,7 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
     };
     let data_dir = Store::from_env(repo).dir().to_path_buf();
     let dir = state_dir(repo);
-    let mut chains = Chains::default();
+    let mut chains = Chains::live(repo);
     let mut refreshed: HashSet<(String, &'static str)> = HashSet::new();
     let mut rc = 0;
     for name in names {
@@ -259,6 +258,27 @@ fn write_state(path: &Path, v: &Value) -> Result<(), String> {
     std::fs::write(path, buf).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// A quote older than this is not the market now (author choice, A-149).
+const OLD_QUOTE_MINUTES: i64 = 20;
+
+/// The text for the age of the quotes of the legs: the oldest one. It says when the quote is old and when the run
+/// is outside the regular market hours (09:30 to 16:00 New York; a holiday or a half day shows by the age only).
+fn quote_age(times: &[Option<i64>], now: Now) -> String {
+    let oldest = times.iter().copied().collect::<Option<Vec<_>>>().and_then(|t| t.into_iter().min());
+    let mut text = match oldest {
+        Some(t) => {
+            let minutes = (now.utc - t).max(0) / 60;
+            let old = if minutes > OLD_QUOTE_MINUTES { " (OLD, not the market now)" } else { "" };
+            format!("oldest leg quote {}, {minutes} min old{old}", stamp_text(t))
+        }
+        None => "quote time unknown".to_string(),
+    };
+    if weekday(now.date) >= 5 || !(570..960).contains(&now.minute) {
+        text.push_str("; market closed at the run: not a live price");
+    }
+    text
+}
+
 /// Entry price of the signals, per unit and share: long legs at the ask, short legs at the bid.
 /// With a chain, a leg that the chain lists is priced from it; the other legs get the model price at
 /// `now`. Without a chain, the model price at the time of the last bar close.
@@ -270,11 +290,11 @@ fn price_signals(result: &BacktestResult, md: &MarketData, chain_of: &mut dyn Fn
         let spot = md.bars[si].close[last];
         let vol = VolSnapshot::for_symbol(s.symbol, md.vol[si].atm_close[last], md.vol[si].short_close[last], md.rate[last]);
         let chain = if live { chain_of(s.symbol) } else { None };
-        let (mut entry, mut live_legs) = (0.0, 0);
+        let (mut entry, mut times) = (0.0, Vec::new());
         for leg in &s.legs {
             let q: Quote = match chain.as_ref().and_then(|c| c.quote(leg.call, leg.strike, s.expiry)) {
                 Some(q) => {
-                    live_legs += 1;
+                    times.push(chain.as_ref().and_then(|c| c.get(leg.call, leg.strike, s.expiry)).and_then(|c| c.time));
                     q
                 }
                 None if live => SyntheticPricer::quote(leg.call, leg.strike, s.expiry, now.date, now.minute, spot, &vol),
@@ -282,11 +302,11 @@ fn price_signals(result: &BacktestResult, md: &MarketData, chain_of: &mut dyn Fn
             };
             entry += leg.qty as f64 * if leg.qty > 0 { q.ask } else { q.bid };
         }
-        let source = match (&chain, live_legs) {
-            (Some(c), n) if n == s.legs.len() => format!("live chain: {}", c.age()),
-            (Some(_), 0) => "synthetic (no leg in the chain)".to_string(),
-            (Some(c), n) => format!("mixed: {n} of {} legs from the live chain, {}", s.legs.len(), c.age()),
-            (None, _) if live => "synthetic (no chain)".to_string(),
+        let source = match (&chain, times.len()) {
+            (Some(_), 0) => "synthetic (no usable indicative quote for a leg)".to_string(),
+            (Some(_), n) if n == s.legs.len() => format!("indicative chain, {}", quote_age(&times, now)),
+            (Some(_), n) => format!("mixed: {n} of {} legs from the indicative chain, the rest from the model, {}", s.legs.len(), quote_age(&times, now)),
+            (None, _) if live => "synthetic (no indicative chain)".to_string(),
             (None, _) => "synthetic".to_string(),
         };
         out.push(Signal { structure: s.describe(), entry, tag: tag.clone(), source, max_loss_per_unit: s.max_loss(entry) * MULTIPLIER });
@@ -326,7 +346,7 @@ pub fn step(
             Ok(c) => Some(c),
             Err(e) => {
                 if warned.insert(symbol.to_string()) {
-                    eprintln!("fa: no live chain for {symbol} ({e}); the signals use the model price");
+                    eprintln!("fa: no indicative chain for {symbol} ({e}); the signals use the model price");
                 }
                 None
             }
@@ -363,7 +383,7 @@ pub fn step(
         lines.push(format!("   DONE  {} {} x{} {}→{} ${} ({})", t.symbol, t.structure, t.units, clock(t.entry_time), clock(t.exit_time), money(t.pnl, 2, true), t.exit_reason));
     }
     for s in &signals {
-        lines.push(format!("   SIGNAL (next bar) {}  live entry {}/unit (max loss ${}/unit; {})", s.structure, money(s.entry, 2, true), money(s.max_loss_per_unit, 0, false), s.source));
+        lines.push(format!("   SIGNAL (next bar) {}  entry {}/unit (max loss ${}/unit; {})", s.structure, money(s.entry, 2, true), money(s.max_loss_per_unit, 0, false), s.source));
     }
     if !result.rejections.is_empty() {
         let items: Vec<String> = result.rejections.iter().map(|(k, v)| format!("'{k}': {v}")).collect();
@@ -424,24 +444,40 @@ mod tests {
         d
     }
 
-    /// A chain with the two strikes of the test bot at the expiry that the bot asks for.
-    fn chain_for(expiry: Date, long_ask: f64, short_bid: f64) -> Chain {
+    /// A chain with the two strikes of the test bot at the expiry that the bot asks for. `times`: the quote times.
+    fn chain_for(expiry: Date, long_ask: f64, short_bid: f64, times: [Option<i64>; 2]) -> Chain {
         use crate::trading::chain::LiveQuote;
-        let lq = |bid: f64, ask: f64| LiveQuote { bid, ask, iv: f64::NAN, delta: f64::NAN, volume: f64::NAN, open_interest: f64::NAN };
+        let lq = |bid: f64, ask: f64, time: Option<i64>| LiveQuote { bid, ask, iv: 0.15, delta: f64::NAN, volume: f64::NAN, open_interest: f64::NAN, time };
         let mut q = std::collections::HashMap::new();
-        q.insert((expiry, true, K as i64 * 1000), lq(long_ask - 0.1, long_ask));
-        q.insert((expiry, true, (K as i64 + 1) * 1000), lq(short_bid, short_bid + 0.1));
-        Chain::new("SPY", "2026-11-19 15:10:00", Some(735.5), None, q)
+        q.insert((expiry, true, K as i64 * 1000), lq(long_ask - 0.1, long_ask, times[0]));
+        q.insert((expiry, true, (K as i64 + 1) * 1000), lq(short_bid, short_bid + 0.1, times[1]));
+        Chain::new("SPY", q)
     }
 
     #[test]
-    fn a_live_run_is_refused_and_names_the_ticket() {
-        let dir = std::env::temp_dir().join(format!("fa-paper-refuse-{}", std::process::id()));
-        let e = command(&dir, &[]).unwrap_err();
-        assert!(e.contains("T-20261121-cboe-off") && e.contains("--no-live") && e.contains("nothing was run"), "{e}");
+    fn a_run_without_no_live_is_not_refused() {
+        // The argument check passes and the run goes on (an unknown bot stops it at once, no network).
+        let dir = std::env::temp_dir().join(format!("fa-paper-live-{}", std::process::id()));
+        assert_eq!(command(&dir, &["no_such_bot".into()]).unwrap(), 2);
         assert!(!dir.exists(), "nothing is written");
-        // With --no-live the argument check passes and the run goes on (an unknown bot stops it at once, no network).
-        assert_eq!(command(&dir, &["--no-live".into(), "no_such_bot".into()]).unwrap(), 2);
+    }
+
+    #[test]
+    fn the_age_of_a_quote_is_shown() {
+        // Thursday 2026-11-19, 10:00 New York.
+        let now = Now::from_utc(days_from_civil(2026, 11, 19) as i64 * 86_400 + 15 * 3600);
+        let fresh = quote_age(&[Some(now.utc - 30), Some(now.utc - 20 * 60)], now);
+        assert_eq!(fresh, "oldest leg quote 2026-11-19 09:40:00-05:00, 20 min old");
+        assert!(quote_age(&[Some(now.utc - 21 * 60), Some(now.utc)], now).ends_with("21 min old (OLD, not the market now)"));
+        assert_eq!(quote_age(&[Some(now.utc), None], now), "quote time unknown");
+        // Closed: before 09:30, at 16:00, and on a Saturday. A recent quote is still not a live price.
+        let at = |day: u32, h: i64, m: i64| Now::from_utc(days_from_civil(2026, 11, day) as i64 * 86_400 + (h + 5) * 3600 + m * 60);
+        for closed in [at(19, 9, 29), at(19, 16, 0), at(21, 11, 0)] {
+            assert!(quote_age(&[Some(closed.utc)], closed).ends_with("market closed at the run: not a live price"));
+        }
+        for open in [at(19, 9, 30), at(19, 15, 59)] {
+            assert!(!quote_age(&[Some(open.utc)], open).contains("closed"));
+        }
     }
 
     #[test]
@@ -490,14 +526,14 @@ mod tests {
 
         // Live chain: the entry is the ask of the long leg minus the bid of the short leg.
         let mut chains = Chains::default();
-        chains.insert(chain_for(expiry, 3.40, 2.60));
+        chains.insert(chain_for(expiry, 3.40, 2.60, [Some(now.utc - 3 * 86_400), Some(now.utc - 60)]));
         let r = step(&mut QueueAt(n - 1), &store, &state, &risk, start, Some(&mut chains), now).unwrap();
         assert_eq!(r.signals.len(), 1);
         let s = &r.signals[0];
         assert!((s.entry - (3.40 - 2.60)).abs() < 1e-12, "{}", s.entry);
         assert!((s.max_loss_per_unit - 0.80 * 100.0).abs() < 1e-9);
-        assert!(s.source.starts_with("live chain: file 2026-11-19 15:10:00 UTC, underlying last trade"), "{}", s.source);
-        assert!(r.text.contains("SIGNAL (next bar) SPY") && r.text.contains("live entry +0.80/unit (max loss $80/unit;"), "{}", r.text);
+        assert!(s.source.starts_with("indicative chain, oldest leg quote ") && s.source.contains("4320 min old (OLD, not the market now)"), "{}", s.source);
+        assert!(r.text.contains("SIGNAL (next bar) SPY") && r.text.contains("  entry +0.80/unit (max loss $80/unit; indicative chain"), "{}", r.text);
         assert!(r.text.contains("equity $2,000.00  (+0.00%)  closed trades 0  realized $+0.00"), "{}", r.text);
 
         // The state file: the start date is saved, one snapshot.
@@ -520,8 +556,22 @@ mod tests {
         other.insert(_chain_fixture());
         let afternoon = Now::from_utc(last_date as i64 * 86_400 + 18 * 3600); // 13:00 New York
         let r3 = step(&mut QueueAt(n - 1), &store, &state, &risk, None, Some(&mut other), afternoon).unwrap();
-        assert_eq!(r3.signals[0].source, "synthetic (no leg in the chain)");
+        assert_eq!(r3.signals[0].source, "synthetic (no usable indicative quote for a leg)");
         assert!((r3.signals[0].entry - r2.signals[0].entry).abs() > 0.0); // priced at `now`, not at the bar close
+
+        // One leg with no volatility: that leg has the model price, and the line says "mixed".
+        let mut half = chain_for(expiry, 3.40, 2.60, [Some(now.utc); 2]);
+        half.drop_volatility(true, K + 1.0, expiry);
+        let mut one = Chains::default();
+        one.insert(half);
+        let r5 = step(&mut QueueAt(n - 1), &store, &state, &risk, None, Some(&mut one), now).unwrap();
+        assert!(r5.signals[0].source.starts_with("mixed: 1 of 2 legs from the indicative chain, the rest from the model, oldest leg quote"), "{}", r5.signals[0].source);
+        assert!((r5.signals[0].entry - 0.80).abs() > 1e-6);
+
+        // The source fails: the model price and a clear text.
+        let mut failing = Chains::with_source(Box::new(|_| Err("HTTP 429".to_string())));
+        let r6 = step(&mut QueueAt(n - 1), &store, &state, &risk, None, Some(&mut failing), now).unwrap();
+        assert_eq!(r6.signals[0].source, "synthetic (no indicative chain)");
 
         // An entry that would fill before the paper start is dropped: a bot that queues on bar 5 trades nothing.
         let r4 = step(&mut QueueAt(5), &store, &state, &risk, None, None, now).unwrap();

@@ -473,7 +473,8 @@ pub fn render_table(sums: &[Summary]) -> String {
 
 // ---------------------------------------------------------------- week
 
-/// USD per million tokens. Source: the Anthropic model list, cached 2026-11-03 (list price, no discount).
+/// USD per million tokens, list price, no discount. Source: https://platform.claude.com/docs/en/about-claude/pricing.md, read
+/// 2026-12-22 (each number of the table).
 struct Price {
     input: f64,
     output: f64,
@@ -483,11 +484,12 @@ struct Price {
 }
 
 /// The list price of a model, None when the table has no entry.
-// The cache numbers of Haiku (0.1x, 1.25x and 2x of the input price) are NOT verified against the model list.
+// Haiku 5.5 has the price for prompts up to 100,000 tokens. A longer prompt costs five times as much, so the cost of a long Haiku
+// thread is too low here.
 fn price(model: &str) -> Option<Price> {
     let (input, output, cache_read, write_5m, write_1h) = match model {
-        "claude-opus-5-5" => (4.00, 20.00, 0.20, 5.00, 8.00),
-        "claude-sonnet-5-5" => (2.00, 10.00, 0.10, 2.50, 4.00),
+        "claude-opus-5-6" | "claude-opus-5-5" => (4.00, 20.00, 0.20, 5.00, 8.00),
+        "claude-sonnet-5-6" | "claude-sonnet-5-5" => (2.00, 10.00, 0.10, 2.50, 4.00),
         "claude-fable-5-2" => (8.00, 40.00, 0.20, 10.00, 16.00),
         "claude-haiku-5-5" => (0.10, 0.50, 0.01, 0.125, 0.20),
         _ => return None,
@@ -1057,6 +1059,15 @@ mod tests {
         assert_eq!(r("2026-12-02T16:00:01Z"), "2026-12-02T16:00:00Z");
         assert_eq!(t("2026-11-25T18:00:00+02:00"), t("2026-11-25T16:00:00.5Z"));
         assert_eq!(parse_rfc3339("yesterday"), None);
+    }
+
+    #[test]
+    fn the_models_of_2026_12_22_have_the_prices_of_the_source_page() {
+        let p = |m: &str| price(m).map(|p| [p.input, p.output, p.cache_read, p.write_5m, p.write_1h]);
+        assert_eq!(p("claude-opus-5-6"), Some([4.0, 20.0, 0.2, 5.0, 8.0]));
+        assert_eq!(p("claude-sonnet-5-6"), Some([2.0, 10.0, 0.1, 2.5, 4.0]));
+        assert_eq!(p("claude-fable-5-2"), Some([8.0, 40.0, 0.2, 10.0, 16.0]));
+        assert_eq!(p("claude-opus-9"), None);
     }
 
     #[test]

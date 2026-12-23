@@ -1,0 +1,103 @@
+# The entry of an idea (row A1). NO RUN IS PERMITTED: the power is below 0.5. No code reads this file, and nothing was run for it.
+# Order of the Head of Staff, 2026-12-22. Ticket PLANNING/board/T-20261222-insurer-hold-entry.md. A line that starts with
+# "FIXED" is a choice made before any run.
+
+id = "insurer-put-spread-hold-v1"
+parent = "insurer-put-spread-v1"
+family = "insurer-put-spread"
+date = "2026-12-22"
+strategy = "insurer-put-spread"
+universe = "SPY"
+oos_start = "2024-02-01"
+# Not blind. The design page (docs/models/option-insurer-design.md, 6.2 and 7.1) shows the model result of these three widths, held
+# to the expiry, on the same SPY history.
+oos_prior_exposure = true
+# 21: the 20 cells of the design page (6.2 and 6.4; the first policy of 7.1 is one of them) and the run of insurer-put-spread-v1.
+# The three widths of this entry would be trials 22 to 24.
+prior_variants = 21
+
+hypothesis = """
+One SPY put credit spread at a time, with no distance exit (held to the last trading day before the expiry), earns more after costs than the cost of its capital and of
+the work. The result is the excess over the interest on the cash.
+"""
+
+success = """
+For one of the three widths, the mean result of a spread after costs, with the credit cut of FIXED 3, is above 0 at the level of 24 trials
+(two-sided 5% / 24, z = 3.08), and the mean is at least the target of [entry]. This test has too little power on our history, so no run
+is permitted.
+"""
+
+choices = """
+FIXED 1, policy: control 6f after its change (verdict of Quality and Risk, 2026-12-22). SPY, short strike at the whole dollar at or below
+97% of the price, expiry nearest to 35 days, one open spread, entry days and costs as in insurer-put-spread-v1. The distance exit is gone.
+The time exit (12:00 on the last trading day before the expiry) and the extrinsic exit stay as in 6f, because SPY options settle in
+shares: a spread that ends with only the short put in the money is an assignment of 100 shares. The daily loss stop and the sleeve stop
+of control 4 act at a sleeve capital of at least 50 x the width x 100 (a spread with a missing quote is marked at its full width):
+25,000 USD for the 5 USD width, 75,000 USD for 15 USD and 185,000 USD for 37 USD. The last one is close to the whole design capital of
+200,000 USD. (Corrected on 2026-12-22, before any run: the first text had 50 x L.)
+FIXED 2, widths: 5, 15 and 37 USD at a SPY price of 730.20 (0.7%, 2% and 5% of the price, the widths of the design page). No other width.
+Control 6f permits 5 USD at most. A paper order with 15 or 37 USD needs a second change of 6f by Quality and Risk.
+FIXED 3, credit cut: the model credit of each width is reduced by the mean gap at entry between the model credit and the Alpaca bars from
+2024-02. For 5 USD the gap is measured: 15.0 USD a spread (36 spreads, standard error 4.9). For 15 and 37 USD it is not measured. It is
+measured first, from prices at entry only, with no result of a spread. The method is the one of insurer-put-spread-v1: the bars of both legs
+on the entry day, each with a volume of 10 or more, the model credit less the bar credit, the mean over the entries. The result does not
+change a width or the target. This is a price measurement and not a trial (Quality and Risk, 2026-12-22). If the gap is negative, the
+cut is 0.
+FIXED 4, benchmark: cash. Each result also shows the interest on the assignment cash (short strike x 100) of the same months.
+"""
+
+limits = """
+The sd comes from the loss table of the design page (two loss sizes: the full width, and a uniform part), not from a run. It leaves out
+the change of the credit over time. The history has about 350 spreads that do not overlap. More open spreads on SPY do not add
+independent observations: they lose together. Early exercise and an assignment are not in the model, and with no distance exit they matter more.
+"""
+
+[entry]
+edge_reason = """
+The variance risk premium and the skew: put buyers pay more than the mean loss that they insure. With no distance
+exit, the policy does not close a spread that would end with no loss. It still pays the bid and ask spread a second time at the time exit.
+"""
+who_pays = """
+Holders of the index who buy cover against a fall. The edge, if there is one, is a risk premium: we are paid to take the loss of a fast
+or long fall of SPY.
+"""
+target_edge = """
+The smallest result that pays for the capital and the work of a book at the design capital of 200,000 USD and the appetite A = 10%
+(SL 20,000 USD, section 9 of docs/QUALITY-STANDARDS.md). Capital: the worst year is 1.5 x SL = 30,000 USD, at 6% a year above cash (the
+cost-of-capital rate of the EU insurance rule Solvency II, a convention): 1,800 USD a year. Work: 50 sessions a year at 20 USD each, an
+estimate: 1,000 USD a year. Together 2,800 USD a year (1.4% of the design capital). One spread must earn, above cash and after costs:
+5 USD width: 5.4 USD (50 open spreads, 522 a year). 15 USD: 15.8 USD (17 open, 177 a year). 37 USD: 44.7 USD (6 open, 63 a year).
+The target does not come from a result of the policy.
+"""
+power = """
+Test of a mean. n = 350. sd of one spread: 180, 466 and 976 USD for 5, 15 and 37 USD (from the design page 6.2: loss in 16.6% of the
+cases, full loss in 13.7%, 9.5% and 4.0%). Power = Phi(d x sqrt(n) / sd - z).
+One test (z = 1.96): 0.08, 0.09 and 0.14. With 24 trials (z = 3.08): 0.01 for each width.
+The sd and n are for a hold to the expiry. The exits that stay act on few spreads, so these powers are an upper bound.
+n for a power of 0.8, one test: 8,801, 6,823 and 3,731 spreads, or 843, 654 and 358 years of one spread at a time (10.4 a year).
+Smallest d with a power of 0.5, one test: 18.8, 48.8 and 102 USD a spread.
+The sd of 103 USD and the n of 490 of insurer-put-spread-v1 are for the policy with the exits of 6f. The exits cut the large losses and
+open more spreads, so these two numbers do not hold for a policy with no distance exit.
+Sensitivity, not chosen: a required return of 5% of the design capital a year (10,000 USD) gives a power of 0.51, 0.62 and 0.86 for one
+test, and 0.14, 0.21 and 0.49 with 24 trials.
+"""
+power_value = 0.09              # the 15 USD width, one test
+cost_usd = 40                   # two sessions: the credit gap of two widths, then the run. An estimate
+prior_real = 0.3
+value_if_real = 2800            # USD a year: the target at the design capital. It needs the book of gate I5
+
+[forward]
+edge = """
+No forward paper record can decide the edge: it needs 358 years or more at one spread at a time.
+"""
+price = """
+A forward paper record can decide the price part: does the broker pay the credit of the model less the cut? The sd of the gap at entry is
+29.4 USD (5 USD width). A mean gap of 15 USD needs 30 spreads for a power of 0.8. With one open spread for about 35 days, that is about
+2.9 years. With one quote record a week and no order, it is about 7 months. This answers the credit only, not the claims.
+"""
+better_test = """
+A test with less noise is the next idea to write, not a longer record. Most of the noise of a spread is the move of SPY. If we take out
+that move (a hedge each day, or the result after its share of the SPY return), the same premium has a smaller sd. For a power of 0.5 at
+the target of the 15 USD width, the sd must fall from 466 to about 151 USD (one test) or 96 USD (24 trials). This test also shows if the
+policy earns more than the same risk in SPY. It is a new id with its own entry. Its sd is not known now.
+"""

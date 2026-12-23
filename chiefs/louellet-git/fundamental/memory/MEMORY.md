@@ -6,12 +6,12 @@ session started before PR 485). Team line (2026-12-05): lesson: a universe rule 
 text and a seen check before the code (the title test missed 5 titles); change: `point-in-time-test` skill, Build 7.
 
 ## Goal now and subsequent steps (`RECORD.md` has the words; the board and `EPICS.md` have the state)
-1. M2 v6 (design `analysis/priors/walk_forward_design_v6_2026-12-02.md`): amendment 7 is the LAST universe change.
-   Rule 1 adopted (89/100); counts 878/1038/957/946; n = 790 x 4 (PR 472, main e9e467e, design blob 40a5800).
-   Next (Technology): persistence match at 790, N run, K-panel (QR G-B), G-C code freeze on the latest blob, then ONE
-   logged blind read. The validated read goes to the Head of Staff FIRST. A fail is stated at s90 (grid rule).
-2. Cost cap (HoS 12-03): 250 USD for Technology, this head and Quality before the validated read; above it, a pause
-   to 2026-12-09. No new study or variant. Next message to the HoS: the validated read or a real blocker only.
+1. Three tests of the stock model FAILED (M2, V5, M6). M6 = the blind read of design v6, 2026-12-03 (V1 rank correlation
+   +0.053, t 2.075 against 4.871): `analysis/priors/v6_blind_read_2026-12-03.md`. No run on its blind cuts again.
+   The gap is a new hypothesis that can pass a fixed test (HoS 2026-12-22, after the owner removed the hold).
+2. Done 2026-12-22: the four-quarter base (A-047, PR 588) and the bank model (PR 605; B3 and B4 FAIL, off by default; no page, list,
+   premium or sleeve uses `bank_model=1`; a version 2 needs new years or a new cut). 2026-12-23: the captive finance label FAILED two
+   times, not on main. Now: step 1 of `low-net-issues-french-v1` (waits for the window guard and one French file); one run of `fa dcf returns` with two dated notes on the COP fault (waits for the window guard).
 3. Sleeve v1 live: first build 2026-12-08 (PR 517; data cut 12-04, same 20 names as my rebuilds), 19 of 20 bought.
    The tag of 515ad21 waits for the owner. The store step after 12-09 goes to Technology and Quant.
 4. T1 fails; the frozen forecasts (PR 252) are scored about 2027-04. No weekly trade until T1 passes (Luc).
@@ -20,19 +20,20 @@ text and a seen check before the code (the title test missed 5 titles); change: 
 ## Decisions of this head (records in `docs/assumptions/`; no reason uses the price)
 - L = min(10-year zero yield, 4.0%), NOMINAL (A-001). Acquisition charge = w x expected spend (A-002).
 - The value at the means is deterministic and is NOT the expected value (the mean is higher).
-- M2 listing rule: the latest of 8-A12B / 25 / 25-NSE / 15-12B by f; no form or a delisting form: the 10-K at f
-  needs a 001- file number. Scope sentence of the HoS is fixed in the design; quote it, do not rewrite it.
 - Sleeve v1 (2026-12-11): the first build of 19 of 20 (DVA had no order on 12-08) is accepted; the forward test starts.
   No DVA purchase before March; the cause is in the run record; the scorecard uses the same cash; reports say "build incomplete".
   All rule-owner decisions: `trading/runs/dcf-sleeve-paper-v1/RULE-OWNER-DECISIONS.md` (12-15: positions stay after a stop).
 
 ## Lessons (tested)
+- Read `git log` and the chain on main before you write a state: the pass of 12-05 listed M6 as the next step, two days after its read.
 - Write the exact rule text (whole words, the first security word decides) before the code; then a seen check.
 - Check a number of another head against the rule text (n from 1,282 was wrong; the base is the new smallest count).
 - A missing-data rule can select by fate (delisted companies lose their filing lists): print the share, list the gaps.
 - Before a build, check that the store has the close of D-1; the store can lag one day.
-- Type each number from the output (0.9938 for 0.8938 was found before the push only).
-- A short window overstates how rare a level is. A stale close mixes dates in a sum: leave the row out and name it.
+- A band that is shifted and still has 80% inside is too wide, not correct (Quality, 2026-12-22): read the inside share with the share below P50.
+- When main moves under an open pull request, test the merged tree on this machine before the merge.
+- Before a test on a new list, check that the store has each input of the rule for that list (SIC codes: 12 of 1,000).
+- A stale close mixes dates in a sum: leave the row out and name it.
 - Price files are split-adjusted to TODAY: a past value per share needs the share basis of the vintage.
 - A backtest uses a table cut before its first year; compare with the equal weight of the SAME list.
 - Commit after the build and the tests pass in one chain; stage explicit paths; agents use the Edit tool only.
@@ -48,7 +49,7 @@ text and a seen check before the code (the title test missed 5 titles); change: 
 
 ## Tested rules and contacts
 - Heads by session title (send_message; ids from `list_sessions`, never in a file).
-- Head of Staff: one message for one validated result or one real blocker; before a new amendment, ask if the plan
+- Head of Staff (2026-12-22): a message only for a decision of the Head of Staff, a blocker or an ask for the owner; the merged pull request is the report; before a new amendment, ask if the plan
   is good enough to run. No status reports. A permission refusal goes to Technology.
 - After each compaction: dashboard, dream pass if missed, team line, board (`chiefs/ORIENTATION.md` 8.7).
 - Merge: `gh api -X PUT repos/<o>/<r>/pulls/N/merge -f merge_method=merge -f sha=<full sha>`; no gh pr, no GraphQL.

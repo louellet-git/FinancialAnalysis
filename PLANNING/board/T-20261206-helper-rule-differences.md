@@ -26,3 +26,5 @@ difference. Found in RF stage 2 (PRs 491 and 492):
 4. Upper-middle medians, `v[n / 2]` with no mean of the two middle values for an even count: rust/src/market/universe_hole.rs:240
    (table 4 of `fa market universe hole`) and rust/mapcheck/src/summary.rs:9 (the rollup line of the mapcheck summary). No page
    of record quotes either table.
+
+**Do it inside refactoring stage 4, then close.** Decision of the Head of Staff, 2026-12-22 (owner tickets of the Head of Technology).

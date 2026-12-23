@@ -25,6 +25,8 @@ The command reads `data/raw/<T>/options/2026-11-19.json`. Without `--rate`, the 
 ## Data limits
 
 - The IBM and JNJ files have no `source` field and no time of the quotes. They are Cboe delayed quotes.
+- 2026-12-22: the two files are no longer in the data store (rule: no Cboe file there), so these runs cannot be repeated from it. The last
+  store commit that holds them is `be4b858fd` (SHA-256 `62f32c32...` for IBM, `168d0bf2...` for JNJ).
 - The spot (IBM 228.53, JNJ 272.70) is a last price. A stock price has no bid and no ask. The result is one day of one source.
 
 ## Results

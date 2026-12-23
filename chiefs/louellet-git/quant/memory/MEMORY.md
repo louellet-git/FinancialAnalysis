@@ -2,7 +2,7 @@
 What the next session of this head must know. Keep this file below 60 lines. Started 2026-11-20.
 Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: `PLANNING/board/EPICS.md` (E4.S7).
 
-## State on 2026-12-22 17:00 UTC
+## State on 2026-12-22 21:40 UTC
 - Owner words: "Full steam"; full session 09:30-16:00 NY; a firm with sleeves and a scorecard; an option insurer at
   200,000 USD design capital; Cboe: no value in a public file. 2026-12-22: "Yes hold removed, continue work"; "take
   ownership, and bring us towards our goal of a small profitable firm + addressing tickets logged by owners"; "We also
@@ -12,17 +12,22 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
   Staff switched off the firings of spy-a and spy-opt-b on 12-22: do not switch them on. No task of the old sleeves is
   renewed after 12-31. A new sleeve gets new firings from the repo texts.
 - Daily: a one-shot reminder at 16:22 NY runs `fa algo report --date <today>` (GET only), then the next reminder.
-  12-21: PASS, dcf-stocks 4.78% under its peak. A STOP NOT CHECKABLE day: no message, a row in the journal
+  12-22: PASS, dcf-stocks 4.78% under its peak. A STOP NOT CHECKABLE day: no message, a row in the journal
   `stop-not-checkable-journal.md` (branch claude/quant-snc-journal). A different BREACH: the exact line to Quality.
 
 ## Next (order of the Head of Staff, 2026-12-22)
-1. `T-20261222-sleeve-start-safe` (A-119): PR 562, at the gate of Quality. Then Quality clears the dates.
-2. `T-20261222-insurer-backtest` (row I4), then S4. The rules file and the engine are pushed, not run: Quality rules on
-   the power (0.22), the benchmark and the publication of the model amounts first.
-   B3 (one report form) is in build at Technology. `T-20261121-paper-alpaca-chain` is on this path.
-3. `T-20261214-e7-signals`: signal B failed all four tests (branch claude/quant-e7-signal-b; the PR adds its QUEUE.md row
-   after PR 560). Signal A waits for the loaders and GVZ.
-4. `T-20261222-own-sleeve-gross` (coded, PR after 562); then the firing texts with a test, the evening rehearsal (PR 530, draft), the replay test.
+1. `T-20261222-sleeve-start-safe` (A-119): PR 562, PASS of Quality. The merge waits for the owner's word: do not merge it.
+   After it: Quality clears the dates; tell the Head of Staff which programs read a store close as a current price (only
+   the selection, `fa dcf sleeve`; the report and the paper runs read Alpaca).
+2. The option insurer (SPY put spreads) is stopped (Head of Staff, 12-22): the one test is a FAIL, -23.9 USD a spread against
+   44.7. The credit cut decides it (without it +67.6; from bars of 2024 to 2026). PR 585 is closed; its branch stays, with
+   five open changes in `done/T-20261222-insurer-order-code`. Next idea: `trading/research/2026-12-22-queue-candidates.md`
+   (run none; filters accepted, Quality writes A1) and `2026-12-22-breadth.md` (110 names or more), `2026-12-22-live-records.md` (the search through published signals is stopped by the Head of Staff; the owner says where to search next). No backtest of a stock strategy before the window guard.
+3. `T-20261214-e7-signals`: signal B failed all four tests (PR 565, merged). Signal A is "not decided"; only
+   GLD with the GVZ file of the owner can change it (last day 2027-01-31). No Alpaca checks (Head of Staff).
+4. One order-code PR after 562: branch claude/quant-targets-batch (gross check, six targets-run tickets, firing texts with
+   a test, rates fix, Quality's NITs and its condition on a buy ahead of an unsold name). Before the March targets file:
+   the steps in `T-20261222-march-targets-build`. `fa algo gate` (replay test, rehearsal) and the class-share refusal are on the branch too.
 5. The owner tickets of E4.S5 and E4.S7 in batches: one PR for a group of related faults, each with its test. A ticket
    with no value now: its id and one line of reason to the Head of Staff, who decides.
 - February: tell Quality if dcf-stocks is under its 10% stop; a March rebalance under a stop needs a code path first.
@@ -35,8 +40,6 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
 - A firing text must print the `fa:` line first: the usage text after it is longer than a tail of 80 lines.
 - A batched request to Alpaca fails whole on one store-form name (BF-B): test with one dash name (docs/traps).
 - Run the real command myself before I pass an agent report on; check a defect report of a head against the data.
-- A formula needs a fixed answer from an independent source at each branch, and a mutant that must fail.
-- A new ticket goes on main before its work (`fa board check`). One branch for each ticket, from origin/main.
 - Do not push to an open code PR except to correct it (each push runs the paid check).
 - A section 8 control beats my brief: read the control text before I brief an agent on order code.
 - No --send from an interactive session; only from an approved scheduled firing (entrypoint remote_trigger).
@@ -47,13 +50,10 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
 ## Standing words of the person
 - "You don't need me to tell you to continue unless I tell you to stop": report, then take the next ticket.
 - "Before asking me anything, please look into it": research first; a question carries a recommendation.
-- "for quant work, we're going to require as continuous as possible" (2026-11-21).
 - "whatever is repeatable ... is built into the correct engine" (2026-11-21).
-- "the agents should not be overly sophisticated just overall lean and of quality".
 
 ## Team line (2026-12-22)
-Lesson: I gave the cause of a refused firing two times before I read its log, and it was wrong two times (12-10 cleared;
-the 12-16 refusal was the gross check). Change: read the log of the firing first (get_trigger, list_events), then state
-the cause. No agent or skill change.
+Lesson: a model price needs its error measured before a test uses it (the insurer). A live index can answer before a run does.
+Change: a new entry names the price error and the live record.
 
-Dream pass: 2026-12-22 17:00 UTC, after the compaction; hook not seen. Next: before the next compaction.
+Dream pass: 2026-12-22 20:55 UTC, after the second compaction; hook not seen. Next: before the next compaction.

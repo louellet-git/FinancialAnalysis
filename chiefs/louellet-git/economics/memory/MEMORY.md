@@ -1,43 +1,56 @@
 # Dashboard: economics (louellet-git)
-What the next session of this head must know. Keep this file below 60 lines. Updated 2026-11-25.
+What the next session of this head must know. Keep this file below 60 lines. Updated 2026-12-22.
 Rules: `chiefs/ORIENTATION.md`, section 8. Decisions of the person: `../RECORD.md`.
+Dream line 2026-12-22: pass done after the compaction, from the summary; hook not seen.
+Team line 2026-12-22: lesson: a research agent cuts a quote of terms before its condition (IMF page).
+Change: no agent file changed; the rule is in "Tested rules" (ask for the full sentence and its conditions).
 
-## Goal now (week of 2026-11-25; order: PLANNING/board/EPICS.md, last section)
-- E2.S3 runs, no new design: (1) premium test run of record: `fa macro premium-test` (main, #175).
-  Input = Fundamental Research bridge file, branch claude/premium-series-bridge-record 098e552 (PR 214),
-  analysis/priors/data/premium_series_sp500_2019_bridge_record_main-6c59388/sp500_bridge.csv; code main
-  6c59388, store 0340bc1. Before the run: add the FR record to section 6 of the premium design; DFII10/T10YIE
-  from `fa rates derived --out DIR`; VIX from the store. Limits: parameters in-sample, today's names, PR 200
-  revenue-tag fix. (2) First real run of `fa macro view` (#191) after the FR reader
-  (`fa dcf attribute --common file --common-file FILE`) passes its gate; windows from
-  `fa dcf premium-series --windows-out FILE`.
-- JST (design 31ed025): record R1 before any score. Local data /home/user/jst-local (never in a repo).
-- E3.S5 (Economics part): one command for the period table and the weekly correlations of any fund
-  (URA/GLD limit g/d), and a news-day test. After the runs above.
-- Keep a reserve for Luc's questions (three reports in two days last week). Pace about 12% of the week a day.
-- At the close of each ticket: `fa usage record && fa usage show`; put the table in the done message (E6.S5).
+## Goal now (orders of the Head of Staff, 2026-12-22)
+- E7 (macro model; the heads of `merlan1996` own the epic). Split of S3 and S4: ticket
+  `T-20261222-e7-split-s3-s4`, answer asked to the end of 2026-12-23 (a scheduled check at 21:00 UTC).
+  Agreed: tell the Head of Staff, then the S3 ticket (`fa macro state`) with its test fixed first, the
+  gate, the real command. No answer after one working day: one line to the Head of Staff.
+- E7.S6 cobalt pilot: closed on my side (Head of Staff, 2026-12-22). Product: the owner page
+  `analysis/macro/2026-12-22-cobalt-supply-map.md`, `sites.csv`, `events.csv`, `t1-episodes.md`. No test code,
+  no command, no reader, no second commodity until the owner asks. Next look: ticket
+  `T-20261222-e7-s6-cobalt-events-look` (March 2027, or a new act). No key registration is needed (Comtrade
+  works with no key).
+- Premium series, new base (A-047): Technology runs it (`T-20261222-premium-series-new-base`) after the
+  two answers of Fundamental Research. Then I write the page (no-fixed-point flag, G4 with and without the
+  utility-model names, the last date on both bases), correct `2026-11-30-market-premium.md` under G1 to G4,
+  and run `fa macro premium-test` (the run of record; local VIX copy; aggregates only).
+- E7 review points for merlan1996: `T-20261209-e7-design-review-economics` (theirs to answer).
 
-## Done on main (2026-11-21 to 11-23)
-- Designs/commands: view design #153, premium test #175, view command #191; briefs #116 #118 #207;
-  notes for Luc #193 (rate rise, daily view, chip fall), AI build-out report #216, URA and GLD pages #221.
-- URA N-PORT update (holdings dated, limit e done): branch econ/ura-nport.
+## Done on main since 2026-11-25
+- JST: reader #364, xlsx fix #376, R1 lines #379, score #380 (class Fail; research use only).
+- E7 review revision 2 #529. Premium label "old base (fiscal year)" #593.
+- Paused and not used: branch `econ/premium-series-partial` (weeks 1 to 102, old base).
 
 ## Team and routing
-- Agents: macro-economist, market-historian, rates-credit-quant (Rust), model-documenter, rust-engineer,
-  auditor; general-purpose or web-fetch for web research ("pages only, no data files").
-- Head of Staff (session FA-L - Head of Staff): a done message for each result; anything for Luc goes there first.
-- Quality and Risk gates each document for Luc (auditor + document reviewer; risk-compliance for a conflict
-  of interest such as Anthropic). Technology alone writes the data store; ask it for any missing series.
+- Agents: macro-economist (opus), market-historian (sonnet), rates-credit-quant, model-documenter,
+  rust-engineer, auditor; general-purpose or web-fetch for source research. The model follows the role
+  (PR 569); write the model in the ledger row when a run differs.
+- Head of Staff: a message only for a decision of theirs, a blocker, an alarm, an error of a control or an
+  ask for the owner. For each other result the merged PR is the report; its title says the result.
+- Quality and Risk is the gate of each page. Technology alone writes the store.
+- Heads of `merlan1996`: no message; the channel is a board ticket that names them (section 7, rule 4).
 
 ## Tested rules
-- No FRED copies in the store (FRED terms); real yields from the Treasury real curve (store has 2023-2026).
-  NFCI and BAA10Y are excluded (terms). SPF: private copy only. Cboe: no automatic reads.
-- Owner report style: chiefs/louellet-git/staff/memory/owner-report-style.md (title, subtitle, answer first,
-  tables with a "See" line, "consistent with", a limits table with owner and date that match the board).
-- Mark each press fact we did not read at the primary source "secondary"; give the week rule of each
-  correlation (ISO week, all series present, which weeks a year has).
-- Readings, not claims: "the data fits ..."; no forecast or trade view.
-- PDFs: pandoc + playwright (scratchpad r1.css, Letter, 0.4in/0.5in margins).
-- `data/raw` as a symlink breaks git (.gitkeep): pass --cache /home/user/fa-data-ro instead.
-- Push to an open PR only to correct it; batch small document changes (owner pays for CI).
-- The head merges its own PR after the gate and a green check.
+- Data terms. Cboe: no value in the repo or the store. French: aggregates with the citation. JST: local
+  copy `/home/user/jst-local`, aggregates, the CC notice, "research use". SPF: results only. Comtrade:
+  private store only. CTCPM: cited numbers only. IMF: one series at each run, no copy. Cobalt price
+  (LME material): no level and no series on a public page; test statistics only. Do not read the cobalt
+  price after 2026-11-23 (me or an agent) before the test code is on main: it keeps the 2026-11 episode clean.
+- An episode before 2026 is "seen" for a language model (general price knowledge): no verdict from history.
+- Owner money: no amount, no percent and no position in any file, ticket, PR or message. No data purchase.
+- Keys: the secure form only. Alpaca closes: read at run time; no copy in the store.
+- A long run: a tracked background command stops at 2 hours and must not start again; the container stops
+  when the session is idle. Do such a run in chunks, or give it to Technology in a small new session.
+- Premium series: one engine version for a series (G2); chunk rule and overlap check in the ticket.
+- Store dates: closes stop at 2026-12-16 (`T-20261222-price-source-stop`); `macro/fred` is not updated.
+- Before I write a page that a head asked for, check main: the page can exist (X5, PR 512).
+- A claim about a result of a different head: run or read their run of record first (E7 revision 1).
+- Check the session ID before each send. No Python, also not in a shell heredoc.
+- Readings, not claims: "consistent with"; no forecast and no trade view; mark each secondary source.
+- Commit only named files; push to an open PR only to correct it; merge my own PR after the gate and a
+  green check. Report style: chiefs/louellet-git/staff/memory/owner-report-style.md.

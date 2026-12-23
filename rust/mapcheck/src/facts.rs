@@ -35,13 +35,16 @@ pub fn is_ifrs_namespace(namespace: &str) -> bool {
 pub enum Forms {
     Annual,
     Quarterly,
+    /// The 10-Q, with the flows from the start of the fiscal year (`start`: the day number of its first day) to the end of the quarter.
+    /// The balances are those of the quarter end.
+    Ytd { start: i64 },
 }
 
 impl Forms {
     pub fn primary(self) -> &'static str {
         match self {
             Forms::Annual => "10-K",
-            Forms::Quarterly => "10-Q",
+            Forms::Quarterly | Forms::Ytd { .. } => "10-Q",
         }
     }
 
@@ -52,7 +55,7 @@ impl Forms {
             (Forms::Annual, Some("10-K" | "10-K/A" | "40-F" | "40-F/A" | "20-F" | "20-F/A")) => true,
             // EDINET document type 120: the annual securities report (有価証券報告書) of a Japanese filer.
             (Forms::Annual, Some(crate::edinet::FORM_ANNUAL)) => true,
-            (Forms::Quarterly, Some("10-Q")) | (Forms::Quarterly, Some("10-Q/A")) => true,
+            (Forms::Quarterly | Forms::Ytd { .. }, Some("10-Q" | "10-Q/A")) => true,
             _ => false,
         }
     }
@@ -68,7 +71,15 @@ pub struct Fact {
     /// The accession number of the filing that holds the fact (SEC `accn`).
     #[serde(default)]
     pub accn: Option<String>,
+    /// The fiscal year of the FILING that holds the fact (SEC `fy`, the filer's own `DocumentFiscalYearFocus`).
+    #[serde(default)]
+    pub fy: Option<i64>,
 }
+
+/// The newest fiscal years of a filer that decide its naming (`fiscal_year_offset`). Older `fy` values of the SEC are often
+/// one year low (TJX, AZZ, Toyota), so the whole history is not used; one or a few years are not enough (CRWD has three
+/// wrong years in a row).
+pub const FISCAL_NAME_YEARS: usize = 9;
 
 impl Fact {
     fn days(&self) -> Option<i64> {
@@ -96,6 +107,9 @@ pub struct CompanyFacts {
     pub entity_name: Option<String>,
     #[serde(default)]
     pub facts: HashMap<String, HashMap<String, Concept>>,
+    /// The verdicts on scale errors (scale.rs), made at the first use. Do not change `facts` after that.
+    #[serde(skip)]
+    pub scale: std::sync::OnceLock<crate::scale::Guard>,
 }
 
 impl CompanyFacts {
@@ -125,6 +139,44 @@ impl CompanyFacts {
             .and_then(|c| c.units.get(unit))
             .map(|v| v.as_slice())
             .unwrap_or(&[])
+    }
+
+    /// How the filer names its fiscal years, against `dates::fiscal_year_of_end`: 0 (the calendar year in which the year
+    /// ends) or -1 (the year before: Home Depot calls the year to January 2024 "fiscal 2023"). One number for the whole
+    /// filer, so two fiscal years never get one label because of a wrong `fy` of one filing. For each year end, the `fy` of
+    /// the first annual filing that has this end as its latest year; then the most frequent offset of the newest
+    /// `FISCAL_NAME_YEARS` years (a tie: the newest of the two). 0 when no filing has a `fy`.
+    pub fn fiscal_year_offset(&self) -> i32 {
+        // accession number -> (the latest year end of the filing, its `fy`, its filing date)
+        let mut filings: BTreeMap<&str, (&str, i64, &str)> = BTreeMap::new();
+        for f in self.facts.values().flat_map(|ns| ns.values()).flat_map(|c| c.units.values().flatten()) {
+            let (Some(accn), Some(fy), Some(days)) = (f.accn.as_deref(), f.fy, f.days()) else { continue };
+            if !Forms::Annual.has(f.form.as_deref()) || !within(Some(days), ANNUAL_DAYS) || f.end.as_str() > f.filed() {
+                continue;
+            }
+            let e = filings.entry(accn).or_insert((&f.end, fy, f.filed()));
+            if f.end.as_str() > e.0 {
+                *e = (&f.end, fy, f.filed());
+            }
+        }
+        // year end -> (filing date, offset) of the first filing
+        let mut years: BTreeMap<&str, (&str, i64)> = BTreeMap::new();
+        for (end, fy, filed) in filings.into_values() {
+            let Some(base) = dates::fiscal_year_of_end(end) else { continue };
+            let first = years.entry(end).or_insert((filed, fy - i64::from(base)));
+            if filed < first.0 {
+                *first = (filed, fy - i64::from(base));
+            }
+        }
+        // only the two real namings count; other numbers are errors of the filing
+        let offsets: Vec<i64> = years.values().map(|v| v.1).filter(|o| (-1..=0).contains(o)).collect();
+        let newest = &offsets[offsets.len().saturating_sub(FISCAL_NAME_YEARS)..];
+        let count = |o: i64| newest.iter().filter(|x| **x == o).count();
+        match (count(-1), count(0)) {
+            (before, same) if before > same => -1,
+            (before, same) if before < same => 0,
+            _ => newest.last().map_or(0, |o| *o as i32),
+        }
     }
 
     pub fn has_us_gaap(&self) -> bool {
@@ -259,7 +311,7 @@ impl CompanyFacts {
                 (ns.clone(), m)
             })
             .collect();
-        CompanyFacts { cik: self.cik.clone(), entity_name: self.entity_name.clone(), facts }
+        CompanyFacts { cik: self.cik.clone(), entity_name: self.entity_name.clone(), facts, scale: Default::default() }
     }
 }
 
@@ -385,11 +437,37 @@ pub fn select_quarter(entries: &[Fact], end: &str) -> Option<Selected> {
     Some(Selected { value: ytd.val? - prior.val?, filed: filed.to_string(), accn: String::new(), note: YTD_NOTE })
 }
 
+/// A year-to-date fact may start this many days before or after the first day of the fiscal year (a filer gives the same
+/// period with dates that differ by some days).
+pub const YTD_START_DAYS: i64 = 10;
+
+/// True for a 10-Q fact of the period from `start` to `end`.
+fn is_ytd(e: &Fact, end: &str, start: i64) -> bool {
+    e.end == end && Forms::Quarterly.has(e.form.as_deref()) && e.val.is_some() && e.start.as_deref().and_then(dates::parse).is_some_and(|s| (s - start).abs() <= YTD_START_DAYS)
+}
+
+/// The value from the first day of the fiscal year to `end` (the latest filing).
+pub fn select_ytd(entries: &[Fact], end: &str, start: i64) -> Option<Selected> {
+    let best = latest(entries.iter().filter(|e| is_ytd(e, end, start)))?;
+    Some(Selected { value: best.val?, filed: best.filed().to_string(), accn: best.accn.clone().unwrap_or_default(), note: "" })
+}
+
+/// Each filed value of the year to date to `end`: (filing date, value).
+pub fn filed_ytd(entries: &[Fact], end: &str, start: i64) -> Vec<(String, f64)> {
+    entries.iter().filter(|e| is_ytd(e, end, start)).filter_map(|e| Some((e.filed().to_string(), e.val?))).collect()
+}
+
+/// Each filed value of the fiscal year that ends on `end`: (filing date, value).
+pub fn filed_annual(entries: &[Fact], end: &str) -> Vec<(String, f64)> {
+    entries.iter().filter(|e| e.end == end && Forms::Annual.has(e.form.as_deref()) && within(e.days(), ANNUAL_DAYS)).filter_map(|e| Some((e.filed().to_string(), e.val?))).collect()
+}
+
 pub fn select(entries: &[Fact], end: &str, forms: Forms, period: Period) -> Option<Selected> {
     match (period, forms) {
         (Period::Instant, _) => select_instant(entries, end, forms),
         (Period::Duration, Forms::Annual) => select_annual(entries, end),
         (Period::Duration, Forms::Quarterly) => select_quarter(entries, end),
+        (Period::Duration, Forms::Ytd { start }) => select_ytd(entries, end, start),
     }
 }
 
@@ -405,6 +483,7 @@ pub mod testing {
             form: Some(form.to_string()),
             filed: Some(filed.to_string()),
             accn: None,
+            fy: None,
         }
     }
 
@@ -418,7 +497,7 @@ pub mod testing {
         }
         let mut all = HashMap::new();
         all.insert("us-gaap".to_string(), gaap);
-        CompanyFacts { cik: serde_json::Value::Null, entity_name: Some("ACME".into()), facts: all }
+        CompanyFacts { cik: serde_json::Value::Null, entity_name: Some("ACME".into()), facts: all, scale: Default::default() }
     }
 }
 
@@ -572,5 +651,47 @@ mod tests {
         assert_eq!(left, vec![90.0]);
         assert_eq!(facts.filed_up_to("2024-02-01").entries(&tag, "USD").len(), 1);
         assert!(facts.filed_up_to("2024-01-31").entries(&tag, "USD").is_empty());
+    }
+
+    /// One annual filing for each year end: (end, `fy` of the filing).
+    fn filer(years: &[(&str, i64)]) -> CompanyFacts {
+        let facts = years
+            .iter()
+            .enumerate()
+            .map(|(i, (end, fy))| {
+                let start = dates::format(dates::parse(end).unwrap() - 363);
+                let filed = dates::format(dates::parse(end).unwrap() + 50);
+                let mut f = fact(Some(&start), end, 1.0, "10-K", &filed);
+                (f.accn, f.fy) = (Some(format!("a-{i}")), Some(*fy));
+                f
+            })
+            .collect();
+        company(vec![("Revenues", facts)])
+    }
+
+    #[test]
+    fn the_fiscal_year_offset_is_the_naming_of_the_newest_filings_of_the_filer() {
+        // Home Depot: the year to January 2024 is "fiscal 2023"
+        assert_eq!(filer(&[("2022-01-30", 2021), ("2023-01-29", 2022), ("2024-01-28", 2023)]).fiscal_year_offset(), -1);
+        // a 52/53-week year that ends in January is not an offset
+        assert_eq!(filer(&[("2023-01-01", 2022), ("2023-12-31", 2023)]).fiscal_year_offset(), 0);
+        // one wrong `fy` does not move the filer; a number that is no naming (2 years low) does not count
+        assert_eq!(filer(&[("2021-12-31", 2021), ("2022-12-31", 2021), ("2023-12-31", 2023), ("2024-12-31", 2022)]).fiscal_year_offset(), 0);
+        // only the newest 9 years count: 10 old years that are one low (the pattern of TJX) do not decide
+        let ends: Vec<String> = (2006..2025).map(|y| format!("{y}-12-31")).collect();
+        let years: Vec<(&str, i64)> = ends.iter().enumerate().map(|(i, e)| (e.as_str(), 2006 + i as i64 - i64::from(i < 10))).collect();
+        assert_eq!(filer(&years).fiscal_year_offset(), 0);
+        // no `fy`, no accession number: no offset
+        assert_eq!(company(vec![("Revenues", vec![fact(Some("2023-01-30"), "2024-01-28", 1.0, "10-K", "2024-03-13")])]).fiscal_year_offset(), 0);
+    }
+
+    #[test]
+    fn a_later_filing_with_a_year_as_a_comparative_does_not_name_it() {
+        let mut facts = filer(&[("2023-01-29", 2022), ("2024-01-28", 2023)]);
+        // the 10-K of the next year repeats 2024-01-28 with its own `fy`, and has no later year in this tag
+        let mut again = fact(Some("2023-01-30"), "2024-01-28", 1.0, "10-K", "2025-03-19");
+        (again.accn, again.fy) = (Some("later".into()), Some(2024));
+        facts.facts.get_mut("us-gaap").unwrap().get_mut("Revenues").unwrap().units.get_mut("USD").unwrap().push(again);
+        assert_eq!(facts.fiscal_year_offset(), -1);
     }
 }

@@ -355,7 +355,7 @@ pub fn valuation_zoom_figure(points: &[PricePoint], scenarios: &[Scenario], stat
 // ---------------------------------------------------------------------------
 
 pub fn fundamentals_figure(annuals: &[&Period]) -> Fig {
-    let years: Vec<String> = annuals.iter().map(|p| p.period_end[..4].to_string()).collect();
+    let years: Vec<String> = annuals.iter().map(|p| p.fy().to_string()).collect();
     let revenue: Vec<f64> = annuals.iter().map(|p| p.revenue.unwrap_or(f64::NAN) / 1e9).collect();
     let fcf: Vec<Option<f64>> = annuals.iter().map(|p| p.free_cash_flow().map(|v| v / 1e9)).collect();
     let margin_v: Vec<Option<f64>> = annuals.iter().map(|p| p.fcf_margin()).collect();
