@@ -46,3 +46,12 @@ In the S&P 500 list, 20 of 503 names (4%) have an outside part of 15% or more by
 Fundamental Research (the head of the model) agrees with the fault: ticket `T-20261223-outside-owners`. Its count uses sums of up to five years, and it is the better one: RYAN 60%, KNTK 53%, VIRT 46%,
 VNOM 45%, DVA 26%, PR 26%, FNF 3%, MGM -12%. So MGM is not a clear case (60% in 2025 only), and PR is one. CF is not in that count (19% in 2025).
 Seven of the 20 names of 2026-12-08 have a value that is too high by this fault. Thus the forward record of v1 is not evidence for or against a corrected model.
+
+## Addition, 2026-12-23: the result of Fundamental Research (PR 656) replaces the count and the proposal of this page
+Page: `analysis/priors/outside_owners_result_2026-12-23.md`.
+- **The correction of proposal 1 failed.** A cut of the value by the past part of the profit was too large for the later years, in each band of the test. So the values do not change. `fa dcf auto` and `fa dcf screen` give a warning
+  from a part of 10%.
+- **Ten of the 20 names, not seven.** With three years of profit, the leave-out rule removes CF, DVA, FNF, HESM, KNTK, MGM, PR, RYAN, VIRT and VNOM. Nine of them get the warning (FNF does not). MGM shows how much the
+  years matter: 60% for one year, 28% for three years, -12% for five years.
+- **The factor of 1.2 to 3.4 times is not supported.** It used the part of one year, and the test shows that the past part is too high as a measure of the claim.
+- Past list 2018 to 2026, after the fact: the yearly excess is 7.02% without these companies and 7.68% with them. So most of the past excess does not come from this fault. This is not evidence of an edge.
