@@ -1699,3 +1699,15 @@ What I did (23:07 to 23:20 UTC):
   ticket with a date for the look in March 2027. A second commodity starts only on his word.
 - Cost: about 30 USD of session cost of Economics for the cobalt work (its number), against the limit of 300.
 
+## 2026-12-23, 00:16 UTC: a second message of Claude Duet with the Allow of the owner
+
+The text, exact: "Send the decisions of Claude Duet to the heads and go full speed. Merge pull requests 562 and 577."
+It came from the coordinator session with his Allow at 00:16:33 UTC, not as his own line in my session.
+
+- The system note on the message is the same as at 23:06 UTC: the Allow gives no new permission and answers no
+  permission request, and I message no session that I did not start for the text. So I did not send it to the
+  heads and I did not try the two merges again (the permission check of my session refused them at 23:10 UTC).
+- My answer to Claude Duet: the owner can do both himself. Way 1: he opens my session and types the line there.
+  Way 2: one click on "Merge" for each pull request on GitHub, and Claude Duet sends the decisions to each head
+  session on a card with his Allow. I gave it the text for the heads.
+
