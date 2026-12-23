@@ -13,7 +13,7 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
   renewed after 12-31. A new sleeve gets new firings from the repo texts.
 - Daily: a one-shot reminder at 16:22 NY runs `fa algo report --date <today>` (GET only), then the next reminder.
   12-22: PASS. A STOP NOT CHECKABLE day: no message, a row in the journal
-  `stop-not-checkable-journal.md` (branch claude/quant-snc-journal). A different BREACH: the exact line to Quality.
+  `stop-not-checkable-journal.md` (branch claude/quant-snc-journal). The row: date, exact line with no price, the names, the SHA-256 of the broker answer. A different BREACH: the exact line to Quality.
 
 ## Next (orders of the Head of Staff, 2026-12-22 and 12-23)
 0. `T-20261223-base-sleeve`: the design passed (PR 614). The command is on main (PR 621). No run before the owner gives L
@@ -44,7 +44,7 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
 - Run the real command myself before I pass an agent report on; check a defect report of a head against the data. No push to an open code PR except to correct it.
 - A section 8 control beats my brief: read the control text before I brief an agent on order code.
 - No --send from an interactive session; only from an approved scheduled firing (entrypoint remote_trigger).
-- No automatic Cboe read. Alpaca: no raw quote or option bar in git or the store. Paper orders only. Hold since 2026-12-23: no NEW number that derives from Alpaca data on a page, in a PR text or in the store, until Quality rules.
+- No automatic Cboe read. Alpaca: no raw quote or option bar in git or the store. Paper orders only. Numbers from Alpaca data (Quality, 2026-12-23): a price or the value of one position: never in the repo or the store; totals of our account or a sleeve: permitted; a market statistic: not on a page, not in the store.
 - Messages: one per validated result or blocker to the Head of Staff; no status reports. At 85% account use,
   start no new build or long run.
 
