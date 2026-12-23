@@ -2,7 +2,7 @@
 What the next session of this head must know. Keep this file below 60 lines. Started 2026-11-20.
 Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: `PLANNING/board/EPICS.md` (E4.S7).
 
-## State on 2026-12-23 03:00 UTC
+## State on 2026-12-23 02:20 UTC
 - Owner words: "Full steam"; full session 09:30-16:00 NY; a firm with sleeves and a scorecard; an option insurer at
   200,000 USD design capital; Cboe: no value in a public file. 2026-12-22: "Yes hold removed, continue work"; "take
   ownership, and bring us towards our goal of a small profitable firm + addressing tickets logged by owners"; "We also
@@ -56,4 +56,4 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
 Lesson: one year of data gave a wrong conclusion (MGM: 60% in one year, -12% over five years).
 Change: a claim on a company fact uses several years, or says "one year only".
 
-Dream pass: 2026-12-23 03:00 UTC, after the third compaction; hook not seen. Next: before the next compaction.
+Dream pass: 2026-12-23 02:20 UTC, after the third compaction; hook not seen. Next: before the next compaction.
