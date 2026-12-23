@@ -12,7 +12,7 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
   Staff switched off the firings of spy-a and spy-opt-b on 12-22: do not switch them on. No task of the old sleeves is
   renewed after 12-31. A new sleeve gets new firings from the repo texts.
 - Daily: a one-shot reminder at 16:22 NY runs `fa algo report --date <today>` (GET only), then the next reminder.
-  12-22: PASS. A STOP NOT CHECKABLE day: no message, a row in the journal
+  12-23: PASS. A STOP NOT CHECKABLE day: no message, a row in the journal
   `stop-not-checkable-journal.md` (branch claude/quant-snc-journal). The row: date, exact line with no price, the names, the SHA-256 of the broker answer. A different BREACH: the exact line to Quality.
 
 ## Next (orders of the Head of Staff, 2026-12-22 and 12-23)
