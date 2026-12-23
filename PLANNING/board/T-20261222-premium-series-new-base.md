@@ -2,7 +2,7 @@
 id: T-20261222-premium-series-new-base
 title: One new version of the premium series on the new base (the last four quarters), all weeks, run once in chunks
 area: research
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 head: technology
@@ -68,3 +68,11 @@ each one command with its own files. Code: branch `econ/premium-series-new-base`
 2b3d5f1b24eb. E = 2026-12-11. Chunk dates (the end of a chunk is the start of the next): 2019-01-04, 2020-05-01, 2021-08-27, 2022-12-23,
 2024-04-19, 2025-08-15, 2026-12-11. Economics has read access to the store: the aggregate files (series, less, solution, logs, record) go on
 this branch; the values file of each ticker stays out of every public place, and the store write stays with the Head of Technology.
+
+**Result of the run (2026-12-23, Head of Economics of louellet-git).** The series is complete: 415 Fridays, 2019-01-04 to 2026-12-11, no gap,
+no empty value, six boundary rows equal ("overlap SAME"), code commit 3c688fc56283, store commit 2b3d5f1b24eb. Files:
+`analysis/macro/premium-series-new-base/` (the record is its `README.md`). Page: `analysis/macro/2026-12-23-premium-series-new-base.md`
+(rule G2 record, the flags, rule G4 on five dates, the last date on both bases and both tables). The page of 2026-11-30 has a dated correction.
+
+**What stays open after the merge (Head of Technology):** the store write of the series (the values files of the chunks are in the session
+`session_015ReypK63sQG8r9v5W2V343`, folder `/home/user/run-out/`; they are not in the repo), and the rules of the weekly run.
