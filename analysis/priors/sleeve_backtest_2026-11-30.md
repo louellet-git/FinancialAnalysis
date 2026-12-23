@@ -185,3 +185,14 @@ What this shows: five names give 38% of the arithmetic sum, and the sum stays po
 excess does not come from one or two names. Three of the five largest are energy names (PBF, OVV, FANG). In 2026, two
 names give half of the sum. The 2026 row of section 2 (+26.21 points) is a different measure: it is compounded, and it
 starts on 2026-01-01, inside the period that starts on 2025-11-20.
+
+---
+
+**Note of 2026-12-23 (the result above stays as it ran).** ConocoPhillips (COP) tagged its diluted shares 1,000 times too small for 2017 to
+2019. On the model dates 2019-02-22 to 2022-02-11 the value of COP was thus much too high, and the rule could select it. The mapping corrects
+this from 2026-12-22 (pull request 587).
+- Where it can have an effect: 4 of the 36 rebalance dates (2021-03-22 to 2021-11-22).
+- Largest effect, if the sleeve held COP on all four dates: about +4.0 points of the arithmetic sum of +90.7 points, or 0.4 to 0.5 points a
+  year of the excess return of +8.27%. This is an upper limit. The file of the names is not in the repo, so I did not see if COP was held.
+- The data check of rule 7 does not find this fault: it reads the cover share count and not the diluted shares. The new check
+  `fa dcf sleeve --share-check` finds it before a new list.
