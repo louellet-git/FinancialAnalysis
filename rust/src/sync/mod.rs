@@ -17,6 +17,7 @@ pub mod exec;
 pub mod fresh;
 pub mod interrupt;
 pub mod ledger;
+pub mod official;
 pub mod plan;
 pub mod runner;
 
@@ -63,6 +64,8 @@ DATA SETS (name: what; maximum age; hosts):
   earnings   calendar scan and past report dates; 1 day; nasdaq, sec
   options    option chain of today for the option symbols; 1 day; alpaca (needs keys; no Cboe)
   rates      Treasury curves, CPI; 1 day; treasury, bls
+  macro      TB3MS, GS10 (H.15 of the Federal Reserve Board) into macro/official; a month is asked from day 1 of
+             the next month and is late after day 8; federalreserve
   gsw        Federal Reserve curve; 1 day; federalreserve
   fred       the FRED series of the bond functions; 1 day; fred
   futures    VIX futures, CFTC positions, policy path; 1 day; cboe, cftc, atlantafed

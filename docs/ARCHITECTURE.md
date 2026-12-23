@@ -911,7 +911,7 @@ The table of the data sets, with their names, maximum ages and hosts, is in `doc
 
 | Module | Function |
 |---|---|
-| `sync/dataset.rs` | The 13 data sets (`sec`, `filings`, `prices`, `intraday`, `estimates`, `earnings`, `options`, `rates`, `gsw`, `fred`, `futures`, `vix`, `bonds`), their maximum ages (one table), hosts and the request pauses of the hosts (`HOSTS`). |
+| `sync/dataset.rs` | The 14 data sets (`sec`, `filings`, `prices`, `intraday`, `estimates`, `earnings`, `options`, `rates`, `macro`, `gsw`, `fred`, `futures`, `vix`, `bonds`), their maximum ages (one table), hosts and the request pauses of the hosts (`HOSTS`). |
 | `sync/config.rs` | The optional file `sync.toml`: ages, the default list of tickers, the option symbols, the intraday symbols. A wrong key is an error. |
 | `sync/calendar.rs` | Market days: weekends and the holidays of the New York Stock Exchange. A maximum age of 1 day counts market days. |
 | `sync/ledger.rs` | `data/raw/_sync/checked.json`: the date of the last good check of each item (for an item that has no record in its own cache). Not data; it can be deleted. |
@@ -919,6 +919,7 @@ The table of the data sets, with their names, maximum ages and hosts, is in `doc
 | `sync/plan.rs` | The plan: the items to run, the counts (current, old, no data), the requests for each host, the estimate of the time (the longest queue), the hints for missing keys. |
 | `sync/exec.rs` | The executor: one thread and one queue for each host, all hosts at the same time; a stable order; the stop flag and the time limit; the summary of each data set. It does not know the network (a test gives a fake runner). |
 | `sync/runner.rs` | The real runner: one job for each data set. |
+| `sync/official.rs` | The data set `macro`: TB3MS and GS10 from H.15 of the Federal Reserve Board (one request), the checks of the answer, the files of `macro/official/` and the late rule. |
 | `sync/interrupt.rs` | Ctrl+C (Unix signal, Windows console handler). |
 | `hostnet.rs` | One request slot for each host group: the pause of the host, never two requests to one host at the same time, the counts, the stop of a host for the run. |
 
