@@ -2,12 +2,12 @@
 id: T-20261223-outside-owners
 title: "Outside owners of a part of the company: take their claim out of the value for each share"
 area: engine
-status: ready
+status: review
 owner: louellet-git
 head: fundamental
 story: E3.S1
 order: 1
-branch:
+branch: claude/f-outside-owners-1223
 created: 2026-12-23
 requested_by: louellet-git
 acceptance: "One rule takes the claim of the outside owners (noncontrolling interests, partnership units) out of the value of `fa dcf auto`. The design is written before the code. HESM (units already in the diluted count) and MGM (a profit part that changes sign) are fixed cases. The rule is point in time, has an assumption record and tests with fixed answers, and leaves a company with no outside owners unchanged. The page gives the values before and after for the S&P 500 list, the 20 sleeve names of 2026-12-08 and the implied premium. Gate: Quality and Risk."
@@ -42,3 +42,10 @@ CF has no result in my script; the note of Quant gives 19%. In the S&P 500 list,
 6. A part from the price is not permitted. No model input comes from the price.
 
 **Until the rule is on main:** do not use the value of `fa dcf auto` for a name with a part of 10% or more. The paper rule `dcf-sleeve-paper-v1` does not change (its engine is fixed); a correction gets a new id.
+
+**Result, 2026-12-23: the correction failed its test (O1), so no value changes. The programs give a warning from a part of 10%** (record A-053, page `analysis/priors/outside_owners_result_2026-12-23.md`).
+- The past part of the profit is too high for the later part in the two higher bands (+33% and +52%), so a cut by it makes the value too low.
+- Paper list of 2026-12-08 without these companies: 10 of 20 names change. Past list 2018 to 2026: the yearly excess is +7.02% and not +7.68%. Both are after the fact, and v1 does not change.
+- No check compared who owns the profit with who owns the shares. This check is now in `fa dcf auto` and `fa dcf screen`, with fixed cases.
+- The acceptance asked for the values before and after: they are equal, because no band can use the correction.
+- A different method is a new ticket: count the units that can become shares from the 10-K. It is an identity and not a forecast.

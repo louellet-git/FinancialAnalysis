@@ -1,0 +1,51 @@
+{
+  "code": {
+    "commit": "b8a644fe5b011f638d6ed575fd731fc7d19114a9",
+    "dirty": false
+  },
+  "command": [
+    "--strategy",
+    "dcf-sleeve",
+    "--panel",
+    "<path outside the repository>",
+    "--rule",
+    "trading/hypotheses/dcf-sleeve-paper-v1.toml",
+    "--start",
+    "2018-01-01",
+    "--end",
+    "2026-11-20",
+    "--cache",
+    "<store>",
+    "--checks-out",
+    "<path outside the repository>",
+    "--names-out",
+    "<path outside the repository>",
+    "--page",
+    "<path outside the repository>",
+    "--out",
+    "<path outside the repository>",
+    "--read-window",
+    "a009-weekly-hold-v1",
+    "--read-window",
+    "value-rank-sp500-v1",
+    "--read-window",
+    "value-rank-sp500-v2",
+    "--read-reason",
+    "Information only, order of the Head of Staff of 2026-12-23: the effect on the S3b past list of leaving out the companies with outside owners (T-20261223-outside-owners, design section 11). The fault was known before the run; no rule, choice or verdict uses the result. After the fact, with a rule that is not part of v1."
+  ],
+  "history_incomplete": "the clone is shallow (get the full history first: `git fetch --unshallow origin`, or a bounded `git fetch --depth=100000 origin main`)",
+  "kind": "window-read",
+  "reason": "Information only, order of the Head of Staff of 2026-12-23: the effect on the S3b past list of leaving out the companies with outside owners (T-20261223-outside-owners, design section 11). The fault was known before the run; no rule, choice or verdict uses the result. After the fact, with a rule that is not part of v1.",
+  "run": {
+    "end": "2026-11-20",
+    "start": "2018-01-01"
+  },
+  "run_time_utc": "20261223T072748Z",
+  "store": "<store>",
+  "strategy": "dcf-sleeve",
+  "window": {
+    "owner": "a009-weekly-hold-v1",
+    "read_hypothesis": "a009-weekly-hold-v1",
+    "start": "2018-01-01"
+  }
+}

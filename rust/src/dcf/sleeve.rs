@@ -419,6 +419,11 @@ pub(crate) fn run(repo: &Path, args: &[String]) -> R<bool> {
     let check_one = |t: &str| check_ticker(read_facts(&cache, t).as_ref(), points.get(t).map(Vec::as_slice).unwrap_or(&[]), &cut);
     let (sel, notes) = select_with_notes(&cands, &check_one);
     rows_log.extend(log_rows(&date, &cut, &sel, &notes));
+    // the data check of the outside owners, for the names of the target list: a warning only, on stderr (A-053). It does not
+    // change the list, the log file or the exit code.
+    for line in super::outside_owners::check_lines(inputs.iter().filter(|i| sel.picks.iter().any(|p| p.ticker == i.ticker)), &cfg.rules) {
+        eprintln!("fa: {line}");
+    }
     let eligible = cands.iter().filter(|c| eligible_values(c).is_some()).count();
     eprintln!("# {RULE_ID}: rebalance {date}, data cut {cut}; {} tickers, {} with a standard-template value, {eligible} eligible; {} picks; skipped by the data check: {}; manual: {}; log: {}", tickers.len(), cands.iter().filter(|c| c.p50.is_some()).count(), sel.picks.len(), if sel.skipped.is_empty() { "none".to_string() } else { sel.skipped.iter().map(|s| s.0.as_str()).collect::<Vec<_>>().join(",") }, if exclude.is_empty() { "none".to_string() } else { exclude.join(",") }, log.display());
     if let Some(dir) = log.parent() {

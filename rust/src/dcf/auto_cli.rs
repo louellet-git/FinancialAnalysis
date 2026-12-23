@@ -686,6 +686,10 @@ fn screen_inner(repo: &Path, args: &[String]) -> R<()> {
     }
     let cfg = ScreenConfig { table: &table, fade: &fade, rules: rules.clone(), sims, seed, implied_rate: o.flag("--implied") };
     let (rows, timing) = screen_rows(&inputs, &cache, &as_of, &prices, &cfg, jobs)?;
+    // on stderr: the output and the CSV file do not change (A-053)
+    for line in super::outside_owners::check_lines(&inputs, &rules) {
+        eprintln!("fa: {line}");
+    }
     if let Some(path) = o.get("--out") {
         let mut text = String::from(CSV_HEADER);
         text.push('\n');
