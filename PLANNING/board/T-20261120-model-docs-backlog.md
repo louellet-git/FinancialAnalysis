@@ -40,8 +40,7 @@ Parts 5 to 7 belong to Quantitative Research. Documents of them exist: `treasury
 
 Done: `docs/models/path-engine.md`; records A-057 to A-062; the table of `driver-and-classic-engines.md`.
 Part 1 (the five records), part 2 and part 3 had documents before. No value and no code changed.
-Waiting: the rows A-057, A-060 and A-061 in the table of `auto-path-model.md` (a different branch changes that file).
-So the acceptance line is not fully met until that change.
+The rows A-057, A-060 and A-061 are in the table of `auto-path-model.md`. The register of the code (`fa dcf assumptions`) names the records A-023 to A-026.
 
 | Engine | Choice (code) | Record |
 |---|---|---|

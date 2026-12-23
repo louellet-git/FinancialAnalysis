@@ -1,6 +1,7 @@
-//! Compare the standard variables with the statements of the filing.
+//! Compare the company-facts values with the statements of the filing.
+//! The check maps the company facts only (no filing values).
 //!
-//! The standard variables come from tag names (the registry). The filing values come
+//! The company-facts values come from tag names (the registry). The filing values come
 //! from the structure of the company's own statements (rust/mapcheck/src/filing.rs).
 //! These are two different ways to the same numbers, and the filing is the source of
 //! truth. Where they agree, an error in the mapping is improbable. Where they differ,
