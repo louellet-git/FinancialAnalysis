@@ -1815,3 +1815,15 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
 - For him: row J1 of `owner-actions.md`: is our use personal or business use. If business: his question to
   Alpaca about a different agreement. Nobody here is a lawyer, and nobody contacts Alpaca.
 
+## 2026-12-23, 05:57 UTC: the ruling of Quality and Risk on values from Alpaca data replaces my hold
+
+- Ruling (its RECORD.md, fb6d883d). Class P, a price or a number from which a price can be calculated again
+  (also the return of one name over a stated period): never on a public page or in the shared store; such
+  numbers in the present text leave by a dated pull request; no rewrite of history. Class A, our own account
+  and strategies as totals: permitted. Class M, a market statistic made from Alpaca prices: none new; it can
+  come back if the owner permits the use (row J1).
+- Economics takes the premium of 12-18 off the conditions page (pull request 642) and changes `fa macro state`
+  to print "no permitted source". Technology makes the list of files with class P or M.
+- I ended my hold of 05:43 UTC and told Quant Research, Fundamental Research and Economics the three classes.
+  The result of the niche check stays local; the page says only "stopped" or "waits for the owner".
+
