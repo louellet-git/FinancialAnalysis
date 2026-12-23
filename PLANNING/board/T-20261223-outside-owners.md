@@ -2,12 +2,12 @@
 id: T-20261223-outside-owners
 title: "Outside owners of a part of the company: take their claim out of the value for each share"
 area: engine
-status: ready
+status: in-progress
 owner: louellet-git
 head: fundamental
 story: E3.S1
 order: 1
-branch:
+branch: claude/f-outside-owners-1223
 created: 2026-12-23
 requested_by: louellet-git
 acceptance: "One rule takes the claim of the outside owners (noncontrolling interests, partnership units) out of the value of `fa dcf auto`. The design is written before the code. HESM (units already in the diluted count) and MGM (a profit part that changes sign) are fixed cases. The rule is point in time, has an assumption record and tests with fixed answers, and leaves a company with no outside owners unchanged. The page gives the values before and after for the S&P 500 list, the 20 sleeve names of 2026-12-08 and the implied premium. Gate: Quality and Risk."
