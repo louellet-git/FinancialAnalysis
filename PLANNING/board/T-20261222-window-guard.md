@@ -30,15 +30,18 @@ has the row.
 
 | Command | Windows that it guards |
 |---|---|
-| `fa portfolio backtest` | the hypotheses of the same strategy |
-| `fa portfolio backtest --strategy dcf-sleeve` | the family `dcf-sleeve` |
-| `fa portfolio calibrate` | `value-rank-weekly` |
-| `fa portfolio walkforward` | `trade-walkforward`, by the latest signal or exit day of the trades file |
+| `fa portfolio backtest` (value-rank, value-rank-weekly) | the signal "P50 of the model over the price": `value-rank` (v1, v2 and `dcf-sleeve-paper-v1`) and `value-rank-weekly` |
+| `fa portfolio backtest` (momentum) | `momentum` |
+| `fa portfolio backtest --strategy dcf-sleeve` | the same signal |
+| `fa portfolio calibrate` | the same signal |
+| `fa portfolio trades` (new option `--end`) | `trade-walkforward` and the same signal |
+| `fa portfolio walkforward` | `trade-walkforward` and the same signal, by the latest signal or exit day of the trades file |
 
-Not guarded, with the reason: `fa portfolio panel` and `trades` (no return result), `fa dcf returns` and `fa dcf walkforward` (own blind-year guards), `fa trade backtest` (no
+Not guarded, with the reason: `fa portfolio panel` (no column has a price after its date), `fa dcf returns` and `fa dcf walkforward` (own blind-year guards), `fa trade backtest` (no
 registered window), `fa trade insurer` (runs only its committed file).
 The records: `rust/run_records.txt`, one row (sha256, path) for each json file of `trading/runs/`; the harness adds the row; `rust/tests/run_records.rs` fails when a record or a
-row is removed or changed. Not in the list: `blind_read_log.tsv` and `data_checks.csv` (they get a new row at each write, so a sha256 of the file cannot protect them).
+row is removed or changed. Not in the list: `blind_read_log.tsv` and `data_checks.csv` (they get a new row at each write, so a sha256 of the file cannot protect them): `T-20261223-row-logs-append-only`.
+The scope by signal and the guard of `trades` are the two changes of the gate (Quality and Risk, 2026-12-23).
 
 A hypothesis file with another strategy name does not stop a run; one line names it. (The first version refused each unknown name. On the same day a new idea file,
 `low-net-issues-french-v1`, would have stopped all backtests.) A name that differs by at most 2 letters from a strategy of the command is refused as a wrong spelling.

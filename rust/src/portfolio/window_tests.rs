@@ -4,8 +4,8 @@
 use super::*;
 use crate::market::prices::{cache_path, write_cache, PricePoint};
 use crate::portfolio::cli::{backtest, calibrate};
-use crate::portfolio::panel::{Header, Provenance};
-use crate::portfolio::trades::{Meta, TRADE_COLUMNS};
+use crate::portfolio::panel::{rows_csv, Header, PanelRow, Provenance};
+use crate::portfolio::trades::{command as trades, Meta, TRADE_COLUMNS};
 use std::process::Command;
 
 fn d(s: &str) -> i64 {
@@ -226,7 +226,7 @@ fn with_no_end_the_run_ends_the_day_before_the_first_window_that_is_not_named() 
     let records = r.records();
     assert_eq!((records.len(), records[0]["run"]["end"].as_str()), (1, Some("2023-12-31")));
     // the line of the output
-    let p = guard_windows(&r.0, Scope::Strategy("momentum"), d("2021-02-01"), LastDay::Open, &[]).unwrap();
+    let p = guard_windows(&r.0, &["momentum"], d("2021-02-01"), LastDay::Open, &[]).unwrap();
     let (end, line) = p.open_end(d("2024-12-31"));
     assert_eq!(end, d("2022-12-31"));
     assert_eq!(line.unwrap(), "no --end: the run ends on 2022-12-31, the day before the out-of-sample window of 'win-a' (owner 'win-a', from 2023-01-01)");
@@ -254,7 +254,6 @@ fn with_no_end_a_named_window_behind_an_unnamed_one_or_after_today_is_an_error()
 fn the_record_of_a_named_window_is_written_before_the_first_price_is_read_and_stays_when_the_run_fails() {
     let r = Repo::momentum("first");
     r.hypothesis("weekly", "value-rank-weekly", "2023-01-01", "");
-    r.hypothesis("sleeve", "value-rank", "2026-12-01", "family = \"dcf-sleeve\"\n");
     let (none, tickers) = (r.path("no-such-cache"), r.path("tickers.txt"));
     // each run fails at its first read of data: the record is there all the same
     let mut a = vec!["--end", "2023-06-30", "--cache", none.as_str(), "--read-window", "win-a"];
@@ -263,6 +262,8 @@ fn the_record_of_a_named_window_is_written_before_the_first_price_is_read_and_st
     let mut a = args(&["--start", "2021-01-01", "--cache", &none, "--tickers-file", &tickers, "--read-window", "weekly"]);
     a.extend(args(&REASON));
     assert!(calibrate(&r.0, &a).unwrap_err().contains("no price file of SPY"));
+    std::fs::remove_file(hypotheses_dir(&r.0).join("weekly.toml")).unwrap();
+    r.hypothesis("sleeve", "value-rank", "2026-12-01", "family = \"dcf-sleeve\"\n");
     let mut a = args(&["--strategy", "dcf-sleeve", "--panel", &none, "--rule", &none, "--cache", &none, "--start", "2021-01-01", "--end", "2026-12-15", "--read-window", "sleeve"]);
     a.extend(args(&REASON));
     assert!(backtest(&r.0, &a).unwrap_err().contains("no-such-cache"));
@@ -416,7 +417,7 @@ fn the_calibration_of_the_weekly_rule_and_the_sleeve_report_refuse_their_windows
         calibrate(&r.0, &a).unwrap_err()
     };
     let e = cal(&["--end", "2024-01-01"]);
-    assert!(e.contains("--read-window weekly") && !e.contains("--read-window rank"), "{e}");
+    assert!(e.contains("--read-window rank --read-window weekly"), "{e}");
     let e = calibrate(&r.0, &args(&["--start", "2023-06-01", "--cache", &none])).unwrap_err();
     assert!(e.contains("before the start") && e.contains("--read-window weekly"), "{e}");
     let sleeve = |more: &[&str]| {
@@ -424,13 +425,94 @@ fn the_calibration_of_the_weekly_rule_and_the_sleeve_report_refuse_their_windows
         a.extend(args(more));
         backtest(&r.0, &a).unwrap_err()
     };
+    // a window belongs to the signal: the report of the sleeve ranks by the P50 over the price, so the window of `rank` stops it too
     let e = sleeve(&["--start", "2021-01-01", "--end", "2026-12-31"]);
-    assert!(e.contains("--read-window sleeve") && !e.contains("--read-window rank") && !e.contains("--read-window weekly"), "{e}");
-    let e = sleeve(&["--start", "2026-12-15"]);
-    assert!(e.contains("before the start") && e.contains("--read-window sleeve"), "{e}");
+    assert!(e.contains("--read-window rank --read-window weekly --read-window sleeve"), "{e}");
+    // and the backtest of value-rank: the window of the weekly rule stops it
+    let e = backtest(&r.0, &args(&["--strategy", "value-rank", "--start", "2021-01-01", "--end", "2023-06-30", "--cache", &none])).unwrap_err();
+    assert!(e.contains("--read-window rank --read-window weekly"), "{e}");
+    for more in [&["--start", "2023-06-01"][..], &["--start", "2021-01-01", "--end", "2023-01-01"][..]] {
+        let e = sleeve(more);
+        assert!(e.starts_with("refused:") && e.contains("--read-window rank"), "{e}");
+    }
     r.assert_nothing_written();
-    // the windows of another family do not stop the report: the next error is the missing rule file
-    assert!(sleeve(&["--start", "2021-01-01", "--end", "2026-11-30"]).contains("no-such"));
+    // before the first window the next error is the missing rule file
+    assert!(sleeve(&["--start", "2021-01-01", "--end", "2022-12-31"]).contains("no-such"));
+}
+
+/// A panel of the ticker TA on each Friday from 2022-11-04 to 2023-03-31 (close 100, value far above it), of the current code and of the
+/// store `cache` (a git repository with the made-up bars), and a rules file with one long rule of 4 weeks.
+fn panel_and_rules(r: &Repo) -> (String, String, String) {
+    r.prices();
+    let cache = r.0.join("data").join("raw");
+    git_in(&cache, &["init", "-q"]);
+    git_in(&cache, &["add", "."]);
+    git_in(&cache, &["commit", "-q", "-m", "store"]);
+    let mut h = Header::default();
+    Provenance::current(&cache).put(&mut h);
+    let rows: Vec<PanelRow> = (d("2022-11-04")..=d("2023-03-31"))
+        .step_by(7)
+        .map(|day| PanelRow {
+            date: day,
+            ticker: "TA".into(),
+            close_day: day - 1,
+            close: 100.0,
+            p50: 1000.0,
+            score: 10.0,
+            accession: String::new(),
+            fcf_yield: None,
+            earnings_yield: None,
+            book_to_price: None,
+            p10: Some(900.0),
+            p25: Some(950.0),
+            p75: Some(1100.0),
+            p90: Some(1200.0),
+            mean: Some(1000.0),
+            base_revenue: None,
+            dollar_volume_med20: None,
+        })
+        .collect();
+    for (k, v) in [("tickers_sha256", "t"), ("table_sha256", "u"), ("paths", "300"), ("seed", "7"), ("start", "2022-11-01"), ("end", "2023-03-31"), ("n_rows", &rows.len().to_string())] {
+        h.0.insert(k.into(), v.into());
+    }
+    let (panel, rules) = (r.path("panel.csv"), r.path("rules.toml"));
+    std::fs::write(&panel, format!("{}\n{}", h.line(), rows_csv(&rows))).unwrap();
+    std::fs::write(&rules, "[[rule]]\nid = \"A\"\nside = \"long\"\nentry_long_q = \"P50\"\ntarget = \"p50\"\nmax_weeks = 4\ncost_bp = 10\n").unwrap();
+    (panel, rules, cache.to_string_lossy().into_owned())
+}
+
+#[test]
+fn the_trades_refuse_the_windows_of_their_walk_forward_and_of_the_signal_and_stop_before_them() {
+    let r = Repo::new("trades");
+    r.hypothesis("wf-v1", "trade-walkforward", "2024-02-01", "");
+    r.hypothesis("rank", "value-rank", "2023-01-01", "");
+    let (panel, rules, cache) = panel_and_rules(&r);
+    let out = r.path("out.csv");
+    let run = |cache: &str, more: &[&str]| {
+        let mut a = args(&["--panel", &panel, "--rules", &rules, "--cache", cache, "--out", &out]);
+        a.extend(args(more));
+        trades(&r.0, &a)
+    };
+    // no bar is read before the refusal: a cache that does not exist gives the same text
+    let e = run(&cache, &["--end", "2024-06-30"]).unwrap_err();
+    assert!(e.starts_with("refused:") && e.contains("--read-window rank --read-window wf-v1"), "{e}");
+    assert_eq!(run(&r.path("no-such"), &["--end", "2024-06-30"]).unwrap_err(), e);
+    r.assert_nothing_written();
+    // with no --end nothing after 2022-12-31 is used: no signal, no entry and no exit, and the header has the day
+    run(&cache, &[]).unwrap();
+    let text = std::fs::read_to_string(&out).unwrap();
+    let days = |text: &str| -> Vec<String> { text.lines().filter(|l| l.starts_with("A,")).flat_map(|l| l.split(',').filter(|c| c.len() == 10 && c.starts_with("202")).map(str::to_string).collect::<Vec<_>>()).collect() };
+    assert!(text.lines().next().unwrap().contains("trades_end=2022-12-31"), "{text}");
+    assert!(!days(&text).is_empty() && days(&text).iter().all(|x| x.as_str() <= "2022-12-31"), "{text}");
+    assert!(!r.0.join("trading/runs").exists());
+    std::fs::remove_file(&out).unwrap();
+    // the named window gives the trades of 2023 and one record
+    let mut a = vec!["--end", "2023-12-31", "--read-window", "rank"];
+    a.extend(REASON);
+    run(&cache, &a).unwrap();
+    assert!(days(&std::fs::read_to_string(&out).unwrap()).iter().any(|x| x.as_str() > "2023-01-01"));
+    assert_eq!(r.records().iter().map(|v| v["window"]["read_hypothesis"].as_str().unwrap().to_string()).collect::<Vec<_>>(), ["rank"]);
+    assert_eq!(r.assert_rows_match(), 1);
 }
 
 /// A trades file of the current code and store: the signal of 2022-12-02 leaves on 2023-01-13.
@@ -457,6 +539,7 @@ fn trades_file(r: &Repo) -> (String, String) {
 fn the_walk_forward_refuses_a_window_that_an_exit_of_a_trade_reaches() {
     let r = Repo::new("wf");
     r.hypothesis("wf-v1", "trade-walkforward", "2023-01-01", "");
+    r.hypothesis("rank", "value-rank", "2023-01-10", "");
     let (trades, cache) = trades_file(&r);
     let out = r.path("out.csv");
     let run = |more: &[&str]| {
@@ -465,7 +548,9 @@ fn the_walk_forward_refuses_a_window_that_an_exit_of_a_trade_reaches() {
         crate::portfolio::walkforward::command(&r.0, &a)
     };
     let e = run(&[]).unwrap_err();
-    assert!(e.contains("--read-window wf-v1") && !e.contains("--end"), "{e}");
+    assert!(e.contains("--read-window wf-v1 --read-window rank") && !e.contains("--end"), "{e}");
+    r.assert_nothing_written();
+    std::fs::remove_file(hypotheses_dir(&r.0).join("rank.toml")).unwrap();
     r.assert_nothing_written();
     assert!(run(&["--read-window", "wf-v1"]).unwrap_err().contains("needs --read-reason"));
     assert!(run(&["--hypothesis", "no-such.toml", "--read-window", "wf-v1"]).unwrap_err().contains("is for a run with no hypothesis file"));

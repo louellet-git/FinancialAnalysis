@@ -16,7 +16,7 @@
 //! The page (`render`) has the five parts of the hypothesis, P1 to P5, each with its value, then the reported figures.
 
 use super::cli::{check_options, opt, publish, refuse_existing, write_new};
-use super::harness::{self, sha256_hex, Hypothesis, LastDay, Scope};
+use super::harness::{self, sha256_hex, Hypothesis, LastDay};
 use super::panel::Provenance;
 use super::risk;
 use super::trades::{check_fresh, load_bars, mark_return, Bar, Meta, Reason, HEAD_LINES, N_TRADE_COLUMNS};
@@ -59,7 +59,8 @@ fa portfolio walkforward --trades TRADES --out FILE [--placebo-trades FILE] [--m
                      Give it one time for each window that the run reaches. An ID that the run does not reach is an error.
   --read-reason TEXT necessary with --read-window: why you read the window. It goes into the window-read record.
   The windows (no --hypothesis): the last day of the run is the latest signal day or exit day of the trades files. The command
-  refuses a run that reaches the window of a registered trade-walkforward hypothesis and does not name it. It reads no price
+  refuses a run that reaches the window of a registered trade-walkforward, value-rank or value-rank-weekly hypothesis (the same
+  signal) and does not name it. It reads no price
   file and writes nothing. It also refuses if a hypothesis file cannot be read. A permitted read writes
   trading/runs/<id>/window-read-<UTC time>.json before it reads a price file, and the file stays if the run fails: commit it.
   The prices are market prices (daily bars), the list of tickers is today's list (survivorship).";
@@ -620,7 +621,7 @@ pub fn check_pair(real: &TradesFile, placebo: &TradesFile) -> Result<(), String>
     if real.rule_ids != placebo.rule_ids || real.costs != placebo.costs {
         return Err("the placebo trades have other rules than the real trades".into());
     }
-    for k in ["rules_sha256", "panel_sha256", "panel_start", "panel_end", "panel_paths", "panel_seed", "panel_tickers_sha256", "panel_table_sha256", "borrow_bp_default", "code_key", "store"] {
+    for k in ["rules_sha256", "panel_sha256", "panel_start", "panel_end", "trades_end", "panel_paths", "panel_seed", "panel_tickers_sha256", "panel_table_sha256", "borrow_bp_default", "code_key", "store"] {
         if real.meta.get(k) != placebo.meta.get(k) {
             return Err(format!("the placebo trades and the real trades differ in {k} ({} and {})", placebo.meta.get(k), real.meta.get(k)));
         }
@@ -687,7 +688,7 @@ pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
     let read_to = tf.trades.iter().chain(placebo.iter().flat_map(|p| p.trades.iter())).fold(last, |m, x| m.max(x.signal).max(x.exit));
     let permit = match opt(args, "--hypothesis") {
         Some(_) => None,
-        None => Some(harness::guard_windows(repo, Scope::Strategy(strategy), first, LastDay::Data(read_to), args)?),
+        None => Some(harness::guard_windows(repo, &harness::TRADES_AND_SIGNAL, first, LastDay::Data(read_to), args)?),
     };
     // Each registered window that this run reads gets a record BEFORE any price file is read (also a run that fails leaves it).
     let (code, dirty) = harness::code_state(repo);
@@ -806,7 +807,8 @@ pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
         }
         names.sort();
         names.dedup();
-        let bars = load_bars(&cache, &names);
+        // a run with no hypothesis file reads no bar after the last day that the guard checked
+        let bars = load_bars(&cache, &names, if permit.is_some() { read_to } else { i64::MAX });
         let t1 = std::time::Instant::now();
         let w = walk_file(&tf, &bars, min_trades);
         let pw = placebo.as_ref().map(|p| walk_file(p, &bars, min_trades));

@@ -1,6 +1,6 @@
 //! The command `fa portfolio backtest`.
 
-use super::harness::{self, Hypothesis, LastDay, Scope};
+use super::harness::{self, Hypothesis, LastDay};
 use super::strategies::{load_vintages_with, EqualWeight, Momentum, Pick, Signal, ValueRank, Vintages};
 use super::{perf_line, Config, Prices, Rebalance, Report};
 use crate::dcf::auto::{index_from_cache, DEFAULT_TABLE};
@@ -75,7 +75,7 @@ fa portfolio backtest --strategy NAME --start D [--end D] [OPTIONS]
                      Give it one time for each window that the run reaches. An ID that the run does not reach is an error.
   --read-reason TEXT necessary with --read-window: why you read the window. It goes into the window-read record.
   The windows (no --hypothesis): the command refuses a run that reaches the window of a registered hypothesis of the same
-  strategy (trading/hypotheses/*.toml) and does not name it. It refuses before it reads a price, and it writes nothing. With no
+  signal (trading/hypotheses/*.toml; value-rank, value-rank-weekly and dcf-sleeve have one signal, the P50 over the price) and does not name it. It refuses before it reads a price, and it writes nothing. With no
   --end, the run ends on the day before the first such window, and the output says so. The command also refuses if a
   hypothesis file cannot be read. A permitted read writes trading/runs/<id>/window-read-<UTC time>.json before the first
   price is read, and the file stays if the run fails: commit it.
@@ -96,7 +96,7 @@ fa portfolio calibrate --start D [--end D] [OPTIONS]
   --block-weeks N (26) block of the circular bootstrap, in weeks (the checks 13 and 52 are also printed)
   --boot-seed S (7)    seed of the bootstrap          --reps N (10000): resamples
   --stress-file FILE   stress windows, one line name,start,end (analysis/macro/stress-windows.csv); descriptive only
-  --read-window ID --read-reason TEXT   as for backtest: the windows of value-rank-weekly apply to this command. With no --end,
+  --read-window ID --read-reason TEXT   as for backtest: the windows of value-rank-weekly and value-rank apply. With no --end,
                        the measurement ends on the day before the first window that the call does not name.
   The command has no run log and no --hypothesis: it is an exploratory measurement, not a registered run.";
 
@@ -346,20 +346,9 @@ pub(super) fn calibrate(repo: &Path, args: &[String]) -> Result<(), String> {
     };
     // the registered windows of the weekly rule, before any price is read
     let asked_end = day_of(args, "--end")?;
-    let permit = harness::guard_windows(repo, Scope::Strategy("value-rank-weekly"), start, asked_end.map_or(LastDay::Open, LastDay::Asked), args)?;
+    let permit = harness::guard_windows(repo, &harness::P50_SIGNAL, start, asked_end.map_or(LastDay::Open, LastDay::Asked), args)?;
     // the record of each window that the run reads is written BEFORE the first price is read (also a run that fails leaves it)
-    let read_files = if permit.reads.is_empty() {
-        Vec::new()
-    } else {
-        let (code, dirty) = harness::code_state(repo);
-        let run = serde_json::json!({
-            "code": { "commit": code, "dirty": dirty },
-            "run": { "start": mapcheck::dates::format(start), "end": permit.known_end(asked_end).map(mapcheck::dates::format) },
-            "strategy": "value-rank-weekly", "command": harness::log_args(repo, args), "store": "<store>",
-            "history_incomplete": harness::history_state(repo),
-        });
-        harness::record_window_reads(repo, &permit, &harness::utc_stamp(harness::now_secs()), &run)?
-    };
+    let read_files = harness::record_reads_of(repo, &permit, start, asked_end, "value-rank-weekly", args)?;
     let Inputs { tickers, raw, prices, .. } = load_inputs(args, &cache)?;
     let spy_last = prices.0["SPY"].last().map(|x| x.0).ok_or("SPY has no prices")?;
     let (end, cut_note) = match asked_end {
@@ -528,7 +517,7 @@ pub(super) fn backtest(repo: &Path, given: &[String]) -> Result<(), String> {
     let asked_end = day_of(args, "--end")?;
     let permit = match &hyp {
         Some(_) => None,
-        None => Some(harness::guard_windows(repo, Scope::Strategy(strategy), start, asked_end.map_or(LastDay::Open, LastDay::Asked), args)?),
+        None => Some(harness::guard_windows(repo, &harness::window_strategies(strategy), start, asked_end.map_or(LastDay::Open, LastDay::Asked), args)?),
     };
 
     // `--live-closes`: the files of the run are checked before the record, and the run-time read comes after the guard and the record.

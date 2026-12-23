@@ -189,8 +189,8 @@ to trade: a monthly or quarterly top quintile (`value-rank`) and the weekly rule
       `analysis/priors/process_priors_2026-11-19.toml`, `trading/hypotheses/data/dcf_sleeve_universe.txt`). A panel with other
       inputs is refused with the name of the field (`check_use`). The options `--paths`, `--seed`, `--table`,
       `--tickers-file`, `--cost-bp` and `--hypothesis` are not allowed with this strategy.
-    - Window. The window of the family `dcf-sleeve` (from 2026-12-01) applies. With no `--end`, the report ends on
-      2026-11-30. A run that reaches the window needs `--read-window` and `--read-reason` (`trading/runs/README.md`).
+    - Window. The windows of the same signal apply (`value-rank-weekly` from 2018-01-01, `value-rank` from 2023-01-01, the sleeve
+      from 2026-12-01). With no `--end`, the report ends on 2017-12-31. A run that reaches a window needs `--read-window` and `--read-reason` (`trading/runs/README.md`).
     - No `--hypothesis`. The harness takes the file with the strategy `value-rank` and an out-of-sample window from
       2026-12-01. It cannot run this rule, and the file is not changed. The page says: "a report of the rule
       dcf-sleeve-paper-v1, not a run of the hypothesis". The command writes no run log.
