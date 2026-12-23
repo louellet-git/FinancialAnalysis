@@ -45,6 +45,8 @@ fa dcf auto TICKER [OPTIONS]
                   from a model that failed its tests B3 and B4: a screen, not for a decision)
                   base: base_roll (default 1: the four quarters to the last 10-Q; 0: the last fiscal year), roll_days, roll_scope,
                   roll_shorter (the limits of the roll, A-047)
+                  debt: debt_market (default 1: a company with a reported fair value of its debt and a maturity ladder has the
+                  debt of the bridge at market value, A-048; 0: the book value)
                   growth and fade: history_organic, own_sigma_nu, level_kappa, fade_to_cap, long_cap (the level of the
                   fade; else L), long_run (default 0.040: one number L for the fade level and the mean terminal
                   growth, the lower of the 10-year zero yield and this number, the growth of the economy of the FOMC
@@ -602,6 +604,7 @@ pub fn map_inputs_pit_periods(cache: &Path, tickers: &[String], as_of: &str, as_
 fn map_inputs_with(cache: &Path, tickers: &[String], as_of_day: i64, filed_cut: Option<&str>, periods: usize, jobs: Option<usize>) -> R<(Vec<AutoInputs>, f64)> {
     let (mut inputs, secs) = map_inputs_raw(cache, tickers, as_of_day, filed_cut, periods, jobs)?;
     // a utility needs the class numbers of the utilities on the date (computed from the facts filed on or before it)
+    super::debt_market::attach(&mut inputs, cache);
     super::auto_utility::attach_class(&mut inputs, cache, as_of_day, jobs);
     // a bank needs the set rules and the class numbers of the banks on the date
     super::auto_bank::attach_bank(&mut inputs, cache, as_of_day, jobs);

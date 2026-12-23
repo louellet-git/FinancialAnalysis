@@ -379,8 +379,8 @@ pub(crate) fn run(repo: &Path, args: &[String]) -> R<bool> {
         points.insert(t.clone(), pts);
     }
     let prices: HashMap<String, f64> = closes.iter().filter_map(|(t, (c, _))| c.map(|c| (t.clone(), c))).collect();
-    // the forward test keeps the base of its start, the last fiscal year, until a new version of the rule names base_roll=1 (A-047)
-    let cfg = ScreenConfig { table: &table, fade: &fade, rules: Rules { base_roll: false, ..Rules::default() }, sims: r.params.paths, seed: r.params.seed, implied_rate: false };
+    // the forward test keeps the base of its start, the last fiscal year, until a new version of the rule names base_roll=1 (A-047), and the book value of the debt (A-048)
+    let cfg = ScreenConfig { table: &table, fade: &fade, rules: Rules { base_roll: false, debt_market: false, ..Rules::default() }, sims: r.params.paths, seed: r.params.seed, implied_rate: false };
     let (rows, _) = screen_rows(&inputs, &cache, &cut, &prices, &cfg, None)?;
     let cands: Vec<Candidate> = rows
         .iter()

@@ -133,7 +133,7 @@ the market-data readers and the report are Rust code (`rust/src/dcf/`, `rust/src
 
 | File | What it is |
 |---|---|
-| `financial_analysis/standard_variables.toml` | The registry of standard variables (data, 1,385 lines): for each variable its alias tags in a fixed sequence, fallback formulas, unit, sign, core flag and memo flag; the rollups; the containment rules; the excluded tags with reasons. The Rust program `rust/mapcheck` uses it to make the variables. |
+| `financial_analysis/standard_variables.toml` | The registry of standard variables (data, 1,682 lines): for each variable its alias tags in a fixed sequence, fallback formulas, unit, sign, core flag and memo flag; the rollups; the containment rules; the pairs of a value and a book value of one scope; the excluded tags with reasons. The Rust program `rust/mapcheck` uses it to make the variables. |
 | `sec_contact.toml` (repo root) | The SEC contact (key `user_agent`): a project address, public on purpose. `mapcheck::http::sec_user_agent` reads it. The environment variable `SEC_USER_AGENT` replaces it. |
 
 ## Standard variables and `rust/mapcheck/` (2026-11-19)
@@ -579,6 +579,8 @@ data, run it, and test it. No hand input and no network. An automatic model is a
 | File (`rust/src/dcf/`) | Function |
 |---|---|
 | `auto.rs` | The builder `build`. Input: the standard variables of the company (`AutoInputs`, `YearData`), the parameter table with its fade cells, the market (`Market`: GSW curve, price, beta). Output: the model file (TOML, `engine = "paths"`), one row for each number with source and rule (`ExplainRow`), the warnings. It refuses (`Refusal`) with a reason. The helpers (`ar1_fit`, `own_sigma`, `tax_rate`, `regression_beta`, `load_curve`) are public and tested with a hand calculation. |
+| `debt_market.rs` | The debt of the bridge at market value (A-048): the facts of the last 10-K (`DebtNote`), the GSW curve of its date (`attach`), `M`, `R` and the correction in dollars. |
+| `debt_check.rs` | `fa dcf debt-check`: the test of A-048 against the reported fair values, from the company facts of the store (the functions of `debt_market.rs`). |
 | `auto_cli.rs` | `fa dcf auto TICKER` (map from the cache, build, print, run with `paths_cli::run`, price-implied values) and `fa dcf screen` (one row for each ticker; rayon over tickers). |
 | `auto_pit.rs` | `fa dcf pit`: the point-in-time test. `model_at` makes the model from the fiscal years up to the base year only. |
 | `assumptions.rs` | The register of the assumptions (`fa dcf assumptions`): one static row for each assumption, the default read from `Rules::default()`, the record, the state. `--effect` runs the screen and the point-in-time test twice (reuse of `screen_rows` and `pit_observations`). Its tests make the link to `docs/assumptions/`. |

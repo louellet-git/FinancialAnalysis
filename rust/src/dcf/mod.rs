@@ -34,6 +34,8 @@ pub mod calib_report;
 pub mod calibrate;
 pub mod classic;
 pub mod cli;
+pub mod debt_check;
+pub mod debt_market;
 pub mod driver;
 pub mod excess_return;
 pub mod float_level_rank;
@@ -65,6 +67,8 @@ pub mod wf_power;
 pub mod wf_stats;
 mod ziggurat_tables;
 
+#[cfg(test)]
+mod debt_market_tests;
 #[cfg(test)]
 mod auto_utility_tests;
 #[cfg(test)]

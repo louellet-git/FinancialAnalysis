@@ -136,6 +136,7 @@ fa dcf pit --template bank [--cut YEAR] [--counts-only] [--cache DIR] [--paths N
 fa dcf assumptions [--md]   # the register of the assumptions of the automatic model: id, rule key, default (read from the code), state, record, code place
 fa dcf assumptions --effect K=V[,K=V] --tickers-file F --cache DIR --as-of D [--cut Y] [--half H]   # the screen and the point-in-time test with the default rules and with the rules: one block for a record
 fa dcf returns [--cache DIR] [--rules K=V,..] [--lag DAYS] [--out FILE]   # the point-in-time model value (P50 / price) against the later 1-year and 3-year returns
+fa dcf debt-check --tickers-file F [--cache DIR]   # the test of the debt at market value (A-048) against the reported fair values: tables by year, coupon and scope; no price, no network
 fa dcf float-proxy check --cache DIR --tickers-file F   # price proxy from the 10-K cover float (SEC facts), scale filter, check against the closes; also: fa dcf float-proxy show TICKER
 fa dcf walkforward --cuts Y1..Y2 --cache DIR [--tickers-file F] [--out PAGE]   # the walk-forward test of the automatic model (design M2, phase 1): the table of each cut year from the facts filed by its end, the 10-K filings of the next year (date = filing date, first-reported facts, price of the next trading day), the parts S, P, H, B, V1, V2, V3 and one page; no network, no agent; on a list of today the page says SURVIVOR BIAS and the total is FAIL
 fa portfolio backtest --strategy value-rank|momentum --start D [--end D] [--rebalance monthly|quarterly] [--cost-bp N] [--tickers-file F] [--cache DIR] [--out FILE] [--hypothesis FILE] [--trades FILE] [--poison-check D]   # portfolio backtest (a run with a committed hypothesis file writes an add-only run log, trading/runs/): weights on each rebalance date, daily value, cost, SPY and an equal-weight line of the list as references (the ticker list is today's list: the result is too good); the output also has the risk outputs (drawdown, exposure, concentration, tail returns, stress windows), the deflated Sharpe ratio and the equal-weight line of the scored names
@@ -217,7 +218,7 @@ A case that runs longer than the deadline (default 30 minutes, `--timeout-mins N
 Companies use different XBRL tag names for the same line. For example, interest expense
 is `InterestExpense` for IBM, `InterestExpenseNonoperating` for Microsoft and
 `InterestExpenseDebt` for Chevron. The registry `financial_analysis/standard_variables.toml`
-gives each line one standard variable name (132 variables). The models read only these
+gives each line one standard variable name (154 variables). The models read only these
 names.
 
 The Rust program `rust/mapcheck` makes the standard variables. It is the only

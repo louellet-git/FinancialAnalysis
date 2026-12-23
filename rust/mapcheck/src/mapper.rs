@@ -481,6 +481,25 @@ pub fn resolve_period_with(registry: &Registry, facts: &CompanyFacts, end: &str,
         }
     }
 
+    // A value and a book value of one scope (`[[pair]]`): the first pair with both in one filing, else the value alone.
+    for pair in &registry.pairs {
+        let of = |tag: &crate::registry::Tag| guard.entries(facts, tag, "USD");
+        let value_of = |tag: &crate::registry::Tag| select(of(tag), end, forms, Period::Instant);
+        let both = pair.tags.iter().find_map(|(value, book)| {
+            let v = value_of(value)?;
+            let own: Vec<_> = of(book).iter().filter(|e| e.accn.as_deref().unwrap_or_default() == v.accn && e.filed.as_deref().unwrap_or_default() == v.filed).cloned().collect();
+            let b = select(&own, end, forms, Period::Instant)?;
+            Some(((pair.value, value, v), Some((pair.book, book, b))))
+        });
+        let alone = || pair.tags.iter().find_map(|(value, _)| Some(((pair.value, value, value_of(value)?), None)));
+        let Some((first, second)) = both.or_else(alone) else { continue };
+        for (i, tag, sel) in std::iter::once(first).chain(second) {
+            values[i] = Some(sel.value);
+            sources[i] = Some(tag.full.clone());
+            filed_dates[i] = Some(sel.filed).filter(|f| !f.is_empty());
+        }
+    }
+
     let (mut tag_values, mut tag_sources) = (values, sources);
     // The company-facts value stays in its own variable when the 10-K lines replace it.
     for (i, variable) in registry.variables.iter().enumerate() {
@@ -770,6 +789,21 @@ mod tests {
         let (r, p) = resolve(vec![("Revenues", flow(100.0)), ("CostOfRevenue", flow(60.0)), ("GrossProfit", flow(41.0))]);
         assert_eq!(p.get(&r, "gross_profit"), Some(41.0));
         assert_eq!(p.source(&r, "gross_profit"), "us-gaap/GrossProfit");
+    }
+
+    #[test]
+    fn a_pair_gives_the_fair_value_and_the_book_value_of_one_scope() {
+        let pair = |tags: Vec<(&'static str, Vec<crate::facts::Fact>)>| {
+            let mut all = vec![("Revenues", flow(100.0))];
+            all.extend(tags);
+            let (r, p) = resolve(all);
+            (p.get(&r, "debt_fair_value"), p.get(&r, "debt_fair_value_book"))
+        };
+        // the first pair with both values wins
+        assert_eq!(pair(vec![("DebtInstrumentFairValue", balance(95.0)), ("DebtInstrumentCarryingAmount", balance(101.0)), ("LongTermDebtFairValue", balance(90.0)), ("LongTermDebt", balance(100.0))]), (Some(90.0), Some(100.0)));
+        assert_eq!(pair(vec![("LongTermDebtFairValue", balance(90.0)), ("DebtInstrumentFairValue", balance(95.0)), ("DebtInstrumentCarryingAmount", balance(101.0))]), (Some(95.0), Some(101.0)));
+        // a mixed pair: the fair value alone
+        assert_eq!(pair(vec![("LongTermDebtFairValue", balance(90.0)), ("LongTermDebtNoncurrent", balance(100.0))]), (Some(90.0), None));
     }
 
     #[test]

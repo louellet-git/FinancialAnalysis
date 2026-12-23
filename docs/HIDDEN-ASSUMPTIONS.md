@@ -1991,6 +1991,8 @@ Number these in the next free numbers when the branch merges (the last number on
 
 **298. The filing list of a big filer is long.** JPMorgan has 26,603 recent filings and 72 older pages (73 requests); a normal company needs 1 to 5. Use the quarterly index for a full run. *Evidence:* `requests.log` of the sample run.
 
+**299. The fair value and the book value of the debt can have two scopes.** A filer gives `LongTermDebtFairValue` for all long-term debt and can have `LongTermDebtNoncurrent` as the only near book tag. The ratio is then 0.04 to 0.07 too high. `F` counts only for the pairs of `[[pair]]` in `standard_variables.toml` (A-048). *Evidence:* `fa dcf debt-check`, the table "level of F".
+
 ## Could not verify
 
 - (none of the named traps failed verification — all located in current code/docs; the

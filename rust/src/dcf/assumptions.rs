@@ -37,6 +37,8 @@ pub const OPEN_2026_11_21: &str = "measured 2026-11-21; off, the pairing at L is
 pub const FAILED_2026_12_22: &str = "failed B3 and B4 2026-12-22, off";
 /// A record that the model-change gate of 2026-12-22 decided (A-047).
 pub const DECIDED_2026_12_22: &str = "decided 2026-12-22";
+/// A record that passed the test D2 of its design (A-048).
+pub const DECIDED_2026_12_23: &str = "decided 2026-12-23";
 /// A record of an option that is measured and not adopted (A-010).
 pub const MEASURED_NOT_ADOPTED: &str = "measured 2026-11-21, not adopted";
 pub const CONVENTION: &str = "convention, not studied";
@@ -100,6 +102,7 @@ pub static TABLE: &[Assumption] = &[
     row!("A-046", "banks of the set have a value (off: no company of the template bank has a model)", "bank_model", |r| flag_text("bank_model", r.bank_model), "bank_model", Record::File("A-046-bank-set.md"), FAILED_2026_12_22, &["the set"]),
     row!("A-047", "base: the four quarters to the last 10-Q (off: the last fiscal year)", "base_roll", |r| flag_text("base_roll", r.base_roll), "base_roll", Record::File("A-047-base-four-quarters.md"), DECIDED_2026_12_22, &["base revenue"]),
     row!("A-047", "base: limits of the roll", "roll_days", |r| format!("{} days, {} of the revenue, {} years", r.roll_limits.days, pct1(r.roll_limits.scope), r.roll_limits.shorter), "roll_limits", Record::File("A-047-base-four-quarters.md"), DECIDED_2026_12_22, &[]),
+    row!("A-048", "debt of the bridge at market value (a reported fair value and a ladder; off: the book value)", "debt_market", |r| flag_text("debt_market", r.debt_market), "debt_market", Record::File("A-048-debt-at-market-value.md"), DECIDED_2026_12_23, &["debt at market value"]),
     row!("none", "statutory tax rate (when the effective rate is not stable)", "none", |r| pct2(r.statutory_tax), "statutory_tax", Record::None, CONVENTION, &[]),
     row!("none", "least number of fiscal years in the chain", "none", |r| format!("{} years", r.min_years), "min_years", Record::None, CONVENTION, &[]),
     row!("none", "slow-fade half-life when the table has no fade cells", "none", |r| format!("{} years", r.default_slow_half_life), "default_slow_half_life", Record::None, CONVENTION, &[]),
