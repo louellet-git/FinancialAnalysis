@@ -60,6 +60,8 @@ Correction of 2026-12-23 (rules G1 to G4 of the market gauge, `docs/QUALITY-STAN
 
 The long dividend model (Tables 1 to 3, since 1883) and the sources of the market's reasons do not change.
 
+The PDF copy of this page (`2026-11-30-market-premium.pdf`) was removed on 2026-12-23, because it did not have this correction. This file is the page.
+
 <div style="page-break-before: always"></div>
 
 ## The bridge of 2026 and the limits

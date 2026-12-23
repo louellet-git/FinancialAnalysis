@@ -20,8 +20,8 @@ S&P 500 companies with a model value is 1.0. A low premium means a high price.
    2019-01-04, 5.44% with these companies and 5.08% without them (0.35 points). Table 3 has each quoted date.
 4. **111 of the 415 weeks have a flag.** In such a week, one or two companies (three in no week) have no fixed point
    of the equity weight at the solution (assumption record A-039) and count as a value of 0. The flagged weeks are 16
-   weeks of 2020 and 95 weeks from 2024-05 to 2026-12. The effect on a median of about 400 companies is small, but it
-   is not zero, so the flag stays on each such row (`solution.csv`).
+   weeks of 2020, 77 weeks from 2024-05 to 2025-10 and 18 weeks from 2026-08 to 2026-12. The effect on a median of
+   about 400 companies is small, but it is not zero, so the flag stays on each such row (`solution.csv`).
 5. **Do not compare the level of this series with the weekly points of the store.** The store points of December
    (3.0% to 3.5%) use the default parameter table and the old base. This series uses the table that was cut before
    2017, so that a past week does not use later data. For 2026-12-11 the table moves the premium by about -1.1 to -1.2
@@ -50,6 +50,10 @@ S&P 500 companies with a model value is 1.0. A low premium means a high price.
 
 The line "Not in the median" is from `fa dcf implied` for the same date, store commit, table and rules. That command
 gives the same premium as the row of the series (2.33%).
+
+Each column of the files is a value of the list: no file has a name, a price or a return of a named company. The
+column `ret_w` is the median of the weekly price returns of the companies of the list. In 180 of the 414 weeks with a
+return the count of returns is odd, so that median is the return of one company; the file does not name it.
 
 A second build of the same code commit (SHA-256 49392e8985282a50..., made in a different folder) gives the same value
 as the row of the series, to the last digit, on six dates (the five dates of Table 3 and 2025-01-24).
