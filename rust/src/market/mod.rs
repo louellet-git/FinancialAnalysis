@@ -42,6 +42,7 @@ pub mod nasdaq_est;
 pub mod options;
 pub mod options_archive;
 pub mod options_cli;
+pub mod live_closes;
 pub mod price_cache;
 pub mod price_check;
 pub mod price_cli;

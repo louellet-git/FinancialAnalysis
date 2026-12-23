@@ -76,6 +76,7 @@ mod paths_tests;
 mod sleeve_tests;
 #[cfg(test)]
 mod miner_tests;
+#[cfg(test)]
 mod calibrate_tests;
 #[cfg(test)]
 mod runner_tests;

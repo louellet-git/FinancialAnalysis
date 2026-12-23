@@ -48,8 +48,9 @@ USAGE:
   fa backtest TICKER [--horizon Y] [--simulations N] [--seed S]
                                                   point-in-time vintage backtest of revenue and FCF projections (Rust)
   fa verdict TICKER [--price P] [--rf-date D|today] [--rf-base-date D] [--rating A-]
-             [--simulations N] [--seed S]
+             [--simulations N] [--seed S] [--live-closes]
                                                   Monte Carlo verdict; without --price: the last close of the price cache;
+                                                  --live-closes adds the closes after it from Alpaca, in memory (keys);
                                                   --rf-date takes the Treasury 10Y as rf,
                                                   --rating takes the kd spread of the rating (HQM basis + step; Treasury files)
   fa prices get TICKER... [--tickers-file F] [--source S] [--full]   daily price history into data/raw (fa prices --help)
@@ -309,6 +310,23 @@ fn verdict_cmd(fa: &Fa, rest: &[String]) -> financial_analysis::Result<ExitCode>
     let Some(ticker) = rest.first().filter(|t| !t.starts_with('-')) else {
         return Ok(usage_error("verdict needs a ticker"));
     };
+    // `--live-closes`: the close after the store rows, in memory; the report of the read goes to stderr (stdout is the JSON)
+    let live_on = rest.iter().any(|a| a == financial_analysis::market::live_closes::FLAG);
+    if live_on && flag("--price").is_some() {
+        return Ok(usage_error("verdict: --live-closes reads the price; do not give --price with it"));
+    }
+    let mut live_has_ticker = false;
+    if live_on {
+        let cache = financial_analysis::market::price_cli::cache_dir(&fa.repo);
+        match financial_analysis::market::live_closes::read(&fa.repo, &cache, std::slice::from_ref(ticker)) {
+            Ok(s) => {
+                // with no new row, the close is still the old one of the store, and the warning on its age must stay
+                live_has_ticker = s.added > 0;
+                eprint!("{}", s.text());
+            }
+            Err(e) => return Ok(usage_error(&e)),
+        }
+    }
     let price = match flag("--price") {
         Some(p) => match p.parse::<f64>() {
             Ok(p) => p,
@@ -322,7 +340,8 @@ fn verdict_cmd(fa: &Fa, rest: &[String]) -> financial_analysis::Result<ExitCode>
             Err(e) => return Ok(usage_error(&e)),
         },
     };
-    if flag("--price").is_none() {
+    // the age warning is about the store file; a run with a newer row in memory does not use the old close
+    if flag("--price").is_none() && !live_has_ticker {
         if let Some(w) = financial_analysis::sync::old_data_warning(&fa.repo, ticker, &[financial_analysis::sync::dataset::DataSet::Prices]) {
             eprintln!("fa: {w}");
         }

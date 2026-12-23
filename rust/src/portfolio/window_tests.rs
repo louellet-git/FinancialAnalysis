@@ -352,6 +352,15 @@ fn a_wrong_spelling_is_an_error_and_a_new_strategy_name_does_not_stop_a_run() {
 }
 
 #[test]
+fn a_run_with_live_closes_is_refused_before_the_run_time_read() {
+    // the run-time read needs a key: the refusal of the window comes first, so no key is asked for and no price is read
+    let r = Repo::momentum("live");
+    let e = r.run(&["--end", "2024-06-30", "--live-closes"]).unwrap_err();
+    assert!(e.starts_with("refused: a run with no hypothesis file") && !e.contains("APCA"), "{e}");
+    r.assert_nothing_written();
+}
+
+#[test]
 fn each_committed_hypothesis_file_passes_the_guard() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let files = std::fs::read_dir(hypotheses_dir(&repo)).unwrap().filter(|e| e.as_ref().unwrap().path().extension().is_some_and(|x| x == "toml")).count();

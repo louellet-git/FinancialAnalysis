@@ -39,7 +39,10 @@ gives the date of each download.
 - `fa prices get` and `fa sync` do not ask Yahoo, and they do not replace a stored Yahoo file unless a person names a source.
 - **Limit of past results (note of 2026-12-23):** results that used Yahoo bars (the option bots, the premium study, the futures tests, the
   total return of URA) stay as recorded. They cannot be extended from the same source.
-Each replacement has a ticket (`T-20261223-yahoo-*`). **Nasdaq pages: no new use**; the site refuses our client since 2026-12-17. Free sources of
+Each replacement has a ticket (`T-20261223-yahoo-*`). **Nasdaq pages: no new use** (Head of Staff, 2026-12-23); the site refuses our client since 2026-12-17.
+The terms page of Nasdaq is not read yet (it is on the list of the owner). So the daily update of the store asks for no price and no estimate since
+2026-12-23: the stored prices end on 2026-12-15 or 2026-12-16, and each program with a freshness check refuses them as prices of today. That is
+correct. The newer closes come from `--live-closes`. Free sources of
 estimates and earnings dates, and the BEA and BLS keys: `docs/research/estimates-source-2026-12-23.md`.
 
 | Data set | Sources in their order | Key | API or site | History on request | Live test | Command | `fa sync` (name, maximum age) |
@@ -269,6 +272,19 @@ Not read: a separate agreement for market data (IEX quotes) beyond these terms; 
     (196 of 200 random inactive symbols; read at run time, no copy). A symbol can belong to a new company later: join on the CIK and the exit date.
     *Open:* no clause was found or read for a study that reads many of them; the rule above applies (own aggregates only).
   - *Not in the documents:* a sentence on a private stored copy, or on a second reader. We take the strict reading.
+  - *The run-time read (`--live-closes`, `rust/src/market/live_closes.rs`).* `fa verdict`, `fa report`, `fa dcf implied`,
+    `fa dcf premium-series`, `fa portfolio panel` and `fa portfolio backtest` have it; it is off by default. One batch read on the
+    data host (`GET /v2/stocks/bars`, feed `sip`, `adjustment=split`, from 10 days before the last store row to the day before
+    today, 100 symbols a request, 0.4 s between requests). The one reader of the price files (`market/prices.rs`) adds the rows in
+    memory; a write of such a file is refused. Overlap days must agree with the store to 0.5%, or all differ by one split ratio.
+    No Alpaca close goes into a file for the store or the repo: the close column of `--values-out` is empty. `--per-ticker` is refused with
+    the option, because the weights and the parts of a ticker give its price move (Quality and Risk, 2026-12-23). An output file of such a
+    run is refused in the data cache and in a git work tree (not in an ignored folder), before the read.
+    Real run, 2026-12-22 (10 tickers with IBM, BRK-B and SPY, `fa dcf implied`, store 2b3d5f1b2): 1 request, newest date
+    2026-12-21, largest difference of the overlap days 0.000%. Without a key the command stops. Same day, `fa portfolio panel`
+    with `sp500.txt` and SPY: 6 requests, rows for 503 of 504 tickers, AES and TECH without the newest date (their rows end on
+    2026-12-01 and 2026-12-02).
+    Trap: `docs/traps/2026-12-22-live-closes-what-the-overlap-check-does-not-see.md`.
   - *Open:* the saved option chains (the entry above) have the same question. The Head of Staff asks the owner; his word of 2026-11-21
     stands until then, and nothing in the store changes.
 
