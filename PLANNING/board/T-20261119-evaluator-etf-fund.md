@@ -2,12 +2,12 @@
 id: T-20261119-evaluator-etf-fund
 title: Build the value model for ETFs and funds
 area: engine
-status: backlog
+status: in-progress
 owner: louellet-git
 head: fundamental
 order: 6
 story: E3.S5
-branch:
+branch: claude/f-fund-lookthrough-1223
 created: 2026-11-19
 acceptance: One command gives the look-through value of an ETF as the weighted sum of the model values of its holdings, with the share of the holdings that have a model, and the premium or discount of the price to the net asset value.
 ---
