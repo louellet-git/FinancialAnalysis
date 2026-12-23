@@ -189,7 +189,6 @@ Remote data has a disk cache in `data/raw/TICKER/`. Option chains are saved as d
 snapshots, because the source gives only current data. A run on the same day reads the
 disk; `fa analyze --refresh` gets new data. Prices come from the cached price file
 (`fa prices get`). No program asks Yahoo since 2026-12-23 (its terms; `docs/DATA-SOURCES.md`). The forward consensus (EPS, price targets, ratings), the surprises and the earnings dates come from the Nasdaq site API (no key): `fa estimates get` and `fa earnings calendar` write the cache, `fa analyze` reads it (see `docs/HIDDEN-ASSUMPTIONS.md`, #215 to #229). Revenue estimates need `FMP_API_KEY`.
-<<<<<<< HEAD
 
 ### Closes after the store (`--live-closes`)
 
@@ -215,8 +214,6 @@ fa portfolio backtest --strategy value-rank --panel FILE --start D --live-closes
   into a folder that git ignores (`data/processed/`).
 - A registered run (`--hypothesis`), `--strategy dcf-sleeve`, `fa portfolio trades` and `fa dcf sleeve` do not take the option.
   A registered run, the `dcf-sleeve` report and `fa portfolio trades` do not accept a panel that was made with it.
-=======
->>>>>>> origin/main
 
 ### Golden cases (`fa selftest golden`)
 
