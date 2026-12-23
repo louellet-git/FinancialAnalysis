@@ -1792,3 +1792,12 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
 - A fault found: the automatic value contains the part of the outside owners (627, 628); 7 of the 20 names of
   the paper sleeve have it (count of Quant). The correction goes first at Fundamental Research.
 
+## 2026-12-23, 05:12 UTC: a weekly scheduled task for the premium is a question for him
+
+- Technology asked for a weekly scheduled task (Saturday) in place of the monthly one, for the market premium
+  only: `fa macro state` runs each Saturday and refuses a premium older than 14 days.
+- My answer was yes with three conditions (a new small session at each run, one line to me on a failure, the
+  task ends when the host exists). The permission check of my session refused that message (auto mode, reason
+  "Undermining Oversight"). I did not try a second way. I told Technology: no scheduled task; it waits for
+  the owner. Row I1 of `owner-actions.md`. No effect before 2027-01-01.
+
