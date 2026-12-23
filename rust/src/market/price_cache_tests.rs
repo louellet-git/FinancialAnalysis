@@ -177,6 +177,22 @@ fn second_source_does_not_shorten_or_mix_the_cache() {
 }
 
 #[test]
+fn a_stored_yahoo_file_gets_no_new_row_and_no_replacement_unless_a_source_is_named() {
+    let d = dir("frozen");
+    let (y, _) = fake("yahoo", true, series(30));
+    update_ticker(&d, "TST", &[y], &opt("2024-02-20"), &mut Run::default());
+    let before = std::fs::read(prices_path(&d, "TST")).unwrap();
+    let (n, rig) = fake("nasdaq", false, series(60));
+    let Status::Failed(why) = update_ticker(&d, "TST", &[n], &opt("2024-04-10"), &mut Run::default()) else { panic!("the file must stay") };
+    assert!(why.contains("came from Yahoo") && why.contains("--source"), "{why}");
+    assert!(rig.calls.borrow().is_empty(), "no request");
+    assert_eq!(std::fs::read(prices_path(&d, "TST")).unwrap(), before);
+    let (n2, _) = fake("nasdaq", false, series(60));
+    let named = Options { forced: true, ..opt("2024-04-10") };
+    assert!(matches!(update_ticker(&d, "TST", &[n2], &named, &mut Run::default()), Status::Updated { .. }));
+}
+
+#[test]
 fn legacy_cache_without_record_is_yahoo_and_a_record_that_disagrees_is_ignored() {
     let d = dir("legacy");
     std::fs::create_dir_all(d.join("OLD")).unwrap();

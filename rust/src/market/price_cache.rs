@@ -265,6 +265,10 @@ pub fn update_with(cache: &Path, ticker: &str, mut order: Vec<&dyn PriceSource>,
     }
     if !opt.full && !opt.forced {
         if let Some((_, m)) = &existing {
+            // A stored Yahoo file is frozen (ruling of 2026-12-23): no new rows, and no replacement that nobody asked for.
+            if m.source == "yahoo" && !order.iter().any(|s| s.name() == "yahoo") {
+                return Status::Failed(format!("the stored prices end at {} and came from Yahoo: {}. To replace the file, name a source with --source", m.last_date, mapcheck::http::YAHOO_STOP));
+            }
             order.sort_by_key(|s| s.name() != m.source);
         }
     }
