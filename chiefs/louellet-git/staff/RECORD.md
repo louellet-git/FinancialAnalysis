@@ -1889,3 +1889,15 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
   window of 380,000 tokens (source "experiment"), so the test of row B2 is in part in place.
 - Board: 55 open tickets (72 at the start of the push).
 
+## 2026-12-23, 21:54 UTC: state after the wake; one more row for him
+
+- All work of Technology, Quant Research and Fundamental Research is on the remote; nothing was lost at the
+  stop. No control and no alarm missed a run from 12:00 to 16:00 UTC (Quality and Risk). Each head accepted
+  its share; I read the costs at my two looks each day (marks: Technology 1,585 USD, Fundamental 1,200, Quant
+  789).
+- On main: the model documents, all seven parts (660, 662, 665); the debt bridge rule R3 (667); the terminal
+  growth study, "not decided by data", switch off. Board: 50 open tickets.
+- Fundamental Research has no ticket that it can start (DUOL and ORCL wait for the owner; captive finance is
+  blocked). Its slots stay empty by my order. Row K1 of `owner-actions.md`: DUOL depth and the ORCL report,
+  with my recommendation (screening only; no ORCL report now).
+
