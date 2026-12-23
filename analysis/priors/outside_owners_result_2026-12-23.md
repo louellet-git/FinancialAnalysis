@@ -33,5 +33,6 @@ h is the outside part of the profit in the 3 years before the date. The truth is
 | The memo "not in the bridge" of `--explain` | The noncontrolling interest at book value | The book value was small (RYAN 4.38 USD a share), and no program compared it with the profit |
 | Tests with fixed answers | Companies with one class of shares | No case had an outside owner |
 
-No check compared who owns the profit with who owns the shares of the count. The new data check does this. Its fixed cases: a part of 60% gives the warning; units that are all in the diluted count (HESM) give none; an unknown part uses the book part.
+No check compared who owns the profit with who owns the shares of the count. The new data check does this. Its fixed cases: a part of 60% gives the warning; units that are all in the diluted count give none; an unknown part uses the book part.
+HESM gets a warning although a part of its units is in the count: the 3-year sum holds years in which the outside part was higher (design, section 10, point 6).
 **Limit:** the check finds this fault only. A claim with no tag in the SEC facts (for example a tax receivable agreement) stays hidden.
