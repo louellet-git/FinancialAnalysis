@@ -53,6 +53,9 @@ fa dcf auto TICKER [OPTIONS]
                   roll_shorter (the limits of the roll, A-047)
                   lenders: lender_refusal (default 1: no value for a company of the template standard that the lender rule finds;
                   0: the value of the free cash flow; the sleeve and the premium series have 0, record A-055)
+                  terminal limit: tg_cap_fade (default 0: the limit of the terminal growth by the growth process is the target of
+                  the path; 1: the long-run level, the target plus the drift of the fade; 2: the drift of the last
+                  projected year, for information only; an option that is measured and not adopted, record A-057)
                   debt: debt_market (default 0: the book value; 1: a company with a reported fair value of its debt and a maturity
                   ladder has the debt of the bridge at market value, A-048: an option, test D3 of its design is not judged)
                   growth and fade: history_organic, own_sigma_nu, level_kappa, fade_to_cap, long_cap (the level of the

@@ -451,6 +451,12 @@ BLS CPI, FRED, inflation, cross-checks), `rust/src/bonds.rs` (HQM, rating steps,
 `rust/src/verdict_rates.rs` (market `rf` and `kd_spread` in a driver model); the `Fa` struct in
 `lib.rs` keeps the method names and calls them.
 
+**Net-debt bridge (rule R3, `PLANNING/RULES.md`).** `bridge.rs` reads `analysis/<TICKER>/bridge.toml`: the date of the
+balance sheet, the net debt, one line for each item (amount, sign, source, reason), the items left out, the missing items
+and the review state. `fa dcf bridge` examines each file against the model files and `CAPITAL_OVERRIDES`. `fa dcf drivers`,
+`scenarios`, `classic`, `fa verdict`, `fa report` and `fa analyze` print one warning line to stderr for a hand model that fails. No engine reads the file,
+thus it changes no value. Tests: `bridge_tests.rs`.
+
 **Data.** `analysis/<TICKER>/driver_model.toml` (IBM, JNJ, ANT): drivers with their
 rationale text, correlations, segments, net debt, shares, horizon. The fixtures of
 the tests are in `rust/tests/fixtures/dcf/`. They are the recorded output of the Python

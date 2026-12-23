@@ -514,7 +514,7 @@ fn old_as_paths(old: &ModelSpec) -> (PathsSpec, BTreeMap<String, String>) {
         tax: TaxSpec { rate: get("tax_rate").mean, opening_loss: 0.0, loss_limit_share: 1.0 },
         discount: DiscountSpec { beta: param("beta"), erp: param("erp"), kd_spread: get("kd_spread").mean, equity_weight: get("equity_weight").mean, stub_years: None, year1_share: None, mid_year: false },
         rates: RatesSpec { rf: Some(param("rf")), ..RatesSpec::default() },
-        terminal: TerminalSpec { growth: param("terminal_growth"), cap_by_process: None, rf_margin: None, roic: None },
+        terminal: TerminalSpec { growth: param("terminal_growth"), cap_by_process: None, cap_fade: None, rf_margin: None, roic: None },
         failure: None,
         corr,
         shock_corr: vec![],
@@ -1056,6 +1056,48 @@ fn terminal_growth_caps_are_counted() {
     let spec = PathsSpec::from_toml(&text).unwrap();
     let (hand, _) = hand_value(&spec);
     assert!(rel(det.per_share[0], hand) < 1e-12);
+}
+
+/// A closed case with no random part (A-057): the target of gA is 5%, its drift ends at -2%, so its long-run level is 3%.
+/// The terminal growth is 3.5%. Without `cap_fade` the limit compares 3.5% with 5% and does not cut. With `"end"` it cuts
+/// to 3%: the value is the value of a file with a terminal growth of 3% and no limit.
+#[test]
+fn the_terminal_limit_can_use_the_long_run_level_of_the_process() {
+    let base = fixed_rate_toml("").replace("start = 0.30\ntarget = 0.05\n", "start = 0.30\ntarget = 0.05\ndrift = { start = 0.0, end = -0.02, ramp_years = 4 }\n");
+    let terminal = |lines: &str| PathsSpec::from_toml(&base.replace("growth = 0.03\n", lines)).unwrap();
+    let run = |s: &PathsSpec| {
+        let d = engine(s).deterministic().unwrap();
+        (d.per_share[0], d.flags[0] & CAP_PROCESS)
+    };
+    let fixed = |g: &str| run(&terminal(&format!("growth = {g}\n")));
+    // a file without the key gives the numbers of before
+    let old = terminal("growth = 0.035\ncap_by_process = \"gA\"\n");
+    assert_eq!(old.terminal.cap_fade, None);
+    assert_eq!(run(&old), fixed("0.035"));
+    assert!(rel(run(&old).0, hand_value(&old).0) < 1e-12);
+    // the correction: the level 5% - 2% = 3%
+    let new = run(&terminal("growth = 0.035\ncap_by_process = \"gA\"\ncap_fade = \"end\"\n"));
+    assert_eq!(new.1, CAP_PROCESS);
+    assert!(rel(new.0, fixed("0.03").0) < 1e-12 && new.0 < run(&old).0);
+    // "last_year" takes the drift of year 6: the ramp of 8 years is at -2% x 5/7 there, the level is 5% - 1.428571%
+    let slow = base.replace("ramp_years = 4 }", "ramp_years = 8 }");
+    let at = |mode: &str| run(&PathsSpec::from_toml(&slow.replace("growth = 0.03\n", &format!("growth = 0.04\ncap_by_process = \"gA\"\ncap_fade = \"{mode}\"\n"))).unwrap()).0;
+    let plain = |g: f64| run(&PathsSpec::from_toml(&slow.replace("growth = 0.03\n", &format!("growth = {g}\n"))).unwrap()).0;
+    assert!(rel(at("last_year"), plain(0.05 - 0.02 * 5.0 / 7.0)) < 1e-12);
+    assert!(rel(at("end"), plain(0.03)) < 1e-12);
+    // the level is cut at `lo` of the process
+    let low = base.replace("drift = { start = 0.0, end = -0.02, ramp_years = 4 }", "drift = { start = 0.0, end = -0.20, ramp_years = 4 }\nlo = -0.01");
+    let cut = PathsSpec::from_toml(&low.replace("growth = 0.03\n", "growth = 0.035\ncap_by_process = \"gA\"\ncap_fade = \"end\"\n")).unwrap();
+    let same = PathsSpec::from_toml(&low.replace("growth = 0.03\n", "growth = -0.01\n")).unwrap();
+    assert!(rel(run(&cut).0, run(&same).0) < 1e-12);
+    // a process with no drift: the key changes nothing, on each path
+    let text = |key: &str| fixed_rate_toml("").replace("growth = 0.03\n", &format!("growth = {{ mean = 0.04, std = 0.01 }}\ncap_by_process = \"gA\"\n{key}"));
+    let sim = |key: &str| engine(&PathsSpec::from_toml(&text(key)).unwrap()).simulate(2_000, 7, &Mods::default(), None, false).unwrap().per_share;
+    assert_eq!(sim(""), sim("cap_fade = \"end\"\n"));
+    // input errors
+    let bad = |lines: &str| PathsSpec::from_toml(&base.replace("growth = 0.03\n", lines)).and_then(|s| PathEngine::new(&s).map(|_| ())).unwrap_err().to_string();
+    assert!(bad("growth = 0.03\ncap_fade = \"end\"\n").contains("cap_by_process"));
+    assert!(bad("growth = 0.03\ncap_by_process = \"gA\"\ncap_fade = \"year10\"\n").contains("cap_fade"));
 }
 
 #[test]
