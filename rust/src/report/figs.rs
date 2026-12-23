@@ -5,6 +5,7 @@
 
 use super::fmt::*;
 use crate::curve::{civil_from_days, days_from_civil, parse_iso};
+use mapcheck::dates::add_days;
 use crate::dcf::backtest::BacktestResult;
 use crate::dcf::classic::{DcfAssumptions, DcfResult, Period};
 use crate::dcf::driver::{DriverDcfResult, DriverModel};
@@ -212,9 +213,9 @@ fn days(date: &str) -> i64 {
     parse_iso(date).unwrap_or(0)
 }
 
-pub fn add_days(date: &str, n: i64) -> String {
-    let (y, m, d) = civil_from_days(days(date) + n);
-    format!("{y:04}-{m:02}-{d:02}")
+/// The day `n` days from the date of a price row. A row date that is not a date stops the report with its name.
+fn window_start(date: &str, n: i64) -> Result<String, String> {
+    add_days(date, n).ok_or_else(|| format!("the date '{date}' of the price history is not a date (YYYY-MM-DD)"))
 }
 
 /// (ISO year, ISO week) of a date.
@@ -261,10 +262,10 @@ fn weekly<'a>(points: &[&'a PricePoint]) -> Vec<&'a PricePoint> {
 /// More points than this: weekly before the trailing year.
 pub const WEEKLY_LIMIT: usize = 2600;
 
-pub fn price_history_figure(points: &[PricePoint]) -> Fig {
+pub fn price_history_figure(points: &[PricePoint]) -> Result<Fig, String> {
     let last = &points[points.len() - 1].date;
     let pts: Vec<&PricePoint> = if points.len() > WEEKLY_LIMIT {
-        let cut = add_days(last, -365);
+        let cut = window_start(last, -365)?;
         let old: Vec<&PricePoint> = points.iter().filter(|p| p.date < cut).collect();
         let mut v = weekly(&old);
         v.extend(points.iter().filter(|p| p.date >= cut));
@@ -298,7 +299,7 @@ pub fn price_history_figure(points: &[PricePoint]) -> Fig {
         }],
     }));
     put(&mut layout, "xaxis.rangeselector", rangeselector(&[("1M", Some(1)), ("6M", Some(6)), ("1Y", Some(12)), ("5Y", Some(60)), ("Max", None)]));
-    fig(vec![trace], layout, 380)
+    Ok(fig(vec![trace], layout, 380))
 }
 
 pub type Stats = Vec<(&'static str, [f64; 3])>;
@@ -307,9 +308,9 @@ pub fn stat<'a>(stats: &'a Stats, key: &str) -> Option<&'a [f64; 3]> {
     stats.iter().find(|(k, _)| *k == key).map(|(_, v)| v)
 }
 
-pub fn valuation_zoom_figure(points: &[PricePoint], scenarios: &[Scenario], stats: &Stats) -> Fig {
+pub fn valuation_zoom_figure(points: &[PricePoint], scenarios: &[Scenario], stats: &Stats) -> Result<Fig, String> {
     let last = &points[points.len() - 1].date;
-    let cutoff = add_days(last, -730);
+    let cutoff = window_start(last, -730)?;
     let mut recent: Vec<&PricePoint> = points.iter().filter(|p| p.date >= cutoff).collect();
     if recent.is_empty() {
         recent = points.iter().collect();
@@ -344,10 +345,10 @@ pub fn valuation_zoom_figure(points: &[PricePoint], scenarios: &[Scenario], stat
     }
     let pad = if (hi - lo) * 0.06 != 0.0 { (hi - lo) * 0.06 } else { 1.0 };
     put(&mut layout, "yaxis.range", json!([lo - pad, hi + pad]));
-    put(&mut layout, "xaxis.range", json!([add_days(x_last, -183), x_last]));
+    put(&mut layout, "xaxis.range", json!([window_start(x_last, -183)?, x_last]));
     put(&mut layout, "xaxis.rangeselector", rangeselector(&[("1M", Some(1)), ("3M", Some(3)), ("6M", Some(6)), ("1Y", Some(12)), ("2Y", None)]));
     put(&mut layout, "margin", margin(46, 130, 30, 38));
-    fig(vec![trace], layout, 380)
+    Ok(fig(vec![trace], layout, 380))
 }
 
 // ---------------------------------------------------------------------------
@@ -854,7 +855,7 @@ pub fn hedgehog_figure(result: &BacktestResult, actuals: &BTreeMap<i32, f64>, la
 // Options market
 // ---------------------------------------------------------------------------
 
-pub fn iv_term_figure(metrics: &ChainMetrics, next_earnings: Option<&str>) -> Option<Fig> {
+pub fn iv_term_figure(metrics: &ChainMetrics, next_earnings: Option<&str>, calculated: bool) -> Option<Fig> {
     let ems: Vec<_> = metrics.expiries.iter().filter(|e| e.atm_iv.is_some()).collect();
     if ems.is_empty() {
         return None;
@@ -870,7 +871,7 @@ pub fn iv_term_figure(metrics: &ChainMetrics, next_earnings: Option<&str>) -> Op
     if let Some(ne) = next_earnings {
         vline(&mut layout, json!(ne), AXIS, 1);
         annotation(&mut layout, json!({"x": ne, "yref": "paper", "y": 0.02, "yanchor": "bottom", "xanchor": "left", "xshift": 6,
-                                        "text": format!("Earnings {ne}"), "showarrow": false, "font": font(11, INK_MUTED)}));
+                                        "text": format!("Earnings {ne}{}", if calculated { " (calculated)" } else { "" }), "showarrow": false, "font": font(11, INK_MUTED)}));
         if let Some(h) = ems.iter().find(|e| e.expiry.as_str() >= ne) {
             let iv = h.atm_iv.unwrap_or(0.0) * 100.0;
             annotation(&mut layout, json!({"x": h.expiry, "y": iv, "text": format!("Earnings hump \u{2014} {}%", fixed(iv, 1)), "showarrow": true,

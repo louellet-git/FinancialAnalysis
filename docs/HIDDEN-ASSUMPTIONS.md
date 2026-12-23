@@ -485,7 +485,7 @@ equal. The value of 2026-09-18 (7657.35) is the final settlement of the expiring
 it is not a multiple of the 0.25 tick. `ZQ=F` on 2026-11-19 was the January 2027 contract,
 not the front month. Do not join old and new values of a `=F` series without a test. For a
 curve, use explicit contract symbols (`fa futures curve`).
-*Evidence:* `rust/src/futures/yahoo.rs`; `fa futures history ES` and `fa futures history ESZ26`.
+*Evidence:* `rust/src/futures/yahoo.rs`; `fa futures history ES` and `fa futures history ESZ26` (deleted 2026-12-23 with the Yahoo code; this entry stays as the record).
 
 **71. A Yahoo daily bar is a close that Yahoo gives. It is not a confirmed settlement.** The
 date of a bar is the CME trade date. The time stamp is midnight New York, or 09:30 on a
@@ -496,7 +496,7 @@ value. Prices come as 32-bit floats (95.7025 comes as 95.70249938964844); the pr
 keeps the shortest text of the same 32-bit float. The volume of the newest daily bar was
 a copy of the day before for ES, ZN and ZQ on 2026-11-18. The program cannot compare the
 close with the exchange settlement, because no exchange file is available (trap 76).
-*Evidence:* `rust/src/futures/yahoo.rs` (`parse_chart`, tests).
+*Evidence:* `rust/src/futures/yahoo.rs` (`parse_chart`, tests) (deleted 2026-12-23 with the Yahoo code; this entry stays as the record).
 
 **72. Yahoo has almost no daily history for SOFR futures, and none for an expired contract.**
 For `SR3Z26`, 1646 of 1720 daily rows have no close; the last close before the running
@@ -505,7 +505,7 @@ SR1. `fa futures curve SR3` without `--date` uses the last trades; with `--date`
 on purpose. `ESU26` (expired 2026-09-18) gives HTTP 404, so the curve of a past date has
 only the contracts that still trade. A quote with no daily bar in the 7 days before the date
 gives no daily value and a note.
-*Evidence:* `rust/src/futures/yahoo.rs` (`series`, `MAX_STALE_DAYS`); `fa futures quote SR3Z26`.
+*Evidence:* `rust/src/futures/yahoo.rs` (`series`, `MAX_STALE_DAYS`); `fa futures quote SR3Z26` (deleted 2026-12-23 with the Yahoo code; this entry stays as the record).
 
 **73. The Cboe settlement file has no date inside, and it can show the wrong day.** For a
 date that is not past, Cboe gives the file of the last trade date (`dt=2026-11-20` gave
@@ -549,6 +549,7 @@ two checks are: the VIX settlement file against the Cboe history files, and the 
 of the 30-day fed funds contract of the current month against the average EFFR of the
 month (tolerance 5 bp). The second check can fail when the FOMC changes the target range
 inside the month. A pass of a check does not prove a price of another contract.
+Since 2026-12-23 only the VIX check runs: the price of the second check came from Yahoo, and the CME contracts have no price source.
 *Evidence:* `rust/src/futures/check.rs`; `fa futures check`.
 
 **77. The contract facts are typed from the exchange specifications.** The tick, the contract
@@ -1000,7 +1001,7 @@ cloud container, about half of the requests of `fa trade fetch` got HTTP 429 (20
 with 2 seconds between two requests. The program waits 30 seconds and asks one more time. If
 the answer is 429 again, it stops, and the cache files stay as they are. Run the command again
 later. It does not use a browser identity and it does not go around the limit.
-*Evidence:* `rust/src/trading/fetch.rs` (`refresh`, `BACKOFF_SECONDS`).
+*Evidence:* `rust/src/trading/fetch.rs` (`refresh`, `BACKOFF_SECONDS`) (deleted 2026-12-23 with the Yahoo code; this entry stays as the record).
 
 **91. Yahoo corrects the volume of recent bars, and the cache of an old run can have wrong
 volume.** The Python cache of 2026-11-18 had a volume of 59,627,886 for the hourly SPY bar of
@@ -1034,21 +1035,21 @@ the hour or of the 5 minutes, but not after 16:00; a daily bar after 16:00). A
 paper step during the session sees the bars that have ended. The live price row of Yahoo (a row
 with seconds, for example 09:35:26) is not a bar and the program drops it. On an early-close day
 Yahoo adds a row at 13:00 with no volume; the program drops it with `meta.tradingPeriods`.
-*Evidence:* `rust/src/trading/fetch.rs` (`rows_from_chart`).
+*Evidence:* `rust/src/trading/fetch.rs` (`rows_from_chart`) (deleted 2026-12-23 with the Yahoo code; this entry stays as the record).
 
 ## Report, market data and company data in Rust (added 2026-11-19, branch `claude/report-rust`)
 
 **140. Prices are adjusted for splits and dividends.** The Python code used `yfinance` with
 `auto_adjust=True`: open, high and low are multiplied by `adjclose / close`, and the close is the adjusted
-close. The Rust code does the same with the `adjclose` array of the Yahoo chart reply (`includeAdjustedClose=true`).
+close. The Rust code did the same with the `adjclose` array of the Yahoo chart reply until 2026-12-23; the stored files have these values.
 Thus an old close in `data/raw/<T>/prices.json` is not the price of that day. Each new dividend changes
 all older rows, and a cache file that is old has rows that differ from a new download. The last row is the
 live row of the running session, as in the Python code. A row with no open, high, low or close is dropped
 (the Python code wrote `NaN`, which is not JSON); a row with all prices and the volume empty or zero is dropped.
 The date of a row is the New York date (`America/New_York` is the time zone of all U.S. stocks; for another
 zone the program uses the offset of `meta.gmtoffset`).
-*Evidence:* `rust/src/market/prices.rs`; the fixture `rust/tests/fixtures/market/yahoo_prices.json` is made with the
-functions of yfinance (`parse_quotes`, `fix_Yahoo_returning_live_separate`, `auto_adjust`).
+*Evidence:* the rows of `rust/tests/fixtures/market/yahoo_prices.json`, made with the functions of yfinance
+(`parse_quotes`, `fix_Yahoo_returning_live_separate`, `auto_adjust`).
 
 **141. Yahoo answers HTTP 429 to the prices request from the container.** Tested 2026-11-19: two requests,
 some minutes apart, both HTTP 429. The program does not get around this and does not imitate a browser. It
@@ -1056,7 +1057,7 @@ says "Yahoo answered HTTP 429 (too many requests)". A cache file stays as it is:
 answer of 429, the old file is used and the message says so. With no cache file, the prices are empty and
 the other sheets are still written. The price loader was tested with a fixture reply and with the cache of the
 Python code, not with a live reply.
-*Evidence:* `rust/src/market/prices.rs` (`load_prices`), test `a_cache_file_is_used_and_a_refresh_that_fails_keeps_it`.
+*Evidence:* `rust/src/market/prices.rs` before 2026-12-23. Since then this command asks no price source; the entry is the record.
 
 **142. The forward consensus and the earnings dates have no source in Rust.** `estimates.py` and
 `load_earnings_surprises` used `yfinance`. Its endpoints need a cookie and a crumb, and Yahoo refuses them for a
@@ -1128,8 +1129,8 @@ errors for IBM, JNJ and KO.
 
 **149. Without `--price` the report uses the last close of the price history.** The Python script asked
 `yfinance` for the live price. The Rust report reads `data/raw/<TICKER>/prices.json` (the cache file of
-`fa analyze`), and asks the Yahoo chart endpoint only when there is no cache file (HTTP 429 is common: #141). An
-old cache file gives an old price. The header says where the price comes from (`last close $X (data/raw/<T>/prices.json)`).
+`fa prices get`), and asks no price source when there is no cache file (since 2026-12-23). An
+old cache file gives an old price. The header says where the price comes from (`last close $X (data/raw/<T>/prices.json, source S)`).
 For a decision, give the price: `fa report IBM --price 228.53`.
 *Evidence:* `rust/src/report/mod.rs` (`make_report`); the test `without_a_price_the_report_uses_the_last_close_and_says_so`.
 
@@ -1514,7 +1515,7 @@ empty reply from `stocks`. `SPY` works with Nasdaq, so the market index for the 
 one time, then stopped the source for the run and kept the cache, as the rules say. The old URL `range=max&interval=1d` gave
 164 rows for MSFT in one test (a coarse interval). The program now sends `period1=0&period2=<end>&interval=1d`. This change was not
 verified against the real site, because Yahoo did not answer.
-*Evidence:* `Yahoo::url`, `prices::url`.
+*Evidence:* `Yahoo::url`, `prices::url` (deleted 2026-12-23 with the Yahoo code; this entry stays as the record).
 
 **206. The Tiingo loader was written without a key (it ran on 2026-11-20, see #284).** It follows `tiingo.com/documentation/end-of-day` (read on 2026-11-19): the endpoint
 `https://api.tiingo.com/tiingo/daily/<ticker>/prices?startDate=...&endDate=...`, the fields `date, close, high, low, open, volume, adjClose,
@@ -1762,7 +1763,7 @@ trusts the return value would write "updated" for an old file. The runner checks
 fails and a second download that works in the same item can still look like a good item.
 *Evidence:* `rust/src/sync/runner.rs` (`refreshed`, `job_futures`); `rust/src/hostnet.rs` (`HostStat::errors`).
 
-**252. One queue for each host group, not for each address.** `api.nasdaq.com` is `nasdaq`; `query1` and `query2` of Yahoo are `yahoo`; the SEC has three names. The groups are in `hostnet::GROUPS`. A new site that is not in the
+**252. One queue for each host group, not for each address.** `api.nasdaq.com` is `nasdaq`; `data.alpaca.markets` is `alpaca`; the SEC has three names. The groups are in `hostnet::GROUPS`. A new site that is not in the
 table is its own group by host name. Two names of one real host in two groups would break the pause rule. The SEC client of `mapcheck` has its own pause (0.15 s) and is one thread; the sync adds a gap between two SEC items.
 *Evidence:* `rust/src/hostnet.rs` (`GROUPS`, `group_of`), `rust/src/sync/exec.rs` (`job_gap`).
 
@@ -2003,6 +2004,7 @@ with item 2.02 early in the quarter (ABBV, TSLA, FANG and others) gets a date ab
 a year before + 364 days gets the date of the next quarter when the old date has passed. (c) A change of the fiscal year moves the real date by
 weeks (FDX, FERG in 2026). Measured on reports from 2024: the real date is more than 3 days earlier than the calculated date for 5% to 8%.
 The output says "calculated, not announced" and gives a 90% range; the range is from the events before 2024.
+New rules for (a) and (b) failed their test on 2026-12-23 (more early reports at 60, 30 and 14 days), so the behaviour stays. `fa report` shows the same calculated date.
 *Evidence:* `docs/research/earnings-date-error-2026-12-23.md`; `fa earnings date-error`; test `three_methods_at_one_day`.
 
 **301. The 8-K list of the earnings dates holds only the recent part of the SEC filing list.** `mapcheck::sec::earnings_filings` reads

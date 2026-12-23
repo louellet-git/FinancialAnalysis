@@ -51,7 +51,8 @@ pub struct RoeYear {
     pub end: String,
     /// The filing date of the year (`YearData::filed`).
     pub filed: String,
-    /// The calendar year of the middle of the fiscal year (the label of the panel).
+    /// The calendar year of the middle of the fiscal year (the label of the panel). 0: `end` is not a date; the row then has no
+    /// ROE and no payout.
     pub year: i32,
     /// Net income to common over the common equity of the year before; `None`: no year before in sequence, a value missing,
     /// or the ROE is outside `ROE_LIMITS`.
@@ -93,7 +94,10 @@ pub fn roe_years_in(years: &[YearData], limits: (f64, f64)) -> Vec<RoeYear> {
             }
             _ => (None, None),
         };
-        out.push(RoeYear { end: y.end.clone(), filed: y.filed.clone(), year: super::backtest::add_days(&y.end, -182).get(..4).and_then(|x| x.parse().ok()).unwrap_or(0), roe, payout, net_payout, equity: y.equity_common, shares: y.shares });
+        // An end that is not a date: the row has no label (year 0) and gives no ROE and no payout, so no statistic reads it.
+        let year = super::panel::label_year(&y.end);
+        let (roe, payout, net_payout) = if year.is_some() { (roe, payout, net_payout) } else { (None, None, None) };
+        out.push(RoeYear { end: y.end.clone(), filed: y.filed.clone(), year: year.unwrap_or(0), roe, payout, net_payout, equity: y.equity_common, shares: y.shares });
     }
     out
 }

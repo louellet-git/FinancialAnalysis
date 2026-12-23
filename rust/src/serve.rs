@@ -36,14 +36,12 @@ pub struct Ctx {
     /// The SEC cache of mapcheck (`<repo>/data/raw`).
     pub cache: PathBuf,
     pub registry: Registry,
-    /// Gets a web address (the price history of a report, when the cache has none). Tests set a function that does not use the network.
-    pub fetch: fn(&str) -> Result<Vec<u8>, String>,
 }
 
 impl Ctx {
     pub fn new(fa: Fa) -> Result<Ctx, String> {
         let cache = fa.repo.join("data").join("raw");
-        Ok(Ctx { fa, cache, registry: Registry::embedded()?, fetch: financial_analysis::market::download })
+        Ok(Ctx { fa, cache, registry: Registry::embedded()? })
     }
 }
 
@@ -425,7 +423,7 @@ fn report_error(text: &str) -> Reply {
         let ticker = text.split_whitespace().skip_while(|w| *w != "for").nth(1).unwrap_or("TICKER").trim_end_matches(['.', ',']);
         return Reply::error(404, text, &format!("Import the company data first: fa import {ticker}"));
     }
-    if ["Yahoo", "HTTP", "timed out", "connection"].iter().any(|w| text.contains(w)) {
+    if ["HTTP", "timed out", "connection"].iter().any(|w| text.contains(w)) {
         return Reply::error(502, text, "A data site did not answer or refused the request. Try again later.");
     }
     Reply::error(502, &format!("The report cannot be made: {text}"), "")
@@ -447,7 +445,7 @@ fn report_make(ctx: &Ctx, q: &HashMap<String, String>) -> Answer {
     let force = q.get("force").map(|v| v == "1" || v == "true").unwrap_or(false);
     let made_now = force || !path.is_file();
     if made_now {
-        let built = financial_analysis::report::make_report(&ctx.fa.repo, &ticker, price, &financial_analysis::market::today_iso(), &ctx.fetch)
+        let built = financial_analysis::report::make_report(&ctx.fa.repo, &ticker, price, &financial_analysis::market::today_iso())
             .map_err(|e| report_error(&e))?;
         financial_analysis::market::write_atomic(&path, &built.html())
             .map_err(|e| Reply::error(500, &format!("Cannot save the report {}: {e}", path.display()), ""))?;
@@ -642,14 +640,8 @@ mod tests {
         root
     }
 
-    fn offline(_: &str) -> Result<Vec<u8>, String> {
-        Err("offline".to_string())
-    }
-
     fn ctx(root: &Path) -> Ctx {
-        let mut c = Ctx::new(Fa::new(root)).unwrap();
-        c.fetch = offline;
-        c
+        Ctx::new(Fa::new(root)).unwrap()
     }
 
     fn body(r: &Reply) -> Value {
@@ -918,7 +910,7 @@ mod tests {
         let nodata = report_error("No saved data for ZZZ at /x/ZZZ.json. Run: fa import ZZZ");
         assert_eq!(nodata.status, 404);
         assert!(body(&nodata)["hint"].as_str().unwrap().contains("fa import ZZZ"));
-        let net = report_error("Yahoo answered HTTP 429 (too many requests)");
+        let net = report_error("HTTP 429 for https://x");
         assert!(body(&net)["hint"].as_str().unwrap().contains("Try again later"));
         let other = report_error("TEST: no annual (10-K) periods available.");
         assert!(body(&other)["error"].as_str().unwrap().starts_with("The report cannot be made"));

@@ -23,7 +23,7 @@ use super::classic::{Company, Period};
 use super::nprandom::Pcg64;
 use super::stats::{mean, percentile, sorted_copy, std_pop};
 use super::DcfError;
-use crate::curve::{civil_from_days, days_from_civil};
+use mapcheck::dates::add_days;
 use std::collections::BTreeMap;
 
 /// Up to the last 5 clean annual periods give the parameters (same as the classic engine).
@@ -43,16 +43,6 @@ pub fn data_flag(ticker: &str, year: i32) -> Option<&'static str> {
         ("IBM", 2019 | 2020) => Some(IBM_FLAG),
         _ => None,
     }
-}
-
-/// `date + days` for an ISO date text.
-pub fn add_days(date: &str, days: i64) -> String {
-    let p: Vec<i64> = date.split('-').filter_map(|x| x.parse().ok()).collect();
-    if p.len() != 3 {
-        return date.to_string();
-    }
-    let (y, m, d) = civil_from_days(days_from_civil(p[0], p[1], p[2]) + days);
-    format!("{y:04}-{m:02}-{d:02}")
 }
 
 /// Annual (10-K) periods with `filed_date <= as_of` (all of them when `as_of` is `None`),
@@ -261,7 +251,10 @@ pub fn run_backtest(company: &Company, horizon: usize, n: usize, seed: u64) -> B
     let mut vintages = Vec::new();
     let mut skipped = Vec::new();
     for anchor in &clean {
-        let as_of = add_days(&anchor.period_end, FILING_LAG_DAYS);
+        let Some(as_of) = add_days(&anchor.period_end, FILING_LAG_DAYS) else {
+            skipped.push((anchor.period_end.clone(), format!("the period end '{}' is not a date (YYYY-MM-DD)", anchor.period_end)));
+            continue;
+        };
         let visible = vintage_periods(company, &as_of);
         let params = match mechanical_params(&visible, &company.ticker, Some(&as_of)) {
             Ok(p) => p,

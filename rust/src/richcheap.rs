@@ -8,6 +8,7 @@
 //! The command gives candidates. It does not give arbitrage. See `LIMITS`.
 
 use crate::curve::{self, Bond, Day};
+use crate::dcf::stats::median;
 use crate::fit::{self, Excluded, Nss, Sec};
 use crate::prices::Quote;
 use crate::recon::{bucket, BUCKET_ORDER};
@@ -123,11 +124,12 @@ fn neighbours(pool: &[(f64, f64, f64)], i: usize, k: usize) -> (f64, f64, f64) {
     idx.sort_by(|&a, &b| (pool[a].0 - pool[i].0).abs().total_cmp(&(pool[b].0 - pool[i].0).abs()));
     idx.truncate(k);
     let r: Vec<f64> = idx.iter().map(|&j| pool[j].1).collect();
-    let mut c: Vec<f64> = idx.iter().map(|&j| pool[j].2).collect();
-    let med = fit::median(&mut r.clone());
-    let mut dev: Vec<f64> = r.iter().map(|x| (x - med).abs()).collect();
-    let mad = 1.4826 * fit::median(&mut dev);
-    (med, mad, fit::median(&mut c))
+    let c: Vec<f64> = idx.iter().map(|&j| pool[j].2).collect();
+    let of = |v: &[f64]| median(v).unwrap_or(f64::NAN);
+    let med = of(&r);
+    let dev: Vec<f64> = r.iter().map(|x| (x - med).abs()).collect();
+    let mad = 1.4826 * of(&dev);
+    (med, mad, of(&c))
 }
 
 fn nonzero(x: f64) -> Option<f64> {
@@ -286,9 +288,9 @@ fn finish_rows(rows: &mut [Row]) {
         by_bucket.entry(bucket(r.years)).or_default().push(r.ba_bp);
     }
     let all: Vec<f64> = by_bucket.values().flatten().copied().collect();
-    let global = fit::median(&mut all.clone());
+    let global = median(&all).unwrap_or(f64::NAN);
     let medians: std::collections::BTreeMap<&str, f64> =
-        by_bucket.iter_mut().map(|(k, v)| (*k, fit::median(v))).collect();
+        by_bucket.iter().map(|(k, v)| (*k, median(v).unwrap_or(f64::NAN))).collect();
     for r in rows.iter_mut() {
         if r.ba_source == "assumed" {
             r.ba_bp = medians.get(bucket(r.years)).copied().unwrap_or(global);

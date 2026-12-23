@@ -74,6 +74,7 @@ pub fn month_windows(from: &str, to: &str) -> Vec<(String, String)> {
 /// Get the bars of `from` to `to` into `file`. Returns the numbers; on an error the months done stay in the file.
 #[allow(clippy::too_many_arguments)]
 pub fn sync(client: &Client, file: &Path, symbol: &str, minutes: i64, from: &str, to: &str, feed: &str, now: i64, progress: &mut dyn FnMut(&str)) -> Result<Stats, String> {
+    super::live_closes::refuse_price_file(file)?;
     let today = iso(now.div_euclid(86_400) as i32);
     let mut text = match std::fs::read_to_string(file) {
         Ok(t) => Some(t),
@@ -218,6 +219,19 @@ mod tests {
         assert_eq!(month_windows("2024-01-15", "2024-03-10"), [("2024-01-15".into(), "2024-01-31".into()), ("2024-02-01".into(), "2024-02-29".into()), ("2024-03-01".into(), "2024-03-10".into())]);
         assert_eq!(month_windows("2023-12-30", "2024-01-02").len(), 2);
         assert!(month_windows("2024-02-01", "2024-01-01").is_empty());
+    }
+
+    #[test]
+    fn no_bar_goes_into_a_clone_of_the_store() {
+        let d = dir("git-clone");
+        assert!(std::process::Command::new("git").arg("-C").arg(&d).args(["init", "-q"]).status().unwrap().success());
+        let (calls, seen) = (Rc::new(Cell::new(0)), Rc::new(RefCell::new(vec![])));
+        let client = Client::new(keys(), server(None, calls.clone(), seen));
+        let now = parse_rfc3339("2026-11-19T12:00:00Z").unwrap();
+        let file = d.join("trading/SPY_5m.csv");
+        let e = sync(&client, &file, "SPY", 5, "2024-01-15", "2024-03-10", "iex", now, &mut |_| {}).unwrap_err();
+        assert!(e.contains("must not go into the store"), "{e}");
+        assert_eq!((calls.get(), file.exists()), (0, false), "no request and no file");
     }
 
     #[test]
