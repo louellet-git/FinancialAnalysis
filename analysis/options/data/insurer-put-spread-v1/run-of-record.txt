@@ -101,4 +101,13 @@ model, real strikes, the bar period; measurement, no verdict on the edge | 2026-
 [model, real strikes, the bar period; measurement, no verdict on the edge] full losses 0; line-stop events (2 in 60 days, not applied) 0
 [model, real strikes, the bar period; measurement, no verdict on the edge] net per year -54 USD = -0.03% of the design capital, -0.07% of the largest assignment cash
 
-=== gap, [model] less [Alpaca historical bars]: this part was removed on 2026-12-23 (ruling of Quality and Risk on values from Alpaca data) ===
+=== gap; measurement, no verdict on the edge: [model] less [Alpaca historical bars], the same contracts and dates ===
+label | quantity | n | median | mean | mean abs | sd | p5 | p95
+gap; measurement, no verdict on the edge | spread (short less long), USD per share | 487 | 0.120 | 0.140 | 0.186 | 0.238 | -0.107 | 0.467
+gap; measurement, no verdict on the edge | short put, USD per share | 487 | 0.375 | 0.501 | 0.526 | 0.549 | -0.065 | 1.401
+gap; measurement, no verdict on the edge | long put, USD per share | 487 | 0.256 | 0.362 | 0.402 | 0.487 | -0.131 | 1.124
+gap; measurement, no verdict on the edge | short put, vol points | 487 | 1.175 | 1.233 | 1.329 | 1.116 | -0.262 | 3.281
+gap; measurement, no verdict on the edge | long put, vol points | 487 | 0.920 | 1.010 | 1.183 | 1.153 | -0.466 | 3.172
+gap; measurement, no verdict on the edge | credit at entry, USD per spread | 36 | 21.595 | 15.047 | 27.254 | 29.409 | -35.245 | 45.579
+dropped from the gap: {"close below 0.10 USD": 52, "no bar of a leg": 14, "volume below the minimum": 73}
+gap; measurement, no verdict on the edge: the same spreads and dates: net [model] -483 USD; net [Alpaca historical bars] -298 USD

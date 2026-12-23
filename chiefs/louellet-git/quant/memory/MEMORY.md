@@ -23,7 +23,7 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
    (b) branch claude/quant-targets-batch; (c) claude/quant-orders-journal-403; (d) claude/quant-paper-split (paper.rs is a folder
    of 43 files; `fa algo report`, `gate` and `admit` print the same text as before). Then tell Technology that my files are free.
 2. The option insurer (SPY put spreads) is stopped (Head of Staff, 12-22): the one test is a FAIL, -23.9 USD a spread against
-   44.7. The credit cut decides it (without it +67.6; from bars of 2024 to 2026). PR 585 is closed; its branch stays, with
+   44.7. The credit cut decides it (from bars of 2024 to 2026; no page gives the result without it). PR 585 is closed; its branch stays, with
    five open changes in `done/T-20261222-insurer-order-code`. Next idea: `trading/research/2026-12-22-queue-candidates.md`
    (run none; filters accepted, Quality writes A1) and `2026-12-22-breadth.md` (110 names or more), `2026-12-22-live-records.md` (the search through published signals is stopped by the Head of Staff; the owner says where to search next). Stock backtests: the window guard is on main (PR 611); a read of a registered window needs `--read-window`, a reason that Quality accepts, and its record in the commit.
 3. `T-20261214-e7-signals`: signal B failed all four tests (PR 565, merged). Signal A is "not decided"; only
