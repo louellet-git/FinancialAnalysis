@@ -30,3 +30,8 @@ income (40 insurers in the panel). Data to check first: losses and expenses that
 the combined ratio; life insurers and property insurers need different drivers.
 
 Test: fixed answers with all shocks off; the point-in-time test for the 40 insurers.
+
+Result 2026-12-23: the code is ready and the point-in-time test ran one time: coverage FAIL (3 of 4 cells) and C5 FAIL
+(`analysis/priors/insurer_value_model_result_2026-12-23.md`). The model is a labelled screen, off by default, with no second try on the
+same years. One part of the acceptance is not met: the model has no underwriting and investment drivers, because the facts give no one
+definition of the combined ratio (`docs/models/insurer-value.md`, Limits).
