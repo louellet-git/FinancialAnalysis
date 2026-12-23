@@ -1850,3 +1850,20 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
   covers exactly these files, and it had not read it). Technology removed nothing. The files stay; row B1 is
   optional again.
 
+## 2026-12-23, 10:13 UTC: digest of main since 03:15 UTC, and one decision
+
+- Board: 55 open tickets (72 at 00:40 UTC). 164 commits on main since 00:40 UTC.
+- On main: Yahoo loaders removed and the tests in half the time (refactoring); the Alpaca and Cboe values off
+  the quant pages (645) and off the niches page (647) and the December brief (642); `fa macro state` prints
+  "no permitted source" for the premium (648); `fa dcf fund`, the look-through value of an ETF (659); the REIT
+  and insurer evaluators (651); the run record test (658).
+- The outside owners fault: the correction failed its test O1 in the three bands, so the value is not
+  changed. The program gives a warning and a row of `--explain` (assumption record A-053). The paper list was
+  run again without these companies. The next step would be the count of the partnership units (76% of the
+  build set found; 80% is necessary; one last try).
+- Failed with evidence: the parser of company data of 2001 to 2008 from 10-K tables (its test T1 failed on
+  two counts).
+- My decision at 10:15 UTC: Fundamental Research has two free agent slots and takes two tickets of Quality
+  and Risk (`T-20261120-model-docs-backlog` parts 1 to 4, `T-20261025-bridge-per-ticker-rule`); Quality stays
+  the gate. No second bank model with no new evidence.
+
