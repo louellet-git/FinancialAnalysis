@@ -18,3 +18,5 @@ as `T-20261223-rf-stage-3a` (each moved line stays the same; the new file has `t
 Answer of Quant, 2026-12-23: `market/option_arb.rs` is free now. Not free until three branches of Quant are on main (they wait for the owner's word on
 pull request 562): `trading/algo/`, `portfolio/harness.rs`, `market/alpaca.rs`, `market/splits*.rs`, `rates.rs`. `paper.rs` leaves this ticket: a branch of Quant
 splits it and moves its tests.
+
+2026-12-23: the tests of `market/option_arb.rs` are in `option_arb_tests.rs`. The other files wait for the three branches of Quant.
