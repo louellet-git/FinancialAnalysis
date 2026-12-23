@@ -8,7 +8,7 @@ requested_by: louellet-git
 head: technology
 order: 1
 story: E5.S2
-branch: claude/official-series
+branch: claude/tech-official-1223
 created: 2026-11-21
 acceptance: Each series of `macro/fred` and `bonds/fred_*` has an original source with its terms, or a recorded decision to drop it; a series from a public-domain source equals the FRED values on the overlap; the readers use the new files; then the store has no FRED file.
 ---
@@ -100,3 +100,7 @@ Open: (1) the workflow line of the data store; (2) `fa macro signal-b` changes t
 FRED file leaves the store; (3) the H.15 reader must change before 2027-03-31; (4) the BLS terms.
 
 2026-12-23, later: `macro/official/` is in the store (commit ba2e0dd73), with the SHA-256 of the equality record, and the daily update has the line. Point (1) is done.
+
+**2026-12-23, 22:00 UTC (Head of Technology).** The daily Treasury curves are in the store for all years: nominal from 1990, real from 2003 (store commit 0fe2dd27e, 55 files,
+public domain). So DFII10 needs no FRED file: the Treasury series is equal to it on all 5,504 days to 2024. The month mean of the nominal 10Y is within 0.005 of GS10 (Board)
+on 443 months. The 15 files stay for now (answer 4 of the inventory). In work on this branch: `fa sync` stops the download of the 8 HQMCB series, which `fa bonds hqm get` replaces.
