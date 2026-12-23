@@ -24,6 +24,7 @@ The 1% is a judgement: about one point of `F` moves the value of a company with 
 ## Limits
 - **Debt in other currencies moves with the US dollar curve.** The ladder and the fair value are totals in US dollars. The rule does not know the
   currency of each bond, so `M(d) - M(e)` uses the US curve also for euro or yen debt (for example TMO, which has much euro debt).
+- The second tag of `debt_discount_unamortized` (`DebtInstrumentUnamortizedDiscountPremiumNet`) holds no issue costs, so the variable has two scopes. The effect is conservative: `NB - D` then does not agree with the balance sheet (case 3, `R = 1`).
 - There is no split of fixed and floating debt. Floating debt has a value near its book value, so the correction is too large for it.
 - A filer with no long-term debt that the variables can read is in case 1, also when its note has a larger scope than its balance sheet.
 

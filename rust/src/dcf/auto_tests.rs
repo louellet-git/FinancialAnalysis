@@ -1924,10 +1924,45 @@ fn a_lender_is_refused_only_from_the_filing_date_of_its_loan_book() {
     };
     let (before, on) = (at("2024-02-14"), at("2024-02-15"));
     std::fs::remove_dir_all(&dir).unwrap();
-    assert_eq!((before.template.as_str(), before.years.len()), ("standard", 5));
-    assert_eq!((on.template.as_str(), on.years.len()), ("lender", 6));
+    assert_eq!((before.template.as_str(), before.lender, before.years.len()), ("standard", false, 5));
+    assert_eq!((on.template.as_str(), on.lender, on.years.len()), ("standard", true, 6));
     let refusal = build(&on, &table(), &[], &market(), &plain_rules(), BuildOptions::default()).unwrap_err();
-    assert_eq!(refusal, Refusal::Template("lender".into()));
-    assert_eq!(refusal.key(), "template lender: no model");
+    assert_eq!(refusal, Refusal::Lender);
+    assert_eq!(refusal.key(), "lender: no model");
     assert!(refusal.to_string().contains("Debt is the raw material of a lender"), "{refusal}");
+}
+
+/// The order of the lender rule: a company of another template keeps its own reason, a company with no revenue too, and a
+/// lender with a mapping status FAIL gets the lender reason.
+#[test]
+fn another_template_keeps_its_own_reason_before_the_lender_rule() {
+    let with = |template: &str, status: &str, lender: bool| {
+        let mut i = inputs();
+        (i.template, i.status, i.lender) = (template.into(), status.into(), lender);
+        build(&i, &table(), &[], &market(), &plain_rules(), BuildOptions::default())
+    };
+    for t in ["bank", "insurer", "fund", "reit", "foreign", "new", "no-revenue"] {
+        assert_eq!(with(t, "PASS", true).unwrap_err(), Refusal::Template(t.into()), "{t}");
+    }
+    // a utility goes to its own model: the flag changes nothing
+    assert_eq!(with("utility", "PASS", true).map(|m| m.toml), with("utility", "PASS", false).map(|m| m.toml));
+    assert_ne!(with("utility", "PASS", true).err(), Some(Refusal::Lender));
+    assert_eq!(with("standard", "FAIL", true).unwrap_err(), Refusal::Lender);
+    assert!(matches!(with("standard", "FAIL", false).unwrap_err(), Refusal::Fail(_)));
+}
+
+/// With the rule off, a made lender has the value that it had before the rule: the value of the same inputs with no flag.
+/// The sleeve and the premium series have it off.
+#[test]
+fn the_lender_rule_off_gives_the_old_value_and_the_registered_runs_have_it_off() {
+    let mut lender = inputs();
+    lender.lender = true;
+    let off = Rules { lender_refusal: false, ..plain_rules() };
+    let model = |i: &AutoInputs, r: &Rules| build(i, &table(), &[], &market(), r, BuildOptions::default()).map(|m| (m.toml, m.summary));
+    assert_eq!(model(&lender, &off).unwrap(), model(&inputs(), &plain_rules()).unwrap());
+    assert_eq!(model(&lender, &plain_rules()).unwrap_err(), Refusal::Lender);
+    let parse = |t: &str| crate::dcf::auto_pit::parse_rules(t).unwrap().lender_refusal;
+    assert!(Rules::default().lender_refusal && parse("") && !parse("lender_refusal=0") && !parse("lender_refusal=off"));
+    assert!(!crate::dcf::sleeve::screen_rules().lender_refusal);
+    assert!(!parse(&crate::dcf::auto_premium::series_rules("")) && parse(&crate::dcf::auto_premium::series_rules("lender_refusal=1")));
 }

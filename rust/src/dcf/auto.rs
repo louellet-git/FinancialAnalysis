@@ -94,6 +94,8 @@ pub struct Rules {
     /// The debt of the bridge at market value (`debt_market.rs`): a company with a reported fair value of its debt and a
     /// maturity ladder gets `R x book` with `R = F + M(d) - M(e)`. Default off (A-048: test D3 cannot be judged); on: `--rules debt_market=1`.
     pub debt_market: bool,
+    /// No value for a lender (`AutoInputs::lender`, record A-055). Default on; off in the sleeve and the premium series.
+    pub lender_refusal: bool,
     pub roll_limits: super::auto_roll::RollLimits,
     /// The growth history keeps a jump that has no cash for businesses behind it (organic: NVDA 2024); a jump with
     /// cash for businesses, or a jump that reverses, is left out. Off: every jump is left out (the rule of the table).
@@ -246,6 +248,7 @@ impl Default for Rules {
             min_years: 3,
             base_roll: true,
             debt_market: false,
+            lender_refusal: true,
             roll_limits: super::auto_roll::RollLimits::default(),
             history_organic: true,
             margin_pool_se: 0.08,
@@ -482,8 +485,11 @@ pub struct AutoInputs {
     pub name: String,
     /// The reporting currency of the values (empty or `USD`: dollars). Any other value: the model refuses (no conversion exists).
     pub currency: String,
-    /// `standard`, `bank`, `insurer`, `reit`, `fund`, `utility`, `lender`, `foreign`, `new`, `non-usd`, `no-revenue`.
+    /// `standard`, `bank`, `insurer`, `reit`, `fund`, `utility`, `foreign`, `new`, `non-usd`, `no-revenue`.
     pub template: String,
+    /// The lender rule (`mapcheck::checks::is_lender`, A-055) on the last fiscal year of the facts of a mapping report. False
+    /// for inputs that are not made from a report (`fa dcf pit`, `fa dcf returns`, value-rank).
+    pub lender: bool,
     /// `PASS`, `WARN`, `FAIL`, `N/A` or `ERROR` (`mapcheck`).
     pub status: String,
     pub error: Option<String>,
@@ -556,6 +562,7 @@ pub fn inputs_from_report(registry: &Registry, r: &mapcheck::run::TickerReport, 
         out.balance = balance;
         out.ytd = ytd_years(registry, &c.ytd, &basis);
         out.debt_note = last_year.map(|y| super::debt_market::DebtNote::from_periods(registry, y, c.annual.iter().rev().nth(1)));
+        out.lender = last_year.is_some_and(|y| mapcheck::checks::is_lender(registry, y));
     }
     out
 }
@@ -901,7 +908,7 @@ pub struct AutoModel {
 pub enum Refusal {
     /// No data (no company facts, not us-gaap).
     NoData(String),
-    /// A template that has no model: bank, insurer, reit, fund, lender, or a company that the mapping does not judge.
+    /// A template that has no model: bank, insurer, reit, fund, or a company that the mapping does not judge.
     Template(String),
     /// The mapping status is FAIL.
     Fail(String),
@@ -921,6 +928,8 @@ pub enum Refusal {
     BankSet(String),
     /// A company of the template `insurer` that is not in the set of the insurer model (`auto_insurer::set_rule`).
     InsurerSet(String),
+    /// A company of the template `standard` that the lender rule finds, with `Rules::lender_refusal` on (A-055).
+    Lender,
 }
 
 impl Refusal {
@@ -938,6 +947,7 @@ impl Refusal {
             Refusal::Excess(_) => "excess-return model: no value".to_string(),
             Refusal::BankSet(_) => "template bank: no model".to_string(),
             Refusal::InsurerSet(_) => "template insurer: no model".to_string(),
+            Refusal::Lender => "lender: no model".to_string(),
         }
     }
 }
@@ -947,7 +957,6 @@ impl fmt::Display for Refusal {
         match self {
             Refusal::NoData(m) => write!(f, "no data: {m}"),
             Refusal::Template(t) if t == "bank" => write!(f, "no model for this template (bank): a free-cash-flow DCF is the wrong tool for it. The bank model failed its tests and is off; `--rules bank_model=1` gives its value for a deposit or custody bank (a screen, not for a decision)"),
-            Refusal::Template(t) if t == "lender" => write!(f, "no model for this template (lender): 25% or more of the total assets are loans, securities or servicing rights, and the interest expense is 15% or more of revenue. Debt is the raw material of a lender, so a free-cash-flow value has no clear meaning"),
             Refusal::Template(t) => write!(f, "no model for this template ({t}): a free-cash-flow DCF is the wrong tool for it"),
             Refusal::Fail(m) => write!(f, "the mapping status is FAIL: {m}"),
             Refusal::Missing(v) => write!(f, "necessary variable with no value: {}", v.join(", ")),
@@ -958,6 +967,7 @@ impl fmt::Display for Refusal {
             Refusal::Excess(m) => write!(f, "the excess-return model has no value: {m}"),
             Refusal::BankSet(m) => write!(f, "no model for this bank: {m}"),
             Refusal::InsurerSet(m) => write!(f, "no model for this insurer: {m}"),
+            Refusal::Lender => write!(f, "no model for a lender: 25% or more of the total assets are loans, securities or servicing rights, and the interest expense is 15% or more of revenue. Debt is the raw material of a lender, so a free-cash-flow value has no clear meaning (rule lender_refusal, record A-055)"),
         }
     }
 }
@@ -1379,6 +1389,10 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
         }
         if inputs.template != "standard" {
             return Err(Refusal::Template(if inputs.template.is_empty() { "unknown".into() } else { inputs.template.clone() }));
+        }
+        // after the template: a bank, an insurer, a fund, a utility or a REIT keeps its own reason
+        if rules.lender_refusal && inputs.lender {
+            return Err(Refusal::Lender);
         }
         if inputs.status == "FAIL" {
             let fails: Vec<String> = inputs.findings.iter().filter(|x| x.severity == "FAIL").map(|x| format!("{} ({})", x.code, x.detail)).collect();

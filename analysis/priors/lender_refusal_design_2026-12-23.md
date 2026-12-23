@@ -19,8 +19,13 @@ alone finds brokers and lessors with a large debt.
 
 ## The rule
 
-A company gets the new template `lender` when all of these are true for its last fiscal year:
-1. No earlier template rule applies (bank, insurer, fund, reit, utility). Only a company that was `standard` can change.
+The first version of this page made a template `lender`. The gate returned it: the template also changed the point-in-time
+paths (names left past dates, fitted cells moved) and it had no switch. The rule is now a flag and a refusal; the template
+does not change.
+
+A company is a lender when all of these are true for its last fiscal year, and the automatic model gives it no value when
+`lender_refusal` is on:
+1. Its template is `standard`. A bank, an insurer, a fund, a utility, a REIT or a company with no revenue keeps its own result.
 2. It has no current-assets total (the same condition as the bank rule for lenders).
 3. Claims / total assets is 25% or more. Claims = the largest loan tag + the largest debt-securities or
    mortgage-securities tag + the largest servicing-rights tag. The largest of each group, so that one item does not
@@ -32,6 +37,12 @@ The rule reads the loan and securities tags from the facts, as the bank and REIT
 `standard_variables.toml`. The SIC code is not in the rule: many names in the store have none.
 
 Point in time: the rule reads one fiscal year. With facts cut at a filing date, only facts filed by that date count.
+`fa dcf auto --as-of` and `screen --as-of` do not cut the facts (as before); `implied --price-date` cuts them.
+
+**Switch and default** (`Rules::lender_refusal`, record A-055). On in the live commands (`auto`, `screen`, `implied`, and the
+other commands with the default rules on a mapping report): a value with no clear meaning must not show. Off in the sleeve and
+the premium series: they are registered or recorded runs, and a name near the limits could leave them with no change of a
+rule. `pit`, `returns`, value-rank, the panel, calibrate and the walk-forward have no flag in their inputs.
 
 ## The limits and their reasons
 
@@ -71,35 +82,77 @@ as the first row shows.
 All 8 names are in `next1000`. None is in the sleeve universe or in a target or benchmark list of
 `trading/runs/dcf-sleeve-paper-v1/`.
 
+Names in a band near a limit (claims 20% to 30%, or interest 12% to 18%; `standard`, no current-assets total, last fiscal year):
+
+| Ticker | Claims / assets | Interest / revenue | List |
+|---|---|---|---|
+| KKR | 35.2% | 14.3% | sp500 |
+| UWMC | 24.1% | 15.7% | next1000 |
+| HGV | 27.0% | 6.2% | next1000 |
+| VAC | 26.3% | 4.7% | next1000 |
+| LPLA | 20.4% | 2.4% | next500 |
+| ARES | 0.0% | 14.2% | sp500 |
+| ATLC | 1.1% | 15.3% | next1000 |
+| JCAP | 0.0% | 17.2% | next1000 |
+| MRP | 0.0% | 15.3% | next1000 |
+| TRN | 0.0% | 12.6% | next1000 |
+
+KKR and UWMC are near in both numbers, so a next 10-K can move them. KKR had 19% interest in fiscal year 2023 and 27% in
+fiscal year 2022, with claims of 34% and 35%. KKR is in the sleeve universe, in `a009_list.txt` and in the benchmark files
+of `dcf-sleeve-paper-v1` (not in its target files).
+
 ## Limits of the rule
 
 - **A lender that gives its loans only with company tags, segments or a consolidated trust is not found.** STWD
   consolidated securitization trusts: in fiscal years 2013 to 2021 its loan tags are below 25% of its assets. Thus a
-  test with a date in those years keeps STWD as `standard`.
-- **Low interest rates lower the interest share.** RITM had 13% in fiscal year 2021. A date in 2022 keeps it as
-  `standard`.
-- The rule reads the last fiscal year only, so a company can change its class from one year to the next.
+  test with a date in those years does not find STWD.
+- **Low interest rates lower the interest share.** RITM had 13% in fiscal year 2021. A date in 2022 does not find it.
+- The rule reads the last fiscal year only, so the result for a company can change from one year to the next.
 - Mortgage originators with less interest cost or fewer claims keep their value: RKT (interest 9%), UWMC (claims
   24%, interest 16%). UWMC is near the limit.
 
 ## Result (added after the code, the same day)
 
-Commands: `fa dcf screen --tickers-file FILE --cache /home/user/fa-data --sims 200 --seed 7` with FILE = the 2,003 tickers of the
-three lists, one run with the build before the change and one with the build after it. Store 385e6c48e.
+Store 385e6c48e. "Main" is a build of commit 34217248.
 
-8 of 2,003 rows are different. All other rows are equal in each column. All 8 are in `next1000`.
+### Screen, latest data
 
-| Ticker | Before: template, status, P50 a share (US$) or reason | After |
+`fa dcf screen --tickers-file FILE --cache <store> --sims 200 --seed 7`, FILE = the 2,003 tickers, main against this build.
+8 of 2,003 rows are different. All other rows are equal in each column. This count is for the latest date only.
+
+| Ticker | Main: status, P50 a share (US$) or reason | This build (template and status as main) |
 |---|---|---|
-| AGM | standard, WARN, -1.20 | lender, no value |
-| ARR | standard, FAIL, no value (status) | lender, FAIL, no value (template) |
-| EFC | standard, WARN, 23.56 | lender, no value |
-| FMCC | standard, WARN, 76.56 | lender, no value |
-| HASI | standard, FAIL, no value (status) | lender, WARN, no value (template) |
-| PFSI | standard, WARN, 206.22 | lender, no value |
-| RITM | standard, WARN, 37.82 | lender, no value |
-| STWD | standard, WARN, 84.66 | lender, no value |
+| AGM | WARN, -1.20 | no value: lender |
+| EFC | WARN, 23.56 | no value: lender |
+| FMCC | WARN, 76.56 | no value: lender |
+| PFSI | WARN, 206.22 | no value: lender |
+| RITM | WARN, 37.82 | no value: lender |
+| STWD | WARN, 84.66 | no value: lender |
+| ARR | FAIL, no value (status) | no value: lender |
+| HASI | FAIL, no value (status) | no value: lender |
 
-Names with a value: S&P 500 420 before and after; next 500 319 before and after; next 1000 548 before, 542 after.
+Names with a value: S&P 500 420 and 420; next 500 319 and 319; next 1000 548 and 542. The S&P 500 file is equal in each byte.
 
-HASI changes its status from FAIL to WARN: a lender does not need capital expenditure as an input.
+### Implied, the four dates of the debt page
+
+`fa dcf implied --price-date D --tickers-file FILE --cache <store> --rules lender_refusal=1` against `=0`, one build, FILE =
+`sp500`, then `next500` and `next1000` together.
+
+| Date | Names that lose a value | Only the reason changes (status FAIL also with the rule off) |
+|---|---|---|
+| 2019-01-11 | none | AGM, AGNC, ARR, FMCC, HASI |
+| 2020-04-17 | EFC | AGM, AGNC, FMCC |
+| 2023-10-20 | EFC, PFSI, STWD | AGM, FMCC, HASI, RITM, TSLX |
+| 2026-12-15 | AGM, EFC, FMCC, PFSI, RITM, STWD | ARR, HASI |
+
+- No name of the S&P 500 changes on any date. All other rows are equal in each column.
+- The premium of each list and its median value / price are equal with the rule on and off, on each date. The names that
+  lose a value were not in the premium list (no price).
+- **The lender rule refuses KKR on none of the four dates.** KKR has no value on the first three for its own reasons (mapping
+  status FAIL on 2019-01-11 and 2020-04-17; template `insurer` on 2023-10-20). UWMC is never refused by this rule.
+
+### Point-in-time paths
+
+`fa dcf pit` (without `--cut` and with `--cut 2017`) and `fa dcf returns`, each with `--paths 200 --seed 7`, main against this
+build: each number is equal. The lines that differ are the path of the table file, the line that prints the rules (two new
+fields) and the line with the run times.
