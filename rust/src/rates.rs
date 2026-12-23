@@ -346,6 +346,32 @@ pub fn parse_treasury_csv(text: &str) -> Res<CurveByDay> {
     Ok(out)
 }
 
+/// The CSV text to store: the rows of the old file and of the new download, one row for each
+/// date, newest first (the Treasury layout). A date in both has the row of the download: it
+/// replaces the old row (the values can differ after a correction; if they are the same, the
+/// text is the same). The old rows are kept only if the header is the same. A date that
+/// the download has two times keeps its last row.
+pub(crate) fn merge_treasury_csv(old: Option<&str>, new: &str) -> String {
+    let new = new.trim_start_matches('\u{feff}');
+    let header = new.lines().next().unwrap_or("").trim_end();
+    let mut rows: BTreeMap<i64, String> = BTreeMap::new();
+    let old_text = old.map(|t| t.trim_start_matches('\u{feff}')).filter(|t| t.lines().next().unwrap_or("").trim_end() == header);
+    for text in old_text.into_iter().chain(std::iter::once(new)) {
+        for line in text.lines().skip(1) {
+            if let Some(day) = split_csv_line(line).first().and_then(|d| parse_us(d)) {
+                rows.insert(day, line.trim_end().to_string());
+            }
+        }
+    }
+    let mut out = String::from(header);
+    out.push('\n');
+    for line in rows.values().rev() {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
 /// Tenors of a curve in curve order (1M first, 30Y last); tenors that are not in the list go last.
 pub fn tenors_in_order(curve: &BTreeMap<String, f64>) -> Vec<String> {
     let mut v: Vec<String> = curve.keys().cloned().collect();
@@ -380,7 +406,8 @@ impl Rates {
         });
         match fetched {
             Ok((t, parsed)) => {
-                write_cache(&path, &t)?;
+                let old = std::fs::read_to_string(&path).ok();
+                write_cache(&path, &merge_treasury_csv(old.as_deref(), &t))?;
                 Ok(parsed)
             }
             Err(e) => {
@@ -671,6 +698,13 @@ impl Rates {
     /// Daily rows of a NY Fed reference rate (decimals). SOFR starts 2018-04-02. EFFR rows also
     /// have the FOMC target range.
     pub fn nyfed_history(&mut self, rate: &str, start: Option<i64>, end: Option<i64>) -> Res<Vec<NyfedRow>> {
+        let end = end.unwrap_or(self.today);
+        let (_, text) = self.nyfed_text(rate, start.unwrap_or(end - 14), end)?;
+        parse_nyfed_json(&text)
+    }
+
+    /// ONE request for the rows of `rate` from `start` to `end`: the address and the answer as received.
+    pub(crate) fn nyfed_text(&mut self, rate: &str, start: i64, end: i64) -> Res<(String, String)> {
         let rate = rate.to_uppercase();
         let group = NYFED_RATES
             .iter()
@@ -680,14 +714,13 @@ impl Rates {
         if crate::cache_only() {
             return Err(format!("cache-only: the NY Fed {rate} rate has no cache file (`fa rates nyfed` always asks the site); no request was sent. Run it without the switch FA_CACHE_ONLY / --cache-only."));
         }
-        let end = end.unwrap_or(self.today);
-        let start = start.unwrap_or(end - 14);
         let url = NYFED_URL
             .replace("{group}", group)
             .replace("{rate}", &rate.to_lowercase())
             .replace("{start}", &iso(start))
             .replace("{end}", &iso(end));
-        parse_nyfed_json(&self.net.get(&url)?)
+        let text = self.net.get(&url)?;
+        Ok((url, text))
     }
 
     /// The latest published rate on or before `on`. SOFR of day T is published on the morning

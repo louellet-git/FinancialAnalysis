@@ -36,6 +36,14 @@ pub fn parse(text: &str) -> Option<i64> {
     Some(days_from_civil(year, month, day))
 }
 
+/// The text of the day `days` after the date text "YYYY-MM-DD" (negative: before). The one rule for a bad date: `None`, no
+/// guess. Bad: a different form, a sign or a space in a field, a month that is not 1 to 12, a day that the month does not have.
+pub fn add_days(date: &str, days: i64) -> Option<String> {
+    let digits = date.bytes().enumerate().all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit());
+    let day = parse(date).filter(|_| digits)?;
+    Some(format(day + days))
+}
+
 /// Day number -> (year, month, day) of the proleptic Gregorian calendar.
 pub fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
@@ -109,6 +117,21 @@ mod tests {
         }
         assert_eq!(parse("1970-01-01"), Some(0));
         assert_eq!(parse("2024-12-31").unwrap() - parse("2024-01-01").unwrap(), 365);
+    }
+
+    #[test]
+    fn add_days_crosses_month_and_year_ends_and_gives_none_for_a_bad_date() {
+        for (date, days, want) in [("2020-12-31", 90, "2021-03-31"), ("2023-12-31", 90, "2024-03-30"), ("2026-03-01", -1, "2026-02-28"), ("2024-02-28", 1, "2024-02-29")] {
+            assert_eq!(add_days(date, days).as_deref(), Some(want), "{date} {days}");
+        }
+        // equal output on the old inputs: each valid date text gives the day number plus the step, as the three old copies did
+        for day in parse("2000-01-01").unwrap()..=parse("2030-12-31").unwrap() {
+            assert_eq!(add_days(&format(day), 90), Some(format(day + 90)));
+            assert_eq!(add_days(&format(day), -730), Some(format(day - 730)));
+        }
+        for bad in ["", "n/a", "2024-1-5", " 2024-01-05", "2024-01-05T00:00:00", "2024-13-01", "2026-02-30", "2024-+1-05", "+024-01-05"] {
+            assert_eq!(add_days(bad, 1), None, "{bad:?}");
+        }
     }
 
     #[test]

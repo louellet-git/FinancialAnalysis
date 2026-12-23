@@ -1,5 +1,7 @@
 # Volatility study: the data and the plan (2026-11-20)
 
+2026-12-23: the numbers from Alpaca and Cboe data are removed (rulings of Quality and Risk, 2026-11-30 and 2026-12-23). The method and the conclusions stay.
+
 Ticket `T-20261120-volatility-study`. This is a study. It builds no model. It answers two questions. Is the option
 data good enough to calibrate the stochastic volatility models? What do the 5-minute bars show about roughness?
 Then it gives the plan as seven board tickets and a study guide.
@@ -27,25 +29,24 @@ command (never in a file). The cache was a scratch folder, not the repo. The cos
 | 1-minute bars | `fa prices intraday SPY --interval 1m --from 2025-06-01 --to 2026-11-19` | 143,853 rows, 18 requests |
 | Daily files (read only) | `data/raw/trading/SPY_1d.csv` (1993 to 2026-11-18), `_VIX_1d.csv` (1990 to 2026-11-18), Cboe VIX history file | no request |
 
-The dates. The calm day is 2024-06-07 (VIX close 12.22). The stressed day is 2024-08-05 (VIX close 38.57, high 65.73).
-The recent day is 2026-11-19 (VIX close 28.44, high 29.13). The live day 2026-11-20 is in a stressed period too:
-the first VIX option forward is 27.5. The Alpaca HTTP code was 200 for all requests. No 401 or 403 happened.
+The dates. The calm day is 2024-06-07. The stressed day is 2024-08-05. The recent day is 2026-11-19. The live day 2026-11-20 was also
+in a stressed period. No request gave HTTP 401 or 403.
 
 The scratch code (Python with numpy, no scipy) is in the scratch folder `vol/` and is not in the repo. Section 7 lists it.
 It reads the JSON snapshot files and uses its own Black-76 solver. It does not use the `fa` volatilities.
 
 ## 1. Conclusion in ten lines
 
-1. The live SPX chain is good for calibration: 25,175 quotes with bid and ask in 52 expiries from 3 days to 5 years; the median bid-ask spread of the quotes near the money is 0.1 to 0.3 vol points.
-2. The live forward from put-call parity is smooth in the expiry (residual 3 index points of 7,100). The split of the carry into rate and dividend is not identified; use the carry r - q as one curve.
-3. After the filter, static arbitrage in the live mids is small: calendar violations 6 of 824, none beyond the spread. Butterfly violations are 4.7% when the strikes are 0.35% apart or wider (beyond the spread); they come from quote noise of about 0.2 vol points.
-4. The history of closes is not a surface of quotes. On the two active days (2024-08-05, 2026-11-19) 24% to 46% of the wide-strike tests of monotony and convexity fail beyond one tick, and 25% to 34% of the calendar tests. The calm day is better (3% to 26%). A volume filter helps but does not remove this.
-5. The history cannot give a VIX within 5%: with strikes 0.9 to 1.1 the SPX chain gives 22.9 against 28.4 (2026-11-19). With strikes 0.6 to 1.2 it gives 26.9. The live chain gives 29.99 with all strikes and 24.5 with 0.9 to 1.1: the wings carry 18% of the VIX.
-6. The VIX options are enough for a joint fit on the live chain (12 expiries, 1,329 quotes, strikes 10 to 200). On 2026-11-19 the parity forwards of the VIX monthly options are within 0.17 of the VX settlement for 4 of 4 monthly expiries.
-7. The ATM skew term structure of the live SPX chain has a slope of -0.40 (H = 0.10) over 5 to 574 days. It is not one power law: -0.27 below 60 days, -0.45 above 20 days. The honest range is -0.25 to -0.49.
-8. The 5-minute SPY realized variance gives H = 0.147 (bootstrap sd 0.017; years 0.106 to 0.173). The result moves from 0.19 (lags 1 to 5 days) to 0.07 (lags 10 to 40 days).
-9. A smooth model reproduces this. An AR(1) of log volatility with the observed lag-1 correlation (0.73) gives 0.17, and a 3-factor smooth model gives 0.10. The scaling estimate alone does not show roughness. The option skew exponent and the 1-minute check support a small H, but they do not prove it either.
-10. The sequence is possible with live chains from today on (steps 1 to 6). The history of closes supports only the coarse tests, and the step 5 model of Guyon and Lekeufack needs no option history (daily SPY and VIX files are enough). The seventh ticket (a daily copy of the chains) is the one that makes the history of bid and ask.
+1. The live SPX chain is good for calibration: 25,175 quotes with bid and ask in 52 expiries from 3 days to 5 years. The spread near the money is small.
+2. The live forward from put-call parity is smooth in the expiry. The split of the carry into rate and dividend is not identified. Use the carry r - q as one curve.
+3. After the filter, static arbitrage in the live mids is small. No calendar violation is beyond the spread. Butterfly violations remain at wide strikes; they come from quote noise.
+4. The history of closes is not a surface of quotes. Many tests of monotony, convexity and calendar fail on it, more on the active days than on the calm day. A volume filter helps but does not remove this.
+5. The history cannot give a VIX within 5%. The main cause is that the wings are cut.
+6. The VIX options are enough for a joint fit on the live chain (12 expiries, 1,329 quotes). On 2026-11-19 their parity forwards agree closely with the VX settlements of the monthly expiries.
+7. The ATM skew term structure of the live SPX chain supports a small H under the rough model. It is not one power law.
+8. The 5-minute SPY realized variance gives a small H, near the literature value. The result depends on the lags.
+9. A smooth model reproduces this. The scaling estimate alone does not show roughness. The option skew exponent and the 1-minute check support a small H, but they do not prove it either.
+10. The sequence is possible with live chains from today on (steps 1 to 6). The history of closes supports only the coarse tests. The step 5 model of Guyon and Lekeufack needs no option history (daily SPY and VIX files are enough). The seventh ticket (a daily copy of the chains) makes the history of bid and ask.
 
 ## 2. Part A: the quality of the option data
 
@@ -62,69 +63,34 @@ The filters are the result of the study. Section A.7 repeats them as a list.
 
 ### A.1 Quotes, strike range and spread, by expiry
 
-Command that made the table: `rep1.py` (scratch). Counts of the live chains are after the removal of the series with a time to expiry under 0.5 day and
-of the second root of a date. "Quotes" are the quotes with bid and ask (live) or with a close (history). "K/F" is the median range of the passing quotes.
-"Spread" is the median spread of the out-of-the-money quotes with |k| at most 1.5 sigma sqrt(T), in vol points.
+Script: `rep1.py` (scratch). Counts of the live chains are after the removal of the series with a time to expiry under 0.5 day and of the second
+root of a date. "Quotes" are the quotes with bid and ask (live) or with a close (history).
 
-**SPX live, 2026-11-20 16:23 UTC (11:23 ET).** 52 series, 25,444 contracts, 25,175 quotes, 11,145 pass (44%).
-
-| Days to expiry | Series | Contracts | Quotes | Pass | Pass % | K/F range of pass | Spread (vol points) |
-|---|---|---|---|---|---|---|---|
-| 0 to 7 | 3 | 1,780 | 1,682 | 616 | 37% | 0.79 to 1.10 | 0.18 |
-| 7 to 30 | 16 | 8,640 | 8,509 | 3,569 | 42% | 0.63 to 1.14 | 0.23 |
-| 30 to 91 | 11 | 5,234 | 5,214 | 2,417 | 46% | 0.53 to 1.17 | 0.25 |
-| 91 to 365 | 15 | 7,984 | 7,966 | 3,852 | 48% | 0.41 to 1.36 | 0.14 |
-| over 365 | 7 | 1,806 | 1,804 | 691 | 38% | 0.33 to 1.66 | 0.27 |
-
-The series with more than 1,000 days to expiry are poor: the 2029, 2030 and 2031 expiries have 5 to 17 passing quotes near the money and spreads of 1 to 5 vol points.
-
-**SPY live, 2026-11-20 15:58 UTC.** 30 series, 12,026 contracts, 11,541 quotes, 4,706 pass (41%). The options are American; Black-76 is used for the out-of-the-money side only.
-
-| Days to expiry | Series | Quotes | Pass | K/F range of pass | Spread (vol points) |
-|---|---|---|---|---|---|
-| 0 to 7 | 3 | 932 | 297 (32%) | 0.81 to 1.09 | 0.22 |
-| 7 to 30 | 8 | 2,885 | 1,075 (37%) | 0.71 to 1.15 | 0.20 |
-| 30 to 91 | 4 | 1,793 | 755 (42%) | 0.67 to 1.29 | 0.15 |
-| 91 to 365 | 10 | 3,537 | 1,623 (46%) | 0.44 to 1.37 | 0.12 |
-| over 365 | 5 | 2,394 | 956 (40%) | 0.13 to 1.99 | 0.11 |
-
-**VIX live, 2026-11-20 16:22 UTC.** 12 series (the series of 2026-11-25 has no call-put pair), 1,410 contracts, 1,329 quotes, 377 pass (28%) at 5 vol points.
-
-| Days to expiry | Series | Quotes | Pass | Median spread (vol points) |
+| Live chain, 2026-11-20 | Series | Contracts | Quotes | Pass |
 |---|---|---|---|---|
-| 0 to 7 | 1 | 88 | 2 | 19.8 |
-| 7 to 30 | 3 | 308 | 41 | 9.7 (weeklies), 3.1 (monthly 12-16) |
-| 30 to 91 | 3 | 353 | 100 | 2.4 |
-| 91 to 365 | 5 | 580 | 234 | 2.2 |
+| SPX (16:23 UTC) | 52 | 25,444 | 25,175 | 11,145 |
+| SPY (15:58 UTC; American options, Black-76 on the out-of-the-money side only) | 30 | 12,026 | 11,541 | 4,706 |
+| VIX (16:22 UTC; the series of 2026-11-25 has no call-put pair) | 12 | 1,410 | 1,329 | 377 |
 
-**SPX history of closes.** The strike range is the range that I asked for (0.9 to 1.1; 0.92 to 1.08 for the calm day). It is not a result.
+| SPX history of closes | Series | Contracts with a close | Pass | Selection (days) |
+|---|---|---|---|---|
+| 2024-06-07 (calm) | 29 | 3,464 | 2,423 | 100 |
+| 2024-08-05 (stressed) | 33 | 5,678 | 3,403 | 100 |
+| 2026-11-19 (recent) | 33 | 7,541 | 4,509 | 120 |
 
-| Date | Series | Contracts with a close | Pass | Pass % | Selection (days) |
-|---|---|---|---|---|---|
-| 2024-06-07 (calm) | 29 | 3,464 | 2,423 | 70% | 100 |
-| 2024-08-05 (stressed) | 33 | 5,678 | 3,403 | 60% | 100 |
-| 2026-11-19 (recent) | 33 | 7,541 | 4,509 | 60% | 120 |
-
-Only 25% to 65% of the contracts that the list names have a close: 3,737 of 24,282 (2024-06-07), 5,984 of 30,222 (2024-08-05), 9,647 of 14,768 (2026-11-19).
-There are no expiries beyond the selection in these files (100 or 120 days). The history contains no bid, no ask and no spread.
+- The strike range of the history is the range that the command asked for. It is not a result.
+- Only a part of the listed contracts has a close: 3,737 of 24,282 (2024-06-07), 5,984 of 30,222 (2024-08-05), 9,647 of 14,768 (2026-11-19).
+- The history has no bid, no ask and no spread. It has no expiries beyond the selection.
+- The live spreads near the money are small. The series with more than 1,000 days to expiry are poor: 5 to 17 passing quotes near the money, with wide spreads.
 
 ### A.2 The forward from put-call parity
 
-For each chain I fitted ln F = a + b T over the series with at most 400 days (command `rep1.py`). The intercept is a spot estimate. The slope b is the carry r - q.
-The residual is in index points. The implied q is the mean Treasury rate minus b.
+Method: for each chain, fit ln F = a + b T over the series with at most 400 days (`rep1.py`). The intercept is a spot estimate. The slope b is
+the carry r - q. The implied q is the mean Treasury rate minus b.
 
-| Chain | Series in fit | Intercept | Carry r - q | Mean Treasury r | Implied q | Residual rms (points) | Largest residual |
-|---|---|---|---|---|---|---|---|
-| SPX live | 46 | 7,081.2 | 3.96% | 4.30% | 0.35% | 3.0 | 8.5 |
-| SPY live | 26 | 706.99 (IEX close 706.8) | 3.21% | 4.31% | 1.10% | 0.60 | 1.16 |
-| SPX 2024-06-07 | 29 | 5,346.0 | 6.49% | 5.47% | -1.0% | 4.4 | 8.0 |
-| SPX 2024-08-05 | 33 | 5,202.6 | 3.94% | 5.50% | 1.56% | 19.6 | 59.3 |
-| SPX 2026-11-19 | 33 | 7,180.8 | 6.37% | 4.23% | -2.1% | 27.9 | 132.6 |
-
-- The live forward is smooth in the expiry. The spread among the 5 parity estimates of one series is 0.9 to 12 points for the series under 2 months, 4 to 33 points from 2 months to 2 years, and 19 to 156 points for the 2029 to 2031 series.
-- The implied q is not reliable. SPY gives 1.10% (a normal yield for the S&P 500; early exercise of the American puts lowers the forward, so this is a lower bound). SPX gives 0.35%. The difference of 0.75 points is not explained. Possible causes are the funding rate (the par curve is not the rate of box spreads) and quote noise. The calibration needs the carry, not q.
-- The history forward is much noisier. A close of a call and a close of a put at one strike can be 4 hours apart. The calm day is acceptable (4.4 points). The two other days are not (20 and 28 points, with errors up to 133 points). The implied q of these dates (-2.1% and -1.0%) is not plausible.
-- The close of 2026-11-19 gives a carry curve with one outlier of 133 points; the series of this file are not smooth.
+- The live forward is smooth in the expiry. The 5 parity estimates of one series agree well for short series and less well for long series.
+- The implied q is not reliable. SPY and SPX give different values, and the difference is not explained. Possible causes are the funding rate (the par curve is not the rate of box spreads) and quote noise. Early exercise of the American puts lowers the SPY forward. The calibration needs the carry, not q.
+- The history forward is much noisier. A close of a call and a close of a put at one strike can be 4 hours apart. The calm day is acceptable. The two other days are not, and their implied q is not plausible.
 
 ### A.3 Static arbitrage on mids and closes
 
@@ -134,72 +100,28 @@ A violation is any breach of more than 0.001 index points (monotony, butterfly) 
 of the points that it uses (live) or than the tick 0.05 for each point (history). For the calendar test, a violation counts when sqrt(w) of the later expiry is 1 vol point
 (scaled to its time) below the earlier one. "Wide" means that the strikes are at least 0.35% of F apart (25 points on SPX): the test is less sensitive to the price tick.
 
-Counts: violations / tests, with the beyond-spread count in brackets.
+What the tests show.
 
-| Chain | Test | Raw (all quotes) | After the filter | After the filter, wide strikes |
-|---|---|---|---|---|
-| SPX live | monotony and slope | 1,459 / 12,401 (282) | 1,250 / 11,094 (282) | 13 / 5,025 (1) |
-| | butterfly | 5,406 / 12,349 (779) | 4,948 / 11,043 (785) | 1,740 / 4,974 (235) |
-| | calendar | 7 / 862 (0) | 6 / 824 (0) | |
-| SPY live | monotony and slope | 597 / 5,498 (174) | 331 / 4,676 (124) | 95 / 3,297 (35) |
-| | butterfly | 2,451 / 5,468 (527) | 2,012 / 4,646 (489) | 1,282 / 3,267 (283) |
-| | calendar | 1 / 493 (0) | 0 / 493 (0) | |
-| VIX live | monotony, butterfly, calendar | 37 / 612 (0), 204 / 600 (1), 1 / 114 (1) | | |
-| SPX 2024-06-07 | monotony and slope | 630 / 2,440 (489) | 620 / 2,394 (489) | 52 / 846 (29) |
-| | butterfly | 1,075 / 2,411 (806) | 1,059 / 2,365 (806) | 275 / 817 (216) |
-| | calendar | 49 / 373 (15) | 48 / 362 (14) | |
-| SPX 2024-08-05 | monotony and slope | 1,936 / 3,481 (1,862) | 1,891 / 3,370 (1,846) | 414 / 1,273 (408) |
-| | butterfly | 1,707 / 3,448 (1,589) | 1,661 / 3,337 (1,573) | 592 / 1,240 (574) |
-| | calendar | 192 / 538 (183) | 191 / 532 (182) | |
-| SPX 2026-11-19 | monotony and slope | 2,444 / 4,559 (2,308) | 2,418 / 4,476 (2,302) | 306 / 1,222 (296) |
-| | butterfly | 2,170 / 4,526 (1,950) | 2,129 / 4,443 (1,946) | 531 / 1,189 (502) |
-| | calendar | 147 / 542 (133) | 147 / 541 (133) | |
-
-What the table shows.
-
-- The filter does not remove the violations. It removes the quotes with a wide spread, but a violation beyond the spread has another cause: the quotes of one snapshot are not at one time. The indicative feed gives, in one chain, quotes that differ by 0.3 to 1.3 index points from a convex curve (the first 50 violations of the series 2026-12-18 have a size of 0.01 to 1.3 points and half-spreads of 0.06 to 1.2).
-- The live chain has no calendar arbitrage (0 beyond-spread cases of 824) and no monotony problem at wide strikes (1 of 5,025). The butterfly noise is 4.7% of the wide triples (235 of 4,974). The calibration must therefore use weights and a smooth model, not a test that rejects the surface.
-- The history is worse in each test. Beyond-spread monotony violations at wide strikes are 3.4% (calm day) against 0.02% (live), and 24% to 32% on the two active days. Butterfly: 26% (calm), 46% (stressed), 42% (recent) against 4.7% (live). Calendar: 4% (calm), 34% (stressed), 25% (recent) against 0% (live).
-- A volume filter helps the history, but slowly (recent day, butterfly beyond one tick, narrow strikes): volume at least 1: 44%; at least 10: 41%; at least 50: 37%; at least 200: 35%; at least 1,000: 27% (251 quotes left). Monotony: 51%, 38%, 28%, 20%, 6%. On the calm day the figures fall from 34% to 7% (butterfly) and from 20% to 2% (monotony) for volume 1,000 (170 quotes left).
-- Reason (not measured): the SPX moves 1% in one day; a call close 4 hours old is wrong by delta times 70 points, which is more than the price difference of two strikes 5 points apart.
+- The filter does not remove the violations. It removes the quotes with a wide spread, but a violation beyond the spread has another cause: the quotes of one snapshot are not at one time.
+- The live chain has no calendar violation beyond the spread and almost no monotony violation at wide strikes. Butterfly noise remains. The calibration must therefore use weights and a smooth model, not a test that rejects the surface.
+- The history is much worse in each test, most on the two active days.
+- A volume filter helps the history, but slowly.
+- Possible reason (not measured): a close that is some hours old is wrong by delta times the move of the index, which can be more than the price difference of two near strikes.
 
 ### A.4 The smile by expiry and the term structure of the at-the-money skew
 
 Method (code `an.py`, function `smile_fit`): a quadratic fit of the implied volatility on k for the quotes that pass, in the window |k| at most c sigma sqrt(T) with c = 1 (floor 0.01),
-with at least 6 quotes and 2 on each side. The ATM level is the constant, the skew is the slope d sigma / d k at k = 0. The table gives c = 1.
+with at least 6 quotes and 2 on each side. The ATM level is the constant, the skew is the slope d sigma / d k at k = 0.
 
-**SPX live, 2026-11-20.**
+**The term structure of the skew.** The model of the rough volatility literature is |skew(T)| = A T^(H - 1/2) (Gatheral, Jaisson, Rosenbaum 2018; Fukasawa 2021).
+The study regressed ln |skew| on ln T over all series between 5 days and 2 years.
 
-| Expiry | Days | ATM vol | Skew d sigma / d k | Standard error of the skew | Quotes in the window | Half-window |
-|---|---|---|---|---|---|---|
-| 2026-11-25 | 5.2 | 0.2760 | -1.452 | 0.008 | 94 | 0.033 |
-| 2026-11-30 | 10.2 | 0.2445 | -1.262 | 0.006 | 118 | 0.042 |
-| 2026-12-10 | 20.2 | 0.2528 | -1.129 | 0.007 | 107 | 0.059 |
-| 2026-12-21 | 31.2 | 0.2391 | -0.969 | 0.005 | 74 | 0.070 |
-| 2027-01-22 | 63.2 | 0.2196 | -0.744 | 0.005 | 81 | 0.092 |
-| 2027-02-19 | 91.2 | 0.2139 | -0.645 | 0.003 | 221 | 0.106 |
-| 2027-05-21 | 181.9 | 0.2076 | -0.469 | 0.003 | 85 | 0.147 |
-| 2027-11-19 | 363.9 | 0.2033 | -0.307 | 0.001 | 120 | 0.203 |
-| 2028-06-16 | 573.9 | 0.1975 | -0.246 | 0.001 | 126 | 0.249 |
-
-The ATM level is not monotone for short expiries (24.5% to 27.6% between 3 and 14 days: the calendar of events). It falls to 19.8% at 1.6 years.
-
-**The term structure of the skew.** The model of the rough volatility literature is |skew(T)| = A T^(H - 1/2) (Gatheral, Jaisson, Rosenbaum 2018; Fukasawa 2021). I regressed ln |skew| on ln T over all series between 5 days and 2 years.
-
-| Chain | Series | Range (days) | Slope, c = 1 (regression se; bootstrap 5% to 95%) | H = slope + 1/2 | Slope c = 0.5 | Slope c = 1.5 | Slope, T up to 60 d | Slope, T from 20 d |
-|---|---|---|---|---|---|---|---|---|
-| SPX live | 46 | 5 to 574 | -0.398 (0.010; -0.421 to -0.376) | 0.10 | -0.384 | -0.412 | -0.265 | -0.446 |
-| SPY live | 26 | 5 to 574 | -0.402 (0.015; -0.436 to -0.369) | 0.10 | -0.389 | -0.422 | -0.269 | -0.485 |
-| SPX 2026-11-19 closes | 31 | 5 to 120 | -0.249 (0.046; -0.301 to -0.189) | 0.25 | -0.092 | -0.273 | -0.187 | -0.303 |
-| SPX 2024-08-05 closes | 29 | 7 to 87 | -0.270 (0.053; -0.390 to -0.156) | 0.23 | -0.077 | -0.259 | -0.232 | -0.484 |
-| SPX 2024-06-07 closes | 26 | 5 to 84 | -0.131 (0.102; -0.277 to +0.050) | 0.37 | -0.106 | -0.139 | -0.109 | -0.280 |
-
-How noisy it is.
-
-- The regression error (0.01) is not the real error. The residual of ln |skew| is 8%, but it is not independent between expiries. The better measure is the change of the slope with the choices of the analyst: window c (0.5 to 1.5: -0.38 to -0.41), the range of expiries (up to 60 days: -0.27; from 20 days: -0.45), the chain (SPX and SPY agree within 0.01 to 0.04). A fair statement is "-0.25 to -0.49", that is H between 0.01 and 0.25, central value 0.10.
-- The curve is not a straight line in ln T. The skew falls more slowly below 60 days than above. The data therefore do not show one power law over the whole range.
-- The history gives -0.13 to -0.27 with an error of 0.05 to 0.10 and a bootstrap range that includes 0 on the calm day. It is not usable for this estimate. The closes of different times and the small range (to 120 days) give a flat and noisy skew.
-- The SPY skew has an American-option error and a shorter list of expiries; it is a check, not a second source.
+- The ATM level of the live chain is not monotone for short expiries (the calendar of events).
+- The live SPX and SPY chains agree. Their slopes support a small H under the rough model.
+- The regression error is not the real error. The slope changes much more with the choices of the analyst: the window c and the range of expiries.
+- The curve is not a straight line in ln T. The skew falls more slowly at short expiries than at long expiries. The data therefore do not show one power law over the whole range.
+- The history of closes is not usable for this estimate. The closes of different times and the small range (to 120 days) give a flat and noisy skew.
+- The SPY skew has an American-option error and a shorter list of expiries. It is a check, not a second source.
 
 ### A.5 The SPX chain against the VIX index
 
@@ -211,68 +133,34 @@ The method is the official one of Cboe. The Cboe documents that I read on 2026-1
 My implementation is in `vixf.py`. The terms: the last eligible expiry up to 30 days and the first one after 30 days. The strike sets are those of the quotes that exist (for the closes there is no zero-bid rule: every strike with a close counts, and dK is the half distance of the neighbours).
 It uses the Treasury curve with linear interpolation (Cboe uses a bounded cubic spline). The test of the method itself on the Cboe example was not run (the sample data of the document is a picture in the PDF).
 
-| Date | Near term | Next term | VIX from the chain | Published VIX | Difference |
-|---|---|---|---|---|---|
-| 2026-11-20 live, 11:23 | SPX 2026-12-18, 27.9 d, 566 strikes (2,000 to 10,000) | SPXW 2026-12-24, 34.2 d, 198 strikes | 29.99 | not available at that time. Close of 11-19: 28.44. First VIX option forward (weekly of 11-24): 27.50 | see below |
-| 2026-11-19 closes, strikes 0.9 to 1.1 | SPX 2026-12-18, 251 strikes | SPXW 12-24, 57 strikes | 22.92 | 28.44 | -5.52 |
-| 2026-11-19 closes, strikes 0.6 to 1.2 | 414 strikes (4,300 to 8,500) | 76 strikes | 26.88 | 28.44 | -1.56 |
-| 2024-08-05 closes, strikes 0.9 to 1.1 | SPXW 2024-08-30, 187 strikes | SPXW 09-06, 69 strikes | 24.68 | 38.57 | -13.89 |
-| 2024-06-07 closes, strikes 0.92 to 1.08 | SPXW 2024-07-05, 129 strikes | SPXW 07-12, 82 strikes | 10.93 | 12.22 | -1.29 |
+The study compared the VIX from the live chain and from the closes of three dates with the published VIX. It also cut the strike range of the live chain.
 
-The effect of the strike range, measured on the live chain (same quotes, strikes cut around 7,100):
-
-| Strikes used | all | 0.7 to 1.3 | 0.8 to 1.2 | 0.9 to 1.1 | 0.95 to 1.05 |
-|---|---|---|---|---|---|
-| VIX from the chain | 29.99 | 28.52 | 27.25 | 24.52 | 20.86 |
-
-- The live chain is consistent with the VIX but I cannot close the test. The VIX at 11:23 ET is not in any file. The value 29.99 lies between the close of 11-19 (28.44) and a plausible spot (the VX settlement of 11-19 was 24.54 for December, so a spot of 28 to 30 fits a weekly forward of 27.5 in a backwardated curve). The plausible reading is that the live chain agrees with the VIX within 1 to 2 points. This is not a proof. To close the test, one more live snapshot at the close, with the VIX close of the same day, is needed. I did not make it (the market was open for the rest of this task).
-- The history of closes gives a VIX that is too low by 1.3 (calm), 5.5 (recent, narrow) and 13.9 (stressed). The main cause is the strike range (the wing is cut): on the live chain, the cut to 0.9 to 1.1 alone removes 5.5 points, the same size as the miss of 2026-11-19 (5.5). With strikes 0.6 to 1.2 the miss falls to 1.6 (5%). The rest is the time mismatch of the closes and the missing strikes.
+- The live chain agrees with the VIX as far as the test goes. This is not a proof: the VIX of the snapshot time is not in any file. To close the test, one more live snapshot at the close, with the VIX close of the same day, is needed. The study did not make it.
+- The history of closes gives a VIX that is too low on all three dates, most on the stressed day. The main cause is the strike range (the wing is cut): a narrower range on the live chain gives a lower VIX. The rest is the time mismatch of the closes and the missing strikes.
 - Rule for a history that must give a VIX: keep strikes from 0.5 to 1.3 and only the expiries up to 40 days. The cost on 2026-11-19 was 33 requests.
 
 ### A.6 The VIX options and the VIX futures
 
-**Live chain, 2026-11-20 16:22 UTC (code `vixopt.py`).** 13 expiries, 1,377 quotes with bid and ask.
+**Live chain, 2026-11-20 16:22 UTC (code `vixopt.py`).** 13 expiries, 1,377 quotes with bid and ask. The series VIXW 2026-11-25 has 48 quotes and no
+call-put pair. The live VIX forward curve is in backwardation, and its shape in ln F is not linear. The spreads near the money are much smaller
+for the monthly options than for the weeklies.
 
-| Series | Days | Contracts | Quotes | Pairs (call and put) | Strikes | Parity forward | Spread of the 5 estimates |
-|---|---|---|---|---|---|---|---|
-| VIXW 2026-11-24 | 3.9 | 100 | 88 | 38 | 10 to 100 | 27.500 | 0.075 |
-| VIXW 2026-12-01 | 10.9 | 100 | 87 | 37 | 10 to 100 | 26.627 | 0.121 |
-| VIXW 2026-12-09 | 18.9 | 100 | 90 | 40 | 10 to 100 | 25.392 | 0.112 |
-| VIX 2026-12-16 | 25.9 | 140 | 131 | 61 | 10 to 200 | 25.363 | 0.144 |
-| VIXW 2026-12-23 | 32.9 | 100 | 92 | 42 | 10 to 100 | 24.120 | 0.054 |
-| VIX 2027-01-20 | 60.9 | 140 | 135 | 65 | 10 to 200 | 24.511 | 0.072 |
-| VIX 2027-02-17 | 88.9 | 130 | 126 | 61 | 10 to 200 | 24.161 | 0.113 |
-| VIX 2027-03-17 | 116.9 | 120 | 116 | 56 | 10 to 200 | 23.920 | 0.120 |
-| VIX 2027-04-21 | 151.9 | 120 | 117 | 57 | 10 to 200 | 23.830 | 0.114 |
-| VIX 2027-05-18 | 178.9 | 120 | 118 | 58 | 10 to 200 | 23.572 | 0.130 |
-| VIX 2027-06-16 | 207.9 | 120 | 114 | 54 | 10 to 200 | 23.308 | 0.103 |
-| VIX 2027-07-21 | 242.9 | 120 | 115 | 55 | 10 to 200 | 23.377 | 0.175 |
-
-(The series VIXW 2026-11-25 has 48 quotes and no pair.) The live VIX forward curve is in backwardation from 27.5 to 23.4. The ln F fit of the 12 series has a residual of 0.71 points (the shape is not linear).
-The median spread near the money is 2 to 3 vol points for the monthly options and 9 to 20 vol points for the weeklies (VIX volatilities are about 80%).
-
-**History and futures, 2026-11-19.** The only date for which the VX settlement file exists. The weekly contracts in the file have the price of the neighbouring monthly (HIDDEN-ASSUMPTIONS #73), so only the monthly expiries are compared.
-
-| Expiry | VX settlement | VIX option parity forward (closes) | Difference | Spread of the 5 estimates |
-|---|---|---|---|---|
-| 2026-12-16 | 24.5357 | 24.523 | -0.013 | 0.475 |
-| 2027-01-20 | 23.989 | 23.819 | -0.170 | 0.365 |
-| 2027-02-17 | 23.7349 | 23.737 | +0.002 | 0.231 |
-| 2027-03-17 | 23.5396 | 23.450 | -0.090 | 0.158 |
-
-The futures agree with the parity forwards of the options to 0.2 points (0.7%) on a stressed day (VIX 28.4), with closes only. The VX file has contracts to 2027-07-21 but the options of 2026-11-19 reach only 2027-03-17 in the history (my selection and the thin trading).
-For the dates 2024-06-07 and 2024-08-05 the Cboe site gave no settlement file (the file of a past date is not kept), so the check is not possible there. The parity forward of 2024-08-05 has a spread of 0.9 to 2.5 points: it is useless on that day.
+**History and futures, 2026-11-19.** The only date for which the VX settlement file exists. The weekly contracts in the file have the price of the
+neighbouring monthly (HIDDEN-ASSUMPTIONS #73), so only the monthly expiries are compared. The VX settlements agree closely with the parity
+forwards of the VIX options (closes only, a stressed day). The history of the options reaches less far than the VX file (the selection of the
+study and the thin trading). For 2024-06-07 and 2024-08-05 the Cboe site gave no settlement file (the file of a past date is not kept), so the
+check is not possible there. The parity forward of 2024-08-05 is too noisy to use.
 
 **Quote counts for a joint fit.**
 
-| Date | VIX series | Quotes | Strikes | Pass (5 vol points) |
-|---|---|---|---|---|
-| 2026-11-20 live | 12 | 1,329 | 10 to 200 | 377 (28%) |
-| 2026-11-19 closes | 8 | 306 | 20 to 45 | 165 |
-| 2024-08-05 closes | 7 | 260 | 27 to 60 | 111 |
-| 2024-06-07 closes | 5 | 121 | 10 to 19 | 36 |
+| Date | VIX series | Quotes | Pass (5 vol points) |
+|---|---|---|---|
+| 2026-11-20 live | 12 | 1,329 | 377 |
+| 2026-11-19 closes | 8 | 306 | 165 |
+| 2024-08-05 closes | 7 | 260 | 111 |
+| 2024-06-07 closes | 5 | 121 | 36 |
 
-The live chain is enough for a joint fit (7 monthly expiries with 2 to 3 vol points of spread, to 8 months). The history has 5 to 8 series with 20 to 40 strikes: enough for a coarse test of a fit, not for the stability study of the wings.
+The live chain is enough for a joint fit (7 monthly expiries, to 8 months). The history has only 5 to 8 series with few strikes: enough for a coarse test of a fit, not for the stability study of the wings.
 
 ### A.7 Conclusion of Part A
 
@@ -280,23 +168,23 @@ The live chain is enough for a joint fit (7 monthly expiries with 2 to 3 vol poi
 
 | Step | Live chain | History of closes |
 |---|---|---|
-| 1. Heston, Bates (Fourier) | Yes. 46 SPX series from 5 days to 5 years, 11,145 passing quotes. Fit by expiry, weights 1 / spread. | Only a coarse fit of the ATM level and the skew. Noise of 1 to 4 vol points. Not for parameter stability. |
-| 2. SABR, local volatility | SABR for each expiry: yes (the smiles have 50 to 220 quotes). Local volatility: yes after an arbitrage-free smoothing (SVI or Andreasen-Huge); the butterfly noise of 4.7% needs it. | SABR by expiry: coarse. Local volatility: no (convexity and calendar fail on 25% to 46% of the tests). |
-| 3. Two-factor Bergomi | Yes. The forward variance curve comes from the VIX strip of each expiry (strikes 2,000 to 10,000 on the SPX monthly). The ATM skew curve is clean to 2 years. | No. The VIX from closes is 5% to 36% low (A.5). |
-| 4. Rough Bergomi | Yes for the skew power law on 5 to 574 days (the exponent -0.25 to -0.49, A.4) and the VIX options for the check. | No for the skew (error 0.05 to 0.10). The 5-minute bars (Part B) are the history that exists. |
+| 1. Heston, Bates (Fourier) | Yes. 46 SPX series from 5 days to 5 years, 11,145 passing quotes. Fit by expiry, weights 1 / spread. | Only a coarse fit of the ATM level and the skew. Not for parameter stability. |
+| 2. SABR, local volatility | SABR for each expiry: yes. Local volatility: yes after an arbitrage-free smoothing (SVI or Andreasen-Huge); the butterfly noise needs it. | SABR by expiry: coarse. Local volatility: no (convexity and calendar fail too often). |
+| 3. Two-factor Bergomi | Yes. The forward variance curve comes from the VIX strip of each expiry. The ATM skew curve is clean to 2 years. | No. The VIX from closes is too low (A.5). |
+| 4. Rough Bergomi | Yes for the skew power law (A.4) and the VIX options for the check. | No for the skew. The 5-minute bars (Part B) are the history that exists. |
 | 5. Quintic OU, Guyon-Lekeufack | Quintic: yes (SPX and VIX smiles at one time). Guyon-Lekeufack: needs the daily SPX return and an at-the-money volatility history. The files `SPY_1d.csv` (1993) and `_VIX_1d.csv` (1990) are enough (the paper uses the VIX as the volatility); no option history is needed. | Not needed for the Guyon-Lekeufack fit (the daily files are enough). |
-| 6. Joint SPX and VIX fit | Yes. The VIX chain has 7 monthly expiries with spreads of 2 to 3 vol points; the VX settlement files exist for the recent days only. Same-time SPX and VIX quotes are needed (A.5). | Only 5 to 8 VIX series with 20 to 40 strikes; the futures agree with the option parity to 0.2 on the one date that has a file. A coarse test only. |
+| 6. Joint SPX and VIX fit | Yes. The VIX chain has 7 monthly expiries with usable spreads; the VX settlement files exist for the recent days only. Same-time SPX and VIX quotes are needed (A.5). | Only 5 to 8 VIX series with few strikes. A coarse test only. |
 
 **The filters that a calibration must use.**
 
 1. Keep the root and the expiry together (series). Separate the SPX AM series from the SPXW PM series, and drop the SPX monthly on its own expiry date. Count the time in minutes from the snapshot time to the settlement time.
 2. Save the time of the snapshot in the file (it is missing now). The VIX test of A.5 needs it.
-3. The forward of each series: parity median over the 5 strikes with the smallest |C - P|. Then fit a smooth carry curve and drop a series whose forward is more than 10 points from the curve (the live residual is 3 points rms).
+3. The forward of each series: parity median over the 5 strikes with the smallest |C - P|. Then fit a smooth carry curve and drop a series whose forward is more than 10 points from the curve.
 4. Out-of-the-money quotes only.
-5. Live: bid above 0, ask above bid, spread at most 1 vol point (VIX options: 5 vol points). This keeps 44% of the SPX quotes. Weight the quotes with 1 / spread in volatility.
+5. Live: bid above 0, ask above bid, spread at most 1 vol point (VIX options: 5 vol points). This keeps 11,145 of the SPX quotes. Weight the quotes with 1 / spread in volatility.
 6. History: close above 0, volume at least 50 (at least 1,000 on a stressed day), and 0.05 / vega at most 1 vol point. Do not test arbitrage on closes of different times: it fails by construction.
 7. Do not reject a surface for butterfly violations of the live chain. Smooth it, or fit a model that has no arbitrage by construction.
-8. Cut the expiries beyond 2 years (5 to 17 quotes near the money, spread 1 to 5 vol points). Keep the strikes where the quote exists; the SPX monthly has strikes from 0.3 to 1.7 times F.
+8. Cut the expiries beyond 2 years (5 to 17 quotes near the money, wide spreads). Keep the strikes where the quote exists.
 9. Request wide strikes (0.5 to 1.3) for the SPX history when a VIX must be built from it.
 
 ## 3. Part B: roughness from the 5-minute bars
@@ -315,28 +203,22 @@ I also fitted the noise-aware form m(2, D) = a + b D^(2H) over D = 1 to 30 (a is
 
 Code: `hb.py`, `hb2.py` to `hb7.py` in the scratch folder.
 
-| Measure of the volatility | Period | Days | H, lags 1 to 20 | Standard error | Other lags |
+The bars gave H for these cases: the 5-minute RV (lags 1 to 20, other lag ranges, one year each, and the noise-aware fit), and the 1-minute RV against
+5-, 15- and 30-minute RV on the same days. The estimators from the daily files are in this table.
+
+| Measure of the volatility (daily files) | Period | Days | H, lags 1 to 20 | Standard error | Other lags |
 |---|---|---|---|---|---|
-| RV from 5-minute bars (IEX) | 2020-07-27 to 2026-11-19 | 1,574 | 0.147 | 0.017 (5% to 95%: 0.134 to 0.192) | lags 1 to 5: 0.190; 2 to 10: 0.165; 5 to 30: 0.094; 10 to 40: 0.073 |
-| the same, one year each | 2020 / 21 / 22 / 23 / 24 / 25 / 26 | 109 to 251 | 0.173 / 0.153 / 0.159 / 0.128 / 0.149 / 0.148 / 0.106 | not computed (the bootstrap of the full sample is 0.017) | |
-| the same, noise-aware fit | 2020-07-27 to 2026-11-19 | 1,574 | 0.12 (bootstrap mean 0.141) | 0.022 | the noise sd of x is 0.034 |
-| RV 1-minute | 2025-06-02 to 2026-11-19 | 368 | 0.140 (lags 1 to 10) | 0.026 | lags 1 to 5: 0.182 |
-| RV 5-minute, same days, one grid | same | 368 | 0.120 | 0.025 | lags 1 to 5: 0.164 |
-| RV 5-minute, average of 5 offsets | same | 368 | 0.119 | 0.024 | |
-| RV 15-minute, average of 15 offsets | same | 368 | 0.108 | 0.023 | |
-| RV 30-minute, average of 30 offsets | same | 368 | 0.107 | 0.025 | |
 | Parkinson range estimator (daily high and low) | 1993-01-29 to 2026-11-18 | 8,510 | 0.076 | 0.008 | since 2020-07-27: 0.097 (0.013); 1993 to 2009: 0.049 |
 | Garman-Klass | same | 8,510 | 0.081 | 0.009 | since 2020-07-27: 0.106; 1993 to 2009: 0.054 |
 | Rogers-Satchell | same | 8,510 | 0.027 | 0.008 | since 2020-07-27: 0.066 |
 | ln absolute close-to-close return | 1993 to 2026 | 8,509 | 0.007 | 0.003 | |
-| ln VIX close (an implied measure) | 1990-01-02 to 2026-11-18 | 9,291 | 0.365 | 0.010 | since 2020-07-27: 0.337 |
 
-What the table shows.
+What the results show.
 
-- The 5-minute estimate (0.15) and the old literature value (0.1) are close. Its sampling error is small (0.017) but the estimate depends on the lags: 0.19 for 1 to 5 days and 0.07 for 10 to 40 days. A rough process would give the same H at all lags. The lines of the log-log regression are curved.
-- The 1-minute RV gives the same H as the 5-minute RV on the same days (0.140 against 0.120; the difference is smaller than the error 0.025). The RV from coarser sampling gives a slightly smaller H (0.107 at 30 minutes). So the measurement noise of RV in this sample is small. The signature plot supports this: the mean RV rises 18% from 30-minute to 1-minute sampling (annualized volatility 9.37% to 10.18%). This is a small rise: weak noise, or a negative autocorrelation of the 1-minute returns. The estimated noise of ln RV(1-minute against 5-minute average) is 0.08 in x.
-- The less precise the daily estimator, the smaller H. The range estimators give 0.03 to 0.11, the absolute return 0.007 (almost white noise). This is the effect that Cont and Das describe. An estimate of H is a property of the estimator and the sample, not only of the process.
-- The VIX, which is a 30-day average, gives 0.34 to 0.37. It is smoother by construction. Not comparable to the RV estimate.
+- The 5-minute estimate is small and close to the old literature value (0.1). Its sampling error is small, but the estimate depends on the lags: it falls at longer lags. A rough process would give the same H at all lags. The lines of the log-log regression are curved.
+- The 1-minute RV gives nearly the same H as the 5-minute RV on the same days. Coarser sampling gives a slightly smaller H. So the measurement noise of RV in this sample is small. The signature plot supports this.
+- The less precise the daily estimator, the smaller H. The range estimators and the absolute return (almost white noise) are in the table. This is the effect that Cont and Das describe. An estimate of H is a property of the estimator and the sample, not only of the process.
+- The VIX, which is a 30-day average, gives a much larger H. It is smoother by construction. It is not comparable to the RV estimate.
 
 ### B.3 The problem of the estimate
 
@@ -355,23 +237,23 @@ My tests with simulations (code `hb5.py`, `hb6.py`; 100 paths of 1,574 days each
 | 2-factor AR(1) (rho 0.4 and 0.97, half of the variance each) | 0.08 | 0.114 | 0.011 |
 | 3-factor AR(1) (rho 0.3, 0.8, 0.98) | 0.08 | 0.097 | 0.012 |
 
-- A white measurement noise of 0.08 (the size of the RV noise in this sample) lowers H by 0.01 to 0.02 only. It does not turn H = 0.5 into 0.15. Noise of 0.25 (the size of a range estimator) lowers it by 0.09. So the pure noise story explains the range estimators but not the 5-minute RV result.
-- The observed autocorrelation of x at lag 1 is 0.73 (lags 2, 3, 5, 10, 20, 40, 60: 0.64, 0.56, 0.51, 0.40, 0.32, 0.26, 0.135). A smooth AR(1) with rho = 0.7 gives H of 0.17. A smooth multi-factor model gives 0.10 to 0.11. These are the values of the data. So the scaling regression on daily data cannot separate a rough process from a smooth process that mean-reverts fast. The scaling in D is not a power law in the data either (the curvature above).
-- The daily increment of x has a variance of 0.124 (sd 0.35) while x has sd 0.48. One daily step is large against the level. This is the mark of fast mean reversion, but also of jumps in the news.
+- A small white measurement noise (0.08 in the simulation) lowers H by 0.01 to 0.02 only. It does not turn H = 0.5 into a small H. Noise of 0.25 (the size of a range estimator) lowers it by 0.09. So the pure noise story explains the range estimators but not the 5-minute RV result.
+- A smooth AR(1) and a smooth multi-factor model, with a persistence like that of the data, give values of H like those of the data. So the scaling regression on daily data cannot separate a rough process from a smooth process that mean-reverts fast. The scaling in D is not a power law in the data either (the curvature above).
+- One daily step of x is large against its level. This is the mark of fast mean reversion, but also of jumps in the news.
 
 ### B.4 What the IEX feed does to the realized variance
 
-- The free plan gives the IEX exchange only. The IEX volume of SPY is 1.1% (2020) to 2.8% (2026) of the consolidated volume (median of the daily ratio with the volume of `SPY_1d.csv`). The 5-minute bars have 78 of 78 bars on the usual day, so each interval has an IEX trade. A bar close is the last IEX trade, not the last trade of the market.
-- The IEX return of the day is almost the official open-to-close return (correlation 0.999, sd of the difference 0.0004). The IEX RV is 0.89 times the mean squared official open-to-close return and 0.94 times the Parkinson estimator on the full sample (by year: 0.92 to 0.96 for Parkinson). The level of RV is a little low. The correlation of ln RV(IEX) with ln Parkinson (official) is 0.69 to 0.89 by year.
-- A constant factor does not change H. A factor that changes in time does. The IEX share moves by a factor of 2.6 over the sample; the ratio to Parkinson is stable (0.92 to 0.96). I take the effect on H as small, but I did not test it with the consolidated bars (Yahoo refused earlier, #90).
+- The free plan gives the IEX exchange only. It is a small part of the consolidated volume of SPY. The 5-minute bars have 78 of 78 bars on the usual day, so each interval has an IEX trade. A bar close is the last IEX trade, not the last trade of the market.
+- The study compared the IEX return and the IEX RV with the official daily prices. The return of the day agrees closely. The level of RV is a little low, and its ratio to the Parkinson estimator is stable over the years.
+- A constant factor does not change H. A factor that changes in time does. The IEX share changes over the sample, but the ratio to Parkinson does not. I take the effect on H as small, but I did not test it with the consolidated bars (Yahoo refused earlier, #90).
 - The 1-minute and 5-minute results agree. This does not prove that the IEX sampling is harmless: both are IEX. A different source of bars (consolidated) is needed for that.
 
 ### B.5 What the data can show and what it cannot
 
-- It shows that the daily realized variance of SPY has short-lag increments that scale with an exponent near 0.15, with a small sampling error, in each year of the sample, and with the 1-minute and 5-minute data.
-- It shows that the option skew term structure, which is independent data, has a slope of -0.25 to -0.49 over 5 to 574 days, i.e. H between 0.01 and 0.25 under the rough model.
-- It does not show that the process is rough. A smooth two- or three-factor model gives the same estimate (0.10 to 0.17) with the same data. The estimate changes with the lag range (0.19 to 0.07). The corrected estimators of the literature disagree on the answer.
-- It does not give a precise H. A fair range is 0.07 to 0.19 (lags), and 0.05 to 0.25 including the option skew.
+- It shows that the daily realized variance of SPY has short-lag increments that scale with a small exponent, with a small sampling error, in each year of the sample, and with the 1-minute and 5-minute data.
+- It shows that the option skew term structure, which is independent data, also gives a small H under the rough model.
+- It does not show that the process is rough. A smooth two- or three-factor model gives a similar estimate with the same method. The estimate changes with the lag range. The corrected estimators of the literature disagree on the answer.
+- It does not give a precise H.
 - It does not give the overnight part and does not give the true spot volatility. Daily data of 6.3 years has only one regime of stress (2022, 2025 spring, 2026).
 - Consequence for the plan. The rough models (steps 4 to 6) fit the SPX smile and are worth the test. The choice between a rough and a smooth model must be made on the smile and the VIX, not on the RV scaling. Ticket 4 includes the comparison with a smooth two-factor model.
 

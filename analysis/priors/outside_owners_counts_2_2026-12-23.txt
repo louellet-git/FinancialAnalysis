@@ -1,0 +1,54 @@
+TEST O1, COUNTS ONLY. No error is computed for the print.
+
+=== ALL COMPANIES ===
+
+choice (cut years 2012 to 2015): 272 company-years with the method or the last year at or above 0.05, 128 companies
+  later years with a profit and no N (N taken as 0): 17
+  candidate | band | company-years with a truth | companies | left out: no 3 later years | left out: later sum of A 0 or less
+  last year | below the bands | 42 | 32 | 0 | 12
+  last year | 0.05 to 0.15 | 101 | 59 | 1 | 7
+  last year | 0.15 to 0.35 | 61 | 37 | 2 | 9
+  last year | above 0.35 | 31 | 17 | 1 | 5
+  sum of 3 years | below the bands | 28 | 26 | 0 | 3
+  sum of 3 years | 0.05 to 0.15 | 104 | 57 | 1 | 8
+  sum of 3 years | 0.15 to 0.35 | 68 | 37 | 2 | 14
+  sum of 3 years | above 0.35 | 35 | 18 | 1 | 8
+
+proof (cut years 2018 to 2022): 601 company-years with the method or the last year at or above 0.05, 212 companies
+  later years with a profit and no N (N taken as 0): 29
+  candidate | band | company-years with a truth | companies | left out: no 3 later years | left out: later sum of A 0 or less
+  last year | below the bands | 102 | 81 | 1 | 8
+  last year | 0.05 to 0.15 | 200 | 103 | 0 | 22
+  last year | 0.15 to 0.35 | 136 | 76 | 0 | 20
+  last year | above 0.35 | 97 | 48 | 0 | 15
+  sum of 3 years | below the bands | 68 | 58 | 0 | 14
+  sum of 3 years | 0.05 to 0.15 | 209 | 96 | 1 | 17
+  sum of 3 years | 0.15 to 0.35 | 145 | 68 | 0 | 23
+  sum of 3 years | above 0.35 | 113 | 53 | 0 | 11
+
+=== WITHOUT THE TEN NAMES THAT WERE SEEN (RYAN, VNOM, KNTK, MGM, VIRT, HESM, DVA, CF, PR, FNF) ===
+
+choice (cut years 2012 to 2015): 264 company-years with the method or the last year at or above 0.05, 125 companies
+  later years with a profit and no N (N taken as 0): 17
+  candidate | band | company-years with a truth | companies | left out: no 3 later years | left out: later sum of A 0 or less
+  last year | below the bands | 40 | 31 | 0 | 12
+  last year | 0.05 to 0.15 | 100 | 58 | 1 | 7
+  last year | 0.15 to 0.35 | 57 | 36 | 2 | 9
+  last year | above 0.35 | 30 | 16 | 1 | 5
+  sum of 3 years | below the bands | 27 | 25 | 0 | 3
+  sum of 3 years | 0.05 to 0.15 | 101 | 56 | 1 | 8
+  sum of 3 years | 0.15 to 0.35 | 64 | 36 | 2 | 14
+  sum of 3 years | above 0.35 | 35 | 18 | 1 | 8
+
+proof (cut years 2018 to 2022): 582 company-years with the method or the last year at or above 0.05, 207 companies
+  later years with a profit and no N (N taken as 0): 29
+  candidate | band | company-years with a truth | companies | left out: no 3 later years | left out: later sum of A 0 or less
+  last year | below the bands | 101 | 80 | 1 | 8
+  last year | 0.05 to 0.15 | 198 | 102 | 0 | 22
+  last year | 0.15 to 0.35 | 126 | 73 | 0 | 20
+  last year | above 0.35 | 91 | 45 | 0 | 15
+  sum of 3 years | below the bands | 67 | 57 | 0 | 14
+  sum of 3 years | 0.05 to 0.15 | 207 | 95 | 1 | 17
+  sum of 3 years | 0.15 to 0.35 | 136 | 66 | 0 | 23
+  sum of 3 years | above 0.35 | 106 | 50 | 0 | 11
+

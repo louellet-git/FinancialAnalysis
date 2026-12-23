@@ -6,7 +6,7 @@ status: backlog
 owner: louellet-git
 head: quant
 story: E4.S3
-order: 5
+order: 92
 branch:
 created: 2026-11-20
 acceptance: `fa vol fit bergomi2f --symbol SPX` fits the forward variance curve from the VIX strip of each live expiry, then the volatility of volatility and the correlations to the SPX smile in under 10 seconds, with the error by expiry in vol points.
@@ -29,7 +29,7 @@ volatility of volatility come from two exponentials, why one factor cannot fit b
 
 ## Method
 
-- The curve: for each series, the model-free variance of the strip with the formula of the Cboe VIX document (study A.5), but for the expiry of the series (not 30 days). Interpolate the total variance in the expiry (linear in w, monotone). The strikes: all live strikes (the wings carry 18% of the VIX, study A.5).
+- The curve: for each series, the model-free variance of the strip with the formula of the Cboe VIX document (study A.5), but for the expiry of the series (not 30 days). Interpolate the total variance in the expiry (linear in w, monotone). The strikes: all live strikes (the wings carry a large part of the VIX, study A.5).
 - Simulation: (X, Y) have an exact Gaussian transition; one path of 250 steps per year; the spot in log-Euler with the variance of the step. Variance reduction: antithetic paths; a control variate from the exact variance swap strike (the model price of the variance swap is known: the integral of xi_0); the conditional Monte Carlo of Romano and Touzi (integrate the part of the spot that is independent of the variance in closed form). Common random numbers in the calibration. rayon over the paths with the `ratemodels` stream rule (`Rng::for_path`).
 - Calibration: Nelder-Mead from `ratemodels/math.rs` for the first run, Levenberg-Marquardt after that; the loss is the weighted vol error of the SPX quotes at 6 to 10 expiries (5 days to 1 year).
 - Speed target: 2^15 paths on 8 expiries: 0.5 second for one price run; a full calibration in under 10 seconds on 4 cores (about 20 price runs with common random numbers).
@@ -61,3 +61,5 @@ and no arbitrage test on closes of different times.
 `fa vol varcurve --symbol SPX` (the forward variance from the strip), `fa vol fit bergomi2f --symbol SPX [--date D]`, `fa vol price bergomi2f --params ...`, `fa vol check bergomi2f`.
 
 Needed by (2026-11-21): vol-6 (the joint SPX and VIX fit) builds on it. No check or strategy of the owner needs this model now, so it goes after the work that serves a decision of the owner (Head of Staff, 2026-11-21).
+
+**Parked, 2026-12-23** (Head of Staff): no strategy, check or decision uses the result. It starts on the word of the owner.

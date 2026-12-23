@@ -10,7 +10,7 @@
 //! rules of the text, and prints one block that a record can quote.
 
 use super::auto::{ExplainRow, Rules};
-use super::auto_cli::{load_table, map_inputs, read_prices, screen_rows, ScreenConfig, ScreenRow};
+use super::auto_cli::{load_table, map_inputs, map_inputs_pit, read_prices, screen_rows_at, ScreenConfig, ScreenRow};
 use super::auto_pit::{ticker_half, coverage, median_error, parse_rules, pit_observations, pit_setup, PitObs, Series, HORIZON};
 use super::stats::median;
 use super::DcfError;
@@ -35,6 +35,8 @@ pub const DECIDED_2026_11_21: &str = "decided 2026-11-21";
 pub const OPEN_2026_11_21: &str = "measured 2026-11-21; off, the pairing at L is open";
 /// The bank model: off, because it failed the tests B3 and B4 of its design (A-046).
 pub const FAILED_2026_12_22: &str = "failed B3 and B4 2026-12-22, off";
+/// The models that are off: they failed their point-in-time test (insurer A-050, REIT A-051).
+pub const FAILED_TEST_2026_12_23: &str = "failed its test 2026-12-23, off";
 /// A record that the model-change gate of 2026-12-22 decided (A-047).
 pub const DECIDED_2026_12_22: &str = "decided 2026-12-22";
 /// A record of an option that is measured and not adopted (A-010).
@@ -98,6 +100,8 @@ pub static TABLE: &[Assumption] = &[
     row!("A-003", "floor on the growth of a base year that fell", "last_floor", |r| r.last_floor.map_or("off".into(), |x| format!("{:.0}%", x * 100.0)), "last_floor", Record::File("A-003-base-year-decline-floor.md"), DECIDED_2026_11_20, &[]),
     row!("none", "margin: weight of the table in the shock size (an option, off)", "margin_sigma_nu", |r| r.margin_sigma_nu.map_or("off".into(), |x| format!("{x}")), "margin_sigma_nu", Record::None, CONVENTION, &[]),
     row!("A-046", "banks of the set have a value (off: no company of the template bank has a model)", "bank_model", |r| flag_text("bank_model", r.bank_model), "bank_model", Record::File("A-046-bank-set.md"), FAILED_2026_12_22, &["the set"]),
+    row!("A-050", "insurers of the set have a value (off: no company of the template insurer has a model)", "insurer_model", |r| flag_text("insurer_model", r.insurer_model), "insurer_model", Record::File("A-050-insurer-set.md"), FAILED_TEST_2026_12_23, &[]),
+    row!("A-051", "REITs of the set have a value in fa dcf auto (off: no company of the template reit has a model)", "reit_model", |r| flag_text("reit_model", r.reit_model), "reit_model", Record::File("A-051-reit-ffo.md"), FAILED_TEST_2026_12_23, &[]),
     row!("A-047", "base: the four quarters to the last 10-Q (off: the last fiscal year)", "base_roll", |r| flag_text("base_roll", r.base_roll), "base_roll", Record::File("A-047-base-four-quarters.md"), DECIDED_2026_12_22, &["base revenue"]),
     row!("A-047", "base: limits of the roll", "roll_days", |r| format!("{} days, {} of the revenue, {} years", r.roll_limits.days, pct1(r.roll_limits.scope), r.roll_limits.shorter), "roll_limits", Record::File("A-047-base-four-quarters.md"), DECIDED_2026_12_22, &[]),
     row!("none", "statutory tax rate (when the effective rate is not stable)", "none", |r| pct2(r.statutory_tax), "statutory_tax", Record::None, CONVENTION, &[]),
@@ -394,10 +398,18 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     let alt = parse_rules(effect)?;
     let (table, fade) = load_table(&table_file)?;
 
-    let (inputs, _) = map_inputs(&cache, &tickers, as_of_day, jobs)?;
+    // with --as-of, the facts and the price close are those of the date (as for `fa dcf screen`)
+    let past = value_of(args, "--as-of");
+    if past.is_some() {
+        eprintln!("{}", super::auto_cli::as_of_note(&as_of, Some(&table_file)));
+    }
+    let (inputs, _) = match past {
+        Some(d) => map_inputs_pit(&cache, &tickers, d, as_of_day, jobs)?,
+        None => map_inputs(&cache, &tickers, as_of_day, jobs)?,
+    };
     let run = |rules: &Rules| -> R<Vec<ScreenRow>> {
         let cfg = ScreenConfig { table: &table, fade: &fade, rules: rules.clone(), sims, seed, implied_rate: false };
-        Ok(screen_rows(&inputs, &cache, &as_of, &prices, &cfg, jobs)?.0)
+        Ok(screen_rows_at(&inputs, &cache, &as_of, &prices, past, &cfg, jobs)?.0)
     };
     let rows0 = run(&base)?;
     let rows1 = run(&alt)?;
@@ -468,7 +480,7 @@ mod tests {
             assert!(block.contains(&format!("{}:", a.field)), "the field '{}' is not set in the block `impl Default for Rules` of {}", a.field, a.file);
             assert_eq!(a.id == "none", !matches!(a.record, Record::File(_)));
             if a.id != "none" {
-                assert!([DECIDED_2026_11_20, DECIDED_2026_11_21, DECIDED_2026_11_30, OPEN_2026_11_21, DECIDED_2026_12_22, FAILED_2026_12_22, MEASURED_NOT_ADOPTED].contains(&a.state), "{}", a.state);
+                assert!([DECIDED_2026_11_20, DECIDED_2026_11_21, DECIDED_2026_11_30, OPEN_2026_11_21, DECIDED_2026_12_22, FAILED_2026_12_22, FAILED_TEST_2026_12_23, MEASURED_NOT_ADOPTED].contains(&a.state), "{}", a.state);
             }
         }
     }

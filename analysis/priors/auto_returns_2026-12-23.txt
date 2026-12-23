@@ -1,0 +1,96 @@
+THE VALUE AGAINST THE LATER RETURNS (automatic model, point in time). Command: fa dcf returns --cache DATA_STORE --out FILE
+Rules: Rules { years: 10, erp: (0.0441, 0.0075), kd_spread: 0.015, terminal_growth: (0.0225, 0.0075), statutory_tax: 0.21, beta_weight: 0.6666666666666666, hw_a: 0.14, hw_sigma: 0.0075, fade_to_cap: true, default_slow_half_life: 4.0, own_sigma_nu: 4.0, level_kappa: -1.0, band_q: true, min_years: 3, base_roll: true, roll_limits: RollLimits { days: 10, scope: 0.01, shorter: 2 }, history_organic: true, margin_pool_se: 0.08, rf_fixed: None, equity_weight_one: false, ew_value: None, ew_fixed_point: true, bank_model: false, terminal_rf: false, long_cap: None, long_run: Some(0.04), fade_years: None, growth_w: None, growth_phi: None, margin_w: None, margin_last: false, sbc_cost: true, bridge_lti: true, bridge_leases: false, no_interest_income: true, shares_latest: true, stub: true, mid_year: false, acq_charge: false, acq_f: None, acq_mult: 0.0, acq_w: true, acq_second: true, acq_persist: Some((0.0, 0.5226)), acq_keep: false, growth_shift: 0.0, margin_shift: 0.0, acq_fade: true, last_floor: Some(0.0), margin_sigma_nu: None, acq_cv: false }
+5918 observations of 708 companies (standard template, with a price file); lag 100 days; 1000 paths; model years 2016..open; 33.2 s. curve: GSW; index: SPY.
+rows out for a dividend yield above 100%: 0
+split table: 1 ticker(s) with sec_check = mismatch (the SEC share counts do not show the split; the share basis of these tickers is not confirmed): GSAT
+split table: 50 ticker(s) with sec_check = no_sec_fact (no SEC share fact to check the split): ACGL AMCR BF-B BKNG BMNR BPOP C CHD CLH CPRT CTAS CTSH DD DHR ENSG EOG EW FAST FCX GGG GILD HEI HLT HRL HSIC IESC ITT KO LECO LEU MIDD MKC MLI MNST MPC MSI OGE OKE ORKA PAGP PCAR ROL SF SHOP SNDK SYRE TTC WEC WRB WST
+WARNING: the beta was dropped in 1568 model(s) of this run (fewer than 104 weekly returns with SPY, the first two years of the data or a short price history): the default beta is used there.
+P50 / price over all observations: median 0.941; share above 1: 46.4%; share at or below 0: 1.2%
+
+1-YEAR RETURN (price only)
+  all sizes
+    rank correlation of P50/price with the 1-year return: pooled +0.112 (n 5256); mean over 9 years (each with 20 or more) +0.065, standard error 0.040 (t 1.6)
+    each year: 2017: +0.008 (n 514) 2018: -0.080 (n 530) 2019: -0.122 (n 562) 2020: +0.225 (n 569) 2021: +0.237 (n 588) 2022: +0.116 (n 605) 2023: +0.076 (n 606) 2024: +0.046 (n 620) 2025: +0.079 (n 649)
+    quintile of P50/price (1 = lowest): mean return | less the mean of the year:  Q1 +20.0% | -1.5% (n 1052)  Q2 +17.4% | -4.1% (n 1051)  Q3 +17.6% | -3.8% (n 1050)  Q4 +19.5% | -2.0% (n 1051)  Q5 +32.8% | +11.4% (n 1052)
+    Q5 - Q1 return: mean over 9 years +13.3%, standard error 10.4% (t 1.3)
+  size <1B
+    rank correlation of P50/price with the 1-year return: pooled +0.134 (n 421); mean over 9 years (each with 20 or more) +0.125, standard error 0.061 (t 2.0)
+    each year: 2017: +0.219 (n 60) 2018: -0.084 (n 59) 2019: -0.187 (n 58) 2020: +0.202 (n 55) 2021: +0.360 (n 56) 2022: +0.208 (n 42) 2023: +0.060 (n 33) 2024: +0.325 (n 28) 2025: +0.024 (n 30)
+    quintile of P50/price (1 = lowest): mean return | less the mean of the year:  Q1 +28.0% | -12.6% (n 85)  Q2 +31.5% | -9.6% (n 83)  Q3 +48.2% | +7.8% (n 85)  Q4 +31.0% | -10.0% (n 83)  Q5 +64.6% | +23.9% (n 85)
+    Q5 - Q1 return: mean over 9 years +39.7%, standard error 19.8% (t 2.0)
+  size 1-10B
+    rank correlation of P50/price with the 1-year return: pooled +0.136 (n 2743); mean over 9 years (each with 20 or more) +0.070, standard error 0.050 (t 1.4)
+    each year: 2017: -0.059 (n 285) 2018: -0.126 (n 284) 2019: -0.156 (n 300) 2020: +0.294 (n 301) 2021: +0.172 (n 324) 2022: +0.135 (n 306) 2023: +0.160 (n 303) 2024: +0.096 (n 316) 2025: +0.113 (n 317)
+    quintile of P50/price (1 = lowest): mean return | less the mean of the year:  Q1 +18.7% | -4.4% (n 548)  Q2 +17.7% | -5.4% (n 549)  Q3 +18.2% | -5.0% (n 549)  Q4 +22.2% | -0.8% (n 549)  Q5 +38.8% | +15.7% (n 548)
+    Q5 - Q1 return: mean over 9 years +20.0%, standard error 14.2% (t 1.4)
+  size 10-30B
+    rank correlation of P50/price with the 1-year return: pooled +0.135 (n 1332); mean over 9 years (each with 20 or more) +0.113, standard error 0.044 (t 2.5)
+    each year: 2017: +0.074 (n 108) 2018: +0.070 (n 122) 2019: -0.120 (n 129) 2020: +0.356 (n 137) 2021: +0.240 (n 133) 2022: +0.137 (n 170) 2023: +0.083 (n 169) 2024: +0.030 (n 170) 2025: +0.145 (n 191)
+    quintile of P50/price (1 = lowest): mean return | less the mean of the year:  Q1 +10.1% | -6.1% (n 267)  Q2 +14.2% | -2.1% (n 266)  Q3 +16.4% | +0.0% (n 266)  Q4 +14.6% | -1.7% (n 266)  Q5 +26.1% | +9.9% (n 267)
+    Q5 - Q1 return: mean over 9 years +16.4%, standard error 7.3% (t 2.2)
+  size 30-100B
+    rank correlation of P50/price with the 1-year return: pooled +0.085 (n 541); mean over 9 years (each with 20 or more) +0.094, standard error 0.061 (t 1.5)
+    each year: 2017: +0.369 (n 45) 2018: +0.056 (n 46) 2019: -0.002 (n 53) 2020: +0.335 (n 51) 2021: +0.164 (n 53) 2022: +0.008 (n 59) 2023: +0.074 (n 71) 2024: -0.236 (n 78) 2025: +0.077 (n 83)
+    quintile of P50/price (1 = lowest): mean return | less the mean of the year:  Q1 +14.3% | +1.5% (n 109)  Q2 +9.0% | -4.6% (n 106)  Q3 +12.3% | -0.8% (n 111)  Q4 +13.8% | +0.2% (n 106)  Q5 +16.4% | +3.6% (n 109)
+    Q5 - Q1 return: mean over 9 years +4.5%, standard error 4.7% (t 1.0)
+  size >100B
+    rank correlation of P50/price with the 1-year return: pooled -0.045 (n 219); mean over 7 years (each with 20 or more) -0.025, standard error 0.076 (t -0.3)
+    each year: 2019: +0.125 (n 22) 2020: -0.004 (n 25) 2021: +0.327 (n 22) 2022: -0.019 (n 28) 2023: -0.259 (n 30) 2024: -0.197 (n 28) 2025: -0.145 (n 28)
+    quintile of P50/price (1 = lowest): mean return | less the mean of the year:  Q1 +22.5% | +6.7% (n 44)  Q2 +14.8% | -1.1% (n 43)  Q3 +11.4% | -4.5% (n 45)  Q4 +20.4% | +4.5% (n 43)  Q5 +10.3% | -5.5% (n 44)
+    Q5 - Q1 return: mean over 7 years -5.7%, standard error 8.5% (t -0.7)
+
+1-YEAR RETURN, WITH DIVIDENDS (estimate)
+  all sizes
+    rank correlation of P50/price with the 1-year return: pooled +0.121 (n 5256); mean over 9 years (each with 20 or more) +0.075, standard error 0.041 (t 1.8)
+    each year: 2017: +0.011 (n 514) 2018: -0.079 (n 530) 2019: -0.111 (n 562) 2020: +0.235 (n 569) 2021: +0.249 (n 588) 2022: +0.130 (n 605) 2023: +0.089 (n 606) 2024: +0.061 (n 620) 2025: +0.089 (n 649)
+    quintile of P50/price (1 = lowest): mean return | less the mean of the year:  Q1 +20.8% | -2.0% (n 1052)  Q2 +18.5% | -4.3% (n 1051)  Q3 +18.9% | -3.9% (n 1050)  Q4 +21.1% | -1.7% (n 1051)  Q5 +34.8% | +12.0% (n 1052)
+    Q5 - Q1 return: mean over 9 years +14.4%, standard error 10.5% (t 1.4)
+
+3-YEAR RETURN (price only)
+  all sizes
+    rank correlation of P50/price with the 3-year return: pooled +0.126 (n 3987); mean over 7 years (each with 20 or more) +0.102, standard error 0.048 (t 2.1)
+    each year: 2017: -0.096 (n 514) 2018: +0.012 (n 530) 2019: +0.051 (n 562) 2020: +0.287 (n 569) 2021: +0.199 (n 588) 2022: +0.163 (n 605) 2023: +0.101 (n 606)
+    quintile of P50/price (1 = lowest): mean return | less the mean of the year:  Q1 +56.7% | -7.5% (n 798)  Q2 +51.9% | -12.4% (n 797)  Q3 +56.0% | -8.3% (n 797)  Q4 +61.6% | -2.6% (n 797)  Q5 +95.0% | +30.7% (n 798)
+    Q5 - Q1 return: mean over 7 years +37.9%, standard error 22.7% (t 1.7)
+  size <1B
+    rank correlation of P50/price with the 3-year return: pooled +0.197 (n 363); mean over 7 years (each with 20 or more) +0.147, standard error 0.032 (t 4.6)
+    each year: 2017: +0.080 (n 60) 2018: +0.066 (n 59) 2019: +0.054 (n 58) 2020: +0.255 (n 55) 2021: +0.252 (n 56) 2022: +0.177 (n 42) 2023: +0.144 (n 33)
+    quintile of P50/price (1 = lowest): mean return | less the mean of the year:  Q1 +96.5% | -14.1% (n 73)  Q2 +87.3% | -21.9% (n 72)  Q3 +93.6% | -15.2% (n 73)  Q4 +85.9% | -23.3% (n 72)  Q5 +184.5% | +73.9% (n 73)
+    Q5 - Q1 return: mean over 7 years +87.1%, standard error 69.7% (t 1.2)
+  size 1-10B
+    rank correlation of P50/price with the 3-year return: pooled +0.155 (n 2110); mean over 7 years (each with 20 or more) +0.124, standard error 0.064 (t 1.9)
+    each year: 2017: -0.156 (n 285) 2018: +0.011 (n 284) 2019: +0.011 (n 300) 2020: +0.302 (n 301) 2021: +0.235 (n 324) 2022: +0.256 (n 306) 2023: +0.210 (n 303)
+    quintile of P50/price (1 = lowest): mean return | less the mean of the year:  Q1 +57.0% | -13.5% (n 422)  Q2 +50.1% | -20.1% (n 422)  Q3 +63.6% | -6.9% (n 422)  Q4 +70.4% | +0.2% (n 422)  Q5 +110.7% | +40.2% (n 422)
+    Q5 - Q1 return: mean over 7 years +52.9%, standard error 25.2% (t 2.1)
+  size 10-30B
+    rank correlation of P50/price with the 3-year return: pooled +0.157 (n 971); mean over 7 years (each with 20 or more) +0.128, standard error 0.045 (t 2.8)
+    each year: 2017: -0.072 (n 108) 2018: +0.102 (n 122) 2019: +0.111 (n 129) 2020: +0.333 (n 137) 2021: +0.176 (n 133) 2022: +0.117 (n 170) 2023: +0.131 (n 169)
+    quintile of P50/price (1 = lowest): mean return | less the mean of the year:  Q1 +35.0% | -12.4% (n 195)  Q2 +44.1% | -3.5% (n 194)  Q3 +46.8% | -0.5% (n 193)  Q4 +38.5% | -9.1% (n 194)  Q5 +72.8% | +25.4% (n 195)
+    Q5 - Q1 return: mean over 7 years +39.4%, standard error 13.6% (t 2.9)
+  size 30-100B
+    rank correlation of P50/price with the 3-year return: pooled +0.062 (n 380); mean over 7 years (each with 20 or more) +0.078, standard error 0.056 (t 1.4)
+    each year: 2017: +0.117 (n 45) 2018: +0.071 (n 46) 2019: +0.207 (n 53) 2020: +0.293 (n 51) 2021: +0.050 (n 53) 2022: -0.034 (n 59) 2023: -0.155 (n 71)
+    quintile of P50/price (1 = lowest): mean return | less the mean of the year:  Q1 +23.7% | -9.3% (n 76)  Q2 +31.8% | -2.1% (n 75)  Q3 +49.8% | +16.2% (n 78)  Q4 +25.8% | -8.2% (n 75)  Q5 +35.8% | +2.8% (n 76)
+    Q5 - Q1 return: mean over 7 years +14.5%, standard error 7.1% (t 2.1)
+  size >100B
+    rank correlation of P50/price with the 3-year return: pooled -0.067 (n 163); mean over 5 years (each with 20 or more) +0.046, standard error 0.102 (t 0.5)
+    each year: 2019: +0.238 (n 22) 2020: +0.285 (n 25) 2021: -0.032 (n 22) 2022: +0.022 (n 28) 2023: -0.281 (n 30)
+    quintile of P50/price (1 = lowest): mean return | less the mean of the year:  Q1 +60.0% | +4.8% (n 32)  Q2 +51.2% | -4.6% (n 33)  Q3 +50.4% | -4.5% (n 33)  Q4 +49.6% | -6.2% (n 33)  Q5 +66.2% | +11.0% (n 32)
+    Q5 - Q1 return: mean over 5 years +35.0%, standard error 30.6% (t 1.1)
+
+3-YEAR RETURN, WITH DIVIDENDS (estimate)
+  all sizes
+    rank correlation of P50/price with the 3-year return: pooled +0.142 (n 3987); mean over 7 years (each with 20 or more) +0.118, standard error 0.050 (t 2.4)
+    each year: 2017: -0.090 (n 514) 2018: +0.017 (n 530) 2019: +0.073 (n 562) 2020: +0.308 (n 569) 2021: +0.217 (n 588) 2022: +0.181 (n 605) 2023: +0.118 (n 606)
+    quintile of P50/price (1 = lowest): mean return | less the mean of the year:  Q1 +59.4% | -8.9% (n 798)  Q2 +55.2% | -13.2% (n 797)  Q3 +60.1% | -8.3% (n 797)  Q4 +66.4% | -2.0% (n 797)  Q5 +100.6% | +32.3% (n 798)
+    Q5 - Q1 return: mean over 7 years +40.8%, standard error 23.1% (t 1.8)
+
+LIMITS
+  - The price files are adjusted for splits, not for dividends: the returns are price returns. The lines "with dividends" add
+    the dividend yield of the fiscal year (dividends_paid / market value on the date of the model) for each year of the horizon.
+  - Survivorship: the companies are those of the cache now (mostly the S&P 500 of 2026). A company that failed or was bought
+    is not in the test. The firms that fell out of the index had low later returns; if the model ranked them high (cheap), the
+    test without them shows a better ranking than the real one; if it ranked them low, a worse one.
+  - The mapping takes the latest filing of each year: a restatement after T enters the data of T.
+  - The parameter table was estimated on all years (also the years after T).
+  - The 3-year returns of the years in sequence overlap: the observations of near years are not independent.

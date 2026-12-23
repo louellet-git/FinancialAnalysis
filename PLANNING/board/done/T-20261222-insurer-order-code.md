@@ -49,7 +49,7 @@ stop when the stock and the long put of an assignment are still held at 15:00 on
 `Rules::today` until pull request 577 is on main.
 
 2026-12-22, closed with no merge (decision of the Head of Staff). The option insurer in SPY put credit spreads stops as a profit path: its one registered test is a FAIL
-(-23.9 USD a spread against a target of 44.7, `analysis/options/2026-12-22-insurer-hedged-result.md`). The credit cut decides that verdict: without it the result is +67.6 USD. The cut
+(-23.9 USD a spread against a target of 44.7, `analysis/options/2026-12-22-insurer-hedged-result.md`). The credit cut decides that verdict: without it the result is above the target. The cut
 comes from the bar closes of 2024 to 2026 and is used for all years. So the exact claim is: with free data we cannot show that the premium pays, and the prices that we can check
 say that it does not. Part 2, the pipe test and the weekly quote record are not made. The branch `claude/quant-insurer-order-code` stays. Before a person uses its code, five changes of
 Quality and Risk are open:

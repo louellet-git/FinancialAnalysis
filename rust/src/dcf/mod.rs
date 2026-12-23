@@ -19,10 +19,16 @@ pub mod auto_implied;
 pub mod auto_price;
 pub mod auto_bank;
 pub mod auto_bank_cli;
+pub mod auto_insurer;
+pub mod auto_insurer_cli;
 pub mod auto_utility;
 pub mod auto_utility_cli;
+pub mod auto_reit;
+pub mod auto_reit_cli;
 pub mod auto_pit;
 pub mod auto_roll;
+pub mod outside_check;
+pub mod outside_owners;
 pub mod auto_roll_score;
 pub mod auto_premium;
 pub mod assumptions;
@@ -40,6 +46,7 @@ pub mod float_level_rank;
 pub mod float_persist;
 pub mod float_proxy;
 pub mod float_proxy_check;
+pub mod fund_value;
 pub mod market;
 pub mod market_jst;
 pub mod market_jst_score;
@@ -54,6 +61,7 @@ pub mod process;
 pub mod panel;
 pub mod scenarios;
 pub mod share_basis;
+pub mod share_check;
 pub mod sleeve;
 pub mod stats;
 pub mod verdict;
@@ -70,11 +78,16 @@ mod auto_utility_tests;
 #[cfg(test)]
 mod auto_bank_tests;
 #[cfg(test)]
+mod auto_insurer_tests;
+#[cfg(test)]
+mod auto_reit_tests;
+#[cfg(test)]
 mod paths_tests;
 #[cfg(test)]
 mod sleeve_tests;
 #[cfg(test)]
 mod miner_tests;
+#[cfg(test)]
 mod calibrate_tests;
 #[cfg(test)]
 mod runner_tests;

@@ -1,6 +1,6 @@
 # Model: Static arbitrage check of an option chain
 
-Updated: 2026-11-21.
+Updated: 2026-12-23.
 
 ## Purpose
 WARNING: a break is a measurement of one stored file. It is not a tradable price and not a profit.
@@ -35,7 +35,7 @@ the check, the option history and the volatility fit use. It answers: which quot
 A table for each series (root, expiry): cells breaks/tests for each check, distinct quotes in breaks, marked quotes,
 clean breaks, largest break in USD for one share, the rate, and the implied dividend `q = r - ln(F/S)/t`.
 Then the breaks in size bands, the largest breaks with no marked leg, with a marked leg, and the intrinsic and bound breaks.
-Example: `fa options check IBM --date 2026-11-19 --rate 0.04` (Cboe file, 2026-11-19): 470 breaks, 61 with no marked leg, none above 10 USD among those.
+Example: `fa options check IBM --date 2026-11-19 --rate 0.04` (Cboe file, 2026-11-19). The results of this run are not on this page (Cboe data, 2026-12-23).
 
 ## Assumptions
 Each choice has one record in `docs/assumptions/`.
@@ -54,10 +54,10 @@ Each choice has one record in `docs/assumptions/`.
 
 ## Register and runner
 The register is the folder `arbitrage/register/`. It has one file for each relation. Its README gives the form.
-- Seven relations are `active`: one for each check of `CHECK_NAMES`.
+- Eight relations are `active`: one for each check of `CHECK_NAMES`, and VIX-REPLICATION.
   Their ids are OPT-MONOTONY, OPT-SLOPE, OPT-BUTTERFLY, OPT-CALENDAR, OPT-PARITY-UPPER, OPT-INTRINSIC and OPT-BOUND.
-- Four relations are `planned`: OPT-PARITY-STRIKE, OPT-BOX-IDENTITY, OPT-BOX-RATE and VIX-REPLICATION.
-- A test reads the folder. Each active file names an id of `option_arb::CHECK_IDS`. Each id has an active file.
+- Three relations are `planned`: OPT-PARITY-STRIKE, OPT-BOX-IDENTITY and OPT-BOX-RATE.
+- A test reads the folder. Each active file names an id of `option_arb::CHECK_IDS` or `vix_replication::ID`. Each id has an active file.
 
 Command: `fa arb run --symbol T --date D [--time HHMM] [--rate R] [--out PATH]` (`market/arb_run.rs`).
 1. It reads one stored snapshot. A missing snapshot is a usage error: exit 64.
@@ -74,7 +74,28 @@ Rules of the runner:
 - A quote with bid = ask is counted (`Report::locked`) and still used.
 - A dropped quote has no known relation. It is counted as a dropped leg, not as a relation.
 - Status: `break` (one break or more), `pass` (tested, no break), `not tested` (no test could run), `n/a European` (the check is for American options).
-- The field `for` (2 snapshots) is not used yet. The checks run on one file.
+- With `--date` the checks run on one file.
+
+## Persistence over the stored dates
+`fa arb run --symbol T --from D --to D` (`market/arb_persist.rs`) reads the last file of each stored date in the range.
+- A break is the same break on two dates when it has the same check and the same contracts.
+- "In a row" means on consecutive stored dates. The report counts the weekdays with no file (holidays are in this count). A run does not stop at such a day.
+- The report has, for each date, the breaks of each relation, the breaks seen on the date before, and the dropped quotes. Then for each relation the distinct breaks, those on 2 or more dates, and the longest run. It lists the 20 longest.
+- It holds counts and contract symbols only: no quote, no size, no published value. Default file: `data/processed/arb/<last date>/<T>-persistence-from-<first date>.txt`.
+- A break that does not come back can be a quote that was dropped or a contract that expired. It is not shown to be closed.
+
+## VIX from the SPX chain (VIX-REPLICATION)
+`market/vix_replication.rs` uses the public Cboe method. `fa arb run --symbol SPX` prints the value.
+1. Expiries: Friday (Thursday when the file has no Friday of that week), more than 23 and less than 37 days. The nearest on each side of 30 days. SPX (settles 09:30 New York) goes before SPXW (16:00).
+2. Time: minutes from the time of the file to the settlement, divided by 525600. A file with no time is not tested.
+3. Forward: `K + e^(rT) (C - P)` at the strike with the least `|C - P|` of the mids. K0: the first strike at or below it.
+4. Strip: puts below K0 and calls above K0 with a bid above 0 and ask at or above bid. Stop after two quotes without it in a row. At K0 the mean of the call and the put.
+5. Variance of each term, then the 30-day interpolation of the total variance.
+6. Status is "measured": there is no tolerance. With `vix/VIX_History.csv` in the cache the screen shows the published close and the gap.
+   The published close is at 16:15 New York. The stored files are earlier, so the gap has a time part.
+
+## Raw quotes of the largest breaks
+`fa options check ... --top N --detail` prints bid, ask, last, volume and open interest of each leg. Screen only.
 
 ## Limits
 - Limits of use: a break is not a profit. No costs, no borrow, no time of the quotes, no early exercise (`option_arb.rs`).
@@ -85,15 +106,15 @@ Rules of the runner:
 - The VIX checks are untested: VIX options settle on a VIX future, not on the index (`option_arb.rs`).
 - Black-76 is a European model. The volatility of a deep in-the-money American quote is not right.
 - The implied dividend is an approximation. Early exercise and borrow are inside it.
-- For a 1-day series the implied dividend is not usable (IBM 2026-11-20 series: -55%).
+- For a 1-day series the implied dividend is not usable.
 - Backtest: none applies, because the command is a check of one chain. It is not a forecast.
 - A fixed-answer test plants each break. No test shows that a break on real quotes is tradable.
 
 ## Code and command
 | What | Path or command |
 |---|---|
-| Code | `rust/src/market/option_arb.rs`, `options_cli.rs` (`check`), `option_iv.rs`, `option_history.rs`, `arb_run.rs` (`fa arb run`) |
-| Command | `fa options check SYMBOL --date D [--time HHMM] [--rate R] [--top N] [--min-size USD] [--iv-mark POINTS] [--compare D2] [--otm \| --all-strikes]` |
-| Tests | `cargo test --manifest-path rust/Cargo.toml --lib option_` and `--lib arb_run` |
+| Code | `rust/src/market/option_arb.rs`, `options_cli.rs` (`check`), `option_iv.rs`, `option_history.rs`, `arb_run.rs`, `arb_persist.rs` (`fa arb run`), `vix_replication.rs` |
+| Command | `fa options check SYMBOL --date D [--time HHMM] [--rate R] [--top N] [--min-size USD] [--iv-mark POINTS] [--compare D2] [--otm \| --all-strikes] [--detail]` |
+| Tests | `cargo test --manifest-path rust/Cargo.toml --lib option_` and `--lib arb_` and `--lib vix_replication` |
 | Findings | `trading/research/arb-01-chain-check-2026-11-19.md` |
 

@@ -14,7 +14,7 @@ a rule that deserves a forward test (`docs/models/paper-trader.md`).
 ## Inputs
 | Input | Source | Note |
 |---|---|---|
-| Bars (5-minute, hourly, daily) of SPY and QQQ | data cache, `Store` in `rust/src/trading/data.rs` | Yahoo bars from `fa trade fetch` |
+| Bars (5-minute, hourly, daily) of SPY and QQQ | data cache, `Store` in `rust/src/trading/data.rs` | stored Yahoo bars (made by `fa trade fetch` before 2026-12-23; frozen) |
 | 30-day volatility | `^VIX` (SPY), `^VXN` (QQQ), `data.rs` | In percent in the file, divided by 100 |
 | 1-day volatility | `^VIX1D`; for QQQ scaled by VXN/VIX (`data.rs`) | No value: the 30-day value is used |
 | Short rate | `^IRX`, close of the day before (`data.rs`) | No file: 0.04 (`DEFAULT_RATE`) |
@@ -49,7 +49,7 @@ run the command again).
 | Record | Name | Value | One line |
 |---|---|---|---|
 | A-140 | Volatility input | VIX, VXN, VIX1D, linear in time, times 0.95 (SPY) or 1.03 (QQQ) | The scale is a fit to the Alpaca bar closes of 2024 to 2026 |
-| A-141 | Skew | slope -0.12, curve 0.03, 0.6 to 2.5 | Fixed smile for all days. It stays (a test without it makes the puts 5 vol points too cheap) |
+| A-141 | Skew | slope -0.12, curve 0.03, 0.6 to 2.5 | Fixed smile for all days. It stays (a test without it makes the puts far too cheap) |
 | A-142 | Spread and fill rule | clip(0.5% mid, 0.01, 0.05) | Cross the half-spread, entry and exit |
 | A-143 | Commission | $0.65 for each contract, each side | Expiry has no exit fee |
 | A-144 | Risk-free rate | `^IRX` of the day before; 0.04 | Only for discounting |
@@ -108,9 +108,9 @@ The bar is a daily bar of the Alpaca option history of our plan. The feed is pro
 the result is the gap between our model price (the model mid at the close of the day) and the Alpaca bar close, not the gap to the market. Filters, each with its count in the output: volume
 below 10 contracts, close below $0.10, close below intrinsic value minus $0.05 (a stale trade), a day outside 1 to 45 days or K/S 0.85 to 1.05, no model input. A day with no bar is a day with no
 trade: it is not priced and no backtest fills on it. The output lists the no-trade days of the contracts (sessions in the window minus days with a bar; the per-contract counts are in the local cache).
-Result of 2026-11-30, SPY, 3,889 compared bars (the model of this document): model mid minus bar close, mean $+0.01, mean absolute $0.49; percent of the close: mean +7.8%, median -1.1%
-(the mean is high because cheap out-of-the-money calls have a large percent gap); vol points: mean +0.08, standard deviation 2.35. Puts K/S 0.85-0.90: -1.65 (sd 4.8); calls K/S 1.02-1.05: +1.66.
-Stress rows: Aug 2024 +1.04 vol points (48 bars), Apr 2025 +0.86 (154 bars, sd 5.1). QQQ, 4,236 bars: vol points mean -0.12, sd 3.00. The in-spread column shows that 4 to 5 percent of the closes fall inside the model bid and ask.
+Result of 2026-11-30, SPY, 3,889 compared bars, and QQQ, 4,236 bars (the model of this document). The numbers of the gap are removed (2026-12-23, Alpaca data).
+The mean gap in vol points is small against the scatter of the single bars. The percent gap is large for cheap out-of-the-money calls. The model is too low for the
+deep out-of-the-money puts and too high for the out-of-the-money calls. The stress months (Aug 2024, Apr 2025) show a larger gap. Few closes fall inside the model bid and ask.
 Limits: the SPY and QQQ options are American, the model is European (a deep in-the-money put has an early-exercise value that the model does not have); the sample is 2024 to 2026; the bars are one trade per day.
 
 ## Code and command

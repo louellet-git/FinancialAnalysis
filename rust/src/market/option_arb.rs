@@ -25,6 +25,7 @@
 use super::option_history::occ_root;
 use super::option_iv::{forward_from_parity, forward_from_parity_blind, implied_vol};
 use super::options::OptionChainSnapshot;
+use crate::dcf::stats::median;
 use crate::trading::calendar::parse_iso;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -216,16 +217,6 @@ fn kind(call: bool) -> &'static str {
     }
 }
 
-fn median(v: &mut [f64]) -> f64 {
-    v.sort_by(f64::total_cmp);
-    let n = v.len();
-    if n % 2 == 1 {
-        v[n / 2]
-    } else {
-        0.5 * (v[n / 2 - 1] + v[n / 2])
-    }
-}
-
 /// The symbols of the quotes of one side (one type) whose implied volatility is far from the median of their neighbours:
 /// up to 2 neighbours below and 2 above in the strike order, among the quotes that have an implied volatility. At least
 /// 2 neighbours are needed. A quote without a bid has no mid and no volatility.
@@ -235,7 +226,7 @@ fn marked_quotes(side: &[&Used], call: bool, forward: f64, t: f64, df: f64, thre
     for (pos, (q, iv)) in ivs.iter().enumerate() {
         let mut nb: Vec<f64> = ivs[pos.saturating_sub(2)..pos].iter().map(|x| x.1).collect();
         nb.extend(ivs[pos + 1..(pos + 3).min(ivs.len())].iter().map(|x| x.1));
-        if nb.len() >= 2 && (iv - median(&mut nb)).abs() > threshold {
+        if nb.len() >= 2 && median(&nb).is_some_and(|m| (iv - m).abs() > threshold) {
             out.push(q.symbol.clone());
         }
     }
@@ -562,6 +553,22 @@ pub fn render_compare(ticker: &str, c: &Compare, top: usize) -> String {
     }
     s.push_str(&format!("  Day 2 ({}) is read with no size floor, so a small break of day 1 can stay.\n", c.date2));
     s.push_str("  A break that stays is more likely a quote that is kept, or a price. It is not shown to be tradable: the time of the quotes and the costs are not known.\n");
+    s
+}
+
+/// The stored quotes of the legs of the `top` largest breaks. For the screen only: do not write this text to a file.
+pub fn render_detail(snap: &OptionChainSnapshot, rep: &Report, top: usize) -> String {
+    let quotes: BTreeMap<&str, _> = snap.quotes.iter().map(|q| (q.contract_symbol.as_str(), q)).collect();
+    fn show<T: std::fmt::Display>(v: Option<T>) -> String {
+        v.map_or("-".to_string(), |x| x.to_string())
+    }
+    let mut s = format!("\nraw quotes of the {} largest breaks (screen only; {:?} quotes: a break measures the feed, it is not an arbitrage):\n", top.min(rep.breaks.len()), snap.quote_kind.as_deref().unwrap_or("delayed"));
+    for (n, b) in rep.breaks.iter().take(top).enumerate() {
+        s.push_str(&format!("{}. {} {} {} size {:.2}{}\n", n + 1, CHECK_NAMES[b.check], b.root, b.expiry, b.size, if b.marked { " (marked leg)" } else { "" }));
+        for q in b.symbols.iter().filter_map(|x| quotes.get(x.as_str())) {
+            s.push_str(&format!("   {:<22} bid {:>9} ask {:>9} last {:>9} volume {:>8} open interest {:>8}\n", q.contract_symbol, show(q.bid), show(q.ask), show(q.last_price), show(q.volume), show(q.open_interest)));
+        }
+    }
     s
 }
 
@@ -1139,5 +1146,21 @@ mod tests {
         v[0].bid = Some(0.5);
         let r2 = check_chain(&snap(v), true, &mut negative, &CheckOpts::default()).unwrap();
         assert_eq!(count(&r2, 4), 1, "{:?}", r2.breaks);
+    }
+
+    /// Calls 90/100/110: bid 7.0 of the middle is above 0.5 x 11.0 + 0.5 x 1.1 = 6.05, so one break of 0.95 with three legs.
+    #[test]
+    fn detail_shows_the_quotes_of_the_legs_of_the_largest_break() {
+        let mut v = Vec::new();
+        for (k, bid, ask) in [(90.0, 10.9, 11.0), (100.0, 7.0, 7.1), (110.0, 1.0, 1.1)] {
+            add(&mut v, "XYZ", "260402", "2026-04-02", true, k, bid, ask);
+        }
+        let chain = snap(v);
+        let rep = check_chain(&chain, true, &mut |_, _| Ok(0.0), &CheckOpts { iv_mark: 0.0, ..CheckOpts::default() }).unwrap();
+        let text = render_detail(&chain, &rep, 1);
+        assert!(text.contains("1. butterfly XYZ 2026-04-02 size 0.95\n"), "{text}");
+        assert_eq!(text.lines().filter(|l| l.contains("bid ")).count(), 3, "{text}");
+        assert!(text.contains("bid         7 ask       7.1"), "{text}");
+        assert!(!render_detail(&chain, &rep, 0).contains("butterfly"));
     }
 }

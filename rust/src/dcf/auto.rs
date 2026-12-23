@@ -112,6 +112,10 @@ pub struct Rules {
     pub ew_fixed_point: bool,
     /// Value the banks of the set (`auto_bank.rs`, record A-046). Default off: the model failed its tests B3 and B4 (2026-12-22). Off: each company of the template `bank` has no model.
     pub bank_model: bool,
+    /// Value the insurers of the set (`auto_insurer.rs`, record A-050). Default off: the model failed its point-in-time test.
+    pub insurer_model: bool,
+    /// Value the equity REITs of the set (`auto_reit.rs`, records A-051 and A-052). Default off: the model failed its point-in-time test. Read by `fa dcf auto` only.
+    pub reit_model: bool,
     /// The mean terminal growth is the 10-year zero yield (the long-run growth of the implied ERP of Damodaran).
     pub terminal_rf: bool,
     /// The level that the company growth fades to. `None`: the 10-year zero yield.
@@ -246,6 +250,8 @@ impl Default for Rules {
             ew_value: None,
             ew_fixed_point: true,
             bank_model: false,
+            insurer_model: false,
+            reit_model: false,
             terminal_rf: false,
             long_cap: None,
             long_run: Some(LONG_RUN_GROWTH),
@@ -322,6 +328,11 @@ pub struct YearData {
     pub equity_common: Option<f64>,
     pub buybacks: Option<f64>,
     pub stock_issuance: Option<f64>,
+    /// Outside owners (`outside_owners.rs`): `net_income`, the outside profit N of the year, and `shares_diluted` (`shares` can
+    /// hold the count at the end of the period in its place).
+    pub net_income: Option<f64>,
+    pub outside_profit: Option<f64>,
+    pub shares_diluted: Option<f64>,
 }
 
 impl YearData {
@@ -380,6 +391,9 @@ impl YearData {
             equity_common: p.get(registry, "equity").map(|e| e - p.get(registry, "preferred_equity").unwrap_or(0.0).abs()),
             buybacks: p.get(registry, "repurchases_common_stock").map(f64::abs),
             stock_issuance: p.get(registry, "proceeds_stock_issuance"),
+            net_income: p.get(registry, "net_income"),
+            outside_profit: super::outside_owners::outside_profit(registry, p),
+            shares_diluted: p.get(registry, "shares_diluted").map(|v| v * f_diluted),
         }
     }
 
@@ -407,6 +421,8 @@ pub struct BalanceData {
     pub shares_basic: Option<f64>,
     /// Common equity of the period (`YearData::equity_common`): the book equity of the utility evaluator.
     pub equity_common: Option<f64>,
+    /// `equity` (of the shareholders of the parent): the book part of the outside owners (`outside_owners.rs`).
+    pub equity: Option<f64>,
 }
 
 impl BalanceData {
@@ -425,6 +441,7 @@ impl BalanceData {
             shares_outstanding: y.shares_outstanding,
             shares_basic: y.shares_basic,
             equity_common: y.equity_common,
+            equity: p.get(registry, "equity"),
         }
     }
 
@@ -478,6 +495,9 @@ pub struct AutoInputs {
     /// The bank step of the template `bank` (`auto_bank::attach_bank`): the data of a member of the set, or the reason why the
     /// company is not in it. `None` for any other template, and for a bank before the attach step.
     pub bank: Option<Box<super::auto_bank::BankAttach>>,
+    /// The insurer step of the template `insurer` (`auto_insurer::attach_insurer`, only with `insurer_model` on). `None` for
+    /// any other template, and for an insurer before the attach step.
+    pub insurer: Option<Box<super::auto_insurer::InsurerAttach>>,
 }
 
 /// True for dollars: an empty currency (an input made by hand or by a test) or `USD`.
@@ -891,6 +911,8 @@ pub enum Refusal {
     Excess(String),
     /// A company of the template `bank` that is not in the set of the bank model (`auto_bank::set_rule`), with the reason.
     BankSet(String),
+    /// A company of the template `insurer` that is not in the set of the insurer model (`auto_insurer::set_rule`).
+    InsurerSet(String),
 }
 
 impl Refusal {
@@ -907,6 +929,7 @@ impl Refusal {
             Refusal::NoEquityWeight(_) => "no fixed point of the equity weight".to_string(),
             Refusal::Excess(_) => "excess-return model: no value".to_string(),
             Refusal::BankSet(_) => "template bank: no model".to_string(),
+            Refusal::InsurerSet(_) => "template insurer: no model".to_string(),
         }
     }
 }
@@ -925,6 +948,7 @@ impl fmt::Display for Refusal {
             Refusal::NoEquityWeight(c) => write!(f, "no fixed point of the equity weight with a positive model equity: {c}"),
             Refusal::Excess(m) => write!(f, "the excess-return model has no value: {m}"),
             Refusal::BankSet(m) => write!(f, "no model for this bank: {m}"),
+            Refusal::InsurerSet(m) => write!(f, "no model for this insurer: {m}"),
         }
     }
 }
@@ -1223,6 +1247,10 @@ pub fn build(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], marke
     // a bank after the bank step (`auto_bank.rs`): the excess-return model, or the reason why it is not in the set
     if opts.valuation && inputs.template == "bank" && inputs.bank.is_some() && rules.bank_model {
         return super::auto_bank::build_bank(inputs, market, rules);
+    }
+    // an insurer after the insurer step (`auto_insurer.rs`): the excess-return model, or the reason why it is not in the set
+    if opts.valuation && inputs.template == "insurer" && inputs.insurer.is_some() && rules.insurer_model {
+        return super::auto_insurer::build_insurer(inputs, market, rules);
     }
     if !(rules.ew_fixed_point && opts.valuation) {
         return build_once(inputs, table, fade, market, rules, opts);
@@ -1662,6 +1690,14 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
         .collect();
     if !memo.is_empty() && opts.valuation {
         row("memo: not in the bridge", memo.join("; "), "balance sheet variables", "the value per share would change by the amount shown if the item were a claim in the bridge");
+    }
+    if let Some(a) = opts.valuation.then(|| super::outside_owners::assess(&inputs.years, &balance, shares)).filter(|a| !a.labels().is_empty()) {
+        row(
+            "outside owners",
+            format!("part of the profit {:.3} ({}); S / B {}; after the share count {:.3}; label: {}", a.part, super::outside_owners::METHOD.name(), a.s_over_b.map_or("not known".into(), |x| format!("{x:.3}")), a.h_eff, a.labels().join("; ")),
+            "net_income_noncontrolling (else net_income_incl_nci - net_income) and net_income of the fiscal years; shares_diluted and shares_basic of the latest one",
+            "not taken out of the value (test O1 failed, A-053); after the share count = max(0, 1 - (1 - h) S / B), B = S less the dilution of the year",
+        );
     }
     let shares_source = if (shares - weighted).abs() > 0.5 {
         format!("shares_outstanding at the end of the period plus the dilution (shares_diluted - shares_basic), period {} ({})", balance.end, balance.form)

@@ -26,7 +26,7 @@ USAGE:
   fa fund attribution TICKER [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--cache DIR] [--top N]
     --cache DIR   default data/raw. It reads DIR/TICKER/nport/*.xml (fill it with: fa fund holdings TICKER --from D)
                   and the closes DIR/<T>/prices.json of the fund and of the US-listed holdings (fa prices get T --source nasdaq).
-                  If DIR/TICKER/distributions.json exists (fa fund distributions TICKER: one Yahoo request), layer 1b uses the price total return.
+                  If DIR/TICKER/distributions.json exists (a stored file; no source gives new rows), layer 1b uses the price total return.
     --top N       the holdings shown for each quarter (default 6), sorted by the size of the part
 No request is sent. The US ticker of a holding comes from the file rust/src/market/fund_ticker_map.csv (URA only).
 

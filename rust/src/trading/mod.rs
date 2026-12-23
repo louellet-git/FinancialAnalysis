@@ -1,8 +1,8 @@
 //! Backtester and paper trader for the SPY/QQQ option bots (moved from the Python package `trading/`).
 //!
-//! `fetch` downloads the bars into a CSV cache (Yahoo chart endpoint). The backtester reads the
+//! The bars are stored files in a CSV cache (format: `fetch`; no download since 2026-12-23). The backtester reads the
 //! cache, runs each bot on its own account, and prints a leaderboard. `paper` runs the bots forward
-//! on fresh data and prices the new signals on the Alpaca indicative chain (`--no-live`: with the model). All option prices are MODEL prices (see `pricing`). The code sends no order
+//! on the cache and prices the new signals on the Alpaca indicative chain (`--no-live`: with the model). All option prices are MODEL prices (see `pricing`). The code sends no order
 //! to a broker.
 
 // The code keeps the shape of the Python expressions (float operation order, NaN behavior), so a
@@ -16,6 +16,7 @@
 )]
 
 pub mod algo;
+pub mod base_sleeve;
 pub mod bots;
 pub mod calendar;
 pub mod chain;
