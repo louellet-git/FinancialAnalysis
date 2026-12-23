@@ -154,3 +154,15 @@ The code was complete and no error number was printed. The head had seen the val
 6. **A known limit of the method: units that changed into shares.** HESM 2025: the 3-year sum gives h = 0.64, the last year 0.48. The share step uses the counts of 2025. So the rule takes out 0.389 and not about 0.12, and the value of HESM is too low.
    Test O1 does not see this fault. The head looked at one repair (scale the old years with the count of the listed shares) and rejected it by reason: it is wrong for a company that buys back shares (DVA) or issues shares for a purchase (VNOM).
    The method stays. The page of the result names each company with S / B above 1.10.
+
+## 11. The sleeve again: method (2026-12-23, after the proof failed and before these runs)
+Test O1 failed in the three bands, so no claim is taken out of a value. The only correction that stays is: a list leaves out a company with outside owners. These two runs show its effect.
+**Label of the two runs (limit of Quality and Risk): after the fact, with a rule that is not part of v1.** They change no list, log, target or trade of `dcf-sleeve-paper-v1`. A sleeve with this rule needs a new version, its own entry and the gate.
+
+**The variant.** A one-time build, not in the repo: with `OUTSIDE_VARIANT=1`, a company has no value in the list when its outside part after the share count is above 0 (that is 0.02 or more before the share count), or when the part is not known and the book part is 0.10 or more.
+The same program without this variable gives the base. The two use the same commit, store and data cut.
+
+1. **The 20 names of 2026-12-08:** `fa dcf sleeve --rule trading/hypotheses/dcf-sleeve-paper-v1.toml --date 2026-12-08`, output in a scratch folder. The page gives the names that leave and the names that come in, and the difference between the base and the committed `targets-2026-12-08.csv` (an older engine).
+2. **S3b:** two panels and two reports, 2018-01-01 to 2026-11-20. The page gives the excess return of the two and their difference. The end day is before the forward window of v1 (from 2026-12-01).
+3. **Trials:** the two runs are two more variants of the family `dcf-sleeve` in the total of `trading/hypotheses/QUEUE.md`.
+4. **What they cannot show.** The fault was known before the run, the years are not blind, and the universe is the list of today. The excess of the variant does not support or reject the rule.
