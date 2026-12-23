@@ -1,7 +1,7 @@
 # A-051: The value of an equity REIT is the present value of a dividend from FFO
 
 Updated: 2026-12-23. Commit: the pull request of `T-20261119-evaluator-reit`.
-Status: the point-in-time test has no score. The model is off by default.
+Status: the model failed its point-in-time test (2026-12-23, T4 for 1 year; the coverage cells pass; `analysis/priors/reit_value_model_result_2026-12-23.md`). It is off by default.
 The simulation of the strength (run 2, 2026-12-23) says that the test can decide: a correct model passes in
 55.5%. Its true world holds the crash of 2009 and 2010 and no crash after 2010.
 The dividend of one share is the paid tag, else the declared tag (design section 9).

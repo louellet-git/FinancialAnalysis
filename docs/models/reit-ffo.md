@@ -1,6 +1,6 @@
 # REIT model: a dividend from funds from operations (FFO)
 
-A screen, not for a decision. Off by default. The point-in-time test has no score.
+A screen, not for a decision. Off by default. It FAILED its point-in-time test on 2026-12-23: the four coverage cells pass, but for 1 year the median is not better than "FFO stays" (`analysis/priors/reit_value_model_result_2026-12-23.md`).
 Design: `analysis/priors/reit_value_model_design_2026-12-23.md` (section 8 wins). Records: A-051, A-052.
 Code: `rust/src/dcf/auto_reit.rs` (model), `rust/src/dcf/auto_reit_cli.rs` (test).
 
