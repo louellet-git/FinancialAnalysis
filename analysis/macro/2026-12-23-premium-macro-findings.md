@@ -23,6 +23,13 @@ shown".
 4. **The answer does not depend on the seen weeks.** Without the weeks from 2026-10-06 to 2026-11-20 (the pre-declared
    sensitivity run), the gain is 0.010 and the p is 0.068: also "no share shown".
 
+**A departure from the design (rule 7.4).** Rule 7.4 says that no primary result is read before all checks of rule 7
+pass. Check 7.3 (the poison test and the truncation test of the premium on 3 dates) was not done on this series before
+the run. So the answer depends on 7.3. A failed 7.3 cannot make the answer "yes", but a corrected series can change the
+gain. Check 7.1 holds by construction: the 10-year rate and the premium of a week come from the same row of the series
+file (`rust/src/macro_test/data.rs`, the reader of the row and `build_weeks`), and the command printed the R2 of M0
+before the primary result. Check 7.2 passed (below).
+
 **What a person can decide with this.** The test gives no support for a macro layer B that uses the VIX to explain
 the weekly change of the premium. The test says nothing about a credit spread or a financial-conditions index: the
 design has neither (records R1 and R2).
@@ -42,8 +49,11 @@ design has neither (records R1 and R2).
 | Gain of M1 over M0 (the rule: 0.05 or more) | 0.005 | 0.010 |
 | Clark-West t; one-sided p (the rule: below 0.05), Newey-West lag 8 | 1.03; 0.151 | 1.49; 0.068 |
 | Placebo runs with a "yes" (limit 4 of 80) | 0 | 0 |
-| Gain of the placebo runs: lowest, median, highest | -0.012, -0.003, 0.023 | not printed |
+| Gain of the placebo runs: lowest, median, highest | -0.012, -0.003, 0.023 | -0.013, -0.003, 0.019 |
 | Answer | no share shown | no share shown |
+
+The run without the seen weeks drops the 7 Fridays from 2026-10-09 to 2026-11-20. It keeps the week of 2026-11-27,
+and the change of that week starts from the level of 2026-11-20, which is a seen level.
 
 The sanity check of rule 7.2 passed: the correlation of the rates part of the bridge with the change of the 10-year
 zero rate is -0.93 over 414 weeks (the limit is below -0.5). The curve source did not change in the series, so no
@@ -88,8 +98,8 @@ with the median premium. A new test of that link needs a new design.
 | Part of the design | State | Effect |
 |---|---|---|
 | The S&P 100 run (rule 6.2) | Not done: no S&P 100 series exists on the new base | One list only |
-| The description with the real yield and the breakeven rate (rule 6.5) | Not run: the store has no T10YIE file | A description is absent; the answer does not use it |
-| The checks 7.1 (identity of the 10-year rate) and 7.3 (poison and truncation tests of the premium) on this series | Not repeated. Fundamental Research did 7.3 on an older series of the S&P 100 (2026-11-21) | The point-in-time property of this series comes from the two tests that its page names |
+| The description with the real yield and the breakeven rate (rule 6.5) | Not run. The design (rule 4) names a store copy of T10YIE (store commit a30e47c). Since 2026-11-30 the series of the St. Louis Fed are not in the store (decision of Quality and Risk: local copies only), and this session has no local copy | A description is absent; the answer does not use it |
+| Check 7.3 (the poison test and the truncation test of the premium) on this series | Not done before the run: a departure from rule 7.4 (see "The answer"). Fundamental Research did 7.3 on an older series of the S&P 100 (2026-11-21) | The answer depends on it. The point-in-time property of this series comes from the two tests of the parts that its page names |
 
 ## Limits
 

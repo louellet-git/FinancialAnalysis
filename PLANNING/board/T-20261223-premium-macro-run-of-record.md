@@ -20,3 +20,7 @@ The VIX file is one personal copy of the file that Cboe offers, in a local folde
 run time only. No Cboe value goes into the repo or the store.
 
 One run. The command is not run on a part of the series before it.
+
+2026-12-23, gate of Quality and Risk (CHANGES, text only): the page names the departure from rule 7.4 (check 7.3 was not done on this
+series before the run). Open after the merge: check 7.3 on this series (poison and truncation tests on 3 dates), asked from Fundamental
+Research. If it fails, the series is made again and this test is run again.

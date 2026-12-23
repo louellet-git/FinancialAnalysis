@@ -1,8 +1,8 @@
 # Model: premium macro test (`fa macro premium-test`)
 
-Updated: 2026-12-23 (the run of record; no change of the method). Code: branch econ/premium-test-cmd. Design: `analysis/macro/2026-11-21-premium-macro-design.md`,
-frozen at 55f2e92. Design records, section 6 of the same file: R1 (main, e43eb9c, PR #145) and R2 (this PR,
-cc5e0d5; dNFCI excluded).
+Updated: 2026-12-23 (the run of record; no change of the method). Code: `rust/src/macro_test/` on main. Design: `analysis/macro/2026-11-21-premium-macro-design.md`,
+frozen at 55f2e92. Design records, section 6 of the same file: R1 (e43eb9c, PR #145) and R2
+(cc5e0d5; dNFCI excluded).
 
 ## Purpose
 This is the market-level part of the question on the implied premium. The S&P list implies a premium (S1).
@@ -111,3 +111,5 @@ Run of record: 2026-12-23, on the one-engine series of the new base with the tab
 0.151, placebo 0 of 80); the same answer without the seen weeks. Findings:
 `analysis/macro/2026-12-23-premium-macro-findings.md`. The VIX file is a local personal copy, read at run time only
 (the store has no Cboe file since 2026-11-30; the row "VIX close" of the table "Inputs" names the old place).
+Check 7.3 of the design was not done on this series before the run (a departure from rule 7.4): the answer depends
+on it.
