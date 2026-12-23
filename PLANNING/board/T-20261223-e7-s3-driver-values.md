@@ -2,7 +2,7 @@
 id: T-20261223-e7-s3-driver-values
 title: "E7.S3 part B - the driver values of Table 2 of the frozen page, in one module, and as rows of fa macro state"
 area: engine
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 head: economics
@@ -52,3 +52,33 @@ the four folder branches of 2026-12-06 have no driver code, and main has none).
 8. Without `--drivers` the output of `fa macro state` is equal, byte for byte, to the output before this change (the Saturday step of the store does not change).
 
 **Not in this ticket.** The dollar driver. A real-time payroll series. The driver test Q1 itself (theirs).
+
+**Result of the build (2026-12-23).** Module `rust/src/macro_test/drivers.rs`: `drivers(cache, month)`, `month_of(day)`, and `Inputs::load(cache)`
+with `Inputs::at(month)` for a long window (load one time, then one call for each month). `fa macro state --drivers` prints the 7 rows.
+
+Real run on the store (commit 1b6bd30c5), `fa macro state --date 2026-12-23 --drivers --no-premium`: month t is 2026-11.
+
+| Row | Value | Data to | Checked by hand against the store file |
+|---|---|---|---|
+| `driver_growth` | 0.002583 | 2026-10 | ln(159293 / 158882) |
+| `driver_inflation` | no value | | the CPI cell of 2025-10 is empty in the file |
+| `driver_policy_rate` | 0.3200 points | 2026-10 | 4.05 - 3.73 |
+| `driver_real_yield` | 0.3400 points | 2026-11-30 | 2.78 - 2.44 (last daily values of November and August) |
+| `driver_dollar` | no value | | waits for record R1 |
+| `driver_credit_spread` | 0.0385 points | 2026-10 | 0.8890 - 0.8505 |
+| `driver_energy` | 0.307227 | 2026-10 | ln(108.50 / 79.80) |
+
+The command ends with exit code 65 and names the series and the month (`series CPIAUCNS: no value for the month 2025-10`); with
+`--allow-late` it ends with 0.
+
+**Three facts for the driver test Q1 (for the heads of `merlan1996`; no fill and no change was made).**
+1. **The CPI has no value for 2025-10** in the store file (`macro/fred/CPIAUCNS.csv`, an empty cell). So the inflation driver has no value
+   for t = 2025-11 (its month is absent) and for t = 2026-11 (the month 12 months before is absent). In the window 2007-05 to 2026-10,
+   one month has no inflation driver. A fill rule, or a drop of that month, is a choice of the design owner.
+2. **The credit spread has a value in 18 of the 234 months of the window**, because the store has the daily Treasury nominal files of 2025
+   and 2026 only. `fa macro hqm-spread` downloads the absent years; the store needs them before Q1 can run (Head of Technology).
+3. **From D = 2026-12-31 the run is late for more rows**: the store files of PAYEMS, the CPI, the HQM curve and oil end at 2026-10.
+
+**More reading choices of the build (also open to an objection).** 10. A month of DFII10 whose daily values stop before the month end has
+no value (the rule of the HQM spread: one weekday of slack). 11. A value of zero or below in PAYEMS, the CPI or oil is a missing value.
+12. The output has 6 decimal places for decimals and 4 for percentage points; the module gives the full precision.
