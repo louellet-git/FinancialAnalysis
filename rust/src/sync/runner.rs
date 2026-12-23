@@ -374,7 +374,7 @@ impl RealRunner {
         }
     }
 
-    // ------------------------------------------------------------ rates, gsw, fred
+    // ------------------------------------------------------------ rates, gsw
 
     /// A function that falls back to the old file when the download fails: the job is good only when the file is new.
     fn refreshed(&self, item: &PlanItem, paths: &[PathBuf], before: &[Option<SystemTime>], what: &str) -> JobOutcome {
@@ -436,19 +436,6 @@ impl RealRunner {
         let before = [modified(&path)];
         match crate::forwards::load_with(&self.ctx.repo, true) {
             Ok(_) => self.refreshed(item, &[path], &before, "Federal Reserve GSW curve"),
-            Err(e) => self.fail(item, &e),
-        }
-    }
-
-    fn job_fred(&self, item: &PlanItem) -> JobOutcome {
-        let path = crate::bonds::cached_series_path(&self.ctx.cache, &item.key);
-        let before = [modified(&path)];
-        let mut rates = crate::rates::Rates::live(&self.ctx.repo);
-        match rates.load_fred(&item.key, true) {
-            Ok(s) => {
-                let o = self.refreshed(item, &[path], &before, &format!("{} observations", s.len()));
-                o
-            }
             Err(e) => self.fail(item, &e),
         }
     }
@@ -549,7 +536,6 @@ impl Runner for RealRunner {
             DataSet::Rates => self.job_rates(item),
             DataSet::Macro => self.job_macro(item),
             DataSet::Gsw => self.job_gsw(item),
-            DataSet::Fred => self.job_fred(item),
             DataSet::Futures => self.job_futures(item),
             DataSet::Vix => self.job_vix(item),
             DataSet::Bonds => self.job_bonds(item),
