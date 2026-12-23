@@ -189,7 +189,7 @@ the year with no list in the store / sampled filers). A sum of the weights of th
 
 **Steps.** (1) For each year 2009 to 2013: take the four files `edgar/full-index/YEAR/QTRn/form.idx`. Keep each CIK with a 10-K (not 10-KSB) and a 10-Q (not 10-QSB) of that year, amendments included. (2) CIKs with a list in the store: read
 `submissions.json.gz` and its older pages. (3) The other CIKs: the rows of `gone-return-hole_rows.csv` of that year, and 100 more a year. For these 100, sort the other CIKs upward and take `random.Random(20261223).sample(list, 100)`, year after
-year with the same generator. (4) Apply "Rule" to each list. (5) `listed_sign` is 1 for a ticker on Nasdaq, NYSE or CBOE in the SEC ticker file of 2026-12-22, or a form 8-A12B, 25, 25-NSE or 15-12B at any date.
+year with the same generator. (4) Apply "Rule" to each list. (5) `listed_sign` is 1 for a ticker on Nasdaq, NYSE or CBOE in the SEC ticker file of 2026-12-23, or a form 8-A12B, 25, 25-NSE or 15-12B at any date.
 
 **"Listed" is not point in time.** The sign uses a ticker of today and forms after the exit. A company with a Form 25 is "listed" because it left. So 17.1% is not the share that a person could calculate at the date t.
 
