@@ -315,7 +315,7 @@ pub fn simulate_power(class: &InsurerClass, counts: &Counts, rho: f64, sims: usi
             let pairs: Vec<(f64, f64)> = (0..counts.companies * years)
                 .map(|i| {
                     let z = rho.sqrt() * common[i % years] + (1.0 - rho).sqrt() * rng.standard_normal();
-                    pool[((crate::trading::pricing::norm_cdf(z) * pool.len() as f64) as usize).min(pool.len() - 1)]
+                    pool[((super::pathrate::norm_cdf(z) * pool.len() as f64) as usize).min(pool.len() - 1)]
                 })
                 .collect();
             let mut cells = [[Cell::default(); 4]; 5];

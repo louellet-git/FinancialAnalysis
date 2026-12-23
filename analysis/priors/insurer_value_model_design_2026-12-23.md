@@ -159,3 +159,22 @@ This section wins over all sections above. Points 4 and 5 of section 10 are out.
 **Dividends (fault 6).** Common dividends = `dividends_paid` - `preferred_dividends`, because the first tag of `dividends_paid` includes the preferred dividends. The reason text of the excluded pattern for AOCI in `standard_variables.toml` changes with the new variable.
 
 **Condition of Quality and Risk (2026-12-23, accepted).** Next to P2 and P4, the page prints the same two cells with equity that includes all of AOCI. This is information only. The pass rule stays on the base without AOCI.
+
+## 12. Corrections after the build (2026-12-23, before a score). This section wins.
+
+No score was run. The simulation ran on the cuts 2014 to 2024 (a correct model passes the four cells together in 50.9% of 1,000 simulations, with a
+standard error of 1.6 points). That output is not used.
+
+1. **The first cut is 2016, not 2014.** The base years 2012 to 2015 are blind years of the repo (`rust/src/dcf/blind.rs`), and a score command that
+   holds one is refused. The design missed this rule. The guard stays. P1 and P2: cuts 2016 to 2024. P3 and P4: cuts 2016 to 2022.
+   The reason is the rule and not the strength number. Fewer cuts can only make the test weaker.
+2. **The least number of pairs stays at 150**, as in the utility and bank class. The build removed it, because cut 2014 has 145 pairs. If cut 2016 has fewer
+   than 150, the build stops and the head decides before a simulation.
+3. **A new simulation**, with the rules of section 11: design limits first, then one widening up to the cap, then "cannot decide". It is the record.
+   The page counts all runs: 3 started and 2 complete before this section.
+4. **Dividends.** Preferred dividends are subtracted only when the source tag of `dividends_paid` holds all classes (`PaymentsOfDividends`), as in the
+   bank model. The formula of section 11 would subtract them two times for a tag with common dividends only.
+5. **The parts of AOCI.** The program reads standard variables only, so it does not read the two raw tags of the parts. A one-time script outside the repo makes
+   the table for the page, with its method.
+6. **The simulation reads later values into memory** to decide if an outcome exists. It prints none, and a test shows that its numbers do not move when all
+   later values change size.
