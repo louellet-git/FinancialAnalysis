@@ -30,7 +30,7 @@ All numbers are judgements (constants of `rust/src/dcf/outside_owners.rs`). None
 | **Take h out of the value** | Test O1 failed in the three bands: the past part is larger than the later part (mean error +33% and +52% of the part in the two higher bands) |
 | The claim at its book value (`noncontrolling_interest`) | RYAN: a few USD a share against 0.60 to 0.70 of the profit |
 | The part of the profit before tax | The outside owners of a partnership pay their own tax. Not tested |
-| The count of the partnership units | An identity and not a forecast, but the unit counts are not in the SEC facts of the store. The next step of the ticket |
+| The count of the partnership units | An identity and not a forecast. Tried on 2026-12-23 from the 10-K: a number for 76% of the build companies (limit 80%). FAIL, not on main (`analysis/priors/outside_units_design_2026-12-23.md`) |
 
 ## Why this choice
 Design `analysis/priors/outside_owners_design_2026-12-23.md`; result `analysis/priors/outside_owners_result_2026-12-23.md`. The rule of the design: a band that fails gets no cut. No second method on the same years.
@@ -44,4 +44,4 @@ Design `analysis/priors/outside_owners_design_2026-12-23.md`; result `analysis/p
 Head of Fundamental Research, 2026-12-23, by the rule of the design.
 
 ## When to examine it again
-When a source gives the count of the partnership units at each date.
+When a source gives the count of the partnership units at each date, and says if the diluted count holds them.

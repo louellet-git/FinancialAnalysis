@@ -22,7 +22,7 @@ a utility, a REIT and a company with no revenue keep their own result.
 | The refusal | `rust/src/dcf/auto.rs` | `Rules::lender_refusal` |
 
 On: `fa dcf auto`, `screen`, `implied`, and the other commands that use the default rules on a mapping report (`fa dcf price`,
-`attribute`, `assumptions --effect`). Off: `fa dcf sleeve` (`screen_rules`), the premium series (`series_rules`;
+`attribute`, `assumptions --effect`) or on dated facts (`fa dcf fund`: a lender in a fund is a line with no value). Off: `fa dcf sleeve` (`screen_rules`), the premium series (`series_rules`;
 `attribute --premium-history` asks for it). No effect, because their inputs have no flag: `pit`, `returns`, value-rank, the panel,
 `calibrate` and the walk-forward.
 
@@ -59,7 +59,10 @@ with the fixed cases known. Design: `analysis/priors/lender_refusal_design_2026-
 ## Effect on the result
 Store `385e6c48e`, 2,003 names. Latest data (`screen`): 8 rows differ, 6 lose a value, all in `next1000`. `implied`, names that
 lose a value: none on 2019-01-11; EFC on 2020-04-17; EFC, PFSI and STWD on 2023-10-20; AGM, EFC, FMCC, PFSI, RITM and STWD on
-2026-12-15. No premium of a list changes. The rule refuses KKR on none of these dates. Details: the design page, section "Result".
+2026-12-15. No premium of a list changes on these
+four dates, and the rule refuses KKR on none of them. **On other dates it does.** KKR was above both limits in FY2023 (claims 34.2%, interest 19.1%). So the live commands
+with a date from about 2024-02-29 to 2025-02-27 give no value for KKR. Measured on 2024-06-28 with `implied` on the S&P 500: 390 values and not 391, and the premium of
+the list is 4.08% and not 4.06%. Details: the design page, section "Result".
 
 ## Who decided and when
 Proposed by the agent of the ticket, 2026-12-23. The switch and the defaults: the coordinator of the ticket, after the gate,

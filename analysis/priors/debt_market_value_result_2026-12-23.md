@@ -139,7 +139,8 @@ R = F + M(d) - M(e) for a company with F and M; else R = 1. Two points that the 
 ## Effect on the values
 2026-12-23. The option on against off, the same program as the run (in that program the option was on by default). List `rust/mapcheck/universe/sp500.txt` (503 tickers). No backtest of a stock strategy was run.
 The command is `fa dcf implied --price-date D`, which reads only facts filed up to D. The number that changes is the value at the means. For the last date, `fa dcf screen --as-of 2026-12-15 --seed 7` gives the P50.
-(`screen --as-of` does not remove later filings, so it is not used for a past date.)
+(In the program of this run, `screen --as-of` did not remove later filings, so it is not used for a past date. PR 654 changed this: with the program of today, 37 and not 36 P50 values
+change on 2026-12-15. The new name is NDSN: its 10-K came after that date, and the model now uses the filing before it.)
 
 | Model date | Tickers with a value | Changed | Up / down | Change: first quartile, median, third quartile | Premium of the list: before, after | Median value / price: before, after |
 |---|---|---|---|---|---|---|

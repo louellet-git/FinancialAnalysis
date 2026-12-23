@@ -18,7 +18,8 @@
 //!
 //! Hold of the Head of Staff, 2026-12-23: a run that used closes read at run time is not used, because the terms do not
 //! permit us to pass on a number that derives from them. Such a run says `yes` in the column `live_closes` of its
-//! `premium.csv`, or has `--live-closes` in the command of its `meta.json`. With `--no-premium` the command does not read
+//! `premium.csv`, or has `--live-closes` in the command of its `meta.json`, or has `"reproducible_from_store": false` in its
+//! `meta.json` (the mark that the script of the store writes for such a point). With `--no-premium` the command does not read
 //! the premium: its three rows are empty, the source says why, and the run is not late for them.
 
 use super::CmdError;
@@ -50,7 +51,8 @@ pub fn usage() -> String {
   Premium: only runs that started on or before the date (and have a Friday on or before it) are used: the newest Friday,
   then the latest start time (equal times: the lowest engine id). A later rerun or a later batch does not change the output
   of a date, and a past date before the first stored run has no premium row.
-  A run that used closes read at run time is never used (column live_closes of premium.csv, or --live-closes in its command):
+  A run that used closes read at run time is never used (column live_closes of premium.csv, --live-closes in its command, or
+  reproducible_from_store = false in its meta.json):
   the terms do not permit us to pass on a number that derives from them.
   --no-premium does not read the premium: its three rows are empty, their source says why, and they do not make the run fail.
   Maximum age of an input at the date (days): Treasury nominal {MAX_AGE_TREASURY}, Treasury real {MAX_AGE_TREASURY}, GSW {MAX_AGE_GSW},
@@ -306,6 +308,8 @@ struct Run {
     /// The start day and the start text of `meta.json`.
     started: (i64, String),
     command: Option<String>,
+    /// `true` when `meta.json` says `"reproducible_from_store": false` (the boolean or the text).
+    not_reproducible: bool,
 }
 
 /// `None` when the run has no readable start day: such a run is not shown to exist on any date.
@@ -314,7 +318,8 @@ fn read_run(friday: i64, engine: String, folder: &Path) -> Option<Run> {
     let text = |key: &str| meta.get(key).and_then(|s| s.as_str()).map(String::from);
     let start = text("started")?;
     let started = (start.get(..10).and_then(dates::parse)?, start);
-    Some(Run { friday, engine, file: folder.join("premium.csv"), started, command: text("command") })
+    let not_reproducible = meta.get("reproducible_from_store").is_some_and(|v| v.as_bool() == Some(false) || v.as_str().is_some_and(|s| s.trim().eq_ignore_ascii_case("false")));
+    Some(Run { friday, engine, file: folder.join("premium.csv"), started, command: text("command"), not_reproducible })
 }
 
 fn entries(dir: &Path) -> Vec<(String, PathBuf)> {
@@ -325,7 +330,7 @@ fn entries(dir: &Path) -> Vec<(String, PathBuf)> {
 /// Did the run use closes read at run time? See the module text. Each value of `live_closes` other than empty and `no`
 /// counts as yes.
 fn used_live_closes(run: &Run) -> Result<bool, String> {
-    if run.command.as_deref().is_some_and(|c| c.contains("--live-closes")) {
+    if run.not_reproducible || run.command.as_deref().is_some_and(|c| c.contains("--live-closes")) {
         return Ok(true);
     }
     let text = std::fs::read_to_string(&run.file).map_err(|e| format!("{}: {e}", run.file.display()))?;
@@ -360,7 +365,7 @@ fn newest_premium(cache: &Path, day: i64) -> Result<(Option<Premium>, bool), Str
             break;
         }
     }
-    let Some(Run { friday, engine, file, started, command }) = best else { return Ok((None, skipped)) };
+    let Some(Run { friday, engine, file, started, command, .. }) = best else { return Ok((None, skipped)) };
     let fail = |w: String| format!("{}: {w}", file.display());
     let text = std::fs::read_to_string(&file).map_err(|e| fail(e.to_string()))?;
     let mut lines = text.lines();
@@ -876,6 +881,25 @@ mod tests {
         marked_premium(&c, "engine-l", F, "2026-02-19T00:00:00Z", "", command);
         marked_premium(&c, "engine-l", D, "2026-02-20T01:00:00Z", "", command);
         assert_eq!(out(&c), before);
+    }
+
+    /// The mark `"reproducible_from_store": false` in `meta.json` is enough; `true` and no mark are stored closes.
+    #[test]
+    fn a_run_marked_not_reproducible_is_not_used() {
+        let c = full("not-reproducible");
+        let before = out(&c);
+        let mark = |engine: &str, value: &str| {
+            marked_premium(&c, engine, D, "2026-02-20T01:00:00Z", "", "fa dcf premium-series");
+            let meta = format!("{{\"started\":\"2026-02-20T01:00:00Z\",\"command\":\"fa dcf premium-series\",\"reproducible_from_store\":{value}}}");
+            write(c.0.join("series/premium").join(engine).join(D).join("meta.json"), &meta);
+        };
+        for (engine, value) in [("engine-f", "false"), ("engine-s", "\"false\"")] {
+            mark(engine, value);
+            assert_eq!(out(&c), before, "{value}");
+        }
+        mark("engine-t", "true");
+        let s = state(&c.0, day(D), load_hqm(&c.0).unwrap(), false).unwrap();
+        assert_eq!(value(&s, "market_premium_engine").value.as_deref(), Some("engine-t"));
     }
 
     /// `--no-premium`: three empty rows with the reason, not late, also with no premium folder.
