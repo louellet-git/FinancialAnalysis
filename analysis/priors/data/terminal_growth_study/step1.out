@@ -1,0 +1,15 @@
+STEP 1, the strength gate (base year 2016, years 7 to 9, primary sample)
+  companies: 1113 (ticker folders 674, _cik 439)
+  with m below 4%: 286 (ticker folders 174, _cik 112)
+  with an outcome at years 7 to 9: 779 (ticker folders 663, _cik 116)
+  below 4% and with an outcome: 201 (ticker folders 170, _cik 31)
+  with no SIC code: 194 (ticker folders 192, _cik 2)
+  clusters (two-digit SIC): 255
+  left out, _cik, builder: Missing: 9
+  left out, _cik, no full history: 72
+  left out, ticker, builder: Missing: 12
+  left out, ticker, no full history: 133
+  left out, ticker, second entry of one company: 1
+  bootstrap samples 10000, seed 7, with no solution 0
+STANDARD ERROR of w_low, years 7 to 9: 0.2838
+Gate 0.18: not decided by data
