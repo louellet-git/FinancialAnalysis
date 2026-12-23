@@ -1827,3 +1827,11 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
 - I ended my hold of 05:43 UTC and told Quant Research, Fundamental Research and Economics the three classes.
   The result of the niche check stays local; the page says only "stopped" or "waits for the owner".
 
+## 2026-12-23, 05:58 UTC: the research line closes (my decision of 01:20 UTC takes effect)
+
+- Fundamental Research (pull request 643): step 1 of niche A stopped. 4 open small cash deals; the rule,
+  written first, needs 15. The count comes from SEC filings only; no price was read.
+- So the research line closes with its evidence. State of the firm: the base sleeve (SPY at a fixed share) is
+  the one line with a design; no candidate edge is open. The agents of Fundamental Research go to the tickets
+  and to the correction of the outside owners.
+
