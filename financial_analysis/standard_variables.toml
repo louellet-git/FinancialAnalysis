@@ -36,6 +36,8 @@
 #   no_period_date  true: the filing date of this variable does not count for the date of the period
 #   note       scope and precedence
 #
+# [[pair]]     a value and a book value of the same scope, taken together from one filing (see PAIRS).
+#
 # [[rollup]]   a total and the line variables that are its parts. The test framework
 #              compares the sum of the parts with the total: parts larger than the
 #              total show an overlap (a double count if you add them); a large
@@ -552,6 +554,7 @@ name = "da_total"
 statement = "income_statement"
 core = true
 memo = true
+note = "Depreciation and amortization of long-life assets. For a fiscal year in the latest 10-K, the lines of the operating section replace the value (rust/mapcheck/src/supplement.rs); the company-facts value stays in da_total_companyfacts. An annual value and a 10-Q value can thus have two definitions: a reader that rolls four quarters must use da_total_companyfacts. The annual series also has two definitions: the lines for the years in the latest 10-K (three years), the company facts for the years before. A reader of a long series must use da_total_companyfacts."
 tags = [
     "us-gaap/DepreciationDepletionAndAmortization",
     "us-gaap/DepreciationAndAmortization",
@@ -559,6 +562,14 @@ tags = [
     "ifrs-full/DepreciationAndAmortisationExpense",
 ]
 formulas = ["depreciation + opex_amortization?"]
+
+[[variable]]
+name = "da_total_companyfacts"
+statement = "income_statement"
+memo = true
+companyfacts_of = "da_total"
+note = "The company-facts value of da_total (a tag or the formula), before the lines of the 10-K replace it (a fiscal year in the latest 10-K). It has no tag. Of the models, only the REIT model (rust/src/dcf/auto_reit.rs) reads it."
+tags = []
 
 [[variable]]
 name = "sbc_total"
@@ -1553,6 +1564,120 @@ tags = [
     "us-gaap/RevenueRemainingPerformanceObligation",
 ]
 
+[[variable]]
+name = "debt_fair_value"
+statement = "disclosure"
+memo = true
+no_period_date = true
+note = "The fair value of the debt that the company reports in its notes (A-048). The [[pair]] step gives the value. It has the scope of debt_fair_value_book only if that variable has a value."
+tags = []
+
+[[variable]]
+name = "debt_fair_value_book"
+statement = "disclosure"
+memo = true
+no_period_date = true
+note = "The book value with the same scope as debt_fair_value, from the same filing and date (A-048). The [[pair]] step gives the value; no value: the company has no pair."
+tags = []
+
+[[variable]]
+name = "debt_carrying_amount"
+statement = "disclosure"
+memo = true
+no_period_date = true
+note = "The carrying amount of the debt instruments in the notes. A book value for debt_fair_value when the debt has no tag of a balance-sheet variable (A-048)."
+tags = [
+    "us-gaap/DebtInstrumentCarryingAmount",
+]
+
+[[variable]]
+name = "debt_discount_unamortized"
+statement = "disclosure"
+memo = true
+no_period_date = true
+note = "The issue discount and cost of the debt that is not yet amortized, from the debt note. It shows that the book value of the note is the principal (A-048, case 2 of the book value rule)."
+tags = [
+    "us-gaap/DebtInstrumentUnamortizedDiscountPremiumAndDebtIssuanceCostsNet",
+    "us-gaap/DebtInstrumentUnamortizedDiscountPremiumNet",
+]
+
+[[variable]]
+name = "debt_maturity_year1"
+statement = "disclosure"
+memo = true
+no_period_date = true
+note = "Principal of long-term debt that is due in the next 12 months (the maturity ladder of the notes, A-048)."
+tags = [
+    "us-gaap/LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths",
+]
+
+[[variable]]
+name = "debt_maturity_year2"
+statement = "disclosure"
+memo = true
+no_period_date = true
+note = "Principal of long-term debt that is due in year 2 (the maturity ladder of the notes, A-048)."
+tags = [
+    "us-gaap/LongTermDebtMaturitiesRepaymentsOfPrincipalInYearTwo",
+]
+
+[[variable]]
+name = "debt_maturity_year3"
+statement = "disclosure"
+memo = true
+no_period_date = true
+note = "Principal of long-term debt that is due in year 3 (the maturity ladder of the notes, A-048)."
+tags = [
+    "us-gaap/LongTermDebtMaturitiesRepaymentsOfPrincipalInYearThree",
+]
+
+[[variable]]
+name = "debt_maturity_year4"
+statement = "disclosure"
+memo = true
+no_period_date = true
+note = "Principal of long-term debt that is due in year 4 (the maturity ladder of the notes, A-048)."
+tags = [
+    "us-gaap/LongTermDebtMaturitiesRepaymentsOfPrincipalInYearFour",
+]
+
+[[variable]]
+name = "debt_maturity_year5"
+statement = "disclosure"
+memo = true
+no_period_date = true
+note = "Principal of long-term debt that is due in year 5 (the maturity ladder of the notes, A-048)."
+tags = [
+    "us-gaap/LongTermDebtMaturitiesRepaymentsOfPrincipalInYearFive",
+]
+
+[[variable]]
+name = "debt_maturity_after_year5"
+statement = "disclosure"
+memo = true
+no_period_date = true
+note = "Principal of long-term debt that is due after year 5 (the maturity ladder of the notes, A-048)."
+tags = [
+    "us-gaap/LongTermDebtMaturitiesRepaymentsOfPrincipalAfterYearFive",
+]
+
+# ============================================================================
+# PAIRS
+# ============================================================================
+# A value and its book value that must have one scope. For a period, the first pair with a fact of both tags in one filing
+# (the same date) gives `value` and `book`. With no such pair, the first tag of a value with a fact gives `value` only.
+# An exception to "one tag gives a value to one variable only": us-gaap/LongTermDebt and us-gaap/DebtInstrumentCarryingAmount are in a pair
+# and also in a variable. This is no double count: the two variables of a pair are memo variables, and no formula and no rollup reads them.
+
+[[pair]]
+value = "debt_fair_value"
+book = "debt_fair_value_book"
+tags = [
+    ["us-gaap/LongTermDebtFairValue", "us-gaap/LongTermDebt"],
+    ["us-gaap/DebtInstrumentFairValue", "us-gaap/DebtInstrumentCarryingAmount"],
+    ["us-gaap/DebtLongtermAndShorttermCombinedAmountFairValue", "us-gaap/DebtLongtermAndShorttermCombinedAmount"],
+]
+
 # ============================================================================
 # ROLLUPS
 # ============================================================================
@@ -1655,11 +1780,11 @@ reason = "tax note detail; tax expense, tax paid and the net deferred tax lines 
 
 [[excluded]]
 pattern = '^LongTermDebtMaturities|^LesseeOperatingLeaseLiabilityPaymentsDue|^FinanceLeaseLiabilityPaymentsDue|^ContractualObligation|^OperatingLeasesFutureMinimumPayments|^LesseeOperatingLeaseLiabilityUndiscounted|^FinanceLeaseLiabilityUndiscounted|^UnrecordedUnconditionalPurchaseObligation|^PurchaseObligation'
-reason = "maturity schedule in the notes; the balance has a variable"
+reason = "maturity schedule in the notes; the balance has a variable (the six amounts of long-term debt have their own memo variables)"
 
 [[excluded]]
 pattern = 'FairValue|^AssetsFairValueDisclosure|^DerivativeNotional|^Derivative|^AvailableForSale|^DebtSecuritiesAvailableForSale|^EquitySecuritiesFvNi|^HeldToMaturity|^DebtInstrument(CarryingAmount|FaceAmount)'
-reason = "fair-value or instrument note; the balance-sheet line has a variable"
+reason = "fair-value or instrument note; the balance-sheet line has a variable (the fair value and the carrying amount of the debt have their own memo variables)"
 
 [[excluded]]
 pattern = '^CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents'

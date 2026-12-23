@@ -158,10 +158,14 @@ The printed lines show what the value contains. (Update 2026-11-21: the capex li
 from the calculation tree: a standard variable of the line decides, and words decide only for a
 line with no standard variable; the AMD discontinued capex and the MA software line are correct.
 MCD "other productive assets" is a purchase of restaurant businesses: it is out, by its label.
-Depreciation and debt lines still use words. Open: a company tag with an unusual name and no
+Open: a company tag with an unusual name and no
 standard variable is missed; one line of VSAT and URI holds PP&E and intangibles; DE and CNH
 lease lines are out until the owner decides; the oldest year of a 10-K is a change of definition,
 because the older years use the company facts. See `rust/mapcheck/README.md`, "Capex lines of the 10-K".)
+(Update 2026-12-23: the depreciation and debt lines also come from the calculation tree. `da_total` takes the filing value for
+the annual periods of the latest 10-K. `total_debt` keeps the company-facts value: the debt lines are a check for a person
+only, because the rule was not correct often enough. A line with no standard variable is still classified by words. Known
+errors: `rust/mapcheck/README.md`, "Depreciation lines of the 10-K" and "Debt lines of the 10-K".)
 
 **44. A share count can have no scale.** McDonald's tags 716.4 for 716.4 million shares.
 The importer and the Rust mapper correct a factor of 1,000 or 1,000,000 when net income
@@ -1224,6 +1228,8 @@ is weakly known. The 1-year zero yield is a proxy of the short rate.
 terminal cost of capital minus 2% (T-DCF-2). The output shows how often each cap binds. After the
 horizon the growth falls from the last yearly value to the terminal growth in one step. The
 terminal value uses the cost of capital of the end of the horizon on each path.
+Cap (1) only lowers the terminal growth. In the IBM automatic model (data of 2026-11-20) it cuts 57.5% of the paths; without it
+the P50 is $175.54 and not $131.11 (record A-057).
 *Evidence:* `paths.rs` (`eval`), `paths_tests.rs` (`terminal_growth_caps_are_counted`).
 
 **162. Option B (sales-to-capital) has four simplifications.** The reinvestment is
@@ -1464,7 +1470,7 @@ have a regression beta and an equity weight.) Beta and the equity weight need pr
 beta 1.0 and an equity weight of 1.0 (the cost of equity for the cash flow of the whole company): for a company with much debt the value is too low. The output has a warning. The regression
 beta uses 5 years of weekly returns of the stock (adjusted close) against SPY (the close of the trading cache) and the weight 2/3 (the rest is 1.0). The standard error of such a beta is about 0.1.
 
-**197. Only the template `standard` has a model.** A bank, an insurer, a REIT, a fund, a foreign filer, a company with no revenue and a new registrant get the text "no model for this template". A free-cash-flow DCF is the wrong
+**197. Only the template `standard` has a model.** (In the live commands, a lender of this template has no value too: rule `lender_refusal`, A-055.) A bank, an insurer, a REIT, a fund, a foreign filer, a company with no revenue and a new registrant get the text "no model for this template". A free-cash-flow DCF is the wrong
 tool for them. The next step is a model for each template (excess return for a bank, FFO for a REIT). A mapping status of FAIL, or a necessary variable with no value
 (operating cash flow, capex, cash, diluted shares), also gives no value. The status WARN runs and prints the warnings that touch a model input.
 
