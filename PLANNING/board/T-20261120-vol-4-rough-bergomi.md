@@ -6,7 +6,7 @@ status: backlog
 owner: louellet-git
 head: quant
 story: E4.S3
-order: 6
+order: 93
 branch:
 created: 2026-11-20
 acceptance: `fa vol fit rbergomi --symbol SPX` fits H, eta and rho to the live SPX smile in under 30 seconds with the error by expiry in vol points, and `fa vol hurst SPY` repeats the roughness estimate of the study (0.147 on the 5-minute bars) with its bootstrap error.
@@ -60,3 +60,5 @@ and no arbitrage test on closes of different times.
 `fa vol fit rbergomi --symbol SPX [--date D]`, `fa vol price rbergomi --params ...`, `fa vol hurst SPY --interval 5m|1m|1d [--method gjr|noise|range]`, `fa vol check rbergomi`.
 
 Needed by (2026-11-21): none. No check or strategy of the owner needs this model now, so it goes after the work that serves a decision of the owner (Head of Staff, 2026-11-21).
+
+**Parked, 2026-12-23** (Head of Staff): no strategy, check or decision uses the result. It starts on the word of the owner.

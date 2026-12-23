@@ -2,7 +2,7 @@
 
 One file for each relation: `<ID>.md`. The file name is the id. Prefixes: OPT (option chain), VIX (the index).
 A test (`rust/src/market/arb_run.rs`, `register_and_code_agree`) reads this folder.
-Each `active` file has an id in `option_arb::CHECK_IDS`. Each id in the code has an `active` file.
+Each `active` file has an id in `option_arb::CHECK_IDS` (or `vix_replication::ID`). Each id in the code has an `active` file.
 `fa arb run --symbol T --date D` runs the active relations on one stored snapshot and prints one table.
 
 WARNING: a break is a measurement of one stored file. On indicative Alpaca quotes (not OPRA) it is not a tradable price.
