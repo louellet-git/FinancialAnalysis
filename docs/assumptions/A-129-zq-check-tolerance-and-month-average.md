@@ -1,6 +1,9 @@
 # A-129: ZQ check (5 bp tolerance, month average with the last rate carried)
 
-Updated: 2026-11-21. Commit: not yet made.
+Updated: 2026-12-23. Commit: not yet made.
+
+**Retired 2026-12-23.** The ZQ check is removed: its price came from Yahoo, and no program asks Yahoo
+(`docs/DATA-SOURCES.md`). The code of this choice is deleted. The text below is the record.
 
 ## Choice
 - The implied rate is `100 - price` of the Yahoo bar of the 30-day fed funds contract of the month of the date (decimal).

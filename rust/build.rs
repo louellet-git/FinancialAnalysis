@@ -15,8 +15,8 @@ fn main() {
         git(&a)
     };
     let commit = in_root(&["rev-parse", "HEAD"]).unwrap_or_default();
-    // The same rule as the run: the whole repository, but not the run logs (a run log is not code).
-    let dirty = in_root(&["status", "--porcelain", "--", ".", ":(exclude)trading/runs"]).is_none_or(|s| !s.is_empty());
+    // The same rule as the run: the whole repository, but not the run logs and their list (a record is not code).
+    let dirty = in_root(&["status", "--porcelain", "--", ".", ":(exclude)trading/runs", ":(exclude)rust/run_records.txt"]).is_none_or(|s| !s.is_empty());
     println!("cargo:rustc-env=FA_BUILD_COMMIT={commit}");
     println!("cargo:rustc-env=FA_BUILD_DIRTY={dirty}");
     let manifest = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| ".".into()));

@@ -23,6 +23,7 @@ USAGE:
   fa dcf calibrate [--cache DIR] [--out FILE]   AR(1) parameters of growth and margins from the company cache (fa dcf calibrate --help)
   fa dcf auto TICKER [OPTIONS]               automatic path model of a ticker from the cache (a screen, not a reviewed valuation); fa dcf auto --help
   fa dcf screen [--tickers-file FILE | TICKER ...] [OPTIONS]   one row for each ticker, parallel; fa dcf screen --help
+  fa dcf fund TICKER [--as-of D]                 look-through value of an ETF from its N-PORT holdings (a screen); fa dcf fund --help
   fa dcf implied [--tickers-file FILE | TICKER ...] [OPTIONS]  what the price implies (cost of capital, growth, margin) and group medians, no random part; fa dcf implied --help
   fa dcf price TICKER [--price-date D] [--out FILE]   the internal value and the mark-to-market value of one stock, and the one page; fa dcf price --help
   fa dcf miner --plan FILE --as-of D [--cache DIR]   a miner from its mine plan: blocks, price paths, the uranium price that the close needs (docs/models/miner-value.md)
@@ -32,7 +33,9 @@ USAGE:
   fa dcf baserates [--tickers-file FILE | TICKER ...] --as-of D [--years 10] [--out FILE]   how fast the revenue of companies grew, by size (a measurement of the past, point in time); fa dcf baserates --help
   fa dcf market --shiller FILE --cpi FILE --out FILE [--long-real G] [--fade-years N] [--score FILE --tb3ms F --nber F --gs10 F]   the premium that the S&P composite price implies, each month (a measurement); fa dcf market --help
   fa dcf pit [OPTIONS]                          point-in-time test of the automatic model; fa dcf pit --help
+  fa dcf outside-check count|strength|proof [OPTIONS]   test O1: does the outside part of the profit (3 years) forecast the next three years (SEC facts only, no price); fa dcf outside-check --help
   fa dcf rollscore [OPTIONS]                    test of the base at the last 10-Q (rule base_roll); fa dcf rollscore --help
+  fa dcf debt-check --tickers-file FILE         test of the debt at market value (A-048) against reported fair values; fa dcf debt-check --help
   fa dcf assumptions [--md | --effect K=V,..]       the register of the assumptions of the automatic model; the effect of an alternative; --help
   fa dcf returns [OPTIONS]                        the automatic model value (P50 / price) against the later stock returns; fa dcf returns --help
   fa dcf float-proxy show|check [OPTIONS]           price proxy from the 10-K cover float (SEC facts), scale filter, check against closes; fa dcf float-proxy --help
@@ -646,6 +649,7 @@ pub fn run(repo: &Path, args: &[String]) -> u8 {
         Some("calibrate") => super::calib_report::command(repo, &args[1..]).map(|_| ()),
         Some("auto") => return super::auto_cmd::auto(repo, &args[1..]),
         Some("screen") => return super::auto_cli::screen(repo, &args[1..]),
+        Some("fund") => return super::fund_value::run(repo, &args[1..]),
         Some("implied") => return super::auto_implied::command(repo, &args[1..]),
         Some("price") => return super::auto_price::command(repo, &args[1..]),
         Some("miner") => return super::miner::command(repo, &args[1..]),
@@ -655,7 +659,9 @@ pub fn run(repo: &Path, args: &[String]) -> u8 {
         Some("baserates") => return super::auto_baserate::command(repo, &args[1..]),
         Some("market") => return super::market::command(repo, &args[1..]),
         Some("pit") => return super::auto_pit::command(repo, &args[1..]),
+        Some("outside-check") => return super::outside_check::command(repo, &args[1..]),
         Some("rollscore") => return super::auto_roll_score::command(repo, &args[1..]),
+        Some("debt-check") => return super::debt_check::command(repo, &args[1..]),
         Some("utility") => return super::auto_utility_cli::command(repo, &args[1..]),
         Some("assumptions") => return super::assumptions::command(repo, &args[1..]),
         Some("returns") => return super::auto_returns::command(repo, &args[1..]),

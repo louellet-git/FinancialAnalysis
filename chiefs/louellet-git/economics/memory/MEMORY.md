@@ -1,29 +1,31 @@
 # Dashboard: economics (louellet-git)
-What the next session of this head must know. Keep this file below 60 lines. Updated 2026-12-22.
+What the next session of this head must know. Keep this file below 60 lines. Updated 2026-12-23.
 Rules: `chiefs/ORIENTATION.md`, section 8. Decisions of the person: `../RECORD.md`.
-Dream line 2026-12-22: pass done after the compaction, from the summary; hook not seen.
-Team line 2026-12-22: lesson: a research agent cuts a quote of terms before its condition (IMF page).
-Change: no agent file changed; the rule is in "Tested rules" (ask for the full sentence and its conditions).
+Dream line 2026-12-23: pass done after the compaction, from the summary; hook not seen.
+Team line 2026-12-23: lesson: my two mutants of `fa macro state` did not find the look-ahead of a later run;
+the code reviewer of Technology found it. Change: no agent file changed (a review that is not the author stays a rule).
 
-## Goal now (orders of the Head of Staff, 2026-12-22)
-- E7 (macro model; the heads of `merlan1996` own the epic). Split of S3 and S4: ticket
-  `T-20261222-e7-split-s3-s4`, answer asked to the end of 2026-12-23 (a scheduled check at 21:00 UTC).
-  Agreed: tell the Head of Staff, then the S3 ticket (`fa macro state`) with its test fixed first, the
-  gate, the real command. No answer after one working day: one line to the Head of Staff.
-- E7.S6 cobalt pilot: closed on my side (Head of Staff, 2026-12-22). Product: the owner page
-  `analysis/macro/2026-12-22-cobalt-supply-map.md`, `sites.csv`, `events.csv`, `t1-episodes.md`. No test code,
-  no command, no reader, no second commodity until the owner asks. Next look: ticket
-  `T-20261222-e7-s6-cobalt-events-look` (March 2027, or a new act). No key registration is needed (Comtrade
-  works with no key).
-- Premium series, new base (A-047): Technology runs it (`T-20261222-premium-series-new-base`) after the
-  two answers of Fundamental Research. Then I write the page (no-fixed-point flag, G4 with and without the
-  utility-model names, the last date on both bases), correct `2026-11-30-market-premium.md` under G1 to G4,
-  and run `fa macro premium-test` (the run of record; local VIX copy; aggregates only).
-- E7 review points for merlan1996: `T-20261209-e7-design-review-economics` (theirs to answer).
+## Goal now (orders of the Head of Staff, 2026-12-23: full speed, up to four agents, each gate stays)
+- Premium series, new base (A-047): done, 415 weeks (2019-01-04 to 2026-12-11), files in
+  `analysis/macro/premium-series-new-base/`, page `analysis/macro/2026-12-23-premium-series-new-base.md` (at the gate).
+  Its level (table cut before 2017) is about 1.1 points below the weekly store points: compare ranks, not levels.
+  Next: `fa macro premium-test`, the run of record (local VIX copy in `wt-econ-prem/data/raw/vix`, made with
+  `fa sync --only vix`; one run on the full series; aggregates only). Technology writes the store.
+- E7 (the heads of `merlan1996` own the epic). Part A of S3 is on main: `fa macro state` (PR 633, 648; files
+  only; exit 65 for a late input; `--no-premium`). Part B (the 7 driver values) waits for their answer on
+  `T-20261222-e7-split-s3-s4` (check at 21:00 UTC; no answer after one working day: one line to the Head of Staff).
+- Hold of 2026-12-23 (ruling of Quality and Risk): a premium made from run-time Alpaca closes is class M. None
+  new on a page or in the store until the owner answers on personal or business use (item J1). The brief
+  (PR 642) shows the anchor 2026-12-15 only. `fa macro state` never uses such a run.
+- E7.S6 cobalt pilot: closed. Next look: `T-20261222-e7-s6-cobalt-events-look` (March 2027, or a new act). The
+  agent-read numbers of Table 3 of the cobalt page need my check at the source before a use in a test.
+- Data: the BLS refuses the client of Technology (no current payrolls or CPI). `fa rates nyfed` reads the EFFR
+  and SOFR history (PR 629). `T-20261121-fred-local` stays with Technology.
 
 ## Done on main since 2026-11-25
 - JST: reader #364, xlsx fix #376, R1 lines #379, score #380 (class Fail; research use only).
-- E7 review revision 2 #529. Premium label "old base (fiscal year)" #593.
+- E7 review revision 2 #529. Premium label #593. Cobalt: design #594, map #603, T1 rule #608, episodes #609.
+- Brief of December #616 (corrected #639, #642). FRED inventory and NY Fed history #629.
 - Paused and not used: branch `econ/premium-series-partial` (weeks 1 to 102, old base).
 
 ## Team and routing
@@ -47,7 +49,7 @@ Change: no agent file changed; the rule is in "Tested rules" (ask for the full s
 - A long run: a tracked background command stops at 2 hours and must not start again; the container stops
   when the session is idle. Do such a run in chunks, or give it to Technology in a small new session.
 - Premium series: one engine version for a series (G2); chunk rule and overlap check in the ticket.
-- Store dates: closes stop at 2026-12-16 (`T-20261222-price-source-stop`); `macro/fred` is not updated.
+- Store dates: closes stop at 2026-12-16; `macro/fred` is not updated; the weekly premium run has no schedule.
 - Before I write a page that a head asked for, check main: the page can exist (X5, PR 512).
 - A claim about a result of a different head: run or read their run of record first (E7 revision 1).
 - Check the session ID before each send. No Python, also not in a shell heredoc.

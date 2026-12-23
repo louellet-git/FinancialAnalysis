@@ -60,7 +60,7 @@ Result, one run on 2026-12-22 (`analysis/priors/bank_value_model_result_2026-12-
 - One form only (common equity). No split of the ROE. No regulatory capital and no loan-loss input.
 - The mean of `x` is set to 0 (A-045).
 - A base year of the test needs the 3 later fiscal years in sequence.
-- `fa dcf auto --as-of` chooses the bank model from the template of the latest facts; the data of the model are cut at the date.
+- `fa dcf auto --as-of` chooses the bank model from the template of the facts filed on or before the date. The SIC code of a bank is that of today.
 - The banks enter the list premium of `fa dcf implied` and `fa dcf price` only with `--rules bank_model=1`. They never enter
   `fa dcf returns`, the paper sleeve (`standard` only) or `fa dcf pit` of the standard template.
 

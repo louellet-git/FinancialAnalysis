@@ -76,7 +76,7 @@ filing (network: www.sec.gov for a filing that is not in the cache)
     --focus              only the capex, depreciation and debt lines
     --refresh            get the filing again
 
-crosscheck (capex, depreciation and debt: the standard variable against the lines
+crosscheck (capex, depreciation and debt: the company-facts value against the lines
 of the latest 10-K; network: www.sec.gov for a filing that is not in the cache)
     --out FILE           one JSON line for each ticker and variable
     --examples N         differences to print for each variable (default: 6)

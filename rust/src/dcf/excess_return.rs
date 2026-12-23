@@ -19,6 +19,11 @@
 //! and in the growth of equity: `B(t) = B(t-1) (1 + r(t) (1 - pi) + x(t))` and the spread of the year is
 //! `(r(t) + x(t) - k) B(t-1)`. A utility has `sigma_x = 0`, so the form above is unchanged.
 //!
+//! The yield form (the insurer model, `auto_insurer.rs`; design `analysis/priors/insurer_value_model_design_2026-12-23.md`,
+//! section 4): `payout_yield = Some(d)`. The payout is a share of the equity at the start of the year, `d(t) = max(0, d + u(t))`,
+//! and `B(t) = B(t-1) (1 + r(t) - d(t))`, `g = min(g_cap, mu - d)`. The pair `(e(t), u(t))` is drawn from a pool of past pairs
+//! (`simulate_pool`). `None` (utility and bank): the form above, unchanged.
+//!
 //! The value at the means is the path with no shocks. The paths draw the shocks from one stream of numbers from the seed, in
 //! the sequence path 1 year 1, path 1 year 2, ... With `sigma_x = 0` they draw `e` only; else, for each year, `e` and then `x`.
 //! `mu`, `phi`, `sigma`, `sigma_x`, `pi`, `k` and `g` are fixed numbers. The price of the stock is not an input.
@@ -31,6 +36,9 @@ pub const MIN_K_MINUS_G: f64 = 0.01;
 
 /// The ROE of the years 1 to N and the book equity of the years 0 to N of one path.
 pub type RoeEquity = (Vec<f64>, Vec<f64>);
+
+/// The two shocks of each year of one path.
+type Draw<'a> = &'a dyn Fn(&mut Pcg64) -> (Vec<f64>, Vec<f64>);
 
 /// The inputs of the form. Amounts are in one unit (dollars or dollars for each share); rates are decimals.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -48,6 +56,8 @@ pub struct Excess {
     pub sigma_x: f64,
     /// Net payout `pi`.
     pub payout: f64,
+    /// `Some(d)`: the yield form (payout as a share of the equity at the start; `payout` is not read).
+    pub payout_yield: Option<f64>,
     /// Cost of equity `k`.
     pub k: f64,
     /// The cap of the long-run growth.
@@ -112,13 +122,13 @@ pub struct Sim {
 }
 
 impl Excess {
-    /// The growth after year N: `min(g_cap, mu (1 - pi))`.
+    /// The growth after year N: `min(g_cap, mu (1 - pi))`; in the yield form `min(g_cap, mu - d)`.
     pub fn growth(&self) -> f64 {
-        self.g_cap.min(self.mu * (1.0 - self.payout))
+        self.g_cap.min(self.payout_yield.map_or_else(|| self.mu * (1.0 - self.payout), |d| self.mu - d))
     }
 
     fn check(&self) -> Result<f64, ExcessError> {
-        let all = [self.b0, self.r0, self.mu, self.phi, self.sigma, self.sigma_x, self.payout, self.k, self.g_cap];
+        let all = [self.b0, self.r0, self.mu, self.phi, self.sigma, self.sigma_x, self.payout, self.payout_yield.unwrap_or(0.0), self.k, self.g_cap];
         if self.years == 0 || all.iter().any(|x| !x.is_finite()) {
             return Err(ExcessError::Invalid("an input is not a finite number, or the number of years is 0".into()));
         }
@@ -134,7 +144,8 @@ impl Excess {
         self.roe_equity_x(shocks, &[])
     }
 
-    /// `roe_equity` with the shocks `x[0..N]` of the other comprehensive income (missing shocks count as 0).
+    /// `roe_equity` with the shocks `x[0..N]` of the other comprehensive income (missing shocks count as 0). In the yield
+    /// form the second series is the payout shock `u`.
     pub fn roe_equity_x(&self, shocks: &[f64], x: &[f64]) -> RoeEquity {
         let mut roe = Vec::with_capacity(self.years);
         let mut equity = Vec::with_capacity(self.years + 1);
@@ -143,7 +154,11 @@ impl Excess {
         for t in 0..self.years {
             r = self.mu + self.phi * (r - self.mu) + shocks.get(t).copied().unwrap_or(0.0);
             roe.push(r);
-            equity.push(equity[t] * (1.0 + r * (1.0 - self.payout) + x.get(t).copied().unwrap_or(0.0)));
+            let second = x.get(t).copied().unwrap_or(0.0);
+            equity.push(equity[t] * match self.payout_yield {
+                Some(d) => 1.0 + r - (d + second).max(0.0),
+                None => 1.0 + r * (1.0 - self.payout) + second,
+            });
         }
         (roe, equity)
     }
@@ -161,7 +176,9 @@ impl Excess {
         let mut disc = 1.0;
         for t in 0..self.years {
             disc *= 1.0 + self.k;
-            pv_spreads += (roe[t] + x.get(t).copied().unwrap_or(0.0) - self.k) * equity[t] / disc;
+            // in the yield form the second series is the payout shock, which is not a return
+            let oci = if self.payout_yield.is_some() { 0.0 } else { x.get(t).copied().unwrap_or(0.0) };
+            pv_spreads += (roe[t] + oci - self.k) * equity[t] / disc;
         }
         let terminal = equity[self.years] * (self.mu - self.k) / (self.k - g);
         let pv_terminal = terminal / disc;
@@ -197,14 +214,42 @@ impl Excess {
             .collect()
     }
 
+    /// One path of pairs `(e, u)` drawn with replacement from `pool` (the yield form).
+    fn draw_pool(&self, pool: &[(f64, f64)], rng: &mut Pcg64) -> (Vec<f64>, Vec<f64>) {
+        (0..self.years).map(|_| pool[((rng.next_double() * pool.len() as f64) as usize).min(pool.len() - 1)]).unzip()
+    }
+
+    /// `shocked_paths` with the pairs of `pool` (not empty).
+    pub fn shocked_paths_pool(&self, pool: &[(f64, f64)], n: usize, seed: u64) -> Vec<RoeEquity> {
+        let mut rng = Pcg64::new(seed);
+        (0..n)
+            .map(|_| {
+                let (e, u) = self.draw_pool(pool, &mut rng);
+                self.roe_equity_x(&e, &u)
+            })
+            .collect()
+    }
+
     /// The value of `n` paths of ROE shocks from `seed`: P10, P50, P90, the mean and the parts of the mean.
     pub fn simulate(&self, n: usize, seed: u64) -> Result<Sim, ExcessError> {
+        self.sim_with(n, seed, &|rng| self.draw(rng))
+    }
+
+    /// `simulate` with the pairs of `pool`.
+    pub fn simulate_pool(&self, pool: &[(f64, f64)], n: usize, seed: u64) -> Result<Sim, ExcessError> {
+        if pool.is_empty() {
+            return Err(ExcessError::Invalid("the pool of shock pairs is empty".into()));
+        }
+        self.sim_with(n, seed, &|rng| self.draw_pool(pool, rng))
+    }
+
+    fn sim_with(&self, n: usize, seed: u64, draw: Draw) -> Result<Sim, ExcessError> {
         self.check()?;
         let mut rng = Pcg64::new(seed);
         let mut values = Vec::with_capacity(n);
         let (mut spreads, mut terminal) = (0.0, 0.0);
         for _ in 0..n {
-            let (e, x) = self.draw(&mut rng);
+            let (e, x) = draw(&mut rng);
             let p = self.path_x(&e, &x)?;
             spreads += p.pv_spreads;
             terminal += p.pv_terminal;
@@ -233,7 +278,7 @@ mod tests {
     use super::*;
 
     fn company() -> Excess {
-        Excess { b0: 100.0, r0: 0.14, mu: 0.10, phi: 0.5, sigma: 0.058, payout: 0.5, k: 0.08, g_cap: 0.03, years: 3, sigma_x: 0.0 }
+        Excess { b0: 100.0, r0: 0.14, mu: 0.10, phi: 0.5, sigma: 0.058, payout: 0.5, payout_yield: None, k: 0.08, g_cap: 0.03, years: 3, sigma_x: 0.0 }
     }
 
     /// U1, fixed answer with the shocks off. A made-up company: B(0) = 100, r(0) = 14%, mu = 10%, phi = 0.5,
@@ -269,7 +314,7 @@ mod tests {
     /// V = 243.119373063549, terminal share 0.113205736749.
     #[test]
     fn u1_ten_years_with_a_constant_roe_is_the_geometric_sum() {
-        let e = Excess { b0: 200.0, r0: 0.10, mu: 0.10, phi: 0.3, sigma: 0.058, sigma_x: 0.0, payout: 0.5, k: 0.09, g_cap: 0.04, years: 10 };
+        let e = Excess { b0: 200.0, r0: 0.10, mu: 0.10, phi: 0.3, sigma: 0.058, sigma_x: 0.0, payout: 0.5, payout_yield: None, k: 0.09, g_cap: 0.04, years: 10 };
         let p = e.at_means().unwrap();
         assert!((p.pv_spreads - 15.596865317744).abs() < 1e-9, "{}", p.pv_spreads);
         assert!((p.pv_terminal - 27.522507745804).abs() < 1e-9, "{}", p.pv_terminal);
@@ -280,7 +325,7 @@ mod tests {
     /// With a ROE equal to the cost of equity in all years and in the terminal value, the company is worth its book equity.
     #[test]
     fn a_roe_equal_to_the_cost_of_equity_gives_the_book_value() {
-        let e = Excess { b0: 55.0, r0: 0.09, mu: 0.09, phi: 0.2, sigma: 0.05, sigma_x: 0.0, payout: 0.6, k: 0.09, g_cap: 0.03, years: 10 };
+        let e = Excess { b0: 55.0, r0: 0.09, mu: 0.09, phi: 0.2, sigma: 0.05, sigma_x: 0.0, payout: 0.6, payout_yield: None, k: 0.09, g_cap: 0.03, years: 10 };
         assert!((e.at_means().unwrap().value - 55.0).abs() < 1e-9);
     }
 
@@ -343,7 +388,7 @@ mod tests {
     /// dividends D(t) = pi r(t) B(t-1) and of B(10).
     #[test]
     fn b1_with_mu_equal_to_k_the_value_is_the_dividends_and_the_last_book_value() {
-        let e = Excess { b0: 80.0, r0: 0.13, mu: 0.09, phi: 0.3, sigma: 0.03, sigma_x: 0.02, payout: 0.6, k: 0.09, g_cap: 0.04, years: 10 };
+        let e = Excess { b0: 80.0, r0: 0.13, mu: 0.09, phi: 0.3, sigma: 0.03, sigma_x: 0.02, payout: 0.6, payout_yield: None, k: 0.09, g_cap: 0.04, years: 10 };
         let shocks = [0.02, -0.03, 0.01, 0.0, -0.05, 0.04, 0.0, 0.015, -0.01, 0.005];
         let x = [-0.04, 0.02, 0.01, -0.01, 0.03, 0.0, -0.02, 0.005, 0.012, -0.03];
         let p = e.path_x(&shocks, &x).unwrap();
@@ -398,5 +443,57 @@ mod tests {
         let paths = e.shocked_paths(5, 7);
         assert_eq!(paths.len(), 5);
         assert!(paths.iter().all(|(r, b)| r.len() == 10 && b.len() == 11));
+    }
+
+    /// C1 of the insurer design, shocks off, by hand. B(0) = 100, r(0) = 14%, mu = 10%, phi = 0.5, d = 4%, k = 8%, cap 3%,
+    /// 2 years. r = 12%, 11%. B(1) = 100 (1.08) = 108; B(2) = 108 (1.07) = 115.56. Spreads: 4 / 1.08 + 0.03 x 108 / 1.1664.
+    /// g = min(0.03, 0.06) = 0.03; TV = 115.56 x 0.02 / 0.05 = 46.224.
+    #[test]
+    fn c1_the_yield_form_with_the_shocks_off_is_the_hand_calculation() {
+        let e = Excess { payout_yield: Some(0.04), years: 2, ..company() };
+        let p = e.at_means().unwrap();
+        let want = 100.0 + 4.0 / 1.08 + 3.24 / 1.1664 + 46.224 / 1.1664;
+        assert!((p.equity[2] - 115.56).abs() < 1e-9);
+        assert!((p.value - want).abs() < 1e-9, "{} vs {want}", p.value);
+        // the growth is cut by the return less the payout yield
+        assert!((Excess { payout_yield: Some(0.08), ..e }.growth() - 0.02).abs() < 1e-12);
+    }
+
+    /// C1: `r = k` in all years gives `V = B(0)`, for each payout yield.
+    #[test]
+    fn c1_a_roe_equal_to_the_cost_of_equity_gives_the_book_value_in_the_yield_form() {
+        let e = Excess { r0: 0.09, mu: 0.09, k: 0.09, payout_yield: Some(0.07), years: 10, ..company() };
+        assert!((e.at_means().unwrap().value - 100.0).abs() < 1e-9);
+    }
+
+    /// C1: with fixed pairs and `mu = k`, the value is the present value of the payouts `d(t) B(t-1)` and of `B(10)`. A shock
+    /// that takes the payout below 0 gives a payout of 0.
+    #[test]
+    fn c1_with_fixed_pairs_the_value_is_the_payouts_and_the_last_book_value() {
+        let e = Excess { r0: 0.13, mu: 0.09, k: 0.09, payout_yield: Some(0.05), years: 10, ..company() };
+        let shocks = [0.02, -0.03, 0.01, 0.0, -0.25, 0.04, 0.0, 0.015, -0.01, 0.005];
+        let u = [-0.08, 0.02, 0.01, -0.01, 0.03, 0.0, -0.02, 0.005, 0.012, -0.03];
+        let p = e.path_x(&shocks, &u).unwrap();
+        let (mut disc, mut v) = (1.0, 0.0);
+        for (u, b) in u.iter().zip(&p.equity) {
+            disc *= 1.09;
+            v += (0.05 + u).max(0.0) * b / disc;
+        }
+        v += p.equity[10] / disc;
+        assert!((p.value - v).abs() < 1e-9, "{} vs {v}", p.value);
+        assert_eq!(p.equity[1], 100.0 * (1.0 + p.roe[0]), "d(1) = max(0, 0.05 - 0.08) = 0");
+    }
+
+    /// The pool: a pool of one zero pair gives the value at the means; the seed gives the paths.
+    #[test]
+    fn the_pool_gives_the_paths_from_the_seed() {
+        let e = Excess { payout_yield: Some(0.05), years: 10, ..company() };
+        let v = e.at_means().unwrap().value;
+        assert!((e.simulate_pool(&[(0.0, 0.0)], 20, 7).unwrap().p10 - v).abs() < 1e-9);
+        let pool = [(0.05, 0.02), (-0.05, -0.02), (0.0, 0.0)];
+        let (a, b) = (e.simulate_pool(&pool, 500, 7).unwrap(), e.simulate_pool(&pool, 500, 7).unwrap());
+        assert_eq!(a, b);
+        assert!(a.p10 < a.p50 && a.p50 < a.p90);
+        assert!(e.simulate_pool(&[], 5, 7).is_err());
     }
 }

@@ -60,7 +60,7 @@ fn b_fn(a: f64, tau: f64) -> f64 {
 }
 
 /// Standard normal distribution function.
-fn norm_cdf(z: f64) -> f64 {
+pub(super) fn norm_cdf(z: f64) -> f64 {
     0.5 * libm::erfc(-z / std::f64::consts::SQRT_2)
 }
 

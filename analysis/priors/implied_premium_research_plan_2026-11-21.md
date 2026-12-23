@@ -47,7 +47,7 @@ Fact for the scale (`analysis/priors/data/sp100_week_2026-11-20.csv`, columns `p
 | Shiller monthly | `macro/shiller/shiller_monthly.csv` | 2026-11 | 1871 on. The last two rows are estimates (column `estimate`). |
 | Consensus estimates (Nasdaq) | `<TICKER>/estimates/<date>.json` | 2026-11-19 | One snapshot for 503 tickers; NVDA also 2026-11-20. Fields: mean, low, high, analysts, `up`, `down`. The file does not say the window of `up`/`down`. |
 | Option chains | `SPX/options/2026-11-20.json` | 2026-11-20 | One snapshot, SPX and SPXW, 57 expiries to 2031-12-19, bid and ask (Alpaca indicative feed), forward from put-call parity. `IBM/options`, `JNJ/options`: 2026-11-19. |
-| VX futures settlements | `futures/cboe_settle_2026-11-19.csv` | 2026-11-19 | Six expiries show the same price 24.5357. Check this before use. |
+| VX futures settlements | `futures/cboe_settle_2026-11-19.csv` | 2026-11-19 | Six expiries show the same price. Check this before use. |
 | SPY bars | `trading/SPY_5m.csv`, `SPY_1d.csv` | 2026-11-18 | 5-minute bars from 2026-08-26 only; daily from 1993. |
 
 **Missing:** a history of analyst forecasts and of their revisions; a history of option chains; a daily implied premium

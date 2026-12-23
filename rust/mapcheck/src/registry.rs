@@ -21,6 +21,15 @@ struct RawFile {
     excluded: Vec<RawExcluded>,
     #[serde(default)]
     within: Vec<RawWithin>,
+    #[serde(default)]
+    pair: Vec<RawPair>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawPair {
+    value: String,
+    book: String,
+    tags: Vec<(String, String)>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -51,6 +60,8 @@ struct RawVariable {
     scoped_min_assets_share: f64,
     #[serde(default)]
     companyfacts_of: Option<String>,
+    #[serde(default)]
+    no_period_date: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -124,6 +135,9 @@ pub struct Variable {
     /// A copy of the company-facts value of the named variable, made before the 10-K lines
     /// replace it (the variable has no tag and no formula).
     pub companyfacts_of: Option<String>,
+    /// The filing date of this variable does not count for the filing date of the period (`PeriodData::filed`), so that
+    /// a variable that one model reads does not move the date of a period for the other models.
+    pub no_period_date: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -140,6 +154,15 @@ pub struct Rollup {
     pub exact: bool,
 }
 
+/// A value and a book value of the same scope, taken together from one filing (`mapper.rs`).
+#[derive(Debug, Clone)]
+pub struct Pair {
+    pub value: usize,
+    pub book: usize,
+    /// (tag of the value, tag of the book value), in the sequence of priority.
+    pub tags: Vec<(Tag, Tag)>,
+}
+
 #[derive(Debug)]
 pub struct Registry {
     pub variables: Vec<Variable>,
@@ -148,6 +171,7 @@ pub struct Registry {
     pub rollups: Vec<Rollup>,
     /// (part, total): the part must not be larger than the total.
     pub within: Vec<(usize, usize)>,
+    pub pairs: Vec<Pair>,
     pub excluded: Vec<(Regex, String)>,
     /// Full names of all tags that have a variable.
     pub canonical: HashSet<String>,
@@ -214,7 +238,7 @@ impl Registry {
                 if !v.tags.is_empty() || !v.formulas.is_empty() || !index.contains_key(target.as_str()) {
                     return Err(format!("{}: companyfacts_of '{target}' needs a known variable and no tag and no formula", v.name));
                 }
-            } else if v.tags.is_empty() && v.formulas.is_empty() {
+            } else if v.tags.is_empty() && v.formulas.is_empty() && !raw.pair.iter().any(|p| p.value == v.name || p.book == v.name) {
                 return Err(format!("{}: no tags and no formula", v.name));
             }
             let mut tags = Vec::new();
@@ -261,6 +285,7 @@ impl Registry {
                 unclassified_only: v.unclassified_only.clone(),
                 scoped_min_assets_share: v.scoped_min_assets_share,
                 companyfacts_of: v.companyfacts_of.clone(),
+                no_period_date: v.no_period_date,
             });
         }
 
@@ -325,7 +350,19 @@ impl Registry {
         }
 
         let anchors = raw.anchors.iter().map(|a| tag(a)).collect::<Result<Vec<_>, _>>()?;
-        Ok(Registry { variables, index, anchors, rollups, within, excluded, canonical })
+        let mut pairs = Vec::new();
+        for p in &raw.pair {
+            let var = |name: &str| index.get(name).copied().ok_or_else(|| format!("pair: '{name}' is not a standard variable"));
+            let (value, book) = (var(&p.value)?, var(&p.book)?);
+            let mut tags = Vec::new();
+            for (v, b) in &p.tags {
+                canonical.extend([v.clone(), b.clone()]);
+                tags.push((tag(v)?, tag(b)?));
+            }
+            pairs.push(Pair { value, book, tags });
+        }
+
+        Ok(Registry { variables, index, anchors, rollups, within, pairs, excluded, canonical })
     }
 
     pub fn var(&self, name: &str) -> usize {

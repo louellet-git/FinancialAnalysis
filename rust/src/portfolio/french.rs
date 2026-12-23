@@ -73,8 +73,19 @@ fn central_size(b: &[u8]) -> Result<usize, String> {
 
 /// The monthly table of a French CSV: the rows of the first block of rows with a 6-digit date `YYYYMM`, after the header line
 /// whose columns are `expected` (the first column is empty). Each row gives the month as `YYYYMM` and the values divided by 100
-/// (the file has percent). The block ends at the first line that is not such a row. A file with another header is refused.
+/// (the file has percent). The block ends at the first line that is not such a row. A file with another header is refused. A
+/// row with a missing-value code is skipped.
 pub fn parse_monthly(text: &str, expected: &[&str]) -> Result<Vec<(i64, Vec<f64>)>, String> {
+    parse_table(text, expected, 6, "monthly", "month", false)
+}
+
+/// The daily table of a French CSV: as `parse_monthly`, with an 8-digit date `YYYYMMDD`. A row with a missing-value code
+/// is refused, because a day that is left out changes a path without a sign.
+pub fn parse_daily(text: &str, expected: &[&str]) -> Result<Vec<(i64, Vec<f64>)>, String> {
+    parse_table(text, expected, 8, "daily", "day", true)
+}
+
+fn parse_table(text: &str, expected: &[&str], digits: usize, table: &str, unit: &str, refuse_missing: bool) -> Result<Vec<(i64, Vec<f64>)>, String> {
     let mut lines = text.lines();
     let mut found = false;
     for l in lines.by_ref() {
@@ -90,22 +101,25 @@ pub fn parse_monthly(text: &str, expected: &[&str]) -> Result<Vec<(i64, Vec<f64>
     let mut rows = Vec::new();
     for l in lines {
         let cols: Vec<&str> = l.split(',').map(str::trim).collect();
-        let month = cols[0];
-        if month.len() != 6 || !month.bytes().all(|c| c.is_ascii_digit()) {
+        let date = cols[0];
+        if date.len() != digits || !date.bytes().all(|c| c.is_ascii_digit()) {
             break;
         }
         if cols.len() != expected.len() + 1 {
-            return Err(format!("the row of month {month} has {} columns, not {}", cols.len(), expected.len() + 1));
+            return Err(format!("the row of {unit} {date} has {} columns, not {}", cols.len(), expected.len() + 1));
         }
-        let vals: Vec<f64> = cols[1..].iter().map(|v| v.parse::<f64>().map_err(|_| format!("the row of month {month} has a value that is not a number"))).collect::<Result<_, _>>()?;
-        // the missing-value codes of the library (-99.99 and -999): the month has no value, so it is skipped (not read as a return)
+        let vals: Vec<f64> = cols[1..].iter().map(|v| v.parse::<f64>().map_err(|_| format!("the row of {unit} {date} has a value that is not a number"))).collect::<Result<_, _>>()?;
+        // the missing-value codes of the library (-99.99 and -999): the row has no value, so it is never read as a return
         if vals.iter().any(|v| *v <= MISSING_CODE) {
+            if refuse_missing {
+                return Err(format!("the row of {unit} {date} has a missing-value code"));
+            }
             continue;
         }
-        rows.push((month.parse::<i64>().map_err(|_| "bad month".to_string())?, vals.iter().map(|x| x / 100.0).collect()));
+        rows.push((date.parse::<i64>().map_err(|_| format!("bad {unit}"))?, vals.iter().map(|x| x / 100.0).collect()));
     }
     if rows.is_empty() {
-        return Err("the monthly table has no row".into());
+        return Err(format!("the {table} table has no row"));
     }
     Ok(rows)
 }
@@ -459,5 +473,19 @@ mod tests {
         assert_eq!(date_of_name(&p), "2026-11-30");
         assert!(newest_zip(&dir, FIVE_PREFIX).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_daily_table_has_8_digit_dates_and_ends_at_the_copyright_line() {
+        let head = "made by CMPT\n\n,Mkt-RF,SMB,HML,RF\n";
+        let cols = ["Mkt-RF", "SMB", "HML", "RF"];
+        let text = format!("{head}19930129,   0.50, 0.1, 0.2, 0.01\n19930201,  -1.00, 0.1, 0.2, 0.02\n\nCopyright 2026 Kenneth R. French\n");
+        let rows = parse_daily(&text, &cols).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!((rows[0].0, rows[1].0), (19930129, 19930201));
+        assert_eq!((rows[1].1[0], rows[1].1[3]), (-0.01, 0.0002));
+        let e = parse_daily(&format!("{head}19930129,-99.99,0,0,0\n"), &cols).unwrap_err();
+        assert_eq!(e, "the row of day 19930129 has a missing-value code");
+        assert_eq!(parse_daily(&format!("{head}199301,0,0,0,0\n"), &cols).unwrap_err(), "the daily table has no row");
     }
 }

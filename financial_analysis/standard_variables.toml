@@ -33,7 +33,10 @@
 #              counts the amount two times. A formula must not mix memo and line
 #              variables (a one-term fallback is permitted), and a rollup has no
 #              memo variable.
+#   no_period_date  true: the filing date of this variable does not count for the date of the period
 #   note       scope and precedence
+#
+# [[pair]]     a value and a book value of the same scope, taken together from one filing (see PAIRS).
 #
 # [[rollup]]   a total and the line variables that are its parts. The test framework
 #              compares the sum of the parts with the total: parts larger than the
@@ -254,6 +257,86 @@ tags = [
 ]
 
 [[variable]]
+name = "real_estate_depreciation_schedule_iii"
+statement = "income_statement"
+memo = true
+no_period_date = true
+note = "Depreciation of real estate of the year, from Schedule III. Read by the REIT model only (record A-051): no formula, no rollup."
+tags = [
+    "us-gaap/SECScheduleIIIRealEstateAccumulatedDepreciationDepreciationExpense",
+    "us-gaap/RealEstateAccumulatedDepreciationDepreciationExpense",
+]
+
+[[variable]]
+name = "gain_on_real_estate_sale"
+statement = "income_statement"
+memo = true
+no_period_date = true
+note = "Gain (positive) or loss on the sale of property in continuing operations. The first tag with a value. Read by the REIT model only (record A-051): no formula, no rollup."
+tags = [
+    "us-gaap/GainLossOnSaleOfProperties",
+    "us-gaap/GainsLossesOnSalesOfInvestmentRealEstate",
+    "us-gaap/GainLossOnSaleOfPropertiesNetOfApplicableIncomeTaxes",
+    "us-gaap/GainLossOnDispositionOfAssets1",
+    "us-gaap/GainLossOnDispositionOfAssets",
+    "us-gaap/GainLossOnSaleOfPropertyPlantEquipment",
+    "us-gaap/DisposalGroupNotDiscontinuedOperationGainLossOnDisposal",
+]
+
+[[variable]]
+name = "gain_on_disposal_discontinued"
+statement = "income_statement"
+memo = true
+no_period_date = true
+note = "Gain (positive) or loss on a disposal in discontinued operations. Read by the REIT model only (record A-051): no formula, no rollup."
+tags = [
+    "us-gaap/DiscontinuedOperationGainLossOnDisposalOfDiscontinuedOperationNetOfTax",
+    "us-gaap/GainLossOnDispositionOfRealEstateDiscontinuedOperations",
+]
+
+[[variable]]
+name = "real_estate_impairment"
+statement = "income_statement"
+memo = true
+no_period_date = true
+note = "Write-down of real estate. Read by the REIT model only (record A-051): no formula, no rollup."
+tags = [
+    "us-gaap/ImpairmentOfRealEstate",
+]
+
+[[variable]]
+name = "long_lived_impairment_held"
+statement = "income_statement"
+memo = true
+no_period_date = true
+note = "Write-down of long-lived assets that stay in use. Read by the REIT model only (record A-051): no formula, no rollup."
+tags = [
+    "us-gaap/ImpairmentOfLongLivedAssetsHeldForUse",
+]
+
+[[variable]]
+name = "long_lived_impairment_to_dispose"
+statement = "income_statement"
+memo = true
+no_period_date = true
+note = "Write-down of long-lived assets that will be sold. Read by the REIT model only (record A-051): no formula, no rollup."
+tags = [
+    "us-gaap/ImpairmentOfLongLivedAssetsToBeDisposedOf",
+]
+
+[[variable]]
+name = "dividend_per_share"
+statement = "income_statement"
+unit = "USD/shares"
+memo = true
+no_period_date = true
+note = "Dividends on one common share in the period: paid, else declared (some filers give a near-zero value in the declared tag). On the share basis of the filing (share_basis puts it on the basis of today). Read by the REIT model only (record A-051): no formula, no rollup."
+tags = [
+    "us-gaap/CommonStockDividendsPerShareCashPaid",
+    "us-gaap/CommonStockDividendsPerShareDeclared",
+]
+
+[[variable]]
 name = "operating_expenses_total"
 statement = "income_statement"
 note = "Operating expenses below gross profit (cost of revenue is not included)."
@@ -471,6 +554,7 @@ name = "da_total"
 statement = "income_statement"
 core = true
 memo = true
+note = "Depreciation and amortization of long-life assets. For a fiscal year in the latest 10-K, the lines of the operating section replace the value (rust/mapcheck/src/supplement.rs); the company-facts value stays in da_total_companyfacts. An annual value and a 10-Q value can thus have two definitions: a reader that rolls four quarters must use da_total_companyfacts. The annual series also has two definitions: the lines for the years in the latest 10-K (three years), the company facts for the years before. A reader of a long series must use da_total_companyfacts."
 tags = [
     "us-gaap/DepreciationDepletionAndAmortization",
     "us-gaap/DepreciationAndAmortization",
@@ -478,6 +562,14 @@ tags = [
     "ifrs-full/DepreciationAndAmortisationExpense",
 ]
 formulas = ["depreciation + opex_amortization?"]
+
+[[variable]]
+name = "da_total_companyfacts"
+statement = "income_statement"
+memo = true
+companyfacts_of = "da_total"
+note = "The company-facts value of da_total (a tag or the formula), before the lines of the 10-K replace it (a fiscal year in the latest 10-K). It has no tag. Of the models, only the REIT model (rust/src/dcf/auto_reit.rs) reads it."
+tags = []
 
 [[variable]]
 name = "sbc_total"
@@ -1051,6 +1143,35 @@ tags = [
 ]
 
 [[variable]]
+name = "accumulated_oci"
+statement = "balance_sheet"
+memo = true
+note = "Accumulated other comprehensive income, net of tax, of the parent: the total only, not a part. It is inside equity. The insurer excess-return model reads it (template insurer)."
+tags = [
+    "us-gaap/AccumulatedOtherComprehensiveIncomeLossNetOfTax",
+]
+
+[[variable]]
+name = "secured_debt"
+statement = "balance_sheet"
+memo = true
+no_period_date = true
+note = "Secured debt. An of-which number of the debt. Read by the REIT model only (record A-051): no formula, no rollup."
+tags = [
+    "us-gaap/SecuredDebt",
+]
+
+[[variable]]
+name = "unsecured_debt"
+statement = "balance_sheet"
+memo = true
+no_period_date = true
+note = "Unsecured debt. An of-which number of the debt. Read by the REIT model only (record A-051): no formula, no rollup."
+tags = [
+    "us-gaap/UnsecuredDebt",
+]
+
+[[variable]]
 name = "total_equity_incl_nci"
 statement = "balance_sheet"
 tags = [
@@ -1252,6 +1373,18 @@ tags = [
 ]
 
 [[variable]]
+name = "proceeds_sale_real_estate"
+statement = "cash_flow"
+memo = true
+no_period_date = true
+note = "Cash from the sale of real estate. proceeds_sale_ppe has the property, plant and equipment tags. Read by the REIT model only (record A-051): no formula, no rollup."
+tags = [
+    "us-gaap/ProceedsFromSaleOfRealEstateHeldforinvestment",
+    "us-gaap/ProceedsFromSaleOfRealEstate",
+    "us-gaap/ProceedsFromSaleOfPropertyHeldForSale",
+]
+
+[[variable]]
 name = "other_investing"
 statement = "cash_flow"
 negate = true
@@ -1431,6 +1564,120 @@ tags = [
     "us-gaap/RevenueRemainingPerformanceObligation",
 ]
 
+[[variable]]
+name = "debt_fair_value"
+statement = "disclosure"
+memo = true
+no_period_date = true
+note = "The fair value of the debt that the company reports in its notes (A-048). The [[pair]] step gives the value. It has the scope of debt_fair_value_book only if that variable has a value."
+tags = []
+
+[[variable]]
+name = "debt_fair_value_book"
+statement = "disclosure"
+memo = true
+no_period_date = true
+note = "The book value with the same scope as debt_fair_value, from the same filing and date (A-048). The [[pair]] step gives the value; no value: the company has no pair."
+tags = []
+
+[[variable]]
+name = "debt_carrying_amount"
+statement = "disclosure"
+memo = true
+no_period_date = true
+note = "The carrying amount of the debt instruments in the notes. A book value for debt_fair_value when the debt has no tag of a balance-sheet variable (A-048)."
+tags = [
+    "us-gaap/DebtInstrumentCarryingAmount",
+]
+
+[[variable]]
+name = "debt_discount_unamortized"
+statement = "disclosure"
+memo = true
+no_period_date = true
+note = "The issue discount and cost of the debt that is not yet amortized, from the debt note. It shows that the book value of the note is the principal (A-048, case 2 of the book value rule)."
+tags = [
+    "us-gaap/DebtInstrumentUnamortizedDiscountPremiumAndDebtIssuanceCostsNet",
+    "us-gaap/DebtInstrumentUnamortizedDiscountPremiumNet",
+]
+
+[[variable]]
+name = "debt_maturity_year1"
+statement = "disclosure"
+memo = true
+no_period_date = true
+note = "Principal of long-term debt that is due in the next 12 months (the maturity ladder of the notes, A-048)."
+tags = [
+    "us-gaap/LongTermDebtMaturitiesRepaymentsOfPrincipalInNextTwelveMonths",
+]
+
+[[variable]]
+name = "debt_maturity_year2"
+statement = "disclosure"
+memo = true
+no_period_date = true
+note = "Principal of long-term debt that is due in year 2 (the maturity ladder of the notes, A-048)."
+tags = [
+    "us-gaap/LongTermDebtMaturitiesRepaymentsOfPrincipalInYearTwo",
+]
+
+[[variable]]
+name = "debt_maturity_year3"
+statement = "disclosure"
+memo = true
+no_period_date = true
+note = "Principal of long-term debt that is due in year 3 (the maturity ladder of the notes, A-048)."
+tags = [
+    "us-gaap/LongTermDebtMaturitiesRepaymentsOfPrincipalInYearThree",
+]
+
+[[variable]]
+name = "debt_maturity_year4"
+statement = "disclosure"
+memo = true
+no_period_date = true
+note = "Principal of long-term debt that is due in year 4 (the maturity ladder of the notes, A-048)."
+tags = [
+    "us-gaap/LongTermDebtMaturitiesRepaymentsOfPrincipalInYearFour",
+]
+
+[[variable]]
+name = "debt_maturity_year5"
+statement = "disclosure"
+memo = true
+no_period_date = true
+note = "Principal of long-term debt that is due in year 5 (the maturity ladder of the notes, A-048)."
+tags = [
+    "us-gaap/LongTermDebtMaturitiesRepaymentsOfPrincipalInYearFive",
+]
+
+[[variable]]
+name = "debt_maturity_after_year5"
+statement = "disclosure"
+memo = true
+no_period_date = true
+note = "Principal of long-term debt that is due after year 5 (the maturity ladder of the notes, A-048)."
+tags = [
+    "us-gaap/LongTermDebtMaturitiesRepaymentsOfPrincipalAfterYearFive",
+]
+
+# ============================================================================
+# PAIRS
+# ============================================================================
+# A value and its book value that must have one scope. For a period, the first pair with a fact of both tags in one filing
+# (the same date) gives `value` and `book`. With no such pair, the first tag of a value with a fact gives `value` only.
+# An exception to "one tag gives a value to one variable only": us-gaap/LongTermDebt and us-gaap/DebtInstrumentCarryingAmount are in a pair
+# and also in a variable. This is no double count: the two variables of a pair are memo variables, and no formula and no rollup reads them.
+
+[[pair]]
+value = "debt_fair_value"
+book = "debt_fair_value_book"
+tags = [
+    ["us-gaap/LongTermDebtFairValue", "us-gaap/LongTermDebt"],
+    ["us-gaap/DebtInstrumentFairValue", "us-gaap/DebtInstrumentCarryingAmount"],
+    ["us-gaap/DebtLongtermAndShorttermCombinedAmountFairValue", "us-gaap/DebtLongtermAndShorttermCombinedAmount"],
+]
+
 # ============================================================================
 # ROLLUPS
 # ============================================================================
@@ -1525,7 +1772,7 @@ total = "total_liabilities"
 
 [[excluded]]
 pattern = '^ComprehensiveIncome|^OtherComprehensiveIncome|^AccumulatedOtherComprehensiveIncome'
-reason = "other comprehensive income is not a DCF input"
+reason = "a part of other comprehensive income is not a DCF input; the variables are the totals (comprehensive_income, accumulated_oci)"
 
 [[excluded]]
 pattern = '^IncomeTaxReconciliation|^UnrecognizedTaxBenefits|^DeferredTaxAssets|^DeferredTaxLiabilities|^DeferredIncomeTaxLiabilities$|^(Current|Deferred)(Federal|Foreign|StateAndLocal)?(Income)?TaxExpenseBenefit$|^IncomeTaxPaid|^EffectiveIncomeTaxRate|^DeferredFederal|^CurrentFederal|^CurrentForeign|^DeferredForeign'
@@ -1533,11 +1780,11 @@ reason = "tax note detail; tax expense, tax paid and the net deferred tax lines 
 
 [[excluded]]
 pattern = '^LongTermDebtMaturities|^LesseeOperatingLeaseLiabilityPaymentsDue|^FinanceLeaseLiabilityPaymentsDue|^ContractualObligation|^OperatingLeasesFutureMinimumPayments|^LesseeOperatingLeaseLiabilityUndiscounted|^FinanceLeaseLiabilityUndiscounted|^UnrecordedUnconditionalPurchaseObligation|^PurchaseObligation'
-reason = "maturity schedule in the notes; the balance has a variable"
+reason = "maturity schedule in the notes; the balance has a variable (the six amounts of long-term debt have their own memo variables)"
 
 [[excluded]]
 pattern = 'FairValue|^AssetsFairValueDisclosure|^DerivativeNotional|^Derivative|^AvailableForSale|^DebtSecuritiesAvailableForSale|^EquitySecuritiesFvNi|^HeldToMaturity|^DebtInstrument(CarryingAmount|FaceAmount)'
-reason = "fair-value or instrument note; the balance-sheet line has a variable"
+reason = "fair-value or instrument note; the balance-sheet line has a variable (the fair value and the carrying amount of the debt have their own memo variables)"
 
 [[excluded]]
 pattern = '^CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents'

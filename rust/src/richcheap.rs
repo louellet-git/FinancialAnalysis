@@ -8,6 +8,7 @@
 //! The command gives candidates. It does not give arbitrage. See `LIMITS`.
 
 use crate::curve::{self, Bond, Day};
+use crate::dcf::stats::median;
 use crate::fit::{self, Excluded, Nss, Sec};
 use crate::prices::Quote;
 use crate::recon::{bucket, BUCKET_ORDER};
@@ -123,11 +124,12 @@ fn neighbours(pool: &[(f64, f64, f64)], i: usize, k: usize) -> (f64, f64, f64) {
     idx.sort_by(|&a, &b| (pool[a].0 - pool[i].0).abs().total_cmp(&(pool[b].0 - pool[i].0).abs()));
     idx.truncate(k);
     let r: Vec<f64> = idx.iter().map(|&j| pool[j].1).collect();
-    let mut c: Vec<f64> = idx.iter().map(|&j| pool[j].2).collect();
-    let med = fit::median(&mut r.clone());
-    let mut dev: Vec<f64> = r.iter().map(|x| (x - med).abs()).collect();
-    let mad = 1.4826 * fit::median(&mut dev);
-    (med, mad, fit::median(&mut c))
+    let c: Vec<f64> = idx.iter().map(|&j| pool[j].2).collect();
+    let of = |v: &[f64]| median(v).unwrap_or(f64::NAN);
+    let med = of(&r);
+    let dev: Vec<f64> = r.iter().map(|x| (x - med).abs()).collect();
+    let mad = 1.4826 * of(&dev);
+    (med, mad, of(&c))
 }
 
 fn nonzero(x: f64) -> Option<f64> {
@@ -286,9 +288,9 @@ fn finish_rows(rows: &mut [Row]) {
         by_bucket.entry(bucket(r.years)).or_default().push(r.ba_bp);
     }
     let all: Vec<f64> = by_bucket.values().flatten().copied().collect();
-    let global = fit::median(&mut all.clone());
+    let global = median(&all).unwrap_or(f64::NAN);
     let medians: std::collections::BTreeMap<&str, f64> =
-        by_bucket.iter_mut().map(|(k, v)| (*k, fit::median(v))).collect();
+        by_bucket.iter().map(|(k, v)| (*k, median(v).unwrap_or(f64::NAN))).collect();
     for r in rows.iter_mut() {
         if r.ba_source == "assumed" {
             r.ba_bp = medians.get(bucket(r.years)).copied().unwrap_or(global);
@@ -497,7 +499,79 @@ candidates whose difference is larger than the cost. Compare the curve with the 
   --date  A business day that has a cached price file. Default: the latest cached day.
   --out   The CSV file. Default: data/recon/richcheap_<date>.csv in the repository.
 
-The price files are in data/raw/prices/fedinvest_<date>.csv (see hidden assumption 69).";
+The price files are in data/raw/prices/fedinvest_<date>.csv (see hidden assumption 69).
+
+fa recon rich-cheap --dates D1,D2,... --bills-by-bucket
+
+Only the bill residuals against the fitted curve: count and mean for each date and maturity bucket
+(under 3, 3 to 6, 6 to 11, 11 months and more), then the mean, smallest and largest over the dates.
+Stored price files only: no request, no GSW comparison, no file written.";
+
+/// The maturity buckets of the bill table: the 6-month and the 52-week bills stay apart.
+pub const BILL_BUCKETS: [&str; 4] = ["<3M", "3-6M", "6-11M", ">=11M"];
+
+fn bill_bucket(years: f64) -> &'static str {
+    BILL_BUCKETS[[0.25, 0.5, 0.9].iter().filter(|limit| years >= **limit).count()]
+}
+
+/// (number of bills, mean residual in bp) of each bucket of `BILL_BUCKETS`; None for a bucket with no bill.
+pub type BillMeans = [Option<(usize, f64)>; 4];
+
+/// The `BillMeans` of one date.
+pub fn bills_by_bucket(rows: &[Row]) -> BillMeans {
+    BILL_BUCKETS.map(|b| {
+        let v: Vec<f64> = rows.iter().filter(|r| r.kind == "bill" && bill_bucket(r.years) == b).map(|r| r.res_bp).collect();
+        (!v.is_empty()).then(|| (v.len(), v.iter().sum::<f64>() / v.len() as f64))
+    })
+}
+
+/// The bill table of the dates: one line for each date and bucket, then (with more than one date) the mean,
+/// smallest and largest of the date means of each bucket.
+pub fn bill_table(per_date: &[(String, BillMeans)]) -> String {
+    let mut o = String::from(
+        "Bill residuals against the curve that is fitted to the notes and bonds (bp of yield; - = rich). Stored price files only.\n",
+    );
+    let _ = writeln!(o, "{:<10} {:<6} {:>5} {:>8}", "date", "bucket", "n", "mean bp");
+    for (date, buckets) in per_date {
+        for (b, v) in BILL_BUCKETS.iter().zip(buckets) {
+            if let Some((n, mean)) = v {
+                let _ = writeln!(o, "{date:<10} {b:<6} {n:>5} {mean:>+8.1}");
+            }
+        }
+    }
+    if per_date.len() > 1 {
+        let _ = writeln!(o, "\nOF THE DATE MEANS\n{:<6} {:>5} {:>8} {:>8} {:>8}", "bucket", "dates", "mean bp", "min bp", "max bp");
+        for (i, b) in BILL_BUCKETS.iter().enumerate() {
+            let v: Vec<f64> = per_date.iter().filter_map(|(_, x)| x[i].map(|p| p.1)).collect();
+            if !v.is_empty() {
+                let min = v.iter().copied().fold(f64::INFINITY, f64::min);
+                let max = v.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+                let _ = writeln!(o, "{b:<6} {:>5} {:>+8.1} {min:>+8.1} {max:>+8.1}", v.len(), v.iter().sum::<f64>() / v.len() as f64);
+            }
+        }
+    }
+    o
+}
+
+/// `--dates D1,D2,... --bills-by-bucket`: the table from the stored price files. Writes no file.
+fn run_bills_by_bucket(cache: &std::path::Path, args: &[String]) -> Result<String, String> {
+    let usage = "use: fa recon rich-cheap --dates D1,D2,... --bills-by-bucket";
+    let mut dates: Vec<&str> = match args {
+        [a, list, b] if a == "--dates" && b == "--bills-by-bucket" => list.split(',').collect(),
+        [b, a, list] if a == "--dates" && b == "--bills-by-bucket" => list.split(',').collect(),
+        _ => return Err(usage.into()),
+    };
+    dates.sort_unstable();
+    dates.dedup();
+    let mut per_date = Vec::new();
+    for date in dates {
+        let day = curve::parse_iso(date).ok_or_else(|| format!("'{date}' is not a date (YYYY-MM-DD)"))?;
+        let quotes = cached_quotes(cache, date)?;
+        let a = analyse(date, curve::add_business_days(day, 1), &quotes)?;
+        per_date.push((date.to_string(), bills_by_bucket(&a.rows)));
+    }
+    Ok(bill_table(&per_date))
+}
 
 /// The latest day that has a cached price file with end-of-day prices.
 pub fn latest_cached(cache: &std::path::Path) -> Option<String> {
@@ -577,8 +651,12 @@ pub fn cached_quotes(cache: &std::path::Path, date: &str) -> Result<Vec<Quote>, 
 }
 
 pub fn run_rich_cheap(fa: &crate::Fa, args: &[String]) -> Result<(), String> {
-    let (date, out) = parse_args(args)?;
     let cache = fa.repo.join("data/raw");
+    if args.iter().any(|a| a == "--dates" || a == "--bills-by-bucket") {
+        print!("{}", run_bills_by_bucket(&cache, args)?);
+        return Ok(());
+    }
+    let (date, out) = parse_args(args)?;
     let date = match date {
         Some(d) => d,
         None => latest_cached(&cache).ok_or("no cached price file in data/raw/prices")?,
@@ -609,6 +687,34 @@ pub fn run_rich_cheap(fa: &crate::Fa, args: &[String]) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::curve::{add_business_days, parse_iso};
+
+    /// By hand: two bills of 6-11M with -4 and -10 bp give a mean of -7; over the date means -7 and -1 the
+    /// mean is -4. 0.25 years is in 3-6M; 0.9 years is in >=11M. A note is not a bill.
+    #[test]
+    fn bill_buckets_by_hand() {
+        let bill = |years: f64, res_bp: f64| Row { res_bp, ..row("bill", years) };
+        let note = Row { res_bp: 50.0, ..row("note", 0.6) };
+        let first = bills_by_bucket(&[bill(0.6, -4.0), bill(0.8, -10.0), bill(0.25, 2.0), bill(0.9, -3.0), note]);
+        assert_eq!(first, [None, Some((1, 2.0)), Some((2, -7.0)), Some((1, -3.0))]);
+        let second = bills_by_bucket(&[bill(0.1, 1.5), bill(0.5, -1.0)]);
+        assert_eq!(second, [Some((1, 1.5)), None, Some((1, -1.0)), None]);
+        let text = bill_table(&[("2026-11-17".into(), first), ("2026-11-18".into(), second)]);
+        let line = |start: &str| text.lines().find(|l| l.starts_with(start)).unwrap().split_whitespace().collect::<Vec<_>>().join(" ");
+        assert_eq!(line("2026-11-17 6-11M"), "2026-11-17 6-11M 2 -7.0");
+        assert_eq!(line("6-11M"), "6-11M 2 -4.0 -7.0 -1.0");
+    }
+
+    #[test]
+    fn bills_by_bucket_refuses_a_missing_date_and_bad_arguments() {
+        let cache = std::env::temp_dir().join(format!("fa_bills_bucket_none_{}", std::process::id()));
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let e = run_bills_by_bucket(&cache, &args(&["--dates", "2026-11-18", "--bills-by-bucket"])).unwrap_err();
+        assert!(e.contains("no price file") && e.contains("fedinvest_2026-11-18.csv"), "{e}");
+        assert!(run_bills_by_bucket(&cache, &args(&["--bills-by-bucket", "--dates", "18-11-2026"])).unwrap_err().contains("not a date"));
+        for bad in [&["--dates", "2026-11-18"][..], &["--bills-by-bucket"], &["--dates", "2026-11-18", "--bills-by-bucket", "--out"]] {
+            assert!(run_bills_by_bucket(&cache, &args(bad)).unwrap_err().starts_with("use:"));
+        }
+    }
 
     fn row(kind: &'static str, years: f64) -> Row {
         Row {

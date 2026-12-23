@@ -119,7 +119,7 @@ pub fn render(c: &Comparison, events: &[(String, EventCheck)]) -> String {
         let _ = writeln!(s, "    ... {} more", c.above.len() - 10);
     }
     if c.splits.is_empty() {
-        let _ = writeln!(s, "  splits: none in the common range (a source gives splits only for Tiingo and Yahoo)");
+        let _ = writeln!(s, "  splits: none in the common range (only Tiingo gives splits)");
     } else {
         let list: Vec<String> = c.splits.iter().map(|(d, r)| format!("{d} {r}:1")).collect();
         let _ = writeln!(s, "  splits: {}. Both series are split adjusted. If they differ by a split ratio before a date, one source does not adjust.", list.join(", "));

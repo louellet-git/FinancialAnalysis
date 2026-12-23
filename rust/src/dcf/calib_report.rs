@@ -158,6 +158,9 @@ fn render_panel(out: &mut String, p: &Panel) {
     let _ = writeln!(out, "  fiscal years from the mapping     {:>7}", c.years_in);
     let _ = writeln!(out, "  rule 1 duplicate years removed    {:>7}", c.duplicate_years);
     let _ = writeln!(out, "  rule 2 no revenue above 0 removed {:>7}", c.no_revenue);
+    if c.bad_end_date > 0 {
+        let _ = writeln!(out, "  period end is not a date, removed {:>7}", c.bad_end_date);
+    }
     let _ = writeln!(out, "  company-years in the panel        {:>7}", c.rows_out);
     let _ = writeln!(out, "  pairs of years                    {:>7}", c.pairs);
     let _ = writeln!(out, "  rule 3 missing year (gap > 380 d) {:>7}  (growth not defined)", c.gap_missing_year);

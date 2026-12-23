@@ -141,7 +141,7 @@ fa dcf attribute [--tickers-file FILE | TICKER ...] --from D1 --to D2 [OPTIONS]
                   same function, point in time). A measurement, never an input of the model
   --baserate-list FILE  with --reality: the tickers of the base rates (default: the tickers of the run before --top)
   --premium-history FILE  with --reality: a CSV of `fa dcf premium-series`; the premium that the list of the run (before --top)
-                  implies at D1 and at D2 (needs --rules base_roll=0,bank_model=0, the rules of the series) is put against the s1 of the rows with an anchor before D1 (percentile; rows of D1 and
+                  implies at D1 and at D2 (needs --rules base_roll=0,bank_model=0,debt_market=0,lender_refusal=0, the rules of the series) is put against the s1 of the rows with an anchor before D1 (percentile; rows of D1 and
                   later are not used). Use a history of the same list
   --jobs N       threads (default: all); the result does not depend on N";
 
@@ -2105,10 +2105,10 @@ fn base_line(d1: &str, i1: &[AutoInputs], d2: &str, i2: &[AutoInputs], rules: &R
     format!("Base of the models: the four quarters to the last 10-Q (rule base_roll on), else the last fiscal year. Standard companies with the four quarters: {} at {d1}, {} at {d2}.", count(i1), count(i2))
 }
 
-/// The stored premium series has the fiscal-year base (`auto_premium::series_rules`): no number combines two rule sets (A-046, A-047).
+/// The stored premium series has the fiscal-year base (`auto_premium::series_rules`): no number combines two rule sets (A-046, A-047, A-048).
 fn one_base(rules: &Rules, history: bool) -> R<()> {
-    if (rules.base_roll || rules.bank_model) && history {
-        return e("--premium-history: the stored series has the base of the last fiscal year and no banks; add --rules base_roll=0,bank_model=0, so that both premiums have one rule set");
+    if (rules.base_roll || rules.bank_model || rules.insurer_model || rules.debt_market || rules.lender_refusal) && history {
+        return e("--premium-history: the stored series has the base of the last fiscal year, no banks, no insurers, the debt at book value and no lender rule; add --rules base_roll=0,bank_model=0,insurer_model=0,debt_market=0,lender_refusal=0, so that both premiums have one rule set");
     }
     Ok(())
 }

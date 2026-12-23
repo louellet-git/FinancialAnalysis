@@ -6,10 +6,10 @@ status: backlog
 owner: louellet-git
 head: quant
 story: E4.S3
-order: 6
+order: 93
 branch:
 created: 2026-11-20
-acceptance: `fa vol fit rbergomi --symbol SPX` fits H, eta and rho to the live SPX smile in under 30 seconds with the error by expiry in vol points, and `fa vol hurst SPY` repeats the roughness estimate of the study (0.147 on the 5-minute bars) with its bootstrap error.
+acceptance: `fa vol fit rbergomi --symbol SPX` fits H, eta and rho to the live SPX smile in under 30 seconds with the error by expiry in vol points, and `fa vol hurst SPY` repeats the roughness estimate of the study (on the 5-minute bars) with its bootstrap error.
 ---
 Step 4. Depends on: tickets 1 and 3 (base, variance curve, Monte Carlo layout). Data check: study A.4 (the skew power law), Part B (the 5-minute bars).
 
@@ -22,7 +22,7 @@ For H = 1/2 the model is the one-factor Bergomi model.
 ## What the owner learns that the earlier steps did not give
 
 All earlier models are Markov: the future depends on the state only. Here the future depends on the whole past of the noise. The reward is a short-expiry ATM skew that behaves like T^(H - 1/2),
-which is what the live chain shows (slope -0.40, study A.4) with 3 parameters; the cost is that there is no PDE, no closed Fourier price, and the simulation needs a special scheme.
+which is what the live chain shows (study A.4) with 3 parameters; the cost is that there is no PDE, no closed Fourier price, and the simulation needs a special scheme.
 The owner also learns why the claim "volatility is rough" is hard to test on time series (study Part B: a smooth two-factor model gives the same scaling estimate), and so why the option
 data must decide.
 
@@ -51,7 +51,7 @@ and no arbitrage test on closes of different times.
 ## Validation on real data
 
 - Fit error by expiry in vol points on the live SPX chain, against ticket 3. The question: does 3 parameters (rough) beat 7 (smooth two-factor) on the short expiries? Report the numbers of both.
-- Stability of H, eta, rho over the days of the chain copy. H from the options (expect 0.05 to 0.15) against H from the 5-minute bars (0.15); a difference is a result.
+- Stability of H, eta, rho over the days of the chain copy. H from the options (expect a small H) against H from the 5-minute bars (study B.2); a difference is a result.
 - Out of sample: fit D, price D + 1 with a new xi_0.
 - The roughness estimate: repeat on the consolidated bars if a second source is available (study B.4), and with the corrected estimators of Fukasawa, Takabatake and Westphal (2022) and Cont and Das (2024) if the work has time. Say what the data cannot show.
 
@@ -60,3 +60,5 @@ and no arbitrage test on closes of different times.
 `fa vol fit rbergomi --symbol SPX [--date D]`, `fa vol price rbergomi --params ...`, `fa vol hurst SPY --interval 5m|1m|1d [--method gjr|noise|range]`, `fa vol check rbergomi`.
 
 Needed by (2026-11-21): none. No check or strategy of the owner needs this model now, so it goes after the work that serves a decision of the owner (Head of Staff, 2026-11-21).
+
+**Parked, 2026-12-23** (Head of Staff): no strategy, check or decision uses the result. It starts on the word of the owner.

@@ -374,6 +374,133 @@ pub fn check(repo: &Path, days: u32) -> Result<Vec<CheckResult>> {
     Ok(results)
 }
 
+// ---------------------------------------------------------------------------
+// Statistics of GSW par minus Treasury par, from the stored files
+// ---------------------------------------------------------------------------
+
+pub const HELP: &str = "\
+fa forwards check [--days N]
+  GSW par yields against Treasury par yields; exit 1 on a difference above 25 bp. It gets the Treasury file.
+
+fa forwards check --stats --from-store [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+  GSW par minus Treasury par for each tenor, bp: days, mean, standard deviation (n), largest value and its date,
+  mean of the last 22 days. It reads data/raw/rates only and sends no request.
+  --to    A date that both files have. Default: the latest such date.
+  --from  A date that both files have. Default: the first such date of the year of --to.";
+
+/// The number of days of the column "last" (about one month of business days).
+const LAST_DAYS: usize = 22;
+
+/// GSW par minus Treasury par of one tenor, in basis points.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParStats {
+    pub years: u32,
+    pub n: usize,
+    pub mean: f64,
+    /// Population standard deviation (divides by n).
+    pub sd: f64,
+    /// The difference with the largest absolute value, and its date.
+    pub largest: (f64, String),
+    pub last_mean: f64,
+}
+
+/// `diffs` is in date order and is not empty.
+fn stats_of(years: u32, diffs: &[(i64, f64)]) -> ParStats {
+    let mean_of = |v: &[(i64, f64)]| v.iter().map(|d| d.1).sum::<f64>() / v.len() as f64;
+    let mean = mean_of(diffs);
+    let (day, value) = diffs.iter().copied().fold(diffs[0], |a, b| if b.1.abs() > a.1.abs() { b } else { a });
+    ParStats {
+        years,
+        n: diffs.len(),
+        mean,
+        sd: (diffs.iter().map(|d| (d.1 - mean).powi(2)).sum::<f64>() / diffs.len() as f64).sqrt(),
+        largest: (value, dates::format(day)),
+        last_mean: mean_of(&diffs[diffs.len().saturating_sub(LAST_DAYS)..]),
+    }
+}
+
+/// The statistics of each tenor of `PAR_CHECK` from the GSW file and the Treasury par files of the store.
+/// No request. Gives also the first and the last date of the window.
+pub fn par_stats(repo: &Path, from: Option<&str>, to: Option<&str>) -> Result<(String, String, Vec<ParStats>)> {
+    let read = |p: &Path| {
+        std::fs::read_to_string(p).map_err(|e| format!("not in the store: {} ({e}). No request was sent.", p.display()))
+    };
+    let day_of = |d: Option<&str>| d.map(|d| dates::parse(d).ok_or_else(|| format!("bad date '{d}': use YYYY-MM-DD"))).transpose();
+    let (from, to) = (day_of(from)?, day_of(to)?);
+    let ds = parse_gsw(&read(&cache_path(repo))?)?;
+    // The years of the window. Without --to, the year of the last GSW row.
+    let year = |day: i64| dates::format(day)[..4].parse::<i64>().map_err(|_| "bad year".to_string());
+    let last_year = year(to.unwrap_or(ds.rows[ds.rows.len() - 1].day))?;
+    let first_year = from.map(year).transpose()?.unwrap_or(last_year);
+    let mut table: BTreeMap<String, BTreeMap<i64, f64>> = BTreeMap::new();
+    for y in first_year..=last_year {
+        let path = repo.join("data/raw/rates").join(format!("treasury_nominal_{y}.csv"));
+        for (column, values) in parse_treasury_csv(&read(&path)?)? {
+            table.entry(column).or_default().extend(values);
+        }
+    }
+    // For each tenor: (day, difference in bp) on the days that both files have.
+    let mut all = Vec::new();
+    for (years, column) in PAR_CHECK {
+        let theirs = table.get(column).ok_or_else(|| format!("Treasury file has no column '{column}'"))?;
+        let name = format!("SVENPY{years:02}");
+        let mut diffs = Vec::new();
+        for row in &ds.rows {
+            if let (Some(ours), Some(theirs)) = (ds.value(row, &name)?, theirs.get(&row.day)) {
+                diffs.push((row.day, (decimal(ours) - theirs) * 1e4));
+            }
+        }
+        all.push((years, diffs));
+    }
+    let common: std::collections::BTreeSet<i64> = all.iter().flat_map(|(_, d)| d.iter().map(|x| x.0)).collect();
+    for (name, day) in [("--from", from), ("--to", to)] {
+        if let Some(d) = day.filter(|d| !common.contains(d)) {
+            return Err(format!("{name} {}: the GSW file and the Treasury file of the store do not both have this date", dates::format(d)));
+        }
+    }
+    let to = to.or_else(|| common.iter().next_back().copied()).ok_or("GSW and Treasury have no common date")?;
+    let from = match from {
+        Some(d) => d,
+        None => {
+            let jan1 = dates::days_from_civil(year(to)?, 1, 1);
+            *common.range(jan1..=to).next().ok_or("GSW and Treasury have no common date in the year of --to")?
+        }
+    };
+    if from > to {
+        return Err("--from is after --to".into());
+    }
+    let mut out = Vec::new();
+    for (years, mut diffs) in all {
+        diffs.retain(|d| d.0 >= from && d.0 <= to);
+        if diffs.is_empty() {
+            return Err(format!("the tenor {years}Y has no date from {} to {}", dates::format(from), dates::format(to)));
+        }
+        out.push(stats_of(years, &diffs));
+    }
+    Ok((dates::format(from), dates::format(to), out))
+}
+
+pub fn stats_text(from: &str, to: &str, stats: &[ParStats]) -> String {
+    let mut o = format!(
+        "GSW par yield minus Treasury par yield, basis points, {from} to {to} (stored files; both coupon-equivalent).\n\
+         {:<5} {:>5} {:>7} {:>6} {:>8} {:<10} {:>9}\n",
+        "tenor", "days", "mean", "sd", "largest", "date", "last 22"
+    );
+    for s in stats {
+        o.push_str(&format!(
+            "{:<5} {:>5} {:>+7.1} {:>6.1} {:>+8.1} {:<10} {:>+9.1}\n",
+            format!("{}Y", s.years),
+            s.n,
+            s.mean,
+            s.sd,
+            s.largest.0,
+            s.largest.1,
+            s.last_mean
+        ));
+    }
+    o
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -488,6 +615,71 @@ mod tests {
         assert!(parse_treasury_csv("Date,\"2 Yr\"\n2026-11-13,4.8\n").unwrap_err().contains("bad date"));
         assert!(parse_treasury_csv("Date,\"2 Yr\"\n11/13/2026,x\n").unwrap_err().contains("bad number"));
         assert!(parse_treasury_csv("Date,\"2 Yr\"\n11/13/2026,4.8,4.9\n").unwrap_err().contains("fields"));
+    }
+
+    /// By hand: GSW 2Y par is 4.8 % each day. Treasury 2Y is 4.70, 4.90, 4.77 %: the differences are +10, -10, +3 bp.
+    /// Mean 1; sd = sqrt((81 + 121 + 4) / 3) = sqrt(68.6667); the largest is +10 (the first of two equal sizes).
+    #[test]
+    fn stats_from_the_store() {
+        let repo = std::env::temp_dir().join(format!("fa_par_stats_{}", std::process::id()));
+        let rates = repo.join("data/raw/rates");
+        std::fs::create_dir_all(&rates).unwrap();
+        let days = [("2026-11-10", "ok"), ("2026-11-12", "ok"), ("2026-11-13", "ok"), ("2026-11-16", "ok")];
+        // The sample has a 2Y par value only; give each tenor of the check the same value.
+        let text = sample(&days);
+        let header = text.lines().find(|l| l.starts_with("Date,")).unwrap().to_string();
+        let cols: Vec<&str> = header.split(',').collect();
+        let gsw: String = text
+            .lines()
+            .map(|l| {
+                if !l.starts_with("2026") {
+                    return format!("{l}\n");
+                }
+                let row: Vec<&str> = l.split(',').enumerate().map(|(i, v)| if cols[i].starts_with("SVENPY") { "4.8" } else { v }).collect();
+                format!("{}\n", row.join(","))
+            })
+            .collect();
+        std::fs::write(rates.join("gsw_feds200628.csv"), gsw).unwrap();
+        let cell = |v: &str| vec![v; 8].join(",");
+        let treasury = format!(
+            "Date,1 Yr,2 Yr,3 Yr,5 Yr,7 Yr,10 Yr,20 Yr,30 Yr\n11/13/2026,{}\n11/12/2026,{}\n11/10/2026,{}\n",
+            cell("4.77"),
+            cell("4.90"),
+            cell("4.70")
+        );
+        std::fs::write(rates.join("treasury_nominal_2026.csv"), treasury).unwrap();
+
+        let (from, to, s) = par_stats(&repo, None, None).unwrap();
+        assert_eq!((from.as_str(), to.as_str()), ("2026-11-10", "2026-11-13"));
+        assert_eq!(s.len(), 8);
+        let two = &s[1];
+        assert_eq!((two.years, two.n, two.largest.1.as_str()), (2, 3, "2026-11-10"));
+        assert!((two.mean - 1.0).abs() < 1e-9 && (two.last_mean - 1.0).abs() < 1e-9);
+        assert!((two.sd - (206.0_f64 / 3.0).sqrt()).abs() < 1e-9, "{}", two.sd);
+        assert!((two.largest.0 - 10.0).abs() < 1e-9);
+        let (_, _, window) = par_stats(&repo, Some("2026-11-12"), Some("2026-11-13")).unwrap();
+        assert_eq!(window[1].n, 2);
+        assert!((window[1].mean + 3.5).abs() < 1e-9);
+        assert!(stats_text(&from, &to, &s).contains("2026-11-10"));
+
+        // 11/16 is in GSW only; 11/11 is in no file.
+        for d in ["2026-11-16", "2026-11-11"] {
+            let e = par_stats(&repo, None, Some(d)).unwrap_err();
+            assert!(e.contains(d) && e.contains("do not both have"), "{e}");
+        }
+        assert!(par_stats(&repo, Some("2026-11-13"), Some("2026-11-10")).unwrap_err().contains("after"));
+        let e = par_stats(&repo, Some("2025-11-10"), None).unwrap_err();
+        assert!(e.contains("not in the store") && e.contains("treasury_nominal_2025.csv"), "{e}");
+        std::fs::remove_dir_all(&repo).unwrap();
+        assert!(par_stats(&repo, None, None).unwrap_err().contains("not in the store"));
+    }
+
+    /// The "last" mean uses the last 22 days only: 1 to 30 gives (9 + 30) / 2.
+    #[test]
+    fn the_last_mean_uses_22_days() {
+        let diffs: Vec<(i64, f64)> = (1..=30).map(|i| (i, i as f64)).collect();
+        let s = stats_of(1, &diffs);
+        assert_eq!((s.n, s.mean, s.last_mean, s.largest.0), (30, 15.5, 19.5, 30.0));
     }
 
     #[test]
