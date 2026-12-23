@@ -2,7 +2,8 @@
 id: T-20261120-arb-3-index-parity-box
 title: Compare the box-spread rate and the SPX and SPY forwards with the rate curve
 area: trading
-status: backlog
+status: done
+merged: closed with no build, 2026-12-23
 owner: louellet-git
 requested_by: louellet-git
 head: quant
@@ -33,3 +34,6 @@ NY Fed does (van Binsbergen, Diamond, Van Tassel, Liberty Street Economics, 2023
 regress the put minus call mid on the strike; the slope gives the discount factor; keep bid > 0, 1 month to 5
 years, and an expiry only when R² ≥ 0.99999. Their 1996-2023 box rate was about 35 bp above Treasuries. Run the
 arbitrage parts on NBBO quotes with the underlying at the same minute (Cboe), not on the Alpaca indicative feed.
+
+**Closed with no build, 2026-12-23** (order of the Head of Staff: close a ticket with its reason if its test cannot decide). The method needs exchange quotes of SPX and SPY at the same minute. The automatic reads of Cboe are stopped, and the only feed that we may read is
+indicative. On that feed a difference measures the feed and not the market, so the result would be "not decided". No strategy of the firm uses the result. Open it again when we have exchange quotes.
