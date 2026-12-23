@@ -103,8 +103,8 @@ pub fn follow_replace_chains(mut list: Vec<Value>) -> Result<Vec<Value>, String>
 /// of the SAME client ids (`broker_cf_of_journal_ids`), and a lower journal figure (a larger loss) lowers the broker's day cash flow by the
 /// difference. A journal with no fill of today is no record: the broker's cash flow is used alone.
 /// Before 2026-12-04 the lower of the two whole figures was used also with no journal fill (a positive cash flow became 0: a false stop); until
-/// 2026-12-08 it was used with a partial journal (2026-12-08, spy-a firing C: the journal had only buy 0008 at 724.05, the broker the whole day
-/// at +0.55; the minimum dropped the fills of firings A and B and gave -1445.19 instead of -720.59: a false stop).
+/// 2026-12-08 it was used with a partial journal (2026-12-08, spy-a firing C: the journal had only the last buy, the broker the whole day
+/// with a small gain; the minimum dropped the fills of firings A and B: a false stop).
 pub fn start_day_cash_flow(broker_cf: f64, broker_cf_of_journal_ids: f64, journal_cf: f64, journal_has_fills: bool) -> f64 {
     if journal_has_fills {
         broker_cf + (journal_cf - broker_cf_of_journal_ids).min(0.0)
