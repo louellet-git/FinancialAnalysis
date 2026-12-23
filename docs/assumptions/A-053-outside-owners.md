@@ -17,7 +17,7 @@ each path, and `h_eff = max(0, 1 - (1 - h) x S / B)`.
 | Cut of h | 0 to 0.95 | A negative part is no claim; a part near 1 leaves no listed company |
 | Floor of h | 0.02 | A small part does not move a decision; the value stays equal to the last digit |
 | Years of the sum | 3; 2 at least | A sum, not one year: one bad year. Not 5: partners change units into shares, and an old year shows an old structure |
-| Bands of h | 0.05 to 0.15, to 0.35, above | The test passes or fails each band (`BANDS_ON`); below 0.05 the cut is made (the design does not say) |
+| Bands of h | 0.05 to 0.15, to 0.35, above | The test passes or fails each band (`BANDS_ON`); a part from 0.02 to 0.05 is in no tested band and follows the lowest band |
 | Book part | 0.10 | `outside part not known`, `noncontrolling_interest` / (`equity` + it): a label only; the lists leave the name out |
 | Data check | 0.10 | The part that is not in the count, less the part that the value takes out: a warning |
 
@@ -48,6 +48,8 @@ parts of ten names for 2021 to 2025 and the counts (`analysis/priors/outside_own
 ## Limits
 - The part of the profit is not the part of the value: debt, growth and risk of the subsidiary can differ.
 - The tax receivable agreement of a partnership structure is a claim that is still not in the value.
+- **Units that changed into shares in the 3 years:** the sum shows the old structure, and S / B shows the new one. The cut is then too large and the value too low. HESM 2025: 0.389 is taken out; with the last year alone it is
+  about 0.12. Test O1 does not see this, because it tests h and not the share step. A scale of the old years with the count of the listed shares is not a repair: it is wrong for a company that buys back shares (DVA) or issues shares for a purchase (VNOM).
 - S / B also has the dilution of options: for h above 0 the value is too high by that dilution.
 
 ## Effect on the result

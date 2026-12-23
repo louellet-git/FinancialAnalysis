@@ -230,3 +230,12 @@ fn the_rule_text_reads_and_refuses() {
     assert!(!super::super::sleeve::rules_of_v1().outside_owners);
     assert!(!parse_rules(&super::super::auto_premium::series_rules("")).unwrap().outside_owners);
 }
+
+#[test]
+fn a_part_below_the_bands_follows_the_lowest_band() {
+    for low in [true, false] {
+        assert_eq!(band_allowed(0.03, &[low, !low, !low]), low);
+        assert_eq!(band_allowed(0.10, &[low, !low, !low]), low);
+        assert_eq!(band_allowed(0.20, &[low, !low, !low]), !low);
+    }
+}

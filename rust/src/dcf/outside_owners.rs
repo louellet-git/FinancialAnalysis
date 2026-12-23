@@ -24,8 +24,6 @@ pub const BAND_HIGH: f64 = 0.35;
 pub const BAND_NAMES: [&str; 3] = ["0.05 to 0.15", "0.15 to 0.35", "above 0.35"];
 /// The band switch: the rule is on only in the bands that pass test O1. The head sets it after the test.
 pub const BANDS_ON: [bool; 3] = [true, true, true];
-/// The part from `PART_FLOOR` to `BAND_LOW` is in no band of the design. The cut is made there (the design does not say).
-pub const BELOW_BANDS_ON: bool = true;
 /// `outside part not known` with a book part at or above this: the lists of names leave the company out.
 pub const BOOK_PART_LIMIT: f64 = 0.10;
 /// The data check warns when the outside part less the part that the value takes out is at or above this.
@@ -149,9 +147,9 @@ pub fn band(h: f64) -> Option<usize> {
     }
 }
 
-/// The band switch of a part.
+/// The band switch of a part. A part from `PART_FLOOR` to `BAND_LOW` is in no tested band: it follows the lowest band (design, section 10).
 pub fn band_allowed(h: f64, on: &[bool; 3]) -> bool {
-    band(h).map_or(BELOW_BANDS_ON, |i| on[i])
+    on[band(h).unwrap_or(0)]
 }
 
 /// The outside owners of one company at the date of its data.
