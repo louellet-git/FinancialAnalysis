@@ -671,6 +671,13 @@ impl Rates {
     /// Daily rows of a NY Fed reference rate (decimals). SOFR starts 2018-04-02. EFFR rows also
     /// have the FOMC target range.
     pub fn nyfed_history(&mut self, rate: &str, start: Option<i64>, end: Option<i64>) -> Res<Vec<NyfedRow>> {
+        let end = end.unwrap_or(self.today);
+        let (_, text) = self.nyfed_text(rate, start.unwrap_or(end - 14), end)?;
+        parse_nyfed_json(&text)
+    }
+
+    /// ONE request for the rows of `rate` from `start` to `end`: the address and the answer as received.
+    pub(crate) fn nyfed_text(&mut self, rate: &str, start: i64, end: i64) -> Res<(String, String)> {
         let rate = rate.to_uppercase();
         let group = NYFED_RATES
             .iter()
@@ -680,14 +687,13 @@ impl Rates {
         if crate::cache_only() {
             return Err(format!("cache-only: the NY Fed {rate} rate has no cache file (`fa rates nyfed` always asks the site); no request was sent. Run it without the switch FA_CACHE_ONLY / --cache-only."));
         }
-        let end = end.unwrap_or(self.today);
-        let start = start.unwrap_or(end - 14);
         let url = NYFED_URL
             .replace("{group}", group)
             .replace("{rate}", &rate.to_lowercase())
             .replace("{start}", &iso(start))
             .replace("{end}", &iso(end));
-        parse_nyfed_json(&self.net.get(&url)?)
+        let text = self.net.get(&url)?;
+        Ok((url, text))
     }
 
     /// The latest published rate on or before `on`. SOFR of day T is published on the morning

@@ -8,7 +8,7 @@ requested_by: louellet-git
 head: technology
 order: 1
 story: E5.S2
-branch: econ/fred-original-sources
+branch: claude/official-series
 created: 2026-11-21
 acceptance: Each series of `macro/fred` and `bonds/fred_*` has an original source with its terms, or a recorded decision to drop it; a series from a public-domain source equals the FRED values on the overlap; the readers use the new files; then the store has no FRED file.
 ---
@@ -82,3 +82,10 @@ code reviewer of Technology is the non-author review and Quality and Risk is the
 `econ/fred-original-sources`: readers from the original publisher for PAYEMS, UNRATE and CPIAUCNS (BLS) and for TB3MS and GS10 (Federal
 Reserve Board, H.15), with the terms row of each source first and an equality test against the FRED file on the overlap. Economics has read
 access to the store only: the store write and its workflow stay with the Head of Technology.
+
+2026-12-23, later (Head of Economics). Correction of the note above: the Head of Technology already builds the readers for PAYEMS, CPIAUCNS,
+TB3MS and DFII10 (branch `claude/official-series`, a data set of `fa sync`), so Economics wrote no reader for BLS or the Board. Done on branch
+`econ/fred-original-sources`: the inventory `docs/fred-replacement-inventory-2026-12-23.md` (each of the 15 files of `macro/fred`: its
+readers in the code, its terms class, one decision), with four questions: two have an answer, and two are open for the removal step (the
+data path of signal B; the live FRED paths of `fa sync`, `fa rates fred` and `fa rates check`). `bonds/` has no `fred_*.csv` file any more.
+Asked of Technology: add UNRATE, CES0500000003 and GS10 to the same readers. This ticket stays open for the readers and the removal step.

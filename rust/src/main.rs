@@ -16,6 +16,7 @@ USAGE:
   fa rates curve [--real] [--date D]              one full Treasury curve
   fa rates history --tenor 10Y --start D [--end D] [--real]
   fa rates nyfed --rate SOFR|EFFR|OBFR|TGCR|BGCR [--date D]
+  fa rates nyfed --from D [--to D] --out FILE [--rate R]  history in one file (default EFFR and SOFR)
   fa rates inflation [--date D]                   breakevens, 5y5y forward, CPI (BLS)
   fa rates fred --series ID [--start D] [--raw]   any FRED series
   fa rates derived --out DIR [--from-year Y] [--to-year Y]  T10Y3M, DFII10, T10YIE from the Treasury curves, FRED form
@@ -220,6 +221,17 @@ fn rates(fa: &Fa, rest: &[String]) -> financial_analysis::Result<ExitCode> {
     match sub.as_str() {
         "snapshot" => print_json(&fa.snapshot(date)?),
         "yield" => print_json(&fa.treasury_yield(&flag(&args, "--tenor").unwrap_or_else(|| "10Y".into()), date, real)?),
+        "nyfed" if has(&args, "--from") || has(&args, "--to") || has(&args, "--out") => {
+            let (Some(from), Some(out), None) = (flag(&args, "--from"), flag(&args, "--out"), date) else {
+                return Ok(usage_error("rates nyfed history needs --from D and --out FILE, and takes no --date"));
+            };
+            if has(&args, "--to") && flag(&args, "--to").is_none() {
+                return Ok(usage_error("--to needs a date"));
+            }
+            let one = flag(&args, "--rate");
+            let names: Vec<&str> = one.as_deref().map_or(financial_analysis::rates_nyfed::DEFAULT_RATES.to_vec(), |r| vec![r]);
+            print_json(&fa.nyfed_file(&names, &from, flag(&args, "--to").as_deref(), std::path::Path::new(&out))?)
+        }
         "nyfed" => print_json(&fa.nyfed(&flag(&args, "--rate").unwrap_or_else(|| "SOFR".into()), date)?),
         "curve" => print_json(&fa.curve(date, real)?),
         "history" => {
