@@ -115,7 +115,6 @@ pub fn path_of(cache: &Path, snapshot: &OptionChainSnapshot) -> PathBuf {
 
 pub fn save_snapshot(snapshot: &OptionChainSnapshot, cache: &Path) -> Result<PathBuf, String> {
     let path = path_of(cache, snapshot);
-    super::live_closes::refuse_price_file(&path)?;
     write_atomic(&path, &serde_json::to_string_pretty(snapshot).map_err(|e| e.to_string())?)?;
     Ok(path)
 }

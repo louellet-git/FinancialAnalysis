@@ -299,7 +299,8 @@ fn the_guard_refuses_when_git_gives_no_clear_answer() {
     // git itself has this test switch for a repo of another owner ("dubious ownership")
     let other_owner = || {
         let mut c = Command::new("git");
-        c.env("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1");
+        // no setting of the machine: a CI machine can trust each folder (`safe.directory = *`)
+        c.env("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1").env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", plain.join("no-config"));
         c
     };
     let e = git_takes_with(&file, &other_owner).unwrap_err();

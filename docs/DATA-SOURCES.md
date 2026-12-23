@@ -311,10 +311,10 @@ Not read: a separate agreement for market data (IEX quotes) beyond these terms; 
       gives one again) is never on a page or in the store; class A (totals of our own account and strategies) is permitted on a page; class M (a market
       statistic from Alpaca prices): no new one on a page or in the store from 2026-12-23, 06:00 UTC. The class M lines that a page has stay until the
       owner answers on the use, and leave in one pull request if there is no answer by 2027-01-06.
-    - *The guard* (`live_closes::refuse_price_file`). These commands refuse to write an Alpaca price when git can take the file (a clone of the store), and
-      also when git gives an error: `fa prices get`, `fa prices intraday`, `fa sync` (prices, bars of the day, option chains), `fa options snapshot`,
-      `fa options history`, `fa options archive`, `fa macro option-bars`, and the chain of `fa analyze` (it prints a warning and goes on with no chain).
-      A cache with no git can hold the files. So with a clone of the store as `data/raw`, these commands save no Alpaca price.
+    - *The guard* (`live_closes::refuse_price_file`). Four commands refuse to write an Alpaca price when git can take the file (a clone of the store), and
+      also when git gives an error: `fa prices get`, `fa prices intraday`, `fa sync` (daily prices and bars of the day) and `fa macro option-bars`. A cache
+      with no git can hold the files. The option chains (`fa options snapshot`, `history` and `archive`, the option job of `fa sync`, `fa analyze`) are **not**
+      guarded: the owner accepted the save of the chains into the store on 2026-11-21 (row B1 of the owner page).
   - *The run-time read (`--live-closes`, `rust/src/market/live_closes.rs`).* `fa verdict`, `fa report`, `fa dcf implied`,
     `fa dcf premium-series`, `fa portfolio panel` and `fa portfolio backtest` have it; it is off by default. One batch read on the
     data host (`GET /v2/stocks/bars`, feed `sip`, `adjustment=split`, from 10 days before the last store row to the day before
