@@ -2,13 +2,13 @@
 id: T-20261223-mortgage-reit-class
 title: "Mortgage REITs in the class standard get a cash-flow value: refuse them"
 area: importer
-status: backlog
+status: in-progress
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
 order: 3
 story: E3.S1
-branch:
+branch: claude/f-mortgage-reit-1223
 created: 2026-12-23
 acceptance: "`fa dcf auto` gives no value for STWD and RITM, with a reason. A rule from the facts decides, not a list of names. The page names each ticker of the three lists that changes, before and after."
 ---
