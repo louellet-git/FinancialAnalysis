@@ -76,3 +76,12 @@ Last-Modified of each new HQM file at `hqm get`, and check the availability rule
 2026-12-22 (Head of Technology): do these four first, because the state command of the macro model (E7.S3) needs them current and the daily
 store run does not update `macro/fred` (last store commit 2026-11-30): PAYEMS and CPIAUCNS (BLS), TB3MS (Federal Reserve Board), DFII10 (Treasury
 real par curve, which the daily run already gets). The first three end 2026-10 in the store, DFII10 ends 2026-11-19.
+
+**2026-12-23, TB3MS and GS10 from the Federal Reserve Board (branch claude/official-series).** `fa sync --only macro`
+writes `<cache>/macro/official/`. One real read: 1,114 (TB3MS) and 883 (GS10) months equal to the FRED files. The
+equality record with the SHA-256 values is in `docs/DATA-SOURCES.md`. DFII10: `fa rates derived` makes it from the
+Treasury real curve, so there is no second reader. BLS (PAYEMS, CPIAUCNS, UNRATE, CES0500000003): no series until the
+terms can be read and a real read is good (the BLS refused on 2026-12-23).
+
+Open: (1) the workflow line of the data store; (2) `fa macro signal-b` changes to `macro/official/TB3MS.csv` when the
+FRED file leaves the store; (3) the H.15 reader must change before 2027-03-31; (4) the BLS terms.
