@@ -19,7 +19,7 @@ the model failed on 2026-12-03, row M6), and the person said "No trades until T1
 
 | Story | Lead | Tickets, in order | Mark |
 |---|---|---|---|
-| E1.S1 The engine is proven on past data | fundamental | `T-20261121-blind-projection-test` (T1 fails on revenue) → `T-20261121-trade-level-backtest`, `T-20261130-m3-pre2009-sources`, `T-20261202-gone-return-hole`, `T-20261201-fundamental-followups` | hold (the person paused it for E2.S1) |
+| E1.S1 The engine is proven on past data | fundamental | `T-20261121-blind-projection-test` (T1 fails on revenue) → `T-20261121-trade-level-backtest`, `T-20261130-m3-pre2009-sources`, `T-20261202-gone-return-hole` (done), `T-20261201-fundamental-followups` | hold (the person paused it for E2.S1) |
 | E1.S2 The backtest is fair | technology | `T-20261121-backtest-environment-2`, `T-20261121-backtest-10ka-vintage` | next |
 | E1.S3 A rule for the side and the size | fundamental | `T-20261121-trade-side-rule` | closed 2026-12-22 (replaced by V5: no rule passed) |
 | E1.S4 Weekly proposals | fundamental | `T-20261121-weekly-trade-proposals` | closed 2026-12-22 (no value now; it opens again with a rule that passed and the end of "No trades until T1 passes") |

@@ -205,6 +205,8 @@ year with the same generator. (4) Apply "Rule" to each list. (5) `listed_sign` i
 | All | 36,967 | 3,605 (3,369 to 3,875) | 9.8% (9.1 to 10.5) | 9,654 (9,387 to 9,918) | 26.1% (25.5 to 26.7) |
 | All, listed | 23,886 | 1,415 (1,273 to 1,625) | 5.9% (5.3 to 6.7) | 4,092 (3,911 to 4,329) | 17.1% (16.5 to 17.8) |
 
+**A "gap" is not in the hole.** A gap is a company-year with no float near the end of the window, but with a later 10-K float: the company lived, and a 10-K was late or missed. There are 737 at 1 year and 1,109 at 3 years (estimates).
+
 The shares of Table 2 were too high. It left out the "short" rows. The 155 such rows of 2009 to 2016 all have a later float.
 
 ### Table 6: by exit reason, cut years 2009 to 2013 together (estimate; share of the company-years that left)
