@@ -1,0 +1,299 @@
+item	top	order_mult
+item	top	num
+item	top	is_terminal
+item	top	cents
+item	top	avg_entry
+item	top	Tracked
+item	top	order_view
+item	top	Chosen
+item	top	is_duplicate_refusal
+item	top	verify_order
+item	top	journal_cash_by_chain
+item	top	PositionsRead
+item	top	SESSION_REFUSAL
+item	top	SCHEDULED_ENTRYPOINT
+item	top	id_tail
+method	impl PaperHook	call_with
+method	impl PaperHook	poll_orders
+method	impl PaperHook	check_syncs
+method	impl PaperHook	option_poll
+method	impl PaperHook	flat_at_close_step
+method	impl PaperHook	stop_checks
+method	impl PaperHook	decision_option
+method	impl PaperHook	submit
+method	impl PaperHook	write_pairs
+method	impl PaperHook	cancel_all
+method	impl PaperHook	record_stop
+method	impl PaperHook	update_from
+method	impl PaperHook	write_peak
+method	impl PaperHook	id_prefix
+field	top/struct PaperHook	api_errors
+field	top/struct PaperHook	failed
+method	impl PaperHook	call_lookup
+method	impl PaperHook	sleeve_name
+method	impl PaperHook	is_option
+field	top/struct PaperHook	symbol
+field	top/struct PaperHook	now_ms
+method	impl PaperHook	call
+method	impl PaperHook	tag
+method	impl PaperHook	mult
+field	top/struct PaperHook	strategy
+field	top/struct PaperHook	broker_pos
+field	top/struct PaperHook	tracked
+field	top/struct PaperHook	close_only
+field	top/struct PaperHook	known_ids
+field	top/struct PaperHook	counter
+field	top/struct PaperHook	orders_today
+field	top/struct PaperHook	opt
+field	top/struct PaperHook	seen_ids
+method	impl PaperHook	log_soft
+field	top/struct PaperHook	stopped
+method	impl PaperHook	kill_present
+method	impl PaperHook	program_close_step
+field	top/struct PaperHook	tr
+field	top/struct PaperHook	close
+field	top/struct PaperHook	started
+method	impl PaperHook	finish_refused
+method	impl PaperHook	option_exit
+field	top/struct PaperHook	cash_flow
+field	top/struct PaperHook	last_mid
+field	top/struct PaperHook	facts
+field	top/struct PaperHook	budget
+field	top/struct PaperHook	task_end
+field	top/struct PaperHook	clock
+method	impl PaperHook	window
+method	impl PaperHook	open_qty
+method	impl PaperHook	clean
+method	impl PaperHook	own_sell_today
+field	top/struct PaperHook	flat_at_close
+field	top/struct PaperHook	last_flat_try_ms
+field	top/struct PaperHook	last_expiry_close_try_ms
+method	impl PaperHook	close_precheck
+method	impl PaperHook	fixed_close_id
+field	top/struct PaperHook	closing_by_program
+field	top/struct PaperHook	instrument
+field	top/struct PaperHook	stop_file
+field	top/struct PaperHook	kill_file
+method	impl PaperHook	refresh
+field	top/struct PaperHook	sent_ms
+method	impl PaperHook	log
+method	impl PaperHook	count_api_error
+method	impl PaperHook	other_process_sent
+field	top/struct PaperHook	last_poll_ms
+field	top/struct PaperHook	syncs
+method	impl PaperHook	call_critical
+method	impl PaperHook	is_ours
+field	top/struct PaperHook	adjustments
+method	impl PaperHook	read_calendar
+field	top/struct PaperHook	day_close
+field	top/struct PaperHook	prior_cash
+field	top/struct PaperHook	start_position
+method	impl PaperHook	sleeve_capital
+field	top/struct PaperHook	sleeve_peak_file
+field	top/struct PaperHook	peak_written
+method	impl PaperHook	sleeve_share
+field	top/struct PaperHook	start_capital
+field	top/struct PaperHook	prev_close_value
+field	top/struct PaperHook	stop_numbers
+field	top/struct PaperHook	sleeve_stop_usd
+field	top/struct PaperHook	sleeve_pnl_peak
+field	top/struct PaperHook	sleeve_pnl_offset
+field	top/struct PaperHook	own_rest
+field	top/struct PaperHook	day_loss_limit
+field	top/struct PaperHook	closes
+field	top/struct PaperHook	stop_scope
+field	top/struct PaperHook	last_account_read_ms
+item	tests	world
+item	tests	started
+item	tests	rig_on
+item	tests	rep_data
+item	tests	report_env
+item	tests	sleeve_order
+item	tests	decide
+item	tests	spy
+item	tests	T0
+item	tests	posts
+item	tests	good_facts
+item	tests	OSYM
+item	tests	oworld
+item	tests	OOrd
+item	tests	orig_with
+item	tests	base_contracts
+item	tests	quote
+item	tests	oposts
+item	tests	refusal_text
+item	tests	OWorld
+item	tests	tmp
+item	tests	OMock
+item	tests	KEY
+item	tests	SECRET
+item	tests	Buf
+item	tests	our_order
+item	tests	Mock
+item	tests	ACCOUNT_NUMBER
+item	tests	envelope_text
+item	tests	tasks_text
+item	tests	rep_order
+item	tests	rig_build
+item	tests	rig_with
+item	tests	inp
+item	tests	Ord1
+item	tests	Rig
+item	tests	orig
+item	tests	ny_ms
+item	tests	ORig
+item	tests	orig_build
+item	tests	OTHER_SYM
+item	tests	Req
+item	tests	contract
+item	tests	plain_calendar
+item	tests	FixtureFeed
+item	tests	rig
+item	tests	buy1
+item	tests	host_env
+item	tests	ENV_LOCK
+item	tests	live_host
+method	impl PaperHook	with_clock
+field	top/struct Tracked	symbol
+field	top/struct Tracked	client_order_id
+field	top/struct Tracked	broker_id
+field	top/struct OptRun	contract
+field	top/struct Tracked	limit
+field	top/struct OptRun	calendar
+field	top/struct Tracked	filled_qty
+field	top/struct Tracked	qty
+field	top/struct Tracked	filled_avg
+field	top/struct OptRun	last_position_read_ms
+field	top/struct Tracked	refused
+field	top/struct CloseRun	shares
+field	top/struct Tracked	bid
+field	top/struct Tracked	ask
+field	top/struct Tracked	mult
+field	top/struct Chosen	symbol
+field	top/struct Chosen	limit
+field	top/struct Chosen	bid
+field	top/struct Chosen	ask
+field	top/struct Tracked	dry
+field	top/struct Tracked	status
+field	top/struct OptRun	mark
+field	top/struct OptRun	feed
+field	top/struct Chosen	expiry
+field	top/struct Chosen	days
+field	top/struct Chosen	strike
+field	top/struct Chosen	oi
+field	top/struct Chosen	oi_source
+field	top/struct Chosen	age_secs
+field	top/struct Chosen	tried
+field	top/struct OptRun	calendar_failed_ms
+field	top/struct OptRun	previewed
+field	top/struct OptRun	feed_errors
+field	top/struct OptRun	last_notice_read_ms
+field	top/struct Tracked	fixed_id
+field	top/struct Tracked	decision_id
+field	top/struct Tracked	working
+field	top/struct Tracked	side
+field	top/struct CloseRun	cap
+field	top/struct CloseRun	cap_used
+field	top/struct Tracked	request
+field	top/struct CloseRun	after_kill
+field	top/struct CloseRun	dry
+field	top/struct CloseRun	notices
+field	top/struct Tracked	sent_ms
+field	top/struct Tracked	broker
+field	top/struct Tracked	written
+field	top/struct Tracked	sim
+field	top/struct Tracked	decision_ms
+field	top/struct Tracked	last_reprice_ms
+field	top/struct Tracked	cancel_sent
+field	top/struct Tracked	synced
+field	tests/struct World	last_equity
+field	tests/struct World	equity
+field	tests/struct World	orders
+field	tests/struct World	pos
+field	tests/struct World	value_per_share
+field	tests/struct Rig	h
+field	tests/struct Rig	buf
+field	tests/struct OWorld	orders
+field	tests/struct OWorld	notices
+field	tests/struct OWorld	extra_positions
+field	tests/struct ORig	h
+field	tests/struct OWorld	cash
+field	tests/struct Req	method
+field	tests/struct Req	url
+field	tests/struct World	history
+field	tests/struct Rig	w
+field	tests/struct Rig	log
+method	tests/impl Buf	text
+field	tests/struct Rig	dir
+field	tests/struct World	post_override
+field	tests/struct ORig	dir
+field	tests/struct Req	body
+field	tests/struct ORig	buf
+field	tests/struct World	lastday
+field	tests/struct World	all_override
+field	tests/struct ORig	clock
+field	tests/struct ORig	quotes
+field	tests/struct ORig	w
+field	tests/struct ORig	log
+field	tests/struct OWorld	pos
+field	tests/struct OWorld	avg_entry
+field	tests/struct OWorld	hold
+field	tests/struct OWorld	submitted_at
+field	tests/struct OWorld	race_cid
+field	tests/struct OWorld	race_status
+field	tests/struct OWorld	calendar
+field	tests/struct World	fill
+method	tests/impl Buf	lines
+field	tests/struct OWorld	equity
+field	tests/struct ORig	fail_quotes
+field	tests/struct ORig	ranges
+field	tests/struct ORig	quote_reqs
+field	tests/struct World	markers
+method	impl PaperHook	sleeve_own_cash
+field	tests/struct Ord1	qty
+method	impl PaperHook	own_gross
+field	tests/struct World	clock_open
+field	tests/struct World	fail_all
+field	tests/struct Ord1	status
+field	tests/struct OOrd	cid
+field	tests/struct OOrd	status
+field	tests/struct OOrd	side
+field	tests/struct OWorld	reply_symbol
+field	tests/struct World	on_post
+field	tests/struct OWorld	patch_timeout
+field	tests/struct World	fill_on_cancel
+field	tests/struct World	cash
+field	tests/struct World	get_override
+field	top/struct Budget	times
+field	tests/struct Ord1	id
+field	tests/struct Ord1	side
+field	tests/struct World	status_all
+field	tests/struct World	calendar_close
+field	tests/struct World	status
+item	tests	marker
+method	top/impl Tracked	open
+method	top/impl Tracked	blank
+method	top/impl Tracked	done
+method	top/impl Tracked	side_text
+field	tests/struct OOrd	id
+field	tests/struct OOrd	symbol
+field	tests/struct OOrd	qty
+field	tests/struct OOrd	limit
+field	tests/struct OOrd	avg
+field	tests/struct OMock	log
+field	tests/struct OMock	w
+field	tests/struct Mock	log
+field	tests/struct Mock	w
+field	tests/struct Ord1	cid
+field	tests/struct Ord1	limit
+field	tests/struct FixtureFeed	contracts
+field	tests/struct FixtureFeed	quotes
+field	tests/struct FixtureFeed	reads
+field	tests/struct FixtureFeed	fail_quotes
+field	tests/struct FixtureFeed	ranges
+field	tests/struct FixtureFeed	quote_reqs
+field	top/struct PaperKeys	id
+field	top/struct PaperKeys	secret
+item	top	OptRun
+item	top	CloseRun
+item	tests	World
