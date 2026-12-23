@@ -191,3 +191,23 @@ This section wins over all sections above. Points 3 and 4 of section 7 are out.
 **Change of the dividend tag order (during the build, before the simulation and before any score).** Section 4 says "declared, else paid". PLD gives 0.00 to 0.03 USD in the declared tag and 3.16 to 4.04 USD in the paid tag. In the 88 members, 251 company-years have both tags; 25 differ by more than 40%; in 24 of the 25 the paid tag is nearer to the total dividends for each diluted share. Thus the order is paid, else declared.
 
 The model also reads variables of the registry: `net_income_to_common`, `net_income`, `net_income_incl_nci`, `preferred_dividends`, `equity`, `preferred_equity`, `noncontrolling_interest`, `da_total`, `depreciation`, `asset_impairment`, `dividends_paid`, `shares_diluted`, `proceeds_sale_ppe`, `total_assets`, `total_debt`, `cash_and_equivalents`, `interest_expense`, `income_tax_expense`, `revenue`.
+
+## 9. The second simulation, fixed before the code change (2026-12-23, accepted by Quality and Risk). This section wins.
+
+**Why.** Run 1 gave 95.1% for a correct model. That number is too good: the true world took the 7 common shocks (2009 to 2015) in sequence and circular, so
+each simulation of 9 test years had all 7. The common part was thus almost the same in each simulation.
+
+**The block rule for the true world.** The common shocks come in blocks of 3 consecutive years. Each block has a new start, drawn uniformly from the 5 starts
+2009 to 2013 (not circular). The block length is 3; no other length is tried. Seed 7, 1,000 simulations. The band of the model does not change.
+
+**The output** also gives the mean coverage of the correct model for each cell, to show if the blocks move it. This is run 2, and **its number decides**. The page shows
+both runs. If a correct model passes in fewer than 50%, the rules of section 8 apply: one widening up to the cap, then "cannot decide".
+
+**Correction of section 8, point 6.** The years before the first cut do hold a crash: the common shock is -15.5% for 2009 and -9.7% for 2010. They hold no crash after 2010.
+
+**The set has 88 names, not 93.** The written tax rule stays. Five names get no value, because their tax base over 3 years is small or negative: CCI, SLG, DHC, GNL
+and NHP. The page lists them as "no value" with this reason. This is not a fail of the model.
+
+**The dividend tag: paid before declared** (changed 2026-12-23, before run 1). PLD gives 0.00 to 0.03 USD in the declared tag and 3.16 to 4.04 USD in the paid tag. The paid
+tag, as each fact, is read only from filings filed on or before the date of the cut; a test shows this.
+
