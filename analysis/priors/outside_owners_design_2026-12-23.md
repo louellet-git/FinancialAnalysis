@@ -56,3 +56,15 @@ The check uses h of the last year, because the count is of the last year. A comp
 - New assumption record: the next free number after A-052. It contains the candidate, the limits 0.02, 0.10, 0.5 and 0.95, and the reason for each.
 
 The limits are judgements. None was fitted on a value or a price.
+
+## 7. Two additions (order of the Head of Staff, 2026-12-23)
+**The paper sleeve again, with the correction.** After the pass of O1, one run of the selection for the date 2026-12-08, with the data of that date. The page gives the number of the 20 names that change, and which names have the label `outside units in the count`.
+Then one run of the past result of S3b (+8.27%) with the correction. This is for information. It does not select a rule, and the record says that the fault was known before the run. If the run reads a registered window, Quality and Risk accepts the reason first.
+The frozen rule v1 and its forward test do not change.
+
+**Why no check found the fault, and the new check.**
+- What I know now: the program printed the claim, but only as a memo line at book value. No test compared the claim with the profit of the outside owners. The model with a full review is IBM, and IBM has almost no outside owners.
+- The result page completes this list from the code and from the review records.
+- **New check in the program:** `outside owners` is a data check of each value. It compares the outside part of the profit with the part that the value takes out. A difference of 0.10 or more gives a warning in `fa dcf auto`, in the screen and in the target list of the sleeve.
+- **New test:** a company with a part of 0.60 and the correction off must give the warning; with the correction on, it must not.
+- **A second check for each list of names:** the share of the names with each label, in the list and in the universe. For the 20 names, 35% had the fault, against 4% in the S&P 500 list by the count of Quant. Such a difference is a sign that the list selects a fault.
