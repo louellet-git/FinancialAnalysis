@@ -1,11 +1,11 @@
 //! Tests of the debt at market value (`debt_market.rs`, A-048) with fixed answers. No network and no cache.
 
-use super::super::auto_pit::parse_rules;
+use super::auto_pit::parse_rules;
 use super::auto::tests::{inputs, plain_rules, table};
 use super::auto::{build, AutoInputs, AutoModel, BuildOptions, CurveNumbers, Market, Rules};
 use super::auto_implied::deterministic_value;
 use super::debt_market::{evaluate, market_ratio, DebtNote, Outcome};
-use super::paths::PathsSpec;
+use super::process::PathsSpec;
 use mapcheck::facts::{CompanyFacts, Forms};
 use mapcheck::mapper::resolve_period;
 use mapcheck::registry::Registry;
@@ -56,7 +56,8 @@ fn r_is_f_on_the_date_of_the_10k_and_falls_when_the_yields_rise() {
     let n = note();
     let e = flat("2025-12-31", 4.0);
     let Outcome::Market { f, md, me, r, book } = evaluate(Some(&n), Some(&e), Some(&e), "2026-06-01", 0.015) else { panic!("no market case") };
-    assert_eq!((f, md, r, book), (0.9, me, 0.9, 100.0e6));
+    assert_eq!((f, md, book), (0.9, me, 100.0e6));
+    assert!((r - 0.9).abs() < 1e-12, "{r}");
     let Outcome::Market { r: later, .. } = evaluate(Some(&n), Some(&e), Some(&flat("d", 6.0)), "2026-06-01", 0.015) else { panic!("no market case") };
     assert!(later < 0.9, "{later}");
     // the dollars: (R - 1) x the book value in F, and not more than the debt of the model

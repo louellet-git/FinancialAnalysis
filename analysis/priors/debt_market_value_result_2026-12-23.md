@@ -87,3 +87,45 @@ R = F + M(d) - M(e) for a company with F and M; else R = 1. Two points that the 
 - One run of the test, 2026-12-23, after the commit 68217faf. Before it, one run gave the counts only. After it, two more runs gave the split without 2022, the counts of today and the split by scope.
 - Program: a one-time script outside the repo (SHA-256 44cb8c0b22fa1b10e7e19e2e4501f77c2335e4cf965a39b07f38bf4837c8cbb2). The command `fa dcf debt-check` of this branch makes the numbers again in Rust.
 - Data: store 385e6c48e; list `rust/mapcheck/universe/sp500.txt`; curve `rates/gsw_feds200628.csv`.
+
+## Effect on the values
+2026-12-23. The rule of the branch `claude/debt-market-value`, on against `--rules debt_market=0`. Store `/home/user/fa-data`, list `rust/mapcheck/universe/sp500.txt` (503 tickers). No backtest of a stock strategy was run.
+The command is `fa dcf implied --price-date D`, which reads only facts filed up to D. The number that changes is the value at the means. For the last date, `fa dcf screen --as-of 2026-12-15 --seed 7` gives the P50.
+(`screen --as-of` does not remove later filings, so it is not used for a past date.) The dollar change for one share is the same for the P50 and for the value at the means.
+
+| Model date | Tickers with a value | Changed | Up / down | Change: first quartile, median, third quartile | Premium of the list: before, after | Median value / price: before, after |
+|---|---|---|---|---|---|---|
+| 2019-01-11 | 356 | 34 | 16 / 18 | -0.19%, -0.03%, +0.15% | 6.08%, 6.08% | 1.337, 1.335 |
+| 2020-04-17 | 371 | 35 | 3 / 32 | -3.47%, -2.17%, -1.10% | 6.42%, 6.42% | 1.473, 1.473 |
+| 2023-10-20 | 384 | 37 | 36 / 1 | +1.83%, +2.85%, +4.45% | 3.64%, 3.65% | 0.870, 0.873 |
+| 2026-12-15 (value at the means) | 420 | 37 | 35 / 2 | +0.33%, +0.97%, +2.11% | 3.65%, 3.65% | 0.874, 0.874 |
+| 2026-12-15 (P50) | 420 | 36 | 34 / 2 | +0.45%, +1.43%, +2.35% | - | 0.714, 0.714 |
+
+- No company gains a value and no company loses a value on any date. No value changes its sign.
+- With `--rules debt_market=0` the CSV files are byte for byte equal to the files of the program before the change (four dates of `implied`, one `screen`).
+- The direction follows the yields: up in 2023 (higher yields than on the date of the 10-K), down in April 2020 (lower yields).
+- One company more changes in `implied` than in `screen` (NDSN): its last 10-K was filed after 2026-12-15, so `screen` gives R = 1.
+- The count of 39 above is from the script of the test. The model has 36 on 2026-12-15 (P50). The causes: 10 of the 39 have no changed value (seven utilities, PSA, INTC, NDSN),
+  and 7 companies have a pair of the same scope in the model and not in the script (AZO, BX, EXE, FDS, MSCI, TMO, UNP), because the model takes the first pair that has both values.
+
+The ten largest changes of the P50 on 2026-12-15:
+
+| Company | P50 before | P50 after | Change |
+|---|---|---|---|
+| Charter Communications (CHTR) | 422.01 | 539.28 | +27.8% |
+| Thermo Fisher Scientific (TMO) | 120.43 | 132.15 | +9.7% |
+| Union Pacific (UNP) | 154.73 | 167.59 | +8.3% |
+| Equifax (EFX) | 128.80 | 136.96 | +6.3% |
+| Archer-Daniels-Midland (ADM) | 64.66 | 68.20 | +5.5% |
+| Blackstone (BX) | 42.55 | 44.60 | +4.8% |
+| S&P Global (SPGI) | 246.95 | 254.63 | +3.1% |
+| Starbucks (SBUX) | 46.61 | 47.90 | +2.8% |
+| Martin Marietta (MLM) | 346.97 | 356.10 | +2.6% |
+| Altria (MO) | 62.77 | 64.19 | +2.3% |
+
+The largest changes of the value at the means on the past dates:
+- 2019-01-11: ZBRA +3.7%, EFX +3.5%, IBM +2.8%, MGM -2.6%, BRO +2.4%.
+- 2020-04-17: OKE -26.4%, MGM -12.1%, WY -11.3%, BX -8.3%, DOW -5.4%.
+- 2023-10-20: INTC +58.5% (a small value: 2.46 to 3.90), BX +15.7%, CHTR +14.9%, EFX +13.6%, UNP +10.9%.
+
+A large change is a company with much debt and a small equity value (CHTR: the debt changes by -13.7 billion dollars on 94.8 billion).

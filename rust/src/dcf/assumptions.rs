@@ -471,7 +471,7 @@ mod tests {
             assert!(block.contains(&format!("{}:", a.field)), "the field '{}' is not set in the block `impl Default for Rules` of {}", a.field, a.file);
             assert_eq!(a.id == "none", !matches!(a.record, Record::File(_)));
             if a.id != "none" {
-                assert!([DECIDED_2026_11_20, DECIDED_2026_11_21, DECIDED_2026_11_30, OPEN_2026_11_21, DECIDED_2026_12_22, FAILED_2026_12_22, MEASURED_NOT_ADOPTED].contains(&a.state), "{}", a.state);
+                assert!([DECIDED_2026_11_20, DECIDED_2026_11_21, DECIDED_2026_11_30, OPEN_2026_11_21, DECIDED_2026_12_22, DECIDED_2026_12_23, FAILED_2026_12_22, MEASURED_NOT_ADOPTED].contains(&a.state), "{}", a.state);
             }
         }
     }

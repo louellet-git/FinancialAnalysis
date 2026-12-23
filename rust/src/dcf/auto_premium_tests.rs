@@ -267,6 +267,7 @@ fn the_series_keeps_the_fiscal_year_base_unless_the_user_changes_it() {
     let base = |t: &str| super::super::auto_pit::parse_rules(&series_rules(t)).unwrap();
     assert!(super::super::auto::Rules::default().base_roll);
     assert!(!base("").base_roll && !base("").bank_model);
+    assert!(super::super::auto::Rules::default().debt_market && !base("").debt_market && base("debt_market=1").debt_market);
     assert!(base("bank_model=1").bank_model);
     let r = base("erp=0.05");
     assert!(!r.base_roll && (r.erp.0 - 0.05).abs() < 1e-12, "the other rules of the user stay");
