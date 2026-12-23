@@ -292,11 +292,18 @@ Not read: a separate agreement for market data (IEX quotes) beyond these terms; 
     (196 of 200 random inactive symbols; read at run time, no copy). A symbol can belong to a new company later: join on the CIK and the exit date.
     *Open:* no clause was found or read for a study that reads many of them; the rule above applies (own aggregates only).
   - *Not in the documents:* a sentence on a private stored copy, or on a second reader. We take the strict reading.
-  - *Values that we calculate from the run-time closes (read again at the source, 2026-12-23).* The two documents do not name derived or
-    calculated values: no sentence permits a stored one and no sentence forbids it. "Content" is "market data such as quotations for securities
-    transactions and/or last sale information". Section 30 also refers to the NASDAQ OMX Global Subscriber Agreement and the NYSE Market Data
-    Display Services Agreement; these two are NOT read. Our practice, with the word of Quality and Risk (2026-12-23): an aggregate or a model value
-    that gives no close of one name can be in the private store (the weekly premium, `series/premium/`), marked as not reproducible from the store.
+  - *Values that we calculate from the run-time closes: not in the store (ruling of Quality and Risk, 2026-12-23).* The two Alpaca documents do not
+    name derived values. But the customer agreement also takes in two exchange agreements "if I am provided access to such data". Both read on
+    2026-12-23 (files.alpaca.markets, `disclosures/library/`):
+    - *NYSE Market Data Display Services Agreement* (2013-03-04), paragraph 1: "Market Data" means last sale and quotation information "and (c) all
+      information that derives from any such information". Paragraph 5: "Subscriber shall not furnish Market Data to any other person or entity."
+      Paragraph 11: a nonprofessional subscriber receives it "solely for his or her personal, non-business use".
+    - *NASDAQ OMX Global Subscriber Agreement* (version 2013.1), section 12: "Information" includes a processed element only when "the Information can be
+      identified, recalculated or re-engineered from the processed Information or [...] can be used as a substitute for Information". Section 1:
+      "Subscriber may not sell, lease, furnish or otherwise permit or provide access to the Information to any other Person". Personal use only.
+    - *Result.* A second person reads the store, and the NYSE text has no exception for a derived value. So no value that comes from the run-time closes
+      goes into the store. A program calculates it at run time only. The one point `series/premium/d704b4994a13/2026-12-18` was written before
+      this reading. The documents do not say if a historical daily bar is "such data"; we take the strict reading.
   - *The run-time read (`--live-closes`, `rust/src/market/live_closes.rs`).* `fa verdict`, `fa report`, `fa dcf implied`,
     `fa dcf premium-series`, `fa portfolio panel` and `fa portfolio backtest` have it; it is off by default. One batch read on the
     data host (`GET /v2/stocks/bars`, feed `sip`, `adjustment=split`, from 10 days before the last store row to the day before
