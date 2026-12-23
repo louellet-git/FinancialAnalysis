@@ -111,5 +111,5 @@ Run of record: 2026-12-23, on the one-engine series of the new base with the tab
 0.151, placebo 0 of 80); the same answer without the seen weeks. Findings:
 `analysis/macro/2026-12-23-premium-macro-findings.md`. The VIX file is a local personal copy, read at run time only
 (the store has no Cboe file since 2026-11-30; the row "VIX close" of the table "Inputs" names the old place).
-Check 7.3 of the design was not done on this series before the run (a departure from rule 7.4): the answer depends
-on it.
+Check 7.3 of the design was not done on this series before the run (a departure from rule 7.4). Fundamental Research
+did it after the run, on 2026-12-23: passed on 3 dates (the findings page has the record).

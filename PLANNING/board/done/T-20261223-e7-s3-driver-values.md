@@ -2,7 +2,7 @@
 id: T-20261223-e7-s3-driver-values
 title: "E7.S3 part B - the driver values of Table 2 of the frozen page, in one module, and as rows of fa macro state"
 area: engine
-status: review
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: economics
@@ -82,3 +82,12 @@ The command ends with exit code 65 and names the series and the month (`series C
 **More reading choices of the build (also open to an objection).** 10. A month of DFII10 whose daily values stop before the month end has
 no value (the rule of the HQM spread: one weekday of slack). 11. A value of zero or below in PAYEMS, the CPI or oil is a missing value.
 12. The output has 6 decimal places for decimals and 4 for percentage points; the module gives the full precision.
+
+**2026-12-23, after the merge.** Fact 2 is solved: the Head of Technology added the daily Treasury curves to the store (nominal from 1990,
+real from 2003; store commit 0fe2dd27e). Check on store db6f09ef6, one run of `fa macro state --drivers --no-premium --allow-late` for the
+first day after each month of the window 2007-05 to 2026-10 (234 months): growth, policy rate, real yield, credit spread and energy have a
+value in 234 months; inflation in 233 (t = 2025-11, the empty CPI cell of 2025-10); the dollar in none (it waits for record R1).
+Quality and Risk (gate of pull request 670): the reading choices are accepted as choices that are open to the objection of the design
+owners, not as their decisions. If they object, the module stays, but Q1 does not use it until they agree.
+
+merged: 670
