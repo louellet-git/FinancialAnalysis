@@ -70,6 +70,7 @@ src/trading/stats.rs
 # `intraday_rows` went from alpaca.rs to market/intraday.rs (a pure move), so trading/{chain,data,fetch,pricing,stats}.rs stay out.
 src/dcf/analysis.rs
 src/dcf/assumptions.rs
+src/dcf/bridge.rs
 src/dcf/auto_attribute.rs
 src/dcf/auto_baserate.rs
 src/dcf/auto_cmd.rs

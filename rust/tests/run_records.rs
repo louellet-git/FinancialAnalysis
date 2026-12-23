@@ -9,6 +9,9 @@
 //! main). The base is the first parent of that commit: main as it was when the check started, so a merge to main during the check
 //! does not fail it. The test fetches that commit (a fetch that fails is a failure). Else it uses the commit where the branch left `origin/main`, so a branch that is
 //! older than main does not fail; a clone with no `origin/main` has no base check.
+//! Limit: the first parent is main only for the two triggers of `tests.yml` (a pull request, and a push to main). For a push to a
+//! different branch, it is a commit of that branch, and the base is too weak.
+//! Do not set `GITHUB_ACTIONS` in a normal clone: the fetch with depth 1 cuts its history (repair: `git fetch --unshallow`).
 
 use financial_analysis::portfolio::run_records::{parse_rows, record_sha, row, RECORD_LIST};
 use std::path::{Path, PathBuf};

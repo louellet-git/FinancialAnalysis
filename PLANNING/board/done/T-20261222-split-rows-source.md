@@ -2,7 +2,8 @@
 id: T-20261222-split-rows-source
 title: "Find a public source for the 15 split rows of the store that rest on Alpaca alone"
 area: importer
-status: in-progress
+status: done
+merged: pull request (the next one of Technology)
 owner: louellet-git
 requested_by: louellet-git
 head: technology
@@ -47,9 +48,9 @@ Address of a filing: `https://www.sec.gov/Archives/edgar/data/<CIK>/<accession w
 | RUSHA (1012019) | ratio 1.5; no date read | 0001437749-20-022943 | ratio yes, count 30 of 31 |
 | RUSHA (1012019) | ratio 1.5; no date read | 0001437749-23-031173 | ratio yes, count 25 of 30 |
 | RUSHA (1012019) | ratio 1.5; no date read | 0001437749-26-035599 | ratio yes, count 8 of 9 |
-| SENEA (88948) | not read (8-K item 5.03 of 2026-11-17) | 0001437749-26-037390 | **no** |
+| SENEA (88948) | 5-for-1, amendment filed with the state on 2026-11-16; no ex date stated | 0001437749-26-037390 | yes, text |
 | SF (720672) | ratio 1.5; no date read | 0001193125-26-202795 | ratio yes, count 21 of 28 |
-| SNDK (2023554) | not read (8-K item 5.03 of 2026-11-19) | 0001628280-26-075127 | **no** |
+| SNDK (2023554) | 8-for-1, post-split trade from 2026-11-20 | 0001628280-26-075127 | yes, text |
 
 **SEC stop.** Request 19 got HTTP 429 (2026-12-23 04:15:54 UTC). No request came after it.
 
@@ -65,3 +66,7 @@ the correction file is necessary before the next run.
 
 2026-12-23, later: the 13 new source texts are in the store (commit ba2e0dd73); `fa dcf auto` of HEI, RUSHA, SF, IESC and BF-B gives the same output before and
 after. Open: SENEA and SNDK (two 8-K documents, when the SEC limit permits), and the rule of `fa splits get`, which would write the old texts again.
+
+2026-12-23, 11:36 UTC: SENEA and SNDK are read (two requests, 10 seconds apart, both answered) and their texts are in the store (commit 1b6bd30c5). All 15 rows cite a
+public source, so no row leaves. The status of SNDK is `applied` now, because its prices go past the ex date; no program reads the status, and `fa dcf auto SNDK`
+gives the same share count before and after (1,216.0M). The rule of `fa splits get` has its own ticket: `T-20261223-splits-get-keeps-sources`.

@@ -302,6 +302,12 @@ pub struct TerminalSpec {
     pub growth: ParamSpec,
     #[serde(default)]
     pub cap_by_process: Option<String>,
+    /// With `cap_by_process`: the limit is the long-run level of the process, not its target alone (A-057). The level is the
+    /// target of the path plus a value of the drift of the process, cut at `lo` and `hi`. `"end"`: the last value of the ramp
+    /// (the terminal growth is for ever). `"last_year"`: the value of year `projection_years` (for information only). No
+    /// key: the limit is the target of the path. A process with no drift has the same limit with and without the key.
+    #[serde(default)]
+    pub cap_fade: Option<String>,
     #[serde(default)]
     pub rf_margin: Option<f64>,
     /// Return on new capital after the horizon (mode `sales_to_capital` only).

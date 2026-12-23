@@ -2,7 +2,8 @@
 id: T-20261223-run-records-base
 title: The run record test compares with the main that the GitHub check started on
 area: engine
-status: review
+status: done
+merged: pull request 658
 owner: louellet-git
 requested_by: louellet-git
 head: technology
