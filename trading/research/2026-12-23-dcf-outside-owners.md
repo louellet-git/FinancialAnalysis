@@ -34,7 +34,8 @@ In the S&P 500 list, 20 of 503 names (4%) have an outside part of 15% or more by
 - It does not show that a name would leave the list: that needs a new run with the claim taken out.
 - The forward record of `dcf-sleeve-paper-v1` tests a signal with this fault. The rule file fixes the engine, so v1 does not change. A correction is a new id.
 - The measurements that use the same value (`fa dcf returns`, `fa dcf pit`, the implied premium) have the same fault for such names.
-- The share scale of 15 of the 20 names agrees with a second count (cover count, balance sheet count, or net income / EPS). ADT is a sum of two classes that agrees with net income / EPS. No name has a scale fault such as COP.
+- The share scale: 17 of the 20 names agree with a second count (cover count, balance sheet count, or net income / EPS). ADT is a sum of two classes that agrees with net income / EPS. RYAN and HESM have
+  no second count in the SEC facts of the store. No name shows a scale fault such as COP.
 
 ## Proposal
 1. The head of the model (Fundamental Research) decides the treatment: value x (1 - outside part), or the share count of all owners, with a record and the effect on the panel.
