@@ -307,6 +307,12 @@ not cut the facts at the date, so a filing after the data cut can be in its coun
 a count. exit 0: all ratios (pinned / present) are from 0.8 to 1.25; exit 3: STOP, a ratio is outside or a candidate has no\n\
 present count, and a person decides before the targets file; exit 2: an error";
 
+/// The rules of the screen of the sleeve. The forward test keeps the base of its start, the last fiscal year, until a new version of
+/// the rule names base_roll=1 (A-047), and the book value of the debt (A-048).
+pub(super) fn screen_rules() -> Rules {
+    Rules { base_roll: false, debt_market: false, ..Rules::default() }
+}
+
 /// The fixed place of the log of the data check (rule 7), from the repository root.
 pub const LOG: &str = "trading/runs/dcf-sleeve-paper-v1/data_checks.csv";
 pub const LOG_HEADER: &str = "rebalance_date,data_cut,ticker,rank,check,detail,action";
@@ -395,8 +401,7 @@ pub(crate) fn run(repo: &Path, args: &[String]) -> R<bool> {
         points.insert(t.clone(), pts);
     }
     let prices: HashMap<String, f64> = closes.iter().filter_map(|(t, (c, _))| c.map(|c| (t.clone(), c))).collect();
-    // the forward test keeps the base of its start, the last fiscal year, until a new version of the rule names base_roll=1 (A-047), and the book value of the debt (A-048)
-    let cfg = ScreenConfig { table: &table, fade: &fade, rules: Rules { base_roll: false, debt_market: false, ..Rules::default() }, sims: r.params.paths, seed: r.params.seed, implied_rate: false };
+    let cfg = ScreenConfig { table: &table, fade: &fade, rules: screen_rules(), sims: r.params.paths, seed: r.params.seed, implied_rate: false };
     let (rows, _) = screen_rows(&inputs, &cache, &cut, &prices, &cfg, None)?;
     let cands: Vec<Candidate> = rows
         .iter()

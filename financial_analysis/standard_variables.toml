@@ -1457,6 +1457,16 @@ tags = [
 ]
 
 [[variable]]
+name = "debt_discount_unamortized"
+statement = "disclosure"
+memo = true
+note = "The issue discount and cost of the debt that is not yet amortized, from the debt note. It shows that the book value of the note is the principal (A-048, case 2 of the book value rule)."
+tags = [
+    "us-gaap/DebtInstrumentUnamortizedDiscountPremiumAndDebtIssuanceCostsNet",
+    "us-gaap/DebtInstrumentUnamortizedDiscountPremiumNet",
+]
+
+[[variable]]
 name = "debt_maturity_year1"
 statement = "disclosure"
 memo = true

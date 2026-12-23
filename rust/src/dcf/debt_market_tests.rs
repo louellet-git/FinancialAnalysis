@@ -4,7 +4,7 @@ use super::auto_pit::parse_rules;
 use super::auto::tests::{inputs, plain_rules, table};
 use super::auto::{build, AutoInputs, AutoModel, BuildOptions, CurveNumbers, Market, Rules};
 use super::auto_implied::deterministic_value;
-use super::debt_market::{evaluate, market_ratio, DebtNote, Outcome};
+use super::debt_market::{evaluate, market_ratio, BookCase, DebtNote, Outcome};
 use super::process::PathsSpec;
 use mapcheck::facts::{CompanyFacts, Forms};
 use mapcheck::mapper::resolve_period;
@@ -22,6 +22,9 @@ fn note() -> DebtNote {
         filed: "2026-02-15".into(),
         fair: Some(90.0e6),
         pair_book: Some(100.0e6),
+        long_term: None,
+        short_term: None,
+        discount: None,
         book: Some(100.0e6),
         book_before: Some(100.0e6),
         ladder: [Some(10.0e6), Some(10.0e6), Some(10.0e6), Some(10.0e6), Some(10.0e6), Some(50.0e6)],
@@ -187,16 +190,11 @@ fn only_a_pair_of_the_same_scope_from_one_filing_gives_f() {
     assert_eq!((n.fair, n.pair_book, n.book), (Some(90.0), Some(100.0), Some(100.0)));
     // the second pair; the book value of the coupon keeps the sequence of the test (LongTermDebt first)
     let n = from_facts(&[("DebtInstrumentFairValue", 95.0, "A"), ("DebtInstrumentCarryingAmount", 101.0, "A"), ("LongTermDebt", 100.0, "A")]);
-    // the note has the principal (101), the balance sheet has 100 after the issue discount: F is 95 / 100
-    assert_eq!((n.fair, n.pair_book, n.book), (Some(95.0), Some(100.0), Some(100.0)));
-    // a smaller book value in the note stays, and a balance sheet amount of a different filing does not count
-    let n = from_facts(&[("DebtInstrumentFairValue", 95.0, "A"), ("DebtInstrumentCarryingAmount", 98.0, "A"), ("LongTermDebt", 100.0, "A")]);
-    assert_eq!(n.pair_book, Some(98.0));
-    // the note holds the commercial paper also (MDLZ): 115 against 100 + 16 stays; with 10 of short-term debt it is 110
-    let with_short = |short: f64| from_facts(&[("DebtInstrumentFairValue", 120.0, "A"), ("DebtInstrumentCarryingAmount", 115.0, "A"), ("LongTermDebt", 100.0, "A"), ("ShortTermBorrowings", short, "A")]).pair_book;
-    assert_eq!((with_short(16.0), with_short(10.0)), (Some(115.0), Some(110.0)));
-    let n = from_facts(&[("DebtInstrumentFairValue", 95.0, "B"), ("DebtInstrumentCarryingAmount", 101.0, "B"), ("LongTermDebt", 100.0, "A")]);
-    assert_eq!(n.pair_book, Some(101.0));
+    assert_eq!((n.fair, n.pair_book, n.book, n.long_term), (Some(95.0), Some(101.0), Some(100.0), Some(100.0)));
+    // the book value and the balance sheet amounts of a different filing do not count
+    let n = from_facts(&[("DebtInstrumentFairValue", 95.0, "B"), ("DebtInstrumentCarryingAmount", 101.0, "B"), ("LongTermDebt", 80.0, "A"), ("ShortTermBorrowings", 5.0, "A")]);
+    assert_eq!((n.pair_book, n.long_term, n.short_term), (Some(101.0), None, None));
+    assert_eq!(n.book_in_f(), Some((BookCase::Note, Some(101.0))));
     // mixed pairs: a fair value and no book value of its scope
     for tags in [
         [("LongTermDebtFairValue", 90.0, "A"), ("LongTermDebtNoncurrent", 100.0, "A")],
@@ -224,4 +222,120 @@ fn the_book_value_at_the_start_is_the_column_of_the_same_filing() {
     let year = |end: &str| resolve_period(&registry, &facts, end, Forms::Annual);
     let n = DebtNote::from_periods(&registry, &year("2025-12-31"), Some(&year("2024-12-31")));
     assert_eq!((n.book, n.book_before), (Some(100.0), Some(80.0)));
+}
+
+/// The note of a 10-K with a fair value of 90, a note amount `nb` and these other balances; all values in millions.
+fn filing(nb: f64, others: &[(&str, f64, &str)]) -> DebtNote {
+    let mut tags = vec![("DebtInstrumentFairValue", 0.9 * nb, "A"), ("DebtInstrumentCarryingAmount", nb, "A")];
+    tags.extend_from_slice(others);
+    from_facts(&tags)
+}
+
+/// `F` of the model for the note, with a ladder and a coupon added (`None`: the book value stays).
+fn f_of(mut n: DebtNote) -> Option<f64> {
+    let full = note();
+    (n.ladder, n.interest, n.book_before) = (full.ladder, n.pair_book.map(|b| 0.05 * b), n.pair_book);
+    n.book = n.pair_book;
+    let e = flat("2025-12-31", 4.0);
+    match evaluate(Some(&n), Some(&e), Some(&e), "", 0.015) {
+        Outcome::Market { f, .. } => Some(f),
+        Outcome::Book(why) => {
+            assert!(why.contains("two scopes that the facts do not explain"), "{why}");
+            None
+        }
+    }
+}
+
+const NET: &str = "DebtInstrumentUnamortizedDiscountPremiumAndDebtIssuanceCostsNet";
+const NET_DISCOUNT: &str = "DebtInstrumentUnamortizedDiscountPremiumNet";
+
+#[test]
+fn a_note_that_gives_the_principal_loses_the_issue_discount() {
+    // UNP: the note 33.49 billion, the balance sheet 31.81, the discount and cost 1.68
+    let n = filing(33_490.0, &[("LongTermDebt", 31_810.0, "A"), (NET, 1_680.0, "A")]);
+    // with LongTermDebt as the only tag of the balance sheet, B is that value
+    assert_eq!(n.book_in_f(), Some((BookCase::Principal, Some(31_810.0))));
+    let f = f_of(n).expect("case 2");
+    assert!((f - 0.9 * 33_490.0 / 31_810.0).abs() < 1e-12, "{f}");
+    // the second tag of the discount, and the first one wins
+    let second = filing(33_490.0, &[("LongTermDebt", 31_810.0, "A"), (NET_DISCOUNT, 1_680.0, "A")]);
+    assert_eq!(second.discount, Some(1_680.0));
+    let both = filing(33_490.0, &[("LongTermDebt", 31_810.0, "A"), (NET_DISCOUNT, 900.0, "A"), (NET, 1_680.0, "A")]);
+    assert_eq!(both.discount, Some(1_680.0));
+    // within 1% of the long-term debt alone, with short-term borrowings in B
+    let alone = filing(33_490.0, &[("LongTermDebt", 31_810.0, "A"), ("ShortTermBorrowings", 500.0, "A"), (NET, 1_680.0, "A")]);
+    assert_eq!(alone.book_in_f(), Some((BookCase::Principal, Some(31_810.0))));
+    // a discount that does not explain the gap
+    let other = filing(33_490.0, &[("LongTermDebt", 31_810.0, "A"), (NET, 500.0, "A")]);
+    assert_eq!(other.book_in_f(), Some((BookCase::TwoScopes, None)));
+}
+
+#[test]
+fn the_note_stays_when_it_is_not_more_than_one_percent_above_the_balance_sheet() {
+    // MDLZ 2019: the note 18.43 also holds the short-term debt of 2.6 (the balance sheet: 15.88 + 2.6)
+    let n = filing(18_430.0, &[("LongTermDebt", 15_880.0, "A"), ("ShortTermBorrowings", 2_600.0, "A"), (NET, 100.0, "A")]);
+    assert_eq!(n.book_in_f(), Some((BookCase::Note, Some(18_430.0))));
+    assert_eq!(f_of(n), Some(0.9));
+    // as TMO: 39.459 against 39.172 is a gap of 0.73%
+    let n = filing(39_459.0, &[("LongTermDebt", 39_172.0, "A"), (NET, 287.0, "A")]);
+    assert_eq!(n.book_in_f(), Some((BookCase::Note, Some(39_459.0))));
+    // the limit is 1% above B
+    assert_eq!(filing(101.0, &[("LongTermDebt", 100.0, "A")]).book_in_f(), Some((BookCase::Note, Some(101.0))));
+    assert_eq!(filing(101.1, &[("LongTermDebt", 100.0, "A")]).book_in_f(), Some((BookCase::TwoScopes, None)));
+    // no amount of the balance sheet, also with short-term borrowings alone
+    for others in [vec![], vec![("ShortTermBorrowings", 5.0, "A")]] {
+        let n = filing(100.0, &others);
+        assert_eq!(n.book_in_f(), Some((BookCase::Note, Some(100.0))), "{others:?}");
+        assert_eq!(f_of(n), Some(0.9));
+    }
+}
+
+#[test]
+fn a_gap_that_the_facts_do_not_explain_keeps_the_book_value() {
+    // a gap above 1% and no discount
+    assert_eq!(f_of(filing(110.0, &[("LongTermDebt", 100.0, "A")])), None);
+    // a discount of a different filing does not count
+    let n = filing(110.0, &[("LongTermDebt", 100.0, "A"), (NET, 10.0, "B")]);
+    assert_eq!((n.discount, f_of(n)), (None, None));
+    // the same discount from the same filing
+    let f = f_of(filing(110.0, &[("LongTermDebt", 100.0, "A"), (NET, 10.0, "A")])).unwrap();
+    assert!((f - 99.0 / 100.0).abs() < 1e-12, "{f}");
+    // a premium (a negative number) is not a discount
+    assert_eq!(f_of(filing(90.0 + 20.0, &[("LongTermDebt", 100.0, "A"), (NET, -10.0, "A")])), None);
+}
+
+#[test]
+fn the_two_lines_of_the_long_term_debt_give_b() {
+    // no tag of the total: the noncurrent line and the current part of the same filing
+    let n = filing(130.0, &[("LongTermDebtNoncurrent", 90.0, "A"), ("LongTermDebtCurrent", 10.0, "A"), ("ShortTermBorrowings", 5.0, "A")]);
+    assert_eq!((n.long_term, n.balance()), (Some(100.0), Some(105.0)));
+    // one line alone is not the long-term debt
+    let n = filing(130.0, &[("LongTermDebtNoncurrent", 90.0, "A")]);
+    assert_eq!(n.long_term, None);
+}
+
+#[test]
+fn the_paper_sleeve_has_the_debt_at_book_value() {
+    assert!(!super::sleeve::screen_rules().debt_market);
+}
+
+/// `fa dcf pit`, `fa dcf returns` and the strategy value-rank make their inputs with no 10-K note: the default rules give the
+/// values of `debt_market=0`.
+#[test]
+fn the_point_in_time_paths_have_no_note_and_a_correction_of_zero() {
+    let years = inputs().years;
+    let (on, off) = (Rules::default(), Rules { debt_market: false, ..Rules::default() });
+    assert!(on.debt_market);
+    let b = years.len() - 1;
+    let pit = |rules: &Rules| super::auto_pit::model_at("ACME", &years, b, &table(), &[], rules).unwrap();
+    assert_eq!((pit(&on).toml, pit(&on).summary), (pit(&off).toml, pit(&off).summary));
+    let run = |rules: &Rules| {
+        let table = table();
+        let p = super::auto_returns::RetParams { table: &table, fade: &[], rules, curves: None, index: None, lag: 0, paths: 50, seed: 7 };
+        super::auto_returns::model_dist_why("ACME", &years, "2026-03-02", 40.0, &[], &p).unwrap()
+    };
+    assert_eq!(run(&on), run(&off));
+    // the inputs of that path have no note: the case of the model is the book value, with a correction of 0
+    let none = evaluate(None, None, Some(&flat("d", 6.0)), "2026-03-02", 0.015);
+    assert_eq!(none.correction(2.0e8), 0.0);
 }

@@ -1,75 +1,93 @@
-//! `fa dcf debt-check`: the numbers of the tests D1 and D2 of the debt at market value, made again from the company facts of
-//! the store (design `analysis/priors/debt_market_value_design_2026-12-23.md`, readings 1 to 7). It is a measurement of a
-//! test, not a model: it reads XBRL tag names, because the readings name the tags and their sequence. `M`, the present value
-//! and the ladder are the functions of the model (`debt_market.rs`). No price, no random part, no network.
+//! `fa dcf debt-check`: the tests D1 and D2 of the debt at market value against the fair values that the companies report
+//! (design `analysis/priors/debt_market_value_design_2026-12-23.md`, readings 1 to 7 and "Correction after the gate"). It
+//! measures the rule of the model: the pairs of the registry, `DebtNote`, its book value rule and `evaluate`
+//! (`debt_market.rs`). The first run, with a selection of tags of its own, is on the result page (commit a6d6a117). No price,
+//! no random part, no network.
 
 use super::auto::curve_on;
 use super::auto_cli::{cache_dir, tickers_of, Opts};
-use super::debt_market::{full_ladder, market_ratio, COUPON_RANGE, F_RANGE};
+use super::debt_market::{curve_of_end, evaluate, BookCase, DebtNote, Outcome};
 use super::DcfError;
 use crate::forwards::Dataset;
-use mapcheck::facts::Fact;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use mapcheck::facts::{period_ends, CompanyFacts, Forms};
+use mapcheck::mapper::resolve_period;
+use mapcheck::registry::Registry;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write;
 use std::path::Path;
 
 type R<T> = Result<T, DcfError>;
 
-const FAIR: [&str; 3] = ["LongTermDebtFairValue", "DebtInstrumentFairValue", "DebtLongtermAndShorttermCombinedAmountFairValue"];
-const BOOK: [&str; 7] = ["LongTermDebt", "DebtLongtermAndShorttermCombinedAmount", "DebtInstrumentCarryingAmount", "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities", "DebtAndCapitalLeaseObligations", "LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations"];
-const INTEREST: [&str; 6] = ["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt", "InterestAndDebtExpense", "InterestPaidNet", "InterestPaid"];
-const LADDER: [&str; 6] = ["InNextTwelveMonths", "InYearTwo", "InYearThree", "InYearFour", "InYearFive", "AfterYearFive"];
-/// The pairs of one scope: the tag of the fair value and the tag of the book value.
-const SAME: [(&str, &str); 3] = [("LongTermDebtFairValue", "LongTermDebt"), ("DebtInstrumentFairValue", "DebtInstrumentCarryingAmount"), ("DebtLongtermAndShorttermCombinedAmountFairValue", "DebtLongtermAndShorttermCombinedAmount")];
 /// The spread of the model (A-011), as in the test.
 const SPREAD: f64 = 0.015;
+/// A reported ratio of fair value to book value outside this range is not a row (the range of the model).
+const F_RANGE: (f64, f64) = super::debt_market::F_RANGE;
 
-const USAGE: &str = "fa dcf debt-check --tickers-file FILE [--cache DIR]
-  The tests D1 and D2 of the debt at market value (A-048) against the fair values that the companies report: the tables by
-  year, by coupon and by the scope of the two tags, and the counts. No price, no random part.";
-
-/// (accession, end) -> (value, tag): the first tag of the list with a value counts.
-type ByFiling<'a> = HashMap<(&'a str, &'a str), (f64, &'static str)>;
-
-fn by_filing<'a>(gaap: &'a HashMap<String, mapcheck::facts::Concept>, tags: &[&'static str], flow: bool, seen: &mut Vec<&'a Fact>) -> ByFiling<'a> {
-    let mut out = ByFiling::new();
-    for &tag in tags {
-        for f in gaap.get(tag).and_then(|c| c.units.get("USD")).into_iter().flatten() {
-            let (Some(accn), Some(val)) = (f.accn.as_deref(), f.val) else { continue };
-            if !f.form.as_deref().is_some_and(|x| x.starts_with("10-K")) {
-                continue;
-            }
-            if flow && !matches!(days(f.start.as_deref().unwrap_or(""), &f.end), Some(350..=380)) {
-                continue;
-            }
-            seen.push(f);
-            out.entry((accn, f.end.as_str())).or_insert((val, tag));
-        }
-    }
-    out
-}
+const USAGE: &str = "fa dcf debt-check --tickers-file FILE [--cache DIR] [--as-of YYYY-MM-DD]
+  The tests D1 and D2 of the debt at market value (A-048) against the fair values that the companies report, with the rule
+  of the model: the tables by year and by coupon, and the counts of the book value cases. --as-of adds the case of each
+  company on that date (its last fiscal year in the facts filed by then). No price, no random part.";
 
 fn days(a: &str, b: &str) -> Option<i64> {
     Some(mapcheck::dates::parse(b)? - mapcheck::dates::parse(a)?)
 }
 
-/// One fiscal year of one company, from its first 10-K (reading 1).
+fn year_before(a: &str, e: &str) -> bool {
+    matches!(days(a, e), Some(350..=380))
+}
+
+/// The end of each fiscal year with a pair of the registry in a 10-K, and the filing date of the first such 10-K (reading 1).
+fn first_filings(registry: &Registry, facts: &CompanyFacts) -> BTreeMap<String, String> {
+    let mut first: BTreeMap<String, String> = BTreeMap::new();
+    for pair in registry.pairs.iter().filter(|p| registry.variables[p.value].name == "debt_fair_value") {
+        for (value, book) in &pair.tags {
+            let books: BTreeSet<(&str, &str, &str)> = facts.entries(book, "USD").iter().filter_map(|f| Some((f.accn.as_deref()?, f.end.as_str(), f.filed.as_deref()?))).collect();
+            for f in facts.entries(value, "USD").iter().filter(|f| Forms::Annual.has(f.form.as_deref())) {
+                let (Some(accn), Some(filed)) = (f.accn.as_deref(), f.filed.as_deref()) else { continue };
+                if !matches!(days(&f.end, filed), Some(1..=199)) || !books.contains(&(accn, f.end.as_str(), filed)) {
+                    continue;
+                }
+                let at = first.entry(f.end.clone()).or_insert_with(|| filed.to_string());
+                if filed < at.as_str() {
+                    *at = filed.to_string();
+                }
+            }
+        }
+    }
+    first
+}
+
+/// The note of the fiscal year `end` (`None`: the last one) from the facts filed on or before `filed`: what the model reads.
+fn note_on(registry: &Registry, facts: &CompanyFacts, filed: &str, end: Option<&str>) -> Option<DebtNote> {
+    let known = facts.filed_up_to(filed);
+    let ends = period_ends(&known, &registry.anchors, Forms::Annual, None);
+    let i = match end {
+        Some(end) => ends.iter().position(|e| e == end)?,
+        None => ends.len().checked_sub(1)?,
+    };
+    let year = |i: usize| resolve_period(registry, &known, &ends[i], Forms::Annual);
+    let before = i.checked_sub(1).map(year);
+    Some(DebtNote::from_periods(registry, &year(i), before.as_ref()))
+}
+
+/// One fiscal year of one company with a fair value and a book value of one scope.
 #[derive(Debug, Clone)]
 struct Year {
-    end: String,
+    note: DebtNote,
+    curve: Option<super::auto::CurveNumbers>,
+    case: BookCase,
+    /// The reported ratio (`None` in case 3).
     f: Option<f64>,
-    coupon: Option<f64>,
-    ladder: Option<[f64; 6]>,
-    m: Option<f64>,
-    fair_tag: &'static str,
-    book_tag: &'static str,
 }
 
 /// One row of the test: a fiscal year with `F` in the range.
 #[derive(Debug, Clone)]
 struct Row {
     ticker: String,
-    year: Year,
+    end: String,
     f: f64,
+    /// `M(e)` of D1 and the coupon, when the model gives a value on the date of the 10-K.
+    m: Option<(f64, f64)>,
     /// `F` of the year before, when it is in the range.
     f_before: Option<f64>,
     /// The estimate of D2: `F(e-1) + M(e) - M(e-1)`.
@@ -78,93 +96,56 @@ struct Row {
 
 #[derive(Debug, Default)]
 struct Counts {
-    with_fair: usize,
+    with_pair: usize,
+    cases: [usize; 3],
     outside: usize,
 }
 
-fn m_at(curves: &Dataset, end: &str, ladder: &[f64; 6], coupon: f64) -> Option<f64> {
-    Some(market_ratio(&curve_on(curves, end).ok()?, ladder, coupon, SPREAD))
+fn case_number(case: BookCase) -> usize {
+    match case {
+        BookCase::Note => 1,
+        BookCase::Principal => 2,
+        BookCase::TwoScopes => 3,
+    }
 }
 
-fn company_rows(ticker: &str, gaap: &HashMap<String, mapcheck::facts::Concept>, curves: &Dataset, counts: &mut Counts) -> Vec<Row> {
-    let mut seen = Vec::new();
-    let fair = by_filing(gaap, &FAIR, false, &mut seen);
-    let book = by_filing(gaap, &BOOK, false, &mut seen);
-    let interest = by_filing(gaap, &INTEREST, true, &mut seen);
-    let ladder_tags: Vec<String> = LADDER.iter().map(|t| format!("LongTermDebtMaturitiesRepaymentsOfPrincipal{t}")).collect();
-    // the ladder tags are not static text, so they have their own maps
-    let ladder: Vec<HashMap<(&str, &str), f64>> = ladder_tags
-        .iter()
-        .map(|tag| {
-            let mut out = HashMap::new();
-            for f in gaap.get(tag).and_then(|c| c.units.get("USD")).into_iter().flatten() {
-                let (Some(accn), Some(val)) = (f.accn.as_deref(), f.val) else { continue };
-                if f.form.as_deref().is_some_and(|x| x.starts_with("10-K")) {
-                    seen.push(f);
-                    out.entry((accn, f.end.as_str())).or_insert(val);
-                }
-            }
-            out
-        })
-        .collect();
-    // accession -> filing date, in the sequence of the first fact of each accession
-    let mut filings: Vec<(&str, &str)> = Vec::new();
-    let mut at: HashMap<&str, usize> = HashMap::new();
-    for f in &seen {
-        let (accn, filed) = (f.accn.as_deref().unwrap_or(""), f.filed.as_deref().unwrap_or(""));
-        match at.get(accn) {
-            Some(&i) => filings[i].1 = filed,
-            None => {
-                at.insert(accn, filings.len());
-                filings.push((accn, filed));
-            }
-        }
-    }
-    let filed_of: HashMap<&str, &str> = filings.iter().copied().collect();
-    // the ends of the book values of each filing, in a fixed sequence
-    let mut book_ends: HashMap<&str, BTreeSet<&str>> = HashMap::new();
-    for &(accn, end) in book.keys() {
-        book_ends.entry(accn).or_default().insert(end);
-    }
-    // the first 10-K of each fiscal year end
-    let mut first: BTreeMap<&str, &str> = BTreeMap::new();
-    for &(accn, filed) in &filings {
-        let Some(end) = book_ends.get(accn).into_iter().flatten().filter(|e| matches!(days(e, filed), Some(1..=199))).max() else { continue };
-        if first.get(end).is_none_or(|a| filed_of[a] > filed) {
-            first.insert(end, accn);
-        }
-    }
-    let year_before = |a: &str, e: &str| matches!(days(a, e), Some(350..=380));
-    let mut years: BTreeMap<&str, Year> = BTreeMap::new();
-    for (&end, &accn) in &first {
-        let Some(&(b, book_tag)) = book.get(&(accn, end)).filter(|v| v.0 > 0.0) else { continue };
-        let fair = fair.get(&(accn, end)).filter(|v| v.0 != 0.0);
-        // the book value at the start: the column of the same filing, else the 10-K of the year before
-        let own = book_ends[accn].iter().find(|x| year_before(x, end)).map(|x| book[&(accn, *x)].0);
-        let before = own.or_else(|| first.iter().filter(|(e, _)| year_before(e, end)).find_map(|(e, a)| book.get(&(*a, *e)).map(|v| v.0).filter(|v| *v != 0.0)));
-        let coupon = interest.get(&(accn, end)).map(|v| v.0).filter(|i| *i > 0.0).and_then(|i| Some(i / ((b + before?) / 2.0)));
-        let amounts: [Option<f64>; 6] = std::array::from_fn(|k| ladder[k].get(&(accn, end)).copied());
-        let full = full_ladder(&amounts, b);
-        let m = match (&full, coupon) {
-            (Some(l), Some(c)) if (COUPON_RANGE.0..=COUPON_RANGE.1).contains(&c) => m_at(curves, end, l, c),
-            _ => None,
-        };
-        years.insert(end, Year { end: end.to_string(), f: fair.map(|v| v.0 / b), coupon, ladder: full, m, fair_tag: fair.map_or("", |v| v.1), book_tag });
+/// The coupon of the note, as `evaluate` makes it (for the table by coupon only).
+fn coupon(n: &DebtNote) -> Option<f64> {
+    let book = n.book.or(n.pair_book)?;
+    Some(n.interest? / ((book + n.book_before?) / 2.0))
+}
+
+fn company_rows(registry: &Registry, ticker: &str, facts: &CompanyFacts, curves: &Dataset, counts: &mut Counts) -> Vec<Row> {
+    let mut years: BTreeMap<String, Year> = BTreeMap::new();
+    for (end, filed) in first_filings(registry, facts) {
+        let Some(note) = note_on(registry, facts, &filed, Some(&end)) else { continue };
+        let Some((fair, (case, in_f))) = note.fair.filter(|v| *v != 0.0).zip(note.book_in_f()) else { continue };
+        counts.with_pair += 1;
+        counts.cases[case_number(case) - 1] += 1;
+        let curve = curve_of_end(curves, &end);
+        years.insert(end, Year { note, curve, case, f: in_f.map(|b| fair / b) });
     }
     let in_range = |f: f64| (F_RANGE.0..=F_RANGE.1).contains(&f);
     let mut rows = Vec::new();
-    for (&end, y) in &years {
+    for (end, y) in &years {
         let Some(f) = y.f else { continue };
-        counts.with_fair += 1;
         if !in_range(f) {
             counts.outside += 1;
             continue;
         }
+        let m = match evaluate(Some(&y.note), y.curve.as_ref(), y.curve.as_ref(), "", SPREAD) {
+            Outcome::Market { md, .. } => coupon(&y.note).map(|c| (md, c)),
+            Outcome::Book(_) => None,
+        };
         let before = years.iter().find(|(e, _)| year_before(e, end)).map(|(_, y)| y);
         let f_before = before.and_then(|q| q.f).filter(|f| in_range(*f));
-        // the last 10-K that is known at e is that of e - 1: its ladder and coupon give M(e) and M(e - 1) (reading 5)
-        let d2 = before.zip(f_before).and_then(|(q, pf)| Some(pf + m_at(curves, end, q.ladder.as_ref()?, q.coupon?)? - q.m?));
-        rows.push(Row { ticker: ticker.to_string(), year: y.clone(), f, f_before, d2 });
+        // the last 10-K that is known at e is that of e - 1: the model on the date e with that note (reading 5)
+        let d2 = before.and_then(|q| match evaluate(Some(&q.note), q.curve.as_ref(), curve_on(curves, end).ok().as_ref(), "", SPREAD) {
+            Outcome::Market { r, .. } => Some(r),
+            Outcome::Book(_) => None,
+        });
+        debug_assert!(y.case != BookCase::TwoScopes);
+        rows.push(Row { ticker: ticker.to_string(), end: end.clone(), f, m, f_before, d2 });
     }
     rows
 }
@@ -172,6 +153,15 @@ fn company_rows(ticker: &str, gaap: &HashMap<String, mapcheck::facts::Concept>, 
 fn mean(v: impl Iterator<Item = f64>) -> f64 {
     let v: Vec<f64> = v.collect();
     v.iter().sum::<f64>() / v.len() as f64
+}
+
+fn median(v: impl Iterator<Item = f64>) -> f64 {
+    let mut v: Vec<f64> = v.collect();
+    v.sort_by(f64::total_cmp);
+    match v.len() {
+        0 => f64::NAN,
+        n => (v[(n - 1) / 2] + v[n / 2]) / 2.0,
+    }
 }
 
 /// The mean absolute error of an estimate of `F` over the rows.
@@ -186,97 +176,115 @@ fn companies(rows: &[&Row]) -> usize {
 fn by_year<'a>(rows: &[&'a Row]) -> BTreeMap<String, Vec<&'a Row>> {
     let mut out: BTreeMap<String, Vec<&Row>> = BTreeMap::new();
     for r in rows {
-        out.entry(r.year.end[..4].to_string()).or_default().push(r);
+        out.entry(r.end[..4].to_string()).or_default().push(r);
     }
     out
 }
 
+fn estimate(r: &Row) -> f64 {
+    r.d2.unwrap_or(f64::NAN)
+}
+
+fn no_change(r: &Row) -> f64 {
+    r.f_before.unwrap_or(f64::NAN)
+}
+
 /// The t value of the mean of the yearly gains of D2 over "no change", for the years with `min` rows or more.
 fn t_of_years(rows: &[&Row], min: usize) -> (f64, usize) {
-    let gains: Vec<f64> = by_year(rows).values().filter(|v| v.len() >= min).map(|v| mean(v.iter().map(|r| (r.f_before.unwrap_or(f64::NAN) - r.f).abs() - (r.d2.unwrap_or(f64::NAN) - r.f).abs()))).collect();
+    let gains: Vec<f64> = by_year(rows).values().filter(|v| v.len() >= min).map(|v| mae(v, no_change) - mae(v, estimate)).collect();
     let n = gains.len() as f64;
     let m = mean(gains.iter().copied());
     let sd = (gains.iter().map(|g| (g - m).powi(2)).sum::<f64>() / (n - 1.0)).sqrt();
     (m / (sd / n.sqrt()), gains.len())
 }
 
-fn d2_line(name: &str, rows: &[&Row]) -> String {
-    let est = |r: &Row| r.d2.unwrap_or(f64::NAN);
-    let last = |r: &Row| r.f_before.unwrap_or(f64::NAN);
-    let (e, l, b) = (mae(rows, est), mae(rows, last), mae(rows, |_| 1.0));
-    format!("{name:<34} rows {:>4} companies {:>3} estimate {e:.4} no change {l:.4} book {b:.4} gain {:.1}% mean error {:+.4}", rows.len(), companies(rows), 100.0 * (1.0 - e / l.min(b)), mean(rows.iter().map(|r| est(r) - r.f)))
+fn d2_lines(name: &str, rows: &[&Row]) -> String {
+    let (e, l, b) = (mae(rows, estimate), mae(rows, no_change), mae(rows, |_| 1.0));
+    let md = |est: fn(&Row) -> f64| median(rows.iter().map(|r| (est(r) - r.f).abs()));
+    let (me, ml, mb) = (md(estimate), md(no_change), md(|_| 1.0));
+    format!(
+        "{name:<22} rows {:>4} companies {:>3}\n  mean absolute error:   estimate {e:.4} no change {l:.4} book {b:.4} gain {:.1}% mean error {:+.4}\n  median absolute error: estimate {me:.4} no change {ml:.4} book {mb:.4} gain {:.1}%",
+        rows.len(),
+        companies(rows),
+        100.0 * (1.0 - e / l.min(b)),
+        mean(rows.iter().map(|r| estimate(r) - r.f)),
+        100.0 * (1.0 - me / ml.min(mb)),
+    )
 }
 
 fn report(rows: &[Row], counts: &Counts) -> String {
-    use std::fmt::Write;
     let mut s = String::new();
     let all: Vec<&Row> = rows.iter().collect();
-    let _ = writeln!(s, "fiscal years with a fair value and a book value: {}; F outside 0.6 to 1.4: {}; rows: {} ({} companies)", counts.with_fair, counts.outside, rows.len(), companies(&all));
-    let d1: Vec<&Row> = rows.iter().filter(|r| r.year.m.is_some()).collect();
+    let [c1, c2, c3] = counts.cases;
+    let _ = writeln!(s, "fiscal years with a pair: {}; book value case 1: {c1}, case 2: {c2}, case 3 (no F): {c3}; F outside 0.6 to 1.4: {}; rows: {} ({} companies)", counts.with_pair, counts.outside, rows.len(), companies(&all));
+    let d1: Vec<&Row> = rows.iter().filter(|r| r.m.is_some()).collect();
     let d2: Vec<&Row> = rows.iter().filter(|r| r.d2.is_some()).collect();
-    let m = |r: &Row| r.year.m.unwrap_or(f64::NAN);
+    let m = |r: &Row| r.m.map_or(f64::NAN, |v| v.0);
     let _ = writeln!(s, "D1: rows {} companies {} estimate {:.4} book {:.4} mean error {:+.4}", d1.len(), companies(&d1), mae(&d1, m), mae(&d1, |_| 1.0), mean(d1.iter().map(|r| m(r) - r.f)));
-    let _ = writeln!(s, "{}", d2_line("D2: all", &d2));
+    let less: Vec<&Row> = d2.iter().copied().filter(|r| !r.end.starts_with("2022")).collect();
+    let _ = writeln!(s, "{}\n{}", d2_lines("D2: all", &d2), d2_lines("D2: without 2022", &less));
     let _ = writeln!(s, "companies with a row and no row in D2: {}", companies(&all) - companies(&d2));
     let _ = writeln!(s, "\nyear | D1 rows | D1 estimate | D1 book | D2 rows | D2 estimate | D2 no change | D2 book");
     let (y1, y2) = (by_year(&d1), by_year(&d2));
-    let (mut better1, mut n1, mut better2, mut n2) = (0, 0, 0, 0);
-    for (year, a) in &y1 {
-        let (e1, b1) = (mae(a, m), mae(a, |_| 1.0));
-        if a.len() >= 50 {
-            n1 += 1;
-            better1 += usize::from(e1 < b1);
-        }
-        let two = y2.get(year).map(|z| {
-            let (e, l, b) = (mae(z, |r| r.d2.unwrap_or(f64::NAN)), mae(z, |r| r.f_before.unwrap_or(f64::NAN)), mae(z, |_| 1.0));
-            if z.len() >= 50 {
-                n2 += 1;
-                better2 += usize::from(e < l.min(b));
-            }
-            format!("{} | {e:.4} | {l:.4} | {b:.4}", z.len())
-        });
-        let _ = writeln!(s, "{year} | {} | {e1:.4} | {b1:.4} | {}", a.len(), two.unwrap_or_else(|| "- | - | - | -".into()));
+    for year in y1.keys().chain(y2.keys()).collect::<BTreeSet<_>>() {
+        let one = y1.get(year).map_or("- | - | -".into(), |a| format!("{} | {:.4} | {:.4}", a.len(), mae(a, m), mae(a, |_| 1.0)));
+        let two = y2.get(year).map_or("- | - | - | -".into(), |z| format!("{} | {:.4} | {:.4} | {:.4}", z.len(), mae(z, estimate), mae(z, no_change), mae(z, |_| 1.0)));
+        let _ = writeln!(s, "{year} | {one} | {two}");
     }
-    let _ = writeln!(s, "years with 50 rows or more: D1 better in {better1} of {n1}; D2 better in {better2} of {n2}");
-    let (t50, k50) = t_of_years(&d2, 50);
-    let (t1, k1) = t_of_years(&d2, 2);
-    let _ = writeln!(s, "t of the yearly gains of D2: {t50:.2} ({k50} years with 50 rows or more); {t1:.2} ({k1} years)");
+    for min in [50, 30] {
+        let better = |years: &BTreeMap<String, Vec<&Row>>, est: &dyn Fn(&Row) -> f64, other: &dyn Fn(&[&Row]) -> f64| {
+            let big: Vec<&Vec<&Row>> = years.values().filter(|v| v.len() >= min).collect();
+            (big.iter().filter(|v| mae(v, est) < other(v)).count(), big.len())
+        };
+        let (b1, n1) = better(&y1, &m, &|v| mae(v, |_| 1.0));
+        let (b2, n2) = better(&y2, &estimate, &|v| mae(v, no_change).min(mae(v, |_| 1.0)));
+        let _ = writeln!(s, "years with {min} rows or more: D1 better in {b1} of {n1}; D2 better in {b2} of {n2}");
+    }
+    for min in [50, 30, 2] {
+        let (t, k) = t_of_years(&d2, min);
+        let _ = writeln!(s, "t of the yearly gains of D2, years with {min} rows or more: {t:.2} ({k} years)");
+    }
     let _ = writeln!(s, "\nD1 by the coupon\ncoupon | rows | estimate | book | mean error");
     for (lo, hi) in [(0.0, 0.03), (0.03, 0.045), (0.045, 0.06), (0.06, 0.2)] {
-        let z: Vec<&Row> = d1.iter().copied().filter(|r| r.year.coupon.is_some_and(|c| c >= lo && c < hi)).collect();
+        let z: Vec<&Row> = d1.iter().copied().filter(|r| r.m.is_some_and(|(_, c)| c >= lo && c < hi)).collect();
         let _ = writeln!(s, "{lo} to {hi} | {} | {:.4} | {:.4} | {:+.4}", z.len(), mae(&z, m), mae(&z, |_| 1.0), mean(z.iter().map(|r| m(r) - r.f)));
     }
-    let pair = |r: &Row| (r.year.fair_tag, r.year.book_tag);
-    let same: Vec<&Row> = d2.iter().copied().filter(|r| SAME.contains(&pair(r))).collect();
-    let mixed: Vec<&Row> = d2.iter().copied().filter(|r| !SAME.contains(&pair(r))).collect();
-    let without = |v: &[&Row]| -> Vec<Row> { v.iter().filter(|r| !r.year.end.starts_with("2022")).map(|r| (*r).clone()).collect() };
-    let _ = writeln!(s, "\nD2 by the scope of the two tags, with and without 2022");
-    for (name, v) in [("all", &d2), ("same scope", &same), ("mixed pairs", &mixed)] {
-        let less = without(v);
-        let _ = writeln!(s, "{}\n{}", d2_line(name, v), d2_line(&format!("{name}, without 2022"), &less.iter().collect::<Vec<_>>()));
+    s
+}
+
+/// The case of each company on the date `as_of`: one line for each company with a pair, then the counts.
+fn cases(notes: &[(String, DebtNote)], curves: &Dataset, as_of: &str) -> String {
+    let mut s = String::new();
+    let now = curve_on(curves, as_of).ok();
+    let (mut n, mut market) = ([0usize; 3], [0usize; 3]);
+    let (mut without_fair, mut mixed) = (0, 0);
+    let b = |v: Option<f64>| v.map_or("-".to_string(), |v| format!("{:.3}", v / 1e9));
+    let _ = writeln!(s, "\ncases on {as_of} (billions of US$)\ncase | ticker | year end | NB | B | long-term debt | gap NB/B-1 | D | case | book in F | F | outcome");
+    for (ticker, note) in notes {
+        let Some(fair) = note.fair else {
+            without_fair += 1;
+            continue;
+        };
+        let Some((case, in_f)) = note.book_in_f() else {
+            mixed += 1;
+            continue;
+        };
+        let k = case_number(case) - 1;
+        n[k] += 1;
+        let outcome = evaluate(Some(note), curve_of_end(curves, &note.end).as_ref(), now.as_ref(), as_of, SPREAD);
+        let text = match outcome {
+            Outcome::Market { r, .. } => {
+                market[k] += 1;
+                format!("market value, R {r:.4}")
+            }
+            Outcome::Book(why) => format!("book value: {why}"),
+        };
+        let gap = note.pair_book.zip(note.balance()).map_or("-".to_string(), |(nb, bal)| format!("{:+.2}%", 100.0 * (nb / bal - 1.0)));
+        let f = in_f.map_or("-".to_string(), |x| format!("{:.4}", fair / x));
+        let _ = writeln!(s, "case | {ticker} | {} | {} | {} | {} | {gap} | {} | {} | {} | {f} | {text}", note.end, b(note.pair_book), b(note.balance()), b(note.long_term), b(note.discount), k + 1, b(in_f));
     }
-    let years = by_year(&same);
-    let better = years.values().filter(|v| v.len() >= 30).filter(|v| mae(v, |r| r.d2.unwrap_or(f64::NAN)) < mae(v, |r| r.f_before.unwrap_or(f64::NAN)).min(mae(v, |_| 1.0))).count();
-    let _ = writeln!(s, "same scope: D2 better in {better} of {} years with 30 rows or more; t of these years {:.2}", years.values().filter(|v| v.len() >= 30).count(), t_of_years(&same, 30).0);
-    // the level of F of each pair against the pairs of the same scope of the same year
-    let base: BTreeMap<String, f64> = by_year(&same).into_iter().map(|(y, v)| (y, mean(v.iter().map(|r| r.f)))).collect();
-    let mut levels: BTreeMap<(&str, &str), Vec<f64>> = BTreeMap::new();
-    for r in rows {
-        if let Some(b) = base.get(&r.year.end[..4]) {
-            levels.entry(pair(r)).or_default().push(r.f - b);
-        }
-    }
-    let _ = writeln!(s, "\nlevel of F against the same-scope pairs of the same year (pairs with 15 rows or more)");
-    for ((fair, book), v) in levels.into_iter().filter(|(_, v)| v.len() >= 15) {
-        let _ = writeln!(s, "{fair} / {book} | {} | {:+.3}", v.len(), mean(v.iter().copied()));
-    }
-    // the last 10-K of each company with a year end from 2025-09-30
-    let mut last: BTreeMap<&str, &Row> = BTreeMap::new();
-    for r in rows.iter().filter(|r| r.year.end.as_str() >= "2025-09-30") {
-        last.insert(&r.ticker, r);
-    }
-    let usable: Vec<&&Row> = last.values().filter(|r| r.year.m.is_some()).collect();
-    let _ = writeln!(s, "\nlast 10-K from 2025-09-30, with F and M: {}; of these same scope: {}; with F and no ladder of 3 amounts: {}", usable.len(), usable.iter().filter(|r| SAME.contains(&pair(r))).count(), last.values().filter(|r| r.year.ladder.is_none()).count());
+    let _ = writeln!(s, "companies with a pair by case: 1: {}, 2: {}, 3: {}; of these at market value: 1: {}, 2: {}, 3: {}", n[0], n[1], n[2], market[0], market[1], market[2]);
+    let _ = writeln!(s, "no fair value: {without_fair}; fair value and no book value of its scope: {mixed}");
     s
 }
 
@@ -285,21 +293,31 @@ fn run(repo: &Path, args: &[String]) -> R<()> {
         println!("{USAGE}");
         return Ok(());
     }
-    let o = Opts::parse(args, &["--cache", "--tickers-file"], &[])?;
+    let o = Opts::parse(args, &["--as-of", "--cache", "--tickers-file"], &[])?;
     if o.get("--tickers-file").is_none() {
         return Err(DcfError("--tickers-file FILE is required".into()));
+    }
+    let as_of = o.get("--as-of");
+    if as_of.as_ref().is_some_and(|d| mapcheck::dates::parse(d).is_none()) {
+        return Err(DcfError("--as-of takes YYYY-MM-DD".into()));
     }
     let cache = cache_dir(repo, &o);
     let path = cache.join("rates").join("gsw_feds200628.csv");
     let text = std::fs::read_to_string(&path).map_err(|x| DcfError(format!("{}: {x}", path.display())))?;
     let curves = crate::forwards::parse_gsw(&text).map_err(DcfError)?;
-    let (mut rows, mut counts) = (Vec::new(), Counts::default());
+    let registry = Registry::embedded().map_err(DcfError)?;
+    let (mut rows, mut counts, mut notes) = (Vec::new(), Counts::default(), Vec::new());
     for t in tickers_of(&o, &cache)? {
         let Some(facts) = mapcheck::run::facts_path(&cache, &t).and_then(|p| mapcheck::run::read_facts(&p).ok()) else { continue };
-        let Some(gaap) = facts.facts.get("us-gaap") else { continue };
-        rows.extend(company_rows(&t, gaap, &curves, &mut counts));
+        rows.extend(company_rows(&registry, &t, &facts, &curves, &mut counts));
+        if let Some(note) = as_of.as_ref().and_then(|d| note_on(&registry, &facts, d, None)) {
+            notes.push((t, note));
+        }
     }
     print!("{}", report(&rows, &counts));
+    if let Some(d) = as_of {
+        print!("{}", cases(&notes, &curves, d));
+    }
     Ok(())
 }
 

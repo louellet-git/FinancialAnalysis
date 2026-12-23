@@ -1671,7 +1671,11 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
     if let Some(c) = debt_case {
         use super::debt_market::Outcome;
         let value = match c {
-            Outcome::Market { f, md, me, r, book } => format!("reported fair value with ladder: F {f:.4}, M(d) {md:.4}, M(e) {me:.4}, R {r:.4}; correction {} on a book value of {}", money(debt_correction), money(book.min(debt.max(0.0)))),
+            Outcome::Market { f, md, me, r, book } => {
+                let principal = inputs.debt_note.as_ref().and_then(|n| n.book_in_f()).is_some_and(|(case, _)| case == super::debt_market::BookCase::Principal);
+                let case = if principal { "; F uses the book value of the note less the issue discount" } else { "" };
+                format!("reported fair value with ladder: F {f:.4}, M(d) {md:.4}, M(e) {me:.4}, R {r:.4}; correction {} on a book value of {}{case}", money(debt_correction), money(book.min(debt.max(0.0))))
+            }
             Outcome::Book(why) => format!("book value, R 1, correction {} ({why})", money(0.0)),
         };
         row(

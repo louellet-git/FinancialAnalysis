@@ -4,14 +4,33 @@ Updated: 2026-12-23. Status: decided 2026-12-23 by the pass rules of the design 
 
 ## Choice
 `debt_market` on (`--rules debt_market=1`). The model subtracts the debt at market value for a company with a reported fair value and a maturity ladder.
-`R = F + M(d) - M(e)`. `F` is the reported fair value over the book value of the same 10-K (date `e`). `M(date)` is the value of the ladder as bonds,
+`R = F + M(d) - M(e)`. `F` is the reported fair value over a book value of the same 10-K (date `e`; the book value rule is below). `M(date)` is the value of the ladder as bonds,
 on the GSW zero curve of that date plus `kd_spread` (A-011), with the coupon "interest expense / mean book debt". `d` is the model date.
 The correction in dollars is `(R - 1) x min(book value in F, total_debt)`. In all other cases `R = 1`.
+
+## The book value in `F`
+NB is the book value of the note (the registry pair). B is the long-term debt plus the short-term borrowings of the balance sheet of the same filing
+(the long-term debt: its variable from a tag, else the noncurrent line plus the current part; with no short-term borrowings, the long-term debt alone).
+D is the unamortized issue discount and cost of the same filing (`debt_discount_unamortized`).
+
+| Case | When | Book value in `F` |
+|---|---|---|
+| 1 | NB is not more than 1% above B, or the filing has no B | NB |
+| 2 | NB is more than 1% above B, D is above 0, and NB - D is within 1% of B or of the long-term debt alone | NB - D |
+| 3 | each other filing | none: `R = 1` |
+
+The 1% is a judgement: about one point of `F` moves the value of a company with normal debt by less than its P50 noise. It was not fitted on a value.
+
+## Limits
+- **Debt in other currencies moves with the US dollar curve.** The ladder and the fair value are totals in US dollars. The rule does not know the
+  currency of each bond, so `M(d) - M(e)` uses the US curve also for euro or yen debt (for example TMO, which has much euro debt).
+- There is no split of fixed and floating debt. Floating debt has a value near its book value, so the correction is too large for it.
+- A filer with no long-term debt that the variables can read is in case 1, also when its note has a larger scope than its balance sheet.
 
 | Limit | Value | When the limit is broken |
 |---|---|---|
 | Scope of `F` | three tag pairs, one filing and one date (`[[pair]]` in `standard_variables.toml`) | `R = 1` |
-| Book value in `F` | the smaller of the book value of the note and "long-term debt + short-term borrowings" of the balance sheet of the same filing | - |
+| Gap between two book values of one scope | 1% | case 2 or 3 |
 | `F` | 0.6 to 1.4 | `R = 1` |
 | `M` | kept in 0.6 to 1.4 | the limit value |
 | Coupon | 0.5% to 15% | `R = 1` |
@@ -34,13 +53,16 @@ The utility and bank models do not use it.
 |---|---|
 | Book value (the default before 2026-12-23) | A rise of the yields lowers the value of old debt, and the model did not see it |
 | The book value of the note alone | It can be the principal before the issue discount (UNP 2025: 33.49 against 31.81 billion US$). The model takes the smaller amount off, so the value was too high |
+| The smaller of the note and "long-term debt + short-term borrowings" (the first version) | It can bring back a pair of two scopes (TMO), and test D2 did not measure it |
 | The long-term debt of the balance sheet alone | A note can also hold the commercial paper (MDLZ 2019: 18.43 against 15.88 billion US$). `F` was then too high |
-| `M(d)` with no reported fair value | Test D1 failed: error 0.083 against 0.081 for the book value |
-| Each tag of a fair value with each tag of a book value | A mixed pair can compare two scopes: `F` is 0.04 to 0.07 too high for some pairs |
-| `R = F`, with no change for the curve | Test D2 passed: error 0.038 against 0.054 |
+| `M(d)` with no reported fair value | Test D1 failed: error 0.077 against 0.076 for the book value (second run) |
+| Each tag of a fair value with each tag of a book value | A mixed pair can compare two scopes: `F` was 0.04 to 0.07 too high for some pairs (first run) |
+| `R = F`, with no change for the curve | Test D2 passed: error 0.037 against 0.055 |
 
 ## Why this choice
-Test D2 against reported fair values, with no stock price and no fitted number. The pass is moderate: without 2022 the gain is 18%, below the pass rule of 20%.
+Test D2 against reported fair values, with no stock price and no fitted number: error 0.037 against 0.055 for "no change" (33% lower). The pass is moderate: without 2022
+the gain is 20.8%, and the pass rule is 20%. Test D3 cannot be judged for D2 as the design wrote it, because no year has 50 rows with the fixed rule; with years of 30 rows or more
+(a limit that is not in the design) the estimate is better in 10 of 14. The gate decides this point.
 Sources: `analysis/priors/debt_market_value_design_2026-12-23.md`, `debt_market_value_result_2026-12-23.md`; command `fa dcf debt-check`.
 
 ## Effect on the result

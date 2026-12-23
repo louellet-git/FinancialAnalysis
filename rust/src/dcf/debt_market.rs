@@ -2,7 +2,8 @@
 //! `analysis/priors/debt_market_value_design_2026-12-23.md`, result `debt_market_value_result_2026-12-23.md`).
 //!
 //! Only the case that passed the test is here: a company with a reported fair value of its debt and a maturity ladder.
-//! `R = F + M(d) - M(e)`: `F` is the reported fair value over the book value of the same scope and 10-K (date `e`), and `M(date)` is
+//! `R = F + M(d) - M(e)`: `F` is the reported fair value over the book value of the same scope and 10-K (date `e`; the book value
+//! rule of the design is `DebtNote::book_in_f`), and `M(date)` is
 //! the value of the ladder as bonds on the zero curve of that date plus the spread of the model. `d` is the model date.
 //! Without a reported fair value, `R = 1` (test D1 failed). The interest, the discount rate and the equity weight do not change.
 //! No price is an input.
@@ -19,11 +20,13 @@ pub(super) const F_RANGE: (f64, f64) = (0.6, 1.4);
 /// The limits of `M`.
 const M_RANGE: (f64, f64) = (0.6, 1.4);
 /// The limits of the coupon (interest expense over the mean book value).
-pub(super) const COUPON_RANGE: (f64, f64) = (0.005, 0.15);
+const COUPON_RANGE: (f64, f64) = (0.005, 0.15);
 /// The smallest number of amounts of the ladder with a positive value.
 const MIN_AMOUNTS: usize = 3;
 /// The oldest GSW row that is still the curve of the date of the 10-K (days; the age of a price, A-012).
 const CURVE_MAX_AGE_DAYS: i64 = 10;
+/// The largest gap between two book values of one scope (design, "Correction after the gate": a judgement, not fitted).
+const BOOK_GAP: f64 = 0.01;
 /// The variables of the book value of the debt, in the sequence of the test (the first with a tag value counts).
 const BOOK_VARIABLES: [&str; 4] = ["long_term_debt_total", "total_debt", "debt_carrying_amount", "long_term_debt"];
 const LADDER_VARIABLES: [&str; 6] = ["debt_maturity_year1", "debt_maturity_year2", "debt_maturity_year3", "debt_maturity_year4", "debt_maturity_year5", "debt_maturity_after_year5"];
@@ -34,10 +37,14 @@ pub struct DebtNote {
     /// The end of the fiscal year (the date `e`) and the filing date of the fair value.
     pub end: String,
     pub filed: String,
-    /// The reported fair value, and the book value of the same scope (`[[pair]]` of the registry), not above the long-term debt and
-    /// the short-term borrowings of the balance sheet of the same filing: `F` is their ratio.
+    /// The reported fair value, and the book value of the same scope in the note (`[[pair]]` of the registry): NB.
     pub fair: Option<f64>,
     pub pair_book: Option<f64>,
+    /// The long-term debt (current part included), the short-term borrowings and the unamortized issue discount and cost of the
+    /// same filing. The first two give B. All three decide which book value goes into `F` (`DebtNote::book_in_f`).
+    pub long_term: Option<f64>,
+    pub short_term: Option<f64>,
+    pub discount: Option<f64>,
     /// The book value of the debt of the same filing, for the coupon and the amount after year 5 (as in the test).
     pub book: Option<f64>,
     /// The book value at the start of the year (the end of the fiscal year before).
@@ -67,17 +74,21 @@ impl DebtNote {
             let own = BOOK_VARIABLES.iter().filter(|n| fair_filed.is_some() && b.filed_of(registry, n) == fair_filed).find_map(|n| tagged(registry, b, n));
             own.or_else(|| BOOK_VARIABLES.iter().find_map(|n| tagged(registry, b, n)))
         });
+        let own = |name: &str| tagged(registry, last, name).filter(|b| *b > 0.0 && same_filing(name));
+        // the long-term debt of the balance sheet: its variable from a tag, else the two lines of the same filing (the formula of
+        // the variable; a current part of 0 counts)
+        let long_term = own("long_term_debt_total").or_else(|| {
+            let current = tagged(registry, last, "long_term_debt_current").filter(|b| *b >= 0.0 && same_filing("long_term_debt_current"))?;
+            Some(own("long_term_debt")? + current)
+        });
         DebtNote {
             end: last.end.clone(),
             filed: fair_filed.or(last.filed.as_deref()).unwrap_or_default().to_string(),
             fair: tagged(registry, last, "debt_fair_value"),
-            pair_book: tagged(registry, last, "debt_fair_value_book").filter(|b| *b > 0.0 && same_filing("debt_fair_value_book")).map(|pair| {
-                // a note can give the principal (before the issue discount, UNP): the model takes the smaller balance sheet amount off,
-                // so the fair value is compared with that amount
-                // (long-term debt and short-term borrowings: a note can also hold the commercial paper, MDLZ)
-                let own = |name: &str| tagged(registry, last, name).filter(|b| *b > 0.0 && same_filing(name));
-                own("long_term_debt_total").map_or(pair, |b| pair.min(b + own("short_term_borrowings").unwrap_or(0.0)))
-            }),
+            pair_book: own("debt_fair_value_book"),
+            long_term,
+            short_term: own("short_term_borrowings"),
+            discount: own("debt_discount_unamortized"),
             book: BOOK_VARIABLES.iter().filter(|n| same_filing(n)).find_map(|n| tagged(registry, last, n)).filter(|b| *b > 0.0),
             book_before,
             ladder: LADDER_VARIABLES.map(|n| tagged(registry, last, n).filter(|_| same_filing(n))),
@@ -86,15 +97,51 @@ impl DebtNote {
     }
 }
 
+/// Which book value goes into `F` (design, "Correction after the gate").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BookCase {
+    /// 1: NB is not more than 1% above B, or the filing has no B: `F` uses NB.
+    Note,
+    /// 2: NB is more than 1% above B, and NB less the issue discount is within 1% of B or of the long-term debt: the note gives
+    /// the principal, and `F` uses NB - D.
+    Principal,
+    /// 3: the two have scopes that the facts do not explain: the debt stays at its book value.
+    TwoScopes,
+}
+
+impl DebtNote {
+    /// B: the long-term debt and the short-term borrowings of the balance sheet. `None` without a long-term debt.
+    pub fn balance(&self) -> Option<f64> {
+        self.long_term.map(|l| l + self.short_term.unwrap_or(0.0))
+    }
+
+    /// The case and the book value that goes into `F` (`None` in case 3). `None`: the note has no book value of a pair.
+    pub fn book_in_f(&self) -> Option<(BookCase, Option<f64>)> {
+        let note = self.pair_book?;
+        let Some(balance) = self.balance() else { return Some((BookCase::Note, Some(note))) };
+        if note <= balance * (1.0 + BOOK_GAP) {
+            return Some((BookCase::Note, Some(note)));
+        }
+        let near = |x: f64, to: f64| (x - to).abs() <= BOOK_GAP * to;
+        let net = self.discount.filter(|d| *d > 0.0).map(|d| note - d).filter(|n| near(*n, balance) || self.long_term.is_some_and(|l| near(*n, l)));
+        Some(net.map_or((BookCase::TwoScopes, None), |n| (BookCase::Principal, Some(n))))
+    }
+}
+
+/// The GSW curve of the date `end`: the last row on or before it, not older than `CURVE_MAX_AGE_DAYS`.
+pub(super) fn curve_of_end(curves: &crate::forwards::Dataset, end: &str) -> Option<CurveNumbers> {
+    super::auto::curve_on(curves, end).ok().filter(|c| {
+        let (Some(row), Some(e)) = (mapcheck::dates::parse(&c.date), mapcheck::dates::parse(end)) else { return false };
+        e - row <= CURVE_MAX_AGE_DAYS
+    })
+}
+
 /// The GSW curve of the date of each 10-K (the curve of the date `e`). A company with no note or no curve keeps the book value.
 pub fn attach(inputs: &mut [AutoInputs], cache: &Path) {
     let Some(curves) = std::fs::read_to_string(cache.join("rates").join("gsw_feds200628.csv")).ok().and_then(|t| crate::forwards::parse_gsw(&t).ok()) else { return };
     for inp in inputs {
         let Some(end) = inp.debt_note.as_ref().filter(|n| n.fair.is_some()).map(|n| n.end.clone()) else { continue };
-        inp.debt_curve = super::auto::curve_on(&curves, &end).ok().filter(|c| {
-            let (Some(row), Some(e)) = (mapcheck::dates::parse(&c.date), mapcheck::dates::parse(&end)) else { return false };
-            e - row <= CURVE_MAX_AGE_DAYS
-        });
+        inp.debt_curve = curve_of_end(&curves, &end);
     }
 }
 
@@ -123,7 +170,7 @@ pub fn market_ratio(curve: &CurveNumbers, ladder: &[f64; 6], coupon: f64, spread
 
 /// The ladder for the value: a missing amount after year 5 is the book value less the five amounts (not below 0).
 /// `None`: fewer than `MIN_AMOUNTS` amounts are positive.
-pub(super) fn full_ladder(ladder: &[Option<f64>; 6], book: f64) -> Option<[f64; 6]> {
+fn full_ladder(ladder: &[Option<f64>; 6], book: f64) -> Option<[f64; 6]> {
     let mut l = *ladder;
     if l[5].is_none() && l[..5].iter().any(Option::is_some) {
         l[5] = Some((book - l[..5].iter().map(|v| v.unwrap_or(0.0)).sum::<f64>()).max(0.0));
@@ -159,9 +206,10 @@ pub fn evaluate(note: Option<&DebtNote>, then: Option<&CurveNumbers>, now: Optio
         return Book("the last 10-K was filed after the model date");
     }
     let Some(fair) = n.fair else { return Book("no reported fair value") };
-    let Some(pair_book) = n.pair_book else { return Book("the fair value and the book value in the filing are not of the same scope (a mixed pair)") };
-    let book = n.book.unwrap_or(pair_book);
-    let f = fair / pair_book;
+    let Some((note_book, (_, in_f))) = n.pair_book.zip(n.book_in_f()) else { return Book("the fair value and the book value in the filing are not of the same scope (a mixed pair)") };
+    let Some(in_f) = in_f else { return Book("the note and the balance sheet have two scopes that the facts do not explain") };
+    let book = n.book.unwrap_or(note_book);
+    let f = fair / in_f;
     if !(F_RANGE.0..=F_RANGE.1).contains(&f) {
         return Book("fair value over book value is outside 0.6 to 1.4");
     }
@@ -176,5 +224,5 @@ pub fn evaluate(note: Option<&DebtNote>, then: Option<&CurveNumbers>, now: Optio
     let Some(then) = then else { return Book("no GSW curve on the date of the 10-K") };
     let Some(now) = now else { return Book("no curve on the model date") };
     let (me, md) = (market_ratio(then, &ladder, coupon, spread), market_ratio(now, &ladder, coupon, spread));
-    Outcome::Market { f, md, me, r: f + md - me, book: pair_book }
+    Outcome::Market { f, md, me, r: f + md - me, book: in_f }
 }
