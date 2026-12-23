@@ -10,9 +10,8 @@ text and a seen check before the code (the title test missed 5 titles); change: 
    +0.053, t 2.075 against 4.871): `analysis/priors/v6_blind_read_2026-12-03.md`. No run on its blind cuts again.
    The gap is a new hypothesis that can pass a fixed test (HoS 2026-12-22, after the owner removed the hold).
 2. Done 2026-12-22: the four-quarter base (A-047, PR 588) and the bank model (PR 605; B3 and B4 FAIL, off by default; no page, list,
-   premium or sleeve uses `bank_model=1`; a version 2 needs new years or a new cut). Now, in this order: the detection and the label of a
-   captive finance arm (`T-20261121-evaluator-captive-finance`, part 1); step 1 of `low-net-issues-french-v1` (waits for the window guard
-   and one French file); one run of `fa dcf returns` with two dated notes on the COP fault (waits for the window guard).
+   premium or sleeve uses `bank_model=1`; a version 2 needs new years or a new cut). 2026-12-23: the captive finance label FAILED two
+   times, not on main. Now: step 1 of `low-net-issues-french-v1` (waits for the window guard and one French file); one run of `fa dcf returns` with two dated notes on the COP fault (waits for the window guard).
 3. Sleeve v1 live: first build 2026-12-08 (PR 517; data cut 12-04, same 20 names as my rebuilds), 19 of 20 bought.
    The tag of 515ad21 waits for the owner. The store step after 12-09 goes to Technology and Quant.
 4. T1 fails; the frozen forecasts (PR 252) are scored about 2027-04. No weekly trade until T1 passes (Luc).
@@ -33,8 +32,8 @@ text and a seen check before the code (the title test missed 5 titles); change: 
 - Before a build, check that the store has the close of D-1; the store can lag one day.
 - A band that is shifted and still has 80% inside is too wide, not correct (Quality, 2026-12-22): read the inside share with the share below P50.
 - When main moves under an open pull request, test the merged tree on this machine before the merge.
-- Type each number from the output (0.9938 for 0.8938 was found before the push only).
-- A short window overstates how rare a level is. A stale close mixes dates in a sum: leave the row out and name it.
+- Before a test on a new list, check that the store has each input of the rule for that list (SIC codes: 12 of 1,000).
+- A stale close mixes dates in a sum: leave the row out and name it.
 - Price files are split-adjusted to TODAY: a past value per share needs the share basis of the vintage.
 - A backtest uses a table cut before its first year; compare with the equal weight of the SAME list.
 - Commit after the build and the tests pass in one chain; stage explicit paths; agents use the Edit tool only.
