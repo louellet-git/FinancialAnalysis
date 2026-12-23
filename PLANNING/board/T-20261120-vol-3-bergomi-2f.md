@@ -6,7 +6,7 @@ status: backlog
 owner: louellet-git
 head: quant
 story: E4.S3
-order: 5
+order: 92
 branch:
 created: 2026-11-20
 acceptance: `fa vol fit bergomi2f --symbol SPX` fits the forward variance curve from the VIX strip of each live expiry, then the volatility of volatility and the correlations to the SPX smile in under 10 seconds, with the error by expiry in vol points.
@@ -61,3 +61,5 @@ and no arbitrage test on closes of different times.
 `fa vol varcurve --symbol SPX` (the forward variance from the strip), `fa vol fit bergomi2f --symbol SPX [--date D]`, `fa vol price bergomi2f --params ...`, `fa vol check bergomi2f`.
 
 Needed by (2026-11-21): vol-6 (the joint SPX and VIX fit) builds on it. No check or strategy of the owner needs this model now, so it goes after the work that serves a decision of the owner (Head of Staff, 2026-11-21).
+
+**Parked, 2026-12-23** (Head of Staff): no strategy, check or decision uses the result. It starts on the word of the owner.

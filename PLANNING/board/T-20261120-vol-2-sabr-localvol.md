@@ -6,7 +6,7 @@ status: backlog
 owner: louellet-git
 head: quant
 story: E4.S3
-order: 4
+order: 91
 branch: 
 created: 2026-11-20
 acceptance: `fa vol fit sabr --symbol SPX` gives the alpha, rho and nu of each expiry of the live chain with the error in vol points, and `fa vol localvol` reprices the quoted options with a PDE to within 0.1 vol point.
@@ -62,3 +62,5 @@ and no arbitrage test on closes of different times.
 `fa vol fit sabr --symbol SPX [--beta 1]`, `fa vol surface --symbol SPX --method svi|ah`, `fa vol localvol --symbol SPX`, `fa vol reprice --method pde|mc`.
 
 Needed by (2026-11-21): the SVI part gives an arbitrage-free surface from the real chain for the price of the bot legs (`T-20261121-quant-doc-findings` B1, B2) and the butterfly relation of the register. The local volatility and PDE parts: no check or strategy needs them now.
+
+**Parked, 2026-12-23** (Head of Staff): no strategy, check or decision uses the result. It starts on the word of the owner.

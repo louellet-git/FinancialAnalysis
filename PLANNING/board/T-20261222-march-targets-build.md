@@ -2,11 +2,12 @@
 id: T-20261222-march-targets-build
 title: The March build of the dcf-stocks targets file (rebalance day 2027-03-22): the steps that must be done first
 area: trading
-status: backlog
+status: in-progress
 owner: louellet-git
 head: quant
 story: E4.S7
 order: 3
+branch: claude/quant-share-check
 created: 2026-12-22
 requested_by: louellet-git
 acceptance: The targets file of 2027-03-22 is on main through the gate of Quality and Risk, and its pull request shows each step below with its result.
@@ -22,3 +23,5 @@ Steps before the build:
 3. Prices: the closes must be current. The store closes stopped on 2026-12-15 and 2026-12-16 (`T-20261222-price-source-stop`).
 4. Share classes: `T-20261222-class-share-order` is done.
 5. Stop: if dcf-stocks is under its 10% stop, a code path for a rebalance under a stop comes first. Tell Quality and Risk in February.
+
+2026-12-23: step 2 (the share check) starts now in code. The other steps wait for March 2027.
