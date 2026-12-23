@@ -26,8 +26,8 @@
 //!
 //! The simulator is a function of the panel rows and the bars: no hidden state, the rules run in parallel.
 
-use super::cli::{check_options, opt, refuse_existing, write_new};
-use super::harness::sha256_hex;
+use super::cli::{check_options, day_of, opt, refuse_existing, write_new};
+use super::harness::{self, sha256_hex, LastDay};
 use super::panel::{check_use, read_panel, Header, PanelRow, Provenance, Want};
 use super::strategies::shuffle_permutation;
 use super::{rebalance_days, Rebalance};
@@ -40,7 +40,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 pub const USAGE: &str = "\
-fa portfolio trades --panel PANEL --cache DIR --rules RULES --out TRADES [--summary FILE] [--borrow-bp N] [--shuffle SEED]
+fa portfolio trades --panel PANEL --cache DIR --rules RULES --out TRADES [--summary FILE] [--borrow-bp N] [--shuffle SEED] [--end D]
   The trade simulator. For each rule of the grid (a TOML list), each ticker, each weekly day of the panel: a signal from the
   panel row of that day only; the trade enters at the OPEN of the first trading day after the panel day (the daily open of the
   price file, not an auction fill) and leaves at the first of the target, the stop and the time limit. The daily bars are
@@ -73,6 +73,11 @@ fa portfolio trades --panel PANEL --cache DIR --rules RULES --out TRADES [--summ
                      over the close of its own row) is permuted across the names (the same seeded permutation as
                      `fa portfolio backtest --shuffle`). The signal has no information, so the excess is noise. The header
                      holds the seed: `fa portfolio walkforward --placebo-trades` needs it.
+  --end D            the last day of the run: no panel row and no bar after it is used (a trade with no exit by then counts as unresolved,
+                     so the last weeks have too many quick exits). The header holds it as trades_end.
+  --read-window ID --read-reason TEXT   as for backtest: the windows of trade-walkforward, value-rank and value-rank-weekly
+                     (the same signal) apply. The command refuses a run that reaches one and does not name it, before it reads a bar. With no --end,
+                     the run ends on the day before the first window that the call does not name.
   Limits: the daily bars only (a stop or a target that the day range touches is filled at its price: no queue, no slippage
   beyond the cost); price returns (no dividend, a short pays none); today's list of tickers (survivorship).";
 
@@ -666,13 +671,14 @@ pub fn run_grid(rules: &[Rule], data: &[TickerData], mut sink: impl FnMut(&str) 
     Ok((stats, n_trades))
 }
 
-/// The daily bars of the tickers from the cache, by ticker (a ticker with no file is not in the map).
-pub fn load_bars(cache: &Path, tickers: &[String]) -> BTreeMap<String, Vec<Bar>> {
+/// The daily bars of the tickers from the cache up to the day `last`, by ticker (a ticker with no file is not in the map).
+pub fn load_bars(cache: &Path, tickers: &[String], last: i64) -> BTreeMap<String, Vec<Bar>> {
     tickers
         .par_iter()
         .filter_map(|t| {
             let p = crate::market::prices::read_cache(&crate::market::prices::cache_path(cache, t)).ok()?;
             let mut v: Vec<Bar> = p.into_iter().filter_map(|x| Some(Bar { day: mapcheck::dates::parse(x.date.get(..10)?)?, o: x.open, h: x.high, l: x.low, c: x.close })).collect();
+            v.retain(|b| b.day <= last);
             v.sort_by_key(|b| b.day);
             Some((t.clone(), v))
         })
@@ -748,7 +754,7 @@ pub fn head_lines(meta: &Meta, rules: &[Rule]) -> String {
 /// The number of lines of `head_lines`.
 pub const HEAD_LINES: usize = 4;
 
-const KNOWN: [&str; 7] = ["--panel", "--cache", "--rules", "--out", "--summary", "--borrow-bp", "--shuffle"];
+const KNOWN: [&str; 10] = ["--panel", "--cache", "--rules", "--out", "--summary", "--borrow-bp", "--shuffle", "--end", "--read-window", "--read-reason"];
 
 /// `fa portfolio trades`.
 pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
@@ -765,11 +771,25 @@ pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
     let rules = parse_rules(&rules_text, borrow)?;
     let panel_bytes = std::fs::read(panel_file).map_err(|e| format!("{panel_file}: {e}"))?;
     let (ph, rows) = read_panel(&String::from_utf8_lossy(&panel_bytes))?;
+    let (start, panel_end) = (mapcheck::dates::parse(ph.get("start")).ok_or("the panel header has no start")?, mapcheck::dates::parse(ph.get("end")).ok_or("the panel header has no end")?);
+    // the registered windows of the trades and of their signal, and the record of each named one, before any bar is read
+    let asked_end = day_of(args, "--end")?;
+    let permit = harness::guard_windows(repo, &harness::TRADES_AND_SIGNAL, start, asked_end.map_or(LastDay::Open, LastDay::Asked), args)?;
+    let read_files = harness::record_reads_of(repo, &permit, start, asked_end, "trades", args)?;
     let prov = Provenance::current(&cache);
     check_fresh(&ph, &prov)?;
-    let (start, end) = (mapcheck::dates::parse(ph.get("start")).ok_or("the panel header has no start")?, mapcheck::dates::parse(ph.get("end")).ok_or("the panel header has no end")?);
-    let spy = load_bars(&cache, &["SPY".to_string()]);
-    let cal: Vec<i64> = spy.get("SPY").ok_or_else(|| format!("no price file of SPY in {}", cache.display()))?.iter().map(|b| b.day).collect();
+    let spy = load_bars(&cache, &["SPY".to_string()], i64::MAX);
+    let mut cal: Vec<i64> = spy.get("SPY").ok_or_else(|| format!("no price file of SPY in {}", cache.display()))?.iter().map(|b| b.day).collect();
+    let data_end = *cal.last().ok_or("SPY has no prices")?;
+    let (last, cut_note) = match asked_end {
+        Some(d) => (d, None),
+        None => permit.open_end(data_end),
+    };
+    cal.retain(|d| *d <= last);
+    let end = panel_end.min(last);
+    for line in cut_note.iter().cloned().chain(read_files.iter().map(|p| format!("window read recorded: {p} (commit it with your work)"))) {
+        println!("{line}");
+    }
     let weekly = rebalance_days(&cal, start, end, Rebalance::Weekly);
     let n_panel_rows = rows.len();
     let mut rows = weekly_rows(rows, &weekly);
@@ -782,7 +802,7 @@ pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
         v.dedup();
         v
     };
-    let bars = load_bars(&cache, &tickers);
+    let bars = load_bars(&cache, &tickers, last);
     let data = build_data(rows, &bars);
     let t_load = t0.elapsed().as_secs_f64();
 
@@ -801,6 +821,9 @@ pub fn command(repo: &Path, args: &[String]) -> Result<(), String> {
         ("calendar", "weekly".to_string()),
     ] {
         meta.0.insert(k.to_string(), v);
+    }
+    if last < data_end {
+        meta.0.insert("trades_end".to_string(), mapcheck::dates::format(last));
     }
     let mut f = std::io::BufWriter::new(std::fs::OpenOptions::new().write(true).create_new(true).open(out_file).map_err(|e| format!("{out_file}: {e} (the command does not replace a file)"))?);
     let io = |e: std::io::Error| format!("{out_file}: {e}");

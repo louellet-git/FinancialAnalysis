@@ -47,7 +47,7 @@ a recorded reason for no model, and each report that the person uses passed the 
 
 | Story | Lead | Tickets, in order | Mark |
 |---|---|---|---|
-| E3.S1 Models for the classes that the cash-flow model does not fit | fundamental | `T-20261119-evaluator-bank` → `T-20261120-evaluator-utility` → `T-20261119-evaluator-insurer` → `T-20261119-evaluator-reit` → `T-20261121-evaluator-captive-finance` → `T-20261119-evaluator-other-classes` (the fund look-through is in E3.S5) | next |
+| E3.S1 Models for the classes that the cash-flow model does not fit | fundamental | `T-20261119-evaluator-bank` → `T-20261120-evaluator-utility` → `T-20261119-evaluator-insurer` → `T-20261119-evaluator-reit` → `T-20261121-evaluator-captive-finance` → `T-20261119-evaluator-other-classes` (done; the fund look-through is in E3.S5) | next |
 | E3.S2 The judgments of the ticker models become rules | fundamental | `T-20261121-dcf-engine-from-tickers` (closed) → `T-20261222-base-revenue-four-quarters` | now |
 | E3.S3 Ticker reports | fundamental | `T-20261025-ibm-q2-grading`, `T-20261119-duol-depth` (a decision of the person), `T-20261025-orcl-frontier-run` | next |
 | E3.S4 Old tickets | fundamental | `T-20261119-engine-fixed-answer-tests` (names Pytest; the repo has no Python), `T-20261025-v3-reproducibility-drift` (names a Python module) | old |
@@ -63,7 +63,7 @@ State: alpha-1 stopped at gate 1. Two paper sleeves run a test rule with no edge
 | Story | Lead | Tickets, in order | Mark |
 |---|---|---|---|
 | E4.S1 The algo engine runs each day | quant | pull request 131 (`fa algo`; waits for the live run of the person, 2026-11-23) → the continuous option capture (a part of `T-20261121-arb-invariants`) → `T-20261121-algo-host-gcp` (technology) → `T-20261121-algo-paper-orders` (done), `T-20261203-alpaca-403-kind` | hold |
-| E4.S2 Checks of prices that must agree | quant | the arbitrage register (`T-20261121-arb-invariants`, in review on its branch) → `T-20261120-arb-3-index-parity-box` → `T-20261120-arb-4-futures-basis` (steps 2 and 3); the two checks become relations of the register | now |
+| E4.S2 Checks of prices that must agree | quant | the arbitrage register (`T-20261121-arb-invariants`, in progress). `T-20261120-arb-3-index-parity-box` and `T-20261120-arb-4-futures-basis` are closed with no build (no exchange quotes) | now |
 | E4.S3 Volatility models | quant | `T-20261120-vol-2-sabr-localvol` (the SVI part; the bot leg prices need it), `T-20261120-vol-3-bergomi-2f`, `T-20261120-vol-4-rough-bergomi`, `T-20261120-vol-5-quintic-pdv`, `T-20261120-vol-6-joint-spx-vix` | next |
 | E4.S4 The studies are engine code, and their defects are closed | quant | `T-20261121-quant-engine-integration` with its builds (`T-20261121-trade-grids`, `T-20261121-recon-lasting`, `T-20261121-selftest-golden`, on their branches), `T-20261121-quant-doc-findings` (done) (B1 to B4 before a new bot result) | now, next |
 | E4.S5 Paper desk | owner | `T-20261120-paper-desk` (decision 1 is decided: the Alpaca paper account), `T-20261119-options-paper-test`, `T-20261121-paper-alpaca-chain` (the chain source after the Cboe stop) | hold (no strategy passed) |
