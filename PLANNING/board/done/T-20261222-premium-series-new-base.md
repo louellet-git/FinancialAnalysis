@@ -2,7 +2,7 @@
 id: T-20261222-premium-series-new-base
 title: One new version of the premium series on the new base (the last four quarters), all weeks, run once in chunks
 area: research
-status: review
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: technology
@@ -78,3 +78,7 @@ no empty value, six boundary rows equal ("overlap SAME"), code commit 3c688fc562
 `session_015ReypK63sQG8r9v5W2V343`, folder `/home/user/run-out/`; they are not in the repo), and the rules of the weekly run.
 
 2026-12-23 (Head of Technology): the store write waits for the poison and truncation tests of Fundamental Research. The values files of each ticker do not go into the store: the command makes them again for a week.
+
+2026-12-23, 21:52 UTC (Head of Technology): the tests of Fundamental Research pass (record d22f63fc). The series is in the store: `series/premium-full/3c688fc56283/` with its record in `meta.json`
+(store commit db6f09ef6); the README of `series/premium/` says that its points are on the old base and that the two are not joined. The rules of the weekly run stay as they are
+(old base) while the weekly run is stopped (row J1 of the owner page). Done.

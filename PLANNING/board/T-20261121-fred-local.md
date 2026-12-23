@@ -104,3 +104,6 @@ FRED file leaves the store; (3) the H.15 reader must change before 2027-03-31; (
 **2026-12-23, 22:00 UTC (Head of Technology).** The daily Treasury curves are in the store for all years: nominal from 1990, real from 2003 (store commit 0fe2dd27e, 55 files,
 public domain). So DFII10 needs no FRED file: the Treasury series is equal to it on all 5,504 days to 2024. The month mean of the nominal 10Y is within 0.005 of GS10 (Board)
 on 443 months. The 15 files stay for now (answer 4 of the inventory). In work on this branch: `fa sync` stops the download of the 8 HQMCB series, which `fa bonds hqm get` replaces.
+
+2026-12-23, 22:20 UTC: the data set `fred` is out of `fa sync`. What stays: payrolls and the CPI (the terms of the BLS), `signal_b.rs` and `base_sleeve.rs` with the FRED path of TB3MS (only when the
+file leaves the store), `fa rates fred` and `fa rates check` with the unused `load_fred` (when `rates.rs` is free), and the H.15 reader before 2027-03-31.
