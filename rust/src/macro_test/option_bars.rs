@@ -207,6 +207,11 @@ pub fn file_of(cache: &Path, underlying: &str, month: &str) -> PathBuf {
     cache.join(underlying).join("option_bars").join(format!("{month}.json"))
 }
 
+/// Each file has Alpaca prices, so git must not take one (`live_closes::refuse_price_file`).
+fn refuse_git(cache: &Path, symbols: &[String], months: &[String]) -> Result<(), String> {
+    symbols.iter().flat_map(|t| months.iter().map(move |m| file_of(cache, t, m))).try_for_each(|f| crate::market::live_closes::refuse_price_file(&f))
+}
+
 fn median(mut v: Vec<usize>) -> usize {
     v.sort_unstable();
     v.get(v.len() / 2).copied().unwrap_or(0)
@@ -296,6 +301,8 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, CmdError> {
         return Ok(0);
     }
     let a = parse_args(repo, args).map_err(Usage)?;
+    let all = months(&a.from, &a.to).map_err(Usage)?;
+    refuse_git(&a.cache, &a.symbols, &all).map_err(Data)?;
     let keys = Keys::read(repo).ok_or_else(|| Data(format!("set {} and {} (environment or .env)", alpaca::KEY_ID_ENV, alpaca::SECRET_ENV)))?;
     let client = {
         let k = keys.clone();
@@ -307,7 +314,6 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, CmdError> {
             }),
         )
     };
-    let all = months(&a.from, &a.to).map_err(Usage)?;
     let today = dates::format(dates::today());
     let read_time = crate::market::options::utc_stamp(crate::portfolio::harness::now_secs()).0;
     let feed = alpaca::feed_from_env();
@@ -362,6 +368,18 @@ mod tests {
 
     fn data(contracts: Vec<Item>) -> MonthData {
         MonthData { underlying: "URA".into(), month: "2024-02".into(), day: "2024-02-29".into(), spot: 30.4, feed: FEED_NOTE.into(), read_time: "t".into(), contracts }
+    }
+
+    #[test]
+    fn no_option_bar_goes_into_a_clone_of_the_store() {
+        let d = std::env::temp_dir().join(format!("fa_option_bars_git_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let (symbols, all) = (["URA".to_string()], ["2024-02".to_string()]);
+        assert!(refuse_git(&d, &symbols, &all).is_ok(), "a cache with no git is permitted");
+        assert!(std::process::Command::new("git").args(["init", "-q"]).arg(&d).status().unwrap().success());
+        assert!(refuse_git(&d, &symbols, &all).unwrap_err().contains("git can take this file"));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

@@ -78,6 +78,16 @@ fn the_roe_and_the_payout_of_a_year_follow_the_definitions() {
     assert_eq!(roe_years(&[YearData { end: "2021-03-31".into(), ..Default::default() }])[0].year, 2020);
 }
 
+#[test]
+fn a_fiscal_year_whose_end_is_not_a_date_gives_no_roe_and_no_payout() {
+    let year = |end: &str| YearData { end: end.into(), net_income_common: Some(120.0), dividends: Some(70.0), equity_common: Some(1000.0), ..Default::default() };
+    let good = roe_years(&[year("2020-12-31"), year("2021-12-31")]);
+    assert!(good[1].roe.is_some() && good[1].payout.is_some());
+    let bad = roe_years(&[year("2020-12-31"), year("2021-13-31")]);
+    assert_eq!((bad[1].year, bad[1].roe, bad[1].payout, bad[1].net_payout), (0, None, None, None));
+    assert_eq!(bad.len(), 2); // one row for each year stays
+}
+
 /// 30 companies, nine ROE values each: the value is 0.06 + 0.02 m with m = (c + 2 t) mod 5, so each of the five values is in 54 of 270 company-years: the median
 /// is 10% exactly. The payout of the company-year number i of 300 is i / 299: a straight line, so P10 = 0.1, P50 = 0.5 and P90 = 0.9 exactly (the
 /// percentile has the index (n - 1) q).

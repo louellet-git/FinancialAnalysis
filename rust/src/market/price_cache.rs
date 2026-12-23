@@ -81,6 +81,16 @@ fn valid_meta(cache: &Path, ticker: &str, rows: &[PricePoint]) -> Option<Meta> {
     agrees.then_some(m)
 }
 
+/// The file and the source of the prices of a ticker, for the text of a command: `data/raw/<T>/prices.json, source tiingo`.
+/// No source when no record agrees with the file.
+pub fn file_text(cache: &Path, ticker: &str) -> String {
+    let file = format!("data/raw/{}/prices.json", ticker.to_uppercase());
+    match history(cache, ticker).and_then(|rows| valid_meta(cache, ticker, &rows)) {
+        Some(m) => format!("{file}, source {}", m.source),
+        None => file,
+    }
+}
+
 /// The history of a ticker (as the older readers see it), if there is a cache file.
 pub fn history(cache: &Path, ticker: &str) -> Option<Vec<PricePoint>> {
     let path = prices_path(cache, ticker);
@@ -274,6 +284,12 @@ pub fn update_with(cache: &Path, ticker: &str, mut order: Vec<&dyn PriceSource>,
     }
     let mut reasons = Vec::new();
     for src in order {
+        if src.name() == "alpaca" {
+            if let Err(e) = super::live_closes::refuse_price_file(&super::prices::cache_path(cache, ticker)) {
+                reasons.push(format!("alpaca: {e}"));
+                continue;
+            }
+        }
         match attempt(src, ticker, &existing, opt, run) {
             Ok((rows, added, full, note)) => {
                 let mut meta = meta_for(&rows, src.name(), if src.adjusts_dividends() { ADJUSTED_ALL } else { ADJUSTED_SPLITS }, &opt.today);
@@ -353,14 +369,20 @@ pub fn update_many(cache: &Path, tickers: &[String], src: &dyn PriceSource, opt:
     let adjusted = if src.adjusts_dividends() { ADJUSTED_ALL } else { ADJUSTED_SPLITS };
     let mut todo: Vec<(usize, Option<String>)> = Vec::new(); // (index, overlap start; None = full history)
     for (i, t) in tickers.iter().enumerate() {
-        match load_existing(cache, t) {
-            Some((_, m)) if !opt.full && !opt.forced && !opt.again && m.updated == opt.today => on_status(i, &Status::Current),
-            Some((rows, m)) if !opt.full && m.source == src.name() && m.adjusted == adjusted => {
-                let from = rows.last().and_then(|p| add_days(&p.date, -OVERLAP_DAYS));
-                todo.push((i, from));
-            }
-            _ => todo.push((i, None)),
+        let existing = load_existing(cache, t);
+        if existing.as_ref().is_some_and(|(_, m)| !opt.full && !opt.forced && !opt.again && m.updated == opt.today) {
+            on_status(i, &Status::Current);
+            continue;
         }
+        // before the request of the group (`update_with` refuses the write too)
+        if src.name() == "alpaca" {
+            if let Err(e) = super::live_closes::refuse_price_file(&super::prices::cache_path(cache, t)) {
+                on_status(i, &Status::Failed(format!("alpaca: {e}")));
+                continue;
+            }
+        }
+        let from = existing.filter(|(_, m)| !opt.full && m.source == src.name() && m.adjusted == adjusted).and_then(|(rows, _)| rows.last().and_then(|p| add_days(&p.date, -OVERLAP_DAYS)));
+        todo.push((i, from));
     }
     for full in [false, true] {
         let group: Vec<&(usize, Option<String>)> = todo.iter().filter(|(_, f)| f.is_none() == full).collect();

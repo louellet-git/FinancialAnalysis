@@ -39,13 +39,9 @@ use std::fmt;
 
 pub type Day = i64;
 
+/// Days from 1970-01-01: the one copy is `mapcheck::dates::days_from_civil` (helper rules, T-20261206).
 pub fn days_from_civil(y: i64, m: i64, d: i64) -> Day {
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
+    mapcheck::dates::days_from_civil(y, m, d)
 }
 
 /// Day number -> (year, month, day): the one copy is `mapcheck::dates::civil_from_days` (RF stage 2).
@@ -582,19 +578,29 @@ mod tests {
         (y, m, d)
     }
 
-    /// RF stage 2 finding: this copy and `mapcheck::dates::days_from_civil` are equal for the months -20 to 14 (all valid months and the
-    /// month 13 and 14 of a month step) and differ for a month of 15 or more or of -21 or less. Both stay; Quality and Risk decides.
+    /// The body of `days_from_civil` in this file before the helper rules (T-20261206).
+    fn old_days_from_civil(y: i64, m: i64, d: i64) -> Day {
+        let y = if m <= 2 { y - 1 } else { y };
+        let era = y.div_euclid(400);
+        let yoe = y - era * 400;
+        let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        era * 146_097 + doe - 719_468
+    }
+
+    /// One rule: `mapcheck::dates` makes the day number. It gives the output of the old copy for all valid months.
     #[test]
-    fn days_from_civil_and_the_mapcheck_copy_differ_only_for_a_month_out_of_minus_20_to_14() {
+    fn days_from_civil_is_the_mapcheck_function_and_gives_the_old_output_for_all_valid_months() {
         for y in -1200..=3200 {
-            for m in -20..=14 {
+            for m in 1..=12 {
                 for d in -2..=33 {
-                    assert_eq!(days_from_civil(y, m, d), mapcheck::dates::days_from_civil(y, m, d), "{y}-{m}-{d}");
+                    assert_eq!(days_from_civil(y, m, d), old_days_from_civil(y, m, d), "{y}-{m}-{d}");
                 }
             }
         }
-        assert_ne!(days_from_civil(2024, 15, 1), mapcheck::dates::days_from_civil(2024, 15, 1));
-        assert_ne!(days_from_civil(2024, -21, 1), mapcheck::dates::days_from_civil(2024, -21, 1));
+        for m in [-21, 15] {
+            assert_eq!(days_from_civil(2024, m, 1), mapcheck::dates::days_from_civil(2024, m, 1), "{m}");
+        }
     }
 
     #[test]

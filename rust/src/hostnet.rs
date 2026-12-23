@@ -1,6 +1,6 @@
 //! One request queue for each host.
 //!
-//! Each outside site (Nasdaq, Yahoo, Cboe, Treasury, FRED and so on) has one slot here. A request to a host
+//! Each outside site (Nasdaq, Cboe, Treasury, FRED and so on) has one slot here. A request to a host
 //! locks the slot of that host, waits until the pause of the caller has passed since the last request to the
 //! same host, makes the request, and writes down the time. So:
 //!
@@ -24,12 +24,11 @@ use std::time::{Duration, Instant};
 pub const USER_AGENT: &str = "FinancialAnalysis fa (personal research)";
 
 /// The host groups: (group name, host names). A host that is not here is its own group.
-pub const GROUPS: [(&str, &[&str]); 17] = [
+pub const GROUPS: [(&str, &[&str]); 16] = [
     ("sec", &["data.sec.gov", "www.sec.gov", "sec.gov"]),
     ("nasdaq", &["api.nasdaq.com"]),
     ("alpaca", &["data.alpaca.markets", "paper-api.alpaca.markets", "api.alpaca.markets"]),
     ("tiingo", &["api.tiingo.com"]),
-    ("yahoo", &["query1.finance.yahoo.com", "query2.finance.yahoo.com"]),
     ("cboe", &["cdn.cboe.com", "www.cboe.com"]),
     ("treasury", &["home.treasury.gov"]),
     ("nyfed", &["markets.newyorkfed.org"]),
@@ -330,16 +329,16 @@ mod tests {
 
     #[test]
     fn yahoo_gets_no_request_and_no_count() {
-        let e = get("https://query1.finance.yahoo.com/v8/finance/chart/SPY", &[], 0.0).unwrap_err();
+        let url = "https://query1.finance.yahoo.com/v8/finance/chart/SPY";
+        let e = get(url, &[], 0.0).unwrap_err();
         assert!(e.contains("the terms of Yahoo"), "{e}");
-        assert_eq!(stats().get("yahoo").map_or(0, |s| s.requests), 0);
+        assert_eq!(stats().get(&group_of_url(url)).map_or(0, |s| s.requests), 0);
     }
 
     #[test]
     fn hosts_have_groups() {
         assert_eq!(host_of_url("https://api.nasdaq.com/api/quote/IBM/info?assetclass=stocks"), "api.nasdaq.com");
         assert_eq!(group_of_url("https://api.nasdaq.com/api/x"), "nasdaq");
-        assert_eq!(group_of_url("https://query1.finance.yahoo.com/v8/finance/chart/IBM"), "yahoo");
         assert_eq!(group_of_url("https://api.stlouisfed.org/fred/series/observations?api_key=K"), "fred");
         assert_eq!(group_of_url("https://fred.stlouisfed.org/graph/fredgraph.csv?id=X"), "fred");
         assert_eq!(group_of_url("https://www.atlantafed.org/-/media/x.xlsx"), "atlantafed");
@@ -378,7 +377,7 @@ mod tests {
         assert_eq!(timeout_of("fred"), 30);
         assert_eq!(timeout_of("nasdaq"), 30);
         assert!(timeout_of("cftc") >= 60 && timeout_of("federalreserve") >= 60);
-        assert!(["fred", "nasdaq", "yahoo", "cftc", "other"].iter().all(|h| timeout_of(h) <= 60));
+        assert!(["fred", "nasdaq", "cftc", "other"].iter().all(|h| timeout_of(h) <= 60));
         assert_eq!(timeout_of("atlantafed"), 90);
         assert_eq!(group_of_url("https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"), "cboe");
     }

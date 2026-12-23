@@ -41,3 +41,7 @@ Part 1 has a use only when part 2 or the state command (E7.S3) reads its output.
 input gives no file and a red run). Part 3: the point of 2026-12-18 with run-time closes is in the store, and `tools/premium_point.sh` of the store does
 the next points (one script: run, checks, commit, push). The workflow `weekly-premium` has no schedule, because it would use the old closes. The state
 command refuses a premium older than 14 days, so the task with the key must run each week and not each month: asked of the Head of Staff.
+
+2026-12-23, later (Head of Technology). Hold on numbers from Alpaca closes: no such value goes into the store (the exchange terms in `docs/DATA-SOURCES.md`). So part 3 waits
+for the owner's answer on the terms. `tools/premium_point.sh` of the store runs in dry mode only, and its full run was never tested. The Saturday step
+writes the state with `--no-premium` and starts when that option is on main (`T-20261223-state-no-premium`).

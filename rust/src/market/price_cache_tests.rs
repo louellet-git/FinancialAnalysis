@@ -193,6 +193,21 @@ fn a_stored_yahoo_file_gets_no_new_row_and_no_replacement_unless_a_source_is_nam
 }
 
 #[test]
+fn an_alpaca_row_does_not_go_into_a_clone_of_the_store() {
+    let d = dir("alpaca-git");
+    assert!(std::process::Command::new("git").args(["init", "-q"]).arg(&d).status().unwrap().success());
+    let sources = |rows: Vec<Row>| vec![fake("nasdaq", false, vec![]).0, fake("alpaca", false, rows).0];
+    let status = update_ticker(&d, "AAA", &sources(series(30)), &opt("2026-11-20"), &mut Run::default());
+    assert!(matches!(&status, Status::Failed(e) if e.contains("must not go into the store")), "{status:?}");
+    assert!(!crate::market::prices::cache_path(&d, "AAA").exists());
+    // an other source writes there, and a cache with no git takes the rows
+    let status = update_ticker(&d, "AAA", &[fake("nasdaq", false, series(30)).0], &opt("2026-11-20"), &mut Run::default());
+    assert!(matches!(status, Status::Updated { .. }), "{status:?}");
+    let status = update_ticker(&dir("alpaca-plain"), "AAA", &sources(series(30)), &opt("2026-11-20"), &mut Run::default());
+    assert!(matches!(&status, Status::Updated { source, .. } if source == "alpaca"), "{status:?}");
+}
+
+#[test]
 fn legacy_cache_without_record_is_yahoo_and_a_record_that_disagrees_is_ignored() {
     let d = dir("legacy");
     std::fs::create_dir_all(d.join("OLD")).unwrap();
@@ -208,6 +223,18 @@ fn legacy_cache_without_record_is_yahoo_and_a_record_that_disagrees_is_ignored()
     more.push(PricePoint { date: "2024-03-01".into(), open: 1.0, high: 1.0, low: 1.0, close: 1.0, volume: 1 });
     std::fs::write(prices_path(&d, "OLD"), serde_json::to_string(&more).unwrap()).unwrap();
     assert_eq!(last_close(&d, "OLD").unwrap().source, "cache (no source record)");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn the_file_text_names_the_source_of_the_record() {
+    let d = dir("text");
+    std::fs::create_dir_all(d.join("T")).unwrap();
+    let rows: Vec<PricePoint> = series(3).iter().map(|r| to_point(r, true)).collect();
+    std::fs::write(prices_path(&d, "T"), serde_json::to_string(&rows).unwrap()).unwrap();
+    assert_eq!(file_text(&d, "t"), "data/raw/T/prices.json", "no record, no source");
+    std::fs::write(meta_path(&d, "T"), serde_json::to_string(&meta_for(&rows, "yahoo", ADJUSTED_ALL, "2024-01-03")).unwrap()).unwrap();
+    assert_eq!(file_text(&d, "T"), "data/raw/T/prices.json, source yahoo");
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -321,6 +348,17 @@ fn many_tickers_use_batch_requests_and_keep_the_cache_rules() {
     update_many(&d, &names, &src, &opt("2024-02-07"), &mut run, |i, s| statuses[i] = s.clone());
     assert!(statuses.iter().all(|s| matches!(s, Status::Updated { full: true, .. })), "{statuses:?}");
     assert_eq!(*single_calls.borrow(), 3, "one full request for each ticker");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_batch_of_alpaca_asks_nothing_for_a_clone_of_the_store() {
+    let d = crate::market::live_closes::git_folder("batch");
+    let src = Batch { rows: Rc::new(RefCell::new(series(10))), batch_calls: Rc::new(RefCell::new(vec![])), single_calls: Rc::new(RefCell::new(0)) };
+    let mut statuses = vec![Status::Current; 2];
+    update_many(&d, &["AAA".into(), "BBB".into()], &src, &opt("2024-02-05"), &mut Run::default(), |i, s| statuses[i] = s.clone());
+    assert!(statuses.iter().all(|s| matches!(s, Status::Failed(e) if e.contains("must not go into the store"))), "{statuses:?}");
+    assert!(src.batch_calls.borrow().is_empty() && *src.single_calls.borrow() == 0, "no request");
     let _ = std::fs::remove_dir_all(&d);
 }
 
