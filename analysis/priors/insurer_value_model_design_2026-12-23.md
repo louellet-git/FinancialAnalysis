@@ -163,7 +163,7 @@ This section wins over all sections above. Points 4 and 5 of section 10 are out.
 ## 12. Corrections after the build (2026-12-23, before a score). This section wins.
 
 No score was run. The simulation ran on the cuts 2014 to 2024 (a correct model passes the four cells together in 50.9% of 1,000 simulations, with a
-standard error of 1.6 points). That output is not used.
+standard error of 1.6 points). The head saw this number before the change of point 1. That output is not used.
 
 1. **The first cut is 2016, not 2014.** The base years 2012 to 2015 are blind years of the repo (`rust/src/dcf/blind.rs`), and a score command that
    holds one is refused. The design missed this rule. The guard stays. P1 and P2: cuts 2016 to 2024. P3 and P4: cuts 2016 to 2022.
