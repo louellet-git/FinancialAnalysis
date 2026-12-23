@@ -71,6 +71,10 @@ The level shows the fault. Against the same-scope pairs of the same year, the ra
 `DebtLongtermAndShorttermCombinedAmountFairValue` with `DebtLongtermAndShorttermCombinedAmount`. Each other pair gives R = 1.
 Also in this group the better years are 10 of 14 (years with 30 rows or more).
 
+**The 45 companies that leave today (84 less 39)**, by pair. The reason is the same for each: the two tags do not have the same definition, so their ratio is not a price.
+- `DebtInstrumentFairValue` with a book tag of another family: 29 (`LongTermDebt` 19, the combined debt 5, the tags with leases 3, noncurrent 2).
+- `LongTermDebtFairValue` with a book tag of another family: 16 (`DebtInstrumentCarryingAmount` 8, the tags with leases 5, the combined debt 2, noncurrent 1).
+
 ## Rows that are out
 149 of 1,885 fiscal years have a ratio outside 0.6 to 1.4. Of the 216 companies with a ratio inside, 67 have no row in D2 (no year before, no ladder or no interest).
 
