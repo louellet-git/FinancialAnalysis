@@ -10,7 +10,7 @@ order: 0.9
 story: E5.S2
 branch: claude/no-yahoo-loaders
 created: 2026-12-23
-acceptance: "`fa trade fetch` makes no request to Yahoo and says in one plain message what stops (the hourly and 5-minute bars, VIX, VXN, VIX1D, IRX); SPY daily gets its days after the stored history from the run-time read of Alpaca, with the overlap check; the stored files and the leaderboard on them do not change."
+acceptance: "`fa trade fetch` makes no request to Yahoo and says in one plain message what stops (the hourly and 5-minute bars, VIX, VXN, VIX1D, IRX); the stored files and the leaderboard on them do not change."
 ---
 Decision of the Head of Staff, 2026-12-23 (00:54 UTC). The terms of Yahoo (section 2(d), read 2026-12-23) forbid automated access without permission
 (`docs/research/estimates-source-2026-12-23.md`). No new use starts. Quality and Risk rules on the present use and on the stored Yahoo files; delete no stored file before that.
@@ -32,3 +32,4 @@ strategy needs one.
   and 5-minute files, not `SPY_1d.csv`. The beta of `dcf/auto.rs` reads `SPY/prices.json` first, and `--live-closes` extends that file.
 - **Open:** the second part of the acceptance line needs a decision of the Head of Quant Research: build it when a strategy has a VIX source, or
   remove it from the acceptance line.
+- 2026-12-23: the line on new SPY days left the acceptance (proposal of Technology to Quant, no objection at the pull request). A strategy with a VIX source gets a new ticket.
