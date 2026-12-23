@@ -108,6 +108,8 @@ pub struct TargetsRun {
     extra_plan: Option<BTreeMap<String, (Side, i64)>>,
     /// The cap of the day is set once the plan of the order day is known (the names whose target is not the held position).
     cap_set: bool,
+    /// The sells of the rule of the day: name -> the units that the sleeve keeps after the sell. A name above it is not sold yet.
+    sell_down_to: BTreeMap<String, i64>,
     /// (Gate cycle 2) The names that got an order of the rule on the order day of the targets file (sent, from the broker history or this
     /// firing). A target name off its target without one is never retried (6 g: no new sizing): an ALERT at the end of each order day.
     day0_ordered: BTreeSet<String>,
@@ -172,6 +174,7 @@ impl TargetsRun {
             stop_numbers: None,
             extra_plan: None,
             cap_set: false,
+            sell_down_to: BTreeMap::new(),
             day0_ordered: BTreeSet::new(),
             cap_logged: false,
             close_parts: BTreeSet::new(),
@@ -394,6 +397,7 @@ impl TargetsRun {
             let rem = paper::dcf_remaining(&report_orders, &self.tdate, &today);
             self.cap = targets::order_day_cap(rem.len());
             self.cap_set = true;
+            self.sell_down_to = rem.iter().filter(|(_, (side, _))| *side == Side::Sell).map(|(n, (_, left))| (n.clone(), (self.held.get(n).copied().unwrap_or(0) - left).max(0))).collect();
             self.extra_plan = Some(rem);
         }
         let line = match self.order_day {
@@ -575,14 +579,16 @@ impl TargetsRun {
         self.quotes.get(n).map(|q| (q.1 + q.2) / 2.0).or_else(|| self.fill_prices.get(n).copied())
     }
 
-    /// The held names with no usable quote that the rule sells (not in the file, or worth more than their target at the last known price; a name with
-    /// no known price counts too).
-    fn sells_with_no_quote(&self) -> Vec<String> {
+    /// The held names that the rule sells and that are not sold yet, whatever the reason: a sell of the plan of the day that is not filled (not sent,
+    /// refused or open), or a name with no usable quote that is not in the file, is worth more than its target at the last known price, or has no
+    /// known price.
+    fn unsold_names(&self) -> Vec<String> {
         let over = |n: &String, u: i64| {
             let goal = self.targets.iter().find(|t| t.ticker == *n).map_or(0.0, |t| t.weight * self.capital);
             self.mark(n).is_none_or(|m| m * u as f64 / UNITS_PER_SHARE as f64 > goal)
         };
-        self.held.iter().filter(|(n, u)| **u > 0 && self.no_quote.contains(*n) && !self.done_today.contains(*n) && over(n, **u)).map(|(n, _)| n.clone()).collect()
+        let no_quote = |n: &String, u: i64| self.no_quote.contains(n) && !self.done_today.contains(n) && over(n, u);
+        self.held.iter().filter(|(n, u)| **u > 0 && (self.sell_down_to.get(*n).is_some_and(|keep| **u > *keep) || no_quote(n, **u))).map(|(n, _)| n.clone()).collect()
     }
 
     fn mid(&self, n: &str) -> Option<f64> {
@@ -649,11 +655,13 @@ impl TargetsRun {
             let off = all.len() + unpriced.len();
             let cap = targets::order_day_cap(off);
             let line = json!({"kind": "targets_cap", "names_off_target": off, "cap": cap, "no_price": unpriced, "plan": all.iter().map(|o| json!({"ticker": o.ticker, "sell": o.sell, "qty": format!("{:.4}", o.qty)})).collect::<Vec<_>>()});
-            cap_line = Some((cap, line));
+            let down_to = all.iter().filter(|o| o.sell).map(|o| (o.ticker.clone(), (self.held.get(&o.ticker).copied().unwrap_or(0) - (o.qty * UNITS_PER_SHARE as f64).round() as i64).max(0))).collect();
+            cap_line = Some((cap, line, down_to));
         }
-        if let Some((cap, line)) = cap_line {
+        if let Some((cap, line, down_to)) = cap_line {
             self.cap = cap;
             self.cap_set = true;
+            self.sell_down_to = down_to;
             self.log(line);
         }
         for n in notes.into_iter().filter(|n| n.starts_with("ALERT")) {
@@ -800,9 +808,9 @@ impl TargetsRun {
             // loss of a held name is never counted as cash.
             let open_buys: f64 = self.open.iter().filter(|o| !o.sell).map(|o| (o.units - o.filled) as f64 / UNITS_PER_SHARE as f64 * self.mark(&o.ticker).unwrap_or(0.0)).sum();
             let own_cash = self.start_capital + self.cash_all - open_buys;
-            // A buy ahead of a sell that waits for a quote (6 g, Quality and Risk, 2026-12-22): the name to sell counts as still held, at its full value,
+            // A buy ahead of a sell that is not done (6 g, Quality and Risk, 2026-12-22): the name to sell counts as still held, at its full value,
             // in the sleeve's cash and in its gross exposure. A buy that does not fit waits for the sell; it is not a refusal of the day.
-            let waiting = self.sells_with_no_quote();
+            let waiting = self.unsold_names();
             if !waiting.is_empty() {
                 let gross: Option<f64> = self.held.iter().filter(|(_, u)| **u != 0).map(|(s, u)| self.mark(s).map(|m| m * *u as f64 / UNITS_PER_SHARE as f64)).sum();
                 let why = match gross {
@@ -813,7 +821,7 @@ impl TargetsRun {
                 };
                 if let Some(why) = why {
                     if self.wait_logged.insert(n.to_string()) {
-                        self.log(json!({"kind": "targets_note", "ticker": n, "note": format!("the buy waits for the sell of {}, which has no usable quote: {why}", waiting.join(", "))}));
+                        self.log(json!({"kind": "targets_note", "ticker": n, "note": format!("the buy waits for the sell of {}: {why}", waiting.join(", "))}));
                     }
                     return;
                 }
@@ -1379,7 +1387,7 @@ mod tests {
         b.borrow_mut().equity = 99_000.0;
         assert!(run(&b, vec![target("AAA", 0.05)], &Buf::default()).start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap_err().contains("account daily loss stop"));
         // The sleeve's own cash: a sleeve that holds 19,500 USD of BBB (bought today, so no sell of BBB today: one order a name a day) has 500 USD
-        // of its own: the buy of 1,000 USD of AAA is refused, although the account has the cash.
+        // of its own: the buy of 1,000 USD of AAA does not go, although the account has the cash. BBB is not in the file, so AAA waits for its sell.
         let b = broker();
         b.borrow_mut().orders.push(json!({"id": "x1", "client_order_id": "fa-2027-03-22-dcf-stocks-targets-BBB-0001", "symbol": "BBB", "side": "buy", "status": "filled", "qty": "195", "filled_qty": "195", "filled_avg_price": "100", "submitted_at": "2027-03-22T13:40:00Z"}));
         b.borrow_mut().positions.push(("BBB".into(), "195".into()));
@@ -1387,7 +1395,8 @@ mod tests {
         let mut r = run(&b, vec![target("AAA", 0.05)], &buf);
         r.start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap();
         loop_for(&mut r, ms(T, 10, 0), 10);
-        assert!(buf.lines().iter().any(|v| v["kind"] == "targets_refused" && v["ticker"] == "AAA" && v["reason"].as_str().unwrap().contains("the sleeve's own cash")), "{:?}", buf.lines());
+        assert!(buf.lines().iter().any(|v| v["kind"] == "targets_note" && v["ticker"] == "AAA" && v["note"].as_str().unwrap().contains("the buy waits for the sell of BBB")), "{:?}", buf.lines());
+        assert!(ordered(&b).iter().all(|n| n != "AAA"));
         // A kill file stops the run: the open orders are cancelled, the positions are kept.
         let dir = std::env::temp_dir().join(format!("fa-targets-kill-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
@@ -1829,15 +1838,15 @@ mod tests {
 
     #[test]
     fn the_sleeve_cash_is_the_capital_plus_the_cash_flows_so_a_loss_is_not_cash() {
-        // 195 BBB bought today at 100 (19,500 of the capital 20,000); now BBB is 50. Marked positions would leave 20,000 - 9,750 = 10,250 "cash";
-        // the cash flows leave 500: the buy of 1,000 USD of AAA is refused.
+        // 195 BBB bought today at 100 (19,500 of the capital 20,000); now BBB is 5, below its target of 1,000 USD, so no sell is open. Marked positions
+        // would leave 20,000 - 975 = 19,025 "cash"; the cash flows leave 500: the buy of 1,000 USD of AAA is refused.
         let b = broker();
         hist(&b, "fa-2027-03-22-dcf-stocks-targets-BBB-0001", "BBB", "buy", "195", "195", "filled", "100");
         b.borrow_mut().positions.push(("BBB".into(), "195".into()));
-        b.borrow_mut().prices.insert("BBB".into(), 50.0);
+        b.borrow_mut().prices.insert("BBB".into(), 5.0);
         let closes: paper::DailyCloses = Box::new(|_: &[String], _: &str, _: &str| Ok(vec![]));
         let buf = Buf::default();
-        let mut r = run(&b, vec![target("AAA", 0.05)], &buf).with_closes(closes);
+        let mut r = run(&b, vec![target("AAA", 0.05), target("BBB", 0.05)], &buf).with_closes(closes);
         // The fall of BBB is itself a stop: this test looks at the cash only, so the stops of the start are not read here.
         let _ = r.start(ms(T, 10, 0), &[], &BTreeSet::new());
         r.prev_close_value = 0.0;
@@ -1849,7 +1858,7 @@ mod tests {
         }
         for k in 0..10 {
             let t = ms(T, 10, 0) + k * 5_000;
-            r.step(t, &mut |s: &str| Ok((t - 500, if s == "BBB" { 49.95 } else { 99.95 }, if s == "BBB" { 50.05 } else { 100.05 })));
+            r.step(t, &mut |s: &str| Ok((t - 500, if s == "BBB" { 4.99 } else { 99.95 }, if s == "BBB" { 5.01 } else { 100.05 })));
         }
         assert!(posts(&b).is_empty());
         assert!(buf.lines().iter().any(|v| v["kind"] == "targets_refused" && v["reason"].as_str().unwrap().contains("the sleeve's own cash")), "{:?}", buf.lines().iter().filter(|v| v["kind"] == "targets_refused").collect::<Vec<_>>());
@@ -2073,6 +2082,26 @@ mod tests {
                 r.step(t, &mut |s: &str| if s == "OLD" { Ok((t - 60_000, px, px)) } else { quotes(t)(s) });
             }
             assert_eq!((ordered(&b), notes(&buf)), (want.clone(), usize::from(want.is_empty())), "{px}");
+        }
+    }
+
+    #[test]
+    fn a_buy_after_a_refused_sell_counts_the_unsold_name_at_its_full_value() {
+        // Invented: capital 20,000 USD; 150 OLD (not in the file) bought at 100, so the own cash is 5,000 USD. AAA is a buy of 1,000 USD.
+        // OLD has a fresh quote with a mid of 130 and a spread of 20%: its sell is refused for the day. 19,500 + 1,000 is over 20,000.
+        for (mid, want) in [(130.0, vec![]), (120.0, vec!["AAA".to_string()])] {
+            let b = broker();
+            hist(&b, "fa-2027-03-19-dcf-stocks-targets-OLD-0001", "OLD", "buy", "150", "150", "filled", "100");
+            b.borrow_mut().positions.push(("OLD".into(), "150".into()));
+            let buf = Buf::default();
+            let mut r = run(&b, vec![target("AAA", 0.05)], &buf);
+            r.start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap();
+            for k in 0..20 {
+                let t = ms(T, 10, 0) + k * 5_000;
+                r.step(t, &mut |s: &str| if s == "OLD" { Ok((t - 500, mid * 0.9, mid * 1.1)) } else { quotes(t)(s) });
+            }
+            assert!(refusals(&buf).iter().any(|x| x.contains("spread")), "{:?}", refusals(&buf));
+            assert_eq!(ordered(&b), want, "{mid}");
         }
     }
 
