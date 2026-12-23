@@ -1,4 +1,5 @@
-# The entry of an idea (row A1). NO RUN YET: step 1 waits for the window guard on main (Head of Staff, 2026-12-22). No return of these portfolios was read by its author.
+# STOPPED AT STEP 1, 2026-12-23. The tracking error of the group with negative issues ("< 0") against the market by value is 4.75% a year (546 months, 1963-07 to 2008-12), above the
+# limit of 4.3%. The power at the target is 0.43, below 0.5. No month after 2008-12 was read, and no mean return was printed. No trial is counted. Only step 1 ran.
 # The harness does not run this file: the test is on portfolios of the French library, not in the harness. Its trial goes into QUEUE.md by hand.
 # Ticket PLANNING/board/T-20261222-net-issues-entry.md. The first text is chiefs/louellet-git/fundamental/idea-entries-draft-2026-12-22.md.
 
@@ -59,9 +60,9 @@ power = """
 Test of a mean, two-sided 5%, 17.9 years (2009-01 to 2026-11), d = 2% a year. Power = Phi(2% x sqrt(17.9) / tracking error - 1.96).
 Tracking error 3%, 4%, 5%: 0.81, 0.56, 0.39. A power of 0.5 needs 4.3% or less; a power of 0.8 needs 3.0% or less.
 At the level of 7 trials (z = 2.69): 0.55, 0.28, 0.16.
-The tracking error is not known. 4% is an assumption; step 1 measures it on the years up to 2008. The power is for the years after the publication only.
+4% was an assumption. Step 1 measured 4.75% on 1963-07 to 2008-12 (4.50% to 1985, 5.00% from 1986, 6.53% in the last 10 years): power 0.43. The power is for the years after the publication only.
 """
-power_value = 0.56              # at the assumed tracking error of 4%; step 1 replaces it
+power_value = 0.43              # step 1, 2026-12-23: tracking error 4.75% a year. The first value was 0.56 at an assumed 4%
 cost_usd = 30                   # one download by Technology and two short steps. An estimate
 prior_real = 0.05               # judgement: published edges fall by 58% on average after publication, and the live fund is behind the market
 value_if_real = 4000            # USD a year at the design capital
