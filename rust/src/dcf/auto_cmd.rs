@@ -70,9 +70,14 @@ fn auto_inner(repo: &Path, args: &[String]) -> R<u8> {
         }
     };
 
+    // with --as-of, the facts and the price close are those of the date (as for `fa dcf implied`)
+    let cut = o.get("--as-of");
+    if cut.is_some() {
+        eprintln!("{}", as_of_note(&as_of, Some(&table_path(repo, &o))));
+    }
     let t0 = Instant::now();
     let registry = Registry::embedded().map_err(DcfError)?;
-    let report = mapcheck::run::check_ticker(&registry, &cache, &ticker, MAP_PERIODS, as_of_day, true);
+    let report = mapcheck::run::check_ticker_filed(&registry, &cache, &ticker, MAP_PERIODS, as_of_day, true, cut);
     let splits = super::share_basis::load_or_warn(&cache);
     // `to`: the last date of the price file (with no price file: today, with a warning)
     let to = super::share_basis::basis_to(&cache, &ticker, true);
@@ -96,7 +101,7 @@ fn auto_inner(repo: &Path, args: &[String]) -> R<u8> {
         }
     };
     let index = index_from_cache(&cache);
-    let market = market_from_cache(&cache, &ticker, &as_of, price, &rules, curve.as_ref(), index.as_deref());
+    let market = market_at(&cache, &ticker, &as_of, price, cut, &rules, curve.as_ref(), index.as_deref());
     // a REIT with `reit_model` on: the dividend model of `auto_reit.rs`. No screen, list or premium reads it.
     if rules.reit_model && inputs.template == "reit" {
         return reit_auto(&ticker, &cache, &as_of, &market, &rules, (o.num("--sims", 10_000)?, o.num("--seed", 7)?), json);
@@ -110,6 +115,9 @@ fn auto_inner(repo: &Path, args: &[String]) -> R<u8> {
             println!("NO VALUE: {r}");
             if matches!(&r, Refusal::Template(t) if ["bank", "insurer", "reit", "fund"].contains(&t.as_str())) {
                 println!("  next step: a bank, an insurer, a reit and a fund need other models (excess return, dividends, FFO); see the ticket T-20261119-dcf-auto-model.");
+            }
+            if let (Refusal::NoData(_), Some(d)) = (&r, cut) {
+                println!("  With --as-of {d}, only the facts filed on or before {d} are read: a company whose facts are all of a later date has no data here.");
             }
             if matches!(r, Refusal::NoData(_)) {
                 println!("  The automatic model reads the SEC company facts of the cache ({}). {ticker} has none there (a company with no XBRL facts, for example a private company): use a hand model.", cache.join(&ticker).display());

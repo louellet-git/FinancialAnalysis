@@ -248,6 +248,63 @@ pub fn read_from(source: &Alpaca, cache: &Path, tickers: &[String], today: &str)
     Ok(summary)
 }
 
+/// Can a commit take `file`? True in a git work tree where git does not ignore the file. The folder of the file does not have to exist.
+/// For a symbolic link, its place and its target count. An answer of git that is not clear is an error, so the caller refuses the write.
+fn git_takes(file: &Path) -> Result<bool, String> {
+    git_takes_with(file, &|| std::process::Command::new("git"))
+}
+
+/// `git_takes` with the command that starts git (a test gives a different one).
+fn git_takes_with(file: &Path, git: &dyn Fn() -> std::process::Command) -> Result<bool, String> {
+    let name = file.display();
+    let path = std::env::current_dir().map_err(|e| e.to_string())?.join(file);
+    let dir = path.ancestors().skip(1).find(|d| d.is_dir()).ok_or_else(|| format!("{name}: no folder"))?;
+    let real = dir.canonicalize().map_err(|e| format!("{name}: {e}"))?;
+    let mut places = vec![real.join(path.strip_prefix(dir).map_err(|e| e.to_string())?)];
+    if path.is_symlink() {
+        places.push(path.canonicalize().map_err(|e| format!("{name}: the target of the link: {e}"))?);
+    }
+    for place in places {
+        if place_is_taken(&place, git).map_err(|e| format!("{name}: {e}"))? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn place_is_taken(place: &Path, git: &dyn Fn() -> std::process::Command) -> Result<bool, String> {
+    let dir = place.ancestors().skip(1).find(|d| d.is_dir()).ok_or("no folder")?;
+    // exit code and error text of git; the variables of a different repo do not count, and the text is in English
+    let run = |args: &[&std::ffi::OsStr]| -> Result<(Option<i32>, String), String> {
+        let mut c = git();
+        for v in ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_CEILING_DIRECTORIES"] {
+            c.env_remove(v);
+        }
+        let o = c.env("LC_ALL", "C").arg("-C").arg(dir).args(args).output().map_err(|e| format!("git does not start ({e}), so it is not known if a commit can take the file"))?;
+        Ok((o.status.code(), String::from_utf8_lossy(&o.stderr).trim().to_string()))
+    };
+    let unclear = |text: String| Err(format!("git gives an error, so it is not known if a commit can take the file: {text}"));
+    match run(&["rev-parse".as_ref(), "--is-inside-work-tree".as_ref()])? {
+        (Some(0), _) => {}
+        (_, text) if text.contains("not a git repository") && !dir.ancestors().any(|d| d.join(".git").symlink_metadata().is_ok()) => return Ok(false),
+        (_, text) => return unclear(text),
+    }
+    match run(&["check-ignore".as_ref(), "-q".as_ref(), place.as_os_str()])? {
+        (Some(0), _) => Ok(false),
+        (Some(1), _) => Ok(true),
+        (_, text) => unclear(text),
+    }
+}
+
+/// No Alpaca price goes into a file that a commit can take, for example a file of a clone of the data store (class P of
+/// `chiefs/louellet-git/quality/RECORD.md`, 2026-12-23). A cache with no git keeps the rows on this machine: permitted.
+pub fn refuse_price_file(file: &Path) -> Result<(), String> {
+    if git_takes(file)? {
+        return Err(format!("{}: git can take this file (a clone of the store), and an Alpaca price must not go into the store or the repo. Use a cache with no git, or --live-closes", file.display()));
+    }
+    Ok(())
+}
+
 /// A file with closes of the run-time read stays on this machine. It is refused under the data cache (the store) and in a
 /// git work tree where git does not ignore it (a file that a commit can take).
 pub fn refuse_tracked_output(cache: &Path, files: &[&str]) -> Result<(), String> {
@@ -256,15 +313,21 @@ pub fn refuse_tracked_output(cache: &Path, files: &[&str]) -> Result<(), String>
         let dir = path.ancestors().skip(1).find(|d| d.is_dir()).ok_or_else(|| format!("{file}: no folder"))?;
         let real = dir.canonicalize().map_err(|e| format!("{file}: {e}"))?;
         let in_cache = cache.canonicalize().is_ok_and(|c| real.starts_with(c));
-        let git = |args: &[&str]| std::process::Command::new("git").arg("-C").arg(&real).args(args).output().map(|o| o.status.success()).unwrap_or(false);
-        // the path as git sees it: from the real folder
-        let rest = path.strip_prefix(dir).map_err(|e| e.to_string())?;
-        let tracked = git(&["rev-parse", "--is-inside-work-tree"]) && !git(&["check-ignore", "-q", &real.join(rest).to_string_lossy()]);
-        if in_cache || tracked {
+        if in_cache || git_takes(&path)? {
             return Err(format!("{file}: a file of a run with {FLAG} has Alpaca closes, so it cannot go into the data cache or into a git work tree (use data/processed/ or a folder outside)"));
         }
     }
     Ok(())
+}
+
+/// A new folder with an empty git repo, for the tests of the writers.
+#[cfg(test)]
+pub(crate) fn git_folder(name: &str) -> std::path::PathBuf {
+    let d = std::env::temp_dir().join(format!("fa_git_{name}_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    assert!(std::process::Command::new("git").args(["init", "-q"]).arg(&d).status().unwrap().success());
+    d
 }
 
 #[cfg(test)]

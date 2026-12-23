@@ -5,6 +5,7 @@
 //! No price, no signal, no model run. `peek` reads one filing document (one request) for the sample of "what a filing gives".
 
 use super::universe_cli::{exit_item_in_window, filers_of_year_for_hole, listed_sign, parse_exchange, parse_submissions, sample, sub_path, Exit, Filings};
+use crate::dcf::stats::median;
 use crate::trading::calendar::{civil_from_days, days_from_civil, iso, parse_iso, Date};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -237,11 +238,6 @@ fn months(a: Date, b: Date) -> f64 {
     (b - a) as f64 / 30.44
 }
 
-fn median(v: &mut Vec<f64>) -> f64 {
-    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    if v.is_empty() { f64::NAN } else { v[v.len() / 2] }
-}
-
 pub fn run_hole(dir: &Path, years: &[i32], per: usize, rows_file: Option<&Path>) -> Result<i32, String> {
     let ex = std::fs::read_to_string(dir.join("company_tickers_exchange.json")).map_err(|_| "no company_tickers_exchange.json; run `fa universe fetch` first".to_string())?;
     let (listed, _) = parse_exchange(&ex)?;
@@ -346,13 +342,12 @@ pub fn run_hole(dir: &Path, years: &[i32], per: usize, rows_file: Option<&Path>)
     for k in [1, 3] {
         for r in REASONS {
             let (n, v) = by_reason.get(&(k, r)).cloned().unwrap_or_default();
-            let mut vv = v.clone();
             let (mn, mx) = (v.iter().cloned().fold(f64::NAN, f64::min), v.iter().cloned().fold(f64::NAN, f64::max));
             let sf = rows.iter().filter(|x| x.p.cls == Cls::Float && (if k == 1 { x.p.w1 } else { x.p.w3 }) == Some(Win::Left) && x.p.exit.as_ref().is_some_and(|e| reason(e) == r && e.still_filing)).count();
             if n == 0 || v.is_empty() {
                 println!("{:<8}{r:<9}{n:>6}{:>8}{:>8}{:>8}{sf:>12}", format!("+{k}y"), "-", "-", "-");
             } else {
-                println!("{:<8}{r:<9}{n:>6}{:>8.1}{mn:>8.1}{mx:>8.1}{sf:>12}", format!("+{k}y"), median(&mut vv));
+                println!("{:<8}{r:<9}{n:>6}{:>8.1}{mn:>8.1}{mx:>8.1}{sf:>12}", format!("+{k}y"), median(&v).unwrap_or(f64::NAN));
             }
         }
     }
