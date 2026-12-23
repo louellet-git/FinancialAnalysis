@@ -55,6 +55,9 @@ fn a_company_year_has_the_candidates_at_the_date_and_the_truth_after_it() {
 fn the_truth_cuts_and_takes_no_n_as_0() {
     let p = |n: Option<f64>, listed: f64| Profit { outside: n, listed: Some(listed) };
     assert_eq!(truth_of(&[p(Some(30.0), 70.0), p(None, 100.0), p(None, 100.0)]), (Ok(0.1), 2));
+    // for information: without the years that have no N
+    assert_eq!(truth_with_n(&[p(Some(30.0), 70.0), p(None, 100.0), p(None, 100.0)]), Some(0.3));
+    assert_eq!(truth_with_n(&[p(None, 100.0); 3]), None);
     assert_eq!(truth_of(&[p(Some(-30.0), 130.0); 3]).0, Ok(0.0));
     assert_eq!(truth_of(&[p(Some(10.0), -40.0); 3]).0, Err(LeftOut::NoLaterProfit));
     assert_eq!(truth_of(&[p(Some(10.0), 40.0); 2]).0, Err(LeftOut::NoLaterYears));
@@ -103,7 +106,7 @@ fn company(ticker: &str, obs: Vec<Obs>) -> Company {
 }
 
 fn one(cut: i32, h: [f64; 2], truth: f64) -> Obs {
-    Obs { cut, h, truth: Ok(truth), no_n_years: 0 }
+    Obs { cut, h, truth: Ok(truth), no_n_years: 0, truth_with_n: Some(truth) }
 }
 
 /// 40 companies, each with one company-year of the strength years and one of the proof years: truth 0.25; the last year is
@@ -206,7 +209,7 @@ fn a_band_passes_only_when_both_prints_pass() {
 #[test]
 fn the_counts_hold_no_error_and_a_different_truth_changes_nothing() {
     let mut a = set();
-    a.push(company("RYAN", vec![Obs { cut: 2019, h: [0.6; 2], truth: Err(LeftOut::NoLaterProfit), no_n_years: 0 }]));
+    a.push(company("RYAN", vec![Obs { cut: 2019, h: [0.6; 2], truth: Err(LeftOut::NoLaterProfit), no_n_years: 0, truth_with_n: None }]));
     let mut b = a.clone();
     for c in &mut b {
         for o in &mut c.obs {
@@ -242,4 +245,23 @@ fn two_share_classes_are_one_company() {
     list[0].cik = "1".into();
     list[1].cik = "1".into();
     assert_eq!(one_for_each_cik(list).iter().map(|c| c.ticker.as_str()).collect::<Vec<_>>(), ["GOOG", "X"]);
+}
+
+#[test]
+fn the_years_with_no_n_change_the_information_only() {
+    let a = set();
+    let mut b = a.clone();
+    for c in &mut b {
+        c.obs[1].truth_with_n = Some(0.50);
+    }
+    let (x, y) = (proof_text(&a, 200), proof_text(&b, 200));
+    let head = |s: &str| s.split("FOR INFORMATION").next().unwrap().to_string();
+    assert_eq!(head(&x), head(&y));
+    assert_ne!(x, y);
+    let gap = |s: &str| s.split("rule 2 without").nth(1).unwrap().split("FOR INFORMATION").next().unwrap().to_string();
+    // h is about 0.261 and the truth 0.50: about -0.478
+    assert!(gap(&y).contains("mean truth -0.47"), "{}", gap(&y));
+    // a company-year with no later year with N leaves the information, and the left-out ones stay left out
+    b[0].obs[1].truth_with_n = None;
+    assert!(gap(&proof_text(&b, 200)).contains("39 company-years"));
 }

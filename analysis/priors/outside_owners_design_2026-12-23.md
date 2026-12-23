@@ -147,7 +147,8 @@ The code was complete and no error number was printed. The head had seen the val
 1. **A part from 0.02 to 0.05** is in no tested band. It follows the switch of the lowest band.
 2. **The limit of 25% for the strength** applies two times, with and without the ten names. If one of the two is above 25%, the band is closed.
 3. **The expected half-width** is 1.96 x the standard error of the mean of (h - truth), with companies as the clusters, x the square root of (companies of the strength years / companies of the proof), / the mean truth.
-4. **A later year with a profit and no N** has N = 0 in the truth: 29 of the later years of the proof.
+4. **A later year with a profit and no N** has N = 0 in the truth: 29 of the later years of the proof. A missing N can also be a gap of the data, and the truth is then too low. The rule stays. The proof also prints rule 2
+   without these years, for information; this does not change the pass (addition of Quality and Risk, 2026-12-23, after the strength output and before the proof).
 5. **The counts.** With candidates (c) and (d) out of the code, the program lists a company-year only when the method or the last year is 0.05 or more: 601 company-years of the proof, not 710. Each row of a band is equal to the first count.
    New output: `outside_owners_counts_2_2026-12-23.txt`.
 6. **A known limit of the method: units that changed into shares.** HESM 2025: the 3-year sum gives h = 0.64, the last year 0.48. The share step uses the counts of 2025. So the rule takes out 0.389 and not about 0.12, and the value of HESM is too low.

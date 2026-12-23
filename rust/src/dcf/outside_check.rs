@@ -71,6 +71,8 @@ pub struct Obs {
     pub truth: Result<f64, LeftOut>,
     /// The later years of the truth with a profit and no N: N is taken as 0.
     pub no_n_years: usize,
+    /// For information (design, section 10, point 4): the truth from the later years that have N only.
+    pub truth_with_n: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -127,7 +129,7 @@ pub fn observations(registry: &Registry, facts: &CompanyFacts, cuts: &[i32]) -> 
             .map(|end| *later_cache.entry(end.clone()).or_insert_with(|| profit_of(registry, &resolve_period_with(registry, facts, end, Forms::Annual, None))))
             .collect();
         let (truth, no_n_years) = truth_of(&later);
-        out.push(Obs { cut, h, truth, no_n_years });
+        out.push(Obs { cut, h, truth_with_n: truth.is_ok().then(|| truth_with_n(&later)).flatten(), truth, no_n_years });
     }
     out
 }
@@ -145,6 +147,21 @@ pub fn truth_of(later: &[Profit]) -> (Result<f64, LeftOut>, usize) {
     let no_n = later.iter().filter(|p| p.outside.is_none()).count();
     let truth = if a > 0.0 { Ok((n / a).clamp(0.0, PART_MAX)) } else { Err(LeftOut::NoLaterProfit) };
     (truth, no_n)
+}
+
+/// The truth from the later years that have N only: a missing N can be a gap of the data and not a zero.
+pub fn truth_with_n(later: &[Profit]) -> Option<f64> {
+    let (n, a) = later.iter().filter_map(Profit::pair).fold((0.0, 0.0), |s, p| (s.0 + p.0, s.1 + p.1));
+    (a > 0.0).then(|| (n / a).clamp(0.0, PART_MAX))
+}
+
+/// The companies with the truth of `truth_with_n`; a company-year with no such year is left out.
+pub fn without_gap_years(companies: &[Company]) -> Vec<Company> {
+    let mut out = companies.to_vec();
+    for o in out.iter_mut().flat_map(|c| c.obs.iter_mut()).filter(|o| o.truth.is_ok()) {
+        o.truth = o.truth_with_n.ok_or(LeftOut::NoLaterYears);
+    }
+    out
 }
 
 /// One company-year of one candidate: the company, its part and the truth.
@@ -382,6 +399,14 @@ pub fn proof_text(companies: &[Company], reps: usize) -> String {
         let _ = writeln!(s, "  BAND {name}: {}", if on[b] { "PASS" } else { "FAIL" });
     }
     let _ = writeln!(s, "\nRESULT: band switch BANDS_ON = {on:?}");
+    let _ = writeln!(s, "\nFOR INFORMATION, rule 2 without the later years that have a profit and no N (a missing N can be a gap of the data; no effect on the pass):");
+    let known = rows(&without_gap_years(companies), &PROOF_CUTS, METHOD, false);
+    for (b, name) in BAND_NAMES.iter().enumerate() {
+        if let Some(r) = band_result(&in_band(&known, b), reps, BOOTSTRAP_SEED) {
+            let interval = r.interval.map_or("none".into(), |i| format!("{:+.3} to {:+.3}", i.0, i.1));
+            let _ = writeln!(s, "  band {name}: {} company-years; mean (h - truth) / mean truth {:+.3}; 95% interval {interval}", r.company_years, r.bias);
+        }
+    }
     let _ = writeln!(s, "\nFOR INFORMATION, left-out company-years at the worst case:");
     let worst = rows(companies, &PROOF_CUTS, METHOD, true);
     for (b, name) in BAND_NAMES.iter().enumerate() {
