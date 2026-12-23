@@ -51,19 +51,23 @@ pub struct Row {
 pub enum FetchError {
     /// HTTP 429 or 403. The caller waits one time and then stops the source for the run.
     RateLimited(String),
+    /// HTTP 403 with a body of the API (`hostnet::API_REFUSAL`): the API refused this request. No wait, no new try, no stop of the source.
+    Forbidden(String),
     Failed(String),
 }
 
 impl std::fmt::Display for FetchError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            FetchError::RateLimited(m) | FetchError::Failed(m) => write!(f, "{m}"),
+            FetchError::RateLimited(m) | FetchError::Forbidden(m) | FetchError::Failed(m) => write!(f, "{m}"),
         }
     }
 }
 
 pub(crate) fn classify(error: String) -> FetchError {
-    if crate::hostnet::block_code(&error).is_some() {
+    if error.starts_with(crate::hostnet::API_REFUSAL) {
+        FetchError::Forbidden(error)
+    } else if crate::hostnet::block_code(&error).is_some() {
         FetchError::RateLimited(error)
     } else {
         FetchError::Failed(error)

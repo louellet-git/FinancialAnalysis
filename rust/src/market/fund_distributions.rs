@@ -113,7 +113,7 @@ pub fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
     let url = Yahoo::url(&ticker, None, &today);
     let bytes = download(&url).map_err(|e| match classify(e) {
         FetchError::RateLimited(m) => format!("{m}: the host blocks; no retry in this run"),
-        FetchError::Failed(m) => m,
+        FetchError::Forbidden(m) | FetchError::Failed(m) => m,
     })?;
     let rows = parse_yahoo_distributions(&bytes)?;
     let rec = Record {

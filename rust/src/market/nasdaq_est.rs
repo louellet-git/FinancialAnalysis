@@ -391,7 +391,7 @@ impl<'a> Client<'a> {
                 Err(e) => match classify(e) {
                     FetchError::RateLimited(m) => why = m,
                     FetchError::Failed(m) if m.starts_with("HTTP 403 ") => why = m,
-                    FetchError::Failed(m) => return Err(SourceError::Failed(m)),
+                    FetchError::Forbidden(m) | FetchError::Failed(m) => return Err(SourceError::Failed(m)),
                 },
             }
         }

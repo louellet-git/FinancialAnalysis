@@ -238,7 +238,7 @@ fn check(repo: &Path, rest: &[String]) -> Result<i32, String> {
                     println!("{t}: {} answered HTTP 429 ({m}). The check stops; it does not get around the limit.", s.name());
                     return Ok(2);
                 }
-                Err(FetchError::Failed(m)) => return report_gap(t, s.name(), &m, bad),
+                Err(FetchError::Forbidden(m) | FetchError::Failed(m)) => return report_gap(t, s.name(), &m, bad),
             }
         }
         let c = price_check::compare(a.name(), &rows[0], b.name(), &rows[1], tolerance);

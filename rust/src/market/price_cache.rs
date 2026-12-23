@@ -181,7 +181,7 @@ fn fetch(src: &dyn PriceSource, ticker: &str, from: Option<&str>, opt: &Options,
                 eprintln!("fa: {} answered {}; waiting {} s before one new try", src.name(), m.split(" for ").next().unwrap_or("HTTP 429"), opt.retry_wait.as_secs());
                 std::thread::sleep(opt.retry_wait);
             }
-            Err(FetchError::Failed(m)) => return Err(Attempt::Failed(m)),
+            Err(FetchError::Forbidden(m) | FetchError::Failed(m)) => return Err(Attempt::Failed(m)),
         }
     }
 }
@@ -329,7 +329,7 @@ fn fetch_group(src: &dyn PriceSource, tickers: &[String], from: Option<&str>, op
                 eprintln!("fa: {} answered {}; waiting {} s before one new try", src.name(), m.split(" for ").next().unwrap_or("HTTP 429"), opt.retry_wait.as_secs());
                 std::thread::sleep(opt.retry_wait);
             }
-            Err(FetchError::Failed(m)) => return Err(Attempt::Failed(m)),
+            Err(FetchError::Forbidden(m) | FetchError::Failed(m)) => return Err(Attempt::Failed(m)),
         }
     }
 }

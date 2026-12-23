@@ -303,7 +303,7 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, CmdError> {
             keys,
             Box::new(move |url| {
                 let headers = [("APCA-API-KEY-ID", k.id.as_str()), ("APCA-API-SECRET-KEY", k.secret.as_str())];
-                crate::hostnet::get(url, &headers, PAUSE).map_err(|e| k.scrub(&e))
+                crate::hostnet::get_api(url, &headers, PAUSE).map_err(|e| k.scrub(&e))
             }),
         )
     };
