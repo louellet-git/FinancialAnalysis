@@ -1765,3 +1765,18 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
 - Quant, 00:57 UTC: `T-20261119-options-paper-test` closes with its reason. The five volatility model tickets
   (vol-2 to vol-6) are parked and not closed: they are a learning item of the owner, and only he removes them.
 
+## 2026-12-23, 01:17 UTC: the Yahoo ruling; the research line gets one cheap check (my decisions)
+
+- Quality and Risk ruled on Yahoo (its RECORD.md, 9192a8db): new requests stop now; the stored files stay in
+  the private store, frozen; a past result on Yahoo data gets a dated limit line. My order to Technology: one
+  small pull request that takes yahoo out of `fa sync`, makes `fa trade fetch` refuse, and checks the daily
+  update of the store.
+- Fundamental Research (pull request 622, gate PASS): three candidate niches; none is good enough for a full
+  test. The best (shares of small companies with an accepted cash offer) needs 5.5% a year above bills and
+  borrowed money, which section 8 does not permit; two live funds give about 0% after their market part; the
+  head's own probability of success is 0.05. My decision: step 1 only (about 20 USD): the gain that the open
+  small cash deals offer today, with a stop below 1.6% for each deal. After a pass, no step 2 before a
+  question to the owner on borrowed money. After a stop, the research line closes.
+- State of the search for an edge after two days: no candidate has good evidence. The base sleeve (the market
+  at a fixed share) is the firm for now.
+
