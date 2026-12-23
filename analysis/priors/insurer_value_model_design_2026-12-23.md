@@ -137,7 +137,8 @@ This section wins over all sections above. Points 4 and 5 of section 10 are out.
 
 **The strength of the test (replaces the earlier points on the simulation and on the limits).**
 1. **Pass rule of a cell.** Inside P10 to P90: 75% to 85%. Each tail: 5% to 15%. New: the share below P50 is 40% to 60%. The last rule finds a shifted band, which was the fault of the bank model.
-2. **The limits can get wider one time, up to a fixed cap.** If a correct model passes the four cells together in fewer than 50% of the simulations, the limits become the central 90% range of the simulation, but not wider than this cap:
+2. **The limits can get wider one time, up to a fixed cap.** If a correct model passes the four cells together in fewer than 50% of the simulations, each limit moves out to the central 90% range
+   of the simulation where that range is wider, and it never gets narrower than the design limit. (Words corrected on 2026-12-23, before the score. The code had this rule at 02:15 UTC, before the first output at 03:09 UTC.) The cap:
    inside 70% to 90%; each tail 3% to 20%; below P50 35% to 65%.
 3. **Four wrong models** go through the same simulation: a band 1.5 times too wide, a band 1.5 times too narrow, a median 0.3 standard deviations too high, and a median 0.3 standard deviations too low.
    Each one must pass in 20% or fewer of the simulations. If one passes more often, or if a correct model passes in fewer than 50% at the cap, the test cannot decide.

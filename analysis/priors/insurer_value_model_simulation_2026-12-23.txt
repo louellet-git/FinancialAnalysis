@@ -5,7 +5,7 @@ RECORD seed: 7
 RECORD simulations: 1000; paths of the band: 200000
 RECORD code commit: 399a2213 (the program was built before the commit from the same files)
 RECORD SHA-256 of the program: f5e1412e953d08c293d300cd3231de111518de6d6078bc45d232748c01bb23c2
-RECORD runs of the simulation on the store: 4 started, 3 complete. This is the last one. The 2 complete runs before it used the cuts from 2014 (50.9%) and are not used
+RECORD runs of the simulation on the store: 4 started, 3 complete. This is the last one. The 2 complete runs before it used the cuts from 2014 (50.9%) and are not used. The run that did not complete: 02:03 UTC, it stopped with the error "no class numbers at the first cut 2014" (145 pairs, the least number is 150) before a simulation started; it made no output
 RECORD candidates (lists of today, SIC code of today, a tag of the template): 85
 
 SET AT EACH CUT (cut: members, base years): 2016: 43, 39; 2017: 43, 39; 2018: 44, 39; 2019: 46, 42; 2020: 47, 42; 2021: 50, 44; 2022: 53, 45; 2023: 55, 47; 2024: 59, 52
