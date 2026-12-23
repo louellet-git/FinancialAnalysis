@@ -57,7 +57,7 @@ USAGE:
                               A stopped run continues when you run it again (a month with its snapshot files is skipped).";
 
 pub const CHECK_USAGE: &str = "\
-fa options check SYMBOL --date D [--time HHMM] [--rate R] [--top N] [--min-size USD] [--iv-mark POINTS] [--compare D2] [--otm | --all-strikes]
+fa options check SYMBOL --date D [--time HHMM] [--rate R] [--top N] [--min-size USD] [--iv-mark POINTS] [--compare D2] [--otm | --all-strikes] [--detail]
 
   Reads the last file of the date D in data/raw/SYMBOL/options/ (<D>.json, or <D>T<hhmm>.json of a live snapshot with a time;
   --time HHMM, UTC, takes the file of that minute) and finds the quotes that break a no-arbitrage rule at executable prices
@@ -68,6 +68,7 @@ fa options check SYMBOL --date D [--time HHMM] [--rate R] [--top N] [--min-size 
   --rate R: one flat rate (decimal). Without it the Treasury curve is used and can be downloaded (one file);
   give --rate R for no network.
   --top N: the number of breaks to list (default 10).
+  --detail: also the stored quotes (bid, ask, last, volume, open interest) of each leg of the --top N largest breaks. Screen only.
   --min-size USD: a break below this size is not counted. The output has the breaks in four size bands (below 0.10, 0.10 to 1, 1 to 10, 10 and above).
   --iv-mark POINTS: a quote is marked when its Black-76 implied volatility (forward from parity) is more than POINTS volatility points from the
   median of its 2 neighbours on each side (same series and type); default 10 (a smile moves a few points between strikes; a stale quote moves
@@ -408,7 +409,7 @@ fn history(repo: &Path, rest: &[String]) -> Result<i32, String> {
 
 /// `fa options check T --date D [--rate R]`: the no-arbitrage checks of a stored chain at executable prices (`option_arb`).
 fn check(repo: &Path, rest: &[String]) -> Result<i32, String> {
-    let a = Args::parse(rest, &["--date", "--time", "--rate", "--top", "--min-size", "--iv-mark", "--compare"], &["--otm", "--all-strikes"])?;
+    let a = Args::parse(rest, &["--date", "--time", "--rate", "--top", "--min-size", "--iv-mark", "--compare"], &["--otm", "--all-strikes", "--detail"])?;
     let ticker = a.symbol.clone().ok_or("give a symbol: fa options check IBM --date 2026-11-19")?;
     let date = a.flag("--date").ok_or("give --date D (a stored snapshot)")?;
     let flat = a.flag("--rate").map(parse_rate).transpose()?;
@@ -435,6 +436,9 @@ fn check(repo: &Path, rest: &[String]) -> Result<i32, String> {
         rep.removed_leg_breaks = Some(super::option_arb::breaks_with_removed_leg(&all, &rep));
     }
     print!("{}", super::option_arb::render(&ticker, &snap, &rep, american, top));
+    if a.has("--detail") {
+        print!("{}", super::option_arb::render_detail(&snap, &rep, top));
+    }
     if let (Some(d2), Some(snap2)) = (a.flag("--compare"), snap2) {
         let rep2 = super::option_arb::check_chain(&snap2, american, &mut rate, &super::option_arb::CheckOpts { min_size: 0.0, ..opts })?;
         print!("{}", super::option_arb::render_compare(&ticker, &super::option_arb::compare(&rep, &rep2, date, d2), top));

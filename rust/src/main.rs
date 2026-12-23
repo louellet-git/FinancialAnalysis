@@ -54,6 +54,7 @@ USAGE:
   fa prices get TICKER... [--tickers-file F] [--source S] [--full]   daily price history into data/raw (fa prices --help)
   fa prices intraday SYMBOL [--interval 1m|5m] --from D [--to D]   1- and 5-minute bars of Alpaca (free key) into data/raw/trading
   fa arb run --symbol T --date D [--time HHMM] [--rate R] [--out PATH]   # register checks on one stored snapshot (cache only)
+  fa arb run --symbol T --from D --to D [--rate R] [--out PATH]         # the same on each stored date; breaks that stay
   fa options snapshot SYMBOL [--source alpaca] | history SYMBOL --date D | --from D --to D
                                                   option chain of today, or the surface of past dates from daily closes (fa options --help)
   fa prices show TICKER [--from D] [--to D] | last TICKER... | check TICKER... [--sources A,B]

@@ -565,6 +565,22 @@ pub fn render_compare(ticker: &str, c: &Compare, top: usize) -> String {
     s
 }
 
+/// The stored quotes of the legs of the `top` largest breaks. For the screen only: do not write this text to a file.
+pub fn render_detail(snap: &OptionChainSnapshot, rep: &Report, top: usize) -> String {
+    let quotes: BTreeMap<&str, _> = snap.quotes.iter().map(|q| (q.contract_symbol.as_str(), q)).collect();
+    fn show<T: std::fmt::Display>(v: Option<T>) -> String {
+        v.map_or("-".to_string(), |x| x.to_string())
+    }
+    let mut s = format!("\nraw quotes of the {} largest breaks (screen only; {:?} quotes: a break measures the feed, it is not an arbitrage):\n", top.min(rep.breaks.len()), snap.quote_kind.as_deref().unwrap_or("delayed"));
+    for (n, b) in rep.breaks.iter().take(top).enumerate() {
+        s.push_str(&format!("{}. {} {} {} size {:.2}{}\n", n + 1, CHECK_NAMES[b.check], b.root, b.expiry, b.size, if b.marked { " (marked leg)" } else { "" }));
+        for q in b.symbols.iter().filter_map(|x| quotes.get(x.as_str())) {
+            s.push_str(&format!("   {:<22} bid {:>9} ask {:>9} last {:>9} volume {:>8} open interest {:>8}\n", q.contract_symbol, show(q.bid), show(q.ask), show(q.last_price), show(q.volume), show(q.open_interest)));
+        }
+    }
+    s
+}
+
 /// The text for a person: the table of the series, the largest breaks, the bands, the limits.
 pub fn render(ticker: &str, snap: &OptionChainSnapshot, rep: &Report, american: bool, top: usize) -> String {
     let mut s = String::new();
@@ -1139,5 +1155,21 @@ mod tests {
         v[0].bid = Some(0.5);
         let r2 = check_chain(&snap(v), true, &mut negative, &CheckOpts::default()).unwrap();
         assert_eq!(count(&r2, 4), 1, "{:?}", r2.breaks);
+    }
+
+    /// Calls 90/100/110: bid 7.0 of the middle is above 0.5 x 11.0 + 0.5 x 1.1 = 6.05, so one break of 0.95 with three legs.
+    #[test]
+    fn detail_shows_the_quotes_of_the_legs_of_the_largest_break() {
+        let mut v = Vec::new();
+        for (k, bid, ask) in [(90.0, 10.9, 11.0), (100.0, 7.0, 7.1), (110.0, 1.0, 1.1)] {
+            add(&mut v, "XYZ", "260402", "2026-04-02", true, k, bid, ask);
+        }
+        let chain = snap(v);
+        let rep = check_chain(&chain, true, &mut |_, _| Ok(0.0), &CheckOpts { iv_mark: 0.0, ..CheckOpts::default() }).unwrap();
+        let text = render_detail(&chain, &rep, 1);
+        assert!(text.contains("1. butterfly XYZ 2026-04-02 size 0.95\n"), "{text}");
+        assert_eq!(text.lines().filter(|l| l.contains("bid ")).count(), 3, "{text}");
+        assert!(text.contains("bid         7 ask       7.1"), "{text}");
+        assert!(!render_detail(&chain, &rep, 0).contains("butterfly"));
     }
 }

@@ -6,6 +6,7 @@
 
 use super::option_arb::{self, CheckOpts, Dropped, Report, CHECK_IDS};
 use super::options::{self, OptionChainSnapshot};
+use super::{arb_persist, vix_replication};
 use crate::rates::parse_treasury_csv;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -16,7 +17,13 @@ fa arb run --symbol T --date D [--time HHMM] [--rate R] [--out PATH]
   The rate is --rate R (flat, decimal) or the Treasury par curve file in data/raw/rates (read only). It never downloads.
   Prints id, class, status, tested, pass, break, not tested, and the dropped legs by reason; writes the same as JSON
   (default data/processed/arb/D/T-<HHMM or close>.json). Exit 0 also with breaks (a break is a measurement).
-  A break on indicative quotes is not a tradable price.";
+  A break on indicative quotes is not a tradable price.
+  For SPX it also gives VIX-REPLICATION: the VIX from the chain (Cboe method). With data/raw/vix/VIX_History.csv the
+  screen shows the published close of the date and the gap; the files never hold the published value.
+fa arb run --symbol T --from D --to D [--rate R] [--out PATH]
+  The same checks on each stored date of the range (the last file of the date): breaks on each date, and the breaks
+  (same check, same contracts) on 2 or more stored dates in a row. Counts and contract symbols only, no quote.
+  Default file: data/processed/arb/<last date>/T-persistence-from-<first date>.txt.";
 
 /// Class of each check (same order as `CHECK_IDS`): hard = inside one chain copy.
 const CLASS: [&str; 7] = ["hard"; 7];
@@ -56,7 +63,7 @@ pub fn lines(rep: &Report, american: bool) -> Vec<Line> {
         .collect()
 }
 
-fn dropped_list(d: &Dropped) -> [(&'static str, usize); 7] {
+pub(super) fn dropped_list(d: &Dropped) -> [(&'static str, usize); 7] {
     [
         ("no bid and no ask above 0", d.no_bid),
         ("ask missing", d.no_ask),
@@ -143,15 +150,22 @@ pub fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
     let mut f: BTreeMap<&str, String> = BTreeMap::new();
     let mut i = 1;
     while i < args.len() {
-        let k = ["--symbol", "--date", "--time", "--rate", "--out"].into_iter().find(|k| *k == args[i]).ok_or_else(|| format!("unknown option {}; see fa arb --help", args[i]))?;
+        let k = ["--symbol", "--date", "--time", "--rate", "--out", "--from", "--to"].into_iter().find(|k| *k == args[i]).ok_or_else(|| format!("unknown option {}; see fa arb --help", args[i]))?;
         let v = args.get(i + 1).filter(|v| !v.starts_with("--")).ok_or_else(|| format!("{k} needs a value"))?;
         f.insert(k, v.clone());
         i += 2;
     }
     let ticker = f.get("--symbol").ok_or("give --symbol T")?.to_uppercase();
+    let flat = f.get("--rate").map(|r| super::options_cli::parse_rate(r)).transpose()?;
+    if f.contains_key("--from") || f.contains_key("--to") {
+        if f.contains_key("--date") || f.contains_key("--time") {
+            return Err("give --date [--time], or --from and --to; not both".into());
+        }
+        let (from, to) = (f.get("--from").ok_or("give --from D with --to")?, f.get("--to").ok_or("give --to D with --from")?);
+        return arb_persist::run(repo, &ticker, from, to, flat, f.get("--out").map(String::as_str));
+    }
     let date = f.get("--date").ok_or("give --date D")?.clone();
     let time = f.get("--time").map(String::as_str);
-    let flat = f.get("--rate").map(|r| super::options_cli::parse_rate(r)).transpose()?;
     let cache = super::price_cli::cache_dir(repo);
     let snap = options::load_snapshot_at(&cache, &ticker, Some(&date), time)?;
     let mut rate = cached_rate_fn(&cache, flat);
@@ -160,6 +174,20 @@ pub fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
     let stem = options::stem_of(&cache, &ticker, &date, time)?;
     let label = format!("{ticker} {date} (file {stem})");
     print!("{}", render(&label, &rate_text, &rep, &ls));
+    let mut json = to_json(&label, &snap, &rate_text, &rep, &ls);
+    if ticker == "SPX" {
+        match vix_replication::replicate(&snap, &mut rate) {
+            Ok(r) => {
+                println!("{}: measured, no tolerance: {} (a model computation from the chain)", vix_replication::ID, r.text());
+                println!("  {}", published_vix(&cache, &date, r.value));
+                json["vix_replication"] = serde_json::json!({"status": "measured", "value": r.value, "near": r.near.1, "next": r.next.1});
+            }
+            Err(why) => {
+                println!("{}: not tested: {why}", vix_replication::ID);
+                json["vix_replication"] = serde_json::json!({"status": "not tested", "reason": why});
+            }
+        }
+    }
     let out = match f.get("--out") {
         Some(p) => std::path::PathBuf::from(p),
         None => repo.join("data").join("processed").join("arb").join(&date).join(format!("{ticker}-{}.json", time.unwrap_or("close"))),
@@ -167,10 +195,19 @@ pub fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
     if let Some(dir) = out.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
-    let json = serde_json::to_string_pretty(&to_json(&label, &snap, &rate_text, &rep, &ls)).map_err(|e| e.to_string())?;
+    let json = serde_json::to_string_pretty(&json).map_err(|e| e.to_string())?;
     std::fs::write(&out, json).map_err(|e| format!("{}: {e}", out.display()))?;
     println!("written {}", out.display());
     Ok(0)
+}
+
+/// The screen line with the published VIX close of the date (a Cboe value: screen only, never in a file). Reads the cache.
+fn published_vix(cache: &Path, date: &str, ours: f64) -> String {
+    let path = cache.join("vix").join("VIX_History.csv");
+    match super::option_history::read_vix_history(&path, date, date).ok().and_then(|m| m.get(date).copied()) {
+        Some(v) => format!("published close {v:.2} (16:15 New York; the chain is earlier), gap ours less published {:+.2} points", ours - v),
+        None => format!("no published VIX close of {date} in the cache (vix/VIX_History.csv): no gap"),
+    }
 }
 
 #[cfg(test)]
@@ -285,11 +322,12 @@ mod tests {
             }
         }
         for id in &active {
-            assert!(CHECK_IDS.contains(&id.as_str()), "active {id} is not a check id of the code");
+            assert!(CHECK_IDS.contains(&id.as_str()) || id == vix_replication::ID, "active {id} is not a check id of the code");
         }
         for id in CHECK_IDS {
             assert!(active.iter().any(|a| a == id), "check id {id} has no active register file");
         }
+        assert!(active.iter().any(|a| a == vix_replication::ID));
         for id in &planned {
             assert!(!CHECK_IDS.contains(&id.as_str()), "planned {id} is in the code");
         }
