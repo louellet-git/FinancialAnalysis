@@ -60,8 +60,25 @@ fn guard(url: &str) -> Result<(), HttpError> {
     if cache_only() {
         return Err(HttpError::Transport(cache_only_refusal(url)));
     }
-    Ok(())
+    match refused_host(url) {
+        Some(why) => Err(HttpError::Transport(why)),
+        None => Ok(()),
+    }
 }
+
+/// The reason why no program of this repo sends a request to this address, or `None`. Yahoo: its terms (section 2(d), read
+/// 2026-12-23) forbid automated access without permission (ruling of Quality and Risk, 2026-12-23). Each request and each redirect
+/// passes this check, so a new caller cannot go around it. A stored file can still be read. To open a host again: a new ruling.
+pub fn refused_host(url: &str) -> Option<String> {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("").rsplit('@').next().unwrap_or("").split(':').next().unwrap_or("").to_lowercase();
+    let host = host.trim_end_matches('.');
+    ["yahoo.com", "yimg.com", "yahooapis.com"].iter().any(|d| host == *d || host.ends_with(&format!(".{d}"))).then(|| format!("no request to {host}: {YAHOO_STOP}"))
+}
+
+/// The text of the stop, the same in each command.
+pub const YAHOO_STOP: &str = "the terms of Yahoo forbid automated access, so no program asks it (ruling of 2026-12-23, docs/DATA-SOURCES.md). \
+     The stored files stay as they are";
 
 /// The error text of a request that the switch stopped.
 pub fn cache_only_refusal(url: &str) -> String {
@@ -479,6 +496,19 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::Mutex;
     static PROXY_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn a_yahoo_address_is_refused_and_others_are_not() {
+        for u in ["https://query1.finance.yahoo.com/v8/finance/chart/SPY", "https://QUERY2.finance.YAHOO.com:443/x", "http://yahoo.com", "https://u@finance.yahoo.com./x"] {
+            assert!(refused_host(u).is_some_and(|w| w.contains("the terms of Yahoo")), "{u}");
+        }
+        for u in ["https://data.sec.gov/x?q=yahoo.com", "https://api.nasdaq.com/yahoo.com", "https://notyahoo.com/x"] {
+            assert_eq!(refused_host(u), None, "{u}");
+        }
+        // The client itself refuses: no name lookup and no connection.
+        let e = Client::new("test-agent", 0.0).get("https://query1.finance.yahoo.com/x").unwrap_err();
+        assert!(e.to_string().contains("no request to query1.finance.yahoo.com"), "{e}");
+    }
 
     /// A new empty folder for one test.
     fn temp(name: &str) -> PathBuf {
