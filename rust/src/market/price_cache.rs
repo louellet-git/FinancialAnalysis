@@ -284,6 +284,12 @@ pub fn update_with(cache: &Path, ticker: &str, mut order: Vec<&dyn PriceSource>,
     }
     let mut reasons = Vec::new();
     for src in order {
+        if src.name() == "alpaca" {
+            if let Err(e) = super::live_closes::refuse_price_file(&super::prices::cache_path(cache, ticker)) {
+                reasons.push(format!("alpaca: {e}"));
+                continue;
+            }
+        }
         match attempt(src, ticker, &existing, opt, run) {
             Ok((rows, added, full, note)) => {
                 let mut meta = meta_for(&rows, src.name(), if src.adjusts_dividends() { ADJUSTED_ALL } else { ADJUSTED_SPLITS }, &opt.today);

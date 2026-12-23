@@ -193,6 +193,21 @@ fn a_stored_yahoo_file_gets_no_new_row_and_no_replacement_unless_a_source_is_nam
 }
 
 #[test]
+fn an_alpaca_row_does_not_go_into_a_clone_of_the_store() {
+    let d = dir("alpaca-git");
+    assert!(std::process::Command::new("git").arg("-C").arg(&d).args(["init", "-q"]).status().unwrap().success());
+    let sources = |rows: Vec<Row>| vec![fake("nasdaq", false, vec![]).0, fake("alpaca", false, rows).0];
+    let status = update_ticker(&d, "AAA", &sources(series(30)), &opt("2026-11-20"), &mut Run::default());
+    assert!(matches!(&status, Status::Failed(e) if e.contains("must not go into the store")), "{status:?}");
+    assert!(!crate::market::prices::cache_path(&d, "AAA").exists());
+    // an other source writes there, and a cache with no git takes the rows
+    let status = update_ticker(&d, "AAA", &[fake("nasdaq", false, series(30)).0], &opt("2026-11-20"), &mut Run::default());
+    assert!(matches!(status, Status::Updated { .. }), "{status:?}");
+    let status = update_ticker(&dir("alpaca-plain"), "AAA", &sources(series(30)), &opt("2026-11-20"), &mut Run::default());
+    assert!(matches!(&status, Status::Updated { source, .. } if source == "alpaca"), "{status:?}");
+}
+
+#[test]
 fn legacy_cache_without_record_is_yahoo_and_a_record_that_disagrees_is_ignored() {
     let d = dir("legacy");
     std::fs::create_dir_all(d.join("OLD")).unwrap();

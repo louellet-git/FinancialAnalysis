@@ -2,13 +2,13 @@
 id: T-20261223-alpaca-rows-not-in-files
 title: "No command writes an Alpaca price row into a clone of the store"
 area: importer
-status: backlog
+status: review
 owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 0.95
 story: E5.S2
-branch:
+branch: claude/alpaca-files
 created: 2026-12-23
 acceptance: "`fa prices get`, `fa prices intraday` and the jobs `prices` and `intraday` of `fa sync` write no Alpaca row when the cache is a git work tree (the clone of the store): a plain message names the rule; in a cache with no git they work as before; a fixed test for both cases."
 ---
