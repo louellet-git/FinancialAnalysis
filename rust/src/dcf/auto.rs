@@ -113,8 +113,6 @@ pub struct Rules {
     /// Take the claim of the outside owners (noncontrolling interests, partnership units) out of the value for each share
     /// (`outside_owners.rs`, record A-053). Default off until test O1 and the gate; on: `--rules outside_owners=1`.
     pub outside_owners: bool,
-    /// The candidate of the outside part of the profit (`--rules outside_candidate=1..4`).
-    pub outside_candidate: super::outside_owners::Candidate,
     /// Value the banks of the set (`auto_bank.rs`, record A-046). Default off: the model failed its tests B3 and B4 (2026-12-22). Off: each company of the template `bank` has no model.
     pub bank_model: bool,
     /// The mean terminal growth is the 10-year zero yield (the long-run growth of the implied ERP of Damodaran).
@@ -251,7 +249,6 @@ impl Default for Rules {
             ew_value: None,
             ew_fixed_point: true,
             outside_owners: false,
-            outside_candidate: super::outside_owners::CANDIDATE_DEFAULT,
             bank_model: false,
             terminal_rf: false,
             long_cap: None,
@@ -1574,7 +1571,7 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
     let weighted = balance.shares.unwrap_or(1.0);
     // the outside owners (A-053): the value for each share is (1 - h_eff) x equity / shares, which is equity / (shares / (1 - h_eff)).
     // With h_eff = 0 the count is the same number to the last bit.
-    let outside = (rules.outside_owners && opts.valuation).then(|| super::outside_owners::assess(&inputs.years, &balance, shares, rules.outside_candidate));
+    let outside = (rules.outside_owners && opts.valuation).then(|| super::outside_owners::assess(&inputs.years, &balance, shares));
     let outside_h = outside.map_or(0.0, |a| a.applied(rules));
     let shares_all_owners = shares / (1.0 - outside_h);
     // the timing of the discount: from the date of the model to the end of year 1; the part of year 1 before the
@@ -1698,7 +1695,7 @@ fn build_once(inputs: &AutoInputs, table: &ProcessTable, fade: &[FadeCell], mark
                 format!(
                     "profit part h {:.3} ({}); S / B {}; part taken out {:.3}{}",
                     a.part,
-                    rules.outside_candidate.name(),
+                    super::outside_owners::METHOD.name(),
                     a.s_over_b.map_or("not known".into(), |x| format!("{x:.3}")),
                     outside_h,
                     if labels.is_empty() { String::new() } else { format!("; label: {}", labels.join("; ")) }

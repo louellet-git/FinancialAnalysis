@@ -32,7 +32,7 @@ USAGE:
   fa dcf baserates [--tickers-file FILE | TICKER ...] --as-of D [--years 10] [--out FILE]   how fast the revenue of companies grew, by size (a measurement of the past, point in time); fa dcf baserates --help
   fa dcf market --shiller FILE --cpi FILE --out FILE [--long-real G] [--fade-years N] [--score FILE --tb3ms F --nber F --gs10 F]   the premium that the S&P composite price implies, each month (a measurement); fa dcf market --help
   fa dcf pit [OPTIONS]                          point-in-time test of the automatic model; fa dcf pit --help
-  fa dcf outside-check count|choose|proof [OPTIONS]   test O1: which outside part of the profit forecasts the next three years (SEC facts only, no price); fa dcf outside-check --help
+  fa dcf outside-check count|strength|proof [OPTIONS]   test O1: does the outside part of the profit (3 years) forecast the next three years (SEC facts only, no price); fa dcf outside-check --help
   fa dcf rollscore [OPTIONS]                    test of the base at the last 10-Q (rule base_roll); fa dcf rollscore --help
   fa dcf assumptions [--md | --effect K=V,..]       the register of the assumptions of the automatic model; the effect of an alternative; --help
   fa dcf returns [OPTIONS]                        the automatic model value (P50 / price) against the later stock returns; fa dcf returns --help

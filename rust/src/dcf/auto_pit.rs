@@ -905,9 +905,6 @@ pub fn parse_rules(text: &str) -> R<Rules> {
                 }
                 r.outside_owners = x == 1.0
             }
-            "outside_candidate" => {
-                r.outside_candidate = super::outside_owners::Candidate::from_number(x).ok_or_else(|| DcfError(format!("--rules: outside_candidate is 1 (last year), 2 (sum of 3 years), 3 (sum of 5 years) or 4 (median of 5 years), got '{v}'")))?
-            }
             "roll_days" => r.roll_limits.days = x as i64,
             "roll_scope" => r.roll_limits.scope = x,
             "roll_shorter" => r.roll_limits.shorter = x.max(0.0) as usize,

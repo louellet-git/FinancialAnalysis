@@ -1,12 +1,13 @@
-//! `fa dcf outside-check`: test O1 of the design `analysis/priors/outside_owners_design_2026-12-23.md` (section 8 wins): which
-//! candidate of the outside part of the profit forecasts the part of the next three fiscal years. SEC company facts only, no
-//! price, no model value. Three modes: `count` (counts only), `choose` (cut years 2012 to 2015) and `proof` (2018 to 2022).
+//! `fa dcf outside-check`: test O1 of the design `analysis/priors/outside_owners_design_2026-12-23.md` (section 9 wins, then
+//! section 8): does the outside part of the profit of the last 3 years forecast the part of the next three fiscal years. SEC
+//! company facts only, no price, no model value. Three modes: `count` (counts only), `strength` (cut years 2016 and 2017: the
+//! expected half-width only) and `proof` (2018 to 2022). There is no choice run: the method is fixed by reason.
 //!
 //! Point in time: the cut date of the cut year Y is 31 December of Y (the date of `fa dcf walkforward`). The past part and the
 //! template come from the facts filed on or before that day (`CompanyFacts::filed_up_to`). The truth comes from all facts of the
 //! store: the value that was filed last for a period end (trap 4).
 
-use super::outside_owners::{band, cut_part, outside_profit, raw_part, Candidate, Profit, BAND_NAMES, PART_MAX};
+use super::outside_owners::{band, cut_part, outside_profit, raw_part, Candidate, Profit, BAND_NAMES, METHOD, PART_MAX};
 use super::stats::{median, percentile, sorted_copy};
 use super::DcfError;
 use mapcheck::checks::filer_template;
@@ -26,18 +27,17 @@ fn e<T>(m: impl Into<String>) -> R<T> {
 
 // ---- the numbers of the test (design, section 8), in one place ----
 
-/// The cut years of the choice and of the proof. 2016 and 2017 are not used.
+/// The cut years. `CHOICE_CUTS` are blind years of the repo: only the mode `count` uses them (no choice run).
 pub const CHOICE_CUTS: [i32; 4] = [2012, 2013, 2014, 2015];
+pub const STRENGTH_CUTS: [i32; 2] = [2016, 2017];
 pub const PROOF_CUTS: [i32; 5] = [2018, 2019, 2020, 2021, 2022];
-/// A company-year counts when one of the four candidates is at or above this.
+/// A company-year counts when the method or the last year is at or above this.
 pub const COUNT_MIN: f64 = 0.05;
 /// The fiscal years before the date and after it.
 pub const PAST_YEARS: usize = 5;
 pub const LATER_YEARS: usize = 3;
 /// The last fiscal year that is known at the date ends at most this many days before it (a company that stopped filing is out).
 pub const LAST_END_DAYS: i64 = 550;
-/// Two candidates with mean absolute errors this close: the one with fewer years wins.
-pub const TIE: f64 = 0.005;
 /// Pass rule 1: the median of `|(1 - h) / (1 - truth) - 1|`.
 pub const LISTED_ERROR_MAX: f64 = 0.10;
 /// Pass rule 2: the mean of (h - truth) over the mean truth, and its 95% interval.
@@ -66,8 +66,8 @@ pub enum LeftOut {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Obs {
     pub cut: i32,
-    /// The part of each candidate (`Candidate::ALL`), cut and floored; 0 when not known.
-    pub h: [f64; 4],
+    /// The part of the last year and of the method (`Candidate::ALL`), cut and floored; 0 when not known.
+    pub h: [f64; 2],
     pub truth: Result<f64, LeftOut>,
     /// The later years of the truth with a profit and no N: N is taken as 0.
     pub no_n_years: usize,
@@ -89,8 +89,8 @@ fn day(d: &str) -> Option<i64> {
 }
 
 /// The company-years of one company. A company-year is in the list when the company has the standard template at the date, five
-/// fiscal years with a profit are known at the date, the sum of A of those years is above 0 and one candidate is at least
-/// `COUNT_MIN`.
+/// fiscal years with a profit are known at the date, the sum of A of those years is above 0 and the method or the last year
+/// is at least `COUNT_MIN`.
 pub fn observations(registry: &Registry, facts: &CompanyFacts, cuts: &[i32]) -> Vec<Obs> {
     let all_ends = period_ends(facts, &registry.anchors, Forms::Annual, None);
     let mut later_cache: HashMap<String, Profit> = HashMap::new();
@@ -157,7 +157,7 @@ pub struct Row {
 }
 
 fn index(c: Candidate) -> usize {
-    c as usize - 1
+    c as usize
 }
 
 /// The rows with a truth. `worst`: the left-out company-years are in too, with the truth 0 or 0.95, the one farther from h.
@@ -200,12 +200,6 @@ pub fn mae(rows: &[Row]) -> f64 {
     mean_of(rows, |r| (r.h - r.truth).abs())
 }
 
-/// The winner of the choice: the lowest mean absolute error; within `TIE` of it, the one with fewer years, then the lower error.
-pub fn choose(errors: &[(Candidate, f64)]) -> Option<Candidate> {
-    let best = errors.iter().map(|x| x.1).filter(|x| x.is_finite()).fold(f64::INFINITY, f64::min);
-    errors.iter().filter(|x| x.1 <= best + TIE + 1e-12).min_by(|a, b| a.0.years().cmp(&b.0.years()).then(a.1.total_cmp(&b.1))).map(|x| x.0)
-}
-
 /// The 95% interval of mean(h - truth) / mean(truth), from samples of whole companies with replacement. `None`: fewer than
 /// two companies, or a mean truth of 0.
 pub fn bootstrap_interval(rows: &[Row], reps: usize, seed: u64) -> Option<(f64, f64)> {
@@ -237,20 +231,21 @@ pub fn bootstrap_interval(rows: &[Row], reps: usize, seed: u64) -> Option<(f64, 
     (!s.is_empty()).then(|| (percentile(&s, 2.5), percentile(&s, 97.5)))
 }
 
-/// The expected half-width of the interval of rule 2 over the mean truth, from the spread of the choice rows (a standard error
-/// with companies as the clusters) and the number of companies of the proof: `1.96 se sqrt(G choice / G proof) / mean truth`.
-pub fn expected_half_width(choice: &[Row], proof_companies: usize) -> Option<f64> {
-    let g = companies_in(choice);
+/// The expected half-width of the interval of rule 2 over the mean truth, from the spread of the rows of the strength years (a
+/// standard error with companies as the clusters) and the number of companies of the proof:
+/// `1.96 se sqrt(G strength / G proof) / mean truth`.
+pub fn expected_half_width(spread: &[Row], proof_companies: usize) -> Option<f64> {
+    let g = companies_in(spread);
     if g < 2 || proof_companies < 2 {
         return None;
     }
-    let truth = mean_of(choice, |r| r.truth);
-    let mean = mean_of(choice, |r| r.h - r.truth);
+    let truth = mean_of(spread, |r| r.truth);
+    let mean = mean_of(spread, |r| r.h - r.truth);
     let mut by: HashMap<usize, f64> = HashMap::new();
-    for r in choice {
+    for r in spread {
         *by.entry(r.company).or_default() += r.h - r.truth - mean;
     }
-    let var = by.values().map(|x| x * x).sum::<f64>() * g as f64 / (g - 1) as f64 / (choice.len() as f64).powi(2);
+    let var = by.values().map(|x| x * x).sum::<f64>() * g as f64 / (g - 1) as f64 / (spread.len() as f64).powi(2);
     (truth > 0.0).then(|| Z95 * var.sqrt() * (g as f64 / proof_companies as f64).sqrt() / truth)
 }
 
@@ -307,7 +302,7 @@ fn count_tables(s: &mut String, companies: &[Company]) {
     for (name, cuts) in PERIODS {
         let in_period: Vec<(usize, &Obs)> = companies.iter().enumerate().flat_map(|(i, c)| c.obs.iter().filter(|o| cuts.contains(&o.cut)).map(move |o| (i, o))).collect();
         let n_companies = |v: &[(usize, &Obs)]| v.iter().map(|x| x.0).collect::<BTreeSet<_>>().len();
-        let _ = writeln!(s, "\n{name}: {} company-years with one candidate at or above {COUNT_MIN}, {} companies", in_period.len(), n_companies(&in_period));
+        let _ = writeln!(s, "\n{name}: {} company-years with the method or the last year at or above {COUNT_MIN}, {} companies", in_period.len(), n_companies(&in_period));
         let _ = writeln!(s, "  later years with a profit and no N (N taken as 0): {}", in_period.iter().map(|x| x.1.no_n_years).sum::<usize>());
         let _ = writeln!(s, "  candidate | band | company-years with a truth | companies | left out: no 3 later years | left out: later sum of A 0 or less");
         for c in Candidate::ALL {
@@ -321,41 +316,33 @@ fn count_tables(s: &mut String, companies: &[Company]) {
     }
 }
 
-fn choice_errors(companies: &[Company], worst: bool) -> Vec<(Candidate, f64)> {
-    Candidate::ALL.iter().map(|&c| (c, mae(&rows(companies, &CHOICE_CUTS, c, worst)))).collect()
+/// The expected half-width of a band (`METHOD`) and the number of proof companies (a count).
+fn strength(companies: &[Company], b: usize) -> (Option<f64>, usize) {
+    let proof = companies_in(&in_band(&rows(companies, &PROOF_CUTS, METHOD, false), b));
+    (expected_half_width(&in_band(&rows(companies, &STRENGTH_CUTS, METHOD, false), b), proof), proof)
 }
 
-/// The expected half-width of each band of a candidate; the second value is the number of proof companies (a count).
-fn strength(companies: &[Company], c: Candidate, b: usize) -> (Option<f64>, usize) {
-    let proof = companies_in(&in_band(&rows(companies, &PROOF_CUTS, c, false), b));
-    (expected_half_width(&in_band(&rows(companies, &CHOICE_CUTS, c, false), b), proof), proof)
+fn can_pass(w: Option<f64>) -> bool {
+    w.is_some_and(|w| w <= HALF_WIDTH_MAX)
 }
 
-fn strength_text(x: Option<f64>) -> String {
-    match x {
-        Some(w) if w <= HALF_WIDTH_MAX => format!("{w:.3} (limit {HALF_WIDTH_MAX}): the band can pass"),
-        Some(w) => format!("{w:.3} (limit {HALF_WIDTH_MAX}): the band CANNOT pass"),
-        None => "not computable: the band CANNOT pass".into(),
-    }
+fn strength_text(w: Option<f64>) -> String {
+    let can = if can_pass(w) { "can pass" } else { "CANNOT pass" };
+    w.map_or(format!("not computable: {can}"), |w| format!("{w:.3}: {can}"))
 }
 
-/// The mode `choose`: the four errors of the choice years, the winner and the strength of each band of the winner.
-pub fn choose_text(companies: &[Company]) -> R<String> {
-    let errors = choice_errors(companies, false);
-    let Some(winner) = choose(&errors) else { return e("no company-year with a truth in the choice years") };
-    let n = rows(companies, &CHOICE_CUTS, winner, false);
-    let mut s = format!("TEST O1, CHOICE, cut years 2012 to 2015: {} company-years, {} companies\n  candidate | number | mean absolute error | with the left-out company-years at the worst case (information)\n", n.len(), companies_in(&n));
-    for ((c, x), (_, w)) in errors.iter().zip(choice_errors(companies, true)) {
-        let _ = writeln!(s, "  {} | {} | {x:.4} | {w:.4}", c.name(), *c as u8);
+/// The mode `strength`: for each band the expected half-width over the mean truth, the number of proof companies and whether the
+/// band can pass. No mean error, no bias and no error of a candidate.
+pub fn strength_report(companies: &[Company]) -> String {
+    let mut s = format!("TEST O1, STRENGTH, cut years 2016 and 2017: expected half-width of the 95% interval of rule 2 over the mean truth (limit {HALF_WIDTH_MAX}).\nLimit: the later years of these cuts overlap the first later years of the proof.\n");
+    for (title, list) in [("with the ten names", companies.to_vec()), ("without the ten names", without_seen(companies))] {
+        let _ = writeln!(s, "\n{title}:");
+        for (b, name) in BAND_NAMES.iter().enumerate() {
+            let (w, proof) = strength(&list, b);
+            let _ = writeln!(s, "  band {name}: {proof} proof companies; half-width {}", strength_text(w));
+        }
     }
-    let _ = writeln!(s, "  error of h = 0 (the model today): {:.4}", mean_of(&n, |r| r.truth));
-    let _ = writeln!(s, "CHOSEN: {} (--candidate {}). Rule: the lowest error; within {TIE}, the fewer years.", winner.name(), winner as u8);
-    let _ = writeln!(s, "\nSTRENGTH: expected half-width of the interval of pass rule 2, over the mean truth");
-    for (b, name) in BAND_NAMES.iter().enumerate() {
-        let (w, proof) = strength(companies, winner, b);
-        let _ = writeln!(s, "  band {name}: {} choice companies, {proof} proof companies; {}", companies_in(&in_band(&n, b)), strength_text(w));
-    }
-    Ok(s)
+    s
 }
 
 fn band_lines(s: &mut String, name: &str, r: &BandResult) {
@@ -367,40 +354,36 @@ fn band_lines(s: &mut String, name: &str, r: &BandResult) {
     let _ = writeln!(s, "    3. mean absolute error {:.4}; candidate (a) {:.4}; h = 0 {:.4} (limit {:.4}): {}", r.mae, r.mae_last_year, r.mae_zero, ERROR_OF_ZERO_MAX * r.mae_zero, yn(r.pass[2]));
 }
 
-/// The mode `proof`: the pass values of each band for the chosen candidate. It refuses another candidate.
-pub fn proof_text(companies: &[Company], c: Candidate, reps: usize) -> R<String> {
-    let winner = choose(&choice_errors(companies, false));
-    if winner != Some(c) {
-        return e(format!("proof is for the chosen candidate only: the choice years give {}", winner.map_or("no candidate".into(), |w| format!("{} (--candidate {})", w.name(), w as u8))));
-    }
-    let all = rows(companies, &PROOF_CUTS, c, false);
+/// The mode `proof`: the pass values of each band for the method. The last year is only the comparison of rule 3.
+pub fn proof_text(companies: &[Company], reps: usize) -> String {
+    let all = rows(companies, &PROOF_CUTS, METHOD, false);
     let rest = without_seen(companies);
-    let without = rows(&rest, &PROOF_CUTS, c, false);
-    let mut s = format!("TEST O1, PROOF, cut years 2018 to 2022, candidate {}: {} company-years, {} companies; bootstrap by company, {reps} samples, seed {BOOTSTRAP_SEED}\nEach band is printed two times, with and without the ten names that were seen. A band passes only when both pass.\n", c.name(), all.len(), companies_in(&all));
+    let without = rows(&rest, &PROOF_CUTS, METHOD, false);
+    let mut s = format!("TEST O1, PROOF, cut years 2018 to 2022, method {}: {} company-years, {} companies; bootstrap by company, {reps} samples, seed {BOOTSTRAP_SEED}\nEach band is printed two times, with and without the ten names that were seen. A band passes only when both pass.\n", METHOD.name(), all.len(), companies_in(&all));
     let mut on = [false; 3];
     for (b, name) in BAND_NAMES.iter().enumerate() {
-        let (w, _) = strength(companies, c, b);
         let note = if b == 0 { " (rule 1 passes almost by default in this band: the pass rests on rule 3)" } else { "" };
         let _ = writeln!(s, "\nBAND {name}{note}");
         let mut passes = [false; 2];
-        for (i, (title, list)) in [("with the ten names", &all), ("without the ten names", &without)].into_iter().enumerate() {
+        for (i, (title, list, who)) in [("with the ten names", &all, companies), ("without the ten names", &without, rest.as_slice())].into_iter().enumerate() {
+            let (w, _) = strength(who, b);
             match band_result(&in_band(list, b), reps, BOOTSTRAP_SEED) {
                 Some(r) => {
                     band_lines(&mut s, title, &r);
-                    passes[i] = r.pass.iter().all(|p| *p);
+                    passes[i] = r.pass.iter().all(|p| *p) && can_pass(w);
                 }
                 None => {
                     let _ = writeln!(s, "  {title}: no company-year");
                 }
             }
+            let _ = writeln!(s, "    strength (cut years 2016 and 2017): half-width {}", strength_text(w));
         }
-        on[b] = passes[0] && passes[1] && w.is_some_and(|w| w <= HALF_WIDTH_MAX);
-        let _ = writeln!(s, "  strength (from the choice years): {}", strength_text(w));
+        on[b] = passes[0] && passes[1];
         let _ = writeln!(s, "  BAND {name}: {}", if on[b] { "PASS" } else { "FAIL" });
     }
     let _ = writeln!(s, "\nRESULT: band switch BANDS_ON = {on:?}");
     let _ = writeln!(s, "\nFOR INFORMATION, left-out company-years at the worst case:");
-    let worst = rows(companies, &PROOF_CUTS, c, true);
+    let worst = rows(companies, &PROOF_CUTS, METHOD, true);
     for (b, name) in BAND_NAMES.iter().enumerate() {
         match band_result(&in_band(&worst, b), reps, BOOTSTRAP_SEED) {
             Some(r) => band_lines(&mut s, &format!("band {name}"), &r),
@@ -410,7 +393,7 @@ pub fn proof_text(companies: &[Company], c: Candidate, reps: usize) -> R<String>
         }
     }
     let _ = writeln!(s, "\nLimits: the store has the value that was filed last for a period end (trap 4); the companies of the store are mostly the ones that lived.");
-    Ok(s)
+    s
 }
 
 /// One company for each CIK (two share classes are one company), the first ticker.
@@ -425,10 +408,9 @@ fn cik_text(v: &serde_json::Value) -> String {
     v.as_u64().map(|x| x.to_string()).or_else(|| v.as_str().map(|x| x.trim_start_matches('0').to_string())).unwrap_or_default()
 }
 
-/// The company-years of the tickers of the cache (both periods).
-pub fn gather(cache: &Path, tickers: &[String]) -> R<Vec<Company>> {
+/// The company-years of the tickers of the cache at the cut years.
+pub fn gather(cache: &Path, tickers: &[String], cuts: &[i32]) -> R<Vec<Company>> {
     let registry = Registry::embedded().map_err(DcfError)?;
-    let cuts: Vec<i32> = CHOICE_CUTS.iter().chain(&PROOF_CUTS).copied().collect();
     let list: Vec<Company> = tickers
         .par_iter()
         .filter_map(|t| {
@@ -436,7 +418,7 @@ pub fn gather(cache: &Path, tickers: &[String]) -> R<Vec<Company>> {
             if !facts.has_us_gaap() {
                 return None;
             }
-            let obs = observations(&registry, &facts, &cuts);
+            let obs = observations(&registry, &facts, cuts);
             (!obs.is_empty()).then(|| Company { ticker: t.clone(), cik: cik_text(&facts.cik), obs })
         })
         .collect();
@@ -444,16 +426,35 @@ pub fn gather(cache: &Path, tickers: &[String]) -> R<Vec<Company>> {
 }
 
 pub const USAGE: &str = "\
-fa dcf outside-check count|choose|proof [OPTIONS]
-  Test O1 of the outside owners (analysis/priors/outside_owners_design_2026-12-23.md, section 8). SEC company facts of the
-  cache only: no price, no model value, no network. Cut date of the cut year Y: 31 December of Y (only facts filed on or before
-  it give the past part and the template). The truth comes from all facts.
-  count                 counts only: company-years, companies and left-out company-years for each period, candidate and band
-  choose                cut years 2012 to 2015: the mean absolute error of the four candidates, the chosen one, the strength
-  proof --candidate N   cut years 2018 to 2022: the pass values of each band and the 95% interval by company (fixed seed), for
-                        the chosen candidate only (1 last year, 2 sum of 3, 3 sum of 5, 4 median of 5)
+fa dcf outside-check count|strength|proof [OPTIONS]
+  Test O1 of the outside owners (analysis/priors/outside_owners_design_2026-12-23.md, sections 8 and 9). The method is fixed:
+  the sum of N / the sum of A of the last 3 fiscal years. SEC company facts of the cache only: no price, no model value, no
+  network. Cut date of the cut year Y: 31 December of Y (only facts filed on or before it give the past part and the
+  template). The truth comes from all facts.
+  count        counts only: company-years, companies and left-out company-years for the cut years 2012 to 2015 and 2018 to 2022,
+               for the method and the last year, by band
+  strength     cut years 2016 and 2017: for each band the expected half-width of the interval of rule 2 over the mean truth,
+               the number of proof companies, and can pass or CANNOT pass (limit 0.25). No error and no bias
+  proof        cut years 2018 to 2022: the pass values of each band and the 95% interval by company (fixed seed)
   --cache DIR           default <repo>/data/raw
   --tickers-file FILE   default: all companies with company facts in the cache";
+
+/// The guard of the blind years for a mode that computes errors (`strength`, `proof`): it runs before any read.
+fn guard(mode: &str, cuts: &[i32]) -> R<()> {
+    super::blind::guard_scored_years(&format!("fa dcf outside-check {mode}"), cuts.iter().min().copied(), cuts.iter().max().copied())
+}
+
+/// The tickers of `--tickers-file`, else all of the cache (`tickers_of` would read the mode as a ticker).
+fn tickers(o: &super::auto_cli::Opts, cache: &Path) -> R<Vec<String>> {
+    let list = match o.get("--tickers-file") {
+        Some(f) => mapcheck::cli::read_ticker_file(f).map_err(DcfError)?,
+        None => super::panel::cache_tickers(cache).map_err(DcfError)?,
+    };
+    if list.is_empty() {
+        return e(format!("no company with company facts in {}", cache.display()));
+    }
+    Ok(list)
+}
 
 pub fn command(repo: &Path, args: &[String]) -> u8 {
     match run(repo, args) {
@@ -472,24 +473,30 @@ fn run(repo: &Path, args: &[String]) -> R<String> {
     if args.is_empty() || args.iter().any(|a| a == "-h" || a == "--help") {
         return Ok(USAGE.to_string());
     }
-    let o = super::auto_cli::Opts::parse(args, &["--cache", "--tickers-file", "--candidate"], &[])?;
+    let o = super::auto_cli::Opts::parse(args, &["--cache", "--tickers-file"], &[])?;
     let mode = match o.positional.as_slice() {
-        [m] if ["count", "choose", "proof"].contains(&m.as_str()) => m.as_str(),
-        _ => return e("outside-check takes one mode: count, choose or proof"),
+        [m] if ["count", "strength", "proof"].contains(&m.as_str()) => m.as_str(),
+        _ => return e("outside-check takes one mode: count, strength or proof"),
     };
-    let candidate = o.get("--candidate").map(|v| v.parse().ok().and_then(Candidate::from_number).ok_or_else(|| DcfError(format!("--candidate is 1, 2, 3 or 4, got '{v}'")))).transpose()?;
-    if (mode == "proof") != candidate.is_some() {
-        return e("--candidate is necessary for proof and is for proof only");
+    // the modes with an error: no blind year, and the guard runs before any read
+    let cuts: Vec<i32> = match mode {
+        "count" => CHOICE_CUTS.iter().chain(&PROOF_CUTS).copied().collect(),
+        _ => STRENGTH_CUTS.iter().chain(&PROOF_CUTS).copied().collect(),
+    };
+    if mode != "count" {
+        guard(mode, &cuts)?;
     }
     let cache = super::auto_cli::cache_dir(repo, &o);
-    let tickers = super::auto_cli::tickers_of(&o, &cache)?;
-    let companies = gather(&cache, &tickers)?;
-    match (mode, candidate) {
-        ("count", _) => Ok(count_text(&companies)),
-        ("choose", _) => choose_text(&companies),
-        (_, Some(c)) => proof_text(&companies, c, BOOTSTRAP_REPS),
-        _ => e("no mode"),
+    let tickers = tickers(&o, &cache)?;
+    let companies = gather(&cache, &tickers, &cuts)?;
+    if companies.is_empty() {
+        return e(format!("no company-year in {} tickers of {}", tickers.len(), cache.display()));
     }
+    Ok(match mode {
+        "count" => count_text(&companies),
+        "strength" => strength_report(&companies),
+        _ => proof_text(&companies, BOOTSTRAP_REPS),
+    })
 }
 
 #[cfg(test)]

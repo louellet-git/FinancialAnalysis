@@ -41,44 +41,34 @@ pub const TOO_HIGH: &str = "outside owners, value too high";
 /// The label of a company with no basic share count: the units in the count are not seen.
 pub const NO_BASIC: &str = "no basic share count: the units in the share count are not seen";
 
-/// The candidates of test O1 (section 3).
+/// The method and its comparison (design, section 9). The method is fixed by reason: no data selects it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Candidate {
-    /// (a) N / A of the last fiscal year.
-    LastYear = 1,
-    /// (b) sum of N / sum of A over 3 years.
-    Sum3 = 2,
-    /// (c) the same over 5 years.
-    Sum5 = 3,
-    /// (d) the median of N / A over 5 years (the years with A above 0).
-    Median5 = 4,
+    /// (a) N / A of the last fiscal year: only the comparison of pass rule 3 of the proof.
+    LastYear,
+    /// (b) sum of N / sum of A over 3 years: the method.
+    Sum3,
 }
 
-/// The candidate until the head sets the result of the test. It has no test result.
-pub const CANDIDATE_DEFAULT: Candidate = Candidate::Sum5;
+/// The method of the rule: the sum of N over the sum of A of the last 3 fiscal years filed at the date.
+pub const METHOD: Candidate = Candidate::Sum3;
 
 impl Candidate {
-    pub const ALL: [Candidate; 4] = [Candidate::LastYear, Candidate::Sum3, Candidate::Sum5, Candidate::Median5];
-
-    pub fn from_number(x: f64) -> Option<Candidate> {
-        Candidate::ALL.into_iter().find(|c| *c as u8 as f64 == x)
-    }
+    pub const ALL: [Candidate; 2] = [Candidate::LastYear, Candidate::Sum3];
 
     /// The number of fiscal years of the window.
     pub fn years(self) -> usize {
         match self {
             Candidate::LastYear => 1,
             Candidate::Sum3 => 3,
-            Candidate::Sum5 | Candidate::Median5 => 5,
         }
     }
 
-    /// The least number of years with values: one for (a), two for the others.
+    /// The least number of years with values.
     pub fn least_years(self) -> usize {
-        if self == Candidate::LastYear {
-            1
-        } else {
-            2
+        match self {
+            Candidate::LastYear => 1,
+            Candidate::Sum3 => 2,
         }
     }
 
@@ -86,8 +76,6 @@ impl Candidate {
         match self {
             Candidate::LastYear => "last year",
             Candidate::Sum3 => "sum of 3 years",
-            Candidate::Sum5 => "sum of 5 years",
-            Candidate::Median5 => "median of 5 years",
         }
     }
 }
@@ -122,10 +110,6 @@ pub fn outside_profit(registry: &Registry, p: &PeriodData) -> Option<f64> {
 pub fn raw_part(years: &[Profit], c: Candidate) -> Option<f64> {
     let window = &years[years.len().saturating_sub(c.years())..];
     let pairs: Vec<(f64, f64)> = window.iter().filter_map(Profit::pair).collect();
-    if c == Candidate::Median5 {
-        let ratios: Vec<f64> = pairs.iter().filter(|p| p.1 > 0.0).map(|p| p.0 / p.1).collect();
-        return (ratios.len() >= c.least_years()).then(|| super::stats::median(&ratios)).flatten();
-    }
     if pairs.len() < c.least_years() {
         return None;
     }
@@ -243,8 +227,8 @@ pub fn profits(years: &[YearData]) -> Vec<Profit> {
 }
 
 /// The assessment from the fiscal years, the balance sheet and the share count `s` of the model.
-pub fn assess(years: &[YearData], balance: &BalanceData, s: f64, candidate: Candidate) -> Assessment {
-    let raw = raw_part(&profits(years), candidate);
+pub fn assess(years: &[YearData], balance: &BalanceData, s: f64) -> Assessment {
+    let raw = raw_part(&profits(years), METHOD);
     let part = raw.map_or(0.0, cut_part);
     let dilution = years.last().and_then(|y| Some(y.shares_diluted.filter(|d| *d > 0.0)? - y.shares_basic.filter(|b| *b > 0.0)?));
     let (h_eff, s_over_b) = share_cut(part, s, dilution);
@@ -258,7 +242,7 @@ pub fn assess(years: &[YearData], balance: &BalanceData, s: f64, candidate: Cand
 pub fn assess_inputs(inputs: &AutoInputs, rules: &Rules) -> Option<Assessment> {
     let balance = inputs.balance.as_ref().filter(|b| inputs.template == "standard" && b.shares.is_some_and(|s| s > 0.0))?;
     let s = share_count(balance, rules.shares_latest, &mut Vec::new());
-    Some(assess(&inputs.years, balance, s, rules.outside_candidate))
+    Some(assess(&inputs.years, balance, s))
 }
 
 /// The lines of the data check for a list of companies: ticker, text.
@@ -275,4 +259,4 @@ pub fn check_lines<'a>(inputs: impl IntoIterator<Item = &'a AutoInputs>, rules: 
 
 #[cfg(test)]
 #[path = "outside_owners_tests.rs"]
-mod tests;
+pub(crate) mod tests;
