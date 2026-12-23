@@ -400,6 +400,9 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
 
     // with --as-of, the facts and the price close are those of the date (as for `fa dcf screen`)
     let past = value_of(args, "--as-of");
+    if past.is_some() {
+        eprintln!("{}", super::auto_cli::as_of_note(&as_of, Some(&table_file)));
+    }
     let (inputs, _) = match past {
         Some(d) => map_inputs_pit(&cache, &tickers, d, as_of_day, jobs)?,
         None => map_inputs(&cache, &tickers, as_of_day, jobs)?,

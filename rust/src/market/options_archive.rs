@@ -82,6 +82,8 @@ pub fn store(cache: &Path, snap: &OptionChainSnapshot, min_share: f64, force: bo
     let text = serde_json::to_string_pretty(snap).map_err(|e| e.to_string())?;
     let json = options::timed_path(cache, &snap.ticker, &snap.snapshot_date, &hhmm);
     let gz = json.with_extension("json.gz");
+    super::live_closes::refuse_price_file(&json)?;
+    super::live_closes::refuse_price_file(&gz)?;
     let replaced = json.is_file();
     super::write_atomic(&json, &text)?;
     write_bytes(&gz, &gzip(&text)?)?;
@@ -202,7 +204,9 @@ pub fn run(repo: &Path, rest: &[String]) -> Result<i32, String> {
     let today = stamp[..10].to_string();
     let mut failed = false;
     for sym in &p.symbols {
-        match fetch_alpaca(repo, sym, &today, None, p.rate, &stamp).and_then(|f| store(&cache, &f.snap, p.min_share, p.force).map(|o| (f, o))) {
+        // before the requests: `store` refuses the write too
+        let place = super::live_closes::refuse_price_file(&options::snapshot_path(&cache, sym, &today));
+        match place.and_then(|()| fetch_alpaca(repo, sym, &today, None, p.rate, &stamp)).and_then(|f| store(&cache, &f.snap, p.min_share, p.force).map(|o| (f, o))) {
             Ok((f, outcome)) => {
                 failed |= matches!(outcome, Outcome::TooSmall { .. });
                 println!("{}", line(sym, &stamp, f.requests, f.snap.spot_price, &outcome));
@@ -267,6 +271,22 @@ mod tests {
             note: None,
             snapshot_time: stamp.map(String::from),
         }
+    }
+
+    /// Each writer of option quotes refuses a cache that git can take (a clone of the store), and the commands refuse before a request.
+    #[test]
+    fn no_option_quote_goes_into_a_clone_of_the_store() {
+        let d = crate::market::live_closes::git_folder("options");
+        let says = |e: String| assert!(e.contains("git can take this file"), "{e}");
+        let s = snap(3, Some("2026-11-20T15:42Z"));
+        says(options::save_snapshot(&s, &d).unwrap_err());
+        says(store(&d, &s, 0.8, false).unwrap_err());
+        says(crate::market::options_cli::snapshot_alpaca(&d, &d, "SPY", "2026-11-20", false).unwrap_err());
+        assert!(!d.join("SPY").exists(), "no file");
+        std::fs::create_dir_all(d.join("data/raw")).unwrap();
+        let args: Vec<String> = ["history", "SPY", "--date", "2024-06-07"].iter().map(|x| x.to_string()).collect();
+        says(crate::market::options_cli::run(&d, &args).unwrap_err());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     // Test 2 of the ticket: the file name and the time round-trip; an old file without the time is still read.

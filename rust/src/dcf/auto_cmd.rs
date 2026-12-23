@@ -73,7 +73,7 @@ fn auto_inner(repo: &Path, args: &[String]) -> R<u8> {
     // with --as-of, the facts and the price close are those of the date (as for `fa dcf implied`)
     let cut = o.get("--as-of");
     if cut.is_some() {
-        eprintln!("{}", as_of_note(&as_of, &table_path(repo, &o)));
+        eprintln!("{}", as_of_note(&as_of, Some(&table_path(repo, &o))));
     }
     let t0 = Instant::now();
     let registry = Registry::embedded().map_err(DcfError)?;

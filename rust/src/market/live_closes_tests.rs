@@ -283,3 +283,67 @@ fn a_file_with_closes_stays_out_of_the_cache_and_of_a_git_work_tree() {
     assert!(refuse_tracked_output(&cache, &[]).is_ok());
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// The guard refuses when git gives no clear answer: no git program, a repo of another owner, a broken `.git`.
+#[test]
+fn the_guard_refuses_when_git_gives_no_clear_answer() {
+    use std::process::Command;
+    let (repo, plain) = (git_folder("guard"), temp("guard-plain"));
+    std::fs::create_dir_all(&plain).unwrap();
+    let file = repo.join("SPY/prices.json");
+    assert_eq!(git_takes(&file), Ok(true));
+    assert_eq!(git_takes(&plain.join("SPY/prices.json")), Ok(false), "no git repo: permitted");
+
+    let e = git_takes_with(&file, &|| Command::new("a-git-that-does-not-exist")).unwrap_err();
+    assert!(e.contains("git does not start"), "{e}");
+    // git itself has this test switch for a repo of another owner ("dubious ownership")
+    let other_owner = || {
+        let mut c = Command::new("git");
+        c.env("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1");
+        c
+    };
+    let e = git_takes_with(&file, &other_owner).unwrap_err();
+    assert!(e.contains("dubious ownership"), "{e}");
+    // a variable that names a different or a missing repo changes nothing
+    let bad_dir = || {
+        let mut c = Command::new("git");
+        c.env("GIT_DIR", "/does/not/exist");
+        c
+    };
+    assert_eq!(git_takes_with(&file, &bad_dir), Ok(true));
+
+    // a `.git` in a parent folder that git does not accept: a folder, and a file (a worktree whose repo is gone)
+    for file_form in [false, true] {
+        let broken = plain.join(if file_form { "b" } else { "a" });
+        std::fs::create_dir_all(broken.join("sub")).unwrap();
+        if file_form {
+            std::fs::write(broken.join(".git"), "gitdir: /does/not/exist\n").unwrap();
+        } else {
+            std::fs::create_dir_all(broken.join(".git")).unwrap();
+        }
+        let e = refuse_price_file(&broken.join("sub/prices.json")).unwrap_err();
+        assert!(e.contains("git gives an error"), "{e}");
+    }
+    for d in [repo, plain] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
+
+/// A file outside git that is a symbolic link into a work tree, and a linked folder.
+#[cfg(unix)]
+#[test]
+fn the_guard_sees_a_link_into_a_work_tree() {
+    use std::os::unix::fs::symlink;
+    let (repo, plain) = (git_folder("link"), temp("link-plain"));
+    std::fs::create_dir_all(&plain).unwrap();
+    std::fs::write(repo.join("prices.json"), "[]").unwrap();
+    symlink(repo.join("prices.json"), plain.join("prices.json")).unwrap();
+    symlink(&repo, plain.join("SPY")).unwrap();
+    symlink(repo.join("gone.json"), plain.join("gone.json")).unwrap();
+    assert_eq!(git_takes(&plain.join("prices.json")), Ok(true), "a linked file");
+    assert_eq!(git_takes(&plain.join("SPY/new.json")), Ok(true), "a linked folder");
+    assert!(git_takes(&plain.join("gone.json")).unwrap_err().contains("target of the link"));
+    for d in [repo, plain] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}

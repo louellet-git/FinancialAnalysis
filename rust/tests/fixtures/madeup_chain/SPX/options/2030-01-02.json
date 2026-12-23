@@ -2,10 +2,10 @@
   "ticker": "SPX",
   "snapshot_date": "2030-01-02",
   "spot_price": 1000.0,
-  "source": "alpaca",
+  "source": "made-up",
   "feed": "made-up",
   "quote_kind": "indicative",
-  "note": "MADE-UP option chain for the golden cases. No value comes from a market or from a data source. Heston prices: spot 1000, rate 0.04, dividend yield 0.015, v0 0.04, theta 0.06, kappa 2.0, xi 0.5, rho -0.6; half spread 0.3 volatility points, rounded out to ticks. Then some quotes are changed by hand (with a wide spread, so that the fit leaves them out) to break a bound, or to be dropped. The fields source, feed and quote_kind have the form of a live file so that the same code runs.",
+  "note": "MADE-UP option chain for the golden cases. No value comes from a market or from a data source. Heston prices: spot 1000, rate 0.04, dividend yield 0.015, v0 0.04, theta 0.06, kappa 2.0, xi 0.5, rho -0.6; half spread 0.3 volatility points, rounded out to ticks. The quotes that are not Heston prices are changed or added by hand. Changed, to break a bound (days to expiry, right, strike): SPX 380 P925 (butterfly, 0.05), SPX 380 C1075 (butterfly, 0.45), SPX 170 C1075 (monotony), SPXW 16 P925 (a wild quote 40 / 60), SPX 44 C900 (a wrong in-the-money call). Added, to be dropped or treated apart: SPXW 0 C1000 and P1000 (expiry on the snapshot date), SPX 44 C1125 (no bid and no ask), C1150 (no ask), C1175 (ask below bid), C1200 (locked), P850 (no bid), C1225 (bad symbol), C1250 (bad expiry), C1300 (bad option type), SPXW 86 P5 (a price with no implied volatility). SPXW 86 has 3 strikes only (a short series) and SPXW 107 has calls only (no parity); their prices are Heston prices.",
   "quotes": [
     {"contract_symbol": "SPXW300102C01000000", "option_type": "call", "expiry": "2030-01-02", "strike": 1000, "bid": 4.0, "ask": 4.5},
     {"contract_symbol": "SPXW300102P01000000", "option_type": "put", "expiry": "2030-01-02", "strike": 1000, "bid": 3.5, "ask": 4.0},

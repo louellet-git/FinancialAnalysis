@@ -14,14 +14,15 @@ sha256 = "9c2c140d89df446424980896b579b35dd77357cdb3c75b4e5d7e40f4a9d14276"
 [[case]]
 name = "options_check_spx"
 args = ["options", "check", "SPX", "--date", "2030-01-02", "--rate", "0.04", "--top", "5", "--cache", "rust/tests/fixtures/madeup_chain"]
-sha256 = "2e9e5d09770377c92d86c43a0b14a7c40b88b34f97d6c615b0fd0da3c03398e7"
+store = "2a0d1f22b7741be47d035e46817715e29a86cb46"
+sha256 = "2d7d783639dffa2d4a0f8e494214524cfebf92f414b8fe4739a64f80ef44ae70"
 note = "made-up chain (the note of the fixture states the model and its parameters); it does not need the data store"
-reason = "made-up chain replaces the snapshot of a real data source (ruling of Quality and Risk, 2026-12-23: no price from that source in the repo); the fixture states its model and parameters"
+reason = "made-up chain replaces the snapshot of a real data source (ruling of Quality and Risk, 2026-12-23); its source field says made-up and its note lists each quote that is changed or added by hand"
 updated = "2026-12-23"
 
 [[case.inputs]]
 path = "rust/tests/fixtures/madeup_chain/SPX/options/2030-01-02.json"
-sha256 = "cfb706e0bd907b6fe975f054e04fab2c68255dc2eaf2d05b8683abcfb7253eb7"
+sha256 = "8d4c031463edc179e2b72e43c5b6662f50a37398f62407be3c452f4ba40ff2ff"
 
 [[case]]
 name = "trade_backtest"
@@ -102,9 +103,10 @@ sha256 = "c864fc60b90529d8039e9208bfbeb4dae1b9752b02bb813328f665a7a94029de"
 [[case]]
 name = "vol_fit_heston_spx"
 args = ["vol", "fit", "heston", "--symbol", "SPX", "--date", "2030-01-02", "--rate", "0.04", "--seed", "7", "--cache", "rust/tests/fixtures/madeup_chain"]
+store = "2a0d1f22b7741be47d035e46817715e29a86cb46"
 sha256 = "1055ae805ecaa212a885bdde6d4a1236fc765344d479769ea9a85ee874150760"
 note = "made-up chain (the note of the fixture states the model and its parameters); it does not need the data store"
-reason = "made-up chain replaces the snapshot of a real data source (ruling of Quality and Risk, 2026-12-23: no price from that source in the repo); the fixture states its model and parameters"
+reason = "made-up chain replaces the snapshot of a real data source (ruling of Quality and Risk, 2026-12-23); its source field says made-up and its note lists each quote that is changed or added by hand"
 updated = "2026-12-23"
 
 [[case.mask]]
@@ -113,14 +115,14 @@ timing = true
 
 [[case.inputs]]
 path = "rust/tests/fixtures/madeup_chain/SPX/options/2030-01-02.json"
-sha256 = "cfb706e0bd907b6fe975f054e04fab2c68255dc2eaf2d05b8683abcfb7253eb7"
+sha256 = "8d4c031463edc179e2b72e43c5b6662f50a37398f62407be3c452f4ba40ff2ff"
 
 [[case]]
 name = "dcf_attribute_panel32"
 args = ["dcf", "attribute", "--tickers-file", "rust/mapcheck/universe/panel32.txt", "--from", "2026-11-13", "--to", "2026-11-20"]
 store = "2a0d1f22b7741be47d035e46817715e29a86cb46"
 sha256 = "870808b3f42b0bdbddbad9ad79b8403f19c096a0983030834f3557ef7f424b4b"
-reason = "the model changed after 2026-11-30: the base is the last four quarters (A-047), and NEE has a value from the utility model; the case was not recorded at that time. Main (6dd48d23) and this branch give the same output"
+reason = "the model changed after 2026-11-30 and the case was not recorded at that time. (1) The base is the last four quarters (A-047): with base_roll=0 the facts part of CSCO is 0.00 again, so its new 10-Q gives the +0.46. (2) NEE has a value from the utility model (A-043), and its share count comes from that model (2094.9M, before about 2092.4M): market value 31494.3B to 31494.5B. Main (6dd48d23) and this branch give the same output"
 updated = "2026-12-23"
 
 [[case.mask]]

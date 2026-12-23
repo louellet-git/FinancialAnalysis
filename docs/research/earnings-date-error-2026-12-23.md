@@ -139,7 +139,7 @@ Record of the two runs: program sha256 `f6f40e73e67b73d86fe193fe0bcee50613a6ebc6
 
 **The new rules failed the pass condition. `estimate_next` has its old rule.** The range constants do not change.
 
-The rules and the pass condition were in commit `f7c2a3c9` before the run. The text is in the ticket `T-20261223-earnings-second-8k`. In short: the later of two 8-K at most 45 days apart is kept, and an overdue report gives today for at most 45 days.
+The rules and the pass condition were in commit `f7c2a3c9` before the run: the commit was pushed at 05:31:04 UTC on 2026-12-23, and the two runs of the new rules wrote their results at 05:53:42 and 05:53:54 UTC (the times of the push log and of the output files on the machine). The old rule ran after them, at 05:58 UTC. The text is in the ticket `T-20261223-earnings-second-8k`. In short: the later of two 8-K at most 45 days apart is kept, and an overdue report gives today for at most 45 days.
 
 **The reports from 2024 were seen before this test** (the sections above). They are shown here and they decided nothing.
 

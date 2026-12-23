@@ -136,6 +136,9 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     let cache = cache_dir(repo, &o);
     let (as_of, as_of_day) = as_of_of(&o)?;
     let cut = o.get("--as-of");
+    if cut.is_some() {
+        eprintln!("{}", super::auto_cli::as_of_note(&as_of, None));
+    }
     let (sims, seed): (usize, u64) = (o.num("--sims", 4000)?, o.num("--seed", 7)?);
     let jobs = jobs_of(&o)?;
     let rules = super::auto_pit::parse_rules(o.get("--rules").unwrap_or(""))?;

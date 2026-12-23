@@ -277,6 +277,7 @@ Not read: a separate agreement for market data (IEX quotes) beyond these terms; 
 - **Alpaca data in the shared store.** The owner decided on 2026-11-21: "Shared store, I accept". The daily
   save of the Alpaca SPX, SPY and VIX chains goes into the private store, which a second person
   (merlan1996) reads. The owner accepts this terms risk. Only results go into the public repo.
+  The daily save is off since 2026-12-22, 23:09 UTC. The files of that save stay in the store until the owner answers again (2026-12-23).
 - **Alpaca stock closes: no stored copy (rule of the Head of Staff, 2026-12-22).** No program writes an Alpaca stock bar to the
   store, to the repo or to a place that a second person reads. A program that needs a close after the last store date reads it at run
   time with the key of its own account, and adds it in memory. The heads of `merlan1996` use their own key. An output prints
@@ -308,8 +309,12 @@ Not read: a separate agreement for market data (IEX quotes) beyond these terms; 
       this reading. The documents do not say if a historical daily bar is "such data"; we take the strict reading.
     - *The rule now* (`chiefs/louellet-git/quality/RECORD.md`, "Ruling: values derived from Alpaca market data", 2026-12-23): class P (a price, or a number that
       gives one again) is never on a page or in the store; class A (totals of our own account and strategies) is permitted on a page; class M (a market
-      statistic from Alpaca prices) is not on a page and not in the store until the owner answers on the use. `fa prices get`, `fa prices intraday` and
-      `fa sync` refuse an Alpaca row when git can take the price file (a clone of the store); a cache with no git can hold it.
+      statistic from Alpaca prices): no new one on a page or in the store from 2026-12-23, 06:00 UTC. The class M lines that a page has stay until the
+      owner answers on the use, and leave in one pull request if there is no answer by 2027-01-06.
+    - *The guard* (`live_closes::refuse_price_file`). These commands refuse to write an Alpaca price when git can take the file (a clone of the store), and
+      also when git gives an error: `fa prices get`, `fa prices intraday`, `fa sync` (prices, bars of the day, option chains), `fa options snapshot`,
+      `fa options history`, `fa options archive`, `fa macro option-bars`, and the chain of `fa analyze` (it prints a warning and goes on with no chain).
+      A cache with no git can hold the files. So with a clone of the store as `data/raw`, these commands save no Alpaca price.
   - *The run-time read (`--live-closes`, `rust/src/market/live_closes.rs`).* `fa verdict`, `fa report`, `fa dcf implied`,
     `fa dcf premium-series`, `fa portfolio panel` and `fa portfolio backtest` have it; it is off by default. One batch read on the
     data host (`GET /v2/stocks/bars`, feed `sip`, `adjustment=split`, from 10 days before the last store row to the day before

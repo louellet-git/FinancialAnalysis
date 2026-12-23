@@ -352,6 +352,17 @@ fn many_tickers_use_batch_requests_and_keep_the_cache_rules() {
 }
 
 #[test]
+fn a_batch_of_alpaca_asks_nothing_for_a_clone_of_the_store() {
+    let d = crate::market::live_closes::git_folder("batch");
+    let src = Batch { rows: Rc::new(RefCell::new(series(10))), batch_calls: Rc::new(RefCell::new(vec![])), single_calls: Rc::new(RefCell::new(0)) };
+    let mut statuses = vec![Status::Current; 2];
+    update_many(&d, &["AAA".into(), "BBB".into()], &src, &opt("2024-02-05"), &mut Run::default(), |i, s| statuses[i] = s.clone());
+    assert!(statuses.iter().all(|s| matches!(s, Status::Failed(e) if e.contains("must not go into the store"))), "{statuses:?}");
+    assert!(src.batch_calls.borrow().is_empty() && *src.single_calls.borrow() == 0, "no request");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
 fn a_rate_limited_batch_stops_the_source_and_keeps_the_cache() {
     let d = dir("batch429");
     let src = Batch { rows: Rc::new(RefCell::new(series(10))), batch_calls: Rc::new(RefCell::new(vec![])), single_calls: Rc::new(RefCell::new(0)) };

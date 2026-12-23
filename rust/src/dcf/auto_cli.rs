@@ -163,10 +163,10 @@ pub(super) fn as_of_of(o: &Opts) -> R<(String, i64)> {
 
 /// The one line of `fa dcf auto` and `screen` with `--as-of`: what is cut at the date, and the inputs that have no
 /// version of the date (they stay as they are today).
-pub(super) fn as_of_note(as_of: &str, table: &Path) -> String {
+pub(super) fn as_of_note(as_of: &str, table: Option<&Path>) -> String {
+    let table = table.map_or(String::new(), |t| format!("the parameter table {}, ", t.display()));
     format!(
-        "fa: --as-of {as_of}: the facts filed after this date and the later closes of the cache are not read. Not cut (as they are today): the parameter table {}, the default rules (equity risk premium, long-run growth), the split table, the SIC codes, the ticker list and the member lists of the utility and bank classes.",
-        table.display()
+        "fa: --as-of {as_of}: the facts filed after this date and the later closes of the cache are not read. Not cut (as they are today): {table}the default rules (equity risk premium, long-run growth), the split table, the SIC codes, the ticker list and the member lists of the utility and bank classes. A close of the cache is adjusted for later splits (and for later dividends, by its source), so it can be lower than the price that people saw on the date."
     )
 }
 
@@ -701,7 +701,7 @@ fn screen_inner(repo: &Path, args: &[String]) -> R<()> {
     // with --as-of, the facts and the price close are those of the date (as for `fa dcf implied`)
     let cut = o.get("--as-of");
     if cut.is_some() {
-        eprintln!("{}", as_of_note(&as_of, &table_path(repo, &o)));
+        eprintln!("{}", as_of_note(&as_of, Some(&table_path(repo, &o))));
     }
     let (mut inputs, map_s) = match cut {
         Some(d) => map_inputs_pit(&cache, &tickers, d, as_of_day, jobs)?,

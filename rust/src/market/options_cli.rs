@@ -268,6 +268,7 @@ pub fn snapshot_alpaca_with(repo: &Path, cache: &Path, ticker: &str, today: &str
     if !refresh && options::timed_path(cache, ticker, today, &hhmm).is_file() {
         return Ok(format!("options {ticker} {today}: a snapshot of {hhmm} UTC exists; --refresh replaces it"));
     }
+    super::live_closes::refuse_price_file(&options::timed_path(cache, ticker, today, &hhmm))?; // before the requests
     let f = fetch_alpaca(repo, ticker, today, roots, flat_rate, &stamp)?;
     let path = options::save_snapshot(&f.snap, cache)?;
     Ok(format!("options {ticker} {today}: {} quotes, spot {}, {} requests, feed indicative{}, time {stamp}, written to {}", f.snap.quotes.len(), show_opt(f.snap.spot_price), f.requests, f.extra, path.display()))
@@ -354,8 +355,11 @@ fn history(repo: &Path, rest: &[String]) -> Result<i32, String> {
         }
     }
     let flat_rate: Option<f64> = a.flag("--rate").map(parse_rate).transpose()?;
-    let keys = Keys::read(repo).ok_or_else(|| format!("{} and {} are not both set in the environment or in .env", alpaca::KEY_ID_ENV, alpaca::SECRET_ENV))?;
     let cache = super::price_cli::cache_dir(repo);
+    if !a.has("--plan") {
+        super::live_closes::refuse_price_file(&options::snapshot_path(&cache, &ticker, &from))?; // before the keys and the requests
+    }
+    let keys = Keys::read(repo).ok_or_else(|| format!("{} and {} are not both set in the environment or in .env", alpaca::KEY_ID_ENV, alpaca::SECRET_ENV))?;
     let given_level = a
         .flag("--level")
         .map(|l| {

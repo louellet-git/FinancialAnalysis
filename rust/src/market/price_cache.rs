@@ -369,14 +369,20 @@ pub fn update_many(cache: &Path, tickers: &[String], src: &dyn PriceSource, opt:
     let adjusted = if src.adjusts_dividends() { ADJUSTED_ALL } else { ADJUSTED_SPLITS };
     let mut todo: Vec<(usize, Option<String>)> = Vec::new(); // (index, overlap start; None = full history)
     for (i, t) in tickers.iter().enumerate() {
-        match load_existing(cache, t) {
-            Some((_, m)) if !opt.full && !opt.forced && !opt.again && m.updated == opt.today => on_status(i, &Status::Current),
-            Some((rows, m)) if !opt.full && m.source == src.name() && m.adjusted == adjusted => {
-                let from = rows.last().and_then(|p| add_days(&p.date, -OVERLAP_DAYS));
-                todo.push((i, from));
-            }
-            _ => todo.push((i, None)),
+        let existing = load_existing(cache, t);
+        if existing.as_ref().is_some_and(|(_, m)| !opt.full && !opt.forced && !opt.again && m.updated == opt.today) {
+            on_status(i, &Status::Current);
+            continue;
         }
+        // before the request of the group (`update_with` refuses the write too)
+        if src.name() == "alpaca" {
+            if let Err(e) = super::live_closes::refuse_price_file(&super::prices::cache_path(cache, t)) {
+                on_status(i, &Status::Failed(format!("alpaca: {e}")));
+                continue;
+            }
+        }
+        let from = existing.filter(|(_, m)| !opt.full && m.source == src.name() && m.adjusted == adjusted).and_then(|(rows, _)| rows.last().and_then(|p| add_days(&p.date, -OVERLAP_DAYS)));
+        todo.push((i, from));
     }
     for full in [false, true] {
         let group: Vec<&(usize, Option<String>)> = todo.iter().filter(|(_, f)| f.is_none() == full).collect();
