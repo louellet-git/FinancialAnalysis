@@ -193,3 +193,74 @@ the terminal value. The list of the sleeve was not run.
 
 Known limits of the switch: `fa dcf implied` with the switch on also moves the terminal limit when it searches the end of the fade, and the half-life search can then find no value. For a company mean above 150%,
 the drift uses the cut mean and the target does not. The study must examine both before the form of #161 becomes the default. The reason why 4 values go up was not examined.
+
+## 11. Result of step 1, the strength gate (2026-12-23, 11:55 UTC)
+
+**Decision: the data cannot decide.** The standard error of `w_low` for years 7 to 9 is **0.2838**. The limit of section 5 is 0.18.
+The default stays. `tg_cap_fade` stays off. Step 2 did not run. No person printed or read an estimate of `w`.
+
+**Data and command.** Store commit 385e6c48e. Repository code at 8717a050. A separate program, not on main:
+`wstudy --store <store> --table analysis/priors/process_priors_2026-11-19.toml` (without `--step2`). The file-open trace of the run
+has facts files, lists of earnings reports and SEC filing lists from the store. It has no price file. No request went to a source.
+
+| Count, base year 2016, US$1B or more | All | Ticker folders | `_cik` |
+|---|---|---|---|
+| Companies in the primary sample | 1,113 | 674 | 439 |
+| With `m` below 4% | 286 | 174 | 112 |
+| With an outcome at years 7 to 9 | 779 | 663 | 116 |
+| Below 4% and with an outcome | 201 | 170 | 31 |
+| With no SIC code | 194 | 192 | 2 |
+| Left out: no 4 growth values in sequence | 205 | 133 | 72 |
+| Left out: the builder has no model (a variable is missing) | 21 | 12 | 9 |
+| Left out: a second ticker of one company | 1 | 1 | 0 |
+
+10,000 bootstrap samples, seed 7, none with no solution. 255 clusters: 61 two-digit SIC codes and 194 companies with no code.
+
+**Tests on made data, before the run** (4 tests, all passed). 500 made samples for each case, 400 bootstrap samples each, 1,250
+companies, residual 9%, 67% with an outcome. All cases use the same random numbers, so they are not independent.
+
+| True `w_low` / `w_high` | Mean `w_low` | Spread of `w_low` | Mean bootstrap error | 95% interval holds the truth | Mean `w_high` |
+|---|---|---|---|---|---|
+| 1 / 1 and 1 / 0 | 0.986 | 0.176 | 0.170 | 93.4% | 1.003 and 0.003 |
+| 0.5 / 0.5 | 0.486 | 0.176 | 0.170 | 93.4% | 0.503 |
+| 0 / 0 and 0 / 1 | -0.014 | 0.176 | 0.170 | 93.4% | 0.003 and 1.003 |
+
+The other tests: with no noise the weights come back exactly, also when companies disappear. A made store (120 companies, ticker
+folders and `_cik`) gives 1, 0.5 and 0 back through the whole program. Absurd facts after 2016 do not change `m` (equal bits).
+The output of step 1 has no estimate. The guard refuses base years 2012 to 2015.
+
+**Choices that section 3 left open, made before the run.**
+1. `m` is the target of the growth in the model of the builder (`model_at`, default rules), which calls `ar1_fit_w`. A company with no
+   model (for example no operating cash flow in 2016) is out.
+2. The sample needs 4 growth values in sequence up to 2016. Revenue is the panel revenue of 2016. The template is that of the latest year.
+3. "A 10-K filer of 2010 to 2016" is: a fiscal year of 2010 to 2016 in the panel. One company is one SEC number; a ticker folder comes first.
+4. The outcome is the arithmetic mean of 3 yearly growth values, with acquisition jumps. All 3 are necessary. A value outside the growth
+   limits of the repository (-80% to 300%) is not a value.
+5. The chance to survive is a logit on the base year, `min(d, 0)`, `max(d, 0)` and ln revenue, with a floor of 0.05. Each bootstrap sample fits it again.
+6. The bootstrap draws two-digit SIC clusters (the codes of today). With one row for each company, a second cluster by company adds
+   nothing. A company with no code is its own cluster. The error is the standard deviation of the samples.
+7. `L` is 4.0% for `d`. The forms of step 2 are in the program and did not run.
+
+**Differences from section 3.** 192 companies of the ticker folders have no SIC code in the files that the program reads. So the
+cluster by industry is not complete. The effect on the error was not measured. The other points above are additions, not changes.
+The counts are not those of section 3, which came from a script of revenue tags.
+
+**What could change the answer.** More independent information. If the error falls as one over the square root of the sample, 0.18
+needs about 2.5 times the information of this run. The next window of years 7 to 9 that does not overlap is base year 2019 (fiscal years
+2026 to 2028, filed in 2029). Two equal and independent windows give about 0.20, and three (the third ends in 2031, filed in 2032)
+give about 0.16. This is a calculation with assumptions that are not tested: the windows share companies, and the samples can shrink.
+The date when 0.18 is possible is therefore not known. The made data with the spreads of section 3 gave 0.17, so the real data are less favorable than
+those assumptions. The reason was not examined. A new attempt is a new design.
+
+**SHA-256 of the program** (the source files are on the branch `claude/f-tg-study-code-1223`, commit 7b475b62, and not on main).
+
+| File | SHA-256 |
+|---|---|
+| `Cargo.toml` | `4cdba601f380f23d6a7648219471baf06ce37c8b9a3a25282d4e8cc36f7c6b1d` |
+| `Cargo.lock` | `fb2ac50831c7ae8bab24717aef00f48d52bb7c78202e2a251fe32542d5720e33` |
+| `src/data.rs` | `130268c002ad192e1beefe30f26c020d81899dc7316aa185908d964453c5b972` |
+| `src/e2e.rs` | `7e12b99f6bc2cdc0442876cf8bdbf14504f737ff89f8c9b43aae2d45f880ef37` |
+| `src/est.rs` | `4f09832da77f43274f437db6fed86f8a43473d1cec4006be448e116424ff1707` |
+| `src/main.rs` | `8245a82a6702b603e00a5424b029d9d037ccecd3b71450379d6222ffbe7729d1` |
+| `src/study.rs` | `97262248e91f718760196bbe09449f8d35ccf9b0a24129ca4cb837a8b4660e08` |
+| `target/release/wstudy` | `e644721cb484b500893fac113651868591786cb42c66a7f803a5c798af800e73` |

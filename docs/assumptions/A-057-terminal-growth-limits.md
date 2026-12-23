@@ -13,7 +13,8 @@ The engine lowers the drawn terminal growth of a path with these limits, in this
 With the switch on, limit 1 uses the long-run level of the growth process: the target plus the end of the drift of the fade,
 cut at `lo` and `hi` (model file: `terminal.cap_fade = "end"`). The value 2 uses the drift of the last projected year
 (`"last_year"`), for information only.
-The code and #161 disagree. The switch `tg_cap_fade` holds the form of #161. It is off until the study.
+The code and #161 disagree. The switch `tg_cap_fade` holds the form of #161. It stays off.
+Study of 2026-12-23: not decided by data (standard error of `w` 0.28, limit 0.18). The default stays.
 
 The automatic builder writes limits 1 and 2 into each model file. The ANT and NVDA files have them. The IBM path file does not.
 The driver engine has only limit 3. The classic engine has a different limit (A-062).
@@ -29,7 +30,7 @@ The driver engine has only limit 3. The classic engine has a different limit (A-
 ## Alternatives considered
 | Alternative | Why not chosen |
 |---|---|
-| Limit 1 with the drift of the fade (`tg_cap_fade=1`, form of #161) | Measured below, not adopted: #161 and A-001 (mean L) disagree. The study decides |
+| Limit 1 with the drift of the fade (`tg_cap_fade=1`, form of #161) | Measured below, not adopted: #161 and A-001 (mean L) disagree. The study could not decide |
 | Limit 1 with the drift of the last projected year (`tg_cap_fade=2`) | For information only: the fade can be longer than the horizon |
 | No limit by the growth target | No source found. Measured below |
 | No limit by the risk-free rate | No source found. Measured below |
@@ -38,12 +39,11 @@ The driver engine has only limit 3. The classic engine has a different limit (A-
 
 ## Why this choice
 Limit 3: the IBM review ticket T-DCF-2 (`analysis/IBM/REVIEW.md`, from F12) says "enforce wacc > tg + 2% jointly".
-Limit 1: the code and `HIDDEN-ASSUMPTIONS.md` #161 give the aim: growth after the horizon does not pass the long-run growth of the revenue. No study.
-Limit 2: no source found.
+Limit 1: the code and `HIDDEN-ASSUMPTIONS.md` #161 give the aim: growth after the horizon does not pass the long-run growth of the revenue. Limit 2: no source found.
 Limit 1 compares the target without the drift. A company with a mean above L fades to L, so its long-run level is below
 its target. #161 speaks of the long-run growth. A-001 gives the terminal growth the mean L, and the form of #161 lowers that mean
 for a fast company to about L less 0.4 standard deviations. These are two written aims that disagree. So the form is a choice.
-If the study cannot decide, the default stays. Design: `analysis/priors/terminal_growth_limit_design_2026-12-23.md`.
+The data did not decide it (section 11 of `analysis/priors/terminal_growth_limit_design_2026-12-23.md`).
 Limit 1 works in one direction. It lowers the terminal growth and never raises it. So the mean terminal growth of A-001 is not the mean that the paths use.
 
 ## Effect on the result
@@ -69,4 +69,4 @@ The switch off by default: Quality and Risk, 2026-12-23 (section 9 of the design
 Limit 3: the IBM review (2026-07). Limits 1 and 2: not known. The path engine is from 2026-11-19 (`HIDDEN-ASSUMPTIONS.md` #155 to #161).
 
 ## When to examine it again
-Now, for limit 1: it is large and has no study (ticket `T-20261223-terminal-growth-limit`). Also at each study of the terminal growth (A-001) and with T-DCF-3.
+Limit 1: when more years can give an error of 0.18 or less (a new design; the date is not known). Also at each study of the terminal growth (A-001) and with T-DCF-3.
