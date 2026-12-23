@@ -2,7 +2,7 @@
 id: T-20261222-share-fault-follow-up
 title: "After the scale guard: check the March list of the paper sleeve, and refuse an impossible dividend yield"
 area: importer
-status: in-progress
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: technology
@@ -21,3 +21,8 @@ Cause: COP tagged its diluted shares 1,000 times too small for 2017 to 2019. The
    of 2025-12-31. The filing does not prove the right number there.
 
 Board note 2026-12-23: Fundamental Research does this ticket for Technology (order of the Head of Staff, 2026-12-23).
+
+Done 2026-12-23 (Head of Fundamental Research, lent by Technology). Code review: Technology. Gate: Quality and Risk, PASS.
+- **March 2027, before the targets file:** build the pinned commit, make its file with `fa dcf screen --out` on the same day, then run `fa dcf sleeve --share-check FILE --date D`. The run on the data of 2026-12-15: 717 names, no stop.
+- **A stop (exit 3) means no new list on that date.** Write the stop in the log of the sleeve. The decision (correct the data, or go on with the reason) goes to Quality and Risk before the next date. This is not a change of the rule `dcf-sleeve-paper-v1`.
+- The 201 values of point 3 are open. The guard cannot prove the right number there.
