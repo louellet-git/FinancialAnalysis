@@ -133,7 +133,7 @@ the market-data readers and the report are Rust code (`rust/src/dcf/`, `rust/src
 
 | File | What it is |
 |---|---|
-| `financial_analysis/standard_variables.toml` | The registry of standard variables (data, 1,385 lines): for each variable its alias tags in a fixed sequence, fallback formulas, unit, sign, core flag and memo flag; the rollups; the containment rules; the excluded tags with reasons. The Rust program `rust/mapcheck` uses it to make the variables. |
+| `financial_analysis/standard_variables.toml` | The registry of standard variables (data, 1,682 lines): for each variable its alias tags in a fixed sequence, fallback formulas, unit, sign, core flag and memo flag; the rollups; the containment rules; the pairs of a value and a book value of one scope; the excluded tags with reasons. The Rust program `rust/mapcheck` uses it to make the variables. |
 | `sec_contact.toml` (repo root) | The SEC contact (key `user_agent`): a project address, public on purpose. `mapcheck::http::sec_user_agent` reads it. The environment variable `SEC_USER_AGENT` replaces it. |
 
 ## Standard variables and `rust/mapcheck/` (2026-11-19)
@@ -579,9 +579,13 @@ data, run it, and test it. No hand input and no network. An automatic model is a
 | File (`rust/src/dcf/`) | Function |
 |---|---|
 | `auto.rs` | The builder `build`. Input: the standard variables of the company (`AutoInputs`, `YearData`), the parameter table with its fade cells, the market (`Market`: GSW curve, price, beta). Output: the model file (TOML, `engine = "paths"`), one row for each number with source and rule (`ExplainRow`), the warnings. It refuses (`Refusal`) with a reason. The helpers (`ar1_fit`, `own_sigma`, `tax_rate`, `regression_beta`, `load_curve`) are public and tested with a hand calculation. |
+| `debt_market.rs` | An option, off by default: the debt of the bridge at market value (A-048): the facts of the last 10-K (`DebtNote`), the three cases of the book value in `F` (`DebtNote::book_in_f`), the GSW curve of its date (`attach`), `M`, `R` and the correction in dollars. |
+| `debt_check.rs` | `fa dcf debt-check`: the test of A-048 against the reported fair values. It uses the pairs of the registry, the facts filed up to the first 10-K of each year, `DebtNote` and `evaluate`; `--as-of` gives the case of each company on a date. |
 | `auto_cli.rs` | `fa dcf auto TICKER` (map from the cache, build, print, run with `paths_cli::run`, price-implied values) and `fa dcf screen` (one row for each ticker; rayon over tickers). |
 | `auto_pit.rs` | `fa dcf pit`: the point-in-time test. `model_at` makes the model from the fiscal years up to the base year only. |
 | `assumptions.rs` | The register of the assumptions (`fa dcf assumptions`): one static row for each assumption, the default read from `Rules::default()`, the record, the state. `--effect` runs the screen and the point-in-time test twice (reuse of `screen_rows` and `pit_observations`). Its tests make the link to `docs/assumptions/`. |
+| `outside_owners.rs` | The outside owners of a part of the company (record A-053): the outside part of the profit, the units in the share count, the labels, a row of `--explain`, and the data check `outside owners` (a warning of `fa dcf auto`, `fa dcf screen` and the sleeve, on stderr). It changes no value: test O1 failed. Tests: `outside_owners_tests.rs`. |
+| `outside_check.rs` | `fa dcf outside-check count|strength|proof`: test O1 on SEC facts only; cut date 31 December of the cut year (`filed_up_to`). Tests on synthetic facts: `outside_check_tests.rs`. |
 | `auto_tests.rs` | Unit tests: each rule on small data with a fixed answer, the refusals, the point-in-time property, the screen on 1 and on 4 threads. |
 | `calibrate.rs` (added) | `FadeCell`, `FadeFile`, `slow_half_life`, `level_spread_ratio`: the fade table as data. |
 | `calib_report.rs` (added) | `fade_cells`: `fa dcf calibrate --out FILE` now writes the `[[fade]]` cells after the AR(1) cells. |
@@ -599,6 +603,7 @@ data, run it, and test it. No hand input and no network. An automatic model is a
 | Margin | `operating_cash_flow`, `capex_total` (else `capex`), `interest_paid` (else `interest_expense`), `interest_income`, `revenue` | FCFF before SBC and before interest `= (OCF - capex + (1 - t) (interest - interest income)) / revenue` (the interest income is out since 2026-11-20: the cash that earns it is in the bridge). The history is shrunk as the table margin (after interest); the mean after-tax interest ratio is added. A `phi` with a standard error above 0.08 is replaced by the `phi` of all sizes. |
 | SBC | `sbc_total` / `revenue`, last 3 years | Constant, a cost of the model. |
 | Tax | `income_tax_expense`, `income_before_tax` | The median effective rate of 5 years if there are 3 values, each between 5% and 40%, in a range of 10 points; else 21%. |
+| Outside owners (warning only) | `net_income_noncontrolling`, `net_income_incl_nci`, `net_income`, `shares_diluted`, `shares_basic`, `noncontrolling_interest`, `equity` | No value changes: record A-053. |
 | Net debt | `total_debt`, `cash_and_short_term_investments` (else `cash_and_equivalents` + `short_term_investments`), `long_term_investments`, latest balance sheet | Stock-and-flow rule of the IBM review F15 (2026-11-20). Pensions, leases and minority interests are in a memo line. |
 | Shares | `shares_outstanding`, `shares_diluted`, `shares_basic`, latest period | The count at the end plus the dilution of the period (2026-11-20); the weighted diluted count if the end count is not within 85% to 110% of it. |
 | Timing | model date (`--as-of`), end of the base fiscal year, date of the balance sheet | The discount starts on the model date (`[discount] stub_years`); the part of year 1 before the balance sheet date is out (`year1_share`) (2026-11-20). |
@@ -609,7 +614,7 @@ data, run it, and test it. No hand input and no network. An automatic model is a
 | Acquisition charge | `acquisitions_net_of_cash` / `revenue`, 5 years (a year with no value is 0), `w` of the growth mean | Cost of the model: `w` x the mean ratio (`acq_w`, record A-002, 2026-11-20). It falls linearly to zero along the drift ramp when the company mean is above L (`acq_fade`); else constant. |
 | Terminal growth, horizon | one long-run growth L (record A-001) | Mean L (the same number as the fade level), standard deviation 0.75%, the caps of the engine; 10 years. `long_run=off` gives the mean 2.25% of the old model. |
 
-**Templates and data quality.** Only `standard` has a model. `bank`, `insurer`, `reit`, `fund`, `foreign`, `new`, `non-usd` and `no-revenue` give "no model for this template". A mapping
+**Templates and data quality.** Only `standard` has a model. `bank`, `insurer`, `reit`, `fund`, `lender`, `foreign`, `new`, `non-usd` and `no-revenue` give "no model for this template". A `lender` (A-055) has no current-assets total, loans, securities or servicing rights of 25% or more of total assets, and an interest expense of 15% or more of revenue (for example a mortgage REIT that no other rule finds). A mapping
 status of FAIL, a necessary variable with no value, or fewer than 3 fiscal years in sequence give no value and name the reason. A mapping status of WARN runs, and the warnings that touch a model input are printed.
 
 **`fa dcf auto TICKER [--price P] [--explain] [--write FILE] [--cache DIR] [--table FILE] [--as-of D] [--seed S] [--sims N]`.** It prints the banner "Automatic model: a screen, not a reviewed valuation.",
@@ -791,7 +796,7 @@ Facts from the documentation. "Confirmed" means that a page states it.
 
 | Fact | State | URL |
 |---|---|---|
-| (a) The free plan has the feed IEX for stocks and the feed "indicative" for options. 200 requests each minute. Stock history: the pages say "Since 2016" and "7+ years"; MEASURED 2026-11-20: the daily history starts 2020-07-27 (1,589 rows), the intraday history starts at the same time (a week of 2016: 0 bars; a week of August 2020: 390 bars). The close is the IEX close (MSFT 2026-11-18: 508.505 at Alpaca, 508.29 official at Nasdaq) and the volume is the IEX volume. The history limit of the free plan is "latest 15 minutes": the page does not say that a request for this window fails. The reference says that without real-time access `end` defaults to 15 minutes ago. The program never asks for the latest 15 minutes (it leaves `end` out when the window reaches today) | confirmed, except the exact failure | `https://docs.alpaca.markets/docs/about-market-data-api`, `https://docs.alpaca.markets/reference/stockbars`, `https://alpaca.markets/data` |
+| (a) The free plan has the feed IEX for stocks and the feed "indicative" for options. 200 requests each minute. Stock history: the pages say "Since 2016" and "7+ years"; MEASURED 2026-11-20: the daily history starts 2020-07-27 (1,589 rows), the intraday history starts at the same time (a week of 2016: 0 bars; a week of August 2020: 390 bars). The close is the IEX close (it can differ a little from the official close; checked for MSFT on 2026-11-18) and the volume is the IEX volume. The history limit of the free plan is "latest 15 minutes": the page does not say that a request for this window fails. The reference says that without real-time access `end` defaults to 15 minutes ago. The program never asks for the latest 15 minutes (it leaves `end` out when the window reaches today) | confirmed, except the exact failure | `https://docs.alpaca.markets/docs/about-market-data-api`, `https://docs.alpaca.markets/reference/stockbars`, `https://alpaca.markets/data` |
 | (b) Indicative option feed: free; "quotes are not actual OPRA quotes", trades delayed 15 minutes. The chain snapshot has bid, ask, last trade, implied volatility and the greeks. Historical option bars exist "since February 2024" (`GET /v1beta1/options/bars`, up to 100 contracts in a request, 10,000 points in a page). Historical option quotes: no page found | bars and snapshots confirmed; quotes not confirmed | `https://docs.alpaca.markets/docs/historical-option-data`, `https://docs.alpaca.markets/reference/optionbars`, `https://docs.alpaca.markets/reference/optionchain` |
 | (c) Index options (SPX, VIX). No page says that they are covered | MEASURED 2026-11-20: they ARE on the free plan. Chain `SPX`: 10,412 quotes, 20 expiries to 2031-12-19; chain `SPXW` (weekly root): 21,634 quotes; `VIX`: 1,010 quotes; `VIXW`: 500 quotes. Bars of `SPX`, `SPXW` and `VIX` contracts of 2024-06-07 exist. No index level, and no implied volatility in the chain (#280). The list of expired index contracts is short (#281) | `https://docs.alpaca.markets/docs/real-time-option-data`, `https://docs.alpaca.markets/docs/options-trading-overview` |
 | (d) Account. Paper accounts can call the Market Data API with their own keys. No page says that the free data needs a funded account. Whether Alpaca asks for a document when a person opens a paper account is not in the pages read | paper keys confirmed; funding rule not stated | `https://docs.alpaca.markets/docs/authentication` |
@@ -821,17 +826,17 @@ Commands and rules:
 3. **Option chain now.** `fa options snapshot SYMBOL --source alpaca` writes `data/raw/<T>/options/<date>.json` with `source: alpaca`, `feed: indicative`, `quote_kind: indicative`. For SPX and VIX
    the chain has two roots, the monthly and the weekly root (`SPX,SPXW`, `VIX,VIXW`); the roots are the default because a person who asks for the SPX chain expects the weekly options too (`--roots A,B` sets
    them). An index has no price at Alpaca and the chain has no implied volatility. The program takes the forward of each expiry from put-call parity of the mids of bid and ask, sets the level of the
-   underlying to the forward of the nearest expiry (1 to 10 days; 7,085.49 for SPX on 2026-11-20, SPY 706.8 times 10 is 7,068), and sets the implied volatility (Black-76; index options are European) of each
+   underlying to the forward of the nearest expiry (1 to 10 days), and sets the implied volatility (Black-76; index options are European) of each
    out-of-the-money or near-the-money quote that has none. The rate is the Treasury par curve (`--rate R` for a flat rate). Measured 2026-11-20: SPX 32,046 quotes, 33 requests, 15,605 volatilities;
-   VIX 1,510 quotes, 3 requests, 629 volatilities. The SPX volatility of the 2026-12-18 expiry near the money is 24.7 to 25.5%; the SPY one is 24.6 to 26.0%.
+   VIX 1,510 quotes, 3 requests, 629 volatilities. The SPX and SPY volatilities of the same expiry agree near the money.
 4. **Option surface of past dates.** `fa options history SYMBOL --date D` (or `--from D --to D`). Steps for each month of the range: (1) the level of the underlying (the close for a stock; for an index see below);
    (2) the contract list with an expiry from the first day to the last day plus `--max-days`, and a strike in the moneyness range of the lowest and the highest level (status `active` and `inactive`);
    (3) the daily bars of the contracts in groups of 500 (1,000 worked on 2026-11-20) for the whole month; (4) for each date: the filter (a close, a volume above zero, the expiry after the date, the selection), the forward of each
    expiry from put-call parity, the implied volatility, and the snapshot file. The file has `quote_kind: close`. The plan (contracts, requests) is printed to stderr before the closes are asked for; `fa options history ... --plan` prints it and gets no closes.
    Default selection: expiry up to 120 days, strike 0.9 to 1.1 times the level. The rate is the Treasury par curve of the date (linear in the time to expiry); `--rate R` gives one flat rate.
    **Index (SPX, VIX).** Level of SPX: the SPY close times 10 (a proxy: it picks the strike range only; the forward of each expiry comes from parity, and the level of the snapshot is the parity forward of the nearest expiry).
-   Level of VIX: the close of the Cboe file `data/raw/vix/VIX_History.csv` (`fa sync --only vix`); the options of the VIX are on the VIX future of their expiry, so the parity forward is the future (12.95 for the
-   expiry 5 days away on 2024-06-07, the index was 12.22). `--level SYMBOL:RATIO` gives another proxy (not tested for NDX and RUT). A missing level is an error text. The list of expired index contracts holds the last
+   Level of VIX: the close of the Cboe file `data/raw/vix/VIX_History.csv` (`fa sync --only vix`); the options of the VIX are on the VIX future of their expiry, so the parity forward is the future
+   and not the index. `--level SYMBOL:RATIO` gives another proxy (not tested for NDX and RUT). A missing level is an error text. The list of expired index contracts holds the last
    six months only (#281), so for an older expiry the program makes the symbols from the rules (SPXW on each weekday, SPX on the third Friday, strikes every 5 points; VIX on Wednesdays, every 0.5 point) and asks for
    their bars; a symbol that does not exist has no bar.
 5. **Rules for the files.** A snapshot with real bid and ask is never replaced by closes. A file of closes is replaced only with `--refresh`. The new fields `source`, `feed`, `quote_kind` and `note` are
@@ -911,7 +916,7 @@ The table of the data sets, with their names, maximum ages and hosts, is in `doc
 
 | Module | Function |
 |---|---|
-| `sync/dataset.rs` | The 13 data sets (`sec`, `filings`, `prices`, `intraday`, `estimates`, `earnings`, `options`, `rates`, `gsw`, `fred`, `futures`, `vix`, `bonds`), their maximum ages (one table), hosts and the request pauses of the hosts (`HOSTS`). |
+| `sync/dataset.rs` | The 14 data sets (`sec`, `filings`, `prices`, `intraday`, `estimates`, `earnings`, `options`, `rates`, `macro`, `gsw`, `fred`, `futures`, `vix`, `bonds`), their maximum ages (one table), hosts and the request pauses of the hosts (`HOSTS`). |
 | `sync/config.rs` | The optional file `sync.toml`: ages, the default list of tickers, the option symbols, the intraday symbols. A wrong key is an error. |
 | `sync/calendar.rs` | Market days: weekends and the holidays of the New York Stock Exchange. A maximum age of 1 day counts market days. |
 | `sync/ledger.rs` | `data/raw/_sync/checked.json`: the date of the last good check of each item (for an item that has no record in its own cache). Not data; it can be deleted. |
@@ -919,6 +924,7 @@ The table of the data sets, with their names, maximum ages and hosts, is in `doc
 | `sync/plan.rs` | The plan: the items to run, the counts (current, old, no data), the requests for each host, the estimate of the time (the longest queue), the hints for missing keys. |
 | `sync/exec.rs` | The executor: one thread and one queue for each host, all hosts at the same time; a stable order; the stop flag and the time limit; the summary of each data set. It does not know the network (a test gives a fake runner). |
 | `sync/runner.rs` | The real runner: one job for each data set. |
+| `sync/official.rs` | The data set `macro`: TB3MS and GS10 from H.15 of the Federal Reserve Board (one request), the checks of the answer, the files of `macro/official/` and the late rule. |
 | `sync/interrupt.rs` | Ctrl+C (Unix signal, Windows console handler). |
 | `hostnet.rs` | One request slot for each host group: the pause of the host, never two requests to one host at the same time, the counts, the stop of a host for the run. |
 
@@ -1069,6 +1075,21 @@ and the same evaluator as the utility model: `auto_utility::build_excess` with a
 and `fa dcf auto`) gives each input of the template `bank` either the data of a member of the set, from the facts filed on or before
 the date, or the reason why it is not in the set (`Refusal::BankSet`; its key is the key of the old template refusal). A value of a
 bank is in `AutoModel::utility` with `summary.size` = `bank`. `fa dcf pit --template bank` is the point-in-time test.
+
+## The insurer value model (`auto_insurer.rs`, `auto_insurer_cli.rs`)
+
+Ticket `T-20261119-evaluator-insurer`. Model document: `docs/models/insurer-value.md`. Records: A-049, A-050. It uses the same form
+and the same evaluator: `Excess` with `payout_yield` (the payout is a yield on the equity; the shocks are pairs of a pool) and
+`auto_utility::build_excess`. With `insurer_model=1` only, `attach_insurer` gives each input of the template `insurer` the data of a
+member of the set or the reason why it is not in it. `fa dcf pit --template insurer` has separate steps: `--counts-only`,
+`--simulate` and `--score --simulation FILE`.
+
+## The REIT value model (`auto_reit.rs`, `auto_reit_cli.rs`)
+
+Ticket `T-20261119-evaluator-reit`. Model document: `docs/models/reit-ffo.md`. Records: A-051, A-052. It is a small evaluator of
+its own: a dividend from funds from operations for each share. It is off by default (`--rules reit_model=1`). `fa dcf auto` is its
+only reader; the screen, the lists and the premium do not use it. `fa dcf pit --template reit` is the test in separate steps:
+`--counts-only`, `--simulate` (no value of a test year is used) and `--score`.
 
 ## Tests
 

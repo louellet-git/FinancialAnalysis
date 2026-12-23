@@ -73,8 +73,12 @@ impl Rates {
         let names: Vec<&str> = counts.iter().map(|c| c.rate.as_str()).collect();
         note.push('\n');
         note.push_str(&notices(&names.join(" and "), read_time.get(..4).unwrap_or("")));
-        save_cache(out, &nyfed_csv(&all))?;
+        // The note first: a stored data file is never without its source note. If the data write fails, the note goes.
         save_cache(&note_path(out), &note)?;
+        if let Err(e) = save_cache(out, &nyfed_csv(&all)) {
+            let _ = std::fs::remove_file(note_path(out));
+            return Err(e);
+        }
         Ok(counts)
     }
 }

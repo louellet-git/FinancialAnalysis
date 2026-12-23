@@ -1889,3 +1889,42 @@ fn a_dual_class_filer_with_no_count_at_the_date_is_refused_by_name() {
     // the count of 2026 is in the facts of all filings only: `fa dcf auto --as-of` reads these (no date cut)
     assert_eq!(all_filings.balance.and_then(|b| b.shares), Some(1_044_469_000.0));
 }
+
+/// A lender gets no value, with the reason, and the rule is point in time: with a date before the filing of the loan book the
+/// company is `standard` (ticket `T-20261223-mortgage-reit-class`). The facts are made here.
+#[test]
+fn a_lender_is_refused_only_from_the_filing_date_of_its_loan_book() {
+    use serde_json::json;
+    let flow = |y: i32, val: f64| json!({"start": format!("{y}-01-01"), "end": format!("{y}-12-31"), "val": val, "form": "10-K", "filed": format!("{}-02-15", y + 1)});
+    let balance = |y: i32, val: f64| json!({"end": format!("{y}-12-31"), "val": val, "form": "10-K", "filed": format!("{}-02-15", y + 1)});
+    let years = 2018..=2023;
+    let flows = |value: fn(i32) -> f64| json!({"units": {"USD": years.clone().map(|y| flow(y, value(y))).collect::<Vec<_>>()}});
+    let balances = |value: fn(i32) -> f64| json!({"units": {"USD": years.clone().map(|y| balance(y, value(y))).collect::<Vec<_>>()}});
+    let facts = json!({"cik": 1, "entityName": "Made Up Mortgage", "facts": {"us-gaap": {
+        "Revenues": flows(|_| 1000.0),
+        "NetIncomeLoss": flows(|_| 120.0),
+        "NetCashProvidedByUsedInOperatingActivities": flows(|_| 200.0),
+        "PaymentsToAcquirePropertyPlantAndEquipment": flows(|_| 10.0),
+        "InterestExpense": flows(|_| 400.0),
+        "Assets": balances(|_| 5000.0),
+        "CashAndCashEquivalentsAtCarryingValue": balances(|_| 300.0),
+        // below 25% of the assets up to fiscal year 2022, 60% in fiscal year 2023 (filed 2024-02-15), below 50% of the bank rule
+        "MortgageLoansOnRealEstate": balances(|y| if y < 2023 { 500.0 } else { 2000.0 }),
+        "WeightedAverageNumberOfDilutedSharesOutstanding": {"units": {"shares": years.clone().map(|y| flow(y, 100.0)).collect::<Vec<_>>()}},
+    }}});
+    let dir = std::env::temp_dir().join(format!("fa-lender-test-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("LEND")).unwrap();
+    std::fs::write(dir.join("LEND").join("company_facts.json"), facts.to_string()).unwrap();
+    let at = |as_of: &str| {
+        let day = mapcheck::dates::parse(as_of).unwrap();
+        crate::dcf::auto_cli::map_inputs_pit(&dir, &["LEND".to_string()], as_of, day, Some(1)).unwrap().0.remove(0)
+    };
+    let (before, on) = (at("2024-02-14"), at("2024-02-15"));
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!((before.template.as_str(), before.years.len()), ("standard", 5));
+    assert_eq!((on.template.as_str(), on.years.len()), ("lender", 6));
+    let refusal = build(&on, &table(), &[], &market(), &plain_rules(), BuildOptions::default()).unwrap_err();
+    assert_eq!(refusal, Refusal::Template("lender".into()));
+    assert_eq!(refusal.key(), "template lender: no model");
+    assert!(refusal.to_string().contains("Debt is the raw material of a lender"), "{refusal}");
+}

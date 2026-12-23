@@ -54,6 +54,8 @@ fa dcf implied [--tickers-file FILE | TICKER ...] [OPTIONS]
   --price-date D  a past date: the price is the last close on or before D (not more than 10 days older), the yield curve,
                   the beta and the model date are those of D, and the facts are those of D unless --as-of is given
   --prices FILE   CSV `ticker,price`; else the last close of the price cache (fa prices get)
+  --live-closes   add the closes after the last store row from Alpaca (feed sip), in memory only; keys APCA_API_KEY_ID and
+                  APCA_API_SECRET_KEY. The file of --out then stays local (not in the data cache or a git work tree)
   --table FILE    parameter table
   --rules K=V,..  change a rule of the builder (the list: fa dcf auto --help)
   --groups FILE   CSV lines `ticker,sector,industry` (a header line is allowed): the groups by sector and by industry
@@ -519,7 +521,7 @@ fn searches(b: &Base, p: &Point, sm: &Summary, cfg: &ImpliedConfig) -> ImpliedVa
         notes: Vec::new(),
     };
     let Some(price) = b.market.price else { return v };
-    let utility = sm.size == "utility" || sm.size == "bank";
+    let utility = sm.size == "utility" || sm.size == "bank" || sm.size == "insurer";
     // 1. the premium (a higher premium gives a lower value)
     let erp_search = solve(|x| Ok(point_at_premium(b.inp, cfg, &b.market, x)?.map_or(NO_VALUE, |p| p.value)), ERP_RANGE.0, ERP_RANGE.1, price, false, Some((sm.erp, p.value)));
     match erp_search {
@@ -818,7 +820,7 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         println!("{IMPLIED_USAGE}");
         return Ok(());
     }
-    let o = Opts::parse(args, &["--cache", "--out", "--jobs", "--prices", "--table", "--as-of", "--price-date", "--tickers-file", "--rules", "--groups"], &[])?;
+    let o = Opts::parse(args, &["--cache", "--out", "--jobs", "--prices", "--table", "--as-of", "--price-date", "--tickers-file", "--rules", "--groups"], &[crate::market::live_closes::FLAG])?;
     let cache = cache_dir(repo, &o);
     let (table, fade) = load_table(&table_path(repo, &o))?;
     let (as_of, as_of_day) = as_of_of(&o)?;
@@ -845,6 +847,17 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
         None => HashMap::new(),
     };
     let rules = super::auto_pit::parse_rules(o.get("--rules").unwrap_or(""))?;
+    // before the mapping: with the run-time read the share basis of a ticker goes to the date of its newest row
+    let live = if o.flag(crate::market::live_closes::FLAG) {
+        if let Some(path) = o.get("--out") {
+            crate::market::live_closes::refuse_tracked_output(&cache, &[path]).map_err(DcfError)?;
+        }
+        let mut names = tickers.clone();
+        names.push("SPY".into());
+        Some(crate::market::live_closes::read(repo, &cache, &names).map_err(DcfError)?)
+    } else {
+        None
+    };
     let (inputs, map_s) = if filter_facts { map_inputs_pit(&cache, &tickers, &facts_date, facts_day, jobs)? } else { map_inputs(&cache, &tickers, as_of_day, jobs)? };
     let (curve, index) = curve_and_index(&cache, &market_date);
     let market_of = |t: &str| -> Market { market_at(&cache, t, &market_date, prices.get(t).copied(), price_date.as_deref(), &rules, curve.as_ref(), index.as_deref()) };
@@ -852,6 +865,9 @@ fn command_inner(repo: &Path, args: &[String]) -> R<()> {
     let (rows, market, timing) = implied_models(&inputs, &market_of, &groups, &cfg, jobs)?;
     if let Some(path) = o.get("--out") {
         std::fs::write(path, csv_text(&rows)).map_err(|x| DcfError(format!("{path}: {x}")))?;
+    }
+    if let Some(s) = &live {
+        print!("{}", s.text());
     }
     println!("IMPLIED by the price of {} tickers, market date {market_date}, facts date {}, no random part. {BANNER} A market-implied value is a measurement, not an input.", rows.len(), if filter_facts { facts_date.clone() } else { "all filings of the cache".to_string() });
     if rows.len() <= 40 {

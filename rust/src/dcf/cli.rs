@@ -32,7 +32,9 @@ USAGE:
   fa dcf baserates [--tickers-file FILE | TICKER ...] --as-of D [--years 10] [--out FILE]   how fast the revenue of companies grew, by size (a measurement of the past, point in time); fa dcf baserates --help
   fa dcf market --shiller FILE --cpi FILE --out FILE [--long-real G] [--fade-years N] [--score FILE --tb3ms F --nber F --gs10 F]   the premium that the S&P composite price implies, each month (a measurement); fa dcf market --help
   fa dcf pit [OPTIONS]                          point-in-time test of the automatic model; fa dcf pit --help
+  fa dcf outside-check count|strength|proof [OPTIONS]   test O1: does the outside part of the profit (3 years) forecast the next three years (SEC facts only, no price); fa dcf outside-check --help
   fa dcf rollscore [OPTIONS]                    test of the base at the last 10-Q (rule base_roll); fa dcf rollscore --help
+  fa dcf debt-check --tickers-file FILE         test of the debt at market value (A-048) against reported fair values; fa dcf debt-check --help
   fa dcf assumptions [--md | --effect K=V,..]       the register of the assumptions of the automatic model; the effect of an alternative; --help
   fa dcf returns [OPTIONS]                        the automatic model value (P50 / price) against the later stock returns; fa dcf returns --help
   fa dcf float-proxy show|check [OPTIONS]           price proxy from the 10-K cover float (SEC facts), scale filter, check against closes; fa dcf float-proxy --help
@@ -655,7 +657,9 @@ pub fn run(repo: &Path, args: &[String]) -> u8 {
         Some("baserates") => return super::auto_baserate::command(repo, &args[1..]),
         Some("market") => return super::market::command(repo, &args[1..]),
         Some("pit") => return super::auto_pit::command(repo, &args[1..]),
+        Some("outside-check") => return super::outside_check::command(repo, &args[1..]),
         Some("rollscore") => return super::auto_roll_score::command(repo, &args[1..]),
+        Some("debt-check") => return super::debt_check::command(repo, &args[1..]),
         Some("utility") => return super::auto_utility_cli::command(repo, &args[1..]),
         Some("assumptions") => return super::assumptions::command(repo, &args[1..]),
         Some("returns") => return super::auto_returns::command(repo, &args[1..]),

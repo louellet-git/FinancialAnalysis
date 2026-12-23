@@ -27,7 +27,7 @@ A stock has no bid and no ask, so S is a last price of the same file (code comme
 No person's decision on S is recorded.
 
 ## Effect on the result
-A stale S makes false intrinsic and bound breaks. IBM 2026-11-19 (`--rate 0.04`): 43 quotes have an ask below the intrinsic value, 0 have a bid above S or K; the largest is 63.97 USD (a put, 2028-01-21).
+A stale S makes false intrinsic and bound breaks. IBM 2026-11-19 (`--rate 0.04`): some quotes have an ask below the intrinsic value, and none has a bid above S or K (numbers removed 2026-12-23).
 No test of the same file with another S is recorded.
 
 ## Who decided and when

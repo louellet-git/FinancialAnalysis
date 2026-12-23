@@ -490,6 +490,25 @@ pub fn resolve_period_with(registry: &Registry, facts: &CompanyFacts, end: &str,
         }
     }
 
+    // A value and a book value of one scope (`[[pair]]`): the first pair with both in one filing, else the value alone.
+    for pair in &registry.pairs {
+        let of = |tag: &crate::registry::Tag| guard.entries(facts, tag, "USD");
+        let value_of = |tag: &crate::registry::Tag| select(of(tag), end, forms, Period::Instant);
+        let both = pair.tags.iter().find_map(|(value, book)| {
+            let v = value_of(value)?;
+            let own: Vec<_> = of(book).iter().filter(|e| e.accn.as_deref().unwrap_or_default() == v.accn && e.filed.as_deref().unwrap_or_default() == v.filed).cloned().collect();
+            let b = select(&own, end, forms, Period::Instant)?;
+            Some(((pair.value, value, v), Some((pair.book, book, b))))
+        });
+        let alone = || pair.tags.iter().find_map(|(value, _)| Some(((pair.value, value, value_of(value)?), None)));
+        let Some((first, second)) = both.or_else(alone) else { continue };
+        for (i, tag, sel) in std::iter::once(first).chain(second) {
+            values[i] = Some(sel.value);
+            sources[i] = Some(tag.full.clone());
+            filed_dates[i] = Some(sel.filed).filter(|f| !f.is_empty());
+        }
+    }
+
     let (mut tag_values, mut tag_sources) = (values, sources);
     // Revenue and cost of revenue of one period from two filings, where the filing of the one has a
     // different value for the other (a restatement): two bases.
@@ -553,7 +572,8 @@ pub fn resolve_period_with(registry: &Registry, facts: &CompanyFacts, end: &str,
 
     // The revenue fact (most companies have it as contract revenue).
     let revenue_filed = ["revenue", "revenue_from_contracts", "revenue_total_pre2018"].iter().find_map(|name| registry.try_var(name).and_then(|i| filed_dates[i].clone()));
-    let filed = revenue_filed.or_else(|| filed_dates.iter().flatten().max().cloned());
+    let dated = registry.variables.iter().zip(&filed_dates).filter(|(v, _)| !v.no_period_date);
+    let filed = revenue_filed.or_else(|| dated.filter_map(|(_, d)| d.as_ref()).max().cloned());
 
     let mut raw_extras = BTreeMap::new();
     // (not for a year-to-date period: no reader uses them there)
@@ -780,6 +800,21 @@ mod tests {
         let (r, p) = resolve(vec![("Revenues", flow(100.0)), ("CostOfRevenue", flow(60.0)), ("GrossProfit", flow(41.0))]);
         assert_eq!(p.get(&r, "gross_profit"), Some(41.0));
         assert_eq!(p.source(&r, "gross_profit"), "us-gaap/GrossProfit");
+    }
+
+    #[test]
+    fn a_pair_gives_the_fair_value_and_the_book_value_of_one_scope() {
+        let pair = |tags: Vec<(&'static str, Vec<crate::facts::Fact>)>| {
+            let mut all = vec![("Revenues", flow(100.0))];
+            all.extend(tags);
+            let (r, p) = resolve(all);
+            (p.get(&r, "debt_fair_value"), p.get(&r, "debt_fair_value_book"))
+        };
+        // the first pair with both values wins
+        assert_eq!(pair(vec![("DebtInstrumentFairValue", balance(95.0)), ("DebtInstrumentCarryingAmount", balance(101.0)), ("LongTermDebtFairValue", balance(90.0)), ("LongTermDebt", balance(100.0))]), (Some(90.0), Some(100.0)));
+        assert_eq!(pair(vec![("LongTermDebtFairValue", balance(90.0)), ("DebtInstrumentFairValue", balance(95.0)), ("DebtInstrumentCarryingAmount", balance(101.0))]), (Some(95.0), Some(101.0)));
+        // a mixed pair: the fair value alone
+        assert_eq!(pair(vec![("LongTermDebtFairValue", balance(90.0)), ("LongTermDebtNoncurrent", balance(100.0))]), (Some(90.0), None));
     }
 
     #[test]

@@ -2,7 +2,7 @@
 id: T-20261223-next-earnings-date-error
 title: "How wrong is the next earnings date that we calculate from the SEC 8-K dates?"
 area: importer
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 head: technology

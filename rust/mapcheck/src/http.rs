@@ -45,6 +45,11 @@ pub fn set_cache_only(on: bool) {
     CACHE_ONLY_FLAG.store(on, std::sync::atomic::Ordering::SeqCst);
 }
 
+/// The setting of the calling thread, to restore it after a change.
+pub fn cache_only_for_thread() -> Option<bool> {
+    CACHE_ONLY_THREAD.with(|c| c.get())
+}
+
 /// Set the switch for the calling thread only (for a test). `None` removes the setting. A thread setting wins over the flag and the variable.
 pub fn set_cache_only_for_thread(value: Option<bool>) {
     CACHE_ONLY_THREAD.with(|c| c.set(value));

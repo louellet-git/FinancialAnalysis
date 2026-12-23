@@ -11,6 +11,7 @@ pub enum DataSet {
     Earnings,
     Options,
     Rates,
+    Macro,
     Gsw,
     Fred,
     Futures,
@@ -19,7 +20,7 @@ pub enum DataSet {
 }
 
 /// All data sets, in the order of a run (the SEC data sets first: the other data sets of the SEC host come after them).
-pub const ALL: [DataSet; 13] = [
+pub const ALL: [DataSet; 14] = [
     DataSet::Sec,
     DataSet::Filings,
     DataSet::Prices,
@@ -28,6 +29,7 @@ pub const ALL: [DataSet; 13] = [
     DataSet::Earnings,
     DataSet::Options,
     DataSet::Rates,
+    DataSet::Macro,
     DataSet::Gsw,
     DataSet::Fred,
     DataSet::Futures,
@@ -66,6 +68,7 @@ impl DataSet {
             DataSet::Earnings => "earnings",
             DataSet::Options => "options",
             DataSet::Rates => "rates",
+            DataSet::Macro => "macro",
             DataSet::Gsw => "gsw",
             DataSet::Fred => "fred",
             DataSet::Futures => "futures",
@@ -82,7 +85,7 @@ impl DataSet {
         match self {
             DataSet::Sec | DataSet::Filings | DataSet::Prices | DataSet::Estimates | DataSet::Earnings => Scope::Tickers,
             DataSet::Intraday | DataSet::Options => Scope::Symbols,
-            DataSet::Rates | DataSet::Gsw | DataSet::Fred | DataSet::Futures | DataSet::Vix | DataSet::Bonds => Scope::Fixed,
+            DataSet::Rates | DataSet::Macro | DataSet::Gsw | DataSet::Fred | DataSet::Futures | DataSet::Vix | DataSet::Bonds => Scope::Fixed,
         }
     }
 
@@ -112,6 +115,7 @@ impl DataSet {
             DataSet::Earnings => &["nasdaq", "sec"],
             DataSet::Options => &["alpaca"],
             DataSet::Rates => &["treasury", "bls"],
+            DataSet::Macro => &["federalreserve"],
             DataSet::Gsw => &["federalreserve"],
             DataSet::Fred => &["fred"],
             DataSet::Futures => &["cboe", "atlantafed", "cftc"],
