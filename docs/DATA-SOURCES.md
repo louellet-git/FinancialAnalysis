@@ -30,6 +30,9 @@ gives the date of each download.
 
 ## The table
 
+**Yahoo and Nasdaq pages: no new use (2026-12-23).** The terms of Yahoo forbid automated access without permission; the site of Nasdaq refuses our client. Each loader
+that still reads Yahoo has a ticket (`T-20261223-yahoo-*`). Free sources of estimates and earnings dates, and the BEA and BLS keys: `docs/research/estimates-source-2026-12-23.md`.
+
 | Data set | Sources in their order | Key | API or site | History on request | Live test | Command | `fa sync` (name, maximum age) |
 |---|---|---|---|---|---|---|---|
 | SEC company data (facts of the 10-K and 10-Q) | SEC EDGAR `data.sec.gov` JSON (company facts, submissions) | none (contact text: the file `sec_contact.toml`; `SEC_USER_AGENT` replaces it) | API | All filed years of each filer | See the mapping tests of `rust/mapcheck` | `fa import TICKER` | `sec`, 1 market day (one look at the SEC filing list each day, which also saves the SIC code and its description in `sec_8k_earnings.json`; the facts are asked again when the list shows a newer filing) |
