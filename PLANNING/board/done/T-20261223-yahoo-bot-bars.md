@@ -2,7 +2,8 @@
 id: T-20261223-yahoo-bot-bars
 title: "The bars of the option bots come from a source with clear terms, not from Yahoo"
 area: importer
-status: review
+status: done
+merged: pull request 654
 owner: louellet-git
 requested_by: louellet-git
 head: technology

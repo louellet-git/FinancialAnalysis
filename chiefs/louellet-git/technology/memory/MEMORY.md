@@ -7,12 +7,12 @@ Team line (2026-12-09): lesson: I sent the HoS a reach count from a simulation (
 
 ## Order now (Head of Staff, 2026-12-23, 00:42 and 01:07 UTC; owner 00:40 UTC: parallelize, refactor, finish tickets)
 1. Four agents at the same time until the reset (2026-12-23 16:00 UTC), each in its own worktree, builds through the shared queue.
-2. PR 636 (run-time closes), then the weekly premium run where the key is, then the store lines `fa sync --only macro` and `fa macro state` (Saturday, date of that day; test both first).
-3. RF stage 3a (test files), stage 4 with the helper rules; 3b (split of `paper.rs`) after the word of Quant.
-4. Branch claude/tech-bundle-1223 (cost view, earnings date, TB3MS and GS10, split rows, stage 4) = one pull request after 636. Then claude/no-yahoo-loaders, claude/row-logs, claude/as-of-facts, claude/suite-time, `T-20261223-earnings-second-8k`, D3, D5, D6, M1.
-5. Moved: Economics has economics-data, fred-local, e7-monthly-run, premium-series-new-base. Fundamental Research has filing-values, share-fault-follow-up, gone-return-hole, m3-pre2009. I review their code.
+2. Next: T-20261223-run-records-base (gate of Quality), then what waits: the class M lines (answer J1, or 2027-01-06), split rows SENEA and SNDK (after the SEC reads of Fundamental Research), the FRED removal step, RF stage 3a rest and 3b (word of Quant).
+3. Code reviews on request: Fundamental Research (filing values: three changes asked on 12-23), Economics.
+4. Alpaca rule of Quality (12-23): class P never on a page or in the store, class A permitted, no new class M. The 49 stored option chains are under the owner's word "Shared store, I accept" (row B1): no removal, no guard.
+5. The program of main with no build: `tools/get_fa.sh FOLDER` of the store (2 s; set FA_REPO).
 6. Protected: the store runs (no price and no estimate since 2026-12-23). The daily option save is off (day 16 of 20; delete nothing).
-Done 2026-12-23: PR 611 (window guard, append-only records), PR 634 (no request to Yahoo).
+Done 2026-12-23: PRs 611, 634, 636 (`--live-closes`), 640 (cost view), 654 (Yahoo loaders out, date cut, test time, made-up option data).
 Done 2026-12-22: PRs 571, 575, 576, 583 (B3 part 1), 587 (scale errors).
 Done: M6 (v6 blind read, PR 444, TOTAL FAIL); RF stage 1 (PR 488, 8 of 131 key changes avoided); RF stage 2
 (PRs 490-492; 4 findings in T-20261206-helper-rule-differences) and 2b (PR 493: walk 128 -> 62 files, 13 of 131 avoided).
@@ -40,7 +40,8 @@ Before a new source: one real request and the terms first, then the build (BLS r
 - The store has no new price since 2026-12-15; a newer close comes from `--live-closes` (key; no copy in a file).
 - Tests here: `~/.cargo/config.toml` (jobs=2, no debug data), the two-place queue, `cargo check --locked --tests` first. Set no CARGO_ variable: a second setting builds all again.
 - CI runs only for a pull request (path filter); a branch push with no PR is free. A new push to a PR
-  cancels the run of the old head: push once, after the local suites pass.
+  cancels the run of the old head: push once, after the local suites pass. Read the waiting messages before a push (12-23: I pushed a guard that Quality had
+  withdrawn). A test must not read the git settings of the machine (the CI machine differs).
 - Each worktree build folder is about 5 GB, and the disk filled again on 12-05: delete the `target` of
   merged worktrees. A worktree binary writes `data/raw` of its build tree: set FA_REPO.
 - The score-key guard (`portfolio/panel.rs`) walks `crate::`, `super::`, `self::` and the children of

@@ -2,7 +2,8 @@
 id: T-20261223-golden-invented-chain
 title: The two option golden files use an invented chain and not an Alpaca snapshot
 area: engine
-status: review
+status: done
+merged: pull request 654
 owner: louellet-git
 head: technology
 branch: claude/class-p-out

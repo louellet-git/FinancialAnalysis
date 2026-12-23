@@ -2,7 +2,8 @@
 id: T-20261223-class-p-out
 title: "Remove the class P numbers from Alpaca data (prices) from the present text of the public repo"
 area: docs
-status: review
+status: done
+merged: pull request 654
 owner: louellet-git
 head: quality
 story: E6.S4
