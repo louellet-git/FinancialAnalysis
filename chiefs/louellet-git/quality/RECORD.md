@@ -338,3 +338,24 @@ test", after a second real backtest over three registered windows on the same da
 no control of this repository stopped it. Ruling: the read stands under the ruling of 20:51 (value-rank v1/v2 exposure +1; dcf-sleeve-paper-v1
 valid). Condition of the window guard: a list of all run and read records and a test that fails when one is removed or changed; until the guard
 passes my gate, no agent runs a real backtest over a registered window, and each brief says "do not delete a read record".
+
+## Ruling: the data of Yahoo after the read of its terms (2026-12-23)
+
+Asked by the Head of Staff. Technology read the Yahoo terms at the source: they forbid automated access without permission.
+The code reads Yahoo in `fa sync` (prices, intraday and futures, as one of the hosts of each data set), `fa trade fetch`
+(the option-bot bars), `rust/src/futures/yahoo.rs` and `analyze.rs`.
+
+1. **New requests stop now.** No program sends a request to Yahoo from now, also before its replacement is on main: the
+   daily update of the store, `fa trade fetch` and a run by hand. The fastest way is to take `yahoo` out of the host lists
+   of `fa sync` and to make `fa trade fetch` refuse, in one small pull request of Technology. Until that is on main, a
+   person or an agent does not run these commands with the Yahoo host. A program that reads a stored Yahoo file may go on
+   (that is not access to Yahoo), but its data then gets old: each such program uses its own freshness check, and the
+   option bots do not trade on bars older than their rule permits.
+2. **The stored files stay in the private store**, frozen: no new rows, no copy on a public page or in this repo, and use
+   only to reproduce a past result or to compare with the replacement source. The owner can decide to delete them; a
+   deletion is a commit of the store with the reason.
+3. **A past result that rests on Yahoo data** gets a dated limit line (a new note; a frozen page is not changed): "This
+   result uses data that came from Yahoo by automated access, which the Yahoo terms forbid. It cannot be reproduced from a
+   permitted source until the replacement exists. A decision needs the result again on the replacement data."
+4. Quality and Risk is not a lawyer. This ruling is the safe side of the terms as Technology read them; the owner can
+   change it.
