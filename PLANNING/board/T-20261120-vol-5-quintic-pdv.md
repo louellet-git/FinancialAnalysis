@@ -6,7 +6,7 @@ status: backlog
 owner: louellet-git
 head: quant
 story: E4.S3
-order: 7
+order: 94
 branch:
 created: 2026-11-20
 acceptance: `fa vol pdv SPY` fits the Guyon-Lekeufack model to the daily SPY and VIX files since 1990 with an out-of-sample R-squared, and `fa vol fit quintic --symbol SPX` fits the live SPX smile with the error by expiry in vol points.
@@ -59,3 +59,5 @@ Both are alternatives to the rough models of step 4 that need no roughness.
 `fa vol pdv SPY [--train 1990-2015] [--test 2016-2026]`, `fa vol fit quintic --symbol SPX [--date D]`, `fa vol price pdv|quintic --params ...`, `fa vol check quintic`.
 
 Needed by (2026-11-21): none. No check or strategy of the owner needs this model now, so it goes after the work that serves a decision of the owner (Head of Staff, 2026-11-21).
+
+**Parked, 2026-12-23** (Head of Staff): no strategy, check or decision uses the result. It starts on the word of the owner.

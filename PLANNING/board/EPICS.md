@@ -19,7 +19,7 @@ the model failed on 2026-12-03, row M6), and the person said "No trades until T1
 
 | Story | Lead | Tickets, in order | Mark |
 |---|---|---|---|
-| E1.S1 The engine is proven on past data | fundamental | `T-20261121-blind-projection-test` (T1 fails on revenue) → `T-20261121-trade-level-backtest`, `T-20261130-m3-pre2009-sources`, `T-20261202-gone-return-hole`, `T-20261201-fundamental-followups` | hold (the person paused it for E2.S1) |
+| E1.S1 The engine is proven on past data | fundamental | `T-20261121-blind-projection-test` (T1 fails on revenue) → `T-20261121-trade-level-backtest`, `T-20261130-m3-pre2009-sources`, `T-20261202-gone-return-hole` (done), `T-20261201-fundamental-followups` | hold (the person paused it for E2.S1) |
 | E1.S2 The backtest is fair | technology | `T-20261121-backtest-environment-2`, `T-20261121-backtest-10ka-vintage` | next |
 | E1.S3 A rule for the side and the size | fundamental | `T-20261121-trade-side-rule` | closed 2026-12-22 (replaced by V5: no rule passed) |
 | E1.S4 Weekly proposals | fundamental | `T-20261121-weekly-trade-proposals` | closed 2026-12-22 (no value now; it opens again with a rule that passed and the end of "No trades until T1 passes") |
@@ -47,7 +47,7 @@ a recorded reason for no model, and each report that the person uses passed the 
 
 | Story | Lead | Tickets, in order | Mark |
 |---|---|---|---|
-| E3.S1 Models for the classes that the cash-flow model does not fit | fundamental | `T-20261119-evaluator-bank` → `T-20261120-evaluator-utility` → `T-20261119-evaluator-insurer` → `T-20261119-evaluator-reit` → `T-20261121-evaluator-captive-finance` → `T-20261119-evaluator-other-classes` (done; the fund look-through is in E3.S5) | next |
+| E3.S1 Models for the classes that the cash-flow model does not fit | fundamental | `T-20261223-outside-owners`, `T-20261119-evaluator-bank` → `T-20261120-evaluator-utility` → `T-20261119-evaluator-insurer` → `T-20261119-evaluator-reit` → `T-20261121-evaluator-captive-finance` → `T-20261119-evaluator-other-classes` (done; the fund look-through is in E3.S5) | next |
 | E3.S2 The judgments of the ticker models become rules | fundamental | `T-20261121-dcf-engine-from-tickers` (closed) → `T-20261222-base-revenue-four-quarters` | now |
 | E3.S3 Ticker reports | fundamental | `T-20261025-ibm-q2-grading`, `T-20261119-duol-depth` (a decision of the person), `T-20261025-orcl-frontier-run` | next |
 | E3.S4 Old tickets | fundamental | `T-20261119-engine-fixed-answer-tests` (names Pytest; the repo has no Python), `T-20261025-v3-reproducibility-drift` (names a Python module) | old |

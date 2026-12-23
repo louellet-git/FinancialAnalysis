@@ -144,6 +144,12 @@ pub fn save_snapshot(snapshot: &ConsensusEstimates, cache: &Path) -> Result<Path
     Ok(path)
 }
 
+/// The words for the date of the estimates that a command used: the date of the file, or that the file has none. Until a
+/// new source of estimates exists, each command that reads the estimates prints it (`T-20261222-price-source-stop`, point 6).
+pub fn date_words(date: Option<&str>) -> String {
+    date.map_or_else(|| "the file records no date".to_string(), |d| format!("estimates of {d}"))
+}
+
 /// The dates of the snapshots of a ticker, oldest first.
 pub fn list_snapshots(cache: &Path, ticker: &str) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(estimates_dir(cache, ticker)) else { return Vec::new() };
