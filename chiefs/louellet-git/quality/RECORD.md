@@ -387,3 +387,9 @@ folder `series/premium/d704b4994a13/2026-12-18` (class M, written once) stays un
 
 What the owner's answer to J1 changes: only class M and the store. If his answer permits the use, class M can come back with its
 label. If it does not, the 12-18 folder leaves the store by a new commit. Class P and class A do not change with his answer.
+
+Change of the ruling above (2026-12-23, 06:15 UTC), after the inventory of Technology (private store 0177cc876: 56 files, 96 class P
+lines, 400 class M lines). Class P leaves the pages now. The class M lines that already exist on pages stay until the owner answers
+J1 and are then touched one time; if J1 has no answer by 2027-01-06, they leave in one pull request. No new class M from 06:00.
+Records (registered files, run outputs with a cited SHA-256, review and staff records, CLEARED files) keep their text. A fitted model
+parameter in code (the volatility scale of pricing.rs) is not class M and stays. A strategy result after the credit cut is class A.
