@@ -93,6 +93,9 @@ fn auto_inner(repo: &Path, args: &[String]) -> R<u8> {
     };
     let index = index_from_cache(&cache);
     let market = market_from_cache(&cache, &ticker, &as_of, price, &rules, curve.as_ref(), index.as_deref());
+    for line in super::outside_owners::check_lines(std::slice::from_ref(&inputs), &rules) {
+        eprintln!("fa: {line}");
+    }
     let model = match build(&inputs, &table, &fade, &market, &rules, BuildOptions::default()) {
         Ok(m) => m,
         Err(r) => {

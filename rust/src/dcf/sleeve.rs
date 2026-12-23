@@ -283,6 +283,11 @@ pub fn csv(date: &str, picks: &[Pick]) -> String {
     s
 }
 
+/// The model rules of `dcf-sleeve-paper-v1`: the defaults of its start. A new default does not move them.
+pub fn rules_of_v1() -> Rules {
+    Rules { base_roll: false, outside_owners: false, ..Rules::default() }
+}
+
 #[derive(serde::Deserialize)]
 struct RuleFile {
     id: String,
@@ -379,14 +384,21 @@ pub(crate) fn run(repo: &Path, args: &[String]) -> R<bool> {
         points.insert(t.clone(), pts);
     }
     let prices: HashMap<String, f64> = closes.iter().filter_map(|(t, (c, _))| c.map(|c| (t.clone(), c))).collect();
-    // the forward test keeps the base of its start, the last fiscal year, until a new version of the rule names base_roll=1 (A-047)
-    let cfg = ScreenConfig { table: &table, fade: &fade, rules: Rules { base_roll: false, ..Rules::default() }, sims: r.params.paths, seed: r.params.seed, implied_rate: false };
+    // the forward test keeps the base of its start, the last fiscal year, until a new version of the rule names base_roll=1 (A-047),
+    // and no cut for outside owners (A-053)
+    let cfg = ScreenConfig { table: &table, fade: &fade, rules: rules_of_v1(), sims: r.params.paths, seed: r.params.seed, implied_rate: false };
     let (rows, _) = screen_rows(&inputs, &cache, &cut, &prices, &cfg, None)?;
+    // a name that the lists leave out has no value here (never with the rules of v1: the rule is off)
+    let left_out: Vec<&str> = inputs
+        .iter()
+        .filter(|i| super::outside_owners::assess_inputs(i, &cfg.rules).is_some_and(|a| a.lists_leave_out(cfg.rules.outside_owners, &super::outside_owners::BANDS_ON)))
+        .map(|i| i.ticker.as_str())
+        .collect();
     let cands: Vec<Candidate> = rows
         .iter()
         .map(|row| {
             let (close, dollar_volume) = closes.get(&row.ticker).copied().unwrap_or((None, None));
-            let v = row.outcome.as_ref().ok().filter(|_| row.template == "standard");
+            let v = row.outcome.as_ref().ok().filter(|_| row.template == "standard" && !left_out.contains(&row.ticker.as_str()));
             Candidate { ticker: row.ticker.clone(), p50: v.map(|v| v.p50), base_revenue: v.map_or(f64::INFINITY, |v| v.base_revenue), close, dollar_volume }
         })
         .collect();
@@ -398,6 +410,11 @@ pub(crate) fn run(repo: &Path, args: &[String]) -> R<bool> {
     let check_one = |t: &str| check_ticker(read_facts(&cache, t).as_ref(), points.get(t).map(Vec::as_slice).unwrap_or(&[]), &cut);
     let (sel, notes) = select_with_notes(&cands, &check_one);
     rows_log.extend(log_rows(&date, &cut, &sel, &notes));
+    // the data check of the outside owners, for the names of the target list: a warning only, on stderr (A-053). It does not
+    // change the list, the log file or the exit code.
+    for line in super::outside_owners::check_lines(inputs.iter().filter(|i| sel.picks.iter().any(|p| p.ticker == i.ticker)), &cfg.rules) {
+        eprintln!("fa: {line}");
+    }
     let eligible = cands.iter().filter(|c| eligible_values(c).is_some()).count();
     eprintln!("# {RULE_ID}: rebalance {date}, data cut {cut}; {} tickers, {} with a standard-template value, {eligible} eligible; {} picks; skipped by the data check: {}; manual: {}; log: {}", tickers.len(), cands.iter().filter(|c| c.p50.is_some()).count(), sel.picks.len(), if sel.skipped.is_empty() { "none".to_string() } else { sel.skipped.iter().map(|s| s.0.as_str()).collect::<Vec<_>>().join(",") }, if exclude.is_empty() { "none".to_string() } else { exclude.join(",") }, log.display());
     if let Some(dir) = log.parent() {
