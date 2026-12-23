@@ -292,6 +292,11 @@ Not read: a separate agreement for market data (IEX quotes) beyond these terms; 
     (196 of 200 random inactive symbols; read at run time, no copy). A symbol can belong to a new company later: join on the CIK and the exit date.
     *Open:* no clause was found or read for a study that reads many of them; the rule above applies (own aggregates only).
   - *Not in the documents:* a sentence on a private stored copy, or on a second reader. We take the strict reading.
+  - *Values that we calculate from the run-time closes (read again at the source, 2026-12-23).* The two documents do not name derived or
+    calculated values: no sentence permits a stored one and no sentence forbids it. "Content" is "market data such as quotations for securities
+    transactions and/or last sale information". Section 30 also refers to the NASDAQ OMX Global Subscriber Agreement and the NYSE Market Data
+    Display Services Agreement; these two are NOT read. Our practice, with the word of Quality and Risk (2026-12-23): an aggregate or a model value
+    that gives no close of one name can be in the private store (the weekly premium, `series/premium/`), marked as not reproducible from the store.
   - *The run-time read (`--live-closes`, `rust/src/market/live_closes.rs`).* `fa verdict`, `fa report`, `fa dcf implied`,
     `fa dcf premium-series`, `fa portfolio panel` and `fa portfolio backtest` have it; it is off by default. One batch read on the
     data host (`GET /v2/stocks/bars`, feed `sip`, `adjustment=split`, from 10 days before the last store row to the day before
