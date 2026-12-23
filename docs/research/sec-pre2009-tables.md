@@ -28,7 +28,7 @@ A value that a later filing gives differently (a restatement) is counted as "cha
 
 ## 2. The result (2026-12-23, one run on the 14 test companies): FAIL
 
-**The parser is not usable. The ticket closes with this result, and the code does not go to `main`.**
+**The parser is not usable. The ticket closes with this result, and the code does not go to `main`.** T1 fails on two counts: the error, and only 41 of the 50 compared values.
 
 | Rule | Limit | 14 test companies (95 company-years) | 6 development companies (42 company-years) |
 |---|---|---|---|
