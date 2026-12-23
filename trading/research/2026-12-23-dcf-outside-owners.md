@@ -1,0 +1,42 @@
+# The DCF sleeve picks companies with large outside owners, and the model gives the outside part to the listed shares
+
+Date: 2026-12-23. Author: quant. Not reviewed. No test, no trial, no order. Data: the SEC facts of the store (`data/raw/<TICKER>/`), filings up to 2026-12-07.
+
+## The fault
+Some listed companies own only a part of their operating company. Other owners hold the rest (partnership units, or a second class of shares). `fa dcf auto` takes the cash flow of the whole
+operating company and divides the value by the listed diluted shares only. The claim of the other owners is a memo line at its book value ("not in the bridge: noncontrolling_interest"). It does not
+change the value. So the value for each share is too high, and a sleeve that buys the highest value against price picks these companies.
+
+Example, RYAN: the value uses 138.2 million shares (class A). In 2025 the outside owners had 70% of the profit.
+
+## The 20 names of `targets-2026-12-08.csv`
+Outside part = (profit of all owners - profit of the listed shares) / profit of all owners, last fiscal year (`ProfitLoss`, `NetIncomeLoss`).
+
+| Name | Profit of all owners, million USD | Profit of the listed shares | Outside part |
+|---|---|---|---|
+| RYAN | 214.2 | 63.4 | 70% |
+| VNOM | -206.0 | -68.0 | 67% (a loss year) |
+| KNTK | 525.9 | 178.3 | 66% |
+| MGM | 520.9 | 205.9 | 60% |
+| VIRT | 912.3 | 468.4 | 49% |
+| HESM | 684.6 | 352.9 | 48%, but the diluted count of the model (211.2 million) has the second class in it, so the fault is small or zero |
+| DVA | 1,078.7 | 746.8 | 31% |
+| CF | 1,798.0 | (outside 343.0) | 19% |
+| PR | 1,098.9 | 935.2 | 15% |
+| FNF | 679.0 | 602.0 | 11% |
+
+The other ten have 2% or less, or no outside owners in the data (NXST has a negative outside part).
+Seven names (RYAN, VNOM, KNTK, MGM, VIRT, DVA, CF) have an outside part of 19% or more that the model does not take out. That is 35% of the sleeve.
+In the S&P 500 list, 20 of 503 names (4%) have an outside part of 15% or more by the same count. The universe of the sleeve is wider, so the two shares are not a strict comparison.
+
+## What it means
+- The value of the seven names is too high by a factor of about 1 / (1 - outside part): 1.2 times (CF) to 3.4 times (RYAN). This is an approximation: the part of the profit is not exactly the part of the value.
+- It does not show that a name would leave the list: that needs a new run with the claim taken out.
+- The forward record of `dcf-sleeve-paper-v1` tests a signal with this fault. The rule file fixes the engine, so v1 does not change. A correction is a new id.
+- The measurements that use the same value (`fa dcf returns`, `fa dcf pit`, the implied premium) have the same fault for such names.
+- The share scale of 15 of the 20 names agrees with a second count (cover count, balance sheet count, or net income / EPS). ADT is a sum of two classes that agrees with net income / EPS. No name has a scale fault such as COP.
+
+## Proposal
+1. The head of the model (Fundamental Research) decides the treatment: value x (1 - outside part), or the share count of all owners, with a record and the effect on the panel.
+2. No new version of the sleeve before that decision.
+3. The sleeve v1 goes on as registered, on paper only.
