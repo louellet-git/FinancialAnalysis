@@ -2,7 +2,7 @@
 id: T-20261121-rates-balance-sheet
 title: The effect of a change of the yield curve on the assets and liabilities of a company (debt, investments, pensions), next to the effect on the discount rate
 area: engine
-status: in-progress
+status: review
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
@@ -62,3 +62,9 @@ columns of `fa dcf attribute` (`T-20261121-premium-company-part`, an agent); the
   equity value). That is a known error of single values, and the owner uses price pages.
 - First step when the work starts: a review of the measurement. Then item 3 (the bridge at market value), with its record and its
   point-in-time test written before the run. `T-20261121-dcf-engine-integration` is closed, so this ticket has the whole step.
+
+**Result, 2026-12-23: the debt is at market value in the bridge (rule `debt_market`, record A-048, on by default).** Page: `analysis/priors/debt_market_value_result_2026-12-23.md`.
+- Value 2026-12-15 of the S&P 500 list: 36 of 420 values change (median of the 36: +1.35%; the largest: CHTR +27.8%). A company with no fair value of its debt or no ladder keeps the book value.
+- Tests of the design: D1 failed, D2 passed (the page gives the reasons and the decision).
+- **Not done:** the debt securities held and the pensions stay at the values of the balance sheet, and the discount does not use the term structure of the curve. No fixed or floating split is in the SEC facts.
+- Checks: with `--rules debt_market=0` the output of four dates is equal to the old program. `fa` 2,271 tests pass, `mapcheck` 204 pass. IBM version 4 does not change (83.84 / 151.84 / 258.03).

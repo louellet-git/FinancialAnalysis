@@ -1996,9 +1996,26 @@ Number these in the next free numbers when the branch merges (the last number on
 **299. The value of `fa dcf auto` contains the part of the outside owners.** Some listed companies own only a part of their operating company (RYAN, VIRT, KNTK, VNOM) or of large subsidiaries (DVA). The model values the whole company and divides by the listed
 shares, so the value for each share is too high. In the S&P 500 list, 22 names have an outside part of 10% or more of the profit. The memo line "noncontrolling_interest" gives only the book value and is too small. *Evidence:* `T-20261223-outside-owners`, `fa dcf auto RYAN --explain`.
 
+<<<<<<< HEAD
 ## Debt at market value (added 2026-12-23)
 
 **300. The fair value and the book value of the debt can have two scopes.** A filer gives `LongTermDebtFairValue` for all long-term debt and can have `LongTermDebtNoncurrent` as the only near book tag. The ratio is then 0.04 to 0.07 too high. `F` counts only for the pairs of `[[pair]]` in `standard_variables.toml` (A-048). A note can also give the principal before the issue discount (UNP: 33.49 against 31.81 billion US$ on the balance sheet); the rule takes the smaller one. The balance sheet amount has the short-term borrowings in it, because a note can also hold the commercial paper (MDLZ 2019). *Evidence:* `fa dcf debt-check`, the table "level of F".
+=======
+## Calculated earnings dates (added 2026-12-23)
+
+**300. The calculated next earnings date takes a second 8-K item 2.02 as a report, and it can jump one quarter.** `estimate_next` adds 364 days
+to each past report date and takes the first one that is not before today. It does not clean the list. (a) A company that files a second 8-K
+with item 2.02 early in the quarter (ABBV, TSLA, FANG and others) gets a date about 4 weeks too early. (b) A company that reports later than
+a year before + 364 days gets the date of the next quarter when the old date has passed. (c) A change of the fiscal year moves the real date by
+weeks (FDX, FERG in 2026). Measured on reports from 2024: the real date is more than 3 days earlier than the calculated date for 5% to 8%.
+The output says "calculated, not announced" and gives a 90% range; the range is from the events before 2024.
+*Evidence:* `docs/research/earnings-date-error-2026-12-23.md`; `fa earnings date-error`; test `three_methods_at_one_day`.
+
+**301. The 8-K list of the earnings dates holds only the recent part of the SEC filing list.** `mapcheck::sec::earnings_filings` reads
+`filings.recent`. In the store of 2026-12-23 the lists of BAC, BLK, C, GS, JPM, MS and WFC start in 2026 (a big filer has a very long list, see #298). A new registrant number starts a new
+list (XOM, 2 dates). Then the calculated date can be missing, and no test on the past is possible for the company.
+*Evidence:* `rust/mapcheck/src/sec.rs` (`earnings_filings`); `docs/research/earnings-date-error-2026-12-23.md`, "Limits".
+>>>>>>> origin/main
 
 ## Could not verify
 
