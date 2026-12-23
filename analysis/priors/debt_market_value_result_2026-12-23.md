@@ -95,11 +95,11 @@ The command is `fa dcf implied --price-date D`, which reads only facts filed up 
 
 | Model date | Tickers with a value | Changed | Up / down | Change: first quartile, median, third quartile | Premium of the list: before, after | Median value / price: before, after |
 |---|---|---|---|---|---|---|
-| 2019-01-11 | 356 | 34 | 16 / 18 | -0.19%, -0.03%, +0.15% | 6.08%, 6.08% | 1.337, 1.335 |
+| 2019-01-11 | 356 | 34 | 15 / 19 | -0.21%, -0.05%, +0.11% | 6.08%, 6.08% | 1.337, 1.334 |
 | 2020-04-17 | 371 | 35 | 3 / 32 | -3.47%, -2.17%, -1.10% | 6.42%, 6.42% | 1.473, 1.473 |
-| 2023-10-20 | 384 | 37 | 36 / 1 | +1.83%, +2.85%, +4.45% | 3.64%, 3.65% | 0.870, 0.873 |
-| 2026-12-15 (value at the means) | 420 | 37 | 35 / 2 | +0.33%, +0.97%, +2.11% | 3.65%, 3.65% | 0.874, 0.874 |
-| 2026-12-15 (P50) | 420 | 36 | 34 / 2 | +0.45%, +1.43%, +2.35% | - | 0.714, 0.714 |
+| 2023-10-20 | 384 | 37 | 36 / 1 | +1.83%, +2.85%, +4.27% | 3.64%, 3.65% | 0.870, 0.873 |
+| 2026-12-15 (value at the means) | 420 | 37 | 35 / 2 | +0.32%, +0.97%, +2.11% | 3.65%, 3.65% | 0.874, 0.874 |
+| 2026-12-15 (P50) | 420 | 36 | 34 / 2 | +0.43%, +1.35%, +2.35% | - | 0.714, 0.714 |
 
 - No company gains a value and no company loses a value on any date. No value changes its sign.
 - With `--rules debt_market=0` the CSV files are byte for byte equal to the files of the program before the change (four dates of `implied`, one `screen`).
@@ -113,8 +113,8 @@ The ten largest changes of the P50 on 2026-12-15:
 | Company | P50 before | P50 after | Change |
 |---|---|---|---|
 | Charter Communications (CHTR) | 422.01 | 539.28 | +27.8% |
-| Thermo Fisher Scientific (TMO) | 120.43 | 132.15 | +9.7% |
-| Union Pacific (UNP) | 154.73 | 167.59 | +8.3% |
+| Thermo Fisher Scientific (TMO) | 120.43 | 131.34 | +9.1% |
+| Union Pacific (UNP) | 154.73 | 165.46 | +6.9% |
 | Equifax (EFX) | 128.80 | 136.96 | +6.3% |
 | Archer-Daniels-Midland (ADM) | 64.66 | 68.20 | +5.5% |
 | Blackstone (BX) | 42.55 | 44.60 | +4.8% |
@@ -126,6 +126,14 @@ The ten largest changes of the P50 on 2026-12-15:
 The largest changes of the value at the means on the past dates:
 - 2019-01-11: ZBRA +3.7%, EFX +3.5%, IBM +2.8%, MGM -2.6%, BRO +2.4%.
 - 2020-04-17: OKE -26.4%, MGM -12.1%, WY -11.3%, BX -8.3%, DOW -5.4%.
-- 2023-10-20: INTC +58.5% (a small value: 2.46 to 3.90), BX +15.7%, CHTR +14.9%, EFX +13.6%, UNP +10.9%.
+- 2023-10-20: INTC +58.5% (a small value: 2.46 to 3.90), BX +15.7%, CHTR +14.9%, EFX +13.6%, UNP +9.4%.
 
 A large change is a company with much debt and a small equity value (CHTR: the debt changes by -13.7 billion dollars on 94.8 billion).
+
+## A fault found in the read of the head, before the gate
+The head compared the debt of the six largest changes with the SEC facts. UNP: the note gives 33.49 billion US$ (the principal), and the balance sheet has 31.81 (after the issue discount of 1.68). The model takes 31.81 off,
+but the first version compared the fair value of 26.50 with 33.49, so it took the discount off a second time.
+- First correction: not more than the long-term debt of the balance sheet. It made a new fault for MDLZ (2019): that note also holds 2.6 billion US$ of short-term debt, so `F` was too high (value -8.9%, now -4.3%).
+- **The rule now:** the book value in `F` is the smaller of the note and "long-term debt + short-term borrowings" of the balance sheet of the same filing. Tests hold the two cases.
+- Changed by this correction: UNP on the four dates; TMO on three; MSCI on two; DAL, TEL, EXE and FDS on one, by less than 0.2%. The tests D1 to D4 use the tag pairs as before and do not change.
+- The two corrections came from the filings and not from a price. The tables above are of the last version.
