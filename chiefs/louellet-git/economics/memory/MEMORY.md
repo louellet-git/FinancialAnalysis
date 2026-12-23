@@ -10,12 +10,12 @@ head, at most two agents at a time; at 90 USD one line to the Head of Staff and 
 week: about 581 USD of `cost_usd` (my estimate), so the line is due at about 671 USD.)
 - Premium series, new base: on main (PR 663), page `analysis/macro/2026-12-23-premium-series-new-base.md`. Its level
   (table cut before 2017) is about 1.1 points below the weekly store points: compare ranks, not levels. The
-  premium-macro test has its run of record (PR 664): no share shown. Open: check 7.3 (poison and truncation) by
-  Fundamental Research; then one line to Technology (store write) and to Quality and Risk. If it fails: the series
-  and the test are made again.
-- E7: part A of S3 on main (`fa macro state`, PR 633, 648, 661). Part B (driver values, `drivers.rs`, option
-  `--drivers`): built by decision of the Head of Staff (no answer of `merlan1996` in one day), ticket
-  `T-20261223-e7-s3-driver-values`; the dollar driver waits for their record R1; they can object on the split ticket.
+  premium-macro test has its run of record (PR 664): no share shown. Check 7.3 passed after the run (Fundamental
+  Research). The series is in the store (`series/premium-full/`). Possible later: the description with DFII10 and
+  T10YIE from `fa rates derived` files (a second run of the command; it cannot change the answer).
+- E7: S3 is on main: `fa macro state` (PR 633, 648, 661) and the driver values (`drivers.rs`, `--drivers`, PR 670;
+  built by decision of the Head of Staff, no answer of `merlan1996`). The dollar driver waits for their record R1.
+  They can object on the split ticket (then Q1 does not use the module). CPI 2025-10 is absent: no fill, their choice.
 - Hold of 2026-12-23 (ruling of Quality and Risk): a premium made from run-time Alpaca closes is class M. None
   new on a page or in the store until the owner answers on personal or business use (item J1). The brief
   (PR 642) shows the anchor 2026-12-15 only. `fa macro state` never uses such a run.

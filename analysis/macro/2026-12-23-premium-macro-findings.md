@@ -30,6 +30,12 @@ gain. Check 7.1 holds by construction: the 10-year rate and the premium of a wee
 file (`rust/src/macro_test/data.rs`, the reader of the row and `build_weeks`), and the command printed the R2 of M0
 before the primary result. Check 7.2 passed (below).
 
+Note of 2026-12-23, after the run. Fundamental Research ran check 7.3 on this series for 2020-03-20, 2022-06-17 and
+2025-04-04: the poison run and the truncation run are byte-identical to the base run, each base row is equal to the
+row of the series, and a control run with false data before the date changes the row (so the test can fail). Record:
+`analysis/priors/data/premium_series_pit_2026-12-23/result.md` (branch `claude/f-premium-pit-1223`, d22f63fc; the Head of
+Economics did not run it again). So check 7.3 passed, after the run. The departure from rule 7.4 stays a fact.
+
 **What a person can decide with this.** The test gives no support for a macro layer B that uses the VIX to explain
 the weekly change of the premium. The test says nothing about a credit spread or a financial-conditions index: the
 design has neither (records R1 and R2).
@@ -98,8 +104,8 @@ with the median premium. A new test of that link needs a new design.
 | Part of the design | State | Effect |
 |---|---|---|
 | The S&P 100 run (rule 6.2) | Not done: no S&P 100 series exists on the new base | One list only |
-| The description with the real yield and the breakeven rate (rule 6.5) | Not run. The design (rule 4) names a store copy of T10YIE (store commit a30e47c). Since 2026-11-30 the series of the St. Louis Fed are not in the store (decision of Quality and Risk: local copies only), and this session has no local copy | A description is absent; the answer does not use it |
-| Check 7.3 (the poison test and the truncation test of the premium) on this series | Not done before the run: a departure from rule 7.4 (see "The answer"). Fundamental Research did 7.3 on an older series of the S&P 100 (2026-11-21) | The answer depends on it. The point-in-time property of this series comes from the two tests of the parts that its page names |
+| The description with the real yield and the breakeven rate (rule 6.5) | Not run. The design (rule 4) names a store copy of T10YIE (store commit a30e47c). T10YIE is a series of the Federal Reserve Bank of St. Louis, not of a government agency: `docs/DATA-SOURCES.md` lists it as a local copy only, and this session has no local copy. The series can be computed from the Treasury curves (`fa rates derived`); this run did not do that | A description is absent; the answer does not use it |
+| Check 7.3 (the poison test and the truncation test of the premium) on this series | Not done before the run: a departure from rule 7.4. Done after the run by Fundamental Research on 2026-12-23: passed on 3 dates (see "The answer") | The answer no longer waits for this check |
 
 ## Limits
 
