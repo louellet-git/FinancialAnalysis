@@ -3,7 +3,7 @@
 
 use super::*;
 
-fn monthly(market: &[f64]) -> Series {
+pub(super) fn monthly(market: &[f64]) -> Series {
     let last = months(200_001, 209_912).nth(market.len() - 1).unwrap();
     Series { freq: Freq::Monthly, dates: month_ends(200_001, last), market: market.to_vec(), bill: vec![0.0; market.len()] }
 }
@@ -116,7 +116,7 @@ fn a_series_with_fewer_than_2_returns_is_refused() {
 
 const GOOD: &str = "max_fall = 35\ndate = \"2000-01-02\"\nby_whom = \"someone\"\nwords = \"test words\"\n";
 
-fn git(dir: &Path, args: &[&str]) {
+pub(super) fn git(dir: &Path, args: &[&str]) {
     let ok = std::process::Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -213,7 +213,7 @@ fn weekdays() -> impl Iterator<Item = Date> {
 }
 
 /// A synthetic cache. `keep` leaves days out of the daily file; a month is left out of one of the other files (0: none).
-fn cache(name: &str, keep: &dyn Fn(Date) -> bool, skip_french: i64, skip_shiller: i64, skip_tb: i64) -> PathBuf {
+pub(super) fn cache(name: &str, keep: &dyn Fn(Date) -> bool, skip_french: i64, skip_shiller: i64, skip_tb: i64) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("fa_base_sleeve_{}_{name}", std::process::id()));
     for sub in ["macro/french", "macro/shiller", "macro/fred"] {
         std::fs::create_dir_all(dir.join(sub)).unwrap();
