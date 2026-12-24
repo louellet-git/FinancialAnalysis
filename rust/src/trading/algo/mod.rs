@@ -20,6 +20,8 @@
 pub mod cli;
 pub mod demo;
 pub mod engine;
+#[cfg(test)]
+mod firing_tests;
 pub mod lock;
 pub mod option;
 pub mod paper;

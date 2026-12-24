@@ -23,9 +23,10 @@ const USAGE: &str = "usage:
   fa algo admit <order-tasks.toml>
   fa algo report --date YYYY-MM-DD
   fa algo close --order-task NAME [--send [--after-kill]]
+  fa algo gate
   fa algo targets --from-sleeve-csv FILE --written-by LOGIN --out FILE [--check-assets [--sleeve-capital USD]] [--excluded T1,T2 [--excluded-by LOGIN] [--excluded-on DATE]]
   fa algo replay --strategy demo --date YYYY-MM-DD [--symbol SPY] [--max-pos N] [--max-loss USD] [--spread-share X] [--latency-ms N] [--fee F] [--until HH:MM]
-The simulator fills in memory. Without --broker the command sends no order. With --broker alpaca-paper it also makes LIMIT orders for the Alpaca PAPER account: 1 share (long only, day orders, the default --instrument stock), or with --instrument option 1 long SPY call to open (expiry nearest to 21 days inside 7 to 45 and not after the end of the task, strike nearest the money whose debit x 100 is at most 5% of the sleeve capital and which passes the quote tests, limit at the ask; the sell rule closes it with a limit at the bid; option prices are from the Alpaca indicative feed). `fa algo admit FILE` checks each task of FILE against trading/algo/envelope.toml (exit 0 all admitted, 1 any refused). A task can name a report form with report = \"PATH\" (schema 1, from --report-out of a backtest; a path from the repository root). Then the task is admitted only if the file is in the repository and parses, its check finds no fault, its strategy is the strategy of the task, code.dirty is false, it names a hypothesis and its verdict is pass. The same checks run at each --send start and each dry run with --order-task. fa algo close and a --close-only run do NOT check the report: a bad report never stops a close. The command prints one report: line for such a task. A task with no report does not change. `fa algo report --date D` reads the broker (GET only) and prints the risk report of that New York date; its last line is RISK PASS or RISK BREACH: <reasons>. A breach does not age: a breach of any date since the first order blocks each --send start until the file trading/algo/CLEARED-<date> of that date is on origin/main. At each --send start, and at each dry run with --order-task, the envelope is checked against the code (and the task against the envelope) before any key is read (the paper host, fixed in the code). With a paper broker a run does not start when the warm-up of the demo window cannot be read. Without --send that is a dry run: it prints and journals the order that it would send and makes no order request. --send needs ALPACA_PAPER_KEY_ID and ALPACA_PAPER_SECRET_KEY (only these). Run --send on the laptop or the order host: it needs the order host file outside the repo ($HOME/.config/fa/order-host, on Windows %APPDATA%\\fa\\order-host) whose first line is the host name of this machine; the refusal prints the one command that makes it. In a Claude Code or cloud session (a variable CLAUDECODE or CCR_*) --send is refused unless the command has --order-task NAME, the task is in trading/algo/order-tasks.toml, today is not after its end date, and --strategy, --symbol, --broker, --poll-secs and --until (at most its latest_until) are the approved ones. With --order-task each journal line is also printed to stdout with the prefix 'JOURNAL ', and a dry run reads the state at the broker with GET requests only. A file trading/algo/KILL in the repo folder (FA_REPO) stops every run at its start and at its next loop. At each start a --send run reads the state at the broker (the positions, our orders of today and their fills, the 1-month equity history) and a position that is not the net fill of our own orders refuses the start. Without the paper keys the start gate uses the New York hours rule (no request to the trading host; holidays are not known). A dry run reads the paper keys only for the clock call, when they are set; it never sends them anywhere else and never makes an order request. Each run first reads the Alpaca market clock and ends at once when the market is closed. Trading window (docs/QUALITY-STANDARDS.md section 8): by default the full session. No order before 09:35 New York, no order that opens or adds to a position from 15:45, nothing from 15:55; on an early-close day the last two times move with the close (15 and 5 minutes before it, from GET /v2/calendar, which each --send run reads at its start: it does not start without it). A task may have flat_at_close = true: the program then sells our position between 15:45 and 15:55 (limit at the bid). A task without latest_until gets 15:55; an earlier latest_until needs a window_reason. `fa algo close --order-task NAME --send` is a close by a person, by hand (never from a scheduled firing; --send never in a Claude Code or cloud session, and it needs the order host file): one SELL of the position of the sleeve of the task in its ledger (the stock: at most the sleeve's own shares; the option: a sell to close of the held call, or the shares that an exercise left in its ledger), never a buy, with a limit of at least the bid of a fresh quote that is not crossed, a day order with the client id fa-<date>-<sleeve>-close-<tag>-NNNN. It has the checks of a run (admission and the envelope before any key, the reconcile at the start, the journal of the sleeve) and may run after a sleeve stop, an account stop or an expiry, exercise or assignment notice; after a kill file only with --after-kill (the journal records it). It counts in the cap of the day; at the cap one closing order may still go (fa-<date>-<sleeve>-closecap-...; the report shows it as a note), a second one is refused. It waits for the fill (the order is cancelled after 30 s) and prints CLOSE FILLED, CLOSE NOT FILLED or CLOSE REFUSED: <reason>. Without --send it is a dry run (GET only) that prints what it would send. A manual close outside the program needs a row in trading/algo/adjustments.toml (read from origin/main; only Quality and Risk merges it). `fa algo run --strategy demo --symbol SPY --broker alpaca-paper --instrument option --send --order-task NAME --close-only` (with the poll and --until of the task) is the close-only firing of the option sleeve: it has every check of a --send run (kill files, admission, the envelope, the sleeve lock, the reconcile, the journal) except the breach start gate (it only lowers the risk; the result of the gate is printed), and it never sends an order that opens or adds (the code refuses it). It reads the sleeve: no call held prints 'close-only: the sleeve spy-opt-b holds no option' and exits 0; a call held and its close window of 6 e not open (it opens at 14:30, or 30 minutes before the deadline of an early close, of the trading day before the last trading day before the expiry) prints one line and exits 0; else it runs the gated program close of 6 e (one working day order, repriced every 5 minutes at most) until the call is closed or --until, and prints CLOSE FILLED, CLOSE NOT FILLED or CLOSE REFUSED: <reason> (exit 0 only for a fill). It sends no close while an order of the sleeve is open at the broker, and the first close of a day has the client id fa-<date>-<sleeve>-demo-<tag>-0000 in both the main loop and this run, so the broker refuses a second one.
+The simulator fills in memory. Without --broker the command sends no order. With --broker alpaca-paper it also makes LIMIT orders for the Alpaca PAPER account: 1 share (long only, day orders, the default --instrument stock), or with --instrument option 1 long SPY call to open (expiry nearest to 21 days inside 7 to 45 and not after the end of the task, strike nearest the money whose debit x 100 is at most 5% of the sleeve capital and which passes the quote tests, limit at the ask; the sell rule closes it with a limit at the bid; option prices are from the Alpaca indicative feed). `fa algo admit FILE` checks each task of FILE against trading/algo/envelope.toml (exit 0 all admitted, 1 any refused). A task can name a report form with report = \"PATH\" (schema 1, from --report-out of a backtest; a path from the repository root). Then the task is admitted only if the file is in the repository and parses, its check finds no fault, its strategy is the strategy of the task, code.dirty is false, it names a hypothesis and its verdict is pass. The same checks run at each --send start and each dry run with --order-task. fa algo close and a --close-only run do NOT check the report: a bad report never stops a close. The command prints one report: line for such a task. A task with no report does not change. `fa algo report --date D` reads the broker (GET only) and prints the risk report of that New York date; its last line is RISK PASS or RISK BREACH: <reasons>. `fa algo gate` (GET only, no order) prints what a start sees for each date since the first order, and compares it with trading/algo/gate-record.csv; its last line is GATE PASS (exit 0) or GATE BREACH: <reasons> (exit 1); run it before a change of the order code merges and on the evening before a start. A breach does not age: a breach of any date since the first order blocks each --send start until the file trading/algo/CLEARED-<date> of that date is on origin/main. At each --send start, and at each dry run with --order-task, the envelope is checked against the code (and the task against the envelope) before any key is read (the paper host, fixed in the code). With a paper broker a run does not start when the warm-up of the demo window cannot be read. Without --send that is a dry run: it prints and journals the order that it would send and makes no order request. --send needs ALPACA_PAPER_KEY_ID and ALPACA_PAPER_SECRET_KEY (only these). Run --send on the laptop or the order host: it needs the order host file outside the repo ($HOME/.config/fa/order-host, on Windows %APPDATA%\\fa\\order-host) whose first line is the host name of this machine; the refusal prints the one command that makes it. In a Claude Code or cloud session (a variable CLAUDECODE or CCR_*) --send is refused unless the command has --order-task NAME, the task is in trading/algo/order-tasks.toml, today is not after its end date, and --strategy, --symbol, --broker, --poll-secs and --until (at most its latest_until) are the approved ones. With --order-task each journal line is also printed to stdout with the prefix 'JOURNAL ', and a dry run reads the state at the broker with GET requests only. A file trading/algo/KILL in the repo folder (FA_REPO) stops every run at its start and at its next loop. At each start a --send run reads the state at the broker (the positions, our orders of today and their fills, the 1-month equity history) and a position that is not the net fill of our own orders refuses the start. Without the paper keys the start gate uses the New York hours rule (no request to the trading host; holidays are not known). A dry run reads the paper keys only for the clock call, when they are set; it never sends them anywhere else and never makes an order request. Each run first reads the Alpaca market clock and ends at once when the market is closed. Trading window (docs/QUALITY-STANDARDS.md section 8): by default the full session. No order before 09:35 New York, no order that opens or adds to a position from 15:45, nothing from 15:55; on an early-close day the last two times move with the close (15 and 5 minutes before it, from GET /v2/calendar, which each --send run reads at its start: it does not start without it). A task may have flat_at_close = true: the program then sells our position between 15:45 and 15:55 (limit at the bid). A task without latest_until gets 15:55; an earlier latest_until needs a window_reason. `fa algo close --order-task NAME --send` is a close by a person, by hand (never from a scheduled firing; --send never in a Claude Code or cloud session, and it needs the order host file): one SELL of the position of the sleeve of the task in its ledger (the stock: at most the sleeve's own shares; the option: a sell to close of the held call, or the shares that an exercise left in its ledger), never a buy, with a limit of at least the bid of a fresh quote that is not crossed, a day order with the client id fa-<date>-<sleeve>-close-<tag>-NNNN. It has the checks of a run (admission and the envelope before any key, the reconcile at the start, the journal of the sleeve) and may run after a sleeve stop, an account stop or an expiry, exercise or assignment notice; after a kill file only with --after-kill (the journal records it). It counts in the cap of the day; at the cap one closing order may still go (fa-<date>-<sleeve>-closecap-...; the report shows it as a note), a second one is refused. It waits for the fill (the order is cancelled after 30 s) and prints CLOSE FILLED, CLOSE NOT FILLED or CLOSE REFUSED: <reason>. Without --send it is a dry run (GET only) that prints what it would send. A manual close outside the program needs a row in trading/algo/adjustments.toml (read from origin/main; only Quality and Risk merges it). `fa algo run --strategy demo --symbol SPY --broker alpaca-paper --instrument option --send --order-task NAME --close-only` (with the poll and --until of the task) is the close-only firing of the option sleeve: it has every check of a --send run (kill files, admission, the envelope, the sleeve lock, the reconcile, the journal) except the breach start gate (it only lowers the risk; the result of the gate is printed), and it never sends an order that opens or adds (the code refuses it). It reads the sleeve: no call held prints 'close-only: the sleeve spy-opt-b holds no option' and exits 0; a call held and its close window of 6 e not open (it opens at 14:30, or 30 minutes before the deadline of an early close, of the trading day before the last trading day before the expiry) prints one line and exits 0; else it runs the gated program close of 6 e (one working day order, repriced every 5 minutes at most) until the call is closed or --until, and prints CLOSE FILLED, CLOSE NOT FILLED or CLOSE REFUSED: <reason> (exit 0 only for a fill). It sends no close while an order of the sleeve is open at the broker, and the first close of a day has the client id fa-<date>-<sleeve>-demo-<tag>-0000 in both the main loop and this run, so the broker refuses a second one.
 Stop a run: create the file data/processed/algo/STOP
 (in the repo folder; the run prints the full path). The loss stop is approximate: it checks each input, and the position closes at the next price.
 The rate guard: each sleeve's process makes at most 60 requests a minute (trading/algo/envelope.toml, caps.max_requests_per_minute_per_sleeve); the Trading API allows 200 a minute for the account (docs/DATA-SOURCES.md), so the 3 known sleeves can run at the same time (3 x 60 = 180). An HTTP 429 (too many requests) is an API error: 3 in a row end the run.
@@ -213,13 +214,14 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
         Some("replay") => replay(repo, &args[1..]),
         Some("admit") => admit_command(repo, &args[1..]),
         Some("report") => report_command(repo, &args[1..]),
+        Some("gate") => gate_command(repo, &args[1..]),
         Some("close") => close_command(repo, &args[1..]),
         Some("targets") => targets_command(repo, &args[1..]),
         Some("--help") | Some("-h") | Some("help") => {
             println!("{USAGE}");
             Ok(0)
         }
-        _ => Err(format!("algo needs a command: run, replay, admit, report or close\n{USAGE}")),
+        _ => Err(format!("algo needs a command: run, replay, admit, report, gate or close\n{USAGE}")),
     }
 }
 
@@ -339,24 +341,62 @@ pub fn read_remote_stops(git: GitRun) -> Result<Vec<paper::StopMark>, String> {
 
 /// The daily closes of the data host (stock daily bars, raw, and option daily bars): the peak of the sleeve P&L is rebuilt from them at each start.
 pub fn daily_closes(keys: Keys) -> paper::DailyCloses {
-    Box::new(move |symbols: &[String], from: &str, to: &str| {
-        let client = Client::live(keys.clone());
-        let feed = feed_from_env();
-        let (opts, stocks): (Vec<String>, Vec<String>) = symbols.iter().cloned().partition(|s| super::option::parse_occ(s).is_some());
-        let mut out = vec![];
-        if !stocks.is_empty() {
-            let q = crate::market::alpaca::StockQuery { symbols: &stocks, timeframe: "1Day", start: from, to, today: to, adjustment: "raw", feed: &feed };
-            for (sym, bars) in client.stock_bars(&q).map_err(|e| format!("{e:?}"))? {
-                out.extend(bars.iter().map(|b| (sym.clone(), ny_day(b.utc).0, b.c)));
+    Box::new(move |symbols: &[String], from: &str, to: &str| read_daily_closes(&Client::live(keys.clone()), &feed_from_env(), symbols, from, to))
+}
+
+/// The daily closes of `symbols`: stocks are asked in the Alpaca form, and each close is kept under the name that was asked for. One refused symbol
+/// fails the whole read (the run needs each close of its ledger: fail closed).
+fn read_daily_closes(client: &Client, feed: &str, symbols: &[String], from: &str, to: &str) -> Result<Vec<(String, String, f64)>, String> {
+    let (opts, stocks): (Vec<String>, Vec<String>) = symbols.iter().cloned().partition(|s| super::option::parse_occ(s).is_some());
+    let mut out = vec![];
+    if !stocks.is_empty() {
+        let by_symbol = alpaca_symbols_of(&stocks);
+        let asked: Vec<String> = by_symbol.keys().cloned().collect();
+        let q = crate::market::alpaca::StockQuery { symbols: &asked, timeframe: "1Day", start: from, to, today: to, adjustment: "raw", feed };
+        push_closes(&mut out, &by_symbol, client.stock_bars(&q).map_err(|e| format!("{e:?}"))?);
+    }
+    if !opts.is_empty() {
+        for (sym, bars) in client.option_bars(&opts, from, to).map_err(|e| format!("{e:?}"))? {
+            out.extend(bars.iter().map(|b| (sym.clone(), ny_day(b.utc).0, b.c)));
+        }
+    }
+    Ok(out)
+}
+
+/// The bars of a reply (by Alpaca symbol) as closes under each name that the symbol stands for (BF-B of a list and BF.B of an order).
+fn push_closes(out: &mut Vec<(String, String, f64)>, by_symbol: &std::collections::BTreeMap<String, Vec<String>>, bars: std::collections::BTreeMap<String, Vec<crate::market::alpaca::Bar>>) {
+    for (sym, bars) in bars {
+        for name in by_symbol.get(&sym).map(|v| v.as_slice()).unwrap_or(std::slice::from_ref(&sym)) {
+            out.extend(bars.iter().map(|b| (name.clone(), ny_day(b.utc).0, b.c)));
+        }
+    }
+}
+
+/// The raw daily closes of the stock names of the report, in requests of 100 symbols. A request that gets HTTP 400 (a symbol that Alpaca refuses
+/// fails the whole request) is split in two and asked again, so that a refused symbol hides only its own close. `needed`: the names that the stop
+/// check needs (the names of the fills of the sleeve). A failed read of one of them, and each failure that is not a refused symbol, goes to
+/// `errors` (the stop is then not checkable where a close is missing). A refused symbol that no stop needs (a benchmark name) is returned apart.
+fn report_stock_closes(client: &Client, feed: &str, names: &[String], needed: &std::collections::BTreeSet<String>, start: &str, today: &str, errors: &mut Vec<String>) -> (Vec<(String, String, f64)>, Vec<String>) {
+    let by_symbol = alpaca_symbols_of(names);
+    let symbols: Vec<String> = by_symbol.keys().cloned().collect();
+    let (mut out, mut refused) = (vec![], vec![]);
+    let mut todo: Vec<&[String]> = symbols.chunks(100).rev().collect();
+    while let Some(chunk) = todo.pop() {
+        let q = crate::market::alpaca::StockQuery { symbols: chunk, timeframe: "1Day", start, to: today, today, adjustment: "raw", feed };
+        match client.stock_bars(&q) {
+            Ok(all) => push_closes(&mut out, &by_symbol, all),
+            Err(e) if e.to_string().starts_with("HTTP 400") && chunk.len() > 1 => {
+                let (a, b) = chunk.split_at(chunk.len() / 2);
+                todo.extend([b, a]);
+            }
+            Err(e) => {
+                let text = format!("the daily closes of {}..{}: {e:?}", chunk.first().map_or("", |x| x.as_str()), chunk.last().map_or("", |x| x.as_str()));
+                let unneeded = e.to_string().starts_with("HTTP 400") && chunk.iter().all(|s| by_symbol.get(s).is_some_and(|v| v.iter().all(|n| !needed.contains(n))));
+                if unneeded { &mut refused } else { &mut *errors }.push(text);
             }
         }
-        if !opts.is_empty() {
-            for (sym, bars) in client.option_bars(&opts, from, to).map_err(|e| format!("{e:?}"))? {
-                out.extend(bars.iter().map(|b| (sym.clone(), ny_day(b.utc).0, b.c)));
-            }
-        }
-        Ok(out)
-    })
+    }
+    (out, refused)
 }
 
 /// The kill file on main, read from origin (the checkout of a firing is fixed at its start, so a KILL committed later is not in it).
@@ -441,7 +481,7 @@ fn report_data(repo: &Path, now: i64) -> Result<paper::ReportData, String> {
     data.targets = remote_targets_all(&mut git_runner(repo.to_path_buf(), 60))?;
     data.benchmarks = remote_benchmarks(repo, &mut git_runner(repo.to_path_buf(), 60), &data.targets);
     // The prices (the data host, a read). Each chunk is read on its own; a failed read is kept in `price_errors`: a sleeve that holds a name with
-    // no close is a BREACH "STOP NOT CHECKABLE" (gate cycle 1), never a silent fill price.
+    // no close makes the stop of its own sleeve "STOP NOT CHECKABLE" (gate cycle 1; A-119 for one day with no IEX trade), never a silent fill price.
     match report_prices(repo, &data, now) {
         Ok((p, errors)) => {
             data.prices = p;
@@ -485,28 +525,15 @@ fn report_prices(repo: &Path, data: &paper::ReportData, now: i64) -> Result<(sup
             Err(e) => errors.push(format!("option bars: {e:?}")),
         }
     }
-    // S3: the raw daily closes of the stock names of dcf-stocks and of its benchmark lists (in chunks of 100 names).
+    // S3: the raw daily closes of the stock names of dcf-stocks and of its benchmark lists (in requests of 100 names).
     let mut names: Vec<String> = data.orders.iter().filter(|o| o.filled_units > 0 && paper::known_sleeve_of(&o.cid) == Some(paper::SLEEVE_DCF) && super::option::parse_occ(&o.symbol).is_none()).map(|o| o.symbol.clone()).collect();
+    let needed: std::collections::BTreeSet<String> = names.iter().cloned().collect();
     names.extend(data.benchmarks.iter().flat_map(|(_, n)| n.iter().cloned()));
     names.sort();
     names.dedup();
-    let mut stock_close = vec![];
-    let by_symbol = alpaca_symbols_of(&names);
-    let symbols: Vec<String> = by_symbol.keys().cloned().collect();
-    for chunk in symbols.chunks(100) {
-        let q = crate::market::alpaca::StockQuery { symbols: chunk, timeframe: "1Day", start: &start, to: &today, today: &today, adjustment: "raw", feed: &feed };
-        match client.stock_bars(&q) {
-            Ok(all) => {
-                for (sym, bars) in all {
-                    // The close is kept under each name that the symbol stands for (BF-B of a benchmark list and BF.B of an order).
-                    for name in by_symbol.get(&sym).map(|v| v.as_slice()).unwrap_or(std::slice::from_ref(&sym)) {
-                        stock_close.extend(bars.iter().map(|b| (name.clone(), ny_day(b.utc).0, b.c)));
-                    }
-                }
-            }
-            // One failed chunk does not empty the others.
-            Err(e) => errors.push(format!("the daily closes of {}..{}: {e:?}", chunk.first().map_or("", |x| x.as_str()), chunk.last().map_or("", |x| x.as_str()))),
-        }
+    let (stock_close, refused) = report_stock_closes(&client, &feed, &names, &needed, &start, &today, &mut errors);
+    for r in refused {
+        eprintln!("a benchmark name with no close (no stop needs it): {r}");
     }
     Ok((super::scorecard::Prices { spy_raw, spy_total, option_close, stock_close }, errors))
 }
@@ -517,7 +544,7 @@ fn report_prices(repo: &Path, data: &paper::ReportData, now: i64) -> Result<(sup
 fn alpaca_symbols_of(names: &[String]) -> std::collections::BTreeMap<String, Vec<String>> {
     let mut m: std::collections::BTreeMap<String, Vec<String>> = Default::default();
     for n in names {
-        m.entry(crate::market::splits::to_alpaca_symbol(n)).or_default().push(n.clone());
+        m.entry(crate::market::alpaca::api_symbol(n)).or_default().push(n.clone());
     }
     m
 }
@@ -535,6 +562,32 @@ fn breach_start_gate(repo: &Path, sleeve: &str, now: i64) -> Result<(), String> 
     let data = report_data(repo, now).map_err(|e| format!("the breach check could not read the broker: {e}; no run starts (fail closed)"))?;
     let mut git = git_runner(repo.to_path_buf(), 60);
     paper::breach_gate(&data, &env, sleeve, &paper::scan_dates(&data), &mut |file| remote_file_exists(&mut git, file))
+}
+
+/// `fa algo gate`: the start gate alone, for every date and every sleeve (GET only; no order, no order host), and the replay test against
+/// `trading/algo/gate-record.csv`. Exit 0: GATE PASS; 1: a date blocks a start, a verdict is not the recorded one, or a read failed; 64: usage.
+fn gate_command(repo: &Path, args: &[String]) -> Result<i32, String> {
+    if !args.is_empty() {
+        eprintln!("usage: fa algo gate");
+        return Ok(64);
+    }
+    let run = || -> Result<Vec<String>, String> {
+        let env = read_envelope(repo)?;
+        let path = repo.join(paper::GATE_RECORD_FILE);
+        let record = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let data = report_data(repo, now_utc()).map_err(|e| format!("could not read the broker: {e}"))?;
+        let mut git = git_runner(repo.to_path_buf(), 60);
+        let days = paper::gate_days(&data, &env, &mut |file| remote_file_exists(&mut git, file))?;
+        for x in &days {
+            println!("{} {}{}{}", x.date, x.verdict, if x.cleared { " (cleared)" } else { "" }, if x.why.is_empty() { String::new() } else { format!(": {}", x.why) });
+        }
+        let mut bad: Vec<String> = days.iter().filter(|x| x.blocks()).map(|x| format!("{} {} blocks a start", x.date, x.verdict)).collect();
+        bad.extend(paper::gate_differences(&days, &record)?);
+        Ok(bad)
+    };
+    let bad = run().unwrap_or_else(|e| vec![format!("the gate could not be read ({e}): fail closed")]);
+    println!("{}", if bad.is_empty() { "GATE PASS".to_string() } else { format!("GATE BREACH: {}", bad.join("; ")) });
+    Ok(i32::from(!bad.is_empty()))
 }
 
 /// `fa algo admit FILE`: exit 0 all admitted, 1 any refused, 64 usage.
@@ -692,16 +745,21 @@ fn check_assets(repo: &Path, names: &[String], capital: Option<f64>) -> Result<(
             last * paper::SLEEVE_DCF_SHARE_PCT / 100.0
         }
     };
-    let today = ny_day(now_utc()).0;
-    let start = crate::trading::calendar::parse_iso(&today).map(|d| crate::trading::calendar::iso(d - 10)).ok_or("bad date")?;
-    let feed = feed_from_env();
-    let q = crate::market::alpaca::StockQuery { symbols: names, timeframe: "1Day", start: &start, to: &today, today: &today, adjustment: "raw", feed: &feed };
-    let bars = Client::live(keys).stock_bars(&q).map_err(|e| format!("the daily closes: {e:?}"));
-    let mut facts = |n: &str| get(&format!("/v2/assets/{n}")).and_then(|v| super::targets::parse_asset(&v));
-    let mut close = |n: &str| bars.as_ref().map_err(|e| e.clone()).and_then(|b| b.get(n).and_then(|v| v.last()).map(|x| x.c).ok_or_else(|| format!("no daily close of {n}")));
-    let (bad, exclude) = super::targets::check_list(names, &mut facts, &mut close, sleeve);
+    let out = check_names(&mut get, &Client::live(keys), &feed_from_env(), &ny_day(now_utc()).0, names, sleeve)?;
     println!("asset check: sleeve {sleeve:.2} USD (5% = {:.2} USD), {} names", sleeve * 0.05, names.len());
-    Ok((bad, exclude))
+    Ok(out)
+}
+
+/// The reads of the asset check for `names` (store form): each asset and the last daily close, asked in the Alpaca form.
+fn check_names(get: &mut dyn FnMut(&str) -> Result<serde_json::Value, String>, client: &Client, feed: &str, today: &str, names: &[String], sleeve: f64) -> Result<(Vec<(String, String)>, String), String> {
+    use crate::market::alpaca::api_symbol;
+    let start = crate::trading::calendar::parse_iso(today).map(|d| crate::trading::calendar::iso(d - 10)).ok_or("bad date")?;
+    let asked: Vec<String> = alpaca_symbols_of(names).keys().cloned().collect();
+    let q = crate::market::alpaca::StockQuery { symbols: &asked, timeframe: "1Day", start: &start, to: today, today, adjustment: "raw", feed };
+    let bars = client.stock_bars(&q).map_err(|e| format!("the daily closes: {e:?}"));
+    let mut facts = |n: &str| get(&format!("/v2/assets/{}", api_symbol(n))).and_then(|v| super::targets::parse_asset(&v));
+    let mut close = |n: &str| bars.as_ref().map_err(|e| e.clone()).and_then(|b| b.get(&api_symbol(n)).and_then(|v| v.last()).map(|x| x.c).ok_or_else(|| format!("no daily close of {n}")));
+    Ok(super::targets::check_list(names, &mut facts, &mut close, sleeve))
 }
 
 /// The latest targets file on origin/main on or before `today`: `(date, text)`. `Ok(None)`: no file. Any git error stops (fail closed).
@@ -822,7 +880,7 @@ fn run_targets(repo: &Path, o: &Opts) -> Result<i32, String> {
     if let Some(why) = r.failed.clone() {
         r.stop(&why);
     }
-    r.finish();
+    r.finish(now_ms());
     Ok(0)
 }
 
@@ -867,7 +925,7 @@ fn close_dcf(repo: &Path, o: &CloseOpts, t: &paper::OrderTask, git: GitRun) -> R
         r.step(now_ms(), &mut |n: &str| feeds.entry(n.to_string()).or_insert_with(|| AlpacaQuotes::new(DataClient::new(Client::live(keys.clone())), n, &feed)).read());
         std::thread::sleep(std::time::Duration::from_millis(2_000));
     }
-    r.finish();
+    r.finish(now_ms());
     let left: Vec<String> = r.held.iter().filter(|(n, u)| **u > 0 && (o.all || o.symbol.as_deref() == Some(n.as_str()))).map(|(n, u)| format!("{n} {}", paper::fmt_units(*u))).collect();
     if left.is_empty() {
         println!("CLOSE FILLED: the sleeve dcf-stocks holds none of the names of this close");
@@ -1682,6 +1740,8 @@ mod tests {
         assert_eq!(admit_command(&dir, &[]).unwrap(), 64);
         assert_eq!(admit_command(&dir, &["a".to_string(), "b".to_string()]).unwrap(), 64);
         assert_eq!(report_command(&dir, &[]).unwrap(), 64);
+        assert_eq!(gate_command(&dir, &["x".to_string()]).unwrap(), 64);
+        assert_eq!(gate_command(&dir, &[]).unwrap(), 1, "no envelope: fail closed");
         assert_eq!(report_command(&dir, &["--date".to_string(), "bad".to_string()]).unwrap(), 64);
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -1893,5 +1953,90 @@ mod tests {
         let e = plan_mode_with(&o, &dir, &env, "2026-12-01", || Ok(()), || Some(paper::PaperKeys::new("k-1234", "s-1234")), make(&count)).err().unwrap();
         assert!(e.contains("first_build_date is not set"), "{e}");
     }
-}
 
+    /// A data client whose requests are recorded; a request with `refused` in its symbols gets HTTP 400, the others one bar for each symbol asked.
+    fn bars_client(refused: &'static str) -> (Client, std::rc::Rc<std::cell::RefCell<Vec<Vec<String>>>>) {
+        let seen: std::rc::Rc<std::cell::RefCell<Vec<Vec<String>>>> = Default::default();
+        let s = seen.clone();
+        let client = Client::new(Keys { id: "ID".into(), secret: "SEC".into() }, Box::new(move |url| {
+            let list: Vec<String> = url.split("symbols=").nth(1).unwrap().split('&').next().unwrap().split(',').map(String::from).collect();
+            s.borrow_mut().push(list.clone());
+            // Alpaca refuses the dash form of a class share and an unknown symbol, for the whole request.
+            if list.iter().any(|x| x == refused || x.contains('-')) {
+                return Err(format!("HTTP 400 for {url}"));
+            }
+            let bars: serde_json::Map<String, serde_json::Value> = list.iter().map(|x| (x.clone(), serde_json::json!([{"t": "2027-03-22T04:00:00Z", "o": 1.0, "h": 1.0, "l": 1.0, "c": 7.5, "v": 1}]))).collect();
+            Ok(serde_json::json!({"bars": bars}).to_string().into_bytes())
+        }));
+        (client, seen)
+    }
+
+    fn strs(v: &[&str]) -> Vec<String> {
+        v.iter().map(|x| x.to_string()).collect()
+    }
+
+    #[test]
+    fn the_run_reads_the_daily_closes_of_a_class_share_in_the_dot_form_and_keeps_the_store_name() {
+        let (client, seen) = bars_client("NONE");
+        let got = read_daily_closes(&client, "iex", &strs(&["BF-B"]), "2027-03-19", "2027-03-22").unwrap();
+        assert_eq!(*seen.borrow(), vec![strs(&["BF.B"])]);
+        assert_eq!(got, vec![("BF-B".to_string(), "2027-03-22".to_string(), 7.5)]);
+        // The run needs each close of its ledger: one refused symbol fails its read.
+        let (client, _) = bars_client("GONE");
+        assert!(read_daily_closes(&client, "iex", &strs(&["AAA", "GONE"]), "2027-03-19", "2027-03-22").unwrap_err().contains("HTTP 400"));
+    }
+
+    #[test]
+    fn the_asset_check_refuses_a_class_share_and_one_dash_name_does_not_fail_the_read_of_the_others() {
+        let (client, seen) = bars_client("NONE");
+        let mut paths = vec![];
+        let mut get = |p: &str| {
+            paths.push(p.to_string());
+            Ok(serde_json::json!({"tradable": true, "fractionable": false}))
+        };
+        // The batch read asks the dot form, so BF-B does not fail the close of AAA. BF-B goes to the exclude list as a class share.
+        let (bad, exclude) = check_names(&mut get, &client, "iex", "2027-03-22", &strs(&["AAA", "BF-B"]), 100_000.0).unwrap();
+        assert_eq!(paths, ["/v2/assets/AAA"]);
+        assert_eq!(*seen.borrow(), vec![strs(&["AAA", "BF.B"])]);
+        assert_eq!(exclude, "BF-B");
+        assert!(bad[0].1.contains("class share"), "{bad:?}");
+    }
+
+    #[test]
+    fn the_quote_of_a_class_share_is_asked_and_read_in_the_dot_form() {
+        use crate::trading::algo::source::QuoteFeed;
+        let seen: std::rc::Rc<std::cell::RefCell<Vec<String>>> = Default::default();
+        let s = seen.clone();
+        let client = Client::new(Keys { id: "ID".into(), secret: "SEC".into() }, Box::new(move |url| {
+            s.borrow_mut().push(url.to_string());
+            Ok(br#"{"quotes":{"BF.B":{"t":"2027-03-22T14:00:00Z","bp":99.0,"ap":99.1}}}"#.to_vec())
+        }));
+        let q = AlpacaQuotes::new(DataClient::new(client), "BF-B", "iex").read().unwrap();
+        assert_eq!((q.1, q.2), (99.0, 99.1));
+        assert!(seen.borrow()[0].contains("symbols=BF.B&"), "{:?}", seen.borrow());
+    }
+
+    #[test]
+    fn a_refused_symbol_hides_only_its_own_close_and_a_benchmark_name_does_not_make_a_stop_uncheckable() {
+        let names = strs(&["ADT", "BF-B", "CAG", "GONE", "MGM"]);
+        let needed: std::collections::BTreeSet<String> = strs(&["ADT", "CAG", "MGM"]).into_iter().collect();
+        let (client, _) = bars_client("GONE");
+        let mut errors = vec![];
+        let (closes, refused) = report_stock_closes(&client, "iex", &names, &needed, "2027-03-19", "2027-03-22", &mut errors);
+        let mut got: Vec<&str> = closes.iter().map(|x| x.0.as_str()).collect();
+        got.sort();
+        assert_eq!(got, ["ADT", "BF-B", "CAG", "MGM"]);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert!(refused.len() == 1 && refused[0].contains("GONE..GONE"), "{refused:?}");
+        // A refused name that the stop needs is a failed read.
+        let (client, _) = bars_client("CAG");
+        let (closes, refused) = report_stock_closes(&client, "iex", &names, &needed, "2027-03-19", "2027-03-22", &mut errors);
+        assert_eq!(closes.len(), 4);
+        assert!(refused.is_empty() && errors.len() == 1 && errors[0].contains("CAG..CAG"), "{errors:?}");
+        // Another error is not split, and is a failed read.
+        let client = Client::new(Keys { id: "ID".into(), secret: "SEC".into() }, Box::new(|_| Err("HTTP 500 for x".into())));
+        let mut errors = vec![];
+        let (closes, _) = report_stock_closes(&client, "iex", &names, &needed, "2027-03-19", "2027-03-22", &mut errors);
+        assert!(closes.is_empty() && errors.len() == 1 && client.requests() == 1, "{errors:?}");
+    }
+}

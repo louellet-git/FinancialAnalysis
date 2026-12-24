@@ -44,7 +44,7 @@ pub fn fetch(client: &Client, tickers: &[String], start: &str, end: &str, retry_
     let mut all = Vec::new();
     let nb = tickers.len().div_ceil(BATCH);
     for (i, chunk) in tickers.chunks(BATCH).enumerate() {
-        let syms: Vec<String> = chunk.iter().map(|t| splits::to_alpaca_symbol(t)).collect();
+        let syms: Vec<String> = chunk.iter().map(|t| crate::market::alpaca::api_symbol(t)).collect();
         let base = format!("{DATA_BASE}/v1/corporate-actions?symbols={}&types=forward_split,reverse_split&start={start}&end={end}&limit={PAGE_LIMIT}", syms.join(","));
         let mut got = Vec::new();
         for attempt in 0..2 {
