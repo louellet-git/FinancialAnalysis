@@ -1,5 +1,5 @@
 //! Step B of the paper orders: one long SPY call. This file has the choice of the contract, the quote checks (control 6 c),
-//! the expiry rules (control 6 d, 6 e) and the read of the option data. It has NO order code: the orders are in `paper.rs`.
+//! the expiry rules (control 6 d, 6 e) and the read of the option data. It has NO order code: the orders are in `paper/`.
 //!
 //! Rules of `docs/QUALITY-STANDARDS.md` section 8, control 6 (a to e), and the choices of the record A-158:
 //! - The expiry is 7 to 45 calendar days after the order date; the run takes the expiry nearest to 21 days (a tie takes the earlier one).

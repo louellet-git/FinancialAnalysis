@@ -9,7 +9,7 @@ The price has 2 decimals. The order is a day order. A stop sends no order: it ke
 ## Where used
 | Model | File | Parameter name |
 |---|---|---|
-| Algo engine | `rust/src/trading/algo/paper.rs` | `PaperHook::decision` (the variable `touch`) |
+| Algo engine | `rust/src/trading/algo/paper/hook.rs` | `PaperHook::decision` (the variable `touch`) |
 
 ## Alternatives considered
 | Alternative | Why not chosen |

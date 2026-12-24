@@ -4,7 +4,7 @@ Updated: 2026-12-22. Commit: not yet made.
 
 ## Purpose
 WARNING: `fa trade paper` never sends an order to a broker. The account is a simulation. The only order code in
-the repo is the paper broker of `fa algo` (`rust/src/trading/algo/paper.rs`, `docs/models/algo-engine.md`): limit orders
+the repo is the paper broker of `fa algo` (`rust/src/trading/algo/paper/`, `docs/models/algo-engine.md`): limit orders
 to the Alpaca PAPER account only, under the controls of `docs/QUALITY-STANDARDS.md` section 8. This command does not use it. The fills are model fills (`rust/src/trading/paper.rs`). Only the entry price of a new signal can come from
 a quote of the Alpaca `indicative` feed. That feed gives modified quotes, not the quotes of the market (OPRA).
 
