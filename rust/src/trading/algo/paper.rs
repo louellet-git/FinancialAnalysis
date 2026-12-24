@@ -5107,6 +5107,8 @@ pub struct ReportData {
     pub adjustments: Vec<Adjustment>,
     /// S3: the targets files of the sleeve dcf-stocks on origin/main: `(date, names)`.
     pub targets: Vec<(String, Vec<String>)>,
+    /// The `first_build_date` of the order task of dcf-stocks (`None`: not set or not readable).
+    pub first_build_date: Option<String>,
     /// S3: the valid benchmark lists on origin/main: `(date, names)` (rule 6; `targets::parse_benchmark`).
     pub benchmarks: Vec<(String, Vec<String>)>,
     /// The price reads that failed (a chunk of names, or SPY): a sleeve that holds a name with no close cannot be checked (a BREACH).
@@ -5210,7 +5212,7 @@ pub fn fetch_report_data(get: &mut dyn FnMut(&str) -> Result<Value, String>, now
     let calendar = get(&format!("/v2/calendar?start={from}&end={to}")).and_then(|v| option::MarketCalendar::parse(&v)).unwrap_or_default();
     // The stop markers: not readable is an error (fail closed: the report cannot say whether an order came after a stop).
     let stop_marks = get("/v2/watchlists").and_then(|v| parse_stop_markers(&v)).map_err(|e| format!("the stop markers (watchlists): {e}"))?;
-    Ok(ReportData { now_secs, equity: Some(account.equity), last_equity: num(&acct["last_equity"]).filter(|x| *x > 0.0), history, orders, positions, notices, prices: Default::default(), events, adjustments: vec![], targets: vec![], benchmarks: vec![], price_errors: vec![], calendar, stop_marks })
+    Ok(ReportData { now_secs, equity: Some(account.equity), last_equity: num(&acct["last_equity"]).filter(|x| *x > 0.0), history, orders, positions, notices, prices: Default::default(), events, adjustments: vec![], targets: vec![], first_build_date: None, benchmarks: vec![], price_errors: vec![], calendar, stop_marks })
 }
 
 /// The result of the report of one date.
@@ -5647,7 +5649,15 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
             lines.push(format!("  dcf-stocks: the targets file of {f} was not used (no order of the rule; the file of {by} replaced it): it is not a build"));
         }
         let first = used.iter().map(|(t, _)| t.as_str()).min().unwrap_or(date);
+        // Fail closed: the first build that the report finds must be the one of the order task; else the start capital and the start of the forward
+        // test would move with no note.
+        let approved = d.first_build_date.as_deref();
         match d.history.iter().rfind(|(h, _)| h.as_str() <= first).map(|(_, x)| *x * share / 100.0) {
+            _ if approved.is_some_and(|a| date < a) => lines.push(format!("  scorecard {SLEEVE_DCF}: the first build of the order task is {}, after this date: no scorecard", approved.unwrap_or_default())),
+            _ if approved != Some(first) => lines.push(format!(
+                "  scorecard {SLEEVE_DCF}: NO SCORECARD: the first build of the report is {first}, and first_build_date of the order task is {} ({ORDER_TASKS_FILE}): a person reads why they differ",
+                approved.unwrap_or("not set or not readable")
+            )),
             Some(cap) => {
                 started += usize::from(!fills.is_empty());
                 lines.extend(scorecard::dcf_scorecard(cap, &fills, &used, &d.benchmarks, &d.prices, date));
@@ -8737,6 +8747,7 @@ sleeve = "spy-a"
             events: vec![],
             adjustments: vec![],
             targets: vec![],
+            first_build_date: Some("2027-03-22".into()),
             benchmarks: vec![],
             price_errors: vec![],
             calendar: Default::default(),
@@ -11594,6 +11605,15 @@ sleeve = "spy-a"
         assert!(l.contains("the targets file of 2027-03-19 was not used (no order of the rule; the file of 2027-03-22 replaced it)"), "{l}");
         assert!(l.contains("dcf-stocks first build 2027-03-22, day 0 (2027-03-22): 0 name(s) not filled"), "{l}");
         assert!(!l.contains("build 2027-03-19") && !l.contains("(CCC)") && !l.contains("rebalance 2027-03-22, day"), "{l}");
+        // Before the first build of the order task there is no scorecard.
+        let l = text(&d, "2027-03-19");
+        assert!(l.contains("the first build of the order task is 2027-03-22, after this date: no scorecard") && !l.contains("first build 2027-03-19"), "{l}");
+        // Fail closed: another first build than the one of the order task, or a date that is not known, gives no scorecard and says why.
+        d.first_build_date = None;
+        assert!(text(&d, "2027-03-23").contains("NO SCORECARD: the first build of the report is 2027-03-22, and first_build_date of the order task is not set"));
+        d.first_build_date = Some("2027-03-19".into());
+        let l = text(&d, "2027-03-23");
+        assert!(l.contains("NO SCORECARD: the first build of the report is 2027-03-22, and first_build_date of the order task is 2027-03-19") && !l.contains("first build 2027-03-22, day 0"), "{l}");
         // With no newer file on or before the date, the file stays: its names are not filled.
         let l = text(&d, "2027-03-19");
         assert!(l.contains("first build 2027-03-19, day 0 (2027-03-19): 1 name(s) not filled (CCC)") && !l.contains("was not used"), "{l}");

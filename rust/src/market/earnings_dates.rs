@@ -194,9 +194,9 @@ pub struct TickerNext {
 }
 
 /// After a scan: find the next date of each ticker in the cached calendar days of `covered`, else estimate it from the
-/// past dates, and write it into the file of the ticker (`earnings_dates.json`) when the scan covered at least one day.
-/// `fa earnings calendar` and `fa sync` both call this function.
-pub fn apply_calendar(cache: &Path, tickers: &[String], covered: &[String], from: &str, today: &str) -> Vec<TickerNext> {
+/// past dates. It writes the date into the file of the ticker (`earnings_dates.json`) only when the scan covered at least one
+/// day and is `complete`: with a day that was not read, "no date in the calendar" is not known, so the old date stays.
+pub fn apply_calendar(cache: &Path, tickers: &[String], covered: &[String], complete: bool, from: &str, today: &str) -> Vec<TickerNext> {
     let next = next_from_cache(cache, covered);
     let through = covered.last().cloned().unwrap_or_else(|| from.to_string());
     let mut out = Vec::new();
@@ -210,7 +210,7 @@ pub fn apply_calendar(cache: &Path, tickers: &[String], covered: &[String], from
                 (e, estimated)
             }
         };
-        if !covered.is_empty() {
+        if complete && !covered.is_empty() {
             let _ = set_next(cache, t, today, value.clone(), &through);
         }
         out.push(TickerNext { ticker: t.clone(), calendar: hit, value, estimated });
@@ -1079,6 +1079,20 @@ mod tests {
         assert!(!calendar_is_current("2026-12-01", "2026-11-18", "2026-11-19"));
         // Today, fetched today: current.
         assert!(calendar_is_current("2026-11-19", "2026-11-19", "2026-11-19"));
+    }
+
+    #[test]
+    fn a_scan_with_a_day_that_was_not_read_does_not_write_the_next_date() {
+        let cache = dir("incomplete-scan");
+        let (tickers, days, today) = (["IBM".to_string()], ["2026-12-01".to_string()], "2026-11-19");
+        let stored = NextDate { date: "2026-12-01".into(), time: "-".into(), fiscal_quarter: String::new(), eps_forecast: None, estimates: None, source: "nasdaq calendar".into() };
+        set_next(&cache, "IBM", today, Some(stored), "2026-12-01").unwrap();
+        let next = || load_dates(&cache, "IBM").unwrap().next.map(|n| n.date);
+        // No calendar day is in the cache: the day was asked and gave an error.
+        apply_calendar(&cache, &tickers, &days, false, today, today);
+        assert_eq!(next().as_deref(), Some("2026-12-01"), "the old date stays");
+        apply_calendar(&cache, &tickers, &days, true, today, today);
+        assert_eq!(next(), None, "a complete scan with no row of the ticker");
     }
 
     #[test]

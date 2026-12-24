@@ -41,7 +41,7 @@ Do these steps one time on a new computer. The commands run from the root of the
    cargo build --release --manifest-path rust/Cargo.toml
    ```
 
-2. Copy `.env.example` to `.env` (the file is not in git; do not commit it). The keys in it are optional: with no key, the sources with no key are used. `fa sync` prints which key would add which source.
+2. Copy `.env.example` to `.env` (the file is not in git; do not commit it). The keys in it are optional: with no key, the sources with no key are used (daily prices need a Tiingo or Alpaca key). `fa sync` prints which key would add which source.
 
    - bash: `cp .env.example .env`
    - PowerShell: `Copy-Item .env.example .env`
@@ -56,7 +56,7 @@ Do these steps one time on a new computer. The commands run from the root of the
    - bash: `rust/target/release/fa sync --status IBM MSFT` then `rust/target/release/fa sync IBM MSFT`
    - PowerShell: `.\rust\target\release\fa.exe sync --status IBM MSFT` then `.\rust\target\release\fa.exe sync IBM MSFT`
 
-   Use `fa sync --dry-run` to see the requests and the estimated time first. Use `--tickers-file rust/mapcheck/universe/sp500.txt` for the S&P 500 (about 500 requests to Nasdaq: some tens of minutes; add `--max-minutes N` to limit a run).
+   Use `fa sync --dry-run` to see the requests and the estimated time first. Use `--tickers-file rust/mapcheck/universe/sp500.txt` for the S&P 500 (a long run; add `--max-minutes N` to limit it).
    Ctrl+C stops the run with all files in a correct state. Run the command again to continue with what is old.
 
 5. A second run on the same day makes no request for a data set that is current. The summary has one line for each data set and one line for each host, the list of what stays old, and the command to run again.
@@ -70,7 +70,7 @@ cargo run --release --bin fa -- analyze IBM
 
 # 2. Get the price history, then the value range and the verdict (without --price: the last close of the cache)
 cargo build --release --manifest-path rust/Cargo.toml   # one time: the `fa` program
-rust/target/release/fa prices get IBM                   # daily prices into data/raw/IBM/prices.json (Tiingo, Nasdaq, Alpaca; Alpaca last)
+rust/target/release/fa prices get IBM                   # daily prices into data/raw/IBM/prices.json (Tiingo or Alpaca, with a key; Alpaca last)
 rust/target/release/fa verdict IBM [--price 228.53]
 rust/target/release/fa verdict IBM --live-closes         # with the closes after the store, from Alpaca (see "Closes after the store")
 
@@ -155,11 +155,11 @@ fa portfolio walkforward --trades FILE --out FILE [--placebo-trades FILE] [--min
 fa dcf screen ... --implied [--rules K=V,..]      # also the cost of capital that gives the price; --rules: an alternative rule (list: fa dcf auto --help)
 fa dcf implied [--tickers-file FILE | TICKER ...] [--cache DIR] [--as-of D] [--groups FILE] [--prices FILE] [--rules K=V,..] [--out FILE] [--jobs N]   # what the price implies: cost of capital, growth, margin; medians by size, sector, industry; the premium of the whole list; no random part
 fa dcf attribute [--tickers-file FILE | TICKER ...] --from D1 --to D2 [--cache DIR] [--rules K=V,..] [--out FILE] [--jobs N]   # where the price went between two dates: facts, rates, premium (or growth), rest; no random part. fa dcf implied also has --price-date D
-fa prices get IBM MSFT [--tickers-file rust/mapcheck/universe/sp500.txt] [--source tiingo|nasdaq|alpaca] [--full]   # price history into data/raw (network)
+fa prices get IBM MSFT [--tickers-file rust/mapcheck/universe/sp500.txt] [--source tiingo|alpaca] [--full]   # price history into data/raw (network)
 fa prices show IBM [--from D] [--to D]            # rows of the cache
 fa prices last IBM JNJ                            # last close, date, source; warns when older than 5 weekdays
-fa prices check MSFT --sources tiingo,nasdaq       # compare two sources on the common dates (network)
-fa estimates get IBM MSFT [--tickers-file F] [--endpoints forecast,surprise,targets,momentum] [--momentum] [--refresh]   # consensus EPS, price targets, surprises into data/raw (Nasdaq site, no key; network)
+fa prices check MSFT --sources tiingo,alpaca       # compare two sources on the common dates (network)
+fa estimates get IBM MSFT [--tickers-file F] [--endpoints forecast,surprise,targets,momentum] [--momentum] [--refresh]   # consensus EPS, price targets, surprises into data/raw (Nasdaq site: refused since 2026-12-24)
 fa commodity get gold [--cache DIR]   # World Bank Pink Sheet monthly file into data/raw/commodity/worldbank (2 requests; CC BY 4.0; network)
 fa commodity show uranium [--from YYYY-MM]   # IMF PCPS uranium, USD per pound, read at each run from api.imf.org (1 request, no copy kept; log line in data/raw/commodity/imf/reads.log; network)
 fa commodity show gold [--from YYYY-MM]   # monthly gold price, USD per troy ounce, 1960 to the last month of the file (cache only)
@@ -169,7 +169,7 @@ fa macro state --date YYYY-MM-DD          # market prices of a date: curve, forw
 fa macro dollar [--from YYYY-MM]          # H.10 broad dollar index at each month end (Federal Reserve Board; 1 request, no copy; network)
 APCA_API_SECRET_KEY=... fa macro option-bars GLD URA   # Alpaca option bars at each month end from 2024-02 into data/raw (local only; network)
 fa estimates show IBM [--price P]                 # consensus by period, revisions, forward P/E, target against the last close, next report date
-fa earnings calendar [IBM...] [--tickers-file F] [--from D] [--days 60]   # Nasdaq earnings calendar scan, next report date of each ticker (network)
+fa earnings calendar [IBM...] [--tickers-file F] [--from D] [--days 60]   # Nasdaq earnings calendar scan: refused since 2026-12-24; the stored days are used
 fa earnings dates IBM JNJ [--tolerance 1]         # past report dates against the SEC 8-K list (mapcheck fetch --submissions TICKER)
 fa earnings date-error --cache data/raw --tickers-file rust/mapcheck/universe/sp500.txt   # error of the calculated date on past reports (no request)
 fa fund holdings URA --from 2023-07-31       # SEC N-PORT history of an ETF into data/raw/URA/nport (network; the fields: currency, exchange rate, net assets, monthly returns, flows)
@@ -199,7 +199,7 @@ passes: `analysis/ANT/COMMANDS.md`, `analysis/JNJ/COMMANDS.md`; for IBM:
 Remote data has a disk cache in `data/raw/TICKER/`. Option chains are saved as dated
 snapshots, because the source gives only current data. A run on the same day reads the
 disk; `fa analyze --refresh` gets new data. Prices come from the cached price file
-(`fa prices get`); `fa analyze` and `fa report` ask no price source. No program asks Yahoo since 2026-12-23 (its terms; `docs/DATA-SOURCES.md`). The forward consensus (EPS, price targets, ratings), the surprises and the earnings dates come from the Nasdaq site API (no key): `fa estimates get` and `fa earnings calendar` write the cache, `fa analyze` reads it (see `docs/HIDDEN-ASSUMPTIONS.md`, #215 to #229). Revenue estimates need `FMP_API_KEY`.
+(`fa prices get`); `fa analyze` and `fa report` ask no price source. No program asks Yahoo since 2026-12-23 (its terms; `docs/DATA-SOURCES.md`). The forward consensus (EPS, price targets, ratings), the surprises and the earnings calendar are stored files of the Nasdaq site API. They are frozen: no program asks Nasdaq since 2026-12-24 (`docs/DATA-SOURCES.md`). `fa analyze` reads them (see `docs/HIDDEN-ASSUMPTIONS.md`, #215 to #229). Revenue estimates need `FMP_API_KEY`.
 
 ### Closes after the store (`--live-closes`)
 
@@ -618,7 +618,7 @@ The table of all data sets with their sources, keys and commands is `docs/DATA-S
 | Data | Source | Key |
 |------|--------|-----|
 | Financial statements | SEC EDGAR companyfacts XBRL API | None |
-| Daily prices | Tiingo (key), Nasdaq site API, Alpaca (free keys; last: IEX close, history from 2020-07-27) | `TIINGO_API_KEY`; `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` (none for Nasdaq) |
+| Daily prices | Tiingo (key), Alpaca (free keys; last: IEX close, history from 2020-07-27) | `TIINGO_API_KEY`; `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` |
 | Intraday bars (1 and 5 minutes), option chain snapshots, option closes of past dates | Alpaca Market Data API (free plan) | `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` |
 | Option chains | Alpaca indicative feed (Cboe delayed quotes are not read) | Alpaca keys |
 | Analyst estimates and earnings surprises | Financial Modeling Prep | `FMP_API_KEY` in `.env` or the environment |

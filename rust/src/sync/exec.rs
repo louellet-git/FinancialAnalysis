@@ -383,7 +383,7 @@ pub(crate) mod tests {
     fn hosts_run_at_the_same_time_and_one_host_runs_one_item_at_a_time() {
         let mut items = Vec::new();
         for t in ["A", "B", "C"] {
-            items.push(item(DataSet::Estimates, t, "nasdaq"));
+            items.push(item(DataSet::Prices, t, "tiingo"));
             items.push(item(DataSet::Rates, t, "treasury"));
             items.push(item(DataSet::Gsw, t, "federalreserve"));
         }
@@ -392,7 +392,7 @@ pub(crate) mod tests {
         assert_eq!(rep.results.len(), 9);
         // 9 items of 40 ms in 3 queues: about 120 ms, not 360 ms.
         assert!(rep.elapsed < Duration::from_millis(300), "{:?}", rep.elapsed);
-        for host in ["nasdaq", "treasury", "federalreserve"] {
+        for host in ["tiingo", "treasury", "federalreserve"] {
             let calls = fake.calls_of(host);
             assert_eq!(calls.len(), 3);
             for pair in calls.windows(2) {
@@ -402,10 +402,10 @@ pub(crate) mod tests {
             assert_eq!(calls.iter().map(|c| c.key.as_str()).collect::<Vec<_>>(), ["A", "B", "C"]);
         }
         // The three hosts overlap in time.
-        let first_end = ["nasdaq", "treasury", "federalreserve"].iter().map(|h| fake.calls_of(h)[0].end).min().unwrap();
-        let last_start = ["nasdaq", "treasury", "federalreserve"].iter().map(|h| fake.calls_of(h)[0].start).max().unwrap();
+        let first_end = ["tiingo", "treasury", "federalreserve"].iter().map(|h| fake.calls_of(h)[0].end).min().unwrap();
+        let last_start = ["tiingo", "treasury", "federalreserve"].iter().map(|h| fake.calls_of(h)[0].start).max().unwrap();
         assert!(last_start < first_end, "the first items of the three hosts overlap");
-        assert_eq!(rep.hosts["nasdaq"].items_run, 3);
+        assert_eq!(rep.hosts["tiingo"].items_run, 3);
         assert!(rep.stopped.is_none());
     }
 
@@ -416,7 +416,7 @@ pub(crate) mod tests {
             items.push(item(DataSet::Prices, t, "yahoo"));
         }
         for t in ["A", "B", "C"] {
-            items.push(item(DataSet::Estimates, t, "nasdaq"));
+            items.push(item(DataSet::Intraday, t, "alpaca"));
         }
         let fake = Fake::new(5).answer(DataSet::Prices, "B", JobOutcome::new(Status::Blocked, "HTTP 429").blocked_host("yahoo", "HTTP 429 for https://query1.finance.yahoo.com"));
         let rep = execute(&plan_of(items), &fake, &ExecOptions::default(), &AtomicBool::new(false), &quiet);
@@ -425,29 +425,29 @@ pub(crate) mod tests {
         assert_eq!(s[1].1, Status::Blocked, "B met the block");
         assert_eq!((s[2].1, s[3].1), (Status::Blocked, Status::Blocked), "C and D were not run");
         assert_eq!(fake.calls_of("yahoo").len(), 2, "no request after the block");
-        assert!(s[4..].iter().all(|(_, st)| *st == Status::Updated), "the Nasdaq items all ran");
+        assert!(s[4..].iter().all(|(_, st)| *st == Status::Updated), "the Alpaca items all ran");
         assert_eq!(rep.hosts["yahoo"].blocked.as_deref().map(|b| b.starts_with("HTTP 429")), Some(true));
-        assert!(rep.hosts["nasdaq"].blocked.is_none());
+        assert!(rep.hosts["alpaca"].blocked.is_none());
     }
 
     #[test]
     fn an_item_with_a_fallback_host_runs_while_only_its_first_host_is_blocked() {
         let mut a = item(DataSet::Prices, "A", "yahoo");
-        a.hosts = vec!["yahoo".into(), "nasdaq".into()];
+        a.hosts = vec!["yahoo".into(), "tiingo".into()];
         let mut b = a.clone();
         b.key = "B".into();
         let mut c = a.clone();
         c.key = "C".into();
-        let fake = Fake::new(1).answer(DataSet::Prices, "A", JobOutcome::new(Status::Updated, "nasdaq").blocked_host("yahoo", "HTTP 429"));
+        let fake = Fake::new(1).answer(DataSet::Prices, "A", JobOutcome::new(Status::Updated, "tiingo").blocked_host("yahoo", "HTTP 429"));
         let rep = execute(&plan_of(vec![a, b, c]), &fake, &ExecOptions::default(), &AtomicBool::new(false), &quiet);
         assert!(rep.results.iter().all(|r| r.outcome.status == Status::Updated), "the fallback is not a failure");
         assert_eq!(fake.calls_of("yahoo").len(), 3);
         // When both hosts of the item are blocked, the item does not run.
         let mut d = item(DataSet::Prices, "D", "yahoo");
-        d.hosts = vec!["yahoo".into(), "nasdaq".into()];
+        d.hosts = vec!["yahoo".into(), "tiingo".into()];
         let mut e = d.clone();
         e.key = "E".into();
-        let fake = Fake::new(1).answer(DataSet::Prices, "D", JobOutcome::new(Status::Blocked, "x").blocked_host("yahoo", "HTTP 429").blocked_host("nasdaq", "HTTP 403"));
+        let fake = Fake::new(1).answer(DataSet::Prices, "D", JobOutcome::new(Status::Blocked, "x").blocked_host("yahoo", "HTTP 429").blocked_host("tiingo", "HTTP 403"));
         let rep = execute(&plan_of(vec![d, e]), &fake, &ExecOptions::default(), &AtomicBool::new(false), &quiet);
         assert_eq!(rep.results[1].outcome.status, Status::Blocked);
         assert_eq!(fake.calls.lock().unwrap().len(), 1);
@@ -455,16 +455,16 @@ pub(crate) mod tests {
 
     #[test]
     fn a_stopped_host_does_not_delay_the_other_hosts_and_a_not_yet_item_is_no_failure() {
-        // The yahoo queue stops at its first item; the nasdaq queue of 4 items of 30 ms goes on at the same time.
+        // The yahoo queue stops at its first item; the alpaca queue of 4 items of 30 ms goes on at the same time.
         let mut items: Vec<PlanItem> = ["A", "B", "C"].iter().map(|t| item(DataSet::Prices, t, "yahoo")).collect();
-        items.extend(["A", "B", "C", "D"].iter().map(|t| item(DataSet::Estimates, t, "nasdaq")));
+        items.extend(["A", "B", "C", "D"].iter().map(|t| item(DataSet::Intraday, t, "alpaca")));
         items.push(item(DataSet::Bonds, "2026-11-19", "treasurydirect"));
         let fake = Fake::new(30)
             .answer(DataSet::Prices, "A", JobOutcome::new(Status::Blocked, "yahoo: HTTP 429").blocked_host("yahoo", "HTTP 429 for https://x"))
             .answer(DataSet::Bonds, "2026-11-19", JobOutcome::new(Status::NotYet, "FedInvest has no end-of-day prices for 2026-11-19 yet"));
         let rep = execute(&plan_of(items.clone()), &fake, &ExecOptions::default(), &AtomicBool::new(false), &quiet);
         assert!(rep.elapsed < Duration::from_millis(250), "{:?}", rep.elapsed);
-        assert_eq!(fake.calls_of("nasdaq").len(), 4);
+        assert_eq!(fake.calls_of("alpaca").len(), 4);
         assert_eq!(fake.calls_of("yahoo").len(), 1);
         let sum = summarize(&plan_of(items), &rep);
         let bonds = &sum[&DataSet::Bonds];
@@ -476,12 +476,12 @@ pub(crate) mod tests {
 
     #[test]
     fn a_failure_of_one_ticker_does_not_stop_the_others() {
-        let items: Vec<PlanItem> = ["A", "B", "C"].iter().map(|t| item(DataSet::Prices, t, "nasdaq")).collect();
+        let items: Vec<PlanItem> = ["A", "B", "C"].iter().map(|t| item(DataSet::Prices, t, "tiingo")).collect();
         let fake = Fake::new(1).answer(DataSet::Prices, "B", JobOutcome::new(Status::Failed, "HTTP 404 for https://x/B"));
         let rep = execute(&plan_of(items), &fake, &ExecOptions::default(), &AtomicBool::new(false), &quiet);
         let st: Vec<Status> = rep.results.iter().map(|r| r.outcome.status).collect();
         assert_eq!(st, [Status::Updated, Status::Failed, Status::Updated]);
-        assert!(rep.hosts["nasdaq"].blocked.is_none());
+        assert!(rep.hosts["tiingo"].blocked.is_none());
     }
 
     #[test]
@@ -499,7 +499,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_stop_flag_and_the_time_limit_leave_the_rest_not_tried() {
-        let items: Vec<PlanItem> = ["A", "B", "C", "D", "E"].iter().map(|t| item(DataSet::Prices, t, "nasdaq")).collect();
+        let items: Vec<PlanItem> = ["A", "B", "C", "D", "E"].iter().map(|t| item(DataSet::Prices, t, "tiingo")).collect();
         // Time limit: each item takes 30 ms, the limit is 50 ms: two or three items run.
         let fake = Fake::new(30);
         let opts = ExecOptions { time_limit: Some(Duration::from_millis(50)), ..Default::default() };
@@ -518,7 +518,7 @@ pub(crate) mod tests {
 
     #[test]
     fn summary_counts_and_the_main_reason() {
-        let items: Vec<PlanItem> = ["A", "B", "C", "D", "E"].iter().map(|t| item(DataSet::Prices, t, "nasdaq")).collect();
+        let items: Vec<PlanItem> = ["A", "B", "C", "D", "E"].iter().map(|t| item(DataSet::Prices, t, "tiingo")).collect();
         let fake = Fake::new(0)
             .answer(DataSet::Prices, "B", JobOutcome::new(Status::Failed, "HTTP 404 for https://x/B"))
             .answer(DataSet::Prices, "C", JobOutcome::new(Status::Failed, "HTTP 404 for https://x/C"))

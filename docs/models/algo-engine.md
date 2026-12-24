@@ -395,7 +395,9 @@ result is not evidence for a live result.
   The targets come only from the engine of commit b6109ad (main refuses the v1 rule file since PR 402).
 - The report does not count a targets file that no run used (`targets::used_targets`): a file with no order of the rule, for which a newer file
   came on or before its last order day. The report shows it once as "not used". The first build is the first file that counts. A file with no
-  order and no such newer file stays, with its names not filled.
+  order and no such newer file stays, with its names not filled. Fail closed: when the first build that the report finds is not the
+  `first_build_date` of the order task, or that date is not set, the report prints "NO SCORECARD" with both dates. Before that date it prints
+  that the first build is later.
 - The scorecard of dcf-stocks (`scorecard::dcf_scorecard`): for each rebalance, its order day and the next 3 market days with the names not
   filled and the cash share after each day. The first build is reported and NOT scored: the forward test and the benchmark start at the close
   of the day the build is complete (each target name held), or anyway after the 3 extra market days, with the line "build incomplete: N

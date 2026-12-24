@@ -102,16 +102,16 @@ impl DataSet {
         }
     }
 
-    /// The hosts of the data set, for the table of the documents (the first is the first source).
+    /// The hosts of the data set, for the table of the documents (the first is the first source). None: no source to ask.
     pub fn hosts(self) -> &'static [&'static str] {
         match self {
             DataSet::Sec | DataSet::Filings => &["sec"],
-            DataSet::Prices => &["tiingo", "nasdaq", "alpaca"],
+            DataSet::Prices => &["tiingo", "alpaca"],
             DataSet::Intraday => &["alpaca"],
-            DataSet::Estimates => &["nasdaq"],
-            DataSet::Earnings => &["nasdaq", "sec"],
+            DataSet::Estimates => &[],
+            DataSet::Earnings => &["sec"],
             DataSet::Options => &["alpaca"],
-            DataSet::Rates => &["treasury", "bls"],
+            DataSet::Rates => &["treasury"],
             DataSet::Macro => &["federalreserve"],
             DataSet::Gsw => &["federalreserve"],
             DataSet::Futures => &["cboe", "atlantafed", "cftc"],
@@ -122,7 +122,15 @@ impl DataSet {
 
     /// Does the data set need the SEC contact text (`sec_contact.toml` or `SEC_USER_AGENT`)?
     pub fn needs_sec_contact(self) -> bool {
-        matches!(self, DataSet::Sec | DataSet::Filings)
+        matches!(self, DataSet::Sec | DataSet::Filings | DataSet::Earnings)
+    }
+
+    /// The reason why the data set has no source to ask, or `None`. Its stored files stay readable and frozen.
+    pub fn no_source(self) -> Option<String> {
+        match self {
+            DataSet::Estimates => Some(format!("the only source is Nasdaq: {}", mapcheck::http::TERMS_NOT_READ)),
+            _ => None,
+        }
     }
 }
 
@@ -138,17 +146,15 @@ pub struct HostSpec {
 
 /// The hosts of `fa sync` with the pauses of the existing clients. The SEC allows 10 requests each second; the existing
 /// client waits 0.15 seconds. `futures::DELAY_SECONDS` is 0.5 (Cboe, CFTC, Atlanta Fed); the market
-/// module uses 2 seconds for Nasdaq and Tiingo; Alpaca 0.4; FedInvest 1.
-pub const HOSTS: [HostSpec; 13] = [
+/// module uses 2 seconds for Tiingo; Alpaca 0.4; FedInvest 1.
+pub const HOSTS: [HostSpec; 11] = [
     HostSpec { name: "sec", pause: 0.15, request_time: 0.4 },
-    HostSpec { name: "nasdaq", pause: 2.0, request_time: 0.6 },
     HostSpec { name: "alpaca", pause: 0.4, request_time: 0.5 },
     HostSpec { name: "tiingo", pause: 2.0, request_time: 0.5 },
     HostSpec { name: "cboe", pause: 2.0, request_time: 0.8 },
     HostSpec { name: "treasury", pause: 2.0, request_time: 1.0 },
     HostSpec { name: "nyfed", pause: 2.0, request_time: 0.6 },
     HostSpec { name: "federalreserve", pause: 0.2, request_time: 2.0 },
-    HostSpec { name: "bls", pause: 2.0, request_time: 0.6 },
     HostSpec { name: "treasurydirect", pause: 1.0, request_time: 3.0 },
     HostSpec { name: "fiscaldata", pause: 2.0, request_time: 0.6 },
     HostSpec { name: "cftc", pause: 0.5, request_time: 0.8 },
@@ -174,7 +180,7 @@ mod tests {
         for d in ALL {
             assert_eq!(DataSet::from_name(d.name()), Some(d));
             assert!(d.default_max_age() >= 1);
-            assert!(!d.hosts().is_empty());
+            assert_eq!(d.hosts().is_empty(), d.no_source().is_some(), "{}", d.name());
         }
         assert_eq!(DataSet::from_name(" Prices "), Some(DataSet::Prices));
         assert_eq!(DataSet::from_name("nope"), None);
@@ -192,7 +198,7 @@ mod tests {
         }
         // The pauses of the existing clients.
         assert_eq!(host_spec("sec").pause, 0.15);
-        assert_eq!(host_spec("nasdaq").pause, 2.0);
-        assert!((host_seconds("nasdaq", 10) - 26.0).abs() < 1e-9);
+        assert_eq!(host_spec("tiingo").pause, 2.0);
+        assert!((host_seconds("tiingo", 10) - 25.0).abs() < 1e-9);
     }
 }

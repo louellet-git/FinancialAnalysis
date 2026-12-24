@@ -392,7 +392,8 @@ fn earnings_calendar(repo: &Path, rest: &[String]) -> Result<i32, String> {
     let through = covered.last().cloned().unwrap_or_else(|| from.clone());
     println!("{:<8}{:<12}{:<14}{:<9}{:>10}{:>6}  source", "ticker", "next date", "time", "quarter", "EPS fcst", "ests");
     let (mut found, mut estimated, mut none) = (0, 0, Vec::new());
-    for n in earnings_dates::apply_calendar(&cache, &p.tickers, &covered, &from, &today) {
+    let complete = st.failed.is_empty();
+    for n in earnings_dates::apply_calendar(&cache, &p.tickers, &covered, complete, &from, &today) {
         let t = &n.ticker;
         match (&n.calendar, &n.value) {
             (Some((d, r)), _) => {
@@ -407,7 +408,10 @@ fn earnings_calendar(repo: &Path, rest: &[String]) -> Result<i32, String> {
         }
     }
     println!("{found} of {} ticker(s) have a date in the calendar window to {through}; {estimated} more have a date that is calculated from the past dates (not announced); {} have none{}", p.tickers.len(), none.len(), if none.is_empty() { String::new() } else { format!(": {}", none.iter().take(30).cloned().collect::<Vec<_>>().join(" ")) });
-    Ok(if st.stopped_at.is_some() || !st.failed.is_empty() { 1 } else { 0 })
+    if !complete {
+        println!("{} day(s) were not read, so no next date is written into the files of the tickers", st.failed.len());
+    }
+    Ok(if st.stopped_at.is_some() || !complete { 1 } else { 0 })
 }
 
 fn earnings_dates_cmd(repo: &Path, rest: &[String]) -> Result<i32, String> {
