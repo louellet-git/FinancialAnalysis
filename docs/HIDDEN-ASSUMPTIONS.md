@@ -1230,6 +1230,9 @@ horizon the growth falls from the last yearly value to the terminal growth in on
 terminal value uses the cost of capital of the end of the horizon on each path.
 Cap (1) only lowers the terminal growth. In the IBM automatic model (data of 2026-11-20) it cuts 57.5% of the paths; without it
 the P50 is $175.54 and not $131.11 (record A-057).
+Cap (1) compares the target without the drift of the fade, so for a company above L it is not the long-run growth.
+The code and #161 disagree. The switch `tg_cap_fade` holds the form of #161. It stays off:
+the study of 2026-12-23 could not decide by data (standard error 0.28, limit 0.18).
 *Evidence:* `paths.rs` (`eval`), `paths_tests.rs` (`terminal_growth_caps_are_counted`).
 
 **162. Option B (sales-to-capital) has four simplifications.** The reinvestment is
@@ -1765,7 +1768,7 @@ Treasury, TreasuryDirect, Cboe) keeps 60 seconds. The Atlanta Fed spreadsheet ha
 *Evidence:* `rust/src/hostnet.rs` (`timeout_of`), `rust/mapcheck/src/http.rs` (`Client::with_timeout`).
 
 **251. A function that falls back to an old file says "good".** `futures::load`, `forwards::load_with` and the loaders of the rates use the old cache file when the download fails, and return it with no error. A sync that
-trusts the return value would write "updated" for an old file. The runner checks the modification time of the file (rates, GSW, FRED) and the error count of the host (futures). Both checks are indirect: a download that
+trusts the return value would write "updated" for an old file. The runner checks the modification time of the file (rates, GSW) and the error count of the host (futures). Both checks are indirect: a download that
 fails and a second download that works in the same item can still look like a good item.
 *Evidence:* `rust/src/sync/runner.rs` (`refreshed`, `job_futures`); `rust/src/hostnet.rs` (`HostStat::errors`).
 

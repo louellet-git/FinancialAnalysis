@@ -890,10 +890,11 @@ pub fn parse_rules(text: &str) -> R<Rules> {
     for part in text.split(',').filter(|p| !p.is_empty()) {
         let (k, v) = part.split_once('=').ok_or_else(|| DcfError(format!("--rules: expected K=V, got '{part}'")))?;
         // `off` is 0, only for `long_run` (0 or less is off) and for the flags (0 or 1 rules); any other key is an error
-        const OFF_KEYS: [&str; 23] = [
+        const OFF_KEYS: [&str; 24] = [
             "long_run", "history_organic", "fade_to_cap", "equity_weight_one", "terminal_rf", "margin_last", "sbc_cost", "bridge_lti", "bridge_leases",
             "no_interest_income", "shares_latest", "stub", "mid_year", "acq_charge", "acq_w", "acq_fade", "acq_second", "acq_keep",
             "acq_persist", "acq_cv", "base_roll", "debt_market", "lender_refusal",
+            "tg_cap_fade",
         ];
         let x: f64 = if v == "off" {
             if !OFF_KEYS.contains(&k) {
@@ -907,6 +908,12 @@ pub fn parse_rules(text: &str) -> R<Rules> {
             "base_roll" => r.base_roll = x != 0.0,
             "debt_market" => r.debt_market = x != 0.0,
             "lender_refusal" => r.lender_refusal = x != 0.0,
+            "tg_cap_fade" => {
+                if ![0.0, 1.0, 2.0].contains(&x) {
+                    return Err(DcfError(format!("--rules: tg_cap_fade must be 0, 1 or 2, got '{v}'")));
+                }
+                r.tg_cap_fade = x as u8;
+            }
             "roll_days" => r.roll_limits.days = x as i64,
             "roll_scope" => r.roll_limits.scope = x,
             "roll_shorter" => r.roll_limits.shorter = x.max(0.0) as usize,

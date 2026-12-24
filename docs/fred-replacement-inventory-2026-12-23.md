@@ -80,3 +80,5 @@ State on 2026-12-23: questions 1 and 4 have an answer (below each question). Que
   through FRED goes on a page. So the 15 files can stay in the private store until the new readers are on `main`. This
   answer covers the series of a U.S. government agency only (all 15 files are of this type). A series of a third party
   follows its own terms class in the table above, not this answer.
+- Question 3, Head of Technology (2026-12-23): the data set `fred` leaves `fa sync`. `fa rates fred` and `fa rates check`
+  stay until `rust/src/rates.rs` is free.

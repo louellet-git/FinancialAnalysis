@@ -13,7 +13,6 @@ use std::collections::BTreeMap;
 pub struct KeyInfo {
     pub tiingo: bool,
     pub alpaca: bool,
-    pub fred: bool,
     pub fmp: bool,
 }
 
@@ -23,7 +22,6 @@ impl KeyInfo {
         KeyInfo {
             tiingo: read_key(repo, crate::market::price_source::TIINGO_KEY_ENV).is_some(),
             alpaca: crate::market::alpaca::Keys::read(repo).is_some(),
-            fred: read_key(repo, crate::market::fred_api::KEY_ENV).is_some(),
             fmp: crate::market::fmp::api_key(repo).is_some(),
         }
     }
@@ -266,7 +264,6 @@ pub fn make_plan(inp: &PlanInput) -> Plan {
                         }
                         DataSet::Macro => (vec!["federalreserve".into()], 1),
                         DataSet::Gsw => (vec!["federalreserve".into()], 1),
-                        DataSet::Fred => (vec!["fred".into()], 1),
                         DataSet::Futures => {
                             let host = if key == "vx" {
                                 "cboe"
@@ -297,9 +294,6 @@ pub fn make_plan(inp: &PlanInput) -> Plan {
     }
     if !inp.keys.tiingo && wants(DataSet::Prices) {
         plan.hints.push("TIINGO_API_KEY would add Tiingo (prices with split and dividend adjusted history of more than 30 years)".into());
-    }
-    if !inp.keys.fred && wants(DataSet::Fred) {
-        plan.hints.push("FRED_API_KEY would add the FRED API (the first source of the FRED series; now the keyless file)".into());
     }
     if !inp.keys.fmp && wants(DataSet::Estimates) {
         plan.hints.push("FMP_API_KEY would add revenue estimates (FMP); the sync does not use FMP, use `fa estimates get` for it".into());
@@ -437,7 +431,7 @@ pub(crate) mod tests {
         let none = KeyInfo::default();
         assert_eq!(price_hosts(&ctx, "IBM", &none), ["nasdaq"], "the cache of Nasdaq stays with Nasdaq");
         assert_eq!(price_hosts(&ctx, "NEW", &none), ["nasdaq"], "no cache: the order of the existing code");
-        let all = KeyInfo { tiingo: true, alpaca: true, fred: false, fmp: false };
+        let all = KeyInfo { tiingo: true, alpaca: true, fmp: false };
         assert_eq!(price_hosts(&ctx, "NEW", &all), ["tiingo", "nasdaq", "alpaca"]);
         assert_eq!(price_hosts(&ctx, "IBM", &all), ["nasdaq"]);
         let _ = std::fs::remove_dir_all(&repo);

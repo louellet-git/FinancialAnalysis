@@ -332,11 +332,11 @@ pub fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// A zip file with stored entries (the reader does not check the CRC).
-    fn zip(files: &[(&str, String)]) -> Vec<u8> {
+    pub(crate) fn zip(files: &[(&str, String)]) -> Vec<u8> {
         let (mut out, mut dir) = (Vec::new(), Vec::new());
         for (name, data) in files {
             let at = out.len() as u32;

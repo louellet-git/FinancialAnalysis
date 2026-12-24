@@ -126,6 +126,7 @@ fa dcf drivers IBM --set beta=1.0 [--shift-bounds] --flat sbc_ratio=0.0254 --ram
 fa dcf classic JNJ [--sims 10000] [--years 10] [--growth 0.15] [--wacc 0.10] [--terminal-growth 0.03] [--seed 7] [--data-dir D]
 fa dcf classic IBM --margin-mean 0.145 --margin-std 0.02 --net-debt 54e9 --shares 948675228   # classic engine, value per share
 fa dcf scenarios IBM [--data-dir D] [--json]      # bear, base, bull; value per share after net debt
+fa dcf bridge [TICKER ...]                        # net-debt bridge of analysis/TICKER/bridge.toml (rule R3); no ticker: each hand model; exit 3 on a FAIL; no network
 fa dcf models                                     # tickers that have a driver model file
 fa backtest IBM [--horizon 3] [--simulations 10000] [--seed 7] [--data-dir D]   # vintage backtest, no network
 fa dcf calibrate [--cache DIR] [--out FILE] [--no-bands]   # AR(1) parameters of growth and margins from the company cache, band coverage, no network
@@ -164,7 +165,7 @@ fa commodity show uranium [--from YYYY-MM]   # IMF PCPS uranium, USD per pound, 
 fa commodity show gold [--from YYYY-MM]   # monthly gold price, USD per troy ounce, 1960 to the last month of the file (cache only)
 fa commodity show oil [--from YYYY-MM]    # monthly crude oil average, USD per barrel, from the same World Bank file (cache only)
 fa macro hqm-spread [--from YYYY-MM]      # monthly HQM 10Y less UST 10Y, from 1990-01 (downloads a missing Treasury year file)
-fa macro state --date YYYY-MM-DD          # market prices of a date: curve, forwards, real yields, HQM spread, premium (files only)
+fa macro state --date YYYY-MM-DD          # market prices of a date: curve, forwards, real yields, HQM spread, premium (files only); --drivers adds the 7 driver values of the E7 design page
 fa macro dollar [--from YYYY-MM]          # H.10 broad dollar index at each month end (Federal Reserve Board; 1 request, no copy; network)
 APCA_API_SECRET_KEY=... fa macro option-bars GLD URA   # Alpaca option bars at each month end from 2024-02 into data/raw (local only; network)
 fa estimates show IBM [--price P]                 # consensus by period, revisions, forward P/E, target against the last close, next report date
