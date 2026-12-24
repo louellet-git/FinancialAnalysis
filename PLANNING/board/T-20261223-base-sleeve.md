@@ -7,7 +7,7 @@ owner: louellet-git
 head: quant
 story: E4.S7
 order: 1
-branch: claude/quant-base-sleeve-table
+branch: claude/quant-base-sleeve-limits
 created: 2026-12-23
 requested_by: louellet-git
 acceptance: The design page passes the gate of Quality and Risk. The owner gives L. One run prints the table of the page for each share, and the share follows from L.
@@ -20,3 +20,6 @@ the run, a second calculation with different code checks the table.
 2026-12-23: PR 621 is on main (PASS of Quality and Risk). Order of the next steps: the owner types L; a pull request with the file of L, which Quality and Risk merges; the run; the second calculation.
 
 2026-12-23, Quality and Risk, condition D: the page gives only "within 0.5 points: yes or no", with the French daily series as the index. The return of the sleeve with its fixed share stays out of the repo, because it gives the return of SPY again (a price from Alpaca data).
+
+2026-12-24, ruling of Quality and Risk: one registered run for a list of limits, before L, with no file of L. `fa trade base-sleeve --limits` does it. Order: the code and the registration, the gate, the run, the page with each row, the
+second calculation with different code. The owner then types L, and Quality and Risk merges the file of L.

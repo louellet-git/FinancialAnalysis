@@ -1,6 +1,6 @@
 # Model: the base sleeve table (`fa trade base-sleeve`)
 
-Updated: 2026-12-23. Commit: branch `claude/quant-base-sleeve-table`, before the first run.
+Updated: 2026-12-24, before the first run.
 
 Backtest: the table is a measurement of a fixed rule. It has no test and no trial (design, section 4). No option price.
 
@@ -17,6 +17,10 @@ share w of the market whose largest fall is not larger than the limit L of the o
 | Series 3 (stress) | `macro/shiller/shiller_monthly.csv`, `macro/fred/TB3MS.csv` | 1926 to 1962 |
 
 **Rule for the file of L (Quality and Risk, 2026-12-23).** Only Quality and Risk merges a change to `trading/sleeves/base-sleeve.toml`. Its pull request shows where the owner typed the value. A file that an agent writes from a relayed word is refused.
+
+**Before L: a registered list of limits (Quality and Risk, 2026-12-24).** `--limits trading/runs/<id>/registration.toml` prints one row for each limit of the list, and it does not read or write the file of L.
+The registration is committed before the run. It has the list, the columns, the commit of the program and the sha256 of each data file; the command refuses the run if one of them does not agree.
+The run writes its record in `trading/runs/<id>/`. The page shows each row and marks none. If the owner types a limit that is not in the list, a new registration with that limit runs first.
 
 ## Method (short)
 1. Start with a capital of 1. Buy the share w. The cost is 0.10% of the traded value.
@@ -49,9 +53,9 @@ The band, the cost, the check day and the list of w are frozen by the design (co
 ## Code and command
 | What | Path or command |
 |---|---|
-| Code | `rust/src/trading/base_sleeve.rs` |
-| Command | `fa trade base-sleeve --cache data/raw` |
-| Tests | `rust/src/trading/base_sleeve_tests.rs` |
+| Code | `rust/src/trading/base_sleeve.rs`, `base_sleeve_limits.rs` |
+| Commands | `fa trade base-sleeve --cache data/raw`; `fa trade base-sleeve --limits trading/runs/base-sleeve-limits-v1/registration.toml --cache data/raw` |
+| Tests | `rust/src/trading/base_sleeve_tests.rs`, `base_sleeve_limits_tests.rs` |
 
 ## Review status
 Not reviewed.
