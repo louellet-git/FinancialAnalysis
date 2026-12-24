@@ -54,7 +54,8 @@ with their subdomains (`mapcheck::http::refused_host`). Consequences:
   price source, and a stored Nasdaq price file is not asked.
 - `fa estimates get`, `fa earnings calendar` and a price request to Nasdaq give the refusal.
 - The stored Nasdaq and BLS files are frozen: no new row, no deletion. A program can read them. Quality and Risk rules on their use.
-- Limit: `fa prices get` with no `--source` can still replace a stored Nasdaq file with Tiingo or Alpaca data when a key exists.
+- `fa prices get` does not replace a stored Nasdaq file, also with `--full`; only a run that names a source with `--source` does. The closes of
+  Tiingo also hold the dividends, and the Nasdaq closes do not: do not use a Tiingo file in the fund commands.
 
 To open a host again: a person reads the terms, and a new decision is recorded in this document.
 

@@ -2,7 +2,7 @@
 id: T-20261224-no-automated-read-nasdaq-bls
 title: "No program asks Nasdaq or the BLS until a person reads their terms"
 area: importer
-status: review
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: technology
@@ -21,3 +21,6 @@ Nasdaq price file. A calendar scan with a day that was not read writes no next d
 
 Open, after the branches of Quant (`market/price_*.rs`): `fa prices get` with no `--source` can still replace a stored Nasdaq file when a key exists; `prices check` still has Nasdaq in its
 default; three hints name `--source nasdaq`. Two command comments in `CLAUDE.md` (estimates, calendar) are old.
+
+2026-12-24: merged (pull request 678). The rest is in the next pull request of Technology: `fa prices get` and `prices check` have no Nasdaq in their default, a frozen file stays also with
+`--full`, and the hints name no closed source. Open: two command comments in `CLAUDE.md` (the owner was asked).
