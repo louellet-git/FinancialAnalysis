@@ -273,7 +273,9 @@ the algo strat explicitly states otherwise. Full steam."):
       the Head of Quality and Risk, 2026-11-30, with a risk-compliance review). It is in force only when all of
       these are on main: the code of f with its tests, after a code gate of this head; the envelope with the
       spread keys (gate "Paper order envelope"); the control 0 records below. Until then, a is the only option
-      order. The values 3%, 1%, 0.10 USD and 5 USD are conventions, not fitted.
+      order. The values 3%, 0.10 USD, 5 USD and 50 x the width x 100 are conventions, not fitted. The distance close (SPY at or below
+      the short strike plus 1%) was removed on 2026-12-22 (review of Quality and Risk with a risk-compliance review,
+      `chiefs/louellet-git/quality/RECORD.md`): it is a choice that cuts losses, not a control of a risk.
       Entry:
       - One short put and one long put, the same expiry, the long strike below the short strike, 1 contract
         each, sent as ONE multi-leg order. The code never sends a leg alone. A leg that fails a check of c
@@ -284,7 +286,14 @@ the algo strat explicitly states otherwise. Full steam."):
         mid. The code refuses a zero or negative credit.
       - The maximum loss is (the width less the credit) times 100. It is the order value for the 5% cap. The code
         refuses the order if the cash of the account (not the buying power) is less than the short strike times
-        100 (the cash for an assignment).
+        100 (the cash for an assignment). This cash test holds each day while the spread is open, not only at the
+        entry. A failed test is a stop of the close list below: the code sends the one closing order of the
+        spread, writes an ALERT, and opens no new spread.
+      - The spread is in its own sleeve of the envelope, with a capital of at least 50 x the width x 100. The daily
+        loss stop of control 4 measures the fall from the value at the previous close, and the largest fall of one
+        spread in one day is the width x 100 (a quote that is missing marks it at the width). So one spread cannot
+        reach the daily loss stop of 2% of the sleeve. No spread order before that sleeve is in the envelope (gate
+        "Paper order envelope").
       - Before the first order, the code reads the option level of the account and refuses if the level does not
         permit the spread.
       - The expiry is 7 to 45 calendar days out (d). The code opens no spread on a Friday or on the trading day
@@ -294,22 +303,26 @@ the algo strat explicitly states otherwise. Full steam."):
       - For the stops of control 4, the spread is marked at the cost to close (the short put ask less the long
         put bid), and at the width when a quote is missing.
       - The code closes the spread with ONE multi-leg order (buy the short put, sell the long put, limit at most
-        the natural price) at the first of: 12:00 New York on the last trading day before the expiry; the SPY
-        price at or below the short strike plus 1% of the SPY price; the extrinsic value of the short put below
-        0.10 USD while it is in the money; a daily loss stop or a sleeve stop of control 4. The extrinsic value
-        is the put mid less (the strike less the SPY price). When a quote of the SPY price or of the put is stale
-        or missing, this trigger counts as met.
+        the lower of the natural price and the width) at the first of: 12:00 New York on the last trading day
+        before the expiry; the extrinsic value of the short put below 0.10 USD while it is in the money; a daily
+        loss stop or a sleeve stop of control 4. The extrinsic value is the put mid less (the strike less the SPY
+        price). A stale or missing SPY price meets this trigger. A stale or missing quote of the put meets it
+        while a fresh SPY price is below the short strike.
       - The code never closes the long leg while the short leg is open. A closing order that has not filled at
         15:00 New York on the last trading day before the expiry is cancelled. The code then writes an ALERT line
-        in each loop and a person closes the spread. No market order, and no limit above the natural price.
+        in each loop and a person closes the spread. No market order, and no limit above the lower of the natural
+        price and the width.
       Stops with no order:
       - A reply or a position that shows one leg only (a part fill or a short leg without its long leg), an
         exercise or assignment notice, or a kill: a stop of control 4. The code sends no order, also no closing
         order, until a person has read the account. After an assignment, the long put stays (it is the hedge of
-        the stock) until a person decides.
+        the stock) until a person decides, at the latest by 15:00 New York on the last trading day before the
+        expiry of the long put. If the stock and the long put are still held then, the code writes an ALERT in each
+        loop and an account stop of control 4 holds every sleeve until a person has acted.
       Control 0 adds, before the first spread: the Alpaca rule for multi-leg orders (all legs or none, part
       fills), the option level of the paper account for spreads, the broker requirement for a spread and for an
-      assignment, the exercise cut-off time and the automatic exercise rule at expiry. The close time of f is at
+      assignment, the exercise cut-off time, the automatic exercise rule at expiry, and whether the paper account
+      simulates an early assignment. The close time of f is at
       least 24 hours before the cut-off.
    g. A stock sleeve on a rule calendar (dcf-stocks; decision of the Head of Quality and Risk, 2026-12-01). It
       does not use the cap of 10 orders a day. In its place:
@@ -504,4 +517,5 @@ cash settled, European) needs a change of 6a through a gate, and the broker does
 A = 10%. (4) The data gate, on 5 days. (5) As point 2. (6) I4 measures the model error of the spread (both legs on
 the same day), not of one strike. Until then the parallel band applies. (7) As point 2. (8) The main driver of the
 early exercise of a put is the interest on the strike, not the dividend; a dividend makes it less likely before the
-ex-date. The distance close and the extrinsic close of 6f act first. A call spread needs its own review.
+ex-date. The extrinsic close of 6f acts first (the distance close was removed on 2026-12-22). A call spread
+needs its own review.
