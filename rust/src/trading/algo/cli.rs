@@ -529,11 +529,12 @@ fn read_envelope(repo: &Path) -> Result<paper::Envelope, String> {
 
 /// A breach of any date since the first order that has no `CLEARED-<date>` file on origin/main blocks the start (--send and the order task). It reads the
 /// broker with GET only, and the file like the kill file: any error stops (fail closed).
-fn breach_start_gate(repo: &Path, now: i64) -> Result<(), String> {
+/// `sleeve` is the sleeve that starts: a stop that is NOT CHECKABLE blocks only its own sleeve.
+fn breach_start_gate(repo: &Path, sleeve: &str, now: i64) -> Result<(), String> {
     let env = read_envelope(repo)?;
     let data = report_data(repo, now).map_err(|e| format!("the breach check could not read the broker: {e}; no run starts (fail closed)"))?;
     let mut git = git_runner(repo.to_path_buf(), 60);
-    paper::breach_gate(&data, &env, &paper::scan_dates(&data), &mut |file| remote_file_exists(&mut git, file))
+    paper::breach_gate(&data, &env, sleeve, &paper::scan_dates(&data), &mut |file| remote_file_exists(&mut git, file))
 }
 
 /// `fa algo admit FILE`: exit 0 all admitted, 1 any refused, 64 usage.
@@ -779,7 +780,7 @@ fn run_targets(repo: &Path, o: &Opts) -> Result<i32, String> {
     let send = matches!(mode, Some(paper::Mode::Send(..)));
     let _order_lock = if send { Some(super::lock::acquire_sleeve(repo, &task.sleeve)?) } else { None };
     if send {
-        breach_start_gate(repo, now_utc())?;
+        breach_start_gate(repo, &task.sleeve, now_utc())?;
     }
     let (tdate, text) = remote_targets(&mut git, &today)?.ok_or("no targets file on origin/main: no order")?;
     let universe = super::targets::parse_universe(&read_file(&repo.join(super::targets::UNIVERSE_FILE))?);
@@ -1039,12 +1040,12 @@ fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
         if o.close_only {
             // A close-only run only sells the held call to close, so a breach does not block it (the breach of 6 e on the day before the last trading day
             // would otherwise block the very run that closes the call). The result of the gate is printed.
-            match breach_start_gate(repo, now_utc()) {
+            match breach_start_gate(repo, paper::sleeve_for(o.instrument), now_utc()) {
                 Ok(()) => println!("breach start gate: clear"),
                 Err(e) => println!("breach start gate: NOT applied to a close-only run (it only lowers the risk); a normal start would be refused: {e}"),
             }
         } else {
-            breach_start_gate(repo, now_utc())?;
+            breach_start_gate(repo, paper::sleeve_for(o.instrument), now_utc())?;
         }
     }
     let keys = Keys::read(repo).ok_or("no Alpaca keys: set APCA_API_KEY_ID and APCA_API_SECRET_KEY (environment or .env). They must be paper keys or data keys, never live keys")?;
