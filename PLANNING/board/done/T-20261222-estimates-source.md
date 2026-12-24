@@ -2,7 +2,7 @@
 id: T-20261222-estimates-source
 title: "Search a free source of consensus estimates and earnings dates with terms that permit our use"
 area: importer
-status: review
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: technology
@@ -26,3 +26,5 @@ estimates prints their date; search after row B3.
 - Price targets: no free source found.
 - Without an account: the next earnings date from the 8-K dates (`estimate_next`). Its error is not measured: `T-20261223-next-earnings-date-error`.
 - The owner decides if they want the account. Before use for about 500 companies: a written answer of Business Quant on the Free plan.
+
+2026-12-23 (Head of Technology): done. The page is on main. The account is row H1 of the owner page (`chiefs/louellet-git/staff/owner-actions.md`); a yes there starts a new ticket for the reader.

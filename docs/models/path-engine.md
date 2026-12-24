@@ -26,7 +26,8 @@ This document describes the engine. It does not describe the parameters of one t
    In the mode `sales_to_capital`, the margin is the operating margin. The engine then takes tax and reinvestment.
 4. Cost of capital of the year: `w (rf + beta x erp) + (1 - w)(rf + spread)(1 - tax)`. `rf` comes from the rate model.
 5. With `[failure]`, a path can fail. The company is then sold at a multiple of revenue.
-6. Terminal value: Gordon form on the cash flow of year N, with the limits of A-057.
+6. Terminal value: Gordon form on the cash flow of year N, with the limits of A-057. The key `terminal.cap_fade`
+   (`"end"` or `"last_year"`) adds the drift of the process to the target in the limit by the process. No key: the target alone.
 7. Value for each share = (present values - net debt) / shares.
 
 ## Outputs

@@ -51,7 +51,7 @@ impl Runner for Shared {
                 let seen = f.calls.lock().unwrap().iter().filter(|(s, _)| s == set).count();
                 let host = item.hosts[0].clone();
                 let why = "unreachable: 2 connection failures in a row (connection closed)";
-                return if seen >= *n { JobOutcome::new(Status::Blocked, "fred: unreachable").blocked_host(&host, why) } else { JobOutcome::new(Status::Failed, "connection closed") };
+                return if seen >= *n { JobOutcome::new(Status::Blocked, format!("{host}: unreachable")).blocked_host(&host, why) } else { JobOutcome::new(Status::Failed, "connection closed") };
             }
         }
         if let Some((_, _, why)) = f.fail.iter().find(|(s, k, _)| *s == item.set && *k == item.key) {
@@ -111,7 +111,7 @@ fn norm(text: &str) -> String {
 }
 
 fn env(sec: bool, keys: bool) -> EnvInfo {
-    EnvInfo { sec_contact: if sec { Ok("file sec_contact.toml".to_string()) } else { Err("no SEC contact found (test)".to_string()) }, keys: KeyInfo { tiingo: keys, alpaca: keys, fred: keys, fmp: keys } }
+    EnvInfo { sec_contact: if sec { Ok("file sec_contact.toml".to_string()) } else { Err("no SEC contact found (test)".to_string()) }, keys: KeyInfo { tiingo: keys, alpaca: keys, fmp: keys } }
 }
 
 #[test]
@@ -136,6 +136,16 @@ fn arguments() {
     for bad in [&["--only", "nope"][..], &["--bogus"], &["--only"], &["--max-minutes", "0"], &["--max-minutes", "x"], &["../x"], &["--status", "--force"], &["--only", "prices", "--skip", "prices"]] {
         assert!(parse_args(&v(bad)).is_err(), "{bad:?}");
     }
+}
+
+#[test]
+fn the_data_set_fred_is_not_in_only_skip_or_the_list() {
+    for flag in ["--only", "--skip"] {
+        let e = parse_args(&v(&[flag, "fred"])).unwrap_err();
+        assert!(e.starts_with(&format!("{flag}: unknown data set 'fred'; the data sets are sec, ")), "{e}");
+    }
+    assert!(ALL.iter().all(|d| d.name() != "fred"));
+    assert_eq!(DataSet::from_name("fred"), None);
 }
 
 #[test]
@@ -281,10 +291,10 @@ fn without_the_sec_contact_the_sec_sets_are_skipped_with_a_line_and_the_rest_run
 #[test]
 fn no_key_says_which_key_adds_which_source_and_a_key_removes_the_line() {
     let b = Bench::new("keys", "2026-11-19");
-    let (text, _, _) = b.run(&["IBM", "--only", "prices,fred,estimates"], env(true, false), b.fake());
+    let (text, _, _) = b.run(&["IBM", "--only", "prices,estimates"], env(true, false), b.fake());
     assert!(text.contains("key: APCA_API_KEY_ID and APCA_API_SECRET_KEY would add Alpaca"), "{text}");
-    assert!(text.contains("key: TIINGO_API_KEY would add Tiingo") && text.contains("key: FRED_API_KEY would add the FRED API"), "{text}");
-    let (text2, _, _) = b.run(&["IBM", "--only", "prices,fred,estimates", "--force"], env(true, true), b.fake());
+    assert!(text.contains("key: TIINGO_API_KEY would add Tiingo") && text.contains("key: FMP_API_KEY would add revenue estimates"), "{text}");
+    let (text2, _, _) = b.run(&["IBM", "--only", "prices,estimates", "--force"], env(true, true), b.fake());
     assert!(!text2.contains("key: "), "{text2}");
     // The text never has a value of a key: it has only the names.
     assert!(!text.contains("secret") || text.contains("APCA_API_SECRET_KEY"));
@@ -356,13 +366,13 @@ fn a_host_that_fails_in_the_same_way_in_sequence_is_reported_one_time_and_its_it
     let b = Bench::new("unreach", "2026-11-19");
     let mut fake = b.fake();
     // The fake answers like the real runner: the second failure of the host stops it; the later items are blocked.
-    fake.unreachable = Some((DataSet::Fred, 2));
-    let (text, code, fake) = b.run(&["--only", "fred,gsw"], env(true, false), fake);
+    fake.unreachable = Some((DataSet::Estimates, 2));
+    let (text, code, fake) = b.run(&["AAA", "BBB", "CCC", "DDD", "--only", "estimates,gsw"], env(true, false), fake);
     assert_eq!(code, 1, "{text}");
-    let fred_calls = fake.calls.lock().unwrap().iter().filter(|(s, _)| *s == DataSet::Fred).count();
-    assert_eq!(fred_calls, 2, "no request after the second failure");
+    let calls = fake.calls.lock().unwrap().iter().filter(|(s, _)| *s == DataSet::Estimates).count();
+    assert_eq!(calls, 2, "no request after the second failure");
     assert!(text.contains("gsw 1 updated"), "the other host finishes: {text}");
-    assert!(text.contains("fred 0 updated") && text.contains("failed data set(s): fred"), "{text}");
+    assert!(text.contains("estimates 0 updated") && text.contains("failed data set(s): estimates"), "{text}");
     assert!(text.contains("BLOCKED for this run (unreachable") , "{text}");
     assert!(!text.contains("https://"), "the summary has no URL: {text}");
 }

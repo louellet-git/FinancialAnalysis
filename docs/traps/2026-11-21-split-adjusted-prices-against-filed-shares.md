@@ -11,3 +11,6 @@ Three more facts about the table (`<cache>/_corporate/splits.csv`):
 - A row with `source` = "alpaca corporate actions; no SEC fact" or "not confirmed by SEC" has a simple factor that no SEC cover count could confirm. A person can drop it in `rust/src/market/splits_corrections.csv`.
 
 *Evidence:* `fa splits get` (2026-11-21: BKNG 2026-04-06, factor 25; the cover count steps 25 times), `docs/DATA-SOURCES.md` (rows "Daily prices" and "Stock splits"), `rust/src/market/splits.rs` (tests).
+
+*2026-12-23:* do not run `fa splits get` on the shared store. It writes the whole table again, and the 15 rows that cite an SEC filing as the source would lose that text
+(ticket `T-20261223-splits-get-keeps-sources`).

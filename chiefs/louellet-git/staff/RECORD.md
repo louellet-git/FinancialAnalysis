@@ -1889,3 +1889,45 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
   window of 380,000 tokens (source "experiment"), so the test of row B2 is in part in place.
 - Board: 55 open tickets (72 at the start of the push).
 
+## 2026-12-23, 21:54 UTC: state after the wake; one more row for him
+
+- All work of Technology, Quant Research and Fundamental Research is on the remote; nothing was lost at the
+  stop. No control and no alarm missed a run from 12:00 to 16:00 UTC (Quality and Risk). Each head accepted
+  its share; I read the costs at my two looks each day (marks: Technology 1,585 USD, Fundamental 1,200, Quant
+  789).
+- On main: the model documents, all seven parts (660, 662, 665); the debt bridge rule R3 (667); the terminal
+  growth study, "not decided by data", switch off. Board: 50 open tickets.
+- Fundamental Research has no ticket that it can start (DUOL and ORCL wait for the owner; captive finance is
+  blocked). Its slots stay empty by my order. Row K1 of `owner-actions.md`: DUOL depth and the ORCL report,
+  with my recommendation (screening only; no ORCL report now).
+- 22:53 UTC: Technology has no open ticket that can start (11 USD since the reset, its read). The rest of the
+  refactoring and three branches of Quant wait behind pull request 562; the BLS series wait for a person to
+  read the BLS terms (row H2); the parked tickets stay parked; `T-20261120-sync-chains` closes with its
+  reason. Technology does reviews and faults only. The board is now limited by the answers of the owner, and
+  pull request 562 is the first of them.
+
+## 2026-12-24, 18:34 UTC: his own word in my session
+
+- Exact: "Don't ask me, take ownership." It answers my question "Do you want me to merge pull requests 562 and
+  577 into main of FinancialAnalysis?" (my report of 2026-12-23 23:00 UTC).
+- What I take from it: I decide each open item that a decision can close, and I end no report with a question.
+  What stays his, because only his hand can do it or a control says so: an account, a key, a payment, an
+  outside message, a real-money order, his private data, and the fall limit of the base sleeve (rule of
+  Quality and Risk, 2026-12-23: only a value that he typed goes in the file).
+- Done at 18:40 UTC: pull request 577 merged (documents only; commit e08d683). Pull request 562: I run the full
+  `fa` test suite on its merge with the present main first, because its check ran on the main of 2026-12-22.
+- My decisions of today (owner page updated):
+  - K1: DUOL gets screening output only; no ORCL report now. Both tickets close with this reason. Reason: the
+    base of the firm is the market, and no single-stock line is open.
+  - H1: no account at Business Quant now. The commands print the date of the estimates.
+  - H2: the terms of Nasdaq and of the BLS count as "no automated read" until a person reads them. The old
+    Nasdaq files are frozen like the Yahoo files; payrolls and the CPI get no new read.
+  - J1: we work on the safe side (the ruling of Quality and Risk stays). No question goes to Alpaca. The
+    question comes back before any step to a business or to real money.
+  - The fall limit: the run of the base sleeve gives the table for a range of limits; the paper sleeve does
+    not start before he types one number. No work waits for it.
+- 19:03 UTC: pull request 562 merged (commit a769a4f). Before the merge: the full `fa` suite on its merge with
+  the present main: 2,363 passed, 0 failed, 9 ignored. No rust file of main changed between the run and the
+  merge. The permission check of my session let both merges pass after his word. I told Quant Research (its
+  three branches go to the gate now), Quality and Risk and Technology. The six order firings stay off.
+

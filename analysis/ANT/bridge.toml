@@ -1,0 +1,44 @@
+# Net-debt bridge of ANT, line by line. Read by `fa dcf bridge` (rust/src/dcf/bridge.rs, rule R3).
+# First pass. No review examined this bridge. Claude models made the model of ANT, and Anthropic makes Claude:
+# read each judgment with that fact in mind.
+# The only source document is public: the final prospectus of Anthropic, PBC (form 424B4, filed 2026-11-19,
+# accession 0001628280-26-074944). "Lnnnn" is a line of its text file (analysis/ANT/research-ledger.md).
+# The amounts (dollars) are those of analysis/ANT/driver_model.toml, comments.
+
+balance_date = "2026-09-30, cash pro forma as adjusted for the offering"
+net_debt = -230677000000.0
+review = "not reviewed"
+
+[[lines]]
+name = "Cash, cash equivalents and short-term investments, pro forma as adjusted"
+amount = 232351000000.0
+sign = "-"
+source = "424B4 prospectus, L1516 (research-ledger.md, section 6.2)"
+reason = "A stock. The margin is without interest income (driver_model.toml, comments, rule F15)."
+
+[[lines]]
+name = "Finance lease liabilities"
+amount = 1674000000.0
+sign = "+"
+source = "424B4 prospectus, L5278 (driver_model.toml, comments)"
+reason = "Debt: the principal payments are financing flows, not in the margin."
+
+[[left_out]]
+name = "Operating leases (2,810 million; L4514 and L4517)"
+reason = "Their flow is in the margin."
+
+[[left_out]]
+name = "Restricted cash (2,540 million; L4505)"
+reason = "Not counted (driver_model.toml, comments)."
+
+[[left_out]]
+name = "Credit facility"
+reason = "Not drawn."
+
+[[left_out]]
+name = "Convertible notes (109,742 million at fair value; L1517)"
+reason = "They are in the share count as converted shares, so they are not in the net debt."
+
+[[left_out]]
+name = "Purchase and lease commitments (900.9 billion; L1655)"
+reason = "Future operating costs: they are in the margin."

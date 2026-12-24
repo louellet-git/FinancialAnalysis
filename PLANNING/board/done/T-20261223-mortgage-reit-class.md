@@ -2,11 +2,11 @@
 id: T-20261223-mortgage-reit-class
 title: "Mortgage REITs in the class standard get a cash-flow value: refuse them"
 area: importer
-status: review
+status: done
+merged: pull request 662 (867d30c3), 2026-12-23
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
-order: 3
 story: E3.S1
 branch: claude/debt-market-value
 created: 2026-12-23
@@ -19,3 +19,5 @@ For a lender, debt is the raw material, so this value has no clear meaning. DX (
 - Rule, from the facts of the last fiscal year: no current-assets total, claims (loans, securities, servicing rights) of 25% or more of the assets, and interest of 15% or more of revenue.
 - 8 of 2,003 names change, all in the next 1000: STWD, RITM, PFSI, FMCC, EFC and AGM lose a value; ARR and HASI had none, and now have this reason. All other rows are equal in each column.
 - Limit: on past dates the rule misses some years (STWD 2013 to 2021, RITM 2021), because the loan tags of these years are not in the company facts.
+
+**Closed 2026-12-23.** Added by the gate: on dates from about 2024-02-29 to 2025-02-27 the rule refuses KKR also (A-055).
