@@ -2,7 +2,7 @@
 id: T-20261209-evening-rehearsal
 title: An evening rehearsal of the next start: the start gate and the admission, read-only, in a new container after the close
 area: trading
-status: in-progress
+status: backlog
 owner: louellet-git
 head: quant
 story: E4.S7
@@ -18,3 +18,5 @@ Requested by the Head of Staff on 2026-12-09, after the fifth false stop in six 
 
 2026-12-22: `fa algo gate` is in the targets batch, and PR 530 is closed. The command now looks at every sleeve and every date. No sleeve sends orders now, so there is no evening task: the daily
 report has the same reads. The evening task (admit, gate, report) starts with the firings of the March rebalance, the evening before the first start.
+
+2026-12-24: `fa algo gate` is on main (pull request 679). Still open: the scheduled evening task, before the first start of the March rebalance.
