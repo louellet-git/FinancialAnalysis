@@ -84,10 +84,6 @@ pub fn parse_page(page: &Value) -> Result<Vec<Split>, String> {
     Ok(out)
 }
 
-/// Alpaca writes `BRK.B`; the store writes `BRK-B`.
-pub fn to_alpaca_symbol(t: &str) -> String {
-    t.replace('-', ".")
-}
 pub fn from_alpaca_symbol(s: &str) -> String {
     s.to_uppercase().replace('.', "-")
 }
@@ -251,7 +247,7 @@ mod tests {
         assert_eq!((rows[1].ticker.as_str(), rows[1].factor, rows[1].kind.as_str()), ("BRK-B", 0.1, "reverse"));
         assert!(parse_page(&serde_json::json!({"corporate_actions": null})).unwrap().is_empty());
         assert!(parse_page(&serde_json::json!({"message": "forbidden"})).unwrap_err().contains("forbidden"));
-        assert_eq!(to_alpaca_symbol("BRK-B"), "BRK.B");
+        assert_eq!(crate::market::alpaca::api_symbol("BRK-B"), "BRK.B");
     }
 
     #[test]

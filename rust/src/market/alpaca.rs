@@ -294,7 +294,8 @@ impl Client {
     }
 }
 
-/// Alpaca writes a share class with a dot (`BRK.B`).
+/// The ONE function from a store name to an Alpaca symbol: Alpaca writes a share class with a dot (`BRK.B`), the store with a dash (`BRK-B`).
+/// Each stock read uses it, and keeps the answer under the store name.
 pub fn api_symbol(ticker: &str) -> String {
     ticker.to_uppercase().replace('-', ".")
 }

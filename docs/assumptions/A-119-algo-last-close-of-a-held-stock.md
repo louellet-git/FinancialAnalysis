@@ -27,7 +27,7 @@ In all other cases the stop of the sleeve is NOT CHECKABLE. An option has no suc
 | The same rule for an option | The value of an option can change much in one day with no trade |
 
 ## Why this choice
-A day with a bar of SPY and no bar of the name is a day with no trade of the name in the source, so its last trade is the
+A day with a bar of SPY and no bar of the name is a day with no IEX trade of the name (the source is the IEX feed; the name can trade on other venues, and the one-session limit is the bound), so its last IEX trade is the
 last known price. `sleeve_pnl_path` already used this price for the peak and for the previous close.
 
 ## Effect on the result

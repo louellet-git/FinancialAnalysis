@@ -17,6 +17,9 @@ use std::path::PathBuf;
 pub const MAX_SPREAD_SHARE: f64 = 0.01;
 /// The id segment of the orders of the rule (`fa-<date>-dcf-stocks-targets-<TICKER>-NNNN`).
 pub const RULE_ID: &str = "targets";
+/// The requests of the minute budget that one buy needs (the account read and the order). The quote reads leave them free (the account first, then
+/// the quotes), and an order action waits while the budget has less.
+const ORDER_REQUESTS: usize = 2;
 
 /// Is an error text the broker's reject of a fractional order (HTTP 403 or 422 that names a fraction)? It is a refusal of that order.
 /// Is an error text the broker's reject of a fractional order (an HTTP 4xx whose reason names a fraction or the order type; 6 g amended)? Any
@@ -69,6 +72,8 @@ pub struct TargetsRun {
     /// Names with an order of the rule today (one order a name a day).
     done_today: BTreeSet<String>,
     alerted: BTreeSet<String>,
+    /// The names whose buy waits for a sell with no usable quote (one journal line a name).
+    wait_logged: BTreeSet<String>,
     pub orders_today: usize,
     pub cap: usize,
     pub order_day: Option<i32>,
@@ -76,6 +81,10 @@ pub struct TargetsRun {
     open: Vec<TOrd>,
     counter: usize,
     quotes: BTreeMap<String, (i64, f64, f64)>,
+    /// The names whose quote was asked for at least once in this process.
+    asked: BTreeSet<String>,
+    /// The names whose last read gave no fresh two-sided quote (one-sided, old or not readable): the plan leaves them out until a good read.
+    no_quote: BTreeSet<String>,
     turn: usize,
     now_ms: i64,
     window: Window,
@@ -99,6 +108,8 @@ pub struct TargetsRun {
     extra_plan: Option<BTreeMap<String, (Side, i64)>>,
     /// The cap of the day is set once the plan of the order day is known (the names whose target is not the held position).
     cap_set: bool,
+    /// The sells of the rule of the day: name -> the units that the sleeve keeps after the sell. A name above it is not sold yet.
+    sell_down_to: BTreeMap<String, i64>,
     /// (Gate cycle 2) The names that got an order of the rule on the order day of the targets file (sent, from the broker history or this
     /// firing). A target name off its target without one is never retried (6 g: no new sizing): an ALERT at the end of each order day.
     day0_ordered: BTreeSet<String>,
@@ -137,6 +148,7 @@ impl TargetsRun {
             whole_names: BTreeSet::new(),
             done_today: BTreeSet::new(),
             alerted: BTreeSet::new(),
+            wait_logged: BTreeSet::new(),
             orders_today: 0,
             cap: 0,
             order_day: None,
@@ -144,6 +156,8 @@ impl TargetsRun {
             open: vec![],
             counter: 0,
             quotes: BTreeMap::new(),
+            asked: BTreeSet::new(),
+            no_quote: BTreeSet::new(),
             turn: 0,
             now_ms: 0,
             window: paper::window_for(16 * 3600),
@@ -160,6 +174,7 @@ impl TargetsRun {
             stop_numbers: None,
             extra_plan: None,
             cap_set: false,
+            sell_down_to: BTreeMap::new(),
             day0_ordered: BTreeSet::new(),
             cap_logged: false,
             close_parts: BTreeSet::new(),
@@ -304,7 +319,7 @@ impl TargetsRun {
         }
         let names: Vec<String> = self.targets.iter().map(|t| t.ticker.clone()).collect();
         for n in names {
-            let f = self.get(&format!("/v2/assets/{n}")).and_then(|v| targets::parse_asset(&v));
+            let f = self.get(&format!("/v2/assets/{}", crate::market::alpaca::api_symbol(&n))).and_then(|v| targets::parse_asset(&v));
             if let Err(e) = &f {
                 self.log(json!({"kind": "targets_note", "ticker": n, "note": format!("the asset flags are not readable ({e}): whole shares (fail closed)")}));
             }
@@ -382,6 +397,7 @@ impl TargetsRun {
             let rem = paper::dcf_remaining(&report_orders, &self.tdate, &today);
             self.cap = targets::order_day_cap(rem.len());
             self.cap_set = true;
+            self.sell_down_to = rem.iter().filter(|(_, (side, _))| *side == Side::Sell).map(|(n, (_, left))| (n.clone(), (self.held.get(n).copied().unwrap_or(0) - left).max(0))).collect();
             self.extra_plan = Some(rem);
         }
         let line = match self.order_day {
@@ -432,18 +448,27 @@ impl TargetsRun {
         self.poll_open();
         let mut names: Vec<String> = self.targets.iter().map(|t| t.ticker.clone()).collect();
         names.extend(self.held.keys().filter(|k| !names.contains(k)).cloned().collect::<Vec<_>>());
-        if !names.is_empty() && self.budget.left(now_ms) > 0 {
+        if !names.is_empty() && self.budget.left(now_ms) > ORDER_REQUESTS {
             let n = names[self.turn % names.len()].clone();
             self.turn += 1;
             self.budget.take(now_ms);
+            self.asked.insert(n.clone());
             match quote(&n) {
                 Ok(q) => {
+                    if now_ms - q.0 > super::source::STALE_SECS * 1000 {
+                        self.no_quote.insert(n.clone());
+                    } else {
+                        self.no_quote.remove(&n);
+                    }
                     self.quotes.insert(n, q);
                 }
-                Err(e) => self.log(json!({"kind": "targets_note", "ticker": n, "note": format!("the quote is not readable: {e}")})),
+                Err(e) => {
+                    self.log(json!({"kind": "targets_note", "ticker": n, "note": format!("the quote is not readable: {e}")}));
+                    self.no_quote.insert(n);
+                }
             }
         }
-        if !self.open.is_empty() {
+        if !self.open.is_empty() || self.budget.left(now_ms) < ORDER_REQUESTS {
             return;
         }
         if let Some((n, step)) = self.pending_close.first().cloned() {
@@ -554,6 +579,18 @@ impl TargetsRun {
         self.quotes.get(n).map(|q| (q.1 + q.2) / 2.0).or_else(|| self.fill_prices.get(n).copied())
     }
 
+    /// The held names that the rule sells and that are not sold yet, whatever the reason: a sell of the plan of the day that is not filled (not sent,
+    /// refused or open), or a name with no usable quote that is not in the file, is worth more than its target at the last known price, or has no
+    /// known price.
+    fn unsold_names(&self) -> Vec<String> {
+        let over = |n: &String, u: i64| {
+            let goal = self.targets.iter().find(|t| t.ticker == *n).map_or(0.0, |t| t.weight * self.capital);
+            self.mark(n).is_none_or(|m| m * u as f64 / UNITS_PER_SHARE as f64 > goal)
+        };
+        let no_quote = |n: &String, u: i64| self.no_quote.contains(n) && !self.done_today.contains(n) && over(n, u);
+        self.held.iter().filter(|(n, u)| **u > 0 && (self.sell_down_to.get(*n).is_some_and(|keep| **u > *keep) || no_quote(n, **u))).map(|(n, _)| n.clone()).collect()
+    }
+
     fn mid(&self, n: &str) -> Option<f64> {
         let (t, b, a) = *self.quotes.get(n)?;
         (self.now_ms - t <= super::source::STALE_SECS * 1000).then_some((a + b) / 2.0)
@@ -595,9 +632,9 @@ impl TargetsRun {
         if let Some(rem) = self.extra_plan.clone() {
             return self.next_extra_order(&rem);
         }
-        // The order day: the cap needs the plan of every name (the names whose target is not the held position), so the first order waits until each
-        // name of the file and each held name has a quote.
-        if !self.cap_set && self.targets.iter().map(|t| &t.ticker).chain(self.held.keys()).any(|n| !self.quotes.contains_key(n)) {
+        // The order day: the cap needs the plan of every name (the names whose target is not the held position), so the first order waits until the
+        // quote of each name of the file and each held name was asked for once. A name with no usable quote does not hold the day.
+        if !self.cap_set && self.targets.iter().map(|t| &t.ticker).chain(self.held.keys()).any(|n| !self.asked.contains(n)) {
             return;
         }
         let held: Vec<(String, f64)> = self.held.iter().map(|(s, u)| (s.clone(), *u as f64 / UNITS_PER_SHARE as f64)).collect();
@@ -611,15 +648,20 @@ impl TargetsRun {
         if !self.cap_set {
             // 6 g (gate cycle 1, MAJ 3): n = the names whose target is not the held position: the plan of every name at its last quote (also one
             // that is some seconds old), written to the journal (the order day's plan).
-            let any_price = |n: &str| self.quotes.get(n).map(|q| super::option::cents_down(q.2));
+            // A held name with no quote is sized at its fill price. A name of the file that is not held and has no price is off its target.
+            let any_price = |n: &str| self.quotes.get(n).map(|q| super::option::cents_down(q.2)).or_else(|| self.held.contains_key(n).then(|| self.fill_prices.get(n).copied()).flatten());
             let (all, _) = targets::plan(&self.targets, &held, self.capital, &any_price, &rule, &facts);
-            let cap = targets::order_day_cap(all.len());
-            let line = json!({"kind": "targets_cap", "names_off_target": all.len(), "cap": cap, "plan": all.iter().map(|o| json!({"ticker": o.ticker, "sell": o.sell, "qty": format!("{:.4}", o.qty)})).collect::<Vec<_>>()});
-            cap_line = Some((cap, line));
+            let unpriced: Vec<&str> = self.targets.iter().filter(|t| t.weight > 0.0 && any_price(&t.ticker).is_none() && !self.held.contains_key(&t.ticker) && facts(&t.ticker).is_none_or(|f| f.tradable)).map(|t| t.ticker.as_str()).collect();
+            let off = all.len() + unpriced.len();
+            let cap = targets::order_day_cap(off);
+            let line = json!({"kind": "targets_cap", "names_off_target": off, "cap": cap, "no_price": unpriced, "plan": all.iter().map(|o| json!({"ticker": o.ticker, "sell": o.sell, "qty": format!("{:.4}", o.qty)})).collect::<Vec<_>>()});
+            let down_to = all.iter().filter(|o| o.sell).map(|o| (o.ticker.clone(), (self.held.get(&o.ticker).copied().unwrap_or(0) - (o.qty * UNITS_PER_SHARE as f64).round() as i64).max(0))).collect();
+            cap_line = Some((cap, line, down_to));
         }
-        if let Some((cap, line)) = cap_line {
+        if let Some((cap, line, down_to)) = cap_line {
             self.cap = cap;
             self.cap_set = true;
+            self.sell_down_to = down_to;
             self.log(line);
         }
         for n in notes.into_iter().filter(|n| n.starts_with("ALERT")) {
@@ -629,7 +671,7 @@ impl TargetsRun {
                 self.log(json!({"kind": "targets_alert", "alert": n}));
             }
         }
-        let pending: Vec<targets::PlannedOrder> = plan.into_iter().filter(|o| !self.done_today.contains(&o.ticker)).collect();
+        let pending: Vec<targets::PlannedOrder> = plan.into_iter().filter(|o| !self.done_today.contains(&o.ticker) && !self.no_quote.contains(&o.ticker)).collect();
         let sells_left = pending.iter().any(|o| o.sell);
         // Sells first: a sell of a name with no fresh quote holds the buys back; held names that are sold in full have a quote in turn too.
         let Some(o) = pending.into_iter().find(|o| o.sell || !sells_left) else { return };
@@ -652,7 +694,7 @@ impl TargetsRun {
     /// An extra day (6 g): only the names of the order day that are not filled, with their remaining units from the order day's plan (never sized
     /// again from today's equity and ask). Sells first; a whole-share rule rounds the remaining units down to whole shares.
     fn next_extra_order(&mut self, rem: &BTreeMap<String, (Side, i64)>) {
-        let mut todo: Vec<(&String, &(Side, i64))> = rem.iter().filter(|(n, _)| !self.done_today.contains(*n)).collect();
+        let mut todo: Vec<(&String, &(Side, i64))> = rem.iter().filter(|(n, _)| !self.done_today.contains(*n) && !self.no_quote.contains(*n)).collect();
         todo.sort_by_key(|(_, (side, _))| *side == Side::Buy);
         let Some((n, (side, left))) = todo.first().map(|(n, x)| ((*n).clone(), **x)) else { return };
         if self.mid(&n).is_none() {
@@ -732,8 +774,8 @@ impl TargetsRun {
             return;
         }
         self.sent_ms.retain(|t| *t > self.now_ms - 60_000);
-        if self.sent_ms.len() >= paper::LIMITS.orders_per_min {
-            // The order waits for the window: a person's close keeps the name to do (and its one closing order above the cap).
+        if self.sent_ms.len() >= paper::LIMITS.orders_per_min || self.budget.left(self.now_ms) < if sell { 1 } else { ORDER_REQUESTS } {
+            // The order waits for the window (of the orders, or of the request budget; it is not a refusal): a person's close keeps the name to do (and its one closing order above the cap).
             if person {
                 self.done_today_close.remove(n);
                 if segment == paper::CLOSE_CAP_ID {
@@ -766,6 +808,24 @@ impl TargetsRun {
             // loss of a held name is never counted as cash.
             let open_buys: f64 = self.open.iter().filter(|o| !o.sell).map(|o| (o.units - o.filled) as f64 / UNITS_PER_SHARE as f64 * self.mark(&o.ticker).unwrap_or(0.0)).sum();
             let own_cash = self.start_capital + self.cash_all - open_buys;
+            // A buy ahead of a sell that is not done (6 g, Quality and Risk, 2026-12-22): the name to sell counts as still held, at its full value,
+            // in the sleeve's cash and in its gross exposure. A buy that does not fit waits for the sell; it is not a refusal of the day.
+            let waiting = self.unsold_names();
+            if !waiting.is_empty() {
+                let gross: Option<f64> = self.held.iter().filter(|(_, u)| **u != 0).map(|(s, u)| self.mark(s).map(|m| m * *u as f64 / UNITS_PER_SHARE as f64)).sum();
+                let why = match gross {
+                    None => Some("a held name has no known price".to_string()),
+                    Some(g) if g + open_buys + value > self.capital * paper::LIMITS.gross_pct / 100.0 => Some(format!("the gross exposure {g:.2} USD plus {open_buys:.2} USD of open buys plus {value:.2} USD is over the sleeve capital {:.2} USD", self.capital)),
+                    Some(_) if value > own_cash => Some(format!("the sleeve's own cash: {value:.2} USD is over {own_cash:.2} USD")),
+                    Some(_) => None,
+                };
+                if let Some(why) = why {
+                    if self.wait_logged.insert(n.to_string()) {
+                        self.log(json!({"kind": "targets_note", "ticker": n, "note": format!("the buy waits for the sell of {}: {why}", waiting.join(", "))}));
+                    }
+                    return;
+                }
+            }
             if value > own_cash {
                 return refuse(self, format!("the sleeve's own cash: {value:.2} USD is over {own_cash:.2} USD"), true);
             }
@@ -961,7 +1021,9 @@ impl TargetsRun {
         }
     }
 
-    pub fn finish(&mut self) {
+    /// `now_ms`: the time at the end of the run (the order day is over from the last time of an order).
+    pub fn finish(&mut self, now_ms: i64) {
+        self.now_ms = now_ms;
         self.no_order_alerts();
         // A 6 g close whose part did not close (after a send, a cancel, a reject or a refusal): an ALERT; a person closes it.
         let open_parts: Vec<String> = self.close_parts.iter().filter(|n| self.held.get(*n).copied().unwrap_or(0) > 0 && !self.pending_close.iter().any(|(p, _)| p == *n)).cloned().collect();
@@ -978,13 +1040,19 @@ impl TargetsRun {
         self.log(json!({"kind": "targets_end", "orders_today": self.orders_today, "held": self.held.iter().map(|(s, u)| (s.clone(), paper::fmt_units(*u))).collect::<BTreeMap<_, _>>()}));
     }
 
-    /// (Gate cycle 2) At the end of the order day and of each extra day (a rule run only): each name of the targets file that got NO order of the
+    /// (Gate cycle 2) At the end of the order day and of each run of an extra day (a rule run only): each name of the targets file that got NO order of the
     /// rule on the order day (no fresh quote, a refusal, the cap, a missed firing) and is not held at its target gets an ALERT. It is never retried
     /// on the extra days (6 g: the extra days take only the remaining quantity of the orders of the order day; no new sizing). The scorecard counts
     /// it as not bought. "Not held at its target": in the plan at the last mark (quote mid, else the last fill price); a name with no mark at all
     /// is not known to be at its target, so it gets the ALERT too (fail loud).
     fn no_order_alerts(&mut self) {
         if self.person.is_some() || self.order_day.is_none() {
+            return;
+        }
+        // On the order day a later run of the day can still order the name: the ALERT waits for the end of the order day (the last time of an order),
+        // or for a stop or a kill that ends the day of this sleeve. An extra day writes it at the end of each run.
+        let tod = crate::market::alpaca::ny_day(self.now_ms.div_euclid(1000)).1;
+        if self.order_day == Some(0) && tod < self.window.latest && self.stop_scope.is_none() && !self.kill_present() {
             return;
         }
         let held: Vec<(String, f64)> = self.held.iter().map(|(s, u)| (s.clone(), *u as f64 / UNITS_PER_SHARE as f64)).collect();
@@ -1302,7 +1370,7 @@ mod tests {
         r.start(ms(T, 15, 50), &[], &BTreeSet::new()).unwrap();
         r.step(ms(T, 15, 50), &mut quotes(ms(T, 15, 50)));
         r.step(ms(T, 15, 56), &mut quotes(ms(T, 15, 56)));
-        r.finish();
+        r.finish(ms(T, 15, 56));
         assert!(posts(&b).iter().all(|o| o["type"] != "market"), "no market order from 15:55");
         assert!(buf.lines().iter().any(|v| v["kind"] == "targets_alert" && v["alert"].as_str().unwrap().contains("a person closes it")));
     }
@@ -1319,7 +1387,7 @@ mod tests {
         b.borrow_mut().equity = 99_000.0;
         assert!(run(&b, vec![target("AAA", 0.05)], &Buf::default()).start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap_err().contains("account daily loss stop"));
         // The sleeve's own cash: a sleeve that holds 19,500 USD of BBB (bought today, so no sell of BBB today: one order a name a day) has 500 USD
-        // of its own: the buy of 1,000 USD of AAA is refused, although the account has the cash.
+        // of its own: the buy of 1,000 USD of AAA does not go, although the account has the cash. BBB is not in the file, so AAA waits for its sell.
         let b = broker();
         b.borrow_mut().orders.push(json!({"id": "x1", "client_order_id": "fa-2027-03-22-dcf-stocks-targets-BBB-0001", "symbol": "BBB", "side": "buy", "status": "filled", "qty": "195", "filled_qty": "195", "filled_avg_price": "100", "submitted_at": "2027-03-22T13:40:00Z"}));
         b.borrow_mut().positions.push(("BBB".into(), "195".into()));
@@ -1327,7 +1395,8 @@ mod tests {
         let mut r = run(&b, vec![target("AAA", 0.05)], &buf);
         r.start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap();
         loop_for(&mut r, ms(T, 10, 0), 10);
-        assert!(buf.lines().iter().any(|v| v["kind"] == "targets_refused" && v["ticker"] == "AAA" && v["reason"].as_str().unwrap().contains("the sleeve's own cash")), "{:?}", buf.lines());
+        assert!(buf.lines().iter().any(|v| v["kind"] == "targets_note" && v["ticker"] == "AAA" && v["note"].as_str().unwrap().contains("the buy waits for the sell of BBB")), "{:?}", buf.lines());
+        assert!(ordered(&b).iter().all(|n| n != "AAA"));
         // A kill file stops the run: the open orders are cancelled, the positions are kept.
         let dir = std::env::temp_dir().join(format!("fa-targets-kill-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
@@ -1639,7 +1708,7 @@ mod tests {
         }
         let p = posts(&b);
         assert_eq!(p.iter().map(|o| (o["symbol"].as_str().unwrap(), o["qty"].as_str().unwrap())).collect::<Vec<_>>(), vec![("AAA", "4.9950")]);
-        r.finish();
+        r.finish(ms("2027-03-23", 15, 55));
         let alerts: Vec<String> = buf.lines().iter().filter(|v| v["kind"] == "targets_alert").map(|v| v["alert"].as_str().unwrap().to_string()).collect();
         assert!(alerts.iter().any(|a| a.starts_with("ALERT: BBB: no order of the rule on the order day 2027-03-22") && a.contains("day 1 of 3") && a.contains("not retried")), "{alerts:?}");
         assert!(alerts.iter().all(|a| !a.starts_with("ALERT: AAA")), "AAA had an order on the order day: {alerts:?}");
@@ -1715,7 +1784,7 @@ mod tests {
         loop_for(&mut r, ms(T, 10, 0), 10);
         assert_eq!(posts(&b).iter().map(|o| o["qty"].as_str().unwrap().to_string()).collect::<Vec<_>>(), vec!["9.9950", "9"], "the fractional order and its whole-share fallback were sent; both were refused");
         assert!(!r.day0_ordered.contains("AAA"), "{:?}", r.day0_ordered);
-        r.finish();
+        r.finish(ms(T, 15, 55));
         assert!(buf.lines().iter().any(|v| v["kind"] == "targets_alert" && v["alert"].as_str().unwrap().starts_with("ALERT: AAA: no order of the rule on the order day")));
     }
 
@@ -1733,7 +1802,7 @@ mod tests {
         let mut got: Vec<String> = posts(&b).iter().map(|o| o["symbol"].as_str().unwrap().to_string()).collect();
         got.sort();
         assert_eq!(got, vec!["AAA", "CCC"]);
-        r.finish();
+        r.finish(ms(T, 15, 55));
         let alerts: Vec<String> = buf.lines().iter().filter(|v| v["kind"] == "targets_alert").map(|v| v["alert"].as_str().unwrap().to_string()).collect();
         assert_eq!(alerts.iter().filter(|a| a.contains("no order of the rule on the order day")).count(), 1, "{alerts:?}");
         assert!(alerts.iter().any(|a| a.starts_with("ALERT: BBB: no order of the rule on the order day 2027-03-22") && a.contains("day 0 of 3")), "{alerts:?}");
@@ -1769,15 +1838,15 @@ mod tests {
 
     #[test]
     fn the_sleeve_cash_is_the_capital_plus_the_cash_flows_so_a_loss_is_not_cash() {
-        // 195 BBB bought today at 100 (19,500 of the capital 20,000); now BBB is 50. Marked positions would leave 20,000 - 9,750 = 10,250 "cash";
-        // the cash flows leave 500: the buy of 1,000 USD of AAA is refused.
+        // 195 BBB bought today at 100 (19,500 of the capital 20,000); now BBB is 5, below its target of 1,000 USD, so no sell is open. Marked positions
+        // would leave 20,000 - 975 = 19,025 "cash"; the cash flows leave 500: the buy of 1,000 USD of AAA is refused.
         let b = broker();
         hist(&b, "fa-2027-03-22-dcf-stocks-targets-BBB-0001", "BBB", "buy", "195", "195", "filled", "100");
         b.borrow_mut().positions.push(("BBB".into(), "195".into()));
-        b.borrow_mut().prices.insert("BBB".into(), 50.0);
+        b.borrow_mut().prices.insert("BBB".into(), 5.0);
         let closes: paper::DailyCloses = Box::new(|_: &[String], _: &str, _: &str| Ok(vec![]));
         let buf = Buf::default();
-        let mut r = run(&b, vec![target("AAA", 0.05)], &buf).with_closes(closes);
+        let mut r = run(&b, vec![target("AAA", 0.05), target("BBB", 0.05)], &buf).with_closes(closes);
         // The fall of BBB is itself a stop: this test looks at the cash only, so the stops of the start are not read here.
         let _ = r.start(ms(T, 10, 0), &[], &BTreeSet::new());
         r.prev_close_value = 0.0;
@@ -1789,7 +1858,7 @@ mod tests {
         }
         for k in 0..10 {
             let t = ms(T, 10, 0) + k * 5_000;
-            r.step(t, &mut |s: &str| Ok((t - 500, if s == "BBB" { 49.95 } else { 99.95 }, if s == "BBB" { 50.05 } else { 100.05 })));
+            r.step(t, &mut |s: &str| Ok((t - 500, if s == "BBB" { 4.99 } else { 99.95 }, if s == "BBB" { 5.01 } else { 100.05 })));
         }
         assert!(posts(&b).is_empty());
         assert!(buf.lines().iter().any(|v| v["kind"] == "targets_refused" && v["reason"].as_str().unwrap().contains("the sleeve's own cash")), "{:?}", buf.lines().iter().filter(|v| v["kind"] == "targets_refused").collect::<Vec<_>>());
@@ -1812,7 +1881,7 @@ mod tests {
         b.borrow_mut().fill = false;
         loop_for(&mut r, ms(T, 10, 0) + 10_000, 12);
         assert!(posts(&b).iter().any(|o| o["type"] == "market"), "the market part was sent");
-        r.finish();
+        r.finish(ms(T, 15, 55));
         assert!(buf.lines().iter().any(|v| v["kind"] == "targets_alert" && v["alert"].as_str().unwrap().contains("did not close")), "{:?}", buf.lines().iter().filter(|v| v["kind"] == "targets_alert").collect::<Vec<_>>());
     }
 
@@ -1919,5 +1988,223 @@ mod tests {
             r.step(t, &mut quotes(t));
         }
         assert!(posts(&b).is_empty(), "no order after the stop");
+    }
+
+    fn alerts_of(buf: &Buf) -> Vec<String> {
+        buf.lines().iter().filter(|v| v["kind"] == "targets_alert").map(|v| v["alert"].as_str().unwrap().to_string()).collect()
+    }
+
+    fn refusals(buf: &Buf) -> Vec<String> {
+        buf.lines().iter().filter(|v| v["kind"] == "targets_refused").map(|v| v["reason"].as_str().unwrap().to_string()).collect()
+    }
+
+    fn ordered(b: &Rc<RefCell<Broker>>) -> Vec<String> {
+        let mut v: Vec<String> = posts(b).iter().map(|o| o["symbol"].as_str().unwrap().to_string()).collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn the_asset_read_of_a_class_share_asks_the_dot_form_and_keeps_the_answer_under_the_store_name() {
+        let b = broker();
+        b.borrow_mut().fractionable.insert("BF.B".into(), true);
+        let mut r = run(&b, vec![target("BF-B", 0.05)], &Buf::default());
+        r.start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap();
+        let assets: Vec<String> = b.borrow().log.iter().filter(|x| x.1.contains("/v2/assets/")).map(|x| x.1.rsplit('/').next().unwrap().to_string()).collect();
+        assert_eq!(assets, ["BF.B"]);
+        assert!(r.facts["BF-B"].is_some_and(|f| f.fractionable), "{:?}", r.facts);
+    }
+
+    /// The quote of `bad` is one-sided (the error text of `parse_latest_quote` for an ask of 0), the others are good.
+    fn quotes_but(at: i64, bad: &'static [&'static str]) -> impl FnMut(&str) -> Result<(i64, f64, f64), String> {
+        move |s: &str| if bad.contains(&s) { Err("bad quote: bid 99.9, ask 0".into()) } else { quotes(at)(s) }
+    }
+
+    #[test]
+    fn a_one_sided_quote_of_a_held_name_and_of_a_new_name_does_not_block_the_order_day() {
+        // OLD is held and not in the file (a sell, first in the plan); VVV is a new name of the file. Both quotes have ask 0.
+        let b = broker();
+        b.borrow_mut().fractionable.insert("VVV".into(), true);
+        hist(&b, "fa-2027-03-19-dcf-stocks-targets-OLD-0001", "OLD", "buy", "3", "3", "filled", "100");
+        b.borrow_mut().positions.push(("OLD".into(), "3".into()));
+        let buf = Buf::default();
+        let mut r = run(&b, vec![target("AAA", 0.05), target("VVV", 0.05), target("CCC", 0.05)], &buf);
+        r.start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap();
+        for k in 0..30 {
+            let t = ms(T, 10, 0) + k * 5_000;
+            r.step(t, &mut quotes_but(t, &["OLD", "VVV"]));
+        }
+        assert_eq!(r.cap, 12, "2 x 4 names off target (OLD, AAA, VVV, CCC) + 4");
+        assert_eq!(ordered(&b), ["AAA", "CCC"]);
+        assert!(refusals(&buf).is_empty(), "{:?}", refusals(&buf));
+        // The quotes come back: the sell of OLD and the buy of VVV go.
+        loop_for(&mut r, ms(T, 10, 10), 20);
+        assert_eq!(ordered(&b), ["AAA", "CCC", "OLD", "VVV"]);
+    }
+
+    #[test]
+    fn a_buy_ahead_of_a_sell_with_no_quote_counts_the_unsold_name_at_its_full_value() {
+        // Invented: the sleeve capital is 20,000 USD. OLD (not in the file, no usable quote) was bought at 100. A buy of AAA is 9.9950 x 100.05 = 1,000.00 USD.
+        let day = |old: &str, px: &str| {
+            let b = broker();
+            hist(&b, "fa-2027-03-19-dcf-stocks-targets-OLD-0001", "OLD", "buy", old, old, "filled", px);
+            b.borrow_mut().positions.push(("OLD".into(), old.into()));
+            let buf = Buf::default();
+            let mut r = run(&b, vec![target("AAA", 0.05)], &buf);
+            r.start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap();
+            for k in 0..20 {
+                let t = ms(T, 10, 0) + k * 5_000;
+                r.step(t, &mut quotes_but(t, &["OLD"]));
+            }
+            (b, buf, r)
+        };
+        let notes = |buf: &Buf| buf.lines().iter().filter(|v| v["kind"] == "targets_note" && v["note"].as_str().unwrap().contains("the buy waits for the sell of OLD")).count();
+        // OLD at 19,000 USD: 19,000 plus 1,000 is inside 20,000, so AAA goes ahead of the sell.
+        let (b, buf, _) = day("190", "100");
+        assert_eq!((ordered(&b), notes(&buf)), (vec!["AAA".to_string()], 0));
+        // OLD at 19,100 USD: AAA does not fit. It waits, with one journal line and no refusal.
+        let (b, buf, mut r) = day("191", "100");
+        assert_eq!((ordered(&b), notes(&buf)), (vec![], 1));
+        assert!(refusals(&buf).is_empty(), "{:?}", refusals(&buf));
+        // The quote of OLD comes back: the sell goes first, then AAA gets its order on the same day.
+        loop_for(&mut r, ms(T, 10, 10), 20);
+        assert_eq!(posts(&b).iter().map(|o| o["symbol"].as_str().unwrap().to_string()).collect::<Vec<_>>(), ["OLD", "AAA"]);
+        // The gross alone: 150 OLD bought at 100 (own cash 5,000 USD) with an old quote at 130: 19,500 plus 1,000 is over 20,000. At 120 AAA goes.
+        for (px, want) in [(130.0, vec![]), (120.0, vec!["AAA".to_string()])] {
+            let b = broker();
+            hist(&b, "fa-2027-03-19-dcf-stocks-targets-OLD-0001", "OLD", "buy", "150", "150", "filled", "100");
+            b.borrow_mut().positions.push(("OLD".into(), "150".into()));
+            let buf = Buf::default();
+            let mut r = run(&b, vec![target("AAA", 0.05)], &buf);
+            r.start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap();
+            for k in 0..20 {
+                let t = ms(T, 10, 0) + k * 5_000;
+                r.step(t, &mut |s: &str| if s == "OLD" { Ok((t - 60_000, px, px)) } else { quotes(t)(s) });
+            }
+            assert_eq!((ordered(&b), notes(&buf)), (want.clone(), usize::from(want.is_empty())), "{px}");
+        }
+    }
+
+    #[test]
+    fn a_buy_after_a_refused_sell_counts_the_unsold_name_at_its_full_value() {
+        // Invented: capital 20,000 USD; 150 OLD (not in the file) bought at 100, so the own cash is 5,000 USD. AAA is a buy of 1,000 USD.
+        // OLD has a fresh quote with a mid of 130 and a spread of 20%: its sell is refused for the day. 19,500 + 1,000 is over 20,000.
+        for (mid, want) in [(130.0, vec![]), (120.0, vec!["AAA".to_string()])] {
+            let b = broker();
+            hist(&b, "fa-2027-03-19-dcf-stocks-targets-OLD-0001", "OLD", "buy", "150", "150", "filled", "100");
+            b.borrow_mut().positions.push(("OLD".into(), "150".into()));
+            let buf = Buf::default();
+            let mut r = run(&b, vec![target("AAA", 0.05)], &buf);
+            r.start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap();
+            for k in 0..20 {
+                let t = ms(T, 10, 0) + k * 5_000;
+                r.step(t, &mut |s: &str| if s == "OLD" { Ok((t - 500, mid * 0.9, mid * 1.1)) } else { quotes(t)(s) });
+            }
+            assert!(refusals(&buf).iter().any(|x| x.contains("spread")), "{:?}", refusals(&buf));
+            assert_eq!(ordered(&b), want, "{mid}");
+        }
+    }
+
+    #[test]
+    fn an_old_quote_of_a_name_to_sell_does_not_hold_the_other_orders() {
+        let b = broker();
+        hist(&b, "fa-2027-03-19-dcf-stocks-targets-OLD-0001", "OLD", "buy", "3", "3", "filled", "100");
+        b.borrow_mut().positions.push(("OLD".into(), "3".into()));
+        let mut r = run(&b, vec![target("AAA", 0.05)], &Buf::default());
+        r.start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap();
+        for k in 0..10 {
+            let t = ms(T, 10, 0) + k * 5_000;
+            r.step(t, &mut |s: &str| Ok((if s == "OLD" { t - 60_000 } else { t - 500 }, 99.95, 100.05)));
+        }
+        assert_eq!(ordered(&b), ["AAA"]);
+    }
+
+    #[test]
+    fn a_one_sided_quote_on_an_extra_day_does_not_hold_the_other_remaining_names() {
+        let b = broker();
+        for (k, n) in ["AAA", "BBB"].iter().enumerate() {
+            hist(&b, &format!("fa-2027-03-22-dcf-stocks-targets-{n}-000{k}"), n, "buy", "5", "0", "canceled", "100");
+        }
+        let mut r = run(&b, vec![target("AAA", 0.05), target("BBB", 0.05)], &Buf::default());
+        r.start(ms("2027-03-23", 10, 0), &[], &BTreeSet::new()).unwrap();
+        for k in 0..10 {
+            let t = ms("2027-03-23", 10, 0) + k * 5_000;
+            r.step(t, &mut quotes_but(t, &["AAA"]));
+        }
+        assert_eq!(ordered(&b), ["BBB"]);
+    }
+
+    #[test]
+    fn a_full_request_budget_delays_a_buy_and_never_refuses_it() {
+        let b = broker();
+        let buf = Buf::default();
+        let mut r = run(&b, vec![target("AAA", 0.05)], &buf);
+        r.start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap();
+        let t0 = ms(T, 10, 2);
+        r.budget = Budget::new(60);
+        // One name is asked for first, then 59 requests fill the minute: room for none or for one, never for the account and the order.
+        r.asked.insert("AAA".into());
+        r.quotes.insert("AAA".into(), (t0, 99.95, 100.05));
+        (0..59).for_each(|_| r.budget.force(t0));
+        r.step(t0, &mut quotes(t0));
+        assert!(posts(&b).is_empty() && refusals(&buf).is_empty(), "{:?}", refusals(&buf));
+        loop_for(&mut r, t0 + 61_000, 2);
+        assert_eq!(ordered(&b), ["AAA"]);
+        assert!(refusals(&buf).is_empty(), "{:?}", refusals(&buf));
+    }
+
+    #[test]
+    fn quote_reads_that_fill_the_budget_leave_room_for_the_account_and_the_order() {
+        // 10 requests a minute and 12 quote reads a minute asked for, and 12 names (more than the minute holds): the account first, then the quotes.
+        let b = broker();
+        let names: Vec<String> = (0..12).map(|k| format!("N{k:02}")).collect();
+        for n in &names {
+            b.borrow_mut().fractionable.insert(n.clone(), true);
+        }
+        let buf = Buf::default();
+        let mut r = run(&b, names.iter().map(|n| target(n, 0.05)).collect(), &buf);
+        r.start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap();
+        r.budget = Budget::new(10);
+        loop_for(&mut r, ms(T, 10, 2), 600);
+        assert_eq!(ordered(&b), names);
+        assert!(refusals(&buf).is_empty(), "{:?}", refusals(&buf));
+        assert!(r.failed.is_none(), "{:?}", r.failed);
+    }
+
+    #[test]
+    fn the_alert_of_no_order_on_the_order_day_waits_for_the_end_of_the_day() {
+        // Two chunks of one order day; the spread of BBB is 20%.
+        let wide = |t: i64| move |s: &str| Ok(if s == "BBB" { (t - 500, 90.0, 110.0) } else { (t - 500, 99.95, 100.05) });
+        let b = broker();
+        let targets = || vec![target("AAA", 0.05), target("BBB", 0.05)];
+        let chunk = |from: i64, end: i64| {
+            let buf = Buf::default();
+            let mut r = run(&b, targets(), &buf);
+            r.start(from, &[], &BTreeSet::new()).unwrap();
+            for k in 0..20 {
+                let t = from + k * 5_000;
+                r.step(t, &mut wide(t));
+            }
+            r.finish(end);
+            alerts_of(&buf).into_iter().filter(|a| a.contains("no order of the rule on the order day")).collect::<Vec<_>>()
+        };
+        assert_eq!(chunk(ms(T, 10, 0), ms(T, 10, 9)), Vec::<String>::new());
+        let last = chunk(ms(T, 15, 46), ms(T, 15, 55));
+        assert_eq!(last.len(), 1, "{last:?}");
+        assert!(last[0].starts_with("ALERT: BBB: no order of the rule on the order day 2027-03-22"), "{last:?}");
+        // An extra day writes it at the end of each run.
+        let extra = chunk(ms("2027-03-23", 10, 0), ms("2027-03-23", 10, 9));
+        assert!(extra.len() == 1 && extra[0].contains("day 1 of 3"), "{extra:?}");
+    }
+
+    #[test]
+    fn a_stop_on_the_order_day_ends_the_day_and_writes_the_alert_at_once() {
+        let b = broker();
+        let buf = Buf::default();
+        let mut r = run(&b, vec![target("AAA", 0.05)], &buf);
+        r.start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap();
+        r.stop_scope = Some(paper::SLEEVE_DCF.into());
+        r.finish(ms(T, 10, 5));
+        assert!(alerts_of(&buf).iter().any(|a| a.starts_with("ALERT: AAA: no order of the rule")), "{:?}", alerts_of(&buf));
     }
 }
