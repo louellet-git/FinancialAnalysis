@@ -23,3 +23,5 @@ the run, a second calculation with different code checks the table.
 
 2026-12-24, ruling of Quality and Risk: one registered run for a list of limits, before L, with no file of L. `fa trade base-sleeve --limits` does it. Order: the code and the registration, the gate, the run, the page with each row, the
 second calculation with different code. The owner then types L, and Quality and Risk merges the file of L.
+
+2026-12-24: the run is done (`trading/research/2026-12-24-base-sleeve-limits.md`), and a second calculation agrees. Next: the owner types L, and Quality and Risk merges the file of L.

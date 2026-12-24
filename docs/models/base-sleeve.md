@@ -1,6 +1,6 @@
 # Model: the base sleeve table (`fa trade base-sleeve`)
 
-Updated: 2026-12-24, before the first run.
+Updated: 2026-12-24, after the first run (`base-sleeve-limits-v1`).
 
 Backtest: the table is a measurement of a fixed rule. It has no test and no trial (design, section 4). No option price.
 
@@ -58,4 +58,4 @@ The band, the cost, the check day and the list of w are frozen by the design (co
 | Tests | `rust/src/trading/base_sleeve_tests.rs`, `base_sleeve_limits_tests.rs` |
 
 ## Review status
-Not reviewed.
+The registered run `base-sleeve-limits-v1` of 2026-12-24 agrees with a second calculation (`trading/research/2026-12-24-base-sleeve-limits.md`). Gate: the pull request of that page.
