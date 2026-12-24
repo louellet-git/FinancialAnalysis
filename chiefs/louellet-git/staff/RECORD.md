@@ -1931,3 +1931,19 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
   merge. The permission check of my session let both merges pass after his word. I told Quant Research (its
   three branches go to the gate now), Quality and Risk and Technology. The six order firings stay off.
 
+## 2026-12-24, 18:48 UTC: two errors of mine on the merge of pull request 562 (correction of the entry above)
+
+- The true merge times (GitHub): pull request 577 at 18:35:03 UTC, pull request 562 at 18:46:59 UTC. The times
+  "18:40" and "19:03" in my entry above, and "18:50" and "19:05" in my messages to the heads, were estimates.
+  A time comes from the clock; I did not read it.
+- Quality and Risk asked at 18:41 UTC for its own test run of the merge result before the merge ("Merge only
+  when both runs are green"). I had invited that answer, and I merged at 18:46:59 UTC without a read of my
+  notifications, on my run alone (2,363 passed, 0 failed). So order code went to main before the second run
+  that its gate asked for.
+- Correction: I told Quality and Risk at once. Its run goes on; green: its PASS of the merge result goes in
+  its record with the fact that it came after the merge; red: I open a revert pull request of a769a4f. Quant
+  merges nothing on top until the counts are here. The six order firings are off, so no order can come from
+  this code now.
+- Rule for me: before a merge or any act that a head can object to, I read my notifications; each time in a
+  record or a message comes from `date -u`.
+
