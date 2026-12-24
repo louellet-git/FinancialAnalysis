@@ -1,0 +1,471 @@
+{
+  "design": "premium-design-55f2e92",
+  "list": "sp500",
+  "series_file": "series.csv",
+  "first_friday": "2019-01-04",
+  "last_friday": "2026-12-11",
+  "counts": {
+    "rows": 415,
+    "sample_weeks": 415,
+    "kept": 414,
+    "dropped": 1,
+    "drop_switch": 0,
+    "drop_excluded": 0,
+    "drop_no_y": 1,
+    "drop_no_ret": 1,
+    "drop_no_dzero10": 1,
+    "drop_no_vix": 1,
+    "switch_weeks": [],
+    "series": [
+      {
+        "name": "VIX",
+        "carried": 0,
+        "missing": 0
+      },
+      {
+        "name": "SPY",
+        "carried": 0,
+        "missing": 0
+      }
+    ]
+  },
+  "sanity": {
+    "n": 414,
+    "corr_s2_rates_dzero10": -0.9259806152061045,
+    "passed": true
+  },
+  "primary": {
+    "block": {
+      "names": [
+        "dVIX"
+      ],
+      "m0_insample": {
+        "r2": 0.8496541803639805,
+        "coefs": [
+          {
+            "name": "intercept",
+            "beta": 0.010776378023052143,
+            "t_nw": 3.389896911673203
+          },
+          {
+            "name": "ret_w",
+            "beta": -5.164136017972942,
+            "t_nw": -10.794899408435878
+          },
+          {
+            "name": "ret_w^2",
+            "beta": -0.008619319203350193,
+            "t_nw": -0.0029812597442271977
+          },
+          {
+            "name": "dzero10",
+            "beta": -0.7739900827970672,
+            "t_nw": -13.390222336982141
+          }
+        ]
+      },
+      "m1_insample": {
+        "r2": 0.8509548853469967,
+        "coefs": [
+          {
+            "name": "intercept",
+            "beta": 0.011082583791062878,
+            "t_nw": 3.4715202061772246
+          },
+          {
+            "name": "ret_w",
+            "beta": -5.389191266522242,
+            "t_nw": -9.371395568084655
+          },
+          {
+            "name": "ret_w^2",
+            "beta": 0.5314743572997943,
+            "t_nw": 0.19469816870050644
+          },
+          {
+            "name": "dzero10",
+            "beta": -0.7838664200255363,
+            "t_nw": -13.906952750299073
+          },
+          {
+            "name": "dVIX",
+            "beta": -0.002349012760388725,
+            "t_nw": -1.2694580773591875
+          }
+        ]
+      },
+      "oos": {
+        "n_kept": 414,
+        "n_train": 104,
+        "n_oos": 310,
+        "first_oos_friday": "2021-01-08",
+        "last_oos_friday": "2026-12-11",
+        "m0_r2_vs_zero": 0.736069438957255,
+        "m0_r2_vs_expanding_mean": 0.7366491519734983,
+        "m1_r2_vs_zero": 0.737326454135185,
+        "m1_r2_vs_expanding_mean": 0.7379034061674128,
+        "gain_m1_over_m0": 0.004762673837254372,
+        "cw_t": 1.0332499452879502,
+        "cw_p_one_sided": 0.1507434725399352,
+        "top5_sse_share_m0": 0.16932823916052087,
+        "top5_sse_share_m1": 0.17083141178307876
+      }
+    },
+    "real_yes_rule": false,
+    "placebo": {
+      "runs": 80,
+      "yes": 0,
+      "yes_shifts": [],
+      "gain_min": -0.011737348539990311,
+      "gain_median": -0.0028004232292813125,
+      "gain_max": 0.022515763624392005
+    },
+    "verdict": "no share shown"
+  },
+  "stress_windows": {
+    "n_stress": 128,
+    "n_other": 286,
+    "rows": [
+      {
+        "model": "M0",
+        "r2_stress": 0.8927376383401058,
+        "r2_other": 0.7429327783227198
+      },
+      {
+        "model": "M1",
+        "r2_stress": 0.892975576459,
+        "r2_other": 0.7468551879730112
+      }
+    ]
+  },
+  "s2_variance_split": {
+    "n": 414,
+    "var_change": 0.0006653973408120961,
+    "var_share": [
+      [
+        "facts",
+        0.07492861736399353
+      ],
+      [
+        "time",
+        0.00013947976221741348
+      ],
+      [
+        "rates",
+        0.5260167978118385
+      ],
+      [
+        "premium",
+        1.0553364388731226
+      ],
+      [
+        "growth",
+        0.01648659038201136
+      ],
+      [
+        "residual",
+        1.8504795210588888e-22
+      ],
+      [
+        "nomodel",
+        0.05810424892797848
+      ]
+    ],
+    "cov_share": [
+      [
+        "facts-time",
+        -0.0013257119186786959
+      ],
+      [
+        "facts-rates",
+        0.010843699971704092
+      ],
+      [
+        "facts-premium",
+        -0.1757195041784955
+      ],
+      [
+        "facts-growth",
+        -0.02532515788120205
+      ],
+      [
+        "facts-residual",
+        -1.9684551261190293e-13
+      ],
+      [
+        "facts-nomodel",
+        -0.005759654299945895
+      ],
+      [
+        "time-rates",
+        0.001314123180980836
+      ],
+      [
+        "time-premium",
+        -0.00006765921220516288
+      ],
+      [
+        "time-growth",
+        0.00007939778976845787
+      ],
+      [
+        "time-residual",
+        -2.7662833507688873e-14
+      ],
+      [
+        "time-nomodel",
+        0.0000734733658850893
+      ],
+      [
+        "rates-premium",
+        -0.9711981835776539
+      ],
+      [
+        "rates-growth",
+        -0.053809843566510786
+      ],
+      [
+        "rates-residual",
+        -1.4409465761381782e-12
+      ],
+      [
+        "rates-nomodel",
+        -0.0057544819160013526
+      ],
+      [
+        "premium-growth",
+        0.15880511567929595
+      ],
+      [
+        "premium-residual",
+        1.1271443560335357e-13
+      ],
+      [
+        "premium-nomodel",
+        0.30446706250145483
+      ],
+      [
+        "growth-residual",
+        8.080114844386882e-14
+      ],
+      [
+        "growth-nomodel",
+        0.03236515094224108
+      ],
+      [
+        "residual-nomodel",
+        -3.261698279716463e-13
+      ]
+    ],
+    "sum_var_share": 1.7310121731211616,
+    "sum_cov_share": -0.7310121731211608,
+    "other_share": -7.771561172376096e-16
+  },
+  "spy_check": {
+    "n": 414,
+    "corr_ret_spy": 0.924105893675925,
+    "m0_r2_in_sample_ret_w": 0.8496541803639805,
+    "m0_r2_in_sample_spy": 0.7826855865898461,
+    "m0_r2_oos_vs_zero_ret_w": 0.736069438957255,
+    "m0_r2_oos_vs_zero_spy": 0.6254375500262921
+  },
+  "description_notes": [],
+  "s2_description": {
+    "names": [
+      "dVIX"
+    ],
+    "m0_insample": {
+      "r2": 0.7522593683308387,
+      "coefs": [
+        {
+          "name": "intercept",
+          "beta": -0.23794015392508305,
+          "t_nw": -3.3799662360987335
+        },
+        {
+          "name": "ret_w",
+          "beta": 62.912563352391345,
+          "t_nw": 18.13438758954925
+        },
+        {
+          "name": "ret_w^2",
+          "beta": -24.27834816533791,
+          "t_nw": -1.7958740765376529
+        },
+        {
+          "name": "dzero10",
+          "beta": 13.194845642990224,
+          "t_nw": 11.47483401892446
+        }
+      ]
+    },
+    "m1_insample": {
+      "r2": 0.7687208595509181,
+      "coefs": [
+        {
+          "name": "intercept",
+          "beta": -0.22164080449550763,
+          "t_nw": -3.467698216532007
+        },
+        {
+          "name": "ret_w",
+          "beta": 50.93286041963555,
+          "t_nw": 9.467482253528356
+        },
+        {
+          "name": "ret_w^2",
+          "beta": 4.470867158784159,
+          "t_nw": 0.28755936525815123
+        },
+        {
+          "name": "dzero10",
+          "beta": 12.669127683407241,
+          "t_nw": 11.61295119194939
+        },
+        {
+          "name": "dVIX",
+          "beta": -0.12503807503314177,
+          "t_nw": -4.128469429498507
+        }
+      ]
+    },
+    "oos": {
+      "n_kept": 414,
+      "n_train": 104,
+      "n_oos": 310,
+      "first_oos_friday": "2021-01-08",
+      "last_oos_friday": "2026-12-11",
+      "m0_r2_vs_zero": 0.6847468291337745,
+      "m0_r2_vs_expanding_mean": 0.6859945982450613,
+      "m1_r2_vs_zero": 0.700450633998421,
+      "m1_r2_vs_expanding_mean": 0.7016362475964548,
+      "gain_m1_over_m0": 0.049813312968421286,
+      "cw_t": 2.2892607847844166,
+      "cw_p_one_sided": 0.01103210236975493,
+      "top5_sse_share_m0": 0.2705844103026663,
+      "top5_sse_share_m1": 0.2677955214377935
+    }
+  },
+  "s2_note": null,
+  "real_bei_description": null,
+  "real_bei_note": "descriptive block not run: DFII10 (--dfii10 FILE not given or not usable), T10YIE (--t10yie FILE not given or not usable)",
+  "sensitivity": {
+    "excluded_from": "2026-10-06",
+    "excluded_to": "2026-11-20",
+    "counts": {
+      "rows": 415,
+      "sample_weeks": 415,
+      "kept": 407,
+      "dropped": 8,
+      "drop_switch": 0,
+      "drop_excluded": 7,
+      "drop_no_y": 1,
+      "drop_no_ret": 1,
+      "drop_no_dzero10": 1,
+      "drop_no_vix": 1,
+      "switch_weeks": [],
+      "series": [
+        {
+          "name": "VIX",
+          "carried": 0,
+          "missing": 0
+        },
+        {
+          "name": "SPY",
+          "carried": 0,
+          "missing": 0
+        }
+      ]
+    },
+    "primary": {
+      "block": {
+        "names": [
+          "dVIX"
+        ],
+        "m0_insample": {
+          "r2": 0.848487480595433,
+          "coefs": [
+            {
+              "name": "intercept",
+              "beta": 0.010299722570794406,
+              "t_nw": 3.2189833645246866
+            },
+            {
+              "name": "ret_w",
+              "beta": -5.168019132243319,
+              "t_nw": -10.67511394302604
+            },
+            {
+              "name": "ret_w^2",
+              "beta": 0.11348752407779057,
+              "t_nw": 0.0388889107282363
+            },
+            {
+              "name": "dzero10",
+              "beta": -0.7658551345306622,
+              "t_nw": -13.167342103788668
+            }
+          ]
+        },
+        "m1_insample": {
+          "r2": 0.8504961851543855,
+          "coefs": [
+            {
+              "name": "intercept",
+              "beta": 0.010521952258581407,
+              "t_nw": 3.31652297721279
+            },
+            {
+              "name": "ret_w",
+              "beta": -5.446818984182097,
+              "t_nw": -9.734636448556738
+            },
+            {
+              "name": "ret_w^2",
+              "beta": 0.7782535348598153,
+              "t_nw": 0.2824346582536111
+            },
+            {
+              "name": "dzero10",
+              "beta": -0.7763989949069097,
+              "t_nw": -13.67046561120482
+            },
+            {
+              "name": "dVIX",
+              "beta": -0.0029657576282434974,
+              "t_nw": -1.6213181343908503
+            }
+          ]
+        },
+        "oos": {
+          "n_kept": 407,
+          "n_train": 104,
+          "n_oos": 303,
+          "first_oos_friday": "2021-01-08",
+          "last_oos_friday": "2026-12-11",
+          "m0_r2_vs_zero": 0.7262772067245493,
+          "m0_r2_vs_expanding_mean": 0.7266514195204696,
+          "m1_r2_vs_zero": 0.7290939942256736,
+          "m1_r2_vs_expanding_mean": 0.7294643561258987,
+          "gain_m1_over_m0": 0.010290657447330709,
+          "cw_t": 1.488039410321372,
+          "cw_p_one_sided": 0.06837025030281137,
+          "top5_sse_share_m0": 0.17409260356214618,
+          "top5_sse_share_m1": 0.17661909045155952
+        }
+      },
+      "real_yes_rule": false,
+      "placebo": {
+        "runs": 80,
+        "yes": 0,
+        "yes_shifts": [],
+        "gain_min": -0.01284581621487968,
+        "gain_median": -0.0031579488268596023,
+        "gain_max": 0.018548390918443403
+      },
+      "verdict": "no share shown"
+    },
+    "note": null,
+    "answer_depends_on_seen_weeks": false
+  }
+}

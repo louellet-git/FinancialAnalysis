@@ -21,6 +21,8 @@
 //! `premium.csv`, or has `--live-closes` in the command of its `meta.json`, or has `"reproducible_from_store": false` in its
 //! `meta.json` (the mark that the script of the store writes for such a point). With `--no-premium` the command does not read
 //! the premium: its three rows are empty, the source says why, and the run is not late for them.
+//!
+//! With `--drivers` the rows of `macro_test::drivers::drivers` follow (the driver values of Table 2 of the E7 design page).
 
 use super::CmdError;
 use crate::rates::{parse_treasury_csv, Live, Rates};
@@ -41,7 +43,7 @@ pub const MAX_AGE_PREMIUM: i64 = 14;
 
 pub fn usage() -> String {
     format!(
-        "fa macro state --date YYYY-MM-DD [--cache DIR] [--out FILE] [--allow-late] [--no-premium]
+        "fa macro state --date YYYY-MM-DD [--cache DIR] [--out FILE] [--allow-late] [--no-premium] [--drivers]
   What the market prices of the date give: a measurement for a date. CSV with the header {HEADER}.
   Treasury par yields, slopes, GSW one-year forward rates, real yields, the inflation gap (nominal less real), the HQM 10Y
   spread and the weekly market premium. Reads files only: <cache>/rates/, <cache>/bonds/treasury_hqm/, <cache>/series/premium/.
@@ -55,6 +57,10 @@ pub fn usage() -> String {
   reproducible_from_store = false in its meta.json):
   the terms do not permit us to pass on a number that derives from them.
   --no-premium does not read the premium: its three rows are empty, their source says why, and they do not make the run fail.
+  --drivers adds one row for each of the 7 drivers of Table 2 of the E7 design page (measure driver_...): the value that the
+  driver test uses at the end of month t; month t of a date is the last month that ended on or before it. Also reads
+  <cache>/macro/official/, <cache>/macro/fred/ and <cache>/commodity/worldbank/. A month with no value is a late input. The
+  dollar driver has no value (it waits for record R1) and does not make the run fail.
   Maximum age of an input at the date (days): Treasury nominal {MAX_AGE_TREASURY}, Treasury real {MAX_AGE_TREASURY}, GSW {MAX_AGE_GSW},
   HQM {MAX_AGE_HQM} (from the month end), premium {MAX_AGE_PREMIUM} (from the anchor date).
   A late or absent input, or a measure with no value, is a data error (exit code 65) that names it. --allow-late prints
@@ -105,7 +111,7 @@ fn year_of(day: i64) -> i64 {
     dates::format(day)[..4].parse().unwrap_or(0)
 }
 
-fn year_file(cache: &Path, year: i64, real: bool) -> PathBuf {
+pub(super) fn year_file(cache: &Path, year: i64, real: bool) -> PathBuf {
     cache.join("rates").join(format!("treasury_{}_{year}.csv", if real { "real" } else { "nominal" }))
 }
 
@@ -436,9 +442,19 @@ pub fn csv(day: i64, rows: &[Row]) -> String {
     s
 }
 
+/// Add the 7 driver rows of the month of the date (`drivers::month_of`), and one late text for each month with no value.
+fn driver_rows(cache: &Path, day: i64, out: &mut State) -> Result<(), String> {
+    for d in super::drivers::drivers(cache, super::drivers::month_of(day))? {
+        // Decimals have 6 places and percentage points 4: the same resolution (0.0001 percentage point).
+        let places = if d.unit == "decimal" { 6 } else { 4 };
+        out.rows.push(row(d.measure, d.unit, d.value.map(|v| format!("{v:.places$}")), d.data_date, d.source));
+        out.late.extend(d.missing);
+    }
+    Ok(())
+}
+
 /// The CSV text and the late series of the date. Without `allow_late` a late series is an error.
-fn run(cache: &Path, day: i64, hqm: HqmMonths, allow_late: bool, no_premium: bool) -> Result<(String, Vec<String>), String> {
-    let s = state(cache, day, hqm, no_premium)?;
+fn finish(day: i64, s: State, allow_late: bool) -> Result<(String, Vec<String>), String> {
     if !allow_late && !s.late.is_empty() {
         return Err(format!("late or missing input; {}", s.late.join("; ")));
     }
@@ -453,11 +469,15 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, CmdError> {
     }
     let path = |v: &str| if Path::new(v).is_absolute() { PathBuf::from(v) } else { repo.join(v) };
     let (mut cache, mut date, mut file, mut allow_late) = (repo.join("data").join("raw"), None, None, false);
-    let mut no_premium = false;
+    let (mut no_premium, mut with_drivers) = (false, false);
     let mut it = args.iter();
     while let Some(a) = it.next() {
         if a == "--no-premium" {
             no_premium = true;
+            continue;
+        }
+        if a == "--drivers" {
+            with_drivers = true;
             continue;
         }
         if a == "--allow-late" {
@@ -476,7 +496,11 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, CmdError> {
     }
     let Some(day) = date else { return Err(Usage("state needs --date YYYY-MM-DD".into())) };
     let hqm = load_hqm(&cache).map_err(Data)?;
-    let (text, late) = run(&cache, day, hqm, allow_late, no_premium).map_err(Data)?;
+    let mut s = state(&cache, day, hqm, no_premium).map_err(Data)?;
+    if with_drivers {
+        driver_rows(&cache, day, &mut s).map_err(Data)?;
+    }
+    let (text, late) = finish(day, s, allow_late).map_err(Data)?;
     for l in &late {
         eprintln!("fa: late: {l}");
     }
@@ -491,6 +515,11 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, CmdError> {
 mod tests {
     use super::*;
     use std::fmt::Write as _;
+
+    /// The state of the date without the driver rows, as the command makes it.
+    fn run(cache: &Path, day: i64, hqm: HqmMonths, allow_late: bool, no_premium: bool) -> Result<(String, Vec<String>), String> {
+        finish(day, state(cache, day, hqm, no_premium)?, allow_late)
+    }
 
     fn day(s: &str) -> i64 {
         dates::parse(s).unwrap()
@@ -979,4 +1008,93 @@ mod tests {
         std::fs::remove_file(meta).unwrap();
         assert_eq!(source(&c), "fa dcf premium-series");
     }
+
+    fn command_out(c: &Cache, on: &str, options: &[&str]) -> Result<String, String> {
+        let file = c.0.join("out.csv");
+        let mut args = vec!["--date", on, "--cache", c.0.to_str().unwrap(), "--out", file.to_str().unwrap()];
+        args.extend(options);
+        let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+        match command(Path::new("/"), &args) {
+            Ok(code) => {
+                assert_eq!(code, 0);
+                Ok(std::fs::read_to_string(&file).unwrap())
+            }
+            // `main` gives exit code 65 for this error.
+            Err(CmdError::Data(e)) => Err(e),
+            Err(CmdError::Usage(e)) => panic!("{e}"),
+        }
+    }
+
+    /// Driver test 8. The text was written by the code before `--drivers` existed (commit 26198953), from the same made-up cache.
+    #[test]
+    fn without_drivers_the_output_is_the_output_before_the_option() {
+        let c = full("no-drivers");
+        assert_eq!(command_out(&c, D, &[]).unwrap(), BEFORE_DRIVERS);
+        // The driver files in the cache change nothing.
+        crate::macro_test::drivers::tests::write_files(&c.0);
+        assert_eq!(command_out(&c, D, &[]).unwrap(), BEFORE_DRIVERS);
+    }
+
+    /// Driver test 7. The rows of the command are the output of `drivers::drivers`, after the rows without the option.
+    #[test]
+    fn the_driver_rows_are_the_output_of_the_module() {
+        let c = full("drivers");
+        crate::macro_test::drivers::tests::write_files(&c.0);
+        let text = command_out(&c, D, &["--drivers"]).unwrap();
+        let rows: Vec<&str> = text.strip_prefix(BEFORE_DRIVERS).unwrap().lines().collect();
+        // D is 20 February 2026: month t is January 2026.
+        let module = crate::macro_test::drivers::drivers(&c.0, day("2026-01-01")).unwrap();
+        assert_eq!((rows.len(), module.len()), (7, 7));
+        for (line, d) in rows.iter().zip(&module) {
+            let f: Vec<&str> = line.split(',').collect();
+            assert_eq!(f.len(), 6, "{line}");
+            assert_eq!((f[0], f[1], f[3], f[5]), (D, d.measure, d.unit, d.source.as_str()));
+            assert_eq!(f[4], d.data_date.map(dates::format).unwrap_or_default());
+            match d.value {
+                Some(v) => assert!((f[2].parse::<f64>().unwrap() - v).abs() <= 0.00005, "{line}"),
+                None => assert_eq!((f[1], f[2]), ("driver_dollar", "")),
+            }
+        }
+        // By hand: ln(110/100) = 0.0953102 and 103/100 - 1.
+        assert!(rows[0].starts_with("2026-02-20,driver_growth,0.095310,decimal,2025-12-31,PAYEMS (macro/fred/PAYEMS.csv)"), "{}", rows[0]);
+        assert!(rows[1].starts_with("2026-02-20,driver_inflation,0.030000,decimal,2025-12-31,"), "{}", rows[1]);
+    }
+
+    /// Driver test 5, the command. At 2026-03-01 month t is February: the driver files end in December 2025.
+    #[test]
+    fn a_driver_with_no_value_is_late_only_with_the_option() {
+        let on = "2026-03-01";
+        let c = cache("drivers-late", "2026-02-27", "2026-02-27", "2026-02-27", "2026-02-20");
+        crate::macro_test::drivers::tests::write_files(&c.0);
+        assert!(command_out(&c, on, &[]).is_ok());
+        let e = command_out(&c, on, &["--drivers"]).unwrap_err();
+        for id in ["PAYEMS", "CPIAUCNS", "TB3MS", "World Bank crude oil average"] {
+            assert!(e.contains(&format!("series {id}: no value for the month 2026-01")), "{id}: {e}");
+        }
+        let text = command_out(&c, on, &["--drivers", "--allow-late"]).unwrap();
+        assert!(text.contains("2026-03-01,driver_growth,,decimal,,series PAYEMS: no value for the month 2026-01\n"), "{text}");
+        assert!(text.lines().all(|l| l.split(',').count() == 6), "{text}");
+    }
+
+    const BEFORE_DRIVERS: &str = "\
+date,measure,value,unit,data_date,source
+2026-02-20,ust_3m,4.3100,percent,2026-02-20,U.S. Treasury daily par yield curve
+2026-02-20,ust_2y,3.9100,percent,2026-02-20,U.S. Treasury daily par yield curve
+2026-02-20,ust_10y,4.4200,percent,2026-02-20,U.S. Treasury daily par yield curve
+2026-02-20,ust_30y,4.9100,percent,2026-02-20,U.S. Treasury daily par yield curve
+2026-02-20,slope_10y_2y,0.5100,percentage points,2026-02-20,U.S. Treasury daily par yield curve
+2026-02-20,slope_10y_3m,0.1100,percentage points,2026-02-20,U.S. Treasury daily par yield curve
+2026-02-20,ust_real_5y,1.5100,percent,2026-02-20,U.S. Treasury daily par real yield curve
+2026-02-20,ust_real_10y,1.9200,percent,2026-02-20,U.S. Treasury daily par real yield curve
+2026-02-20,inflation_gap_5y,2.5000,percent,2026-02-20,U.S. Treasury nominal less real par yield
+2026-02-20,inflation_gap_10y,2.5000,percent,2026-02-20,U.S. Treasury nominal less real par yield
+2026-02-20,inflation_gap_5y5y,2.5000,percent,2026-02-20,U.S. Treasury nominal less real par yield
+2026-02-20,forward_1y_in_1y,4.1000,percent,2026-02-20,Federal Reserve Board GSW curve (feds200628; fitted; coupon-equivalent)
+2026-02-20,forward_1y_in_4y,4.1000,percent,2026-02-20,Federal Reserve Board GSW curve (feds200628; fitted; coupon-equivalent)
+2026-02-20,forward_1y_in_9y,4.1000,percent,2026-02-20,Federal Reserve Board GSW curve (feds200628; fitted; coupon-equivalent)
+2026-02-20,hqm_spread_10y,0.5409,percentage points,2026-01-31,U.S. Treasury HQM 10Y spot less mean UST 10Y par of the month 2026-01
+2026-02-20,market_premium_s1,0.035437504474721215,decimal per year,2026-02-13,fa dcf premium-series engine engine-a - base not recorded - run started 2026-02-14
+2026-02-20,market_premium_n_value,418,names,2026-02-13,fa dcf premium-series engine engine-a - base not recorded - run started 2026-02-14
+2026-02-20,market_premium_engine,engine-a,engine id,2026-02-13,fa dcf premium-series engine engine-a - base not recorded - run started 2026-02-14
+";
 }

@@ -2,13 +2,13 @@
 id: T-20261119-filing-values-in-variables
 title: Use the filing-level values for capex, depreciation and debt in the standard variables
 area: importer
-status: in-progress
+status: backlog
 owner: louellet-git
 requested_by: louellet-git
 head: technology
 order: 3
 story: E5.S1
-branch: claude/f-filing-values-1223
+branch:
 created: 2026-11-19
 acceptance: For the 50 tickers of `rust/mapcheck/universe/batch50.txt`, the standard variables for capex, depreciation and amortization, and total debt agree with Yahoo Finance for 90% or more, and each value records the filing lines that it contains.
 ---
@@ -33,7 +33,7 @@ Part 1 (capex) is merged: pull request 122. Parts 2 (depreciation) and 3 (debt) 
 
 Board note 2026-12-23: Fundamental Research does parts 2 and 3 for Technology (order of the Head of Staff, 2026-12-23). Technology is the code reviewer.
 
-Part 2 (depreciation), 2026-12-23 (branch `claude/f-filing-values-1223`, not reviewed): `da_total` takes the value of the lines
+Part 2 (depreciation), 2026-12-23 (pull request 662, merged; code review of Technology and gate of Quality and Risk: PASS): `da_total` takes the value of the lines
 of the latest 10-K; the company-facts value is in `da_total_companyfacts`. S&P 500 screen: no P50 changes. That is not evidence for the
 rule: outside tests, only `rust/src/dcf/auto_reit.rs` (off by default) reads `da_total`, and it reads
 `da_total_companyfacts`. The evidence is the agreement of 92% on the check tickers. Rules, agreement
@@ -44,3 +44,5 @@ Part 3 (total debt), open: `total_debt` keeps the company-facts value. The debt 
 `mapcheck crosscheck` only. The condition for the next try: the new 10-K filings of February and March 2027, which no person
 has read, at least 40 companies, a pass at 90% with each difference read (`rust/mapcheck/README.md`, "The condition for the
 next try"). The ticket stays open for this part only. The next steps 3 to 5 above are not done.
+
+**2026-12-23: no work until the new 10-K filings of February and March 2027 are in the store.**

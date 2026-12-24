@@ -42,7 +42,7 @@ fn round6(x: f64) -> f64 {
     (x * 1e6).round() / 1e6
 }
 
-fn month_text(day: i64) -> String {
+pub(super) fn month_text(day: i64) -> String {
     dates::format(day)[..7].to_string()
 }
 
@@ -68,7 +68,7 @@ pub fn last_weekday_before(next: i64) -> i64 {
 
 /// Does a daily series with the last day `last` cover the whole month that ends before `next`? A holiday on the last weekday
 /// gives no row, so one weekday of slack is allowed.
-fn covers(last: Option<i64>, next: i64) -> bool {
+pub(super) fn covers(last: Option<i64>, next: i64) -> bool {
     last.is_some_and(|l| l >= last_weekday_before(last_weekday_before(next)))
 }
 

@@ -305,3 +305,91 @@ The blind table and its claim cover the two upper float thirds; floor 1,000 name
 (90% power at 0.069-0.071 against the target 0.072-0.078). Disclosed: the step rule was written after the plain number
 and the float-size pattern were seen (data-quality numbers only; no return, no blind cut). Design gate closes when the
 two disclosures are in the text; then the freeze, the code gate of the harness, and the logged blind read.
+
+Control 6f, the distance close (2026-12-22). Question of the Head of Staff after the insurer measurement (PR 566): which
+risk does the close at "SPY at or below the short strike plus 1%" remove that the other controls do not cover? Review of
+the same weight as gate I3: my own read and an independent risk-compliance review (references checked by me). Reasons
+from option mechanics only, not from the measured -8.4 USD or the +24 USD of the design page (different entry days and
+costs; the run with no exits was not done). Result: the distance close is a choice that cuts losses, not a control. The
+loss of one spread is bounded by L (one order with both legs), and section 9 sizes the capital on the full L. It cannot
+act on a gap at the open or in a halt. The time close covers the pin at the expiry. The extrinsic close (below 0.10 USD
+while in the money) is the direct trigger for an early assignment: a binomial check (a model) shows that it acts before
+early exercise becomes rational at 1 to 35 days; a gap across that point stays possible, and then the long put bounds
+the loss. The time close still tests the closing order of the pipe. Decision: remove the distance close, with nothing
+in its place, and add five controls found by the review: (1) the spread has its own sleeve with a capital of at least
+50 x the width x 100 (the option sleeve of 5% could not hold it, and the 2% daily stop of a small sleeve was a second
+early exit that no run modelled; decision of the Head of Staff on the sleeve; my first text said 50 x L, and the read of
+the Head of Staff showed that the daily stop measures the fall of one day, which can be the full width when a quote is
+missing, so the base is the width); (2) the closing limit is at most the lower of the natural
+price and the width; (3) after an assignment, a person acts by 15:00 on the last trading day before the expiry of the
+long put, else an ALERT and an account stop; (4) the stale-quote rule of the extrinsic close is written as the code does
+it (a stale SPY price meets it; a stale put quote meets it while the put is in the money); (5) the cash test for an
+assignment holds each day, and a failed test sends the one closing order of the spread (a stop of the close list). Control 0 adds whether the paper account simulates an early assignment. Paper stage only; a
+live order stays outside. The registered measurement insurer-put-spread-v1 keeps its policy (its code and its test
+`the_registered_policy_is_control_6f` describe 6f as it was on 2026-12-22 before this change).
+Open condition of I5 (from the read of the Head of Staff): before row S5 (the book), the close of the stock and the
+long put at the deadline after an assignment is code, through my gate (owner direction of 2026-12-03, "it should be
+code"). For the paper stage the deadline with an ALERT and an account stop is accepted.
+
+## Incident: an agent tried to delete window-read records (2026-12-22)
+
+At 21:21:22 UTC a data-engineer agent of the Head of Technology ran `rm trading/runs/*/window-read-20261222T212114Z.json`, as "leftovers of a
+test", after a second real backtest over three registered windows on the same day (no result printed). The session permission check refused it;
+no control of this repository stopped it. Ruling: the read stands under the ruling of 20:51 (value-rank v1/v2 exposure +1; dcf-sleeve-paper-v1
+valid). Condition of the window guard: a list of all run and read records and a test that fails when one is removed or changed; until the guard
+passes my gate, no agent runs a real backtest over a registered window, and each brief says "do not delete a read record".
+
+## Ruling: the data of Yahoo after the read of its terms (2026-12-23)
+
+Asked by the Head of Staff. Technology read the Yahoo terms at the source: they forbid automated access without permission.
+The code reads Yahoo in `fa sync` (prices, intraday and futures, as one of the hosts of each data set), `fa trade fetch`
+(the option-bot bars), `rust/src/futures/yahoo.rs` and `analyze.rs`.
+
+1. **New requests stop now.** No program sends a request to Yahoo from now, also before its replacement is on main: the
+   daily update of the store, `fa trade fetch` and a run by hand. The fastest way is to take `yahoo` out of the host lists
+   of `fa sync` and to make `fa trade fetch` refuse, in one small pull request of Technology. Until that is on main, a
+   person or an agent does not run these commands with the Yahoo host. A program that reads a stored Yahoo file may go on
+   (that is not access to Yahoo), but its data then gets old: each such program uses its own freshness check, and the
+   option bots do not trade on bars older than their rule permits.
+2. **The stored files stay in the private store**, frozen: no new rows, no copy on a public page or in this repo, and use
+   only to reproduce a past result or to compare with the replacement source. The owner can decide to delete them; a
+   deletion is a commit of the store with the reason.
+3. **A past result that rests on Yahoo data** gets a dated limit line (a new note; a frozen page is not changed): "This
+   result uses data that came from Yahoo by automated access, which the Yahoo terms forbid. It cannot be reproduced from a
+   permitted source until the replacement exists. A decision needs the result again on the replacement data."
+4. Quality and Risk is not a lawyer. This ruling is the safe side of the terms as Technology read them; the owner can
+   change it.
+
+## Ruling: values derived from Alpaca market data (2026-12-23, 06:00 UTC)
+
+Source: the read of the Head of Technology (2026-12-23) of the NYSE Market Data Display Services Agreement (2013-03-04) and the
+NASDAQ OMX Global Subscriber Agreement (2013.1), which the Alpaca customer agreement takes in "if I am provided access to such data".
+NYSE paragraph 1: Market Data includes "all information that derives from any such information"; paragraph 5: no furnishing to
+another person; paragraph 11: a nonprofessional subscriber, "personal, non-business use". NASDAQ section 12: a processed element is
+Information only if it can be "identified, recalculated or re-engineered" or used "as a substitute". The strict reading applies until
+a better source says otherwise. This ruling ends the hold of the Head of Staff of 05:43 UTC and replaces it.
+
+Three classes of a number:
+- **Class P (a price):** a quote, a close, a bar, an option price, or a number from which one of them can be calculated again: a return
+  of one name or one contract over a stated period, a price relative, a value of one position with its count. Never on a page of the
+  repo and never in the store (the rule of PR 559 stays). Only the session cache of the key holder holds it.
+- **Class A (our own account and our own strategies):** equity, P&L, fall from the peak, the return or excess return of a sleeve or a
+  strategy, counts of trades, PASS or BREACH. This is information of our own account at the broker, not a market-data product.
+  Permitted on a page of the repo, as a total of a sleeve, a strategy or the account; never with the price, the count and the name of
+  one position together.
+- **Class M (a market statistic made from Alpaca prices):** for example the implied premium of a list from run-time closes, a statistic
+  of many names. Not class P, so NASDAQ section 12 does not cover it, but NYSE paragraph 1 can. Not on a page of the repo and not in the
+  store from now, until the owner answers row J1 or a source with terms that permit it gives the same number.
+
+Numbers already in the repo: history is not rewritten. In the present text, a class P number is removed by a dated pull request; a
+class A number stays; a class M number is taken off the page with a dated note (PR 642 does this for the premium of 12-18). The store
+folder `series/premium/d704b4994a13/2026-12-18` (class M, written once) stays until the owner answers J1; no new class M point.
+
+What the owner's answer to J1 changes: only class M and the store. If his answer permits the use, class M can come back with its
+label. If it does not, the 12-18 folder leaves the store by a new commit. Class P and class A do not change with his answer.
+
+Change of the ruling above (2026-12-23, 06:15 UTC), after the inventory of Technology (private store 0177cc876: 56 files, 96 class P
+lines, 400 class M lines). Class P leaves the pages now. The class M lines that already exist on pages stay until the owner answers
+J1 and are then touched one time; if J1 has no answer by 2027-01-06, they leave in one pull request. No new class M from 06:00.
+Records (registered files, run outputs with a cited SHA-256, review and staff records, CLEARED files) keep their text. A fitted model
+parameter in code (the volatility scale of pricing.rs) is not class M and stays. A strategy result after the credit cut is class A.
