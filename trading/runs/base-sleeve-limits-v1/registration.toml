@@ -1,0 +1,59 @@
+# Registration of one measurement: the base sleeve table for a list of limits. Written and committed before the run.
+# Ruling: Quality and Risk, 2026-12-24 (asked by the Head of Staff). Design: trading/research/2026-12-23-base-sleeve-design.md.
+# Ticket: T-20261223-base-sleeve. Never change this file after the run. A different list is a new id and a new file.
+
+id = "base-sleeve-limits-v1"
+date = "2026-12-24"
+author = "Head of Quant Research (louellet-git)"
+
+# The largest fall from the peak, in percent. No limit is added or removed after the run.
+limits = [20, 25, 30, 35, 40, 45, 50, 55, 60]
+
+# The commit of the program. The command refuses a build of a different commit or a build with changes.
+code_commit = "b31c5d1007ccdf27fd21e8324efd94b15a3db76c"
+
+# The columns of each row. w is the largest of 100%, 90%, ... 40% whose largest fall is not larger than L on series 1 and on series 2.
+columns = [
+  "L",
+  "w",
+  "largest fall, series 1",
+  "largest fall, series 2",
+  "return a year, series 1",
+  "return a year, series 2",
+  "cost vs 100%, series 1",
+  "cost vs 100%, series 2",
+  "worst 12 months, series 1",
+  "worst 12 months, series 2",
+  "longest below peak, months, series 1",
+  "longest below peak, months, series 2",
+  "trades, series 1",
+  "trades, series 2",
+  "largest fall, stress line",
+]
+
+also_printed = "The three tables of the design, section 4: each series for each w from 100% to 40%."
+frozen = "Band 5 points; check on the first trading day of a month; cost 0.10% of the traded value; w from 40% to 100% by 10 (condition A)."
+trial = "None. It is a measurement of a fixed rule with no test."
+
+known_before = """
+The design page has rough numbers: SPY fell 56% from 2007-10 to 2009-03, and a share of 60% had a fall of about one third. The page wrote that L = 30% to 35% points to a share of about 60%.
+Quant recommended 35% to the owner in its messages of 2026-12-23 and 2026-12-24, before this ruling. Quant recommends no row after it.
+Nobody has run the command on the real data. Only row counts and dates of the files were read.
+"""
+
+after_the_run = """
+The page shows each row and marks none. The run writes no file of L. L comes only from a value that the owner types, and Quality and Risk merges it.
+If the owner types a limit that is not in the list, a new registration with that limit runs first. A second calculation with different code checks the table before the page is final.
+"""
+
+[windows]
+series_1 = "French US market and bills, month ends, 1963-07 to 2026-09"
+series_2 = "French US market and bills, daily, 1993-02-01 to 2026-09-30"
+stress_line = "Shiller monthly means and TB3MS, 1926-01 to 1962-12; it does not choose w"
+
+# Path in the data store (fa-data) -> sha256. The command refuses other files.
+[files]
+"macro/french/F-F_Research_Data_5_Factors_2x3_CSV_2026-11-30.zip" = "17d7a575e71d6764a70ddec3f8d887756c0eebf3a60f64d6ba95d2adde3fed26"
+"macro/french/F-F_Research_Data_Factors_daily_CSV_2026-12-23.zip" = "22ddbe90cb8a14084074524f6c5c2b7d64f79ae31c7575143cefc0e68e0199fa"
+"macro/shiller/shiller_monthly.csv" = "0837dc59a619cbaea420cbc793894dc0809f613c0ffb9a56f8f914c72ca04cf4"
+"macro/fred/TB3MS.csv" = "33fae406051a658c316580f8e8b5e461157e6663bc03b35648cc7cd3e89ee26b"
