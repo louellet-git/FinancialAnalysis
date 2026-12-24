@@ -1,6 +1,6 @@
 # Actions that only the owner can do (FinancialAnalysis)
 
-Kept by the Head of Staff of `louellet-git`. State: 2026-12-24, 18:45 UTC. Owner word, 2026-12-22 21:31 UTC:
+Kept by the Head of Staff of `louellet-git`. State: 2026-12-24, 19:10 UTC. Owner word, 2026-12-22 21:31 UTC:
 "If you need stuff done by me, ask Claude duet to do it on my behalf." This page is the list for that assistant. His word of 2026-12-23 00:40 UTC: "Ignore duet". So only his own word or his own click closes a row.
 An assistant does only what its own rules and the approvals of the owner permit. It puts the rest in front of
 the owner. This page has no secret, no account number and no amount of the owner.
@@ -9,7 +9,6 @@ the owner. This page has no secret, no account number and no amount of the owner
 
 | Id | Action | Who can do it | Value | Detail |
 |---|---|---|---|---|
-| A1 | Merge pull request 562 (order code, paper account only: the safe start of a sleeve) | The owner on GitHub (one click), or his word "merge pull requests 562 and 577" typed in the session of the Head of Staff | HIGHEST, the first item: eight owner tickets, three built branches of Quant (targets batch, order journal, the split of the order file) and the rest of the refactoring of Technology wait behind it. Technology and Fundamental Research have no ticket that can start (2026-12-23 22:55 UTC) | Check of the Head of Staff, 2026-12-22 23:10 UTC: the gate passed, the checks are green, no real-money order is possible. The permission check refused the merge in the Quality session and in the Head of Staff session |
 | B1 | Optional: change his word of 2026-11-21 ("Shared store, I accept") on the 49 saved option chain files of the private store. Option 1: take them off the head of the store (the history keeps them). Option 2: also a private place that only his sessions read. Option 3: they stay (the state now) | The owner | Low: his word covers the files; the daily save is off since 2026-12-22 23:09 UTC; no work waits | Quality and Risk gave an alarm on 2026-12-23 07:46 UTC and took it back at 07:58 UTC (its error: it had not read his word). Views: Technology, keep them until the answer to J1; the Head of Staff, option 1 or 3 make a small difference |
 | C1 | A Google Cloud account for a free always-on machine (e2-micro) | The owner (an account with a payment card) | High: paper trading and data runs with no AI session and no daily rebuild | Ticket `T-20261121-algo-host-gcp`; the setup is ready (pull request 571) |
 | C2 | The Alpaca paper key as an Actions secret of the private repo `louellet-git/fa-data` | The owner (a secret) | Medium: the monthly macro run and the weekly premium run as code | Only if C1 is not done; no value of the key goes in any message |
