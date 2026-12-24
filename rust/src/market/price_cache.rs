@@ -273,13 +273,16 @@ pub fn update_with(cache: &Path, ticker: &str, mut order: Vec<&dyn PriceSource>,
             }
         }
     }
-    if !opt.full && !opt.forced {
+    if !opt.forced {
         if let Some((_, m)) = &existing {
-            // A stored Yahoo file is frozen (ruling of 2026-12-23): no new rows, and no replacement that nobody asked for.
-            if m.source == "yahoo" && !order.iter().any(|s| s.name() == "yahoo") {
-                return Status::Failed(format!("the stored prices end at {} and came from Yahoo: {}. To replace the file, name a source with --source", m.last_date, mapcheck::http::YAHOO_STOP));
+            // A stored file of Yahoo (2026-12-23) or Nasdaq (2026-12-24) is frozen: no new rows, and no replacement (also with `--full`) that
+            // nobody asked for.
+            if let Some(why) = super::price_source::frozen_source(&m.source).filter(|_| !order.iter().any(|s| s.name() == m.source)) {
+                return Status::Failed(format!("the stored prices end at {} and came from {}: {why}. To replace the file, name a source with --source", m.last_date, m.source));
             }
-            order.sort_by_key(|s| s.name() != m.source);
+            if !opt.full {
+                order.sort_by_key(|s| s.name() != m.source);
+            }
         }
     }
     let mut reasons = Vec::new();

@@ -25,7 +25,8 @@ fa fund attribution - layers 1 and 2 of an ETF: the net assets, the premium, and
 USAGE:
   fa fund attribution TICKER [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--cache DIR] [--top N]
     --cache DIR   default data/raw. It reads DIR/TICKER/nport/*.xml (fill it with: fa fund holdings TICKER --from D)
-                  and the closes DIR/<T>/prices.json of the fund and of the US-listed holdings (fa prices get T --source nasdaq).
+                  and the closes DIR/<T>/prices.json of the fund and of the US-listed holdings (split-adjusted only: the stored
+                  Nasdaq files; Tiingo closes also hold the dividends, so do not use them here).
                   If DIR/TICKER/distributions.json exists (a stored file; no source gives new rows), layer 1b uses the price total return.
     --top N       the holdings shown for each quarter (default 6), sorted by the size of the part
 No request is sent. The US ticker of a holding comes from the file rust/src/market/fund_ticker_map.csv (URA only).
@@ -35,7 +36,7 @@ No request is sent. The US ticker of a holding comes from the file rust/src/mark
     price - fee, the premium level, and the NAV return as gold return + fee drag + a named rest. The monthly view (World Bank monthly average gold against GLD month-end closes, cache only: fa commodity get gold) follows the summary.
     --fetch     get the files that are not in DIR/GLD/trust (filing list, companyfacts, one document for each filing: SEC EDGAR)
     --refresh   with --fetch: get the filing list and the companyfacts file again (a new filing)
-    Without --fetch no request is sent. The closes of GLD: DIR/GLD/prices.json (fa prices get GLD --source nasdaq).";
+    Without --fetch no request is sent. The closes of GLD: DIR/GLD/prices.json (the stored Nasdaq file).";
 
 const MAP_CSV: &str = include_str!("fund_ticker_map.csv");
 /// A quarter is the gap between two reports: from 80 to 100 days. Another gap is a missing report.
@@ -551,7 +552,7 @@ pub fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
             if m.adjusted.contains("dividends") { "The price return includes the distributions." } else { "The price return has NO distributions: it is not a total return (layer 1b adds them when a distribution file exists)." }
         ),
         (Some(_), None) => println!("{} price: no record file; it is not known if the closes include the distributions.", o.ticker),
-        _ => println!("{} price: no price file (fa prices get {} --source nasdaq): the premium lines are n/a.", o.ticker, o.ticker),
+        _ => println!("{} price: no price file (no permitted source of closes without dividend adjustment since 2026-12-24, docs/DATA-SOURCES.md): the premium lines are n/a.", o.ticker),
     }
 
     // Layer 1: the net assets.

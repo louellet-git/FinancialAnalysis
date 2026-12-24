@@ -209,6 +209,50 @@ pub fn load_splits(cache: &Path) -> Result<Vec<Split>, String> {
     Ok(load_rows(cache)?.into_iter().map(|r| r.split).collect())
 }
 
+/// Does the source text name an SEC filing (an accession number, for example 0001437749-26-037390)? A person read that filing.
+pub fn cites_filing(source: &str) -> bool {
+    source.split(|c: char| !(c.is_ascii_digit() || c == '-')).any(|w| {
+        let p: Vec<&str> = w.split('-').collect();
+        matches!(p.as_slice(), [a, b, c] if a.len() == 10 && b.len() == 2 && c.len() == 6)
+    })
+}
+
+/// A new row and a stored row within this many days of each other are the same split.
+const SAME_SPLIT_DAYS: i32 = 30;
+
+/// Put the stored table under the new rows of a run for `tickers`. A stored row of a ticker that the run did not ask stays. A
+/// stored row that cites an SEC filing stays with its source, date and ratio: a new row of the same split gives only its status.
+/// Gives one text for each cited row that the run does not repeat with the same date and ratio.
+pub fn keep_stored(stored: &[SplitRow], tickers: &[String], rows: &mut Vec<SplitRow>) -> Vec<String> {
+    let same_split = |r: &SplitRow, old: &SplitRow| {
+        r.split.ticker == old.split.ticker && matches!((days(&r.split.ex_date), days(&old.split.ex_date)), (Some(a), Some(b)) if (a - b).abs() <= SAME_SPLIT_DAYS)
+    };
+    let (mut kept, mut cited, mut texts) = (Vec::new(), Vec::new(), Vec::new());
+    for old in stored {
+        let (t, ex) = (&old.split.ticker, &old.split.ex_date);
+        if !tickers.contains(t) {
+            kept.push(old.clone());
+        } else if cites_filing(&old.source) {
+            // Each cited row looks at all rows of the run: two cited rows of one ticker can be close to each other.
+            let mut row = old.clone();
+            match rows.iter().find(|r| r.split.ticker == *t && r.split.ex_date == *ex && (r.split.factor - old.split.factor).abs() < 1e-9) {
+                Some(r) => row.status = r.status.clone(),
+                None => {
+                    let found: Vec<String> = rows.iter().filter(|r| same_split(r, old)).map(|r| format!("{} factor {}", r.split.ex_date, r.split.factor)).collect();
+                    let found = if found.is_empty() { "no split".to_string() } else { found.join(", ") };
+                    texts.push(format!("{t} {ex} factor {}: the run gives {found}. The stored row stays, because it cites an SEC filing ({})", old.split.factor, old.source));
+                }
+            }
+            kept.push(row);
+            cited.push(old);
+        }
+    }
+    rows.retain(|r| !cited.iter().any(|old| same_split(r, old)));
+    rows.append(&mut kept);
+    sort_dedupe_rows(rows);
+    texts
+}
+
 /// The product of the factors of the splits of `ticker` with `after < ex_date <= to` (ISO dates compare as
 /// text). 1.0 when there is none, and when `after >= to`. Shares of date `after` become shares of date `to` when
 /// multiplied by it.
@@ -224,121 +268,5 @@ pub fn split_factor_for_prices(splits: &[Split], ticker: &str, after: &str, pric
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn sp(t: &str, d: &str, f: f64) -> Split {
-        Split { ticker: t.into(), ex_date: d.into(), old_rate: 1.0, new_rate: f, factor: f, kind: "forward".into(), sec_check: String::new() }
-    }
-    fn row(s: Split) -> SplitRow {
-        SplitRow::new(s, SRC_MATCH, "applied", false)
-    }
-
-    #[test]
-    fn parse_a_reply() {
-        let page: Value = serde_json::from_str(
-            r#"{"corporate_actions":{"forward_splits":[{"symbol":"BKNG","ex_date":"2026-04-06","old_rate":1,"new_rate":25,"process_date":"2026-04-06","record_date":"2026-03-30","payable_date":"2026-04-02"},{"symbol":"BAD","ex_date":"2026-04-06","old_rate":0,"new_rate":25}],
-            "reverse_splits":[{"symbol":"BRK.B","ex_date":"2020-01-02","old_rate":10,"new_rate":1}]},"next_page_token":null}"#,
-        )
-        .unwrap();
-        let rows = parse_page(&page).unwrap();
-        assert_eq!(rows.len(), 2, "a zero rate is left out");
-        assert_eq!((rows[0].ticker.as_str(), rows[0].factor, rows[0].kind.as_str()), ("BKNG", 25.0, "forward"));
-        assert_eq!((rows[1].ticker.as_str(), rows[1].factor, rows[1].kind.as_str()), ("BRK-B", 0.1, "reverse"));
-        assert!(parse_page(&serde_json::json!({"corporate_actions": null})).unwrap().is_empty());
-        assert!(parse_page(&serde_json::json!({"message": "forbidden"})).unwrap_err().contains("forbidden"));
-        assert_eq!(crate::market::alpaca::api_symbol("BRK-B"), "BRK.B");
-    }
-
-    #[test]
-    fn factor_of_a_range() {
-        let s = vec![sp("BKNG", "2026-04-06", 25.0), sp("NVDA", "2021-07-20", 4.0), sp("NVDA", "2024-06-10", 10.0)];
-        assert_eq!(split_factor(&s, "BKNG", "2018-01-05", "2026-11-21"), 25.0);
-        assert_eq!(split_factor(&s, "NVDA", "2020-01-01", "2026-11-21"), 40.0);
-        assert_eq!(split_factor(&s, "NVDA", "2021-07-20", "2026-11-21"), 10.0, "after is exclusive");
-        assert_eq!(split_factor(&s, "NVDA", "2020-01-01", "2024-06-10"), 40.0, "to is inclusive");
-        assert_eq!(split_factor(&s, "NVDA", "2020-01-01", "2024-06-09"), 4.0);
-        assert_eq!(split_factor(&s, "IBM", "2000-01-01", "2026-11-21"), 1.0);
-        assert_eq!(split_factor(&s, "NVDA", "2025-01-01", "2020-01-01"), 1.0, "after > to: no split");
-        let r = vec![Split { kind: "reverse".into(), factor: 0.1, ..sp("X", "2022-03-01", 0.1) }, sp("X", "2023-03-01", 2.0)];
-        assert!((split_factor(&r, "X", "2022-01-01", "2024-01-01") - 0.2).abs() < 1e-12);
-    }
-
-    #[test]
-    fn pending_split_is_not_in_the_prices() {
-        let s = vec![sp("SNDK", "2026-11-20", 0.125)];
-        assert_eq!(split_factor_for_prices(&s, "SNDK", "2025-01-01", "2026-11-19"), 1.0);
-        assert_eq!(split_factor_for_prices(&s, "SNDK", "2025-01-01", "2026-11-20"), 0.125);
-    }
-
-    #[test]
-    fn sec_rules() {
-        let facts = vec![("2021-07-19".to_string(), 4.0), ("2024-05-31".to_string(), 10.0)];
-        assert_eq!(sec_check("2021-07-20", 4.0, &facts), "match");
-        assert_eq!(sec_check("2024-06-10", 10.0, &facts), "match");
-        assert_eq!(sec_check("2021-07-20", 5.0, &facts), "mismatch");
-        assert_eq!(sec_check("2015-01-01", 2.0, &facts), "no_sec_fact");
-        assert_eq!(sec_check("2021-07-20", 4.0, &[]), "no_sec_fact");
-        // the window: 120 days is inside, 121 is outside
-        assert_eq!(sec_check("2021-11-16", 4.0, &facts), "match");
-        assert_eq!(sec_check("2021-11-17", 4.0, &facts), "no_sec_fact");
-        // a reverse split: the SEC value can be the inverse, or a rounded form
-        let rf = vec![("2022-03-01".to_string(), 10.0)];
-        assert_eq!(sec_check("2022-03-02", 0.1, &rf), "match");
-        assert_eq!(sec_check("2022-03-02", 0.1, &[("2022-03-01".to_string(), 0.1)]), "match");
-        assert_eq!(sec_check("2022-03-02", 0.1, &[("2022-03-01".to_string(), 5.0)]), "mismatch");
-        assert_eq!(sec_check("2022-03-02", 1.0 / 15.0, &[("2022-03-01".to_string(), 0.067)]), "match", "1% tolerance");
-        assert_eq!(sec_check("2022-03-02", 1.0 / 15.0, &[("2022-03-01".to_string(), 0.07)]), "match", "0.07 is 1/15 to 2 places");
-        assert_eq!(sec_check("2022-03-02", 1.0 / 15.0, &[("2022-03-01".to_string(), 0.08)]), "mismatch");
-        // 5:4 as 0.25 (the factor minus 1)
-        assert_eq!(sec_check("2022-03-02", 1.25, &[("2022-03-01".to_string(), 0.25)]), "match");
-    }
-
-    #[test]
-    fn sec_facts_from_a_text() {
-        let v = serde_json::json!({"facts": {"us-gaap": {SEC_TAG: {"units": {"pure": [{"end": "2021-07-19", "val": 4}]}}}}});
-        assert_eq!(sec_facts_from_json(&v), vec![("2021-07-19".to_string(), 4.0)]);
-        assert!(sec_facts_from_json(&serde_json::json!({})).is_empty());
-        assert!(sec_facts(Path::new("/nonexistent-cache"), "XXX").is_empty(), "a missing file gives no facts");
-    }
-
-    #[test]
-    fn csv_form() {
-        let mut rows = vec![row(sp("NVDA", "2024-06-10", 10.0)), row(sp("BKNG", "2026-04-06", 25.0)), row(sp("BKNG", "2026-04-06", 25.0))];
-        rows.push(row(Split { kind: "reverse".into(), old_rate: 10.0, new_rate: 1.0, factor: 0.1, ..sp("AAA", "2022-01-03", 0.1) }));
-        sort_dedupe_rows(&mut rows);
-        rows[1].split.sec_check = "match".into();
-        rows[2].status = "pending".into();
-        rows[2].ex_date_estimated = true;
-        let csv = to_csv(&rows);
-        assert_eq!(
-            csv,
-            "ticker,ex_date,old_rate,new_rate,factor,kind,sec_check,source,status,ex_date_estimated\n\
-             AAA,2022-01-03,10,1,0.1,reverse,,alpaca corporate actions; checked against SEC,applied,false\n\
-             BKNG,2026-04-06,1,25,25,forward,match,alpaca corporate actions; checked against SEC,applied,false\n\
-             NVDA,2024-06-10,1,10,10,forward,,alpaca corporate actions; checked against SEC,pending,true\n"
-        );
-        assert_eq!(from_csv(&csv).unwrap(), rows);
-    }
-
-    #[test]
-    fn csv_bad_input() {
-        assert!(from_csv("a,b\n").is_err(), "bad header");
-        let h = HEADER;
-        let bad_factor = format!("{h}\nA,2020-01-02,1,2,0,forward,,s,applied,false\n");
-        assert!(from_csv(&bad_factor).unwrap_err().contains("positive"));
-        let nan = format!("{h}\nA,2020-01-02,1,2,NaN,forward,,s,applied,false\n");
-        assert!(from_csv(&nan).is_err());
-        let few = format!("{h}\nA,2020-01-02,1,2\n");
-        assert!(from_csv(&few).unwrap_err().contains("fields"));
-        let date = format!("{h}\nA,2020-13-xx,1,2,2,forward,,s,applied,false\n");
-        assert!(from_csv(&date).is_err());
-        let status = format!("{h}\nA,2020-01-02,1,2,2,forward,,s,later,false\n");
-        assert!(from_csv(&status).is_err());
-        // an old file with 7 or 8 fields, and a lower case ticker
-        let old = "ticker,ex_date,old_rate,new_rate,factor,kind,sec_check\nbkng,2026-04-06,1,25,25,forward,match\n";
-        let r = from_csv(old).unwrap();
-        assert_eq!((r[0].split.ticker.as_str(), r[0].status.as_str()), ("BKNG", "applied"));
-        assert!(load_splits(Path::new("/nonexistent-cache")).is_err(), "a missing file is an error");
-    }
-}
+#[path = "splits_tests.rs"]
+mod tests;

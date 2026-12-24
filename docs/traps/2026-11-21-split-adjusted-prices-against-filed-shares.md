@@ -12,5 +12,5 @@ Three more facts about the table (`<cache>/_corporate/splits.csv`):
 
 *Evidence:* `fa splits get` (2026-11-21: BKNG 2026-04-06, factor 25; the cover count steps 25 times), `docs/DATA-SOURCES.md` (rows "Daily prices" and "Stock splits"), `rust/src/market/splits.rs` (tests).
 
-*2026-12-23:* do not run `fa splits get` on the shared store. It writes the whole table again, and the 15 rows that cite an SEC filing as the source would lose that text
-(ticket `T-20261223-splits-get-keeps-sources`).
+*2026-12-24:* `fa splits get` keeps a stored row that cites an SEC filing, and the rows of the tickers that the run does not ask. Before, one run for one
+ticker wrote a table with that ticker only. A new row that rests on Alpaca alone does not go into the shared store: the command names it.

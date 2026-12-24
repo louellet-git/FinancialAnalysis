@@ -291,7 +291,7 @@ fn ln_ratio(rows: &[crate::market::prices::PricePoint], d0: &str, d1: &str, t: &
 }
 
 fn price_log_returns(cache: &Path, t: &str, dates: &[String]) -> Result<Vec<f64>, String> {
-    let rows = price_cache::history(cache, t).ok_or_else(|| format!("{t}: no price file in the cache (fa prices get {t} --source nasdaq)"))?;
+    let rows = price_cache::history(cache, t).ok_or_else(|| format!("{t}: no price file in the cache (no permitted source of closes without dividend adjustment since 2026-12-24, docs/DATA-SOURCES.md)"))?;
     (1..dates.len()).map(|i| ln_ratio(&rows, &dates[i - 1], &dates[i], t)).collect()
 }
 
