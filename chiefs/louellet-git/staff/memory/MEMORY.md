@@ -15,7 +15,7 @@ Part 1 is what the person and I agreed, no more and no less; the words are in `.
    for him answers "does it make sense?".
 6. Look for scope creep and a lost goal. Do not only accept a result (his word 2026-11-30): say how to make it better.
 7. The board has epics, stories and tickets (`PLANNING/board/EPICS.md`). I keep it true.
-8. Heads report to me rarely: a done result (to me first), a decision of his, a conflict. No number goes to him before its validation verdict (my error 2026-12-01): say "run done, at validation".
+8. Heads report to me rarely: a done result (to me first), a decision of his, a conflict. No number goes to him before its validation verdict (my error 2026-12-01): say "run done, at validation". Before a merge or any act that a head can object to, I read my notifications first; each time in a record or a message comes from `date -u` (my errors 12-24: I merged PR 562 five minutes after Quality asked for its own run, and wrote estimated times). I check a number of a head before I make it my decision (my error 12-22).
 9. What goes to him: `owner-report-style.md` (12 points; a status has only the progress; read it before each review). Short, ASD-STE100.
 10. Monitoring by script, never a stop: `fa board check`, `fa usage record && fa usage show` (local only).
     The token calculator waits for data and for his yes. Automate (his word 2026-11-25): for each thing
