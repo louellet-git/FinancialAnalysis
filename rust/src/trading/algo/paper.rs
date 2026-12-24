@@ -5144,6 +5144,8 @@ pub struct Report {
     /// The stops of one sleeve on a market move (its daily loss or its fall of 10% from its peak, with no order of it after the stop): a STOP of
     /// that sleeve only, not a BREACH. The run of that sleeve holds the stop; the other sleeves start (Quality and Risk, item 2, 2026-12-15).
     pub stops: Vec<String>,
+    /// The sleeves whose stop is NOT CHECKABLE on the date (each has its line in `stops`). The breach gate refuses the start of these sleeves only.
+    pub not_checkable: Vec<&'static str>,
 }
 
 impl Report {
@@ -5164,6 +5166,7 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
     let mut lines = vec![];
     let mut breaches: Vec<String> = vec![];
     let mut stops: Vec<String> = vec![];
+    let mut not_checkable: Vec<&'static str> = vec![];
     let today = crate::market::alpaca::ny_day(d.now_secs).0;
     let mut day: Vec<&ReportOrder> = d.orders.iter().filter(|o| o.date == date).collect();
     day.sort_by(|a, b| (a.submitted_secs, &a.cid).cmp(&(b.submitted_secs, &b.cid)));
@@ -5388,11 +5391,17 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
             breaches.push(format!("sleeve {name}: its start capital is not known (no account equity in the broker history on or before {}; never today's equity)", h.start));
             continue;
         };
-        // (Gate cycle 1, MAJ 2) A held name with no close on the date, or a failed price read, makes the stop NOT CHECKABLE: a BREACH (the next start is
-        // refused), never a silent fill price.
+        // (Gate cycle 1, MAJ 2) A held name with no price for the date, or a failed price read, makes the stop NOT CHECKABLE, never a silent price. It is a
+        // STOP of that sleeve only (Head of Staff, 2026-12-22): the breach gate refuses the start of this sleeve, and the other sleeves start.
         if !h.unpriced.is_empty() && stop_checkable_on(d, date) {
-            breaches.push(format!("sleeve {name}: STOP NOT CHECKABLE on {date}: no close for the held name(s) {}{}", h.unpriced.join(","), if d.price_errors.is_empty() { String::new() } else { format!(" (price reads that failed: {})", d.price_errors.join("; ")) }));
+            not_checkable.push(name);
+            stops.push(format!("sleeve {name}: STOP NOT CHECKABLE on {date}: no close for the held name(s) {}{}", h.unpriced.join(","), if d.price_errors.is_empty() { String::new() } else { format!(" (price reads that failed: {})", d.price_errors.join("; ")) }));
             continue;
+        }
+        if stop_checkable_on(d, date) {
+            for (sym, from) in &h.last_price {
+                lines.push(format!("  sleeve {name}: {sym} has no trade on {date} in the price source: it is valued at its {from}"));
+            }
         }
         let Some(now) = h.path.iter().find(|(dd, _)| dd == date).map(|(_, x)| *x) else { continue };
         // ONE basis with the run (`sleeve_stop_numbers`).
@@ -5568,7 +5577,7 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
             lines.push(format!("  scorecard {name}: {none} market day(s) with no evidence of a run (no order and no fill), counted apart from the scored days"));
         }
     }
-    Report { lines, breaches, stops }
+    Report { lines, breaches, stops, not_checkable }
 }
 
 /// The option contracts that a sleeve holds at the end of the New York date `date`, from the ledger of the orders, the broker events and the
@@ -5592,8 +5601,26 @@ pub struct SleeveHistory {
     pub start_capital: Option<f64>,
     /// `(date, P&L in USD)` at each daily close up to `date`.
     pub path: Vec<(String, f64)>,
-    /// The names that the sleeve holds at the end of `date` with no close on `date` (the stop cannot be checked).
+    /// The names that the sleeve holds at the end of `date` with no price for `date` (the stop cannot be checked).
     pub unpriced: Vec<String>,
+    /// The stock names with no trade on `date`, valued at their last price (`last_price_of`): `(name, the price in words)`.
+    pub last_price: Vec<(String, String)>,
+}
+
+/// The last-close rule: the price of a held STOCK that has no daily bar on `date`. It holds only when SPY has its bar of `date` (the source has the
+/// date, so no bar means no trade; before 10:00 New York a thin name often has no IEX trade) and no price read failed. The price is the last fill of
+/// the sleeve on `date`, else the close of the session just before `date`; an older close is not used. An option has no such rule: its value can
+/// change much in one day with no trade. `sleeve_pnl_path` uses the same price. `None`: the name has no price for the date.
+fn last_price_of(d: &ReportData, steps: &[PnlStep], closes: &std::collections::BTreeMap<(String, String), f64>, sym: &str, date: &str) -> Option<String> {
+    if option::parse_occ(sym).is_some() || !d.price_errors.is_empty() || !d.prices.spy_raw.iter().any(|(x, _)| x == date) {
+        return None;
+    }
+    if let Some(p) = steps.iter().filter(|s| s.symbol == sym && s.date == date && s.price.is_some()).max_by_key(|s| s.t).and_then(|s| s.price) {
+        return Some(format!("fill price of {date}, {p:.2} USD"));
+    }
+    let day = crate::trading::calendar::parse_iso(date)?;
+    let prev = crate::trading::calendar::iso(crate::trading::calendar::session_offset(day, -1, false));
+    closes.get(&(sym.to_string(), prev.clone())).map(|c| format!("close of {prev}, {c:.2} USD"))
 }
 
 pub fn sleeve_history(d: &ReportData, e: &Envelope, name: &str, date: &str) -> Option<SleeveHistory> {
@@ -5631,8 +5658,14 @@ pub fn sleeve_history(d: &ReportData, e: &Envelope, name: &str, date: &str) -> O
     for x in &steps {
         *held.entry(x.symbol.as_str()).or_insert(0) += x.qty;
     }
-    let unpriced = held.iter().filter(|(sym, u)| **u != 0 && !closes.contains_key(&(sym.to_string(), date.to_string()))).map(|(sym, _)| sym.to_string()).collect();
-    Some(SleeveHistory { start, start_capital, path, unpriced })
+    let (mut unpriced, mut last_price) = (vec![], vec![]);
+    for (sym, _) in held.iter().filter(|(sym, u)| **u != 0 && !closes.contains_key(&(sym.to_string(), date.to_string()))) {
+        match last_price_of(d, &steps, &closes, sym, date) {
+            Some(from) => last_price.push((sym.to_string(), from)),
+            None => unpriced.push(sym.to_string()),
+        }
+    }
+    Some(SleeveHistory { start, start_capital, path, unpriced, last_price })
 }
 
 /// (Gate cycle 2, NEW-1) Is `date` a date on which a held name must have a close? Only a TRADING date (an NYSE session of the calendar: not a
@@ -5680,15 +5713,21 @@ pub fn scan_dates(d: &ReportData) -> Vec<String> {
 }
 
 /// A breach of any date of `dates` blocks the start until `trading/algo/CLEARED-<date>` is on main. `exists` reads that file from origin/main and fails
-/// closed (an `Err`). `Ok` when no date breaches or each breach is cleared. The file is asked for only on a date with a breach.
-pub fn breach_gate(d: &ReportData, e: &Envelope, dates: &[String], exists: &mut dyn FnMut(&str) -> Result<bool, String>) -> Result<(), String> {
+/// closed (an `Err`). `Ok` when no date breaches or each breach is cleared. The file is asked for only on a date with a breach. A date on which the
+/// stop of `sleeve` (the sleeve that starts) is NOT CHECKABLE blocks it in the same way; the same state of another sleeve does not.
+pub fn breach_gate(d: &ReportData, e: &Envelope, sleeve: &str, dates: &[String], exists: &mut dyn FnMut(&str) -> Result<bool, String>) -> Result<(), String> {
     for date in dates {
         let r = evaluate_report(d, date, e, None);
-        if r.breaches.is_empty() {
+        let own = r.not_checkable.contains(&sleeve);
+        if r.breaches.is_empty() && !own {
             continue;
         }
         let file = format!("trading/algo/CLEARED-{date}");
         if !exists(&file)? {
+            if r.breaches.is_empty() {
+                let why = r.stops.iter().find(|x| x.starts_with(&format!("sleeve {sleeve}: STOP NOT CHECKABLE"))).cloned().unwrap_or_default();
+                return Err(format!("{why}: no run of sleeve {sleeve} starts until the price is there or the file {file} is on origin/main (only Quality and Risk writes it); the other sleeves start"));
+            }
             return Err(format!("{}: no run starts until the file {file} is on origin/main (only Quality and Risk writes it)", r.verdict()));
         }
     }
@@ -8621,10 +8660,10 @@ sleeve = "spy-a"
         assert_eq!(dates.last().unwrap(), "2026-09-21");
         assert_eq!(dates[0], "2026-09-21", "the scan starts at the first order of ours (today in this data)");
         // A clean account: the file is never asked for.
-        assert!(breach_gate(&rep_data(), &e, &scan_dates(&rep_data()), &mut |_| panic!("asked for a file")).is_ok());
+        assert!(breach_gate(&rep_data(), &e, "spy-a", &scan_dates(&rep_data()), &mut |_| panic!("asked for a file")).is_ok());
         // A breach and no file: refused, and the text names the file.
         let mut asked = vec![];
-        let err = breach_gate(&d, &e, &dates, &mut |f| {
+        let err = breach_gate(&d, &e, "spy-a", &dates, &mut |f| {
             asked.push(f.to_string());
             Ok(false)
         })
@@ -8632,9 +8671,9 @@ sleeve = "spy-a"
         assert!(err.starts_with("RISK BREACH: ") && err.contains("trading/algo/CLEARED-2026-09-21") && err.contains("Quality and Risk"), "{err}");
         assert!(asked.iter().all(|f| f.starts_with("trading/algo/CLEARED-")));
         // The file is on main for each breaching date: the start may go.
-        assert!(breach_gate(&d, &e, &dates, &mut |_| Ok(true)).is_ok());
+        assert!(breach_gate(&d, &e, "spy-a", &dates, &mut |_| Ok(true)).is_ok());
         // A file that cannot be read: refused (fail closed).
-        assert!(breach_gate(&d, &e, &dates, &mut |_| Err("git timed out".into())).unwrap_err().contains("git timed out"));
+        assert!(breach_gate(&d, &e, "spy-a", &dates, &mut |_| Err("git timed out".into())).unwrap_err().contains("git timed out"));
         // A breach does not age: one of 6, 10 and 40 days ago blocks the start too, until its own CLEARED file is on main.
         for (days_ago, date) in [(6, "2026-09-15"), (10, "2026-09-11"), (40, "2026-08-12")] {
             let mut old = rep_data();
@@ -8643,11 +8682,11 @@ sleeve = "spy-a"
             let dates = scan_dates(&old);
             assert_eq!(dates[0], date, "{days_ago} days ago: the scan starts at the first order");
             assert_eq!(dates.len(), days_ago + 1);
-            let e1 = breach_gate(&old, &e, &dates, &mut |_| Ok(false)).unwrap_err();
+            let e1 = breach_gate(&old, &e, "spy-a", &dates, &mut |_| Ok(false)).unwrap_err();
             assert!(e1.contains(&format!("CLEARED-{date}")), "{days_ago} days ago: {e1}");
             // The file of another date does not clear it; its own file does.
-            assert!(breach_gate(&old, &e, &dates, &mut |f| Ok(f != format!("trading/algo/CLEARED-{date}"))).is_err(), "{days_ago} days ago: the file of another date");
-            assert!(breach_gate(&old, &e, &dates, &mut |f| Ok(f == format!("trading/algo/CLEARED-{date}"))).is_ok(), "{days_ago} days ago: its own file clears it");
+            assert!(breach_gate(&old, &e, "spy-a", &dates, &mut |f| Ok(f != format!("trading/algo/CLEARED-{date}"))).is_err(), "{days_ago} days ago: the file of another date");
+            assert!(breach_gate(&old, &e, "spy-a", &dates, &mut |f| Ok(f == format!("trading/algo/CLEARED-{date}"))).is_ok(), "{days_ago} days ago: its own file clears it");
         }
     }
 
@@ -9474,7 +9513,7 @@ sleeve = "spy-a"
         assert_eq!(r.verdict(), "RISK PASS", "{:?}", r.breaches);
         assert!(r.lines.iter().any(|l| l.contains("cap reached (10 of 10 orders a day)") && l.contains("not a breach")), "{:?}", r.lines);
         // It does not block the start of the next day.
-        assert!(breach_gate(&d, &e, &scan_dates(&d), &mut |_| panic!("asked for a file")).is_ok());
+        assert!(breach_gate(&d, &e, "spy-a", &scan_dates(&d), &mut |_| panic!("asked for a file")).is_ok());
         // One cancel more is 11: a breach.
         d.orders.push(rep_order(6, OSYM, Side::Buy, 1, 0, 0.0, 10.4, 700));
         assert!(evaluate_report(&d, "2026-09-21", &e, None).verdict().starts_with("RISK BREACH"));
@@ -9526,7 +9565,7 @@ sleeve = "spy-a"
         let rep = evaluate_report(&d, "2026-09-21", &e, Some(&journal));
         assert_eq!(rep.verdict(), "RISK PASS", "{:?}", rep.breaches);
         assert!(rep.lines.iter().any(|l| l.contains("cap reached (9 of 10 orders a day)")), "{:?}", rep.lines);
-        assert!(breach_gate(&d, &e, &scan_dates(&d), &mut |_| panic!("asked for a file")).is_ok(), "it does not block the next start");
+        assert!(breach_gate(&d, &e, "spy-a", &scan_dates(&d), &mut |_| panic!("asked for a file")).is_ok(), "it does not block the next start");
     }
 
     #[test]
@@ -9831,7 +9870,7 @@ sleeve = "spy-a"
         d.positions = vec![("SPY".into(), 2 * UNITS_PER_SHARE)];
         let r = evaluate_report(&d, "2026-09-21", &report_env(), None);
         assert!(r.breaches.iter().any(|b| b.contains("position not ours") && b.contains("holds 2 SPY") && b.contains("sum to 1")), "{:?}", r.breaches);
-        let e = breach_gate(&d, &report_env(), &scan_dates(&d), &mut |f| Ok(f != "trading/algo/CLEARED-2026-09-21")).unwrap_err();
+        let e = breach_gate(&d, &report_env(), "spy-a", &scan_dates(&d), &mut |f| Ok(f != "trading/algo/CLEARED-2026-09-21")).unwrap_err();
         assert!(e.contains("CLEARED-2026-09-21") && e.contains("position not ours"), "{e}");
     }
 
@@ -11281,24 +11320,25 @@ sleeve = "spy-a"
     }
 
     #[test]
-    fn a_held_name_with_no_close_makes_the_sleeve_stop_not_checkable_a_breach() {
-        // spy-a holds 1 SPY; the price read of the report failed (no close on the date): a BREACH, never a silent fill price.
+    fn a_held_name_with_no_close_makes_the_sleeve_stop_not_checkable_and_the_sleeve_does_not_start() {
+        // spy-a holds 1 SPY; the price read of the report failed (no close on the date): NOT CHECKABLE, never a silent fill price.
         let mut d = rep_data();
         d.orders = vec![ReportOrder { cid: "fa-2026-09-18-spy-a-demo-SPY-0001".into(), date: "2026-09-18".into(), ..rep_order(1, "SPY", Side::Buy, 1, 1, 700.0, 700.0, -86_400 * 3) }];
         d.positions = vec![("SPY".into(), UNITS_PER_SHARE)];
         d.price_errors = vec!["SPY (raw): HTTP 500".into()];
         let r = evaluate_report(&d, "2026-09-21", &report_env(), None);
-        assert!(r.breaches.iter().any(|b| b.contains("sleeve spy-a: STOP NOT CHECKABLE") && b.contains("SPY (raw): HTTP 500")), "{:?}", r.breaches);
-        // So the next start is refused (the breach gate).
-        assert!(breach_gate(&d, &report_env(), &scan_dates(&d), &mut |_| Ok(false)).unwrap_err().contains("STOP NOT CHECKABLE"));
+        assert!(r.stops.iter().any(|b| b.contains("sleeve spy-a: STOP NOT CHECKABLE") && b.contains("SPY (raw): HTTP 500")), "{:?}", r.stops);
+        assert_eq!(r.not_checkable, vec!["spy-a"]);
+        // So the next start of spy-a is refused (the breach gate).
+        assert!(breach_gate(&d, &report_env(), "spy-a", &scan_dates(&d), &mut |_| Ok(false)).unwrap_err().contains("STOP NOT CHECKABLE"));
         // With the close of the date, it is checked.
         d.price_errors.clear();
         d.prices.spy_raw = vec![("2026-09-18".into(), 700.0), ("2026-09-21".into(), 700.0)];
-        assert!(evaluate_report(&d, "2026-09-21", &report_env(), None).breaches.iter().all(|b| !b.contains("NOT CHECKABLE")));
+        assert!(evaluate_report(&d, "2026-09-21", &report_env(), None).not_checkable.is_empty());
     }
 
     #[test]
-    fn a_weekend_a_holiday_and_today_before_its_bar_are_not_a_stop_not_checkable_breach() {
+    fn a_weekend_a_holiday_and_today_before_its_bar_are_not_a_stop_not_checkable() {
         // Invented: spy-a buys 1 SPY on Wednesday 2026-11-25; Thursday 2026-11-26 is Thanksgiving; today is Monday 2026-11-30 at 12:00 New York.
         let mut d = rep_data();
         d.now_secs = (crate::trading::calendar::parse_iso("2026-11-30").unwrap() as i64) * 86_400 + 17 * 3_600;
@@ -11306,16 +11346,16 @@ sleeve = "spy-a"
         d.positions = vec![("SPY".into(), UNITS_PER_SHARE)];
         // The closes of the trading dates; Friday 2026-11-27 has no close of SPY.
         d.prices.spy_raw = vec![("2026-11-24".into(), 700.0), ("2026-11-25".into(), 700.0)];
-        let nc = |d: &ReportData, date: &str| evaluate_report(d, date, &report_env(), None).breaches.iter().any(|b| b.contains("STOP NOT CHECKABLE"));
+        let nc = |d: &ReportData, date: &str| !evaluate_report(d, date, &report_env(), None).not_checkable.is_empty();
         for date in ["2026-11-26", "2026-11-28", "2026-11-29"] {
             assert!(!nc(&d, date), "{date}: a holiday or a weekend is not a trading date");
         }
         assert!(!nc(&d, "2026-11-30"), "today before its bar: not checked yet");
-        assert!(nc(&d, "2026-11-27"), "a trading date with no close of a held name: a BREACH");
+        assert!(nc(&d, "2026-11-27"), "a trading date with no close of SPY (no date in the source: the last-close rule does not hold)");
         // Over the scan of the breach gate, only 2026-11-27 is NOT CHECKABLE.
         let bad: Vec<String> = scan_dates(&d).into_iter().filter(|x| nc(&d, x)).collect();
         assert_eq!(bad, vec!["2026-11-27".to_string()]);
-        // With the close of 2026-11-27, no date is NOT CHECKABLE; once today's bar exists, today is checked (and a missing close of today breaches).
+        // With the close of 2026-11-27, no date is NOT CHECKABLE; once today's bar exists, today is checked .
         d.prices.spy_raw.push(("2026-11-27".into(), 700.0));
         assert!(scan_dates(&d).iter().all(|x| !nc(&d, x)));
         assert!(!stop_checkable_on(&d, "2026-11-30"));
@@ -11507,7 +11547,7 @@ sleeve = "spy-a"
         assert_eq!(r.stops, vec!["sleeve spy-a: the daily loss 50.00 USD is over 2% of its value at the previous close 1500.00 USD".to_string()]);
         assert_eq!(r.verdict(), "RISK PASS", "{:?}", r.breaches);
         // The start gate of the other sleeves passes on this date (no CLEARED file is asked for).
-        let gate = breach_gate(&d, &report_env(), &["2026-09-21".to_string()], &mut |f| Err(format!("no file is read: {f}")));
+        let gate = breach_gate(&d, &report_env(), "spy-a", &["2026-09-21".to_string()], &mut |f| Err(format!("no file is read: {f}")));
         assert!(gate.is_ok(), "{gate:?}");
         // A fall of 10% at the previous close holds the next date: a buy of spy-a on 09-21 is an order after its stop. The close of 09-17 was 900
         // (a peak value of 1,700) and of 09-18 700 (1,500: 11.8% below the peak).
@@ -11520,6 +11560,101 @@ sleeve = "spy-a"
         let r2 = evaluate_report(&d2, "2026-09-21", &report_env(), None);
         assert!(r2.breaches.iter().any(|b| b.starts_with("sleeve spy-a: order fa-2026-09-21-spy-a-demo-SPY-0002 on 2026-09-21 after its sleeve stop")), "{:?}", r2.breaches);
         assert!(r2.stops.iter().any(|x| x.contains("below its peak 1700.00")), "{:?}", r2.stops);
+    }
+
+    /// Invented: an account of 10,000 USD; dcf-stocks (20%: 2,000 USD) bought 2 AAA and 1 BBB at 100 on Friday 2026-09-18 (both close at 100). Today is
+    /// Monday 2026-09-21, 10:13 New York: SPY and AAA (101) have their bar, the thin name BBB has none.
+    fn thin_name_data() -> ReportData {
+        let mut d = rep_data();
+        let buy = |n: usize, sym: &str, qty: i64| ReportOrder { cid: format!("fa-2026-09-18-dcf-stocks-targets-{sym}-{n:04}"), date: "2026-09-18".into(), ..rep_order(n, sym, Side::Buy, qty, qty, 100.0, 100.0, -86_400 * 3) };
+        d.orders = vec![buy(1, "AAA", 2), buy(2, "BBB", 1)];
+        d.positions = vec![("AAA".into(), 2 * UNITS_PER_SHARE), ("BBB".into(), UNITS_PER_SHARE)];
+        d.history = vec![("2026-09-17".into(), 10_000.0), ("2026-09-18".into(), 10_000.0)];
+        (d.equity, d.last_equity) = (Some(10_002.0), Some(10_000.0));
+        let spy = vec![("2026-09-17".to_string(), 700.0), ("2026-09-18".to_string(), 700.0), ("2026-09-21".to_string(), 700.0)];
+        let c = |s: &str, dd: &str, x: f64| (s.to_string(), dd.to_string(), x);
+        d.prices = scorecard::Prices { spy_raw: spy.clone(), spy_total: spy, stock_close: vec![c("AAA", "2026-09-18", 100.0), c("BBB", "2026-09-18", 100.0), c("AAA", "2026-09-21", 101.0)], ..Default::default() };
+        d
+    }
+
+    const MONDAY: &str = "2026-09-21";
+
+    #[test]
+    fn a_held_stock_with_no_trade_yet_is_valued_at_the_close_of_the_session_before_and_every_sleeve_starts() {
+        // The form of 2026-12-17, 09:38 New York (ADT, KNTK and NXST had no IEX trade yet, and every sleeve was refused).
+        let d = thin_name_data();
+        let r = evaluate_report(&d, MONDAY, &report_env(), None);
+        assert_eq!((r.verdict().as_str(), r.stops.len(), r.not_checkable.len()), ("RISK PASS", 0, 0), "{:?} {:?}", r.breaches, r.stops);
+        let text = r.lines.join("\n");
+        assert!(text.contains("  sleeve dcf-stocks: BBB has no trade on 2026-09-21 in the price source: it is valued at its close of 2026-09-18, 100.00 USD"), "{text}");
+        // 2,000 + 2 x (101 - 100) + 1 x (100 - 100) = 2,002.
+        assert!(text.contains("sleeve dcf-stocks: its own P&L +2.00 USD, its value 2002.00 USD (at the previous close 2000.00 USD"), "{text}");
+        for sleeve in KNOWN_SLEEVES {
+            assert!(breach_gate(&d, &report_env(), sleeve, &[MONDAY.to_string()], &mut |f| panic!("asked for {f}")).is_ok(), "{sleeve}");
+        }
+        // The last close does not hide a stop: AAA at 79 is a loss of 42 USD, over 2% of 2,000 (40).
+        let mut low = d.clone();
+        low.prices.stock_close[2].2 = 79.0;
+        assert_eq!(evaluate_report(&low, MONDAY, &report_env(), None).stops, vec!["sleeve dcf-stocks: the daily loss 42.00 USD is over 2% of its value at the previous close 2000.00 USD".to_string()]);
+    }
+
+    #[test]
+    fn a_stop_that_is_not_checkable_holds_its_own_sleeve_only_until_the_close_or_the_cleared_file() {
+        // The close of BBB of Friday is missing too: its last close is older than one session, so the rule does not hold.
+        let mut d = thin_name_data();
+        d.orders.iter_mut().for_each(|o| {
+            o.date = "2026-09-17".into();
+            o.cid = o.cid.replace("2026-09-18", "2026-09-17");
+        });
+        d.prices.stock_close[1].1 = "2026-09-17".into();
+        d.prices.stock_close.push(("AAA".into(), "2026-09-17".into(), 100.0));
+        let r = evaluate_report(&d, MONDAY, &report_env(), None);
+        assert_eq!((r.verdict().as_str(), &r.not_checkable), ("RISK PASS", &vec!["dcf-stocks"]), "{:?}", r.breaches);
+        assert_eq!(r.stops, vec!["sleeve dcf-stocks: STOP NOT CHECKABLE on 2026-09-21: no close for the held name(s) BBB".to_string()]);
+        let day = [MONDAY.to_string()];
+        for sleeve in ["spy-a", "spy-opt-b"] {
+            assert!(breach_gate(&d, &report_env(), sleeve, &day, &mut |f| panic!("asked for {f}")).is_ok(), "{sleeve} starts");
+        }
+        let err = breach_gate(&d, &report_env(), "dcf-stocks", &day, &mut |_| Ok(false)).unwrap_err();
+        assert_eq!(err, "sleeve dcf-stocks: STOP NOT CHECKABLE on 2026-09-21: no close for the held name(s) BBB: no run of sleeve dcf-stocks starts until the price is there or the file trading/algo/CLEARED-2026-09-21 is on origin/main (only Quality and Risk writes it); the other sleeves start");
+        assert!(breach_gate(&d, &report_env(), "dcf-stocks", &day, &mut |f| Ok(f == "trading/algo/CLEARED-2026-09-21")).is_ok());
+        assert!(breach_gate(&d, &report_env(), "dcf-stocks", &day, &mut |_| Err("git timed out".into())).is_err(), "fail closed");
+        // Another breach of the date still blocks every sleeve.
+        d.notices = vec![MONDAY.into()];
+        assert!(breach_gate(&d, &report_env(), "spy-a", &day, &mut |_| Ok(false)).unwrap_err().contains("no run starts"));
+    }
+
+    #[test]
+    fn a_failed_price_read_an_option_and_a_date_with_no_spy_bar_have_no_last_close_rule() {
+        let nc = |d: &ReportData| evaluate_report(d, MONDAY, &report_env(), None).not_checkable;
+        let mut d = thin_name_data();
+        d.price_errors = vec!["the daily closes of AAA..BBB: HTTP 500".into()];
+        assert_eq!(nc(&d), vec!["dcf-stocks"], "a failed read is not a name with no trade");
+        // A past date with no SPY bar: the source does not have the date.
+        let mut d = thin_name_data();
+        d.now_secs += 86_400;
+        d.prices.spy_raw.pop();
+        assert_eq!(nc(&d), vec!["dcf-stocks"]);
+        // An option of spy-opt-b with a close on Friday and no bar today.
+        let mut d = thin_name_data();
+        d.orders = vec![ReportOrder { cid: "fa-2026-09-18-spy-opt-b-demo-SPYOPT-0001".into(), date: "2026-09-18".into(), ..rep_order(1, OSYM, Side::Buy, 1, 1, 1.0, 1.0, -86_400 * 3) }];
+        d.positions = vec![(OSYM.into(), UNITS_PER_SHARE)];
+        d.prices.option_close = vec![(OSYM.to_string(), "2026-09-18".into(), 1.0)];
+        assert_eq!(nc(&d), vec!["spy-opt-b"]);
+        assert!(breach_gate(&d, &report_env(), "dcf-stocks", &[MONDAY.to_string()], &mut |f| panic!("asked for {f}")).is_ok());
+    }
+
+    #[test]
+    fn a_stock_bought_today_with_no_bar_is_valued_at_its_fill_of_today() {
+        // 1 more BBB bought today at 99 (inside 5% of 2,000 USD): 2 x 99 - 199 = -1, and AAA +2: the P&L is +1.
+        let mut d = thin_name_data();
+        d.orders.push(ReportOrder { cid: "fa-2026-09-21-dcf-stocks-targets-BBB-0003".into(), ..rep_order(3, "BBB", Side::Buy, 1, 1, 99.0, 99.0, 0) });
+        d.positions[1].1 = 2 * UNITS_PER_SHARE;
+        let r = evaluate_report(&d, MONDAY, &report_env(), None);
+        assert!(r.not_checkable.is_empty(), "{:?}", r.stops);
+        let text = r.lines.join("\n");
+        assert!(text.contains("BBB has no trade on 2026-09-21 in the price source: it is valued at its fill price of 2026-09-21, 99.00 USD"), "{text}");
+        assert!(text.contains("sleeve dcf-stocks: its own P&L +1.00 USD, its value 2001.00 USD"), "{text}");
     }
 
     #[test]
