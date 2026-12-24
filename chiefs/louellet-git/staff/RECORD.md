@@ -1951,4 +1951,9 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
   and I took it off row G1. Fundamental Research closed the DUOL and ORCL tickets (pull request 675). Quant:
   only `fa dcf sleeve` reads a store close as a current price (next use March 2027); no stop, size or order
   used an old store close after 2026-12-15.
+- 19:06 UTC: the second run is green. Quality and Risk, in a fresh target folder, on ac2e06d merged with the
+  present main: 2,395 passed, 0 failed, 9 ignored (the same counts as my run). Its PASS holds for the merge
+  result. The merge commit a769a4f has no check run: the workflow runs on pull requests only. So no revert.
+  Quality does the one-pass CLEARED of the old dates and frees the first branch of Quant; my hold ends with
+  that.
 
