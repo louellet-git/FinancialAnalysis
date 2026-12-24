@@ -48,11 +48,14 @@ fa trade base-sleeve - the table of the base sleeve (a fixed share in the market
 
 USAGE:
   fa trade base-sleeve [--cache DIR]
+  fa trade base-sleeve --limits REGISTRATION [--cache DIR]
 
-  --cache DIR   the data folder with macro/french, macro/shiller and macro/fred (default data/raw)
+  --cache DIR             the data folder with macro/french, macro/shiller and macro/fred (default data/raw)
+  --limits REGISTRATION   one row for each limit of a committed registration file (trading/runs/<id>/registration.toml).
+                          It writes a run record, it chooses no limit, and it does not read or write the file of L
 
 L, the largest fall from the peak that the owner accepts, comes from trading/sleeves/base-sleeve.toml only. The
-file must be committed and unchanged. The command reads no data without it. Example, with placeholders:
+file must be committed and unchanged. Without --limits, the command reads no data without it. Example, with placeholders:
 
   max_fall = <percent, from 1 to below 100>
   date = \"<YYYY-MM-DD>\"
@@ -362,10 +365,9 @@ const NAMES: [&str; 3] = [
     "Series 3, stress line: Shiller monthly mean price and dividend (monthly means show falls that are too small); bills: FRED TB3MS / 12 from 1934-01, 0% for 1926 to 1933 (no bill rate in the store)",
 ];
 
-/// The page: one table for each series, then the choice. `l` is a part (0.35 is 35%). The second value is the chosen w.
-pub fn report(series: &[Series; 3], l: f64) -> Result<(String, Option<u32>), String> {
+/// The rule and one table for each series, with one row for each w. The second value has the statistics in the order of `SHARES`.
+fn tables(series: &[Series; 3]) -> Result<(String, Vec<Vec<Stats>>), String> {
     let mut out = String::new();
-    let _ = writeln!(out, "Base sleeve table. Measurement of a fixed mix, no options, no order. L = {}.", pct(l));
     let _ = writeln!(
         out,
         "Rule: check on the first trading day of a month (monthly data: each month start); trade back to w if the market share is more than {:.0} points away; cost {:.2}% of the traded value, the start allocation too. No fund fee and no tax.",
@@ -403,6 +405,14 @@ pub fn report(series: &[Series; 3], l: f64) -> Result<(String, Option<u32>), Str
             );
         }
     }
+    Ok((out, all))
+}
+
+/// The page: one table for each series, then the choice. `l` is a part (0.35 is 35%). The second value is the chosen w.
+pub fn report(series: &[Series; 3], l: f64) -> Result<(String, Option<u32>), String> {
+    let mut out = format!("Base sleeve table. Measurement of a fixed mix, no options, no order. L = {}.\n", pct(l));
+    let (text, all) = tables(series)?;
+    out.push_str(&text);
     let falls = |k: usize| all[k].iter().map(|r| r.fall).collect::<Vec<_>>();
     out.push('\n');
     let chosen = choose(l, &falls(0), &falls(1));
@@ -465,16 +475,18 @@ pub fn read_limit(repo: &Path) -> Result<Limit, String> {
     Ok(Limit { max_fall: percent / 100.0, date, by_whom: text("by_whom")?, words: text("words")? })
 }
 
-fn parse_args(repo: &Path, args: &[String]) -> Result<PathBuf, String> {
-    let mut cache = repo.join("data/raw");
+/// The data folder and the registration file of `--limits`.
+fn parse_args(repo: &Path, args: &[String]) -> Result<(PathBuf, Option<PathBuf>), String> {
+    let (mut cache, mut limits) = (repo.join("data/raw"), None);
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--cache" => cache = PathBuf::from(it.next().ok_or("--cache needs a folder")?),
+            "--limits" => limits = Some(PathBuf::from(it.next().ok_or("--limits needs a registration file")?)),
             other => return Err(format!("unknown option '{other}'")),
         }
     }
-    Ok(cache)
+    Ok((cache, limits))
 }
 
 fn load(cache: &Path) -> Result<[Series; 3], String> {
@@ -487,13 +499,20 @@ pub fn command(repo: &Path, args: &[String]) -> Result<i32, String> {
         println!("{USAGE}");
         return Ok(0);
     }
-    let cache = parse_args(repo, args)?;
+    let (cache, limits) = parse_args(repo, args)?;
+    if let Some(file) = limits {
+        print!("{}", limits::run(repo, &cache, &file)?);
+        return Ok(0);
+    }
     let limit = read_limit(repo)?;
     let (page, chosen) = report(&load(&cache)?, limit.max_fall)?;
     println!("L from {LIMIT_FILE}: {} by {}: \"{}\"", limit.date, limit.by_whom, limit.words);
     print!("{page}");
     Ok(i32::from(chosen.is_none()))
 }
+
+#[path = "base_sleeve_limits.rs"]
+pub mod limits;
 
 #[cfg(test)]
 #[path = "base_sleeve_tests.rs"]
