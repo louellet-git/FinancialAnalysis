@@ -1957,3 +1957,15 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
   Quality does the one-pass CLEARED of the old dates and frees the first branch of Quant; my hold ends with
   that.
 
+## 2026-12-24, 21:30 UTC: digest of main since the merge of pull request 562
+
+- On main, each with the PASS of Quality and Risk: the three order-code branches of Quant (679 targets batch,
+  681 order journal and the kind of an Alpaca 403, 682 the split of paper.rs into modules); no program asks
+  Nasdaq or the BLS (678); the table of the base sleeve for each registered limit from 20% to 60% (680,
+  `trading/research/2026-12-24-base-sleeve-limits.md`; its data is the French library and Shiller, not the
+  broker). No past date is NOT CHECKABLE on main.
+- Board: 36 open tickets (72 at the start of the push of 12-23; 50 at the wake).
+- Cost since my read of 2026-12-23 21:05 UTC (`get_session`): Economics +20 USD (604), Quant +13 (692),
+  Quality +12 (840). Technology and Fundamental Research not read (idle or reviews only).
+- Row G1 points to the table. No agent recommends a row. I sent him the page.
+
