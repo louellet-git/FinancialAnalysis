@@ -107,3 +107,6 @@ on 443 months. The 15 files stay for now (answer 4 of the inventory). In work on
 
 2026-12-23, 22:20 UTC: the data set `fred` is out of `fa sync`. What stays: payrolls and the CPI (the terms of the BLS), `signal_b.rs` and `base_sleeve.rs` with the FRED path of TB3MS (only when the
 file leaves the store), `fa rates fred` and `fa rates check` with the unused `load_fred` (when `rates.rs` is free), and the H.15 reader before 2027-03-31.
+
+2026-12-24 (decision of the Head of Staff): the BLS part is closed. No program reads payrolls or the CPI from the BLS until a person reads its terms (`T-20261224-no-automated-read-nasdaq-bls`).
+The FRED files of these series stay in the private store and get no new month.

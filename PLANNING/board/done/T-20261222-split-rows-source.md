@@ -3,7 +3,7 @@ id: T-20261222-split-rows-source
 title: "Find a public source for the 15 split rows of the store that rest on Alpaca alone"
 area: importer
 status: done
-merged: pull request (the next one of Technology)
+merged: pull request 669
 owner: louellet-git
 requested_by: louellet-git
 head: technology

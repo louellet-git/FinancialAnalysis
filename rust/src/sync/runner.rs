@@ -12,9 +12,9 @@ use super::fresh::{earnings_sec_state, facts_gap, Ctx, SEC_GAP};
 use super::config::SyncConfig;
 use super::ledger::Ledger;
 use super::official;
-use super::plan::{last_date_of_file, KeyInfo, PlanItem, CALENDAR_DAYS, CALENDAR_KEY, DEFAULT_INTRADAY_DAYS};
+use super::plan::{last_date_of_file, KeyInfo, PlanItem, DEFAULT_INTRADAY_DAYS};
 use crate::hostnet;
-use crate::market::{self, alpaca, earnings_dates, estimates_cache, intraday, nasdaq_est, options_cli, price_cache, price_source};
+use crate::market::{self, alpaca, intraday, options_cli, price_cache, price_source};
 use mapcheck::http::Client as SecClient;
 use mapcheck::registry::Registry;
 use std::path::PathBuf;
@@ -31,8 +31,6 @@ pub struct RealRunner {
     pub cfg: SyncConfig,
     pub keys: KeyInfo,
     pub force: bool,
-    /// All tickers of the run (the calendar scan sets the next report date of each of them).
-    pub tickers: Vec<String>,
     ledger: Mutex<Ledger>,
     sec: Mutex<Option<SecClient>>,
     registry: Mutex<Option<Registry>>,
@@ -75,8 +73,8 @@ fn modified(path: &std::path::Path) -> Option<SystemTime> {
 }
 
 impl RealRunner {
-    pub fn new(ctx: Ctx, cfg: SyncConfig, keys: KeyInfo, force: bool, tickers: Vec<String>, ledger: Ledger) -> RealRunner {
-        RealRunner { ctx, cfg, keys, force, tickers, ledger: Mutex::new(ledger), sec: Mutex::new(None), registry: Mutex::new(None) }
+    pub fn new(ctx: Ctx, cfg: SyncConfig, keys: KeyInfo, force: bool, ledger: Ledger) -> RealRunner {
+        RealRunner { ctx, cfg, keys, force, ledger: Mutex::new(ledger), sec: Mutex::new(None), registry: Mutex::new(None) }
     }
 
     pub fn ledger_snapshot(&self) -> Ledger {
@@ -310,54 +308,6 @@ impl RealRunner {
         self.fail(item, &errors.join("; "))
     }
 
-    // ------------------------------------------------------------ estimates and earnings
-
-    fn job_estimates(&self, item: &PlanItem) -> JobOutcome {
-        let opt = estimates_cache::Options { today: self.ctx.today_text(), refresh: self.force, endpoints: nasdaq_est::Endpoint::DEFAULT.to_vec() };
-        let get = |url: &str| market::download(url);
-        let mut client = nasdaq_est::Client::new(&get, Duration::ZERO);
-        let status = estimates_cache::update_ticker(&self.ctx.cache, &item.key, &opt, &mut client);
-        let requests = client.requests;
-        match status {
-            estimates_cache::Status::Current(n) => self.done(item, Status::Current, n, requests),
-            estimates_cache::Status::Updated(n) => self.done(item, Status::Updated, n, requests),
-            estimates_cache::Status::NoData(n) => self.done(item, Status::NoData, n, requests),
-            estimates_cache::Status::Failed(w) => self.fail(item, &w).requests(requests),
-            estimates_cache::Status::Blocked(w) => {
-                hostnet::block("nasdaq", 429, &w);
-                JobOutcome::new(Status::Blocked, format!("nasdaq: {}", short(&w))).requests(requests)
-            }
-        }
-    }
-
-    fn job_calendar(&self, _item: &PlanItem) -> JobOutcome {
-        let today = self.ctx.today_text();
-        let dates = earnings_dates::scan_dates(&today, CALENDAR_DAYS);
-        let get = |url: &str| market::download(url);
-        let mut client = nasdaq_est::Client::new(&get, Duration::ZERO);
-        let st = earnings_dates::scan(&self.ctx.cache, &dates, &today, self.force, &mut client, &|_, _, _| {});
-        let covered: Vec<String> = match &st.stopped_at {
-            Some(stop) => dates.iter().take_while(|d| *d != stop).cloned().collect(),
-            None => dates.clone(),
-        };
-        let next = earnings_dates::apply_calendar(&self.ctx.cache, &self.tickers, &covered, &today, &today);
-        let found = next.iter().filter(|n| n.calendar.is_some()).count();
-        let note = format!("{} of {} days, {} request(s), {found} of {} tickers have a date in the window", covered.len(), dates.len(), st.requests, self.tickers.len());
-        if let Some(stop) = &st.stopped_at {
-            hostnet::block("nasdaq", 429, client.blocked.as_deref().unwrap_or("blocked"));
-            return JobOutcome::new(Status::Blocked, format!("stopped at {stop}: {}; {note}", short(client.blocked.as_deref().unwrap_or("blocked")))).requests(st.requests);
-        }
-        if !st.failed.is_empty() && st.failed.len() >= dates.len().saturating_sub(st.cached) && st.requests > 0 {
-            return JobOutcome::new(Status::Failed, format!("{}: {}", st.failed[0].0, st.failed[0].1)).requests(st.requests);
-        }
-        for t in &self.tickers {
-            let mut l = self.ledger.lock().unwrap_or_else(|e| e.into_inner());
-            l.set("earnings", t, &today);
-        }
-        let _ = self.ledger.lock().unwrap_or_else(|e| e.into_inner()).save();
-        JobOutcome::new(if st.requests == 0 { Status::Current } else { Status::Updated }, note).requests(st.requests)
-    }
-
     // ------------------------------------------------------------ options
 
     fn job_options(&self, item: &PlanItem) -> JobOutcome {
@@ -402,7 +352,7 @@ impl RealRunner {
                 }
             }
             self.refreshed(item, &paths, &before, "Treasury nominal and real curves of the year")
-        } else if item.key == "hqm" {
+        } else {
             let mut fetch = |url: &str| hostnet::get(url, &[], crate::rates::DELAY_SECONDS);
             match crate::hqm::get(&self.ctx.cache, false, self.ctx.today, &mut fetch) {
                 Ok(rows) => match rows.iter().find(|(_, w)| w.starts_with("failed")) {
@@ -414,13 +364,6 @@ impl RealRunner {
                 },
                 Err(e) => self.fail(item, &e),
             }
-        } else {
-            let path = self.ctx.cache.join("rates").join("bls_cpi.json");
-            let before = [modified(&path)];
-            if let Err(e) = rates.load_cpi(true) {
-                return self.fail(item, &e);
-            }
-            self.refreshed(item, &[path], &before, "BLS CPI")
         }
     }
 
@@ -524,14 +467,9 @@ impl Runner for RealRunner {
             DataSet::Filings => self.job_filings(item),
             DataSet::Prices => self.job_prices(item),
             DataSet::Intraday => self.job_intraday(item),
-            DataSet::Estimates => self.job_estimates(item),
-            DataSet::Earnings => {
-                if item.key == CALENDAR_KEY {
-                    self.job_calendar(item)
-                } else {
-                    self.job_earnings_sec(item)
-                }
-            }
+            // No source to ask: the plan has no item of it.
+            DataSet::Estimates => JobOutcome::new(Status::Failed, item.set.no_source().unwrap_or_default()),
+            DataSet::Earnings => self.job_earnings_sec(item),
             DataSet::Options => self.job_options(item),
             DataSet::Rates => self.job_rates(item),
             DataSet::Macro => self.job_macro(item),

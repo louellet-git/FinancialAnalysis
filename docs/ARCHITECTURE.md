@@ -749,7 +749,7 @@ more than one source, keeps it in the cache, and each command that needs a price
 
 | Module (`rust/src/market/`) | Function |
 |---|---|
-| `price_source.rs` | The trait `PriceSource` (`name`, `adjusts_dividends`, `fetch(ticker, from, to)`), the row type `Row` (open, high, low, close, volume, and where the source has them: adjusted close, dividend, split) and the sources: Tiingo (key in `TIINGO_API_KEY` or `.env`, in the header `Authorization: Token`), the Nasdaq site API, Alpaca (`alpaca.rs`). Each parser is a function of the reply bytes. `sources()` gives the order: Tiingo (with a key), Nasdaq, Alpaca (with keys). Yahoo is not a source since 2026-12-23. |
+| `price_source.rs` | The trait `PriceSource` (`name`, `adjusts_dividends`, `fetch(ticker, from, to)`), the row type `Row` (open, high, low, close, volume, and where the source has them: adjusted close, dividend, split) and the sources: Tiingo (key in `TIINGO_API_KEY` or `.env`, in the header `Authorization: Token`), the Nasdaq site API, Alpaca (`alpaca.rs`). Each parser is a function of the reply bytes. `sources()` gives the order: Tiingo (with a key), Nasdaq, Alpaca (with keys). Yahoo is not a source since 2026-12-23. A Nasdaq request is refused since 2026-12-24. |
 | `price_cache.rs` | `data/raw/<T>/prices.json` (the form that the older readers use) and `prices.meta.json` (source, adjusted, updated, first and last date, rows). `update_ticker` (incremental update, overlap check, full history again, no mixing of two sources, HTTP 429 rule). `last_close(cache, ticker)` and `history(cache, ticker)` for other modules. |
 | `price_check.rs` | The cross-check of two sources on the common dates, and the check of the adjusted series against the dividend and split events of one source. |
 | `price_cli.rs` | `fa prices get`, `show`, `last`, `check`; `cached_price` (the price of a command that has no `--price`). |
@@ -770,6 +770,7 @@ The mapping of the sources is in `docs/HIDDEN-ASSUMPTIONS.md`, #200 to #214. `ma
 
 Source: the Nasdaq site API (vendor Zacks; no key; not a published API, see `docs/HIDDEN-ASSUMPTIONS.md` #215 to #229). SEC filing list for the check of the past dates.
 No revenue estimates in this source; FMP gives them with a key.
+Since 2026-12-24 no request goes to this source (`docs/DATA-SOURCES.md`): the parsers and the stored files stay.
 
 | Module (`rust/src/market/`) | Function |
 |---|---|
@@ -942,6 +943,7 @@ one thread for each host. A thread runs the items of its host one after the othe
 Rules.
 
 - Source order and fallbacks are the order of the existing code. The price cache keeps its source. A missing key is not an error; the summary says which key adds which source (the value of a key is never printed).
+- No request goes to Nasdaq or the BLS (2026-12-24): `estimates` is skipped, `earnings` asks the SEC only, `rates` has no CPI item, and a stored Nasdaq price file is not asked. The summary says it.
 - A block (HTTP 429, HTTP 403, a block page) stops that host for the run. Two connection failures in a row (timeout, closed connection) stop it too. The cache stays; the other hosts go on. A failure of one ticker does not stop the others.
 - The time limit of one request is 30 seconds, 60 seconds for the hosts with large files, and 90 seconds for the Atlanta Fed (`hostnet::timeout_of`). The sync has no wait after a block: the old 60-second waits of the price and the estimates clients are 0 in the sync.
 - Exit code 0 when no data set failed as a whole. A block of a fallback source alone, a data set that is "not available yet" (FedInvest at the end of the day), a skipped data set, and a stop by Ctrl+C or `--max-minutes` do not set the code 1.

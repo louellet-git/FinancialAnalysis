@@ -5,7 +5,7 @@ use super::config::SyncConfig;
 use super::dataset::{host_seconds, DataSet, Scope, ALL};
 use super::fresh::{earnings_sec_state, keys_of, state_of, Counts, Ctx, State, SEC_GAP};
 use super::ledger::Ledger;
-use crate::market::{earnings_dates, price_cache};
+use crate::market::price_cache;
 use std::collections::BTreeMap;
 
 /// Which keys exist (a key is never read here beyond "is it set").
@@ -26,11 +26,6 @@ impl KeyInfo {
         }
     }
 }
-
-/// The key of the item of `earnings` that scans the Nasdaq calendar.
-pub const CALENDAR_KEY: &str = "_calendar";
-/// The days that the calendar scan covers (the default of `fa earnings calendar`).
-pub const CALENDAR_DAYS: i64 = 60;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlanItem {
@@ -58,6 +53,8 @@ pub struct Plan {
     pub waiting: Vec<(String, String)>,
     /// Lines for the summary: what a missing key or contact would add.
     pub hints: Vec<String>,
+    /// A part of a data set that the run does not ask, with the reason (the rest of the data set runs).
+    pub notes: Vec<(DataSet, String)>,
 }
 
 impl Plan {
@@ -98,24 +95,39 @@ pub struct PlanInput<'a> {
     pub option_symbols: Vec<String>,
 }
 
-/// The sources of the prices of a ticker, in the order of the existing code: Tiingo (with a key), Nasdaq, Alpaca (with keys; last). A
+/// The source of a stored price file that no program can ask now: the file is frozen (decision of 2026-12-24).
+pub const FROZEN_PRICE_SOURCE: &str = "nasdaq";
+
+/// The source in the record of the stored price file of a ticker.
+pub fn price_source_of(ctx: &Ctx, ticker: &str) -> Option<String> {
+    std::fs::read_to_string(price_cache::meta_path(&ctx.cache, ticker)).ok().and_then(|t| serde_json::from_str::<price_cache::Meta>(&t).ok()).map(|m| m.source)
+}
+
+/// The sources of the prices of a ticker, in the order of the existing code: Tiingo (with a key), Alpaca (with keys; last). A
 /// cache of one source keeps that source: the cache is not mixed, and a block of its host does not make the sync replace the
-/// cache with the data of another source. Only when the key of the cache source is gone, the other sources are tried.
+/// cache with the data of another source. Only when the key of the cache source is gone, the other source is tried. A stored
+/// Nasdaq file is frozen: no host, also when a key exists (a person names a source with `fa prices get --source`).
 pub fn price_hosts(ctx: &Ctx, ticker: &str, keys: &KeyInfo) -> Vec<String> {
     let mut available: Vec<&str> = Vec::new();
     if keys.tiingo {
         available.push("tiingo");
     }
-    available.push("nasdaq");
     if keys.alpaca {
         // Last: the IEX close is not the official close and the history is short (2020-07-27); see `price_source::sources`.
         available.push("alpaca");
     }
-    let cached = std::fs::read_to_string(price_cache::meta_path(&ctx.cache, ticker)).ok().and_then(|t| serde_json::from_str::<price_cache::Meta>(&t).ok()).map(|m| m.source);
-    match cached {
+    match price_source_of(ctx, ticker) {
+        Some(s) if s == FROZEN_PRICE_SOURCE => Vec::new(),
         Some(s) if available.contains(&s.as_str()) => vec![s],
         _ => available.into_iter().map(String::from).collect(),
     }
+}
+
+/// The first tickers of a long list, for one line.
+fn first_of(keys: &[String]) -> String {
+    let shown: Vec<&str> = keys.iter().take(12).map(String::as_str).collect();
+    let more = if keys.len() > 12 { format!(" ... {} more", keys.len() - 12) } else { String::new() };
+    format!("{}{more}", shown.join(" "))
 }
 
 fn why(state: &State, force: bool) -> Option<&'static str> {
@@ -127,15 +139,6 @@ fn why(state: &State, force: bool) -> Option<&'static str> {
         State::Old { .. } => Some("old"),
         State::Missing => Some("missing"),
     }
-}
-
-/// The number of days of the calendar scan that need a request.
-fn calendar_requests(ctx: &Ctx, force: bool) -> usize {
-    let today = ctx.today_text();
-    earnings_dates::scan_dates(&today, CALENDAR_DAYS)
-        .iter()
-        .filter(|d| force || !earnings_dates::load_calendar_day(&ctx.cache, d).is_some_and(|day| earnings_dates::calendar_is_current(d, &day.fetched, &today)))
-        .count()
 }
 
 /// The requests of `fa bonds hqm get`: one for each file that is missing, at least 1 (the open file is asked
@@ -172,6 +175,19 @@ pub fn make_plan(inp: &PlanInput) -> Plan {
         if !inp.sets.contains(&set) {
             continue;
         }
+        if let Some(why) = set.no_source() {
+            plan.skipped.push((set, why));
+            continue;
+        }
+        // A part of a data set that is not asked: the run says so, and the rest of the data set runs.
+        let part = match set {
+            DataSet::Earnings => Some("the Nasdaq calendar scan"),
+            DataSet::Rates => Some("the BLS CPI"),
+            _ => None,
+        };
+        if let Some(part) = part {
+            plan.notes.push((set, format!("{part} is skipped: {}", mapcheck::http::TERMS_NOT_READ)));
+        }
         if set.needs_sec_contact() && !inp.sec_contact {
             plan.skipped.push((set, inp.sec_error.clone()));
             continue;
@@ -187,8 +203,11 @@ pub fn make_plan(inp: &PlanInput) -> Plan {
         }
         let mut counts = Counts::default();
         let mut oldest: Option<String> = None;
+        // The tickers whose prices are not asked: a frozen file, or no source without a key.
+        let (mut frozen, mut unsourced): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
         for key in &keys {
-            let state = state_of(inp.ctx, inp.ledger, inp.cfg, set, key);
+            // Earnings: only the SEC part (the 8-K list) is asked, so its state is the state of the item.
+            let state = if set == DataSet::Earnings { earnings_sec_state(inp.ctx, inp.ledger, inp.cfg, key) } else { state_of(inp.ctx, inp.ledger, inp.cfg, set, key) };
             if set == DataSet::Sec && state.is_current() {
                 if let Some(filed) = inp.ledger.get(SEC_GAP, key) {
                     plan.waiting.push((key.clone(), filed.to_string()));
@@ -206,81 +225,65 @@ pub fn make_plan(inp: &PlanInput) -> Plan {
                     continue;
                 }
             }
-            // Earnings: the state of the ticker is the worst of the Nasdaq part and the SEC part.
-            let combined = if set == DataSet::Earnings && inp.sec_contact {
-                let sec = earnings_sec_state(inp.ctx, inp.ledger, inp.cfg, key);
-                match (&state, &sec) {
-                    (State::Current(_), State::Current(_)) => state.clone(),
-                    (State::Missing, State::Missing) => State::Missing,
-                    (State::Current(_), _) => State::Old { date: sec.date().map(String::from), why: "the filing list of the SEC is old".into() },
-                    _ => state.clone(),
+            counts.add(&state);
+            let Some(w) = why(&state, inp.force) else { continue };
+            let (hosts, requests): (Vec<String>, usize) = match set {
+                DataSet::Sec => (vec!["sec".into()], if matches!(state, State::Missing) { 3 } else { 2 }),
+                DataSet::Filings => (vec!["sec".into()], 3),
+                DataSet::Prices => {
+                    let hosts = price_hosts(inp.ctx, key, &inp.keys);
+                    if hosts.is_empty() {
+                        let is_frozen = price_source_of(inp.ctx, key).as_deref() == Some(FROZEN_PRICE_SOURCE);
+                        if is_frozen { &mut frozen } else { &mut unsourced }.push(key.clone());
+                        continue;
+                    }
+                    (hosts, 1)
                 }
-            } else {
-                state.clone()
-            };
-            counts.add(&combined);
-            match set {
                 DataSet::Earnings => {
-                    // The Nasdaq part is one scan of the calendar; the SEC part is one request for each ticker.
-                    if let Some(w) = why(&state, inp.force) {
-                        if !plan.items.iter().any(|i| i.set == set && i.key == CALENDAR_KEY) {
-                            plan.items.push(PlanItem { set, key: CALENDAR_KEY.into(), hosts: vec!["nasdaq".into()], requests: calendar_requests(inp.ctx, inp.force), why: w.into() });
-                        }
-                    }
-                    if inp.sec_contact {
-                        let sec = earnings_sec_state(inp.ctx, inp.ledger, inp.cfg, key);
-                        if let Some(w) = why(&sec, inp.force) {
-                            // The `sec` item of the same ticker looks at the same filing list: then no new request is needed.
-                            let shared = inp.sets.contains(&DataSet::Sec) && plan.items.iter().any(|i| i.set == DataSet::Sec && &i.key == key);
-                            plan.items.push(PlanItem { set, key: key.clone(), hosts: vec!["sec".into()], requests: usize::from(!shared), why: w.into() });
-                        }
+                    // The `sec` item of the same ticker looks at the same filing list: then no new request is needed.
+                    let shared = inp.sets.contains(&DataSet::Sec) && plan.items.iter().any(|i| i.set == DataSet::Sec && &i.key == key);
+                    (vec!["sec".into()], usize::from(!shared))
+                }
+                DataSet::Intraday => {
+                    let alpaca = inp.keys.alpaca;
+                    // Alpaca only (no Yahoo since 2026-12-23). No keys: the job fails with a message.
+                    (vec!["alpaca".into()], intraday_requests(inp.ctx, key, alpaca))
+                }
+                DataSet::Options => {
+                    // Alpaca only (the Cboe delayed quotes are not read: T-20261121-cboe-off). No keys: the job fails with a message.
+                    (vec!["alpaca".to_string()], 1)
+                }
+                DataSet::Rates => {
+                    if key == "treasury" {
+                        (vec!["treasury".into()], 2)
+                    } else {
+                        // `hqm`: one request for each missing file (the first run: 9), at least one for the open file.
+                        (vec!["treasury".into()], hqm_requests(&inp.ctx.cache))
                     }
                 }
-                _ => {
-                    let Some(w) = why(&combined, inp.force) else { continue };
-                    let (hosts, requests): (Vec<String>, usize) = match set {
-                        DataSet::Sec => (vec!["sec".into()], if matches!(state, State::Missing) { 3 } else { 2 }),
-                        DataSet::Filings => (vec!["sec".into()], 3),
-                        DataSet::Prices => (price_hosts(inp.ctx, key, &inp.keys), 1),
-                        DataSet::Estimates => (vec!["nasdaq".into()], 3),
-                        DataSet::Intraday => {
-                            let alpaca = inp.keys.alpaca;
-                            // Alpaca only (no Yahoo since 2026-12-23). No keys: the job fails with a message.
-                            (vec!["alpaca".into()], intraday_requests(inp.ctx, key, alpaca))
-                        }
-                        DataSet::Options => {
-                            // Alpaca only (the Cboe delayed quotes are not read: T-20261121-cboe-off). No keys: the job fails with a message.
-                            (vec!["alpaca".to_string()], 1)
-                        }
-                        DataSet::Rates => {
-                            if key == "treasury" {
-                                (vec!["treasury".into()], 2)
-                            } else if key == "hqm" {
-                                // One request for each missing file (the first run: 9), at least one for the open file.
-                                (vec!["treasury".into()], hqm_requests(&inp.ctx.cache))
-                            } else {
-                                (vec!["bls".into()], 1)
-                            }
-                        }
-                        DataSet::Macro => (vec!["federalreserve".into()], 1),
-                        DataSet::Gsw => (vec!["federalreserve".into()], 1),
-                        DataSet::Futures => {
-                            let host = if key == "vx" {
-                                "cboe"
-                            } else if key == "policy-path" {
-                                "atlantafed"
-                            } else {
-                                "cftc"
-                            };
-                            (vec![host.into()], 1)
-                        }
-                        DataSet::Vix => (vec!["cboe".into()], 1),
-                        DataSet::Bonds => (vec!["treasurydirect".into()], 4),
-                        DataSet::Earnings => unreachable!("handled above"),
+                DataSet::Macro => (vec!["federalreserve".into()], 1),
+                DataSet::Gsw => (vec!["federalreserve".into()], 1),
+                DataSet::Futures => {
+                    let host = if key == "vx" {
+                        "cboe"
+                    } else if key == "policy-path" {
+                        "atlantafed"
+                    } else {
+                        "cftc"
                     };
-                    plan.items.push(PlanItem { set, key: key.clone(), hosts, requests, why: w.into() });
+                    (vec![host.into()], 1)
                 }
-            }
+                DataSet::Vix => (vec!["cboe".into()], 1),
+                DataSet::Bonds => (vec!["treasurydirect".into()], 4),
+                DataSet::Estimates => unreachable!("no source: skipped above"),
+            };
+            plan.items.push(PlanItem { set, key: key.clone(), hosts, requests, why: w.into() });
+        }
+        if !frozen.is_empty() {
+            plan.notes.push((set, format!("{} ticker(s) are not asked: the stored file is from Nasdaq and is frozen (decision of 2026-12-24): {}. To replace a file: fa prices get TICKER --source tiingo (or alpaca)", frozen.len(), first_of(&frozen))));
+        }
+        if !unsourced.is_empty() {
+            plan.notes.push((set, format!("{} ticker(s) are not asked, because there is no price source without TIINGO_API_KEY or the Alpaca keys: {}", unsourced.len(), first_of(&unsourced))));
         }
         plan.counts.push((set, counts));
         if let Some(o) = oldest {
@@ -294,9 +297,6 @@ pub fn make_plan(inp: &PlanInput) -> Plan {
     }
     if !inp.keys.tiingo && wants(DataSet::Prices) {
         plan.hints.push("TIINGO_API_KEY would add Tiingo (prices with split and dividend adjusted history of more than 30 years)".into());
-    }
-    if !inp.keys.fmp && wants(DataSet::Estimates) {
-        plan.hints.push("FMP_API_KEY would add revenue estimates (FMP); the sync does not use FMP, use `fa estimates get` for it".into());
     }
     plan
 }
@@ -353,14 +353,15 @@ pub(crate) mod tests {
         write_prices(&cache, "MSFT", "2026-11-18", "2026-11-18"); // old on Saturday
         let (cfg, ledger) = (SyncConfig::default(), Ledger::in_memory());
         let ctx = ctx_at(&repo, "2026-11-21");
-        let p = make_plan(&input(&ctx, &cfg, &ledger, &["IBM", "MSFT", "NVDA"], &[DataSet::Prices]));
+        let keys = KeyInfo { tiingo: true, ..KeyInfo::default() };
+        let p = make_plan(&PlanInput { keys, ..input(&ctx, &cfg, &ledger, &["IBM", "MSFT", "NVDA"], &[DataSet::Prices]) });
         assert_eq!(keys_of_plan(&p, DataSet::Prices), ["MSFT", "NVDA"]);
         assert_eq!(p.counts_of(DataSet::Prices), Some(Counts { current: 1, old: 1, missing: 1 }));
         assert_eq!(p.items[0].why, "old");
         assert_eq!(p.items[1].why, "missing");
         // On Monday IBM is old too.
         let monday = ctx_at(&repo, "2026-11-23");
-        let p = make_plan(&input(&monday, &cfg, &ledger, &["IBM", "MSFT", "NVDA"], &[DataSet::Prices]));
+        let p = make_plan(&PlanInput { keys, ..input(&monday, &cfg, &ledger, &["IBM", "MSFT", "NVDA"], &[DataSet::Prices]) });
         assert_eq!(keys_of_plan(&p, DataSet::Prices), ["IBM", "MSFT", "NVDA"]);
         let _ = std::fs::remove_dir_all(&repo);
     }
@@ -372,6 +373,7 @@ pub(crate) mod tests {
         let (cfg, ledger) = (SyncConfig::default(), Ledger::in_memory());
         let ctx = ctx_at(&repo, "2026-11-21");
         let mut inp = input(&ctx, &cfg, &ledger, &["IBM"], &[DataSet::Prices]);
+        inp.keys.tiingo = true;
         assert!(make_plan(&inp).items.is_empty());
         inp.force = true;
         let p = make_plan(&inp);
@@ -393,17 +395,19 @@ pub(crate) mod tests {
         let mut inp = input(&ctx, &cfg, &ledger, &["IBM"], &[DataSet::Sec, DataSet::Filings, DataSet::Prices, DataSet::Earnings]);
         inp.sec_contact = false;
         inp.sec_error = "no SEC contact found (test)".into();
+        inp.keys.tiingo = true;
         let p = make_plan(&inp);
         let skipped: Vec<DataSet> = p.skipped.iter().map(|(s, _)| *s).collect();
-        assert_eq!(skipped, [DataSet::Sec, DataSet::Filings]);
+        assert_eq!(skipped, [DataSet::Sec, DataSet::Filings, DataSet::Earnings]);
         assert!(p.skipped[0].1.contains("no SEC contact found (test)"));
         assert_eq!(keys_of_plan(&p, DataSet::Prices), ["IBM"]);
-        // The earnings data set runs with the Nasdaq part only: one scan of the calendar, no item of the SEC host.
-        assert_eq!(keys_of_plan(&p, DataSet::Earnings), [CALENDAR_KEY]);
-        // With the contact: the same ticker has an item of the SEC host too.
+        // The earnings data set has the SEC part only: without the contact it has no item, and the line of the calendar stays.
+        assert!(keys_of_plan(&p, DataSet::Earnings).is_empty());
+        assert!(p.notes.iter().any(|(s, n)| *s == DataSet::Earnings && n.starts_with("the Nasdaq calendar scan is skipped: no person has read")), "{:?}", p.notes);
+        // With the contact: the ticker has an item of the SEC host.
         inp.sec_contact = true;
         let p = make_plan(&inp);
-        assert_eq!(keys_of_plan(&p, DataSet::Earnings), [CALENDAR_KEY, "IBM"]);
+        assert_eq!(keys_of_plan(&p, DataSet::Earnings), ["IBM"]);
         assert_eq!(keys_of_plan(&p, DataSet::Sec), ["IBM"]);
         // The earnings item of the SEC host shares the look at the filing list with the `sec` item: no request of its own.
         assert_eq!(p.items.iter().find(|i| i.set == DataSet::Earnings && i.key == "IBM").unwrap().requests, 0);
@@ -426,14 +430,40 @@ pub(crate) mod tests {
     #[test]
     fn the_price_source_of_the_cache_is_kept() {
         let repo = temp("plan-hosts");
-        write_prices(&repo.join("data/raw"), "IBM", "2026-11-18", "2026-11-18"); // a cache of nasdaq
+        write_prices(&repo.join("data/raw"), "IBM", "2026-11-18", "2026-11-18"); // a cache of tiingo
         let ctx = ctx_at(&repo, "2026-11-19");
         let none = KeyInfo::default();
-        assert_eq!(price_hosts(&ctx, "IBM", &none), ["nasdaq"], "the cache of Nasdaq stays with Nasdaq");
-        assert_eq!(price_hosts(&ctx, "NEW", &none), ["nasdaq"], "no cache: the order of the existing code");
+        assert!(price_hosts(&ctx, "NEW", &none).is_empty(), "no key: no source");
         let all = KeyInfo { tiingo: true, alpaca: true, fmp: false };
-        assert_eq!(price_hosts(&ctx, "NEW", &all), ["tiingo", "nasdaq", "alpaca"]);
-        assert_eq!(price_hosts(&ctx, "IBM", &all), ["nasdaq"]);
+        assert_eq!(price_hosts(&ctx, "NEW", &all), ["tiingo", "alpaca"], "no cache: the order of the existing code");
+        assert_eq!(price_hosts(&ctx, "IBM", &all), ["tiingo"], "the cache of Tiingo stays with Tiingo");
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn a_stored_nasdaq_price_file_is_frozen_and_named() {
+        let repo = temp("plan-frozen");
+        let cache = repo.join("data/raw");
+        write_prices(&cache, "IBM", "2026-11-10", "2026-11-10");
+        let meta = price_cache::meta_path(&cache, "IBM");
+        std::fs::write(&meta, std::fs::read_to_string(&meta).unwrap().replace("tiingo", "nasdaq")).unwrap();
+        let (cfg, ledger) = (SyncConfig::default(), Ledger::in_memory());
+        let ctx = ctx_at(&repo, "2026-11-19");
+        let all = KeyInfo { tiingo: true, alpaca: true, fmp: false };
+        assert!(price_hosts(&ctx, "IBM", &all).is_empty());
+        for force in [false, true] {
+            let p = make_plan(&PlanInput { keys: all, force, ..input(&ctx, &cfg, &ledger, &["IBM", "NEW"], &[DataSet::Prices]) });
+            assert_eq!(keys_of_plan(&p, DataSet::Prices), ["NEW"], "force {force}");
+            assert_eq!(p.counts_of(DataSet::Prices), Some(Counts { current: 0, old: 1, missing: 1 }));
+            let [(set, note)] = p.notes.as_slice() else { panic!("{:?}", p.notes) };
+            assert_eq!(*set, DataSet::Prices);
+            assert!(note.starts_with("1 ticker(s) are not asked: the stored file is from Nasdaq and is frozen") && note.contains(": IBM. To replace a file: fa prices get TICKER --source tiingo"), "{note}");
+        }
+        // Without a key the frozen file and the new ticker are named each with its own reason.
+        let p = make_plan(&input(&ctx, &cfg, &ledger, &["IBM", "NEW"], &[DataSet::Prices]));
+        assert!(p.items.is_empty());
+        assert_eq!(p.notes.len(), 2, "{:?}", p.notes);
+        assert!(p.notes[1].1.ends_with("there is no price source without TIINGO_API_KEY or the Alpaca keys: NEW"), "{:?}", p.notes);
         let _ = std::fs::remove_dir_all(&repo);
     }
 
@@ -442,16 +472,16 @@ pub(crate) mod tests {
         let repo = temp("plan-time");
         let (cfg, ledger) = (SyncConfig::default(), Ledger::in_memory());
         let ctx = ctx_at(&repo, "2026-11-19");
-        let p = make_plan(&input(&ctx, &cfg, &ledger, &["IBM", "MSFT"], &[DataSet::Estimates, DataSet::Gsw, DataSet::Vix]));
+        let p = make_plan(&input(&ctx, &cfg, &ledger, &["IBM", "MSFT"], &[DataSet::Sec, DataSet::Gsw, DataSet::Vix, DataSet::Options]));
         let load = p.host_load();
-        assert_eq!(load["nasdaq"].0, 6);
+        assert_eq!(load["sec"].0, 6);
         assert_eq!(load["federalreserve"].0, 1);
         assert_eq!(load["cboe"].0, 1);
         let sum: f64 = load.values().map(|(_, s)| s).sum();
         assert!(p.estimated_seconds() < sum);
-        assert!((p.estimated_seconds() - load["nasdaq"].1).abs() < 1e-9);
+        assert!((p.estimated_seconds() - load["sec"].1).abs() < 1e-9);
         // A missing key gives a hint (once).
-        assert!(p.hints.iter().any(|h| h.contains("FMP_API_KEY")));
+        assert_eq!(p.hints.iter().filter(|h| h.contains("would add Alpaca")).count(), 1);
         let _ = std::fs::remove_dir_all(&repo);
     }
 

@@ -58,12 +58,12 @@ USAGE:
 DATA SETS (name: what; maximum age; hosts):
   sec        company facts of the SEC; looks at the SEC filing list once each market day; 1 day; sec
   filings    the files of the latest 10-K (named tickers, and tickers that have them); with sec; sec
-  prices     daily prices; 1 day; tiingo (with a key), nasdaq, alpaca (with keys, last)
+  prices     daily prices; 1 day; tiingo (with a key), alpaca (with keys, last). A stored Nasdaq file is frozen: not asked
   intraday   5-minute bars of SPY, QQQ and --intraday-symbols; 1 day; alpaca (with keys)
-  estimates  consensus, price targets, surprises; 7 days; nasdaq
-  earnings   calendar scan and past report dates; 1 day; nasdaq, sec
+  estimates  consensus, price targets, surprises; skipped: the only source is Nasdaq (decision of 2026-12-24)
+  earnings   past report dates (SEC 8-K list); 1 day; sec. The Nasdaq calendar scan is skipped (decision of 2026-12-24)
   options    option chain of today for the option symbols; 1 day; alpaca (needs keys; no Cboe)
-  rates      Treasury curves, CPI; 1 day; treasury, bls
+  rates      Treasury curves and HQM files; 1 day; treasury. No BLS CPI (decision of 2026-12-24)
   macro      TB3MS, GS10 (H.15 of the Federal Reserve Board) into macro/official; a month is asked from day 1 of
              the next month and is late after day 8; federalreserve
   gsw        Federal Reserve curve; 1 day; federalreserve
@@ -73,7 +73,7 @@ DATA SETS (name: what; maximum age; hosts):
   A maximum age of 1 day counts market days: a weekend or a market holiday does not make the data old. The ages are in
   sync.toml (optional).
 
-The SEC data sets need the SEC contact: the file sec_contact.toml of the repo gives it. The environment variable
+The data sets sec, filings and earnings need the SEC contact: the file sec_contact.toml of the repo gives it. The environment variable
 SEC_USER_AGENT is optional and replaces the file. Without a contact they are skipped.
 Keys (names in .env.example) add sources; the sync prints which key would add which source. Ctrl+C stops the run with all
 files in a correct state; run the command again to continue.";
@@ -294,11 +294,15 @@ pub fn render_status(plan: &Plan, cfg: &SyncConfig, ctx: &Ctx, env: &EnvInfo) ->
         let names: Vec<String> = plan.waiting.iter().map(|(t, d)| format!("{t} {d}")).collect();
         out += &format!("  sec: {} of the current ones have a 10-K or 10-Q that the SEC company facts do not have: {}\n", names.len(), names.join(", "));
     }
-    for (set, why) in &plan.skipped {
-        out += &format!("  {:<10} skipped: {why}\n", set.name());
-    }
+    out += &skip_lines(plan);
     out += &env.describe();
     out
+}
+
+/// The lines of the data sets and of the parts of data sets that the run does not ask.
+fn skip_lines(plan: &Plan) -> String {
+    let skipped = plan.skipped.iter().map(|(set, why)| format!("  {:<10} skipped: {why}\n", set.name()));
+    skipped.chain(plan.notes.iter().map(|(set, note)| format!("  {:<10} {note}\n", set.name()))).collect()
 }
 
 /// The text of `--dry-run`.
@@ -308,9 +312,7 @@ pub fn render_dry_run(plan: &Plan, ctx: &Ctx, env: &EnvInfo) -> String {
         let n = plan.items.iter().filter(|i| i.set == *set).count();
         out += &format!("  {:<10} {:>5} current, {:>5} old, {:>5} no data -> {n} item(s)\n", set.name(), c.current, c.old, c.missing);
     }
-    for (set, why) in &plan.skipped {
-        out += &format!("  {:<10} skipped: {why}\n", set.name());
-    }
+    out += &skip_lines(plan);
     let load = plan.host_load();
     if load.is_empty() {
         out += "nothing to ask: all data sets are current\n";
@@ -353,9 +355,7 @@ pub fn render_summary(plan: &Plan, report: &RunReport, args: &Args, ctx: &Ctx) -
             failed_sets.push(set.name());
         }
     }
-    for (set, why) in &plan.skipped {
-        out += &format!("  {:<10} skipped: {why}\n", set.name());
-    }
+    out += &skip_lines(plan);
     out += "hosts:\n";
     for (h, r) in &report.hosts {
         let blocked = match &r.blocked {
@@ -479,8 +479,8 @@ pub fn command(repo: &Path, rest: &[String]) -> Result<i32, String> {
     job_gap.insert("sec".to_string(), dataset::host_spec("sec").pause);
     let setup = RunSetup { repo, ctx: ctx.clone(), cfg: cfg.clone(), env: env.clone(), stop: interrupt::flag(), job_gap };
     let (keys, force) = (env.keys, args.force);
-    let make = move |tickers: &[String], ledger: &Ledger| -> Box<dyn Runner> {
-        Box::new(runner::RealRunner::new(ctx.clone(), cfg.clone(), keys, force, tickers.to_vec(), ledger.clone()))
+    let make = move |_: &[String], ledger: &Ledger| -> Box<dyn Runner> {
+        Box::new(runner::RealRunner::new(ctx.clone(), cfg.clone(), keys, force, ledger.clone()))
     };
     let code = run_with(&args, &setup, &make, &mut |t| print!("{t}"), &|l| eprintln!("{l}"));
     if requests {

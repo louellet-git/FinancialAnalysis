@@ -2,7 +2,7 @@
 id: T-20261120-sync-chains
 title: Add the chain copy to fa sync as the data set chains
 area: importer
-status: backlog
+status: done
 owner: louellet-git
 requested_by: louellet-git
 head: technology
@@ -29,3 +29,6 @@ What the code needs (from the author of steps 2 and 3):
    (`docs/traps/2026-11-20-option-file-names-and-the-last-file.md`).
 
 **Parked.** Decision of the Head of Staff, 2026-12-22 (owner tickets of the Head of Technology): it waits for the answer of the owner on the saved option chains. The daily option save runs until then.
+
+**Closed with no build, 2026-12-23** (decision of the Head of Staff, 22:56 UTC). The daily save of the option chains is off, the chains are prices under the ruling on Alpaca data
+(`docs/DATA-SOURCES.md`), and no program needs the copy. A new need starts a new ticket.
