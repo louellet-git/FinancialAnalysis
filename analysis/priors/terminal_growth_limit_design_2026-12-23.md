@@ -242,7 +242,8 @@ The output of step 1 has no estimate. The guard refuses base years 2012 to 2015.
 7. `L` is 4.0% for `d`. The forms of step 2 are in the program and did not run.
 
 **Differences from section 3.** 192 companies of the ticker folders have no SIC code in the files that the program reads. So the
-cluster by industry is not complete. The effect on the error was not measured. The other points above are additions, not changes.
+cluster by industry is not complete. The effect on the error was not measured.
+This gives more clusters than the truth, so the true error is more probably higher and not lower. The answer does not change (Quality and Risk, 2026-12-23). The other points above are additions, not changes.
 The counts are not those of section 3, which came from a script of revenue tags.
 
 **What could change the answer.** More independent information. If the error falls as one over the square root of the sample, 0.18
