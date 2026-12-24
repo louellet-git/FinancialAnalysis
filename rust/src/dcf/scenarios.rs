@@ -89,15 +89,18 @@ pub fn scenarios_for(ticker: &str) -> Vec<Scenario> {
     }
 }
 
+/// The tickers with a capital structure that is typed in: `(ticker, net debt, shares)`. `fa dcf bridge` examines each of them.
+pub const CAPITAL_OVERRIDES: [(&str, f64, f64); 2] = [
+    // v3 bridge (analysis/IBM/REVIEW.md F15)
+    ("IBM", 54.0e9, 948_675_228.0),
+    // Debt-free; net cash $1.1746B; diluted shares.
+    ("DUOL", -1.1746e9, 48_308_000.0),
+];
+
 /// Reviewed capital structure of a ticker, if the registry has one.
 pub fn capital_override(ticker: &str) -> Option<CapitalStructure> {
-    match ticker.to_uppercase().as_str() {
-        // v3 bridge (analysis/IBM/REVIEW.md F15)
-        "IBM" => Some(CapitalStructure { net_debt: 54.0e9, shares: 948_675_228.0 }),
-        // Debt-free; net cash $1.1746B; diluted shares.
-        "DUOL" => Some(CapitalStructure { net_debt: -1.1746e9, shares: 48_308_000.0 }),
-        _ => None,
-    }
+    let ticker = ticker.to_uppercase();
+    CAPITAL_OVERRIDES.iter().find(|(t, _, _)| *t == ticker).map(|&(_, net_debt, shares)| CapitalStructure { net_debt, shares })
 }
 
 /// The latest annual period: the one with the largest `period_end` (first one on a tie).

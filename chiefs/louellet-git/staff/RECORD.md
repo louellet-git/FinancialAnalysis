@@ -1850,3 +1850,59 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
   covers exactly these files, and it had not read it). Technology removed nothing. The files stay; row B1 is
   optional again.
 
+## 2026-12-23, 10:13 UTC: digest of main since 03:15 UTC, and one decision
+
+- Board: 55 open tickets (72 at 00:40 UTC). 164 commits on main since 00:40 UTC.
+- On main: Yahoo loaders removed and the tests in half the time (refactoring); the Alpaca and Cboe values off
+  the quant pages (645) and off the niches page (647) and the December brief (642); `fa macro state` prints
+  "no permitted source" for the premium (648); `fa dcf fund`, the look-through value of an ETF (659); the REIT
+  and insurer evaluators (651); the run record test (658).
+- The outside owners fault: the correction failed its test O1 in the three bands, so the value is not
+  changed. The program gives a warning and a row of `--explain` (assumption record A-053). The paper list was
+  run again without these companies. The next step would be the count of the partnership units (76% of the
+  build set found; 80% is necessary; one last try).
+- Failed with evidence: the parser of company data of 2001 to 2008 from 10-K tables (its test T1 failed on
+  two counts).
+- My decision at 10:15 UTC: Fundamental Research has two free agent slots and takes two tickets of Quality
+  and Risk (`T-20261120-model-docs-backlog` parts 1 to 4, `T-20261025-bridge-per-ticker-rule`); Quality stays
+  the gate. No second bank model with no new evidence.
+
+## 2026-12-23, 21:02 UTC: the push ended at the account limit; shares for the new week (my error and my decisions)
+
+- Read at 21:05 UTC (`get_session`, a lower bound, USD): Technology 1,435, Fundamental Research 1,090, Staff
+  866, Quality and Risk 828, Quant Research 679, Economics 584. Since the read of 2026-12-22 16:20 UTC: +988
+  (Technology 271, Fundamental 251, Economics 213, Quant 101, Quality 87, Staff 65).
+- Technology and Fundamental Research stopped with "You've hit your weekly limit" at about 12:00 UTC. The last
+  commit on main is of 12:00 UTC. Quant was idle from 11:43 UTC (it waits for the fall limit and for pull
+  request 562). The week reset at 16:00 UTC. So every session of the account was stopped for about 4 hours.
+- My error: I ordered four agents for each head and did not hold my own guard (no new run at 85% of the
+  account). I had no read of the account percent, and I did not ask for one.
+- My decisions for the week to 2026-12-30 16:00 UTC: a share of session cost for each head (Technology 200
+  USD, Fundamental 150, Quant 150, Quality 150, Economics 120, Staff 80; sum 850), at most two agents at the
+  same time, one line to me at 75% of the share and no new agent run after it. First order to the three idle
+  heads: push each branch that is not on the remote.
+- Economics, 21:00 UTC: no answer of `merlan1996` on the split after one working day. My decision: our side
+  builds the six driver values that need no change of their record, exactly by their frozen table, in one
+  module that their test can call; the dollar driver waits; they can object in the ticket.
+- Models now (changes by him, read in the session data): Technology, Quant and Fundamental on
+  `claude-opus-5-6`, Quality on `claude-opus-5-5`, Economics on Fable 5.2. Three heads have a compaction
+  window of 380,000 tokens (source "experiment"), so the test of row B2 is in part in place.
+- Board: 55 open tickets (72 at the start of the push).
+
+## 2026-12-23, 21:54 UTC: state after the wake; one more row for him
+
+- All work of Technology, Quant Research and Fundamental Research is on the remote; nothing was lost at the
+  stop. No control and no alarm missed a run from 12:00 to 16:00 UTC (Quality and Risk). Each head accepted
+  its share; I read the costs at my two looks each day (marks: Technology 1,585 USD, Fundamental 1,200, Quant
+  789).
+- On main: the model documents, all seven parts (660, 662, 665); the debt bridge rule R3 (667); the terminal
+  growth study, "not decided by data", switch off. Board: 50 open tickets.
+- Fundamental Research has no ticket that it can start (DUOL and ORCL wait for the owner; captive finance is
+  blocked). Its slots stay empty by my order. Row K1 of `owner-actions.md`: DUOL depth and the ORCL report,
+  with my recommendation (screening only; no ORCL report now).
+- 22:53 UTC: Technology has no open ticket that can start (11 USD since the reset, its read). The rest of the
+  refactoring and three branches of Quant wait behind pull request 562; the BLS series wait for a person to
+  read the BLS terms (row H2); the parked tickets stay parked; `T-20261120-sync-chains` closes with its
+  reason. Technology does reviews and faults only. The board is now limited by the answers of the owner, and
+  pull request 562 is the first of them.
+

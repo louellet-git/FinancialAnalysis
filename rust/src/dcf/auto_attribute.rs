@@ -2107,8 +2107,8 @@ fn base_line(d1: &str, i1: &[AutoInputs], d2: &str, i2: &[AutoInputs], rules: &R
 
 /// The stored premium series has the fiscal-year base (`auto_premium::series_rules`): no number combines two rule sets (A-046, A-047, A-048).
 fn one_base(rules: &Rules, history: bool) -> R<()> {
-    if (rules.base_roll || rules.bank_model || rules.insurer_model || rules.debt_market || rules.lender_refusal) && history {
-        return e("--premium-history: the stored series has the base of the last fiscal year, no banks, no insurers, the debt at book value and no lender rule; add --rules base_roll=0,bank_model=0,insurer_model=0,debt_market=0,lender_refusal=0, so that both premiums have one rule set");
+    if (rules.base_roll || rules.bank_model || rules.insurer_model || rules.debt_market || rules.lender_refusal || rules.tg_cap_fade != 0) && history {
+        return e("--premium-history: the stored series has the base of the last fiscal year, no banks, no insurers, the debt at book value, no lender rule and the terminal limit without the fade; add --rules base_roll=0,bank_model=0,insurer_model=0,debt_market=0,lender_refusal=0,tg_cap_fade=0, so that both premiums have one rule set");
     }
     Ok(())
 }

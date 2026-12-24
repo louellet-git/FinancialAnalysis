@@ -26,6 +26,7 @@
 
 pub mod data;
 pub mod design;
+pub mod drivers;
 pub mod fund_drivers;
 pub mod fund_rest;
 pub mod h10;

@@ -19,6 +19,7 @@ USAGE:
   fa dcf drivers TICKER [OPTIONS]                 driver model: value per share, attribution
   fa dcf drivers TICKER --model FILE [OPTIONS]    FILE with engine = paths: path engine (processes for each year; see below)
   fa dcf classic TICKER [OPTIONS]                 classic model on data/processed/<TICKER>.json
+  fa dcf bridge [TICKER ...]                      examine analysis/<TICKER>/bridge.toml (rule R3); with no ticker, each ticker with a hand model; exit 3 on a FAIL
   fa dcf scenarios TICKER [--data-dir D] [--json] bear/base/bull of the classic model, value per share
   fa dcf calibrate [--cache DIR] [--out FILE]   AR(1) parameters of growth and margins from the company cache (fa dcf calibrate --help)
   fa dcf auto TICKER [OPTIONS]               automatic path model of a ticker from the cache (a screen, not a reviewed valuation); fa dcf auto --help
@@ -646,6 +647,7 @@ pub fn run(repo: &Path, args: &[String]) -> u8 {
         Some("drivers") => drivers(repo, &args[1..]),
         Some("classic") => classic(repo, &args[1..]),
         Some("scenarios") => scenarios(repo, &args[1..]),
+        Some("bridge") => return super::bridge::command(repo, &args[1..]),
         Some("calibrate") => super::calib_report::command(repo, &args[1..]).map(|_| ()),
         Some("auto") => return super::auto_cmd::auto(repo, &args[1..]),
         Some("screen") => return super::auto_cli::screen(repo, &args[1..]),
@@ -674,7 +676,15 @@ pub fn run(repo: &Path, args: &[String]) -> u8 {
         }
     };
     match result {
-        Ok(()) => 0,
+        Ok(()) => {
+            // Rule R3: these commands give a value that uses a net debt.
+            if matches!(args[0].as_str(), "drivers" | "classic" | "scenarios") {
+                if let Some(ticker) = args.get(1).filter(|t| !t.starts_with("--")) {
+                    super::bridge::warn(repo, ticker);
+                }
+            }
+            0
+        }
         Err(x) => {
             eprintln!("fa: {x}");
             2

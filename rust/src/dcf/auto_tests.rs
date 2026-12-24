@@ -298,6 +298,48 @@ fn a_company_below_the_cap_has_no_fade() {
     assert!(spec_of(&m).process["growth"].drift.is_none());
 }
 
+/// The limit of the terminal growth with the drift of the fade (A-057): the builder writes the key only for a company with a
+/// fade. The switch is off by default, also in the sleeve and the premium series.
+#[test]
+fn the_terminal_limit_with_the_drift_is_a_switch_that_is_off() {
+    let model = |i: &AutoInputs, r: &Rules| build(i, &table(), &[], &market(), r, BuildOptions::default()).unwrap().toml;
+    let fade = |toml: &str| PathsSpec::from_toml(toml).unwrap().terminal.cap_fade;
+    let rule = |v: u8| Rules { tg_cap_fade: v, ..plain_rules() };
+    // a company with a mean of 8.8333%, above L = 4.0%
+    let fast = inputs();
+    assert_eq!(fade(&model(&fast, &rule(1))).as_deref(), Some("end"));
+    assert_eq!(fade(&model(&fast, &rule(2))).as_deref(), Some("last_year"));
+    assert_eq!(fade(&model(&fast, &rule(0))), None);
+    assert_eq!(model(&fast, &rule(1)).replace("cap_fade = \"end\"\n", ""), model(&fast, &rule(0)), "the key is the only difference");
+    // no random part: the level is 8.8333% - 4.8333% = 4.0%, so a terminal growth of 6% is cut to 4.0%
+    let spec = PathsSpec::from_toml(&model(&fast, &rule(1))).unwrap();
+    let mut high = spec.clone();
+    high.terminal.growth = ParamSpec::Fixed(0.06);
+    high.terminal.rf_margin = Some(0.05);
+    high.terminal.cap_by_process = Some("growth".into());
+    let value = |s: &PathsSpec| PathEngine::new(s).unwrap().deterministic().unwrap().per_share[0];
+    let mut level = high.clone();
+    (level.terminal.growth, level.terminal.cap_by_process, level.terminal.cap_fade) = (ParamSpec::Fixed(0.040), None, None);
+    assert!((value(&high) / value(&level) - 1.0).abs() < 1e-9);
+    high.terminal.cap_fade = None;
+    assert!(value(&high) > value(&level), "without the key the limit is the target, 8.8%");
+    // a company below L has no fade: the same file with the rule on and off
+    let mut slow = inputs();
+    for (k, v) in slow.years.iter_mut().enumerate() {
+        v.revenue = Some(1e9 * 0.98f64.powi(k as i32));
+    }
+    let base = Rules { last_floor: None, ..plain_rules() };
+    assert_eq!(model(&slow, &base), model(&slow, &Rules { tg_cap_fade: 1, ..base.clone() }));
+    // off by default: the file of the default rules has no key
+    assert_eq!(model(&fast, &plain_rules()), model(&fast, &rule(0)));
+    // off in the default rules, the sleeve and the premium series
+    let parse = |t: &str| crate::dcf::auto_pit::parse_rules(t).unwrap().tg_cap_fade;
+    assert_eq!((Rules::default().tg_cap_fade, parse(""), parse("tg_cap_fade=1"), parse("tg_cap_fade=2")), (0, 0, 1, 2));
+    assert!(crate::dcf::auto_pit::parse_rules("tg_cap_fade=3").is_err());
+    assert_eq!(crate::dcf::sleeve::screen_rules().tg_cap_fade, 0);
+    assert_eq!(parse(&crate::dcf::auto_premium::series_rules("")), 0);
+}
+
 #[test]
 fn a_jump_with_no_cash_for_businesses_stays_in_the_history_and_with_cash_it_goes() {
     // revenue 2B, 2B, 2B, 2B, 5B (+150%), 5.5B

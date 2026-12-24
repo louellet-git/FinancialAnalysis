@@ -2,11 +2,11 @@
 id: T-20261121-rates-balance-sheet
 title: The effect of a change of the yield curve on the assets and liabilities of a company (debt, investments, pensions), next to the effect on the discount rate
 area: engine
-status: review
+status: done
+merged: pull request 662 (867d30c3), 2026-12-23
 owner: louellet-git
 requested_by: louellet-git
 head: fundamental
-order: 0.007
 story: E2.S2
 branch: claude/debt-market-value
 created: 2026-11-21
@@ -73,3 +73,5 @@ columns of `fa dcf attribute` (`T-20261121-premium-company-part`, an agent); the
   Debt in other currencies moves with the US dollar curve.
 - Checks: with the option off the output of four dates is equal to the old program. `fa dcf pit` and `fa dcf returns` do not change. `mapcheck` 204 tests pass; in `fa`, the tests of the debt, the sleeve, the register and the automatic model pass (258).
   IBM version 4 does not change (83.84 / 151.84 / 258.03).
+
+**Closed 2026-12-23.** The three acceptance items are done: the design, the measurement for the S&P 100, and the decision with its test. The decision: the option `debt_market` stays off. A new try is a new ticket.
