@@ -19,6 +19,7 @@ USAGE:
                               ask Alpaca (needs APCA_API_KEY_ID and APCA_API_SECRET_KEY; 50 tickers in one request)
                               and write DIR/_corporate/splits.csv and splits.meta.json.
                               Default: --start 2009-01-01, --end today, --cache data/raw.
+                              A stored row stays when its ticker is not in the run, or when its source cites an SEC filing.
 
 Columns: ticker,ex_date,old_rate,new_rate,factor,kind,sec_check,source (derived facts only; no raw reply is saved). factor = new_rate / old_rate (25 for 1:25).
 sec_check: match, no_sec_fact or mismatch (the fact StockholdersEquityNoteStockSplitConversionRatio1 of DIR/<T>/company_facts.json.gz).
@@ -138,9 +139,19 @@ fn get(repo: &Path, rest: &[String]) -> Result<i32, String> {
     let started = Instant::now();
     let mut alpaca = fetch(&c, &tickers, &start, &end, Duration::from_secs(5), &mut |m| eprintln!("fa: {m}"))?;
     splits::sort_dedupe(&mut alpaca);
-    let (rows, events) = build(&cache, &tickers, &alpaca, &start, &mut |m| eprintln!("fa: {m}"));
+    // A stored table that cannot be read stops the run: its cited rows would be lost.
+    let stored = if cache.join("_corporate").join("splits.csv").exists() { splits::load_rows(&cache)? } else { Vec::new() };
+    let (mut rows, events) = build(&cache, &tickers, &alpaca, &start, &mut |m| eprintln!("fa: {m}"));
+    let differences = splits::keep_stored(&stored, &tickers, &mut rows);
     for e in &events {
         eprintln!("rule: {} {} {} factor {} {}: {}", e.what, e.ticker, e.ex_date, e.factor, if e.what == "added" { "(estimated ex date)" } else { "" }, e.why);
+    }
+    for d in &differences {
+        eprintln!("fa: DIFFERENT FROM THE STORED TABLE: {d}");
+    }
+    let alone: Vec<&str> = rows.iter().filter(|r| r.source == splits::SRC_NO_FACT).map(|r| r.split.ticker.as_str()).collect();
+    if !alone.is_empty() {
+        eprintln!("fa: {} row(s) rest on Alpaca alone. Do not put them into the shared store without an SEC source: {}", alone.len(), alone.join(" "));
     }
     let meta = meta_json(&tickers, &RunInfo { start: &start, end: &end, run_date: &today_iso(), requests: c.requests(), alpaca_rows: alpaca.len() }, &rows, &events);
     write_files(&cache, &rows, &meta)?;

@@ -559,7 +559,7 @@ pub fn run(repo: &Path, o: &super::fund_attribution::Options) -> Result<i32, Str
     match (&prices, &meta) {
         (Some(_), Some(m)) => println!("GLD price: {} closes, adjusted for {} ({} to {}). GLD pays no distribution: the price return is the total return.", m.source, m.adjusted, m.first_date, m.last_date),
         (Some(_), None) => println!("GLD price: no record file."),
-        _ => println!("GLD price: no price file (fa prices get GLD --source nasdaq): the premium lines are n/a."),
+        _ => println!("GLD price: no price file (no permitted source of closes without dividend adjustment since 2026-12-24, docs/DATA-SOURCES.md): the premium lines are n/a."),
     }
     println!("Gold price: the LBMA Gold Price PM of the pricing date, as the trust used it. It is read as market value / ounces from the text of the filing (no price number is tagged).");
     println!("Monthly view: below the summary (World Bank monthly average, cache only).");

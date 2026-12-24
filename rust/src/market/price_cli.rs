@@ -14,8 +14,9 @@ USAGE:
   fa prices get TICKER... [--tickers-file F] [--source S] [--full]
                               get or update the history (one request each 2 seconds for each site);
                               S is tiingo (needs TIINGO_API_KEY), alpaca (needs the two Alpaca keys; many tickers in one
-                              request) or nasdaq; without --source: the source of the cache first, else tiingo (with a
-                              key), nasdaq, alpaca (with keys). Yahoo is not a source since 2026-12-23.
+                              request); without --source: the source of the cache first, else tiingo, else alpaca.
+                              Yahoo (2026-12-23) and Nasdaq (2026-12-24) are not sources: their stored files are frozen, and
+                              only a run that names a source with --source replaces one.
                               --full gets the whole history again. A stopped run continues when you run it again.
   fa prices intraday SYMBOL [--interval 1m|5m] [--from D] [--to D] [--feed iex|sip]
                               1-minute or 5-minute bars of Alpaca (needs APCA_API_KEY_ID and APCA_API_SECRET_KEY) into
@@ -24,7 +25,7 @@ USAGE:
   fa prices last TICKER...                        last close, its date and source; warns when older than 5 weekdays
   fa prices check TICKER... [--sources A,B] [--tolerance T]
                               compare the split adjusted closes of two sources on their common dates
-                              (default: tiingo,nasdaq; T = 0.001 is 0.1%). Exit 1 when a date is above T.
+                              (default: tiingo,alpaca; T = 0.001 is 0.1%). Exit 1 when a date is above T.
 
 Files: prices.json (date, open, high, low, close, volume) and prices.meta.json (source, adjusted, updated).
 The tickers-file has one ticker at the start of each line; # starts a comment (rust/mapcheck/universe/sp500.txt).";
@@ -218,8 +219,8 @@ fn check(repo: &Path, rest: &[String]) -> Result<i32, String> {
     let mut p = parse(rest, &["--tickers-file", "--sources", "--tolerance"], &[])?;
     collect_tickers(&mut p)?;
     let tolerance: f64 = p.flag("--tolerance").map_or(Ok(0.001), |t| t.parse().map_err(|_| format!("bad --tolerance '{t}'")))?;
-    let names: Vec<&str> = p.flag("--sources").unwrap_or("tiingo,nasdaq").split(',').collect();
-    let [a_name, b_name] = names.as_slice() else { return Err("--sources takes two names, for example tiingo,nasdaq".into()) };
+    let names: Vec<&str> = p.flag("--sources").unwrap_or("tiingo,alpaca").split(',').collect();
+    let [a_name, b_name] = names.as_slice() else { return Err("--sources takes two names, for example tiingo,alpaca".into()) };
     if a_name == b_name {
         return Err("--sources needs two different sources".into());
     }

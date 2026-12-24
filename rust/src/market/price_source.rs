@@ -367,11 +367,21 @@ impl PriceSource for Nasdaq {
     }
 }
 
-/// The sources in the order of use: Tiingo (when its key exists), Nasdaq, Alpaca (when its keys exist; last, see below). `only` forces one.
-/// Yahoo is not a source since 2026-12-23 (`mapcheck::http::YAHOO_STOP`). The stored Yahoo files are read by `prices::read_cache`.
+/// Why no program asks this source now, or `None`. Its stored price files are frozen: `prices::read_cache` reads them, and only a
+/// person who names a source replaces one.
+pub fn frozen_source(name: &str) -> Option<&'static str> {
+    match name {
+        "yahoo" => Some(mapcheck::http::YAHOO_STOP),
+        "nasdaq" => Some(mapcheck::http::TERMS_NOT_READ),
+        _ => None,
+    }
+}
+
+/// The sources in the order of use: Tiingo (when its key exists), Alpaca (when its keys exist; last, see below). `only` forces one.
+/// A frozen source is not in the list. The reader `Nasdaq` stays for the day that a person has read the terms.
 pub fn sources(repo: &Path, only: Option<&str>) -> Result<Vec<Box<dyn PriceSource>>, String> {
-    if only == Some("yahoo") {
-        return Err(format!("yahoo is not a source: {}", mapcheck::http::YAHOO_STOP));
+    if let Some((name, why)) = only.and_then(|n| Some((n, frozen_source(n)?))) {
+        return Err(format!("{name} is not a source: {why}"));
     }
     let mut all: Vec<Box<dyn PriceSource>> = Vec::new();
     match tiingo_key(repo) {
@@ -379,7 +389,6 @@ pub fn sources(repo: &Path, only: Option<&str>) -> Result<Vec<Box<dyn PriceSourc
         None if only == Some("tiingo") => return Err(format!("{TIINGO_KEY_ENV} is not set in the environment or in .env")),
         None => {}
     }
-    all.push(Box::new(Nasdaq::live()));
     // Alpaca is last: its free feed is IEX (the close is the IEX close, not the official close; the volume is the IEX volume;
     // the history starts 2020-07-27). It is the check source and the fallback, not the first choice (#241).
     match super::alpaca::Keys::read(repo) {
@@ -388,11 +397,12 @@ pub fn sources(repo: &Path, only: Option<&str>) -> Result<Vec<Box<dyn PriceSourc
         None => {}
     }
     match only {
+        None if all.is_empty() => Err(format!("no price source: set {TIINGO_KEY_ENV}, or {} and {}, in the environment or in .env", super::alpaca::KEY_ID_ENV, super::alpaca::SECRET_ENV)),
         None => Ok(all),
         Some(name) => {
             let chosen: Vec<_> = all.into_iter().filter(|s| s.name() == name).collect();
             if chosen.is_empty() {
-                Err(format!("unknown source '{name}'; the sources are tiingo, alpaca and nasdaq"))
+                Err(format!("unknown source '{name}'; the sources are tiingo and alpaca"))
             } else {
                 Ok(chosen)
             }
@@ -554,14 +564,17 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("fa_src_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let names = |only: Option<&str>| sources(&dir, only).map(|v| v.iter().map(|s| s.name()).collect::<Vec<_>>());
-        assert_eq!(names(Some("nasdaq")).unwrap(), ["nasdaq"]);
+        assert!(names(Some("nasdaq")).unwrap_err().contains("no person has read the terms"));
+        if super::super::alpaca::Keys::read(&dir).is_none() && std::env::var(TIINGO_KEY_ENV).is_err() {
+            assert!(names(None).unwrap_err().starts_with("no price source: set TIINGO_API_KEY"), "no key: no source");
+        }
         assert!(names(Some("stooq")).is_err());
         assert!(names(Some("yahoo")).unwrap_err().contains("the terms of Yahoo"));
         std::fs::write(dir.join(".env"), "TIINGO_API_KEY=k\n").unwrap();
         if std::env::var(TIINGO_KEY_ENV).is_err() {
             // With Alpaca keys in the environment of the person, `alpaca` is in the list too.
             let all = names(None).unwrap();
-            assert_eq!(all.iter().copied().filter(|n| *n != "alpaca").collect::<Vec<_>>(), ["tiingo", "nasdaq"], "no Yahoo (2026-12-23)");
+            assert_eq!(all.iter().copied().filter(|n| *n != "alpaca").collect::<Vec<_>>(), ["tiingo"], "no Yahoo (2026-12-23) and no Nasdaq (2026-12-24)");
             assert!(all.iter().position(|n| *n == "alpaca").is_none_or(|i| i == all.len() - 1), "Alpaca (IEX close, short history) is last: {all:?}");
         }
         assert!(sources(&dir, Some("alpaca")).is_err() || std::env::var(super::super::alpaca::KEY_ID_ENV).is_ok());

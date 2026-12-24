@@ -177,19 +177,23 @@ fn second_source_does_not_shorten_or_mix_the_cache() {
 }
 
 #[test]
-fn a_stored_yahoo_file_gets_no_new_row_and_no_replacement_unless_a_source_is_named() {
-    let d = dir("frozen");
-    let (y, _) = fake("yahoo", true, series(30));
-    update_ticker(&d, "TST", &[y], &opt("2024-02-20"), &mut Run::default());
-    let before = std::fs::read(prices_path(&d, "TST")).unwrap();
-    let (n, rig) = fake("nasdaq", false, series(60));
-    let Status::Failed(why) = update_ticker(&d, "TST", &[n], &opt("2024-04-10"), &mut Run::default()) else { panic!("the file must stay") };
-    assert!(why.contains("came from Yahoo") && why.contains("--source"), "{why}");
-    assert!(rig.calls.borrow().is_empty(), "no request");
-    assert_eq!(std::fs::read(prices_path(&d, "TST")).unwrap(), before);
-    let (n2, _) = fake("nasdaq", false, series(60));
-    let named = Options { forced: true, ..opt("2024-04-10") };
-    assert!(matches!(update_ticker(&d, "TST", &[n2], &named, &mut Run::default()), Status::Updated { .. }));
+fn a_frozen_file_gets_no_new_row_and_no_replacement_unless_a_source_is_named() {
+    for frozen in ["yahoo", "nasdaq"] {
+        let d = dir(&format!("frozen-{frozen}"));
+        update_ticker(&d, "TST", &[fake(frozen, true, series(30)).0], &opt("2024-02-20"), &mut Run::default());
+        let before = std::fs::read(prices_path(&d, "TST")).unwrap();
+        for full in [false, true] {
+            let (t, rig) = fake("tiingo", false, series(60));
+            let o = Options { full, ..opt("2024-04-10") };
+            let Status::Failed(why) = update_ticker(&d, "TST", &[t], &o, &mut Run::default()) else { panic!("the file must stay") };
+            assert!(why.contains(&format!("came from {frozen}")) && why.contains("--source"), "{why}");
+            assert!(rig.calls.borrow().is_empty(), "no request");
+            assert_eq!(std::fs::read(prices_path(&d, "TST")).unwrap(), before, "full {full}");
+        }
+        let named = Options { forced: true, ..opt("2024-04-10") };
+        let status = update_ticker(&d, "TST", &[fake("tiingo", false, series(60)).0], &named, &mut Run::default());
+        assert!(matches!(status, Status::Updated { .. }), "{status:?}");
+    }
 }
 
 #[test]
