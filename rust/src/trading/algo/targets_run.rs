@@ -1050,9 +1050,10 @@ impl TargetsRun {
             return;
         }
         // On the order day a later run of the day can still order the name: the ALERT waits for the end of the order day (the last time of an order),
-        // or for a stop or a kill that ends the day of this sleeve. An extra day writes it at the end of each run.
+        // or for a stop, an error or a kill that ends the run early (a later run of the day can still order the name). An extra day writes it at the
+        // end of each run.
         let tod = crate::market::alpaca::ny_day(self.now_ms.div_euclid(1000)).1;
-        if self.order_day == Some(0) && tod < self.window.latest && self.stop_scope.is_none() && !self.kill_present() {
+        if self.order_day == Some(0) && tod < self.window.latest && !self.stopped && !self.kill_present() {
             return;
         }
         let held: Vec<(String, f64)> = self.held.iter().map(|(s, u)| (s.clone(), *u as f64 / UNITS_PER_SHARE as f64)).collect();
@@ -2204,6 +2205,21 @@ mod tests {
         let mut r = run(&b, vec![target("AAA", 0.05)], &buf);
         r.start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap();
         r.stop_scope = Some(paper::SLEEVE_DCF.into());
+        r.stop("the daily loss stop of sleeve dcf-stocks (a test)");
+        r.finish(ms(T, 10, 5));
+        assert!(alerts_of(&buf).iter().any(|a| a.starts_with("ALERT: AAA: no order of the rule")), "{:?}", alerts_of(&buf));
+    }
+
+    #[test]
+    fn an_error_that_ends_the_run_early_on_the_order_day_writes_the_alert() {
+        // Quality and Risk, gate of pull request 679: an error is no stop of control 4 (no scope), and the run ends before the end of the day.
+        let b = broker();
+        let buf = Buf::default();
+        let mut r = run(&b, vec![target("AAA", 0.05)], &buf);
+        r.start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap();
+        r.failed = Some("an error of the run (a test)".into());
+        r.stop("an error of the run (a test)");
+        assert!(r.stop_scope.is_none());
         r.finish(ms(T, 10, 5));
         assert!(alerts_of(&buf).iter().any(|a| a.starts_with("ALERT: AAA: no order of the rule")), "{:?}", alerts_of(&buf));
     }

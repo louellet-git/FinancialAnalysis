@@ -142,3 +142,17 @@ fn a_changed_option_is_refused_by_send_and_by_the_dry_run_with_the_same_text() {
         }
     }
 }
+
+#[test]
+fn a_dcf_stocks_text_has_the_stop_phrases_that_the_code_prints() {
+    // Quality and Risk, gate of pull request 679: the text looked for "a stop of sleeve", and the refusal of a start prints "a stop of dcf-stocks".
+    let mark = |scope: &str| paper::StopMark { scope: scope.into(), date: DAY.into(), second: 36_000, source: "a test".into() };
+    for f in firings() {
+        let text = std::fs::read_to_string(repo().join(FIRING_DIR).join(format!("{}.md", f.name))).unwrap();
+        for scope in [paper::SLEEVE_DCF, paper::ACCOUNT_SCOPE] {
+            let refusal = paper::stop_mark_refusal(&[mark(scope)], paper::SLEEVE_DCF, DAY).unwrap();
+            let phrase = refusal.split(" at ").next().unwrap();
+            assert!(text.contains(&format!("\"{phrase}\"")), "{}: {phrase}", f.name);
+        }
+    }
+}

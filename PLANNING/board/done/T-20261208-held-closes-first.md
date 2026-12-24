@@ -2,12 +2,13 @@
 id: T-20261208-held-closes-first
 title: A symbol that Alpaca refuses does not hide the close of a held name
 area: trading
-status: in-progress
+status: done
 branch: claude/quant-targets-batch
 owner: louellet-git
 head: quant
 story: E4.S7
 order: 3
+merged: pull request 679
 created: 2026-12-08
 requested_by: louellet-git
 acceptance: The closes of the held names (the names that the stop check needs) come from their own request, before the benchmark names; or a request that gets HTTP 400 is split and asked again, so that a bad symbol hides only its own close. A test with a mock that refuses one symbol: each held name still has its close, and the stop stays checkable.

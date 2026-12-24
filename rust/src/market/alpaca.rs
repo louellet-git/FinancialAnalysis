@@ -118,7 +118,7 @@ impl Client {
         let scrub_keys = keys.clone();
         let get: Get = Box::new(move |url| {
             let headers = [("APCA-API-KEY-ID", id.as_str()), ("APCA-API-SECRET-KEY", secret.as_str())];
-            crate::hostnet::get(url, &headers, PAUSE_SECONDS).map_err(|e| scrub_keys.scrub(&e))
+            crate::hostnet::get_api(url, &headers, PAUSE_SECONDS).map_err(|e| scrub_keys.scrub(&e))
         });
         Client::new(keys, get)
     }

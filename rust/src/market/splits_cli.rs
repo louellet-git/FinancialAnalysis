@@ -51,7 +51,7 @@ pub fn fetch(client: &Client, tickers: &[String], start: &str, end: &str, retry_
             got.clear();
             match client.paged(&base, |page| splits::parse_page(page).map(|mut r| got.append(&mut r))) {
                 Ok(()) => break,
-                Err(FetchError::RateLimited(m)) => return Err(format!("Alpaca refused the request: {m}")),
+                Err(FetchError::RateLimited(m) | FetchError::Forbidden(m)) => return Err(format!("Alpaca refused the request: {m}")),
                 Err(FetchError::Failed(m)) if attempt == 0 => {
                     log(&format!("batch {}/{nb}: {m}; one more try", i + 1));
                     std::thread::sleep(retry_wait);

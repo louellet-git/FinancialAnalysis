@@ -479,6 +479,8 @@ fn report_data(repo: &Path, now: i64) -> Result<paper::ReportData, String> {
     data.adjustments = read_remote_adjustments(&mut git_runner(repo.to_path_buf(), 60))?;
     data.stop_marks.extend(read_remote_stops(&mut git_runner(repo.to_path_buf(), 60))?);
     data.targets = remote_targets_all(&mut git_runner(repo.to_path_buf(), 60))?;
+    let tasks = std::fs::read_to_string(repo.join(paper::ORDER_TASKS_FILE)).ok().and_then(|t| paper::parse_order_tasks(&t).ok()).unwrap_or_default();
+    data.first_build_date = tasks.into_iter().find(|t| t.sleeve == paper::SLEEVE_DCF).and_then(|t| t.first_build_date);
     data.benchmarks = remote_benchmarks(repo, &mut git_runner(repo.to_path_buf(), 60), &data.targets);
     // The prices (the data host, a read). Each chunk is read on its own; a failed read is kept in `price_errors`: a sleeve that holds a name with
     // no close makes the stop of its own sleeve "STOP NOT CHECKABLE" (gate cycle 1; A-119 for one day with no IEX trade), never a silent fill price.

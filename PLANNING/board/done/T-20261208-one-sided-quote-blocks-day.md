@@ -2,12 +2,13 @@
 id: T-20261208-one-sided-quote-blocks-day
 title: A one-sided quote of one name does not block the order day of the targets run
 area: trading
-status: in-progress
+status: done
 branch: claude/quant-targets-batch
 owner: louellet-git
 head: quant
 story: E4.S7
 order: 4
+merged: pull request 679
 created: 2026-12-08
 requested_by: louellet-git
 acceptance: The first order of a chunk of the order day waits only for the names that have no price at all (a held name may use its fill price of the day), and the plan leaves out a name with no fresh mid. The cap stays 2 x the names off target + 4. A test with one held name whose quote has ask 0: the other names get their orders. Quality and Risk agree (control 6 g). Done before the next order day.

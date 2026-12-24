@@ -1,7 +1,10 @@
 # Firing texts of the order tasks
 
 One file for each scheduled firing of an order task (`trading/algo/order-tasks.toml`). The prompt of the firing is an exact copy of its
-file. The three texts of `paper-dcf-stocks` are the prompts that ran from 2026-12-08 to 2026-12-11.
+file. The three texts of `paper-dcf-stocks` started from the prompts that ran from 2026-12-08 to 2026-12-11.
+Two later changes are in them: the stop phrase "targets_stop", and the stop phrases "a stop of dcf-stocks" and "a stop of account".
+
+**The three firings of `paper-dcf-stocks` are off.** Before a person switches one on, its prompt must be a new copy of the file.
 
 - To change a firing text, change the file in a pull request first. Then copy it to the schedule.
 - The test `rust/src/trading/algo/firing_tests.rs` passes the command of each file through the checks of a `--send` start. Run:

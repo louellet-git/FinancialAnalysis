@@ -278,7 +278,7 @@ fn fetch(repo: &Path, store: &Store, o: &Options, cache: &Path) -> Result<(), St
         let k = keys.clone();
         Box::new(move |url| {
             let h = [("APCA-API-KEY-ID", k.id.as_str()), ("APCA-API-SECRET-KEY", k.secret.as_str())];
-            crate::hostnet::get(url, &h, PAUSE_SECONDS).map_err(|e| k.scrub(&e))
+            crate::hostnet::get_api(url, &h, PAUSE_SECONDS).map_err(|e| k.scrub(&e))
         })
     };
     let client = Client::new(keys, get);

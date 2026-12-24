@@ -231,6 +231,42 @@ pub fn block_code(error: &str) -> Option<u16> {
     matches!(code, 429 | 403).then_some(code)
 }
 
+/// The start of the error text of an HTTP 403 whose body is an answer of the API: the API refused this one request (for example a data
+/// right that the plan does not have). It is not a block: `block_code` does not read it, so the host is not stopped.
+pub const API_REFUSAL: &str = "HTTP 403: API refusal for ";
+
+/// The result of an API reply. A 403 with a JSON object that has a `message` text is an `API_REFUSAL`. Each other code that is not 2xx (a 403
+/// with no such body included) gives the usual `HTTP <code> for <url>`.
+pub(crate) fn api_answer(url: &str, headers: &[(&str, &str)], status: u16, body: Vec<u8>) -> Result<Vec<u8>, String> {
+    if (200..300).contains(&status) {
+        return Ok(body);
+    }
+    let message = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v["message"].as_str().map(String::from));
+    match message {
+        // `forbidden.` with no other word is a refusal of the keys, not of one request: it stays a block, so a bulk run stops.
+        Some(mut m) if status == 403 && !m.trim_end_matches('.').eq_ignore_ascii_case("forbidden") => {
+            for (_, secret) in headers.iter().filter(|(_, v)| !v.is_empty()) {
+                m = m.replace(secret, "***");
+            }
+            Err(format!("{API_REFUSAL}{url}: {}", m.chars().take(200).collect::<String>()))
+        }
+        _ => Err(format!("HTTP {status} for {url}")),
+    }
+}
+
+/// `get` for an API with keys in headers, where the body of a 403 says why (Alpaca). It follows no redirect (a header with a key stays on
+/// its host).
+pub fn get_api(url: &str, headers: &[(&str, &str)], pause: f64) -> Result<Vec<u8>, String> {
+    static CLIENT: OnceLock<Mutex<Client>> = OnceLock::new();
+    let group = group_of_url(url);
+    let body = paced(&group, pause, url, |_| {
+        let client = CLIENT.get_or_init(|| Mutex::new(Client::no_redirect(USER_AGENT, 30)));
+        let (status, body) = client.lock().unwrap_or_else(|e| e.into_inner()).request("GET", url, headers, None).map_err(|e| e.to_string())?;
+        api_answer(url, headers, status, body)
+    })?;
+    check_block_page(&group, url, body)
+}
+
 /// A page of a protection layer (not data): HTML with a typical text. Only the start of the body is read.
 pub fn looks_like_block_page(body: &[u8]) -> bool {
     let head = String::from_utf8_lossy(&body[..body.len().min(4096)]).to_lowercase();
@@ -352,6 +388,16 @@ mod tests {
         assert_eq!(block_code("HTTP 403 for https://x"), Some(403));
         assert_eq!(block_code("HTTP 404 for https://x"), None);
         assert_eq!(block_code("connection reset"), None);
+        // Only a 403 with an API body is a refusal of the API; each other 403 stays a block.
+        let answer = |status, body: &str| api_answer("https://x/y", &[("K", "SECRET1234")], status, body.as_bytes().to_vec());
+        let api = answer(403, r#"{"message":"OPRA agreement is not signed SECRET1234"}"#).unwrap_err();
+        assert_eq!(api, "HTTP 403: API refusal for https://x/y: OPRA agreement is not signed ***");
+        assert_eq!((block_code(&api), is_connection_error(&api), reason(&api)), (None, false, "HTTP 403".to_string()));
+        for body in ["<html>Access Denied</html>", "", "[1]", "{\"code\":1}", r#"{"message":"forbidden."}"#] {
+            assert_eq!(block_code(&answer(403, body).unwrap_err()), Some(403), "{body}");
+        }
+        assert_eq!(answer(429, r#"{"message":"too many requests"}"#).unwrap_err(), "HTTP 429 for https://x/y");
+        assert_eq!(answer(200, "{}").unwrap(), b"{}");
         assert!(looks_like_block_page(b"<!DOCTYPE html><html><title>Just a moment...</title>Cloudflare"));
         assert!(!looks_like_block_page(b"{\"data\":1}"));
         assert!(!looks_like_block_page(b"<html><body>a normal page</body></html>"));
@@ -468,6 +514,18 @@ mod tests {
         assert_eq!(blocked("test-gate").map(|b| b.0), Some(429));
         // Another host is not stopped.
         assert!(paced("test-gate-other", 0.0, "u", |_| Ok(5)).is_ok());
+        // An API refusal (a 403 with an API body), read by the Alpaca client with a fake request: its own kind, and the host group is not
+        // stopped, so the next request goes out.
+        use crate::market::price_source::FetchError;
+        let client = crate::market::alpaca::Client::new(
+            crate::market::alpaca::Keys { id: "K".into(), secret: "S".into() },
+            Box::new(|url| paced("test-gate-api", 0.0, url, |_| api_answer(url, &[], 403, br#"{"message":"OPRA agreement is not signed"}"#.to_vec()))),
+        );
+        for _ in 0..2 {
+            let e = client.get_one("https://x/a").unwrap_err();
+            assert!(matches!(&e, FetchError::Forbidden(m) if m.ends_with("OPRA agreement is not signed")), "{e:?}");
+        }
+        assert_eq!((blocked("test-gate-api"), stats()["test-gate-api"].requests), (None, 2));
         // A failure that is not a block does not stop the host.
         let _ = paced("test-gate-404", 0.0, "u", |_| Err::<(), _>("HTTP 404 for u".to_string()));
         assert!(paced("test-gate-404", 0.0, "u", |_| Ok(1)).is_ok());
