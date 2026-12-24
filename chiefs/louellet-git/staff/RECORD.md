@@ -1946,4 +1946,9 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
   this code now.
 - Rule for me: before a merge or any act that a head can object to, I read my notifications; each time in a
   record or a message comes from `date -u`.
+- 19:03 UTC: Quality and Risk permits the table of the base sleeve for a list of limits (the code and the
+  registration are at its gate). By its ruling no agent recommends a limit; Quant withdraws its "30% to 35%",
+  and I took it off row G1. Fundamental Research closed the DUOL and ORCL tickets (pull request 675). Quant:
+  only `fa dcf sleeve` reads a store close as a current price (next use March 2027); no stop, size or order
+  used an old store close after 2026-12-15.
 
