@@ -2,12 +2,13 @@
 id: T-20261205-targets-request-budget
 title: The targets run of dcf-stocks reads the account cash inside the request budget, so a buy is not refused for "cash not known"
 area: trading
-status: in-progress
+status: done
 branch: claude/quant-targets-batch
 owner: louellet-git
 head: quant
 story: E4.S5
 order: 2
+merged: pull request 679
 created: 2026-12-05
 requested_by: louellet-git
 acceptance: In a session of 42 chunks with the same 20 targets, no buy is refused with "the cash of the account is not known (the request budget of the minute is used)". The run reads the account once and keeps the cash for a set time, or spends the budget for each minute in a fixed order (the account first, then the quotes). A test with the fake broker and a full budget. The control of the request budget (the limit for each minute) does not change.

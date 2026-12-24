@@ -2,13 +2,14 @@
 id: T-20261207-firing-texts-in-repo
 title: The firing texts of the order tasks are in the repo, and a test passes each command through the task check
 area: trading
-status: in-progress
+status: done
 branch: claude/quant-targets-batch
 owner: louellet-git
 head: quant
 story: E4.S7
 order: 1
 branch: claude/quant-targets-batch
+merged: pull request 679
 created: 2026-12-07
 requested_by: merlan1996
 acceptance: Each firing text of each order task is a file in the repo. A test reads the `fa algo run` command of each file and passes it through `check_order_task` on a date in the task window: each command is accepted. A changed option in a file makes the test fail. Each scheduled firing is a copy of its file. Done before the next new firing of any sleeve.

@@ -434,7 +434,15 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
             lines.push(format!("  dcf-stocks: the targets file of {f} was not used (no order of the rule; the file of {by} replaced it): it is not a build"));
         }
         let first = used.iter().map(|(t, _)| t.as_str()).min().unwrap_or(date);
+        // Fail closed: the first build that the report finds must be the one of the order task; else the start capital and the start of the forward
+        // test would move with no note.
+        let approved = d.first_build_date.as_deref();
         match d.history.iter().rfind(|(h, _)| h.as_str() <= first).map(|(_, x)| *x * share / 100.0) {
+            _ if approved.is_some_and(|a| date < a) => lines.push(format!("  scorecard {SLEEVE_DCF}: the first build of the order task is {}, after this date: no scorecard", approved.unwrap_or_default())),
+            _ if approved != Some(first) => lines.push(format!(
+                "  scorecard {SLEEVE_DCF}: NO SCORECARD: the first build of the report is {first}, and first_build_date of the order task is {} ({ORDER_TASKS_FILE}): a person reads why they differ",
+                approved.unwrap_or("not set or not readable")
+            )),
             Some(cap) => {
                 started += usize::from(!fills.is_empty());
                 lines.extend(scorecard::dcf_scorecard(cap, &fills, &used, &d.benchmarks, &d.prices, date));

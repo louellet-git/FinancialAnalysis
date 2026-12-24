@@ -600,6 +600,7 @@ pub(super) use std::sync::Mutex;
             events: vec![],
             adjustments: vec![],
             targets: vec![],
+            first_build_date: Some("2027-03-22".into()),
             benchmarks: vec![],
             price_errors: vec![],
             calendar: Default::default(),

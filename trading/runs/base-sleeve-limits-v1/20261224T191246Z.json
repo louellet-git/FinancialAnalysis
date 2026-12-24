@@ -1,0 +1,358 @@
+{
+  "build": {
+    "commit": "b31c5d1007ccdf27fd21e8324efd94b15a3db76c",
+    "dirty": false
+  },
+  "family": "base-sleeve",
+  "files": {
+    "macro/fred/TB3MS.csv": "33fae406051a658c316580f8e8b5e461157e6663bc03b35648cc7cd3e89ee26b",
+    "macro/french/F-F_Research_Data_5_Factors_2x3_CSV_2026-11-30.zip": "17d7a575e71d6764a70ddec3f8d887756c0eebf3a60f64d6ba95d2adde3fed26",
+    "macro/french/F-F_Research_Data_Factors_daily_CSV_2026-12-23.zip": "22ddbe90cb8a14084074524f6c5c2b7d64f79ae31c7575143cefc0e68e0199fa",
+    "macro/shiller/shiller_monthly.csv": "0837dc59a619cbaea420cbc793894dc0809f613c0ffb9a56f8f914c72ca04cf4"
+  },
+  "id": "base-sleeve-limits-v1",
+  "kind": "measurement",
+  "limits_percent": [
+    20.0,
+    25.0,
+    30.0,
+    35.0,
+    40.0,
+    45.0,
+    50.0,
+    55.0,
+    60.0
+  ],
+  "oos_read": false,
+  "registration": {
+    "commit": "e3477719a56e0e6806b3ea72eefc6bf01481391c",
+    "commit_time": "2026-12-24T18:53:44+00:00",
+    "file": "trading/runs/base-sleeve-limits-v1/registration.toml",
+    "sha256": "ba78a36b64eab2e246de80a5a1eae4c47bfe10e99d30cbda7de4c76a3d0c9184"
+  },
+  "rows": [
+    {
+      "limit_percent": 20.0,
+      "w_percent": null
+    },
+    {
+      "limit_percent": 25.0,
+      "w_percent": 40
+    },
+    {
+      "limit_percent": 30.0,
+      "w_percent": 40
+    },
+    {
+      "limit_percent": 35.0,
+      "w_percent": 50
+    },
+    {
+      "limit_percent": 40.0,
+      "w_percent": 60
+    },
+    {
+      "limit_percent": 45.0,
+      "w_percent": 70
+    },
+    {
+      "limit_percent": 50.0,
+      "w_percent": 90
+    },
+    {
+      "limit_percent": 55.0,
+      "w_percent": 100
+    },
+    {
+      "limit_percent": 60.0,
+      "w_percent": 100
+    }
+  ],
+  "run_time_utc": "20261224T191246Z",
+  "series": [
+    [
+      {
+        "back_at_peak": "2012-02",
+        "largest_fall": 0.5030641442636925,
+        "longest_below_peak_months": 73.0,
+        "longest_not_ended": false,
+        "peak": "2007-10",
+        "return_a_year": 0.10859453445969547,
+        "trades": 1,
+        "trough": "2009-02",
+        "volatility": 0.1538661793182836,
+        "w_percent": 100,
+        "worst_12_months": -0.4256738570312243
+      },
+      {
+        "back_at_peak": "2012-02",
+        "largest_fall": 0.470639421165546,
+        "longest_below_peak_months": 73.0,
+        "longest_not_ended": false,
+        "peak": "2007-10",
+        "return_a_year": 0.10383098242691924,
+        "trades": 5,
+        "trough": "2009-02",
+        "volatility": 0.14109884171769316,
+        "w_percent": 90,
+        "worst_12_months": -0.3944327274600907
+      },
+      {
+        "back_at_peak": "2011-04",
+        "largest_fall": 0.41508570079785223,
+        "longest_below_peak_months": 65.0,
+        "longest_not_ended": false,
+        "peak": "2007-10",
+        "return_a_year": 0.09922789789726782,
+        "trades": 23,
+        "trough": "2009-02",
+        "volatility": 0.12400194890547066,
+        "w_percent": 80,
+        "worst_12_months": -0.3446842596720524
+      },
+      {
+        "back_at_peak": "2011-02",
+        "largest_fall": 0.36972364227564136,
+        "longest_below_peak_months": 63.0,
+        "longest_not_ended": false,
+        "peak": "2007-10",
+        "return_a_year": 0.09334016813733026,
+        "trades": 35,
+        "trough": "2009-02",
+        "volatility": 0.10844630107928642,
+        "w_percent": 70,
+        "worst_12_months": -0.3041493865120217
+      },
+      {
+        "back_at_peak": "2011-02",
+        "largest_fall": 0.3223104286986772,
+        "longest_below_peak_months": 59.0,
+        "longest_not_ended": false,
+        "peak": "2007-10",
+        "return_a_year": 0.08636343993646656,
+        "trades": 35,
+        "trough": "2009-02",
+        "volatility": 0.09225315510175237,
+        "w_percent": 60,
+        "worst_12_months": -0.26571488493008566
+      },
+      {
+        "back_at_peak": "2011-01",
+        "largest_fall": 0.27124577287057205,
+        "longest_below_peak_months": 52.0,
+        "longest_not_ended": false,
+        "peak": "2007-10",
+        "return_a_year": 0.08059182611296234,
+        "trades": 43,
+        "trough": "2009-02",
+        "volatility": 0.07781729259650447,
+        "w_percent": 50,
+        "worst_12_months": -0.22253851694452864
+      },
+      {
+        "back_at_peak": "2010-12",
+        "largest_fall": 0.22500406661057504,
+        "longest_below_peak_months": 51.0,
+        "longest_not_ended": false,
+        "peak": "2007-10",
+        "return_a_year": 0.0737150303138765,
+        "trades": 39,
+        "trough": "2009-02",
+        "volatility": 0.06294284286979411,
+        "w_percent": 40,
+        "worst_12_months": -0.17987859893425706
+      }
+    ],
+    [
+      {
+        "back_at_peak": "2012-02-28",
+        "largest_fall": 0.5456553593385388,
+        "longest_below_peak_months": 78.98151950718686,
+        "longest_not_ended": false,
+        "peak": "2007-10-09",
+        "return_a_year": 0.10943440940470928,
+        "trades": 1,
+        "trough": "2009-03-09",
+        "volatility": 0.1846601535712827,
+        "w_percent": 100,
+        "worst_12_months": -0.4671153313311167
+      },
+      {
+        "back_at_peak": "2011-02-16",
+        "largest_fall": 0.4994725210996078,
+        "longest_below_peak_months": 78.55441478439425,
+        "longest_not_ended": false,
+        "peak": "2007-10-09",
+        "return_a_year": 0.10410335504085233,
+        "trades": 6,
+        "trough": "2009-03-09",
+        "volatility": 0.167217019320732,
+        "w_percent": 90,
+        "worst_12_months": -0.42193748790695407
+      },
+      {
+        "back_at_peak": "2011-02-16",
+        "largest_fall": 0.45689318996711037,
+        "longest_below_peak_months": 72.34496919917865,
+        "longest_not_ended": false,
+        "peak": "2007-10-09",
+        "return_a_year": 0.09567224653031792,
+        "trades": 12,
+        "trough": "2009-03-09",
+        "volatility": 0.14818778210421568,
+        "w_percent": 80,
+        "worst_12_months": -0.3826312233947614
+      },
+      {
+        "back_at_peak": "2011-02-07",
+        "largest_fall": 0.41002273444295667,
+        "longest_below_peak_months": 69.45379876796714,
+        "longest_not_ended": false,
+        "peak": "2007-10-09",
+        "return_a_year": 0.08788101228763634,
+        "trades": 18,
+        "trough": "2009-03-09",
+        "volatility": 0.1291623525605048,
+        "w_percent": 70,
+        "worst_12_months": -0.34069290863895885
+      },
+      {
+        "back_at_peak": "2011-01-12",
+        "largest_fall": 0.35528732792678375,
+        "longest_below_peak_months": 64.13141683778234,
+        "longest_not_ended": false,
+        "peak": "2007-10-09",
+        "return_a_year": 0.07969847356396143,
+        "trades": 23,
+        "trough": "2009-03-09",
+        "volatility": 0.10990585378338613,
+        "w_percent": 60,
+        "worst_12_months": -0.29268367017617936
+      },
+      {
+        "back_at_peak": "2010-12-21",
+        "largest_fall": 0.30114302171555074,
+        "longest_below_peak_months": 62.75154004106776,
+        "longest_not_ended": false,
+        "peak": "2007-10-09",
+        "return_a_year": 0.07066086496006885,
+        "trades": 22,
+        "trough": "2009-03-09",
+        "volatility": 0.09216223185389415,
+        "w_percent": 50,
+        "worst_12_months": -0.24591752269532063
+      },
+      {
+        "back_at_peak": "2010-12-03",
+        "largest_fall": 0.2428428948305248,
+        "longest_below_peak_months": 50.332648870636554,
+        "longest_not_ended": false,
+        "peak": "2007-10-09",
+        "return_a_year": 0.062212301463552055,
+        "trades": 22,
+        "trough": "2009-03-09",
+        "volatility": 0.07363796909278088,
+        "w_percent": 40,
+        "worst_12_months": -0.19697314163885538
+      }
+    ],
+    [
+      {
+        "back_at_peak": "1945-01",
+        "largest_fall": 0.8175983465052695,
+        "longest_below_peak_months": 184.0,
+        "longest_not_ended": false,
+        "peak": "1929-09",
+        "return_a_year": 0.09893886234247629,
+        "trades": 1,
+        "trough": "1932-06",
+        "volatility": 0.19495063167983104,
+        "w_percent": 100,
+        "worst_12_months": -0.6228340556169341
+      },
+      {
+        "back_at_peak": "1944-06",
+        "largest_fall": 0.7769863895445925,
+        "longest_below_peak_months": 177.0,
+        "longest_not_ended": false,
+        "peak": "1929-09",
+        "return_a_year": 0.09399653590139234,
+        "trades": 8,
+        "trough": "1932-06",
+        "volatility": 0.1768675953381515,
+        "w_percent": 90,
+        "worst_12_months": -0.572506683531287
+      },
+      {
+        "back_at_peak": "1944-06",
+        "largest_fall": 0.7349691894026555,
+        "longest_below_peak_months": 177.0,
+        "longest_not_ended": false,
+        "peak": "1929-09",
+        "return_a_year": 0.08526330119894854,
+        "trades": 17,
+        "trough": "1932-06",
+        "volatility": 0.15693948797373458,
+        "w_percent": 80,
+        "worst_12_months": -0.5262621776513412
+      },
+      {
+        "back_at_peak": "1937-01",
+        "largest_fall": 0.674996778159418,
+        "longest_below_peak_months": 88.0,
+        "longest_not_ended": false,
+        "peak": "1929-09",
+        "return_a_year": 0.0782034249000243,
+        "trades": 26,
+        "trough": "1932-06",
+        "volatility": 0.13685935863725274,
+        "w_percent": 70,
+        "worst_12_months": -0.47299573270819995
+      },
+      {
+        "back_at_peak": "1936-10",
+        "largest_fall": 0.6110243917615124,
+        "longest_below_peak_months": 85.0,
+        "longest_not_ended": false,
+        "peak": "1929-09",
+        "return_a_year": 0.06905716106020843,
+        "trades": 31,
+        "trough": "1932-06",
+        "volatility": 0.11761150980780455,
+        "w_percent": 60,
+        "worst_12_months": -0.41954827563737374
+      },
+      {
+        "back_at_peak": "1936-08",
+        "largest_fall": 0.5334277010038802,
+        "longest_below_peak_months": 83.0,
+        "longest_not_ended": false,
+        "peak": "1929-09",
+        "return_a_year": 0.060902013332574834,
+        "trades": 34,
+        "trough": "1932-06",
+        "volatility": 0.09786112028701827,
+        "w_percent": 50,
+        "worst_12_months": -0.3596719585722631
+      },
+      {
+        "back_at_peak": "1936-04",
+        "largest_fall": 0.44978988629991035,
+        "longest_below_peak_months": 79.0,
+        "longest_not_ended": false,
+        "peak": "1929-09",
+        "return_a_year": 0.051800093285149895,
+        "trades": 35,
+        "trough": "1932-06",
+        "volatility": 0.07818316449993995,
+        "w_percent": 40,
+        "worst_12_months": -0.2959355286478019
+      }
+    ]
+  ],
+  "status": "done",
+  "store": {
+    "commit": "56cdf3831cf913304c1c1540985995a6ebc05b2b"
+  },
+  "strategy": "base-sleeve"
+}

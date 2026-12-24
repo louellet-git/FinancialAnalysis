@@ -8,6 +8,7 @@ use super::calendar::{calendar_age, market_age, previous_market_day};
 use super::config::SyncConfig;
 use super::dataset::{AgeUnit, DataSet};
 use super::ledger::Ledger;
+use super::plan::{price_source_of, FROZEN_PRICE_SOURCE};
 use crate::market::{consensus, earnings_dates, options, price_cache, price_cli};
 use mapcheck::dates;
 use std::collections::HashMap;
@@ -127,7 +128,7 @@ pub fn keys_of(set: DataSet, ctx: &Ctx, cfg: &SyncConfig, tickers: &[String], in
             out
         }
         DataSet::Options => option_symbols.to_vec(),
-        DataSet::Rates => vec!["treasury".into(), "bls".into(), "hqm".into()],
+        DataSet::Rates => vec!["treasury".into(), "hqm".into()],
         DataSet::Macro => vec!["h15".into()],
         DataSet::Gsw => vec!["gsw".into()],
         DataSet::Futures => futures_keys(),
@@ -199,7 +200,7 @@ fn cache_date(set: DataSet, ctx: &Ctx, key: &str) -> Option<String> {
                 }
             }
             "hqm" => file_date(&crate::hqm::dir(c).join("meta.json")),
-            _ => file_date(&c.join("rates").join("bls_cpi.json")),
+            _ => None,
         },
         // Its age is the release rule of the series (`state_of`), not a date of a file.
         DataSet::Macro => None,
@@ -345,6 +346,7 @@ pub fn old_data_warning(repo: &Path, ticker: &str, sets: &[DataSet]) -> Option<S
     let ledger = Ledger::load(&ctx.cache);
     let ticker = ticker.to_uppercase();
     let mut old = Vec::new();
+    let mut sync_can_help = false;
     for set in sets {
         let key = match set.scope() {
             super::dataset::Scope::Tickers => ticker.clone(),
@@ -353,14 +355,25 @@ pub fn old_data_warning(repo: &Path, ticker: &str, sets: &[DataSet]) -> Option<S
         // The value of a company stands on its last reports: a report that the facts do not have is named, also when the SEC has no data for it.
         if let Some(filed) = (*set == DataSet::Sec).then(|| facts_gap(&ctx.cache, &key)).flatten() {
             old.push(format!("sec without the 10-K or 10-Q of {filed}"));
+            sync_can_help = true;
         } else if let State::Old { date: Some(d), .. } = state_of(&ctx, &ledger, &cfg, *set, &key) {
-            old.push(format!("{} from {d} ({} old, maximum {})", set.name(), age_text(*set, &d, ctx.today), cfg.age_of(*set)));
+            // Do not tell the person to run a sync for data that the sync does not ask.
+            let frozen = if set.no_source().is_some() {
+                "; no permitted source: the stored file is frozen".to_string()
+            } else if *set == DataSet::Prices && price_source_of(&ctx, &key).as_deref() == Some(FROZEN_PRICE_SOURCE) {
+                format!("; a frozen Nasdaq file, to replace it: fa prices get {ticker} --source tiingo (or alpaca)")
+            } else {
+                sync_can_help = true;
+                String::new()
+            };
+            old.push(format!("{} from {d} ({} old, maximum {}{frozen})", set.name(), age_text(*set, &d, ctx.today), cfg.age_of(*set)));
         }
     }
     if old.is_empty() {
         None
     } else {
-        Some(format!("warning: old data for {ticker}: {}; run: fa sync {ticker}", old.join(", ")))
+        let run = if sync_can_help { format!("; run: fa sync {ticker}") } else { String::new() };
+        Some(format!("warning: old data for {ticker}: {}{run}", old.join(", ")))
     }
 }
 
@@ -388,7 +401,7 @@ pub(crate) mod tests {
         std::fs::write(dir.join("prices.json"), format!(r#"[{{"date":"{last_date}","open":1,"high":1,"low":1,"close":1,"volume":1}}]"#)).unwrap();
         std::fs::write(
             dir.join("prices.meta.json"),
-            format!(r#"{{"source":"nasdaq","adjusted":"splits","updated":"{updated}","first_date":"{last_date}","last_date":"{last_date}","rows":1}}"#),
+            format!(r#"{{"source":"tiingo","adjusted":"splits+dividends","updated":"{updated}","first_date":"{last_date}","last_date":"{last_date}","rows":1}}"#),
         )
         .unwrap();
     }
@@ -503,6 +516,22 @@ pub(crate) mod tests {
         assert!(!text.contains("estimates"), "a missing cache gives no warning: {text}");
         write_prices(&cache, "IBM", &dates::format(dates::today()), "2020-01-02");
         assert_eq!(old_data_warning(&repo, "IBM", &[DataSet::Prices]), None);
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn the_warning_does_not_name_the_sync_for_frozen_data() {
+        let repo = temp("warn-frozen");
+        let cache = repo.join("data/raw");
+        write_prices(&cache, "IBM", "2020-01-02", "2020-01-02");
+        let meta = price_cache::meta_path(&cache, "IBM");
+        std::fs::write(&meta, std::fs::read_to_string(&meta).unwrap().replace("tiingo", "nasdaq")).unwrap();
+        std::fs::create_dir_all(cache.join("IBM/estimates")).unwrap();
+        std::fs::write(cache.join("IBM/estimates/2020-01-02.json"), "{}").unwrap();
+        let text = old_data_warning(&repo, "ibm", &[DataSet::Prices, DataSet::Estimates]).unwrap();
+        assert!(text.contains("a frozen Nasdaq file, to replace it: fa prices get IBM --source tiingo"), "{text}");
+        assert!(text.contains("estimates from 2020-01-02") && text.contains("no permitted source: the stored file is frozen"), "{text}");
+        assert!(!text.contains("fa sync"), "{text}");
         let _ = std::fs::remove_dir_all(&repo);
     }
 

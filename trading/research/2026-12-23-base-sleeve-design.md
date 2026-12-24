@@ -59,6 +59,9 @@ even chance. So row A1 refuses a test, and the simple rule stays.
 | Choice after the run | None. L is written before the run, and w follows from the table |
 | Cost | About 15 USD of tokens, one small Rust command |
 
+**Changed before the run, 2026-12-24 (ruling of Quality and Risk, asked by the Head of Staff).** The owner can see the table before L. The run makes one row for each limit of a registered list
+(`trading/runs/base-sleeve-limits-v1/registration.toml`), and the page shows each row and marks none. Nobody recommends a row. L is still a value that the owner types. The rule, the frozen values and the data do not change.
+
 **The stress line does not choose w (condition C).** The page of results prints its fall for the chosen w next to L, with this sentence: the past gives no upper limit. The owner sees it when L is confirmed.
 
 **What a pass is (condition D).** The sleeve claims no edge, so a pass is a pass of the implementation:

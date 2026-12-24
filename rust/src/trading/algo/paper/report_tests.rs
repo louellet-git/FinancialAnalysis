@@ -325,6 +325,15 @@ use super::test_support::*;
         assert!(l.contains("the targets file of 2027-03-19 was not used (no order of the rule; the file of 2027-03-22 replaced it)"), "{l}");
         assert!(l.contains("dcf-stocks first build 2027-03-22, day 0 (2027-03-22): 0 name(s) not filled"), "{l}");
         assert!(!l.contains("build 2027-03-19") && !l.contains("(CCC)") && !l.contains("rebalance 2027-03-22, day"), "{l}");
+        // Before the first build of the order task there is no scorecard.
+        let l = text(&d, "2027-03-19");
+        assert!(l.contains("the first build of the order task is 2027-03-22, after this date: no scorecard") && !l.contains("first build 2027-03-19"), "{l}");
+        // Fail closed: another first build than the one of the order task, or a date that is not known, gives no scorecard and says why.
+        d.first_build_date = None;
+        assert!(text(&d, "2027-03-23").contains("NO SCORECARD: the first build of the report is 2027-03-22, and first_build_date of the order task is not set"));
+        d.first_build_date = Some("2027-03-19".into());
+        let l = text(&d, "2027-03-23");
+        assert!(l.contains("NO SCORECARD: the first build of the report is 2027-03-22, and first_build_date of the order task is 2027-03-19") && !l.contains("first build 2027-03-22, day 0"), "{l}");
         // With no newer file on or before the date, the file stays: its names are not filled.
         let l = text(&d, "2027-03-19");
         assert!(l.contains("first build 2027-03-19, day 0 (2027-03-19): 1 name(s) not filled (CCC)") && !l.contains("was not used"), "{l}");
