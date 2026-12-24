@@ -151,3 +151,23 @@ fn a_row_that_cites_a_filing_stays_and_a_different_ratio_is_named() {
     assert_eq!(texts.len(), 2, "{texts:?}");
     assert!(texts[0].starts_with("BBB 2026-11-20 factor 8: the run gives 2026-11-23 factor 4.") && texts[1].starts_with("CCC 2020-01-02 factor 2: the run gives no split."), "{texts:?}");
 }
+
+#[test]
+fn two_cited_rows_of_one_ticker_ten_days_apart_both_stay() {
+    let cited = |d: &str, f: f64, n: u32| SplitRow::new(sp("AAA", d, f), format!("SEC filing text 0001437749-26-{n:06}").as_str(), "pending", false);
+    let stored = [cited("2026-03-02", 0.1, 1), cited("2026-03-12", 3.0, 2)];
+    let new = |d: &str, f: f64| SplitRow::new(sp("AAA", d, f), SRC_NO_FACT, "applied", false);
+    let asked = ["AAA".to_string()];
+    let applied: Vec<SplitRow> = stored.iter().map(|r| SplitRow { status: "applied".into(), ..r.clone() }).collect();
+    // The run gives both, one, or none of them.
+    for (run, want, texts) in [
+        (vec![new("2026-03-02", 0.1), new("2026-03-12", 3.0)], vec![applied[0].clone(), applied[1].clone()], 0),
+        (vec![new("2026-03-12", 3.0)], vec![stored[0].clone(), applied[1].clone()], 1),
+        (vec![], stored.to_vec(), 2),
+    ] {
+        let mut rows = run;
+        let got = keep_stored(&stored, &asked, &mut rows);
+        assert_eq!(rows, want);
+        assert_eq!(got.len(), texts, "{got:?}");
+    }
+}

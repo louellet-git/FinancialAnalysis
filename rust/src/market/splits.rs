@@ -224,30 +224,31 @@ const SAME_SPLIT_DAYS: i32 = 30;
 /// stored row that cites an SEC filing stays with its source, date and ratio: a new row of the same split gives only its status.
 /// Gives one text for each cited row that the run does not repeat with the same date and ratio.
 pub fn keep_stored(stored: &[SplitRow], tickers: &[String], rows: &mut Vec<SplitRow>) -> Vec<String> {
-    let mut texts = Vec::new();
+    let same_split = |r: &SplitRow, old: &SplitRow| {
+        r.split.ticker == old.split.ticker && matches!((days(&r.split.ex_date), days(&old.split.ex_date)), (Some(a), Some(b)) if (a - b).abs() <= SAME_SPLIT_DAYS)
+    };
+    let (mut kept, mut cited, mut texts) = (Vec::new(), Vec::new(), Vec::new());
     for old in stored {
         let (t, ex) = (&old.split.ticker, &old.split.ex_date);
         if !tickers.contains(t) {
-            rows.push(old.clone());
-            continue;
-        }
-        if !cites_filing(&old.source) {
-            continue;
-        }
-        let near = |r: &SplitRow| r.split.ticker == *t && matches!((days(&r.split.ex_date), days(ex)), (Some(a), Some(b)) if (a - b).abs() <= SAME_SPLIT_DAYS);
-        let new: Vec<SplitRow> = rows.iter().filter(|r| near(r)).cloned().collect();
-        rows.retain(|r| !near(r));
-        let mut kept = old.clone();
-        match new.iter().find(|r| r.split.ex_date == *ex && (r.split.factor - old.split.factor).abs() < 1e-9) {
-            Some(r) => kept.status = r.status.clone(),
-            None => {
-                let found: Vec<String> = new.iter().map(|r| format!("{} factor {}", r.split.ex_date, r.split.factor)).collect();
-                let found = if found.is_empty() { "no split".to_string() } else { found.join(", ") };
-                texts.push(format!("{t} {ex} factor {}: the run gives {found}. The stored row stays, because it cites an SEC filing ({})", old.split.factor, old.source));
+            kept.push(old.clone());
+        } else if cites_filing(&old.source) {
+            // Each cited row looks at all rows of the run: two cited rows of one ticker can be close to each other.
+            let mut row = old.clone();
+            match rows.iter().find(|r| r.split.ticker == *t && r.split.ex_date == *ex && (r.split.factor - old.split.factor).abs() < 1e-9) {
+                Some(r) => row.status = r.status.clone(),
+                None => {
+                    let found: Vec<String> = rows.iter().filter(|r| same_split(r, old)).map(|r| format!("{} factor {}", r.split.ex_date, r.split.factor)).collect();
+                    let found = if found.is_empty() { "no split".to_string() } else { found.join(", ") };
+                    texts.push(format!("{t} {ex} factor {}: the run gives {found}. The stored row stays, because it cites an SEC filing ({})", old.split.factor, old.source));
+                }
             }
+            kept.push(row);
+            cited.push(old);
         }
-        rows.push(kept);
     }
+    rows.retain(|r| !cited.iter().any(|old| same_split(r, old)));
+    rows.append(&mut kept);
     sort_dedupe_rows(rows);
     texts
 }
