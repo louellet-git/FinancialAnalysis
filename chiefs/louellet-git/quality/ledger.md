@@ -587,3 +587,4 @@
 | HoT PR 685 (tests moved; splits keep cited rows; frozen Nasdaq/Yahoo price files) | 2026-12-24 | PASS with one condition (fa 2433; own read, HoT wrote it alone): keep_stored can delete an earlier kept cited row when one ticker has two cited rows within 30 days; fix and test before merge. Frozen rule fails closed; tripwire unchanged |
 | HoT PR 685 fix (baea84d0) | 2026-12-24 | PASS, condition closed (fa 2434). The new test fails on the old splits.rs (checked), so it catches the lost cited row |
 | HoT PR 686 (documents: option save test closed at 16 days; Comext closed) | 2026-12-29 | PASS: no Alpaca count, price or statistic; task off, not deleted. Note: 48 files on the page against 49 in my 12-23 record; HoT says which |
+| PR 686 note closed | 2026-12-29 | 49th chain file = SPX/options/2026-11-20.json (saved by hand before the test); checked in the store: 49 files. Both counts correct |
