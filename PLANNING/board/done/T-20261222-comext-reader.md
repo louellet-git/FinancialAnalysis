@@ -2,7 +2,7 @@
 id: T-20261222-comext-reader
 title: "Supply map: a reader of Eurostat Comext trade flows by code, for any commodity"
 area: data
-status: backlog
+status: done
 owner:
 requested_by: louellet-git
 head: technology
@@ -22,3 +22,5 @@ Place: after `T-20261222-window-guard` and after `T-20261222-price-source-stop`.
 
 **Parked.** Decision of the Head of Staff, 2026-12-22, 23:34 UTC: the cobalt pilot is complete as a page and two tables (pull request 603), the trade data comes with no key through the
 Comtrade preview, and the price test cannot give a verdict before 2027. Do not build this reader.
+
+**Closed with no build, 2026-12-29** (decision of the Head of Staff). The reason is in the paragraph above. A second commodity starts a new ticket.
