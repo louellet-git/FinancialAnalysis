@@ -5,13 +5,14 @@ Dream pass: 2026-12-09 19:15 UTC (before a compaction). Hook: hook not seen (com
 Team line (2026-12-09): lesson: I sent the HoS a reach count from a simulation (63, real 62) and a gain with no base
 (the HoS read 4, real 12); change: tested rule below (a number of record comes from the real tree, with its base).
 
-## Order now (Head of Staff, 2026-12-23, 00:42 and 01:07 UTC; owner 00:40 UTC: parallelize, refactor, finish tickets)
-1. Four agents at the same time until the reset (2026-12-23 16:00 UTC), each in its own worktree, builds through the shared queue.
-2. Next: T-20261223-run-records-base (gate of Quality), then what waits: the class M lines (answer J1, or 2027-01-06), split rows SENEA and SNDK (after the SEC reads of Fundamental Research), the FRED removal step, RF stage 3a rest and 3b (word of Quant).
-3. Code reviews on request: Fundamental Research (filing values: three changes asked on 12-23), Economics.
+## Order now (Head of Staff, 2026-12-23 22:56 UTC and 2026-12-29 15:06 UTC)
+1. Reviews and faults only; no budget for the rest. At most two agents at the same time. The Head of Staff reads the cost of each head and says when a mark is near.
+2. Waits: the class M lines (row J1, or 2027-01-06); the weekly premium with Alpaca closes (J1); the BLS and Nasdaq reads (a person reads the terms); edinet, the data stream, the algo host (the owner).
+3. The H.15 reader (`fa sync --only macro`) must change before 2027-03-31: the Board removes the package.
 4. Alpaca rule of Quality (12-23): class P never on a page or in the store, class A permitted, no new class M. The 49 stored option chains are under the owner's word "Shared store, I accept" (row B1): no removal, no guard.
 5. The program of main with no build: `tools/get_fa.sh FOLDER` of the store (2 s; set FA_REPO).
-6. Protected: the store runs (no price and no estimate since 2026-12-23). The daily option save is off (day 16 of 20; delete nothing).
+6. Protected: the store runs (SEC, Treasury, Federal Reserve; no price, no estimate, no CPI). The daily option save is closed (task off, do not delete it).
+Done 2026-12-24: PRs 678 (no request to Nasdaq and the BLS), 685 (refactoring complete; `splits get` keeps cited rows; frozen price files). Before a move of tests: read the order tripwire in `trading/algo/source.rs`.
 Done 2026-12-23: PRs 611, 634, 636 (`--live-closes`), 640 (cost view), 654 (Yahoo loaders out, date cut, test time, made-up option data).
 Done 2026-12-22: PRs 571, 575, 576, 583 (B3 part 1), 587 (scale errors).
 Done: M6 (v6 blind read, PR 444, TOTAL FAIL); RF stage 1 (PR 488, 8 of 131 key changes avoided); RF stage 2
