@@ -1985,3 +1985,13 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
 - The daily runs of the store were good from 2026-12-23 to 2026-12-29 (Technology).
 - I set one reminder for myself at the weekly reset (2026-12-30 16:10 UTC) for the cost read and the ledger.
 
+## 2026-12-30, 16:11 UTC: the reset look of week 6 (my own reminder fired at 16:10 UTC)
+
+- Read (`get_session`, an estimate, USD): Technology 1,470, Fundamental Research 1,102, Staff 897, Quality and
+  Risk 845, Quant Research 701, Economics 604. Since the read of 2026-12-23 21:05 UTC: +136 in total
+  (Technology 34, Staff 31, Quant 22, Economics 20, Quality 17, Fundamental 12). No head came near its share.
+  The budget of the week was 850.
+- Main since 2026-12-24 23:22 UTC: pull request 686 (the option save test and the Comext reader ticket
+  closed). The board has 32 open tickets, and none can start.
+- The shares stay the same for week 7. No order goes to a head: nothing can start.
+
