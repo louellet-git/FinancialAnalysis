@@ -10,26 +10,21 @@ pub struct Account {
     pub last_equity: Option<f64>,
 }
 
-/// The sleeves that run (`RUNNING_SLEEVES`) and the sum of their capital shares, percent of the account equity (15 + 5 + 20 = 40 since S3).
-/// S3 (Quality and Risk, gate cycle 1): the 3 sleeves run: 15 + 5 + 20 = 40% of the account.
-pub const RUNNING_SLEEVES: [&str; 3] = [SLEEVE_STOCK, SLEEVE_OPTION, SLEEVE_DCF];
-
-pub const RUNNING_SHARE_PCT: f64 = SLEEVE_STOCK_SHARE_PCT + SLEEVE_OPTION_SHARE_PCT + SLEEVE_DCF_SHARE_PCT;
-
 /// The most that all positions of the account may be worth after a buy: the smaller of the account equity and the sum of the capitals of the
 /// sleeves that run (Quality and Risk, 2026-12-22). Each sleeve is inside its own capital, so this limit catches a position of no sleeve.
-pub fn account_gross_limit(equity: f64) -> f64 {
-    equity * (RUNNING_SHARE_PCT / 100.0).min(1.0)
+/// `running_pct` is `Running::pct` of the date.
+pub fn account_gross_limit(equity: f64, running_pct: f64) -> f64 {
+    equity * (running_pct / 100.0).min(1.0)
 }
 
 /// The account daily loss stop (on the sum of the sleeves, section 8 control 4 and G5; decision of Quality and Risk, 2026-11-30): its base is the SUM
-/// of the capitals of the sleeves that run (20% of the equity of the day before), so the stop is a loss of more than 2% of that sum (0.4% of the
-/// equity of the day before). `Some(reason)` at the stop. `None` when it is not, and also when the base is not known (the start refuses that case).
-pub fn account_loss_stop(a: &Account) -> Option<String> {
+/// of the capitals of the sleeves that run (`running_pct`, `Running::pct` of the date, percent of the equity of the day before), so the stop is a loss
+/// of more than 2% of that sum. `Some(reason)` at the stop. `None` when it is not, and also when the base is not known (the start refuses that case).
+pub fn account_loss_stop(a: &Account, running_pct: f64) -> Option<String> {
     let last = a.last_equity.filter(|b| *b > 0.0)?;
-    let base = last * RUNNING_SHARE_PCT / 100.0;
+    let base = last * running_pct / 100.0;
     let loss = last - a.equity;
-    (loss > base * LIMITS.day_loss_pct / 100.0).then(|| format!("the account daily loss stop: the equity {:.2} USD is {loss:.2} USD below {last:.2} USD of the day before, more than {}% of {base:.2} USD, the sum of the capitals of the sleeves that run ({RUNNING_SHARE_PCT}% of {last:.2}) (all sleeves stop)", a.equity, LIMITS.day_loss_pct))
+    (loss > base * LIMITS.day_loss_pct / 100.0).then(|| format!("the account daily loss stop: the equity {:.2} USD is {loss:.2} USD below {last:.2} USD of the day before, more than {}% of {base:.2} USD, the sum of the capitals of the sleeves that run ({running_pct}% of {last:.2}) (all sleeves stop)", a.equity, LIMITS.day_loss_pct))
 }
 
 pub(super) fn num(v: &Value) -> Option<f64> {

@@ -485,8 +485,8 @@ use super::test_support::*;
         let (b, s) = orig_with("three-b", base_contracts(), vec![quote(OSYM, Some(10.0), Some(10.4), 2)], ow, true);
         s.unwrap();
         let own = [a.h.sleeve_own_cash(last).unwrap(), b.h.sleeve_own_cash(last).unwrap(), last * SLEEVE_DCF_SHARE_PCT / 100.0];
-        assert!(own.iter().sum::<f64>() <= last * RUNNING_SHARE_PCT / 100.0 + 1e-6, "{own:?}");
-        assert_eq!(RUNNING_SHARE_PCT, 40.0);
+        assert!(own.iter().sum::<f64>() <= last * default_running_pct().unwrap() / 100.0 + 1e-6, "{own:?}");
+        assert_eq!(default_running_pct(), Some(40.0));
         // A buy above a sleeve's own cash is refused whatever the account cash (the account cash is the second guard).
         assert!(check_order(&buy1(700.0), &Facts { sleeve_cash: Some(own[0].min(699.0)), ..good_facts() }, true).0.iter().any(|m| m.contains("the sleeve's own cash")));
     }

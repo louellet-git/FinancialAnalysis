@@ -2,15 +2,16 @@
 What the next session of this head must know. Keep this file below 60 lines. Started 2026-11-20.
 Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: `PLANNING/board/EPICS.md` (E4.S7).
 
-## State on 2026-12-31 21:30 UTC
+## State on 2026-12-31 22:30 UTC
 - Owner words: "Full steam"; full session 09:30-16:00 NY; a firm with sleeves and a scorecard; an option insurer at
   200,000 USD design capital; Cboe: no value in a public file. 2026-12-22: "Yes hold removed, continue work"; "take
   ownership, and bring us towards our goal of a small profitable firm + addressing tickets logged by owners"; "We also
   need our macro model up and running too".
 - Paper account: 19 names of dcf-stocks (firings off; they stay to the March rebalance:
   `trading/runs/dcf-sleeve-paper-v1/RULE-OWNER-DECISIONS.md`); no SPY share, no option, no open order. spy-a and spy-opt-b ended on
-  2026-12-31 (closing note in `trading/research/`): do not switch on their firings. Before the next order of any sleeve:
-  `T-20261231-ended-sleeves-in-limits`. A new sleeve gets new firings from the repo texts.
+  2026-12-31 (closing note in `trading/research/`): do not switch on their firings. No firing and no order by hand before
+  `T-20261231-ended-sleeves-in-limits` is on main with the gate of Quality (the account limits take their sleeves from the order tasks). A new
+  sleeve gets new firings from the repo texts.
 - Daily: a one-shot reminder at 16:22 NY runs `fa algo report --date <today>` (GET only), then the next reminder. Each day to 12-31: PASS.
   No past date is STOP NOT CHECKABLE since PR 562, so no CLEARED file is necessary. A new such day: no message, a row (date, exact line with
   no price, the names, the SHA-256 of the broker answer) in `stop-not-checkable-journal.md` (branch claude/quant-snc-journal, not made yet).
@@ -46,14 +47,14 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
 - No --send from an interactive session; only from an approved scheduled firing (entrypoint remote_trigger).
 - No automatic Cboe read. Alpaca: no raw quote or option bar in git or the store. Paper orders only. Numbers from Alpaca data (Quality, 2026-12-23): a price or the value of one position: never in the repo or the store; totals of our account or a sleeve: permitted; a market statistic: not on a page, not in the store.
 - Messages: the merged pull request is the report; a message to the Head of Staff only for a decision, a blocker or an alarm.
-- Budget to 2026-12-30 16:00 UTC (Head of Staff): about 150 USD, two agents at most; at 110 USD one line and no new agent run.
+- Budget: 150 USD a week, two agents at most (Head of Staff).
 
 ## Standing words of the person
 - "You don't need me to tell you to continue unless I tell you to stop": take the next ticket. "Before asking me anything, please look into it": research first; recommend.
 - "whatever is repeatable ... is built into the correct engine" (2026-11-21).
 
-## Team line (2026-12-24)
-Lesson: a comparison of two lists that I cut at ten lines looked equal, and I wrote "the same names" in a pull request; it was wrong.
-Change: a comparison prints the count of differences or "same", never the first lines only.
+## Team line (2026-12-31)
+Lesson: two account limits had a fixed list of sleeves, so they became two times too wide on the day that two order tasks ended.
+Change: a limit takes a list that depends on a date from the file with the dates, and a test has the day before, the day and the day after.
 
-Dream pass: 2026-12-24 21:30 UTC, after the fifth compaction; hook not seen. Next: before the next compaction.
+Dream pass: 2026-12-31 22:30 UTC, after the sixth compaction; hook not seen. Next: before the next compaction.

@@ -127,6 +127,8 @@ pub struct TargetsRun {
     /// The last fill price of each name (the start reads the history; the run its own fills).
     fill_prices: BTreeMap<String, f64>,
     last_account_ms: i64,
+    /// The sum of the capital shares of the sleeves that run (`paper::Running::pct`): the base of the account daily loss stop. `None`: a start refuses.
+    running_pct: Option<f64>,
     last_poll_ms: i64,
     stopped: bool,
     /// The scope of a stop that holds for the day (the sleeve, or `account`): `stop` writes its marker (control 4, item 2).
@@ -185,6 +187,7 @@ impl TargetsRun {
             fallback_names: BTreeSet::new(),
             fill_prices: BTreeMap::new(),
             last_account_ms: 0,
+            running_pct: paper::default_running_pct(),
             last_poll_ms: 0,
             stopped: false,
             stop_scope: None,
@@ -261,7 +264,10 @@ impl TargetsRun {
             }
             self.log(json!({"kind": "targets_note", "note": format!("{why}: a close by a person may run")}));
         }
-        if let Some(why) = paper::account_loss_stop(&acct).filter(|_| self.person.is_none()) {
+        if self.running_pct.is_none() && self.person.is_none() {
+            return Err(paper::RUNNING_NOT_KNOWN.into());
+        }
+        if let Some(why) = self.running_pct.and_then(|pct| paper::account_loss_stop(&acct, pct)).filter(|_| self.person.is_none()) {
             self.record_stop(paper::ACCOUNT_SCOPE);
             return Err(why);
         }
@@ -430,7 +436,7 @@ impl TargetsRun {
             self.last_account_ms = now_ms;
             if let Ok(a) = self.get("/v2/account").and_then(|v| paper::parse_paper_account(&v)) {
                 // A close by a person may run after the account stop.
-                if let Some(why) = paper::account_loss_stop(&a).filter(|_| self.person.is_none()) {
+                if let Some(why) = self.running_pct.and_then(|pct| paper::account_loss_stop(&a, pct)).filter(|_| self.person.is_none()) {
                     self.failed = Some(why);
                     self.stop_scope = Some(paper::ACCOUNT_SCOPE.into());
                     return;
@@ -490,6 +496,12 @@ impl TargetsRun {
     /// order (09:35 to 15:55). The G5 rules of a close stay: only sells, at most the ledger, the kill file only with `after_kill`, and at the cap one
     /// closing order above it (`-closecap-`, a note in the report; a second one is refused).
     /// The source of the daily closes (the data host).
+    /// The sleeves that run today (`paper::running_sleeves`): the base of the account daily loss stop.
+    pub fn with_running(mut self, r: &paper::Running) -> Self {
+        self.running_pct = Some(r.pct());
+        self
+    }
+
     pub fn with_closes(mut self, c: paper::DailyCloses) -> Self {
         self.closes = Some(c);
         self
@@ -1387,6 +1399,10 @@ mod tests {
         let b = broker();
         b.borrow_mut().equity = 99_000.0;
         assert!(run(&b, vec![target("AAA", 0.05)], &Buf::default()).start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap_err().contains("account daily loss stop"));
+        // The sleeves that run are not known (no order task was read): no start, with an account that has no loss.
+        let mut r = run(&broker(), vec![target("AAA", 0.05)], &Buf::default());
+        r.running_pct = None;
+        assert_eq!(r.start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap_err(), paper::RUNNING_NOT_KNOWN);
         // The sleeve's own cash: a sleeve that holds 19,500 USD of BBB (bought today, so no sell of BBB today: one order a name a day) has 500 USD
         // of its own: the buy of 1,000 USD of AAA does not go, although the account has the cash. BBB is not in the file, so AAA waits for its sell.
         let b = broker();

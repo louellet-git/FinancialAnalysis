@@ -247,7 +247,7 @@ pub(super) use std::sync::Mutex;
     // ---- control 3: limits
 
     pub(super) fn good_facts() -> Facts {
-        Facts { capital: Some(100_000.0), cash: Some(100_000.0), sleeve_cash: Some(100_000.0), gross: Some(0.0), account_gross: Some(0.0), account_equity: Some(1e6), position_qty: Some(0), adv: Some(1e9), budget_left: 50, ..Facts::default() }
+        Facts { capital: Some(100_000.0), cash: Some(100_000.0), sleeve_cash: Some(100_000.0), gross: Some(0.0), account_gross: Some(0.0), account_equity: Some(1e6), running_pct: Some(40.0), position_qty: Some(0), adv: Some(1e9), budget_left: 50, ..Facts::default() }
     }
 
     pub(super) fn buy1(px: f64) -> OrderReq {
@@ -587,6 +587,19 @@ pub(super) use std::sync::Mutex;
         ReportOrder { cid: if option::parse_occ(symbol).is_some() { format!("fa-2026-09-21-spy-opt-b-demo-SPYOPT-{n:04}") } else { format!("fa-2026-09-21-spy-a-demo-SPY-{n:04}") }, date: "2026-09-21".into(), symbol: symbol.into(), side, status: if filled > 0 { "filled".into() } else { "canceled".into() }, kind: "limit".into(), tif: "day".into(), qty, filled_qty: filled, qty_units: qty * UNITS_PER_SHARE, filled_units: filled * UNITS_PER_SHARE, filled_avg: avg, limit: Some(limit), submitted_secs: Some(T0 / 1000 + t) }
     }
 
+    /// An order task of a sleeve with its dates (`first`: `first_build_date`).
+    pub(super) fn task_of(sleeve: &str, word: &str, end: &str, first: Option<&str>) -> OrderTask {
+        let strategy = if sleeve == SLEEVE_DCF { STRATEGY_TARGETS } else { "demo" };
+        let first = first.map_or(String::new(), |f| format!("first_build_date = \"{f}\"\n"));
+        let text = format!("[[task]]\nname = \"paper-{sleeve}\"\nowner_word = \"{word}\"\nend = \"{end}\"\nstrategy = \"{strategy}\"\nbroker = \"alpaca-paper\"\npoll_secs = 5\nsleeve = \"{sleeve}\"\n{first}");
+        parse_order_tasks(&text).unwrap().remove(0)
+    }
+
+    /// A task of each known sleeve, active on every date of the test reports.
+    pub(super) fn rep_tasks() -> Vec<OrderTask> {
+        KNOWN_SLEEVES.iter().map(|s| task_of(s, "2026-01-01", "2027-12-31", (*s == SLEEVE_DCF).then_some("2026-01-01"))).collect()
+    }
+
     pub(super) fn rep_data() -> ReportData {
         ReportData {
             now_secs: T0 / 1000,
@@ -601,6 +614,7 @@ pub(super) use std::sync::Mutex;
             adjustments: vec![],
             targets: vec![],
             first_build_date: Some("2027-03-22".into()),
+            order_tasks: Ok(rep_tasks()),
             benchmarks: vec![],
             price_errors: vec![],
             calendar: Default::default(),

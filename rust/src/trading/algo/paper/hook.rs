@@ -126,6 +126,8 @@ pub struct PaperHook {
     pub(super) sleeve_stop_usd: f64,
     /// The last read of the account for the account daily loss stop (ms).
     pub(super) last_account_read_ms: i64,
+    /// The sum of the capital shares of the sleeves that run (`Running::pct`): the base of the account limits. `None`: a start refuses.
+    pub(super) running_pct: Option<f64>,
     /// ONE basis of the sleeve stops (S3 gate): the start capital of the first-fill day, the value at the previous close, and the numbers of the start.
     pub(super) start_capital: f64,
     pub(super) prev_close_value: f64,
@@ -325,6 +327,7 @@ impl PaperHook {
             sleeve_pnl_peak: 0.0,
             sleeve_stop_usd: f64::INFINITY,
             last_account_read_ms: 0,
+            running_pct: default_running_pct(),
             start_capital: 0.0,
             prev_close_value: 0.0,
             stop_numbers: None,
@@ -337,6 +340,12 @@ impl PaperHook {
             close_only: false,
             closing_by_program: false,
         }
+    }
+
+    /// The sleeves that run today (`running_sleeves`): the base of the account limits.
+    pub fn with_running(mut self, r: &Running) -> Self {
+        self.running_pct = Some(r.pct());
+        self
     }
 
     /// The adjustments of the ledger (read from origin/main by the caller).
