@@ -588,3 +588,4 @@
 | HoT PR 685 fix (baea84d0) | 2026-12-24 | PASS, condition closed (fa 2434). The new test fails on the old splits.rs (checked), so it catches the lost cited row |
 | HoT PR 686 (documents: option save test closed at 16 days; Comext closed) | 2026-12-29 | PASS: no Alpaca count, price or statistic; task off, not deleted. Note: 48 files on the page against 49 in my 12-23 record; HoT says which |
 | PR 686 note closed | 2026-12-29 | 49th chain file = SPX/options/2026-11-20.json (saved by hand before the test); checked in the store: 49 files. Both counts correct |
+| Control error: RUNNING_SLEEVES fixed list (T-20261231-ended-sleeves-in-limits) | 2026-12-31 | Quant report: from 2027-01-01 the account gross limit and account daily loss stop use 40% while only dcf-stocks (20%) has a task. No firing on, no order. Terms: no firing and no hand order before the fix is on main with my gate; active tasks, fail closed, 3 fixed tests, gate prints the sleeves. HoS told |
