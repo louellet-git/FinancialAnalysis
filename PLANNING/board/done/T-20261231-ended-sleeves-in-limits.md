@@ -2,7 +2,8 @@
 id: T-20261231-ended-sleeves-in-limits
 title: The account limits count only the sleeves with a task that still runs
 area: trading
-status: in-progress
+status: done
+merged: pull request 689
 owner: louellet-git
 head: quant
 story: E4.S7

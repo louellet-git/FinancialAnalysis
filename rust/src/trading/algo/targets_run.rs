@@ -17,9 +17,12 @@ use std::path::PathBuf;
 pub const MAX_SPREAD_SHARE: f64 = 0.01;
 /// The id segment of the orders of the rule (`fa-<date>-dcf-stocks-targets-<TICKER>-NNNN`).
 pub const RULE_ID: &str = "targets";
-/// The requests of the minute budget that one buy needs (the account read and the order). The quote reads leave them free (the account first, then
+/// The requests of the minute budget that one buy needs (the account read, the positions read and the order). The quote reads leave them free (the account first, then
 /// the quotes), and an order action waits while the budget has less.
-const ORDER_REQUESTS: usize = 2;
+const ORDER_REQUESTS: usize = 3;
+/// A buy over the account gross limit waits for this many tries (one a poll, about a minute: the broker can show a sold position some seconds longer),
+/// then it is refused for the day.
+const ACCOUNT_GROSS_TRIES: usize = 12;
 
 /// Is an error text the broker's reject of a fractional order (HTTP 403 or 422 that names a fraction)? It is a refusal of that order.
 /// Is an error text the broker's reject of a fractional order (an HTTP 4xx whose reason names a fraction or the order type; 6 g amended)? Any
@@ -74,6 +77,8 @@ pub struct TargetsRun {
     alerted: BTreeSet<String>,
     /// The names whose buy waits for a sell with no usable quote (one journal line a name).
     wait_logged: BTreeSet<String>,
+    /// The tries of a buy over the account gross limit (`ACCOUNT_GROSS_TRIES`).
+    gross_tries: BTreeMap<String, usize>,
     pub orders_today: usize,
     pub cap: usize,
     pub order_day: Option<i32>,
@@ -151,6 +156,7 @@ impl TargetsRun {
             done_today: BTreeSet::new(),
             alerted: BTreeSet::new(),
             wait_logged: BTreeSet::new(),
+            gross_tries: BTreeMap::new(),
             orders_today: 0,
             cap: 0,
             order_day: None,
@@ -841,10 +847,30 @@ impl TargetsRun {
             if value > own_cash {
                 return refuse(self, format!("the sleeve's own cash: {value:.2} USD is over {own_cash:.2} USD"), true);
             }
-            match self.get("/v2/account").and_then(|v| paper::parse_paper_account(&v)) {
-                Ok(a) if value <= a.cash => {}
+            let equity = match self.get("/v2/account").and_then(|v| paper::parse_paper_account(&v)) {
+                Ok(a) if value <= a.cash => a.equity,
                 Ok(a) => return refuse(self, format!("no margin: {value:.2} USD is over the cash of the account {:.2} USD", a.cash), true),
                 Err(e) => return refuse(self, format!("the cash of the account is not known ({e})"), false),
+            };
+            // Control 3, the account limit: the positions of the whole account (each sleeve, and a position of no sleeve) plus the open buys and this
+            // order are at most the smaller of the account equity and the capitals of the sleeves that run (`paper::account_gross_limit`).
+            let Some(pct) = self.running_pct else { return refuse(self, paper::RUNNING_NOT_KNOWN.into(), false) };
+            let all = match self.get("/v2/positions").and_then(|v| paper::parse_positions(&v, n)) {
+                Ok((_, gross)) => gross + open_buys,
+                Err(e) => return refuse(self, format!("the gross exposure of the account is not known ({e})"), false),
+            };
+            let max = paper::account_gross_limit(equity, pct);
+            if all + value > max {
+                let why = format!("account gross exposure {all:.2} USD plus {value:.2} USD is over {max:.2} USD, the smaller of the account equity {equity:.2} USD and the capital of the sleeves that run ({pct}%)");
+                let tries = self.gross_tries.entry(n.to_string()).or_insert(0);
+                *tries += 1;
+                if *tries >= ACCOUNT_GROSS_TRIES {
+                    return refuse(self, why, true);
+                }
+                if *tries == 1 {
+                    self.log(json!({"kind": "targets_note", "ticker": n, "note": format!("the buy waits: {why}")}));
+                }
+                return;
             }
         }
         self.counter += 1;
@@ -1146,7 +1172,7 @@ mod tests {
             }
             match (method, path.as_str()) {
                 (Method::Get, "/v2/account") => ok(json!({"status": "ACTIVE", "trading_blocked": false, "account_blocked": false, "currency": "USD", "equity": b.equity.to_string(), "cash": b.cash.to_string(), "last_equity": b.last_equity.to_string()})),
-                (Method::Get, "/v2/positions") => ok(Value::Array(b.positions.iter().map(|(s, q)| json!({"symbol": s, "qty": q, "current_price": b.prices.get(s).map(|p| p.to_string())})).collect())),
+                (Method::Get, "/v2/positions") => ok(Value::Array(b.positions.iter().map(|(s, q)| json!({"symbol": s, "qty": q, "current_price": b.prices.get(s).map(|p| p.to_string()), "market_value": (q.parse::<f64>().unwrap() * b.prices.get(s).copied().unwrap_or(100.0)).to_string()})).collect())),
                 (Method::Get, p) if p.starts_with("/v2/calendar") => ok(json!([{"date": p.split("start=").nth(1).unwrap().split('&').next().unwrap(), "open": "09:30", "close": "16:00"}])),
                 (Method::Get, p) if p.starts_with("/v2/account/activities") => ok(json!([])),
                 (Method::Get, p) if p.starts_with("/v2/account/portfolio/history") => ok(json!({"timestamp": [1], "equity": [100_000.0]})),
@@ -1247,6 +1273,48 @@ mod tests {
             let t = from + k * 5_000;
             r.step(t, &mut quotes(t));
         }
+    }
+
+    #[test]
+    fn a_buy_over_the_account_gross_limit_waits_and_is_then_refused_and_one_inside_it_goes() {
+        // Invented: equity 100,000 USD, dcf-stocks alone runs (20%), so all the positions of the account are at most 20,000 USD. SPY is a position of the
+        // sleeve spy-a that stayed open; the sleeve dcf-stocks holds nothing. The buy: 9.995 AAA at 100.05 = 999.99975 USD.
+        let with_spy = |price: f64| {
+            let b = broker();
+            hist(&b, "fa-2027-03-19-spy-a-demo-SPY-0001", "SPY", "buy", "10", "10", "filled", "100");
+            b.borrow_mut().positions.push(("SPY".into(), "10".into()));
+            b.borrow_mut().prices.insert("SPY".into(), price);
+            b
+        };
+        let go = |b: &Rc<RefCell<Broker>>, steps: i64| {
+            let buf = Buf::default();
+            let mut r = run(b, vec![target("AAA", 0.05)], &buf);
+            r.running_pct = Some(paper::SLEEVE_DCF_SHARE_PCT);
+            r.start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap();
+            loop_for(&mut r, ms(T, 10, 0), steps);
+            buf
+        };
+        // 19,000 plus 999.99975 is inside 20,000.
+        let b = with_spy(1_900.0);
+        go(&b, 5);
+        assert_eq!(ordered(&b), vec!["AAA".to_string()]);
+        // 19,001 plus 999.99975 is over it: one note, then one refusal for the day, and no order.
+        let b = with_spy(1_900.1);
+        let buf = go(&b, 60);
+        assert!(posts(&b).is_empty());
+        let notes = |kind: &str| buf.lines().iter().filter(|v| v["kind"] == kind && v.to_string().contains("account gross exposure 19001.00 USD plus 1000.00 USD is over 20000.00 USD")).count();
+        assert_eq!((notes("targets_note"), notes("targets_refused")), (1, 1), "{:?}", buf.lines());
+        // The position goes down before the last try: the buy goes.
+        let b = with_spy(1_900.1);
+        let buf = Buf::default();
+        let mut r = run(&b, vec![target("AAA", 0.05)], &buf);
+        r.running_pct = Some(paper::SLEEVE_DCF_SHARE_PCT);
+        r.start(ms(T, 10, 0), &[], &BTreeSet::new()).unwrap();
+        loop_for(&mut r, ms(T, 10, 0), 4);
+        assert!(posts(&b).is_empty());
+        b.borrow_mut().prices.insert("SPY".into(), 1_000.0);
+        loop_for(&mut r, ms(T, 10, 1), 3);
+        assert_eq!(ordered(&b), vec!["AAA".to_string()]);
     }
 
     #[test]
