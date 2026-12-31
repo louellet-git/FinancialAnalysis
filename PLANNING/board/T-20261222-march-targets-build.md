@@ -38,3 +38,12 @@ prints the count of such names, and the build stops if they are more than a quar
 2026-12-23, one more step before the targets file (Head of Fundamental Research, PR 637, PASS of Quality and Risk): `fa dcf sleeve --share-check FILE --date D`. FILE comes from `fa dcf screen --out` of the pinned
 build on the same day (universe of the rule, `--as-of` the data cut, `--sims 1`); the check runs with the present program. Exit 0: go on. Exit 3: no new list on that date; write the stop in the sleeve log, and
 Quality and Risk decides before the next date. It compares the pinned engine with the present mapping, so it does not see a fault that both have. The check by hand of the 20 names (against the cover count) stays.
+
+2026-12-31, before the first firing of March (from the gates of pull requests 689 and 690):
+- The order task `paper-dcf-stocks` ends on 2027-03-02, before the rebalance day, so it needs a new review and new dates. The account limits and the reports of past dates read the task file. If the
+  entry gets a new `owner_word`, the past dates count the sleeve only by its position, with an ALERT. If a second entry comes, `fa algo report` takes `first_build_date` from the first one. Choose the form
+  with a test, and run `fa algo gate` after the change: each past date must keep its verdict.
+- Two small corrections of `targets_run.rs`, in the next change of the order code (Quality and Risk, not urgent): (a) an open buy with no known mark counts as 0 USD; use the limit price of the order. Now no
+  buy goes while an order is open, so the sum is always 0. (b) A failed read of the positions writes a refusal line at each poll; write it one time.
+- With `dcf-stocks` alone, the account gross limit is 20% of the equity now, the same as a full build. The last buy of the build can wait or be refused. Quality and Risk accepts this; no change of the limit
+  without its gate.
