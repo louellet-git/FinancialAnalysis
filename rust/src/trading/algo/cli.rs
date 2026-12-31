@@ -479,8 +479,9 @@ fn report_data(repo: &Path, now: i64) -> Result<paper::ReportData, String> {
     data.adjustments = read_remote_adjustments(&mut git_runner(repo.to_path_buf(), 60))?;
     data.stop_marks.extend(read_remote_stops(&mut git_runner(repo.to_path_buf(), 60))?);
     data.targets = remote_targets_all(&mut git_runner(repo.to_path_buf(), 60))?;
-    let tasks = std::fs::read_to_string(repo.join(paper::ORDER_TASKS_FILE)).ok().and_then(|t| paper::parse_order_tasks(&t).ok()).unwrap_or_default();
-    data.first_build_date = tasks.into_iter().find(|t| t.sleeve == paper::SLEEVE_DCF).and_then(|t| t.first_build_date);
+    let task_file = repo.join(paper::ORDER_TASKS_FILE);
+    data.order_tasks = std::fs::read_to_string(&task_file).map_err(|e| format!("{}: {e}", task_file.display())).and_then(|t| paper::parse_order_tasks(&t));
+    data.first_build_date = data.order_tasks.iter().flatten().find(|t| t.sleeve == paper::SLEEVE_DCF).and_then(|t| t.first_build_date.clone());
     data.benchmarks = remote_benchmarks(repo, &mut git_runner(repo.to_path_buf(), 60), &data.targets);
     // The prices (the data host, a read). Each chunk is read on its own; a failed read is kept in `price_errors`: a sleeve that holds a name with
     // no close makes the stop of its own sleeve "STOP NOT CHECKABLE" (gate cycle 1; A-119 for one day with no IEX trade), never a silent fill price.
@@ -559,11 +560,29 @@ fn read_envelope(repo: &Path) -> Result<paper::Envelope, String> {
 /// A breach of any date since the first order that has no `CLEARED-<date>` file on origin/main blocks the start (--send and the order task). It reads the
 /// broker with GET only, and the file like the kill file: any error stops (fail closed).
 /// `sleeve` is the sleeve that starts: a stop that is NOT CHECKABLE blocks only its own sleeve.
-fn breach_start_gate(repo: &Path, sleeve: &str, now: i64) -> Result<(), String> {
+fn breach_start_gate(repo: &Path, sleeve: &str, now: i64) -> Result<paper::Running, String> {
     let env = read_envelope(repo)?;
     let data = report_data(repo, now).map_err(|e| format!("the breach check could not read the broker: {e}; no run starts (fail closed)"))?;
     let mut git = git_runner(repo.to_path_buf(), 60);
-    paper::breach_gate(&data, &env, sleeve, &paper::scan_dates(&data), &mut |file| remote_file_exists(&mut git, file))
+    paper::breach_gate(&data, &env, sleeve, &paper::scan_dates(&data), &mut |file| remote_file_exists(&mut git, file))?;
+    let running = running_today(&data, now)?;
+    paper::sleeve_may_start(&running, sleeve)?;
+    Ok(running)
+}
+
+/// The sleeves that run today, with their line and their ALERT lines on the output: the base of the account limits of the run.
+fn running_today(data: &paper::ReportData, now: i64) -> Result<paper::Running, String> {
+    let running = paper::running_sleeves(data, &ny_day(now).0)?;
+    println!("{}", running.line());
+    for a in running.alerts() {
+        println!("{a}");
+    }
+    Ok(running)
+}
+
+/// The same for a run without the start gate (a rehearsal that reads the broker, a close-only run).
+fn read_running(repo: &Path, now: i64) -> Result<paper::Running, String> {
+    running_today(&report_data(repo, now)?, now)
 }
 
 /// `fa algo gate`: the start gate alone, for every date and every sleeve (GET only; no order, no order host), and the replay test against
@@ -839,9 +858,7 @@ fn run_targets(repo: &Path, o: &Opts) -> Result<i32, String> {
     let task = tasks.iter().find(|t| Some(t.name.as_str()) == o.order_task.as_deref()).ok_or("the order task is not in the file")?.clone();
     let send = matches!(mode, Some(paper::Mode::Send(..)));
     let _order_lock = if send { Some(super::lock::acquire_sleeve(repo, &task.sleeve)?) } else { None };
-    if send {
-        breach_start_gate(repo, &task.sleeve, now_utc())?;
-    }
+    let running = if send { breach_start_gate(repo, &task.sleeve, now_utc())? } else { read_running(repo, now_utc())? };
     let (tdate, text) = remote_targets(&mut git, &today)?.ok_or("no targets file on origin/main: no order")?;
     let universe = super::targets::parse_universe(&read_file(&repo.join(super::targets::UNIVERSE_FILE))?);
     let targets = super::targets::parse_targets(&text, &tdate, &universe, task.first_build_date.as_deref())?;
@@ -863,7 +880,7 @@ fn run_targets(repo: &Path, o: &Opts) -> Result<i32, String> {
     }
     let sink: Box<dyn Write> = Box::new(paper::JournalTee::new(Box::new(std::fs::OpenOptions::new().create(true).append(true).open(&journal_file).map_err(|e| format!("{}: {e}", journal_file.display()))?), Box::new(std::io::stdout()), secrets));
     let budget = (MAX_REQUESTS_PER_MIN as usize).saturating_sub(requests_per_min(o.poll_secs, 1).ceil() as usize);
-    let mut r = super::targets_run::TargetsRun::new(tr, send, sink, budget, targets, &tdate, vec![paper::kill_path(repo), algo_dir(repo).join("STOP")]).with_closes(daily_closes(keys.clone()));
+    let mut r = super::targets_run::TargetsRun::new(tr, send, sink, budget, targets, &tdate, vec![paper::kill_path(repo), algo_dir(repo).join("STOP")]).with_closes(daily_closes(keys.clone())).with_running(&running);
     for l in r.start(now_ms(), &adjustments, &prior)? {
         println!("  {l}");
     }
@@ -1096,16 +1113,23 @@ fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
     let mode = plan_mode_with(&o, repo, &paper::OrderEnv::from_process(), &today, || admission(repo, o.close_only, o.order_task.as_deref(), &today, &read_file), || paper::PaperKeys::read(repo), |k| Box::new(paper::RealTransport::new(k)))?;
     // One order process at a time on this machine (S3): a second one waits at most 60 s, then refuses. The lock is held to the end of the run.
     let _order_lock = if matches!(mode, Some(paper::Mode::Send(..))) { Some(super::lock::acquire_sleeve(repo, paper::sleeve_for(o.instrument))?) } else { None };
+    let mut running: Option<paper::Running> = None;
     if matches!(mode, Some(paper::Mode::Send(..))) {
         if o.close_only {
             // A close-only run only sells the held call to close, so a breach does not block it (the breach of 6 e on the day before the last trading day
             // would otherwise block the very run that closes the call). The result of the gate is printed.
             match breach_start_gate(repo, paper::sleeve_for(o.instrument), now_utc()) {
-                Ok(()) => println!("breach start gate: clear"),
+                Ok(r) => {
+                    println!("breach start gate: clear");
+                    running = Some(r);
+                }
                 Err(e) => println!("breach start gate: NOT applied to a close-only run (it only lowers the risk); a normal start would be refused: {e}"),
             }
+            if running.is_none() {
+                running = read_running(repo, now_utc()).map_err(|e| println!("the sleeves that run are not known ({e}): the account daily loss stop is not calculated")).ok();
+            }
         } else {
-            breach_start_gate(repo, paper::sleeve_for(o.instrument), now_utc())?;
+            running = Some(breach_start_gate(repo, paper::sleeve_for(o.instrument), now_utc())?);
         }
     }
     let keys = Keys::read(repo).ok_or("no Alpaca keys: set APCA_API_KEY_ID and APCA_API_SECRET_KEY (environment or .env). They must be paper keys or data keys, never live keys")?;
@@ -1139,7 +1163,7 @@ fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
     }
     if o.close_only {
         let Some(mode) = mode else { return Err("--close-only needs a paper broker run (--send)".into()) };
-        return close_only_run(repo, &o, mode, keys, secrets, &today);
+        return close_only_run(repo, &o, mode, keys, secrets, &today, running.as_ref());
     }
     let mut cfg = config(&o, repo, "")?;
     cfg.kill_file = Some(paper::kill_path(repo));
@@ -1172,6 +1196,9 @@ fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
             .with_sleeve(paper::sleeve_for(o.instrument))
             .with_adjustments(adjustments)
             .with_closes(daily_closes(keys.clone()));
+        if let Some(r) = &running {
+            h = h.with_running(r);
+        }
         // The flag `flat_at_close` of the task (default false: the position may stay overnight).
         let task_list = std::fs::read_to_string(repo.join(paper::ORDER_TASKS_FILE)).ok().and_then(|t| paper::parse_order_tasks(&t).ok()).unwrap_or_default();
         h = h.with_flat_at_close(paper::task_for(&task_list, o.order_task.as_deref(), paper::sleeve_for(o.instrument)).is_some_and(|t| t.flat_at_close));
@@ -1230,7 +1257,7 @@ fn run(repo: &Path, args: &[String]) -> Result<i32, String> {
 /// `fa algo run ... --instrument option --send --order-task NAME --close-only`: the close-only firing of the option sleeve (control 6 e). It has the
 /// checks of a `--send` run (the caller did them: the kill files, the admission and the envelope before any key, the sleeve lock, the clock), the
 /// reconcile at its start and the journal of the sleeve. It reads the sleeve, and only sells the held call to close, inside the close window.
-fn close_only_run(repo: &Path, o: &Opts, mode: paper::Mode, keys: Keys, secrets: Vec<String>, date: &str) -> Result<i32, String> {
+fn close_only_run(repo: &Path, o: &Opts, mode: paper::Mode, keys: Keys, secrets: Vec<String>, date: &str, running: Option<&paper::Running>) -> Result<i32, String> {
     let sleeve = paper::sleeve_for(o.instrument);
     let order_file = paper::journal_path(&algo_dir(repo), date, &o.strategy, sleeve);
     std::fs::create_dir_all(order_file.parent().unwrap_or(repo)).map_err(|e| format!("{}: {e}", order_file.display()))?;
@@ -1248,6 +1275,9 @@ fn close_only_run(repo: &Path, o: &Opts, mode: paper::Mode, keys: Keys, secrets:
         .with_options(Box::new(AlpacaOptionFeed::new(Client::live(keys.clone()))))
         .with_task_end(paper::task_end_for(&tasks, o.order_task.as_deref(), sleeve))
         .with_close_only();
+    if let Some(r) = running {
+        h = h.with_running(r);
+    }
     println!("host machine: {}", paper::host_name());
     println!("fa algo run --close-only: sleeve {sleeve} (option {}), SEND on the paper host {}, journal {}; it sells the held call to close and sends no order that opens or adds", o.symbol, paper::PAPER_HOST, order_file.display());
     for l in h.start(now_ms(), read_adv(&keys, &o.symbol, date), &paper::peak_path(&algo_dir(repo)))? {

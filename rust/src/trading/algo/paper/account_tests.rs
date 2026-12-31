@@ -4,10 +4,11 @@ use super::test_support::*;
     #[test]
     fn the_account_daily_loss_stop_is_2_percent_of_the_sum_of_the_capitals_of_the_running_sleeves() {
         // The 3 sleeves that run hold 15% + 5% + 20% = 40% of the account (gate cycle 1): the stop is 2% of 40 000 = 800 USD on 100 000 (invented).
-        assert_eq!(RUNNING_SHARE_PCT, 40.0);
+        let pct = default_running_pct().unwrap();
+        assert_eq!(pct, 40.0);
         let a = |eq: f64| Account { equity: eq, cash: eq, last_equity: Some(100_000.0) };
-        assert!(account_loss_stop(&a(99_100.0)).unwrap().contains("the sum of the capitals of the sleeves that run"), "0.9% is a stop");
-        assert!(account_loss_stop(&a(99_300.0)).is_none(), "0.7% is not (it was a stop on the base of 2 sleeves)");
+        assert!(account_loss_stop(&a(99_100.0), pct).unwrap().contains("the sum of the capitals of the sleeves that run"), "0.9% is a stop");
+        assert!(account_loss_stop(&a(99_300.0), pct).is_none(), "0.7% is not (it was a stop on the base of 2 sleeves)");
         let w = world();
         {
             let mut x = w.borrow_mut();

@@ -229,10 +229,21 @@ pub fn evaluate_report(d: &ReportData, date: &str, e: &Envelope, journal: Option
         (None, true) => (d.equity, d.last_equity.or(prev)),
         (None, false) => (None, None),
     };
-    // The base of the account daily loss stop is the sum of the capitals of the sleeves that run (Quality and Risk, 2026-11-30).
-    let running_pct: f64 = e.sleeve.iter().filter(|x| RUNNING_SLEEVES.contains(&x.name.as_str())).map(|x| x.capital_share_pct).sum();
-    match (cur, base) {
-        (Some(c), Some(b)) => {
+    // The base of the account limits is the sum of the capitals of the sleeves that run on the date (Quality and Risk, 2026-11-30 and 2026-12-31).
+    let running_pct = match running_sleeves(d, date) {
+        Ok(r) => {
+            lines.push(format!("  {}", r.line()));
+            lines.extend(r.alerts().into_iter().map(|a| format!("  {a}")));
+            Some(r.pct()).filter(|p| *p > 0.0)
+        }
+        Err(why) => {
+            breaches.push(format!("the account limits cannot be checked: {why}"));
+            None
+        }
+    };
+    match (cur, base, running_pct) {
+        (Some(_), Some(_), None) => lines.push("  no sleeve is known to run on this date: the account daily loss has no base and is not checked".into()),
+        (Some(c), Some(b), Some(running_pct)) => {
             let loss = b - c;
             let sum = b * running_pct / 100.0;
             lines.push(format!("  equity {c:.2} USD against {b:.2} USD before: {:+.2} USD ({:+.2}%); the daily loss stop is {}% of {sum:.2} USD, the sum of the capitals of the sleeves that run ({running_pct}% of the equity)", c - b, (c - b) / b * 100.0, e.stops.daily_loss_pct));

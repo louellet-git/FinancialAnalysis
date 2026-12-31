@@ -106,7 +106,13 @@ impl PaperHook {
             }
             notes.push(why);
         }
-        if let Some(why) = account_loss_stop(&acct) {
+        if self.running_pct.is_none() {
+            if !closing && !self.close_only {
+                return Err(RUNNING_NOT_KNOWN.into());
+            }
+            notes.push("the sleeves that run were not read, so the account daily loss stop is not calculated: a close may run".into());
+        }
+        if let Some(why) = self.running_pct.and_then(|pct| account_loss_stop(&acct, pct)) {
             if !closing {
                 self.record_stop(ACCOUNT_SCOPE);
                 return Err(why);
@@ -274,12 +280,12 @@ impl PaperHook {
         // The shares of an exercise that the option sleeve holds are kept at their mark of the start (the run trades the call only).
         self.sleeve_pnl_offset = cash_all - broker_cf - carried_adjust + extra.as_ref().map_or(0.0, |e| e.underlying_value);
         self.own_rest = Some(st.own_rest.clone());
-        self.facts = Facts { capital: Some(capital), cash: Some(acct.cash), gross: Some(st.own_gross), account_gross: Some(st.gross), account_equity: Some(acct.equity), position_qty: Some(qty), adv, ..Facts::default() };
+        self.facts = Facts { capital: Some(capital), cash: Some(acct.cash), gross: Some(st.own_gross), account_gross: Some(st.gross), account_equity: Some(acct.equity), running_pct: self.running_pct, position_qty: Some(qty), adv, ..Facts::default() };
         self.day_loss_limit = numbers.day_limit;
         for n in &notes {
             self.log_soft(json!({"kind": "paper_note", "note": n}));
         }
-        self.log(json!({"kind": "paper_start", "instrument": if self.is_option() { "option" } else { "stock" }, "option_symbol": held_symbol, "host_machine": host_name(), "paper": "yes", "capital": capital, "account_equity": acct.equity, "cash": acct.cash, "peak_equity": peak, "history_peak_equity": st.history_peak, "day_loss_limit": self.day_loss_limit, "adv_20d_dollars": adv,
+        self.log(json!({"kind": "paper_start", "instrument": if self.is_option() { "option" } else { "stock" }, "option_symbol": held_symbol, "host_machine": host_name(), "paper": "yes", "capital": capital, "account_equity": acct.equity, "running_sleeves_pct": self.running_pct, "cash": acct.cash, "peak_equity": peak, "history_peak_equity": st.history_peak, "day_loss_limit": self.day_loss_limit, "adv_20d_dollars": adv,
                         "position_qty": qty, "position_entry": entry, "orders_today_at_broker": st.today.len(), "orders_today_counted": self.orders_today, "next_counter": self.counter + 1, "day_cash_flow": self.cash_flow, "sleeve_pnl": sleeve_pnl, "sleeve_pnl_peak": pnl_peak, "close_by_person": closing}))?;
         self.started = true;
         let mut lines = vec![
@@ -441,7 +447,7 @@ impl PaperHook {
 
     /// The account daily loss stop: it stops this run (each sleeve's run reads it, so all sleeves stop).
     fn account_stop_check(&mut self, a: &Account) {
-        if let Some(why) = account_loss_stop(a) {
+        if let Some(why) = self.running_pct.and_then(|pct| account_loss_stop(a, pct)) {
             if self.failed.is_none() {
                 self.log_soft(json!({"kind": "paper_error", "stage": "account daily loss stop", "error": why}));
                 self.stop_scope = Some(ACCOUNT_SCOPE.into());

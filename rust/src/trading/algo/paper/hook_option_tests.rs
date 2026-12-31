@@ -45,7 +45,7 @@ use super::test_support::*;
 
     #[test]
     fn control_6_a_one_long_call_only_one_position_no_put_no_short_no_second_contract() {
-        let f = Facts { capital: Some(100_000.0), cash: Some(100_000.0), sleeve_cash: Some(100_000.0), gross: Some(0.0), account_gross: Some(0.0), account_equity: Some(1e6), position_qty: Some(0), adv: Some(1e9), budget_left: 50, option_positions: Some(0), ..Facts::default() };
+        let f = Facts { capital: Some(100_000.0), cash: Some(100_000.0), sleeve_cash: Some(100_000.0), gross: Some(0.0), account_gross: Some(0.0), account_equity: Some(1e6), running_pct: Some(40.0), position_qty: Some(0), adv: Some(1e9), budget_left: 50, option_positions: Some(0), ..Facts::default() };
         let buy = |sym: &str, q: i64| OrderReq { instrument: Instrument::Option, symbol: sym.into(), side: Side::Buy, qty: q, limit: 10.0 };
         assert!(check_order(&buy(OSYM, 1), &f, true).0.is_empty());
         for (sym, word) in [("SPY261012P00700000", "not a call"), ("SPXW261012C07000000", "not a call"), ("QQQ261012C00500000", "not a call"), ("SPY", "not a call"), ("SPY1261012C00700000", "not a call")] {
@@ -81,7 +81,7 @@ use super::test_support::*;
 
     #[test]
     fn control_6_b_the_max_loss_is_the_debit_times_100_and_must_be_inside_the_cap_and_the_cash() {
-        let f = Facts { capital: Some(100_000.0), cash: Some(100_000.0), sleeve_cash: Some(100_000.0), gross: Some(0.0), account_gross: Some(0.0), account_equity: Some(1e6), position_qty: Some(0), adv: Some(1e9), budget_left: 50, option_positions: Some(0), ..Facts::default() };
+        let f = Facts { capital: Some(100_000.0), cash: Some(100_000.0), sleeve_cash: Some(100_000.0), gross: Some(0.0), account_gross: Some(0.0), account_equity: Some(1e6), running_pct: Some(40.0), position_qty: Some(0), adv: Some(1e9), budget_left: 50, option_positions: Some(0), ..Facts::default() };
         let buy = |limit: f64| OrderReq { instrument: Instrument::Option, symbol: OSYM.into(), side: Side::Buy, qty: 1, limit };
         // 5% of 100,000 is 5,000 USD: a debit of 50.00 is 5,000 (allowed), 50.01 is over.
         assert!(check_order(&buy(50.0), &f, true).0.is_empty());

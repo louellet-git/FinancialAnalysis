@@ -73,6 +73,8 @@ pub struct Facts {
     /// The market value of all the positions of the account, and the equity of the account (the account limit).
     pub account_gross: Option<f64>,
     pub account_equity: Option<f64>,
+    /// The sum of the capital shares of the sleeves that run (`Running::pct`), percent of the account equity. `None`: not known.
+    pub running_pct: Option<f64>,
     pub position_qty: Option<i64>,
     pub open_buy_qty: i64,
     pub open_sell_qty: i64,
@@ -176,11 +178,11 @@ pub fn check_order(req: &OrderReq, f: &Facts, strict: bool) -> (Vec<String>, Vec
                     }
                 }
                 // The account limit: the positions of the whole account plus the order. It catches a position that is in no sleeve.
-                if !need("the gross exposure of the account", f.account_gross.is_none(), &mut no) && !need("the account equity", f.account_equity.is_none(), &mut no) {
-                    let (all, equity) = (f.account_gross.unwrap_or(0.0), f.account_equity.unwrap_or(0.0));
-                    let limit = account_gross_limit(equity);
+                if !need("the gross exposure of the account", f.account_gross.is_none(), &mut no) && !need("the account equity", f.account_equity.is_none(), &mut no) && !need("the sum of the sleeves that run", f.running_pct.is_none(), &mut no) {
+                    let (all, equity, pct) = (f.account_gross.unwrap_or(0.0), f.account_equity.unwrap_or(0.0), f.running_pct.unwrap_or(0.0));
+                    let limit = account_gross_limit(equity, pct);
                     if all + value > limit {
-                        no.push(format!("account gross exposure {all:.2} USD plus {value:.2} USD is over {limit:.2} USD, the smaller of the account equity {equity:.2} USD and the capital of the sleeves that run {:.2} USD", equity * RUNNING_SHARE_PCT / 100.0));
+                        no.push(format!("account gross exposure {all:.2} USD plus {value:.2} USD is over {limit:.2} USD, the smaller of the account equity {equity:.2} USD and the capital of the sleeves that run {:.2} USD", equity * pct / 100.0));
                     }
                 }
                 if !need("the 20-day dollar volume", f.adv.is_none(), &mut no) {

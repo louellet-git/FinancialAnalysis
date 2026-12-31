@@ -63,6 +63,8 @@ mod report;
 pub use report::*;
 mod report_data;
 pub use report_data::*;
+mod running;
+pub use running::*;
 mod sleeves;
 pub use sleeves::*;
 mod stops;
@@ -108,6 +110,8 @@ pub mod marker_mock;
 mod report_admission_tests;
 #[cfg(test)]
 mod report_tests;
+#[cfg(test)]
+mod running_tests;
 #[cfg(test)]
 mod stops_tests;
 #[cfg(test)]

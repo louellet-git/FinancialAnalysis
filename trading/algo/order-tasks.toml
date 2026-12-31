@@ -1,8 +1,9 @@
 # The order tasks that a person approved. A Claude Code or cloud session may run `fa algo run --send` only with
 # `--order-task NAME`, on or before `end`, with exactly these arguments (`--until` at most `latest_until`, New York time).
-# The code: rust/src/trading/algo/paper.rs (check_order_task). The design: chiefs/louellet-git/quant/design-cloud-order-task-2026-11-30.md.
+# The code: rust/src/trading/algo/paper/tasks.rs (check_order_task). The design: chiefs/louellet-git/quant/design-cloud-order-task-2026-11-30.md.
 # Stop it: pause the scheduled task, or commit the file trading/algo/KILL on main, or disable trading in the Alpaca dashboard.
 # A new review renews it: a new `end` date, in a pull request.
+# A task that ended stays in this file: the account limits and the report of a past date take the sleeves that ran from it (paper/running.rs).
 
 [[task]]
 name = "paper-spy-step-a"

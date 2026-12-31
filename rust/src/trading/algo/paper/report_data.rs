@@ -25,7 +25,7 @@ pub struct ReportOrder {
 }
 
 /// What the report reads from the broker, once.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct ReportData {
     pub now_secs: i64,
     pub equity: Option<f64>,
@@ -47,6 +47,8 @@ pub struct ReportData {
     pub targets: Vec<(String, Vec<String>)>,
     /// The `first_build_date` of the order task of dcf-stocks (`None`: not set or not readable).
     pub first_build_date: Option<String>,
+    /// The order tasks (`ORDER_TASKS_FILE`): the sleeves that run on a date (`running_sleeves`). `Err`: not readable (a BREACH, so no start).
+    pub order_tasks: Result<Vec<OrderTask>, String>,
     /// S3: the valid benchmark lists on origin/main: `(date, names)` (rule 6; `targets::parse_benchmark`).
     pub benchmarks: Vec<(String, Vec<String>)>,
     /// The price reads that failed (a chunk of names, or SPY): a sleeve that holds a name with no close cannot be checked (a BREACH).
@@ -151,5 +153,5 @@ pub fn fetch_report_data(get: &mut dyn FnMut(&str) -> Result<Value, String>, now
     let calendar = get(&format!("/v2/calendar?start={from}&end={to}")).and_then(|v| option::MarketCalendar::parse(&v)).unwrap_or_default();
     // The stop markers: not readable is an error (fail closed: the report cannot say whether an order came after a stop).
     let stop_marks = get("/v2/watchlists").and_then(|v| parse_stop_markers(&v)).map_err(|e| format!("the stop markers (watchlists): {e}"))?;
-    Ok(ReportData { now_secs, equity: Some(account.equity), last_equity: num(&acct["last_equity"]).filter(|x| *x > 0.0), history, orders, positions, notices, prices: Default::default(), events, adjustments: vec![], targets: vec![], first_build_date: None, benchmarks: vec![], price_errors: vec![], calendar, stop_marks })
+    Ok(ReportData { now_secs, equity: Some(account.equity), last_equity: num(&acct["last_equity"]).filter(|x| *x > 0.0), history, orders, positions, notices, prices: Default::default(), events, adjustments: vec![], targets: vec![], first_build_date: None, order_tasks: Err(format!("{ORDER_TASKS_FILE} was not read")), benchmarks: vec![], price_errors: vec![], calendar, stop_marks })
 }
