@@ -2,16 +2,16 @@
 What the next session of this head must know. Keep this file below 60 lines. Started 2026-11-20.
 Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: `PLANNING/board/EPICS.md` (E4.S7).
 
-## State on 2026-12-24 21:30 UTC
+## State on 2026-12-31 21:30 UTC
 - Owner words: "Full steam"; full session 09:30-16:00 NY; a firm with sleeves and a scorecard; an option insurer at
   200,000 USD design capital; Cboe: no value in a public file. 2026-12-22: "Yes hold removed, continue work"; "take
   ownership, and bring us towards our goal of a small profitable firm + addressing tickets logged by owners"; "We also
   need our macro model up and running too".
 - Paper account: 19 names of dcf-stocks (firings off; they stay to the March rebalance:
-  `trading/runs/dcf-sleeve-paper-v1/RULE-OWNER-DECISIONS.md`); no SPY share, no option, no open order. The Head of
-  Staff switched off the firings of spy-a and spy-opt-b on 12-22: do not switch them on. No task of the old sleeves is
-  renewed after 12-31. A new sleeve gets new firings from the repo texts.
-- Daily: a one-shot reminder at 16:22 NY runs `fa algo report --date <today>` (GET only), then the next reminder. 12-24: PASS.
+  `trading/runs/dcf-sleeve-paper-v1/RULE-OWNER-DECISIONS.md`); no SPY share, no option, no open order. spy-a and spy-opt-b ended on
+  2026-12-31 (closing note in `trading/research/`): do not switch on their firings. Before the next order of any sleeve:
+  `T-20261231-ended-sleeves-in-limits`. A new sleeve gets new firings from the repo texts.
+- Daily: a one-shot reminder at 16:22 NY runs `fa algo report --date <today>` (GET only), then the next reminder. Each day to 12-31: PASS.
   No past date is STOP NOT CHECKABLE since PR 562, so no CLEARED file is necessary. A new such day: no message, a row (date, exact line with
   no price, the names, the SHA-256 of the broker answer) in `stop-not-checkable-journal.md` (branch claude/quant-snc-journal, not made yet).
   A different BREACH: the exact line to Quality.
