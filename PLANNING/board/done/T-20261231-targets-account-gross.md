@@ -2,7 +2,8 @@
 id: T-20261231-targets-account-gross
 title: The run of dcf-stocks checks the account gross limit before a buy
 area: trading
-status: in-progress
+status: done
+merged: pull request 690
 owner: louellet-git
 head: quant
 story: E4.S7

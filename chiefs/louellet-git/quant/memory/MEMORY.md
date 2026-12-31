@@ -10,7 +10,7 @@ Rules: `chiefs/ORIENTATION.md`. Decisions of the person: `../RECORD.md`. Order: 
 - Paper account: 19 names of dcf-stocks (firings off; they stay to the March rebalance:
   `trading/runs/dcf-sleeve-paper-v1/RULE-OWNER-DECISIONS.md`); no SPY share, no option, no open order. spy-a and spy-opt-b ended on
   2026-12-31 (closing note in `trading/research/`): do not switch on their firings. The account limits take their sleeves from the order tasks
-  (PR 689). No dcf-stocks firing before `T-20261231-targets-account-gross` is on main. A new sleeve gets new firings from the repo texts.
+  (PR 689), and dcf-stocks checks the account gross before a buy (PR 690). A new sleeve gets new firings from the repo texts.
 - Daily: a one-shot reminder at 16:22 NY runs `fa algo report --date <today>` (GET only), then the next reminder. Each day to 12-31: PASS.
   No past date is STOP NOT CHECKABLE since PR 562, so no CLEARED file is necessary. A new such day: no message, a row (date, exact line with
   no price, the names, the SHA-256 of the broker answer) in `stop-not-checkable-journal.md` (branch claude/quant-snc-journal, not made yet).
