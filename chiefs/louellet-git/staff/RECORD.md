@@ -1995,3 +1995,12 @@ It came from the coordinator session with his Allow at 00:16:33 UTC, not as his 
   closed). The board has 32 open tickets, and none can start.
 - The shares stay the same for week 7. No order goes to a head: nothing can start.
 
+## 2026-12-31, 21:24 UTC: a control error with no harm (found by Quant, terms of Quality and Risk)
+
+- The list of running sleeves in the order code is fixed. The tasks of spy-a and spy-opt-b ended today, so
+  from 2027-01-01 the account gross limit and the account daily loss stop count 40% of the equity, while only
+  dcf-stocks (20%) has a task: two times too wide.
+- No firing is on and no order is open, so no harm. Terms of Quality and Risk to Quant: no firing on and no
+  order by hand before the correction (the active tasks, fail closed, tests) is on main with its gate. Ticket
+  `T-20261231-ended-sleeves-in-limits`. I agree; the six firings stay off by my change of 2026-12-22.
+
